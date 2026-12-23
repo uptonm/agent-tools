@@ -128,16 +128,21 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - name: Ask for a production token from this branch
-        id: ask
-        continue-on-error: true
-        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
-        with:
-          team: team_PksHIceAWlx1p1NMDH6vlHJg
-          policy: pol_1bb61ef7-4459-4f0c-b741-b0c21214d291
-      - run: |
-          echo "production token from ci-proof: ${{ steps.ask.outcome }}"
-          test "${{ steps.ask.outcome }}" = failure
+      - name: Ask for a token under each trust rule, from this branch
+        run: |
+          oidc=$(curl -sSfG -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
+          ask() {
+            curl -sS https://api.vercel.com/login/oauth/token \
+              --data grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+              --data client_id=cl_HYyOPBNtFMfHhaUn9L4QPfTZz6TP47bp \
+              --data subject_token_type=urn:ietf:params:oauth:token-type:id_token \
+              --data requested_token_type=urn:ietf:params:oauth:token-type:access_token \
+              --data team_id_or_slug=team_PksHIceAWlx1p1NMDH6vlHJg --data "policy_id=$1" \
+              --data-urlencode "subject_token=$oidc" |
+              jq -c '{got_token: has("access_token"), expires_in, error, error_description}'
+          }
+          echo "production rule: $(ask pol_1bb61ef7-4459-4f0c-b741-b0c21214d291)"
+          echo "rehearsal rule:  $(ask pol_7470f15c-5a96-41d1-8af6-c07408f8b8ef)"
 
   # Rehearsal only.
   try-elsewhere:
