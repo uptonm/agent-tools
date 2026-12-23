@@ -29,9 +29,9 @@ Both use the production build and a real Postgres. Clerk's and Linear's servers 
 
 ## Set up the real thing
 
-1. **Clerk.** Create an application and make it invite-only. Create your own user.
+1. **Clerk.** Create an application, turn on its production instance, and make that invite-only. Create your own user. [Production needs a domain you own](https://clerk.com/docs/guides/development/deployment/vercel); a `*.vercel.app` address won't do.
 2. **Clerk, for the CLI.** Under OAuth applications, add one called `agent-tools CLI`. Turn on **Public** and **Device authorization grant**, and allow the `profile` scope.
-3. **Vercel.** Create a project from this repo with `apps/mcp` as its root directory. Add Neon from the Vercel marketplace, which sets both `DATABASE_URL` settings.
+3. **Vercel.** Create a project from this repo with `apps/mcp` as its root directory, on that domain. Add Neon from the Vercel marketplace, which sets both `DATABASE_URL` settings.
 4. **Settings.** Add the rest of these to the Vercel project:
 
 | Setting                             | Value                                                                     |
@@ -49,7 +49,7 @@ Both use the production build and a real Postgres. Clerk's and Linear's servers 
 
 ```sh
 bun run build:cli
-dist/agent-tools login --app https://your-app.vercel.app
+dist/agent-tools login --app https://your-domain
 dist/agent-tools linear list-my-issues --limit 5
 ```
 
