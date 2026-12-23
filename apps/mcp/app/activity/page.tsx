@@ -30,7 +30,7 @@ export default async function Activity() {
           ))}
         </tbody>
       </table>
-      <p>The last 100 calls. Calls are kept for 30 days.</p>
+      <p>The last 100 calls. Rehearsal B. Calls are kept for 30 days.</p>
     </>
   );
 }
