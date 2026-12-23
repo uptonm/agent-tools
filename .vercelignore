@@ -1,0 +1,3 @@
+# The Vercel CLI doesn't read .gitignore. This matters when deploying by hand.
+dist
+.env*

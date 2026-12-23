@@ -1,0 +1,8 @@
+{
+  "name": "vercel-cli",
+  "description": "The Vercel CLI that ci.yml deploys with. Kept apart so that only that job installs it.",
+  "private": true,
+  "dependencies": {
+    "vercel": "69.10.0"
+  }
+}

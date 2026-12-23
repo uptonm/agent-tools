@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "sh vercel-bun.sh ci",
+  "buildCommand": "sh vercel-bun.sh run build && sh vercel-bun.sh db/migrate.ts"
+}
