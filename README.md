@@ -1,6 +1,6 @@
 # agent-tools
 
-One list of tools, usable from a CLI and from an MCP server. A hosted app makes every call and holds every connector key. Machines hold only a token of their own, which the owner can revoke.
+One list of tools, usable from a CLI and from an MCP server. A hosted app, https://tools.uptonm.dev, makes every call and holds every connector key. Machines hold only a token of their own, which the owner can revoke.
 
 ```
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
@@ -56,7 +56,7 @@ vercel env run -e production -- bun run --cwd apps/mcp db:migrate
 
 ```sh
 bun run build:cli
-dist/agent-tools login --app https://your-domain
+dist/agent-tools login --app https://tools.uptonm.dev
 dist/agent-tools linear list-my-issues --limit 5
 ```
 
