@@ -1,0 +1,9 @@
+{
+  "name": "@agent-tools/cli",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@agent-tools/catalog": "workspace:*",
+    "@agent-tools/internal": "workspace:*"
+  }
+}
