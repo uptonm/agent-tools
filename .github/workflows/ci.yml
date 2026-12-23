@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [ci-proof]
 
 # One run at a time on main, so deploys and release numbers stay in order.
 concurrency:
@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          last=$(gh release list --limit 1 --json tagName --jq '.[].tagName')
           if [ -n "$last" ]; then
             gh release download "$last" --pattern SHA256SUMS --dir last
           fi
@@ -82,7 +82,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      VERCEL_PROJECT_ID: prj_jJclxzaauIF3iD9lT2z3bz915PJb
+      VERCEL_PROJECT_ID: prj_BT2TzcMl7EIMay9VEN1B8hBEkd24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -116,6 +116,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          last=$(gh release list --limit 1 --json tagName --jq '.[].tagName')
           next="v$((${last#v} + 1))"
-          gh release create "$next" release/* --target "$GITHUB_SHA" --title "$next" --generate-notes
+          gh release create --draft "$next" release/* --target "$GITHUB_SHA" --title "$next" --generate-notes
+
+  # Rehearsal only.
+  wrong-branch:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Ask for a production token from this branch
+        id: ask
+        continue-on-error: true
+        uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_PksHIceAWlx1p1NMDH6vlHJg
+          policy: pol_1bb61ef7-4459-4f0c-b741-b0c21214d291
+      - run: |
+          echo "production token from ci-proof: ${{ steps.ask.outcome }}"
+          test "${{ steps.ask.outcome }}" = failure
+
+  # Rehearsal only.
+  try-elsewhere:
+    needs: build-cli
+    if: needs.build-cli.outputs.changed == 'true' && github.event_name == 'push'
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04-arm, file: agent-tools-linux-arm64 }
+          - { runner: macos-15, file: agent-tools-darwin-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: cli, path: release }
+      - run: |
+          uname -sm
+          (cd release && grep ${{ matrix.file }} SHA256SUMS > one && (sha256sum -c one || shasum -a 256 -c one))
+          chmod +x release/${{ matrix.file }}
+          release/${{ matrix.file }} --help
+          if [ "$(uname)" = Darwin ]; then codesign -dv release/${{ matrix.file }} 2>&1 | grep -E "Signature|flags"; fi
