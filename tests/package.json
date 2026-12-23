@@ -1,0 +1,9 @@
+{
+  "name": "@agent-tools/tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@agent-tools/internal": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3"
+  }
+}

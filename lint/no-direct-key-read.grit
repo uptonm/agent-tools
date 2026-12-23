@@ -1,0 +1,14 @@
+language js
+
+// Key store adapters are the only files allowed to read keys. biome.json lists them.
+or {
+  `process.env`,
+  `process["env"]`,
+  `Bun.env`,
+  `Bun.secrets`,
+  `import.meta.env`,
+  `const $alias = process`,
+  `const $alias = Bun`
+} as $read where {
+  register_diagnostic(span=$read, message="Read keys through KeyStore (context.keys), not directly.", severity="error")
+}
