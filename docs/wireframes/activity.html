@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Activity (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <figure>
+      <figcaption>Main view: every call, from machines and agents together</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html">Connectors</a>
+          <a href="machines.html">Machines</a>
+          <a href="agents.html">Agents</a>
+          <a href="activity.html" aria-current="page">Activity</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <div class="head">
+            <h1>Activity</h1>
+            <div class="actions">
+              <button type="button">Everyone ▾</button>
+              <button type="button">All connectors ▾</button>
+              <button type="button">All results ▾</button>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Who</th>
+                <th>Tool</th>
+                <th>Result</th>
+                <th>Took</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>10:50</th>
+                <td>laptop</td>
+                <td><code>linear_list_my_issues</code></td>
+                <td><span class="status">OK</span></td>
+                <td>0.4 s</td>
+              </tr>
+              <tr>
+                <th>10:44</th>
+                <td>laptop</td>
+                <td><code>beszel_list_systems</code></td>
+                <td><span class="status invalid">Failed</span><small>Beszel rejected the login</small></td>
+                <td>0.9 s</td>
+              </tr>
+              <tr>
+                <th>10:42</th>
+                <td>Muse</td>
+                <td><code>linear_list_my_issues</code></td>
+                <td><span class="status">OK</span></td>
+                <td>0.4 s</td>
+              </tr>
+              <tr>
+                <th>10:40</th>
+                <td>Muse</td>
+                <td><code>unifi_list_clients</code></td>
+                <td><span class="status">OK</span></td>
+                <td>0.8 s</td>
+              </tr>
+              <tr>
+                <th>10:38</th>
+                <td>Muse</td>
+                <td><code>unifi_restart_device</code></td>
+                <td><span class="status refused">Refused</span><small>Muse isn't allowed to use this</small></td>
+                <td>0 s</td>
+              </tr>
+              <tr>
+                <th>9:54</th>
+                <td>home-server</td>
+                <td><code>homeassistant_get_states</code></td>
+                <td><span class="status">OK</span></td>
+                <td>0.7 s</td>
+              </tr>
+              <tr>
+                <th>Yesterday 18:05</th>
+                <td>Claude</td>
+                <td><code>linear_list_my_issues</code></td>
+                <td><span class="status">OK</span></td>
+                <td>0.5 s</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="head">
+            <span class="muted">Calls are kept for 30 days.</span>
+            <button type="button">Older</button>
+          </div>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames two">
+      <figure>
+        <figcaption>One call, opened from the list</figcaption>
+        <div class="screen body">
+          <h2><code>beszel_list_systems</code></h2>
+          <span class="status invalid">Failed</span>
+          <dl>
+            <dt>Who</dt>
+            <dd>laptop, CLI 0.3.1</dd>
+            <dt>When</dt>
+            <dd>Dec 23, 10:44:07, took 0.9 s</dd>
+            <dt>Route</dt>
+            <dd>Hosted app, home box, Beszel</dd>
+            <dt>Input</dt>
+            <dd><code>{ "limit": 25 }</code></dd>
+            <dt>Error</dt>
+            <dd>Beszel rejected the login</dd>
+          </dl>
+          <p class="muted">What a tool returns isn't saved.</p>
+          <p><a href="connectors.html">Replace Beszel login</a></p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Placeholder: not designed yet</figcaption>
+        <div class="screen later body">
+          <h2>Later: batches and code mode</h2>
+          <ul>
+            <li><strong>Batch:</strong> an agent sends many calls at once.</li>
+            <li>
+              <strong>Code mode:</strong> an agent sends a script, which runs in
+              a sandbox on the hosted app.
+            </li>
+          </ul>
+          <p>Each would be one entry here, with its calls inside.</p>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>

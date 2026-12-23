@@ -84,8 +84,13 @@ figcaption {
   margin: 0;
 }
 
-.frames .wide {
-  flex-basis: 600px;
+.two figure {
+  flex-basis: 440px;
+}
+
+.later {
+  background: none;
+  border-style: dashed;
 }
 
 figure.gap {
@@ -260,10 +265,19 @@ button.main {
   content: "▲";
 }
 
+.status.refused::before {
+  content: "✕";
+}
+
 /* Tables become stacked blocks on a phone. */
 table {
   width: 100%;
   border-collapse: collapse;
+}
+
+/* Same column widths, so stacked tables line up. */
+.even {
+  table-layout: fixed;
 }
 
 th,

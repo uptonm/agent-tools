@@ -15,6 +15,7 @@
           <a href="connectors.html">Connectors</a>
           <a href="machines.html">Machines</a>
           <a href="agents.html" aria-current="page">Agents</a>
+          <a href="activity.html">Activity</a>
           <span class="account">Mike ▾</span>
         </nav>
         <main class="body">
@@ -31,8 +32,11 @@
             <tbody>
               <tr>
                 <th>Muse<small>Connected Dec 21, client ••••7d20</small></th>
-                <td>Linear: read, write<br />GitHub: read</td>
-                <td>12 min ago<small><code>linear_list_my_issues</code></small></td>
+                <td>Linear: read, write<br />GitHub: read<br />Home Assistant: read, write<br />UniFi: read</td>
+                <td>
+                  12 min ago<small><code>linear_list_my_issues</code></small>
+                  <a href="activity.html">See all</a>
+                </td>
                 <td>
                   <div class="actions">
                     <button type="button">Change tools</button>
@@ -43,7 +47,10 @@
               <tr>
                 <th>Claude<small>Connected Dec 22, client ••••e415</small></th>
                 <td>Linear: read</td>
-                <td>Yesterday<small><code>linear_list_my_issues</code></small></td>
+                <td>
+                  Yesterday<small><code>linear_list_my_issues</code></small>
+                  <a href="activity.html">See all</a>
+                </td>
                 <td>
                   <div class="actions">
                     <button type="button">Change tools</button>
@@ -56,7 +63,8 @@
           <div class="box note">
             <p>
               <strong>Connect an agent:</strong> give it this address, then
-              approve it when it asks. New agents start with read tools only.
+              approve it when it asks. New agents can only read Linear and
+              GitHub. Home lab tools stay off until you turn them on.
             </p>
             <div class="actions">
               <code>https://[app address]/api/mcp</code>
@@ -67,50 +75,92 @@
       </div>
     </figure>
 
-    <div class="frames">
-      <figure class="wide">
-        <figcaption>Dialog: change an agent's tools</figcaption>
-        <div class="screen body">
-          <h2>What Muse can do</h2>
-          <table>
+    <figure>
+      <figcaption>Dialog: change an agent's tools</figcaption>
+      <div class="screen body">
+        <h2>What Muse can do</h2>
+        <h3>Cloud</h3>
+          <table class="even">
             <tbody>
               <tr>
                 <th>Linear</th>
                 <td>☑ Read<small><code>linear_list_my_issues</code></small></td>
                 <td>☑ Write<small><code>linear_create_issue</code></small></td>
-                <td>☐ Delete<small><code>linear_delete_issue</code></small></td>
+                <td>☐ Destructive<small><code>linear_delete_issue</code></small></td>
               </tr>
               <tr>
                 <th>GitHub</th>
                 <td>☑ Read<small><code>github_list_my_prs</code></small></td>
                 <td>☐ Write<small><code>github_create_issue</code></small></td>
-                <td>☐ Delete<small><code>github_delete_branch</code></small></td>
+                <td>☐ Destructive<small><code>github_delete_branch</code></small></td>
               </tr>
             </tbody>
           </table>
-          <p class="muted">
-            Tools added later follow the same boxes. Home-lab tools are CLI
-            only, so agents never see them.
-          </p>
-          <div class="actions">
-            <button type="button" class="main">Save</button>
-            <button type="button">Cancel</button>
-          </div>
+        <h3>Home lab</h3>
+          <table class="even">
+            <tbody>
+              <tr>
+                <th>Home Assistant</th>
+                <td>☑ Read<small><code>homeassistant_get_states</code></small></td>
+                <td>☑ Write<small><code>homeassistant_turn_on</code></small></td>
+                <td>☐ Destructive<small><code>homeassistant_unlock</code></small></td>
+              </tr>
+              <tr>
+                <th>UniFi</th>
+                <td>☑ Read<small><code>unifi_list_clients</code></small></td>
+                <td>☐ Write<small><code>unifi_block_client</code></small></td>
+                <td>☐ Destructive<small><code>unifi_restart_device</code></small></td>
+              </tr>
+              <tr>
+                <th>Protect</th>
+                <td>☐ Read<small><code>protect_get_snapshot</code></small></td>
+                <td>☐ Write<small><code>protect_set_recording</code></small></td>
+                <td><span class="muted">None</span></td>
+              </tr>
+              <tr>
+                <th>Beszel</th>
+                <td>☐ Read<small><code>beszel_list_systems</code></small></td>
+                <td><span class="muted">None</span></td>
+                <td><span class="muted">None</span></td>
+              </tr>
+              <tr>
+                <th>Uptime Kuma</th>
+                <td>☐ Read<small><code>uptimekuma_list_monitors</code></small></td>
+                <td>☐ Write<small><code>uptimekuma_pause_monitor</code></small></td>
+                <td><span class="muted">None</span></td>
+              </tr>
+            </tbody>
+          </table>
+        <p class="muted">Tools added later follow the same boxes.</p>
+        <div class="actions">
+          <button type="button" class="main">Save</button>
+          <button type="button">Cancel</button>
         </div>
-      </figure>
+      </div>
+    </figure>
+
+    <div class="frames two">
       <figure>
         <figcaption>Dialog: revoke an agent</figcaption>
         <div class="screen body">
           <h2>Revoke Muse?</h2>
           <p>
-            Muse loses every tool right away. To come back, it has to ask and
-            you have to approve it again.
+            Its next call is refused. To come back, it has to ask and you have
+            to approve it again.
           </p>
-          <p>Your keys are safe: agents never receive them.</p>
           <div class="actions">
             <button type="button" class="main">Revoke</button>
             <button type="button">Cancel</button>
           </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>What Muse gets when it tries a tool that's off</figcaption>
+        <div class="screen body">
+          <code>
+            Muse isn't allowed to use unifi_restart_device. Mike can turn it on
+            at https://[app address]/agents
+          </code>
         </div>
       </figure>
     </div>

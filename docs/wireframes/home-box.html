@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home box (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <figure>
+      <figcaption>Main view, opened from Connectors</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html" aria-current="page">Connectors</a>
+          <a href="machines.html">Machines</a>
+          <a href="agents.html">Agents</a>
+          <a href="activity.html">Activity</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <a href="connectors.html">← Connectors</a>
+          <div class="head">
+            <div>
+              <h1>Home box</h1>
+              <p class="muted">Home lab calls go through this machine.</p>
+            </div>
+            <div class="actions">
+              <button type="button">Check now</button>
+              <button type="button">Remove</button>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Part</th>
+                <th>Status</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Cloudflare Tunnel</th>
+                <td><span class="status">Online</span></td>
+                <td>[tunnel address]</td>
+              </tr>
+              <tr>
+                <th><code>agent-tools serve</code></th>
+                <td><span class="status">Online</span><small>Seen 20 s ago</small></td>
+                <td>home-server, CLI 0.3.1</td>
+              </tr>
+              <tr>
+                <th>Home lab connectors</th>
+                <td><span class="status">4 answering</span></td>
+                <td>Home Assistant, UniFi, Protect, Beszel</td>
+              </tr>
+            </tbody>
+          </table>
+          <table>
+            <thead>
+              <tr>
+                <th>Protected by</th>
+                <th>Token</th>
+                <th>Expires</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Cloudflare service token</th>
+                <td><code>••••41d7</code></td>
+                <td>Dec 21, 2027</td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>agent-tools token</th>
+                <td><code>••••b93c</code></td>
+                <td>Never</td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames two">
+      <figure>
+        <figcaption>Offline</figcaption>
+        <div class="screen body">
+          <h2>Home box is offline</h2>
+          <table>
+            <tbody>
+              <tr>
+                <th>Cloudflare Tunnel</th>
+                <td><span class="status">Online</span></td>
+              </tr>
+              <tr>
+                <th><code>agent-tools serve</code></th>
+                <td><span class="status invalid">Offline</span><small>Last seen 10:12, 42 min ago</small></td>
+              </tr>
+              <tr>
+                <th>Home lab connectors</th>
+                <td><span class="status missing">Can't be reached</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="box note">
+            <strong>To fix it</strong>
+            <p>On home-server, run <code>agent-tools serve</code>.</p>
+          </div>
+          <p class="muted">
+            Linear and GitHub still work. Home lab calls fail with "home box
+            offline".
+          </p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Dialog: set up the home box</figcaption>
+        <div class="screen body">
+          <h2>Set up home box</h2>
+          <p>
+            1. On the box, run <code>agent-tools login</code>, then
+            <code>agent-tools serve</code>.
+          </p>
+          <p>2. Point a Cloudflare Tunnel at it, then fill these in.</p>
+          <label for="tunnel">
+            Tunnel address
+            <input id="tunnel" class="field" placeholder="https://[tunnel address]" />
+          </label>
+          <label for="client-id">
+            Cloudflare service token: client ID
+            <input id="client-id" class="field" />
+          </label>
+          <label for="client-secret">
+            Cloudflare service token: client secret
+            <input id="client-secret" class="field" />
+          </label>
+          <p class="muted">The agent-tools token is made for you.</p>
+          <div class="actions">
+            <button type="button" class="main">Check and save</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>

@@ -7,12 +7,12 @@
     <link rel="stylesheet" href="wireframe.css" />
   </head>
   <body>
-    <div class="frames">
+    <div class="frames two">
       <figure>
         <figcaption>Sign in</figcaption>
         <main class="screen body">
           <h1>agent-tools</h1>
-          <p>Sign in to manage your keys, machines and agents.</p>
+          <p>Sign in to manage your connectors, machines and agents.</p>
           <div class="box note">[Clerk sign-in form]</div>
           <p class="muted">
             If a CLI code brought you here, you go back to it after signing in.
@@ -39,6 +39,7 @@
           <a href="connectors.html" aria-current="page">Connectors</a>
           <a href="machines.html">Machines</a>
           <a href="agents.html">Agents</a>
+          <a href="activity.html">Activity</a>
           <span class="account">Mike ▾</span>
         </nav>
         <main class="body">
@@ -49,7 +50,7 @@
               <button type="button">Hide</button>
             </div>
             <ol>
-              <li><strong>Add a key</strong> for Linear or GitHub, below.</li>
+              <li><strong>Connect Linear or GitHub</strong> below.</li>
               <li>
                 <strong>Sign in a machine:</strong> install the CLI, then run
                 <code>agent-tools login</code>.
@@ -58,6 +59,9 @@
                 <strong>Connect an agent:</strong> give it
                 <code>https://[app address]/api/mcp</code>.
               </li>
+              <li>
+                <strong>Set up a home box</strong> if you want home lab tools.
+              </li>
             </ol>
           </div>
           <table>
@@ -65,7 +69,6 @@
               <tr>
                 <th>Connector</th>
                 <th>Status</th>
-                <th>Works in</th>
                 <th></th>
               </tr>
             </thead>
@@ -73,7 +76,6 @@
               <tr>
                 <th>Linear</th>
                 <td><span class="status missing">Missing</span></td>
-                <td><span class="tag">CLI</span> <span class="tag">MCP</span></td>
                 <td>
                   <div class="actions">
                     <button type="button" class="main">Add key</button>
@@ -82,21 +84,19 @@
               </tr>
               <tr>
                 <th>GitHub</th>
-                <td><span class="status missing">Missing</span></td>
-                <td><span class="tag">CLI</span> <span class="tag">MCP</span></td>
+                <td><span class="status missing">Not installed</span></td>
                 <td>
                   <div class="actions">
-                    <button type="button" class="main">Add key</button>
+                    <button type="button" class="main">Install on GitHub ↗</button>
                   </div>
                 </td>
               </tr>
               <tr>
-                <th>Home-lab A</th>
-                <td><span class="status missing">Missing</span></td>
-                <td><span class="tag">CLI only</span></td>
+                <th>Home lab<small>Home Assistant, UniFi, Protect, Beszel, Uptime Kuma</small></th>
+                <td><span class="status missing">No home box yet</span></td>
                 <td>
                   <div class="actions">
-                    <button type="button">Add key</button>
+                    <button type="button">Set up home box</button>
                   </div>
                 </td>
               </tr>
@@ -130,10 +130,20 @@
           <div class="box note">
             <strong>No agents connected</strong>
             <p>Give an agent this address, then approve it when it asks.</p>
+            <code>https://[app address]/api/mcp</code>
             <div class="actions">
-              <code>https://[app address]/api/mcp</code>
               <button type="button">Copy</button>
             </div>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Activity, empty</figcaption>
+        <div class="screen body">
+          <h1>Activity</h1>
+          <div class="box note">
+            <strong>No calls yet</strong>
+            <p>Every call from a machine or an agent will show up here.</p>
           </div>
         </div>
       </figure>
