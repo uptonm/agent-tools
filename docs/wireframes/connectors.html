@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connectors (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <figure>
+      <figcaption>Main view</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html" aria-current="page">Connectors</a>
+          <a href="machines.html">Machines</a>
+          <a href="agents.html">Agents</a>
+          <a href="activity.html">Activity</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <h1>Connectors</h1>
+          <h2>Cloud</h2>
+          <table class="even">
+            <thead>
+              <tr>
+                <th>Connector</th>
+                <th>Status</th>
+                <th>Access</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Linear</th>
+                <td><span class="status">Connected</span><small>Checked 2 min ago</small></td>
+                <td>Key <code>••••3f9a</code><small>Added Dec 20</small></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>GitHub</th>
+                <td><span class="status">Connected</span><small>Checked 2 min ago</small></td>
+                <td>GitHub App on 2 repos<small>uptonm/agent-tools<br />uptonm/home</small></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Change repos ↗</button>
+                    <button type="button">Uninstall ↗</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="head">
+            <div>
+              <h2>Home lab</h2>
+              <span class="status">Home box online</span>
+              <small>home-server, seen 20 s ago through Cloudflare Tunnel</small>
+            </div>
+            <a class="button" href="home-box.html">Home box</a>
+          </div>
+          <table class="even">
+            <thead>
+              <tr>
+                <th>Connector</th>
+                <th>Status</th>
+                <th>Access</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Home Assistant</th>
+                <td><span class="status">Connected</span><small>Checked 2 min ago</small></td>
+                <td>Token <code>••••88b0</code><small>Added Dec 21</small></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>UniFi</th>
+                <td><span class="status">Connected</span><small>Checked 2 min ago</small></td>
+                <td>Key <code>••••5c02</code><small>Added Dec 21</small></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>Protect</th>
+                <td><span class="status">Connected</span><small>Checked 2 min ago</small></td>
+                <td>Key <code>••••e7a3</code><small>Added Dec 21</small></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>Beszel</th>
+                <td><span class="status invalid">Invalid</span><small>Beszel rejected this login 10 min ago</small></td>
+                <td>Login [username]<small>Added Dec 21</small></td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="main">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>Uptime Kuma</th>
+                <td><span class="status missing">Missing</span></td>
+                <td>None</td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="main">Add login</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames two">
+      <figure>
+        <figcaption>GitHub before its app is installed</figcaption>
+        <div class="screen body">
+          <h2>GitHub</h2>
+          <span class="status missing">Not installed</span>
+          <p>
+            Install the agent-tools GitHub App and pick the repos it can reach.
+            GitHub sends you back here afterwards.
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Install on GitHub ↗</button>
+          </div>
+          <p class="muted">This app is separate from your Muse app.</p>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Dialog: add or replace a key</figcaption>
+        <div class="screen body">
+          <h2>Replace Linear key</h2>
+          <p><a href="#linear-key">Create a key on Linear ↗</a></p>
+          <label for="linear-key">
+            New key
+            <input id="linear-key" class="field" placeholder="Paste key" />
+          </label>
+          <p>
+            We check the new key first and keep the old one until it works. You
+            can't view a key after saving it.
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Check and save</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Dialog: add a home lab connector</figcaption>
+        <div class="screen body">
+          <h2>Add Uptime Kuma login</h2>
+          <label for="kuma-address">
+            Address on your home network
+            <input id="kuma-address" class="field" placeholder="http://[host]:[port]" />
+          </label>
+          <label for="kuma-user">
+            Username
+            <input id="kuma-user" class="field" />
+          </label>
+          <label for="kuma-password">
+            Password
+            <input id="kuma-password" class="field" />
+          </label>
+          <p>The check runs through the home box, so it has to be online.</p>
+          <div class="actions">
+            <button type="button" class="main">Check and save</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Dialog: remove a key</figcaption>
+        <div class="screen body">
+          <h2>Remove Linear key?</h2>
+          <p>Linear stops working right away for every machine and agent.</p>
+          <p>
+            The key still exists on Linear until you delete it there.
+            <a href="#linear-key">Open Linear's key settings ↗</a>
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Remove key</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>

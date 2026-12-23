@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Machines (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <figure>
+      <figcaption>Main view</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html">Connectors</a>
+          <a href="machines.html" aria-current="page">Machines</a>
+          <a href="agents.html">Agents</a>
+          <a href="activity.html">Activity</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <div class="head">
+            <h1>Machines</h1>
+            <a class="button" href="device-approval.html">Enter a code ↗</a>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Machine</th>
+                <th>Last seen</th>
+                <th>CLI version</th>
+                <th>Recent calls</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>laptop<small>macOS, signed in Dec 20</small></th>
+                <td>4 min ago</td>
+                <td>0.3.1</td>
+                <td>
+                  <code>linear_list_my_issues</code><small>4 min ago</small>
+                  <code>beszel_list_systems</code><small>10 min ago, failed</small>
+                  <a href="activity.html">See all 12 today</a>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Revoke</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>home-server <span class="tag">Home box</span><small>Linux, signed in Dec 21</small></th>
+                <td>20 s ago</td>
+                <td>0.3.1</td>
+                <td>
+                  <code>homeassistant_get_states</code><small>1 h ago</small>
+                  <a href="activity.html">See all 3 today</a>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Revoke</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>old-desktop<small>Windows, signed in Sep 2</small></th>
+                <td>94 days ago</td>
+                <td>0.2.0<small>Update to 0.3.1</small></td>
+                <td>
+                  <code>linear_list_my_issues</code><small>94 days ago</small>
+                  <a href="activity.html">See all</a>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Revoke</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="box note">
+            <p>
+              <strong>Add a machine:</strong> run <code>agent-tools login</code>
+              on it, then approve the code it shows.
+            </p>
+          </div>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames">
+      <figure>
+        <figcaption>Dialog: revoke a machine</figcaption>
+        <div class="screen body">
+          <h2>Revoke old-desktop?</h2>
+          <p>
+            Its next call is refused. It never had your keys, so there is
+            nothing else to change.
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Revoke</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Dialog: revoke the home box</figcaption>
+        <div class="screen body">
+          <h2>Revoke home-server?</h2>
+          <p>
+            This is your home box. Home lab connectors stop working for every
+            machine and agent until you set one up again.
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Revoke</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>A revoked machine's terminal</figcaption>
+        <div class="screen body">
+          <code>$ agent-tools linear list-my-issues</code>
+          <code>This machine is signed out. Run: agent-tools login</code>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign-in and first run (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <div class="frames two">
+      <figure>
+        <figcaption>Sign in</figcaption>
+        <main class="screen body">
+          <h1>agent-tools</h1>
+          <p>Sign in to manage your connectors, machines and agents.</p>
+          <div class="box note">[Clerk sign-in form]</div>
+          <p class="muted">
+            If a CLI code brought you here, you go back to it after signing in.
+          </p>
+        </main>
+      </figure>
+      <figure>
+        <figcaption>Signed in with an account that isn't allowed</figcaption>
+        <main class="screen body">
+          <h1>This account can't use agent-tools</h1>
+          <p>You're signed in as someone@example.com.</p>
+          <div class="actions">
+            <button type="button" class="main">Use another account</button>
+          </div>
+        </main>
+      </figure>
+    </div>
+
+    <figure class="gap">
+      <figcaption>First run: Connectors with nothing set up</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html" aria-current="page">Connectors</a>
+          <a href="machines.html">Machines</a>
+          <a href="agents.html">Agents</a>
+          <a href="activity.html">Activity</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <h1>Connectors</h1>
+          <div class="box note">
+            <div class="head">
+              <h2>Get started</h2>
+              <button type="button">Hide</button>
+            </div>
+            <ol>
+              <li><strong>Connect Linear or GitHub</strong> below.</li>
+              <li>
+                <strong>Sign in a machine:</strong> install the CLI, then run
+                <code>agent-tools login</code>.
+              </li>
+              <li>
+                <strong>Connect an agent:</strong> give it
+                <code>https://[app address]/api/mcp</code>.
+              </li>
+              <li>
+                <strong>Set up a home box</strong> if you want home lab tools.
+              </li>
+            </ol>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Connector</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Linear</th>
+                <td><span class="status missing">Missing</span></td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="main">Add key</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>GitHub</th>
+                <td><span class="status missing">Not installed</span></td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="main">Install on GitHub ↗</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>Home lab<small>Home Assistant, UniFi, Protect, Beszel, Uptime Kuma</small></th>
+                <td><span class="status missing">No home box yet</span></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Set up home box</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames">
+      <figure>
+        <figcaption>Machines, empty</figcaption>
+        <div class="screen body">
+          <h1>Machines</h1>
+          <div class="box note">
+            <strong>No machines signed in</strong>
+            <p>
+              Run <code>agent-tools login</code> on a machine, then approve the
+              code it shows.
+            </p>
+            <div class="actions">
+              <a class="button" href="device-approval.html">Enter a code ↗</a>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Agents, empty</figcaption>
+        <div class="screen body">
+          <h1>Agents</h1>
+          <div class="box note">
+            <strong>No agents connected</strong>
+            <p>Give an agent this address, then approve it when it asks.</p>
+            <code>https://[app address]/api/mcp</code>
+            <div class="actions">
+              <button type="button">Copy</button>
+            </div>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Activity, empty</figcaption>
+        <div class="screen body">
+          <h1>Activity</h1>
+          <div class="box note">
+            <strong>No calls yet</strong>
+            <p>Every call from a machine or an agent will show up here.</p>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>
