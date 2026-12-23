@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# One run at a time on main, so deploys and release numbers stay in order.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: apps/mcp/package.json
+      - run: bun ci
+      - run: bun run check
+
+  # Also runs on pull requests, so a broken build shows up before the merge.
+  build-cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun ci
+      - run: bun run build:release
+      - name: Run the Linux x64 build
+        run: dist/release/agent-tools-linux-x64 --help
+      - name: Compare with the last release
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          if [ -n "$last" ]; then
+            gh release download "$last" --pattern SHA256SUMS --dir last
+          fi
+          if cmp dist/release/SHA256SUMS last/SHA256SUMS; then
+            echo "Same as $last."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: github.event_name == 'push' && steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: dist/release
+          retention-days: 1
+
+  # Vercel's build runs the migrations: see apps/mcp/vercel.json.
+  deploy:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERCEL_PROJECT_ID: prj_jJclxzaauIF3iD9lT2z3bz915PJb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      # Swaps GitHub's token for this job for a Vercel one that lasts 10 minutes.
+      - uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_PksHIceAWlx1p1NMDH6vlHJg
+      - run: bunx vercel@69.10.0 deploy --prod
+
+  # After the deploy, so a new CLI never meets an older hosted app.
+  release:
+    needs: [build-cli, deploy]
+    if: needs.build-cli.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: release
+      - name: Publish the next number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          next="v$((${last#v} + 1))"
+          gh release create "$next" release/* --target "$GITHUB_SHA" --title "$next" --generate-notes
