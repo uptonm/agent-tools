@@ -7,12 +7,30 @@
     <link rel="stylesheet" href="wireframe.css" />
   </head>
   <body>
+    <div class="intro">
+      <p>
+        Clerk hosts the two dashed pages, so their wording and layout are
+        Clerk's. We only choose the app's name and what it asks for. Clerk
+        isn't told which machine is asking, so the code is the one thing to
+        compare.
+      </p>
+    </div>
     <div class="frames phones">
       <figure>
-        <figcaption>1. Opened without a code</figcaption>
+        <figcaption>1. Terminal: ours</figcaption>
         <main class="screen body">
-          <strong>agent-tools</strong>
-          <h1>Sign in a machine</h1>
+          <code>$ agent-tools login</code>
+          <code>Open https://[Clerk address]/[page]?user_code=KQ7M-R2XD</code>
+          <code>and check that it shows this code:</code>
+          <div class="code">KQ7M-R2XD</div>
+          <code>Waiting for you to approve...</code>
+        </main>
+      </figure>
+      <figure>
+        <figcaption>2. Clerk's page, opened without the link</figcaption>
+        <main class="screen later body">
+          <strong>[Clerk]</strong>
+          <h1>Enter the code</h1>
           <label for="code">
             Code from your terminal
             <input id="code" class="field code" placeholder="____-____" />
@@ -21,59 +39,46 @@
             <button type="button" class="main">Continue</button>
           </div>
           <p class="muted">
-            No code yet? Run <code>agent-tools login</code> on the machine.
+            Clerk asks you to sign in first if you aren't. The link in the
+            terminal fills in the code.
           </p>
         </main>
       </figure>
       <figure>
-        <figcaption>2. Approve (the CLI's link starts here)</figcaption>
-        <main class="screen body">
-          <strong>agent-tools</strong>
-          <h1>Sign in this machine?</h1>
-          <p>Your terminal should show this code:</p>
+        <figcaption>3. Clerk's page: approve</figcaption>
+        <main class="screen later body">
+          <strong>[Clerk]</strong>
+          <h1>agent-tools CLI wants to sign in</h1>
           <div class="code">KQ7M-R2XD</div>
           <dl>
-            <dt>Machine</dt>
-            <dd>laptop</dd>
-            <dt>System</dt>
-            <dd>macOS, CLI 0.3.1</dd>
-            <dt>Asked</dt>
-            <dd>1 min ago</dd>
-            <dt>From</dt>
-            <dd>[city], [IP address]</dd>
+            <dt>App</dt>
+            <dd>agent-tools CLI</dd>
+            <dt>Asks for</dt>
+            <dd>Your profile</dd>
           </dl>
-          <p>
-            It can use <strong>every tool you have</strong>, including your home
-            lab. Your keys stay in the hosted app.
-          </p>
           <div class="actions stack">
-            <button type="button" class="main">Approve</button>
+            <button type="button">Approve</button>
             <button type="button">Deny</button>
           </div>
-          <p class="muted">Didn't start this yourself? Deny it.</p>
-        </main>
-      </figure>
-      <figure>
-        <figcaption>3. Approved</figcaption>
-        <main class="screen body">
-          <strong>agent-tools</strong>
-          <h1>laptop is signed in</h1>
-          <p>Go back to your terminal. You can close this page.</p>
-          <p><a href="machines.html">See all machines</a></p>
-        </main>
-      </figure>
-      <figure>
-        <figcaption>4. Wrong or expired code</figcaption>
-        <main class="screen body">
-          <strong>agent-tools</strong>
-          <h1>That code doesn't work</h1>
-          <p>
-            It may be mistyped, already used, or older than 10 minutes. Run
-            <code>agent-tools login</code> again for a new one.
+          <p class="muted">
+            Not shown here: the machine's name, system or location, or that it
+            gets every tool you have.
           </p>
-          <div class="actions stack">
-            <button type="button" class="main">Enter another code</button>
-          </div>
+        </main>
+      </figure>
+      <figure>
+        <figcaption>4. Terminal: how it ends</figcaption>
+        <main class="screen body">
+          <h2>Approved</h2>
+          <code>Signed in as laptop.</code>
+          <h2>Denied</h2>
+          <code>Sign-in was denied.</code>
+          <h2>Not approved within 10 minutes</h2>
+          <code>The code expired. Run: agent-tools login</code>
+          <p class="muted">
+            The machine tells our app its name after you approve, and then shows
+            up in <a href="machines.html">Machines</a>.
+          </p>
         </main>
       </figure>
     </div>
