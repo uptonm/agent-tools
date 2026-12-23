@@ -237,3 +237,18 @@ It runs on the home box, so set that up first.
 | accept a self-signed certificate | Only for an `https://` address with a certificate that you made yourself                    |
 
 To make a token: in Home Assistant, open your profile, **Security**, **Long-lived access tokens**, and select **Create token**. It can do everything its user can.
+
+## Beszel
+
+It runs on the home box, so set that up first.
+
+| Field                            | Where it comes from                                                              |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| address                          | `home` has it: `url`, under `beszel`. The box has to be able to reach it         |
+| email                            | `home` has it: `email`, under `beszel`                                           |
+| password                         | `home` has it, as a secret: `beszel:password`                                    |
+| accept a self-signed certificate | On if `home` has `insecureTLS` on under `beszel`. Only for an `https://` address |
+
+Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
+
+It has to be a user with a password. One that signs in through another service can't be used.

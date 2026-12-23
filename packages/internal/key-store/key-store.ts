@@ -8,7 +8,8 @@ export type Service =
   | "graphite"
   | "tts"
   | "google"
-  | "github";
+  | "github"
+  | "beszel";
 
 export interface KeyStore {
   /** Everything this user saved for a service, by field. Use `readFields` for typed values. */

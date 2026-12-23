@@ -52,10 +52,18 @@
         "zod": "4.6.7",
       },
     },
+    "packages/beszel": {
+      "name": "@agent-tools/beszel",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "packages/catalog": {
       "name": "@agent-tools/catalog",
       "dependencies": {
         "@agent-tools/assistant": "workspace:*",
+        "@agent-tools/beszel": "workspace:*",
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
@@ -132,6 +140,7 @@
     "tests": {
       "name": "@agent-tools/tests",
       "dependencies": {
+        "@agent-tools/beszel": "workspace:*",
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/github": "workspace:*",
@@ -152,6 +161,8 @@
   },
   "packages": {
     "@agent-tools/assistant": ["@agent-tools/assistant@workspace:packages/assistant"],
+
+    "@agent-tools/beszel": ["@agent-tools/beszel@workspace:packages/beszel"],
 
     "@agent-tools/catalog": ["@agent-tools/catalog@workspace:packages/catalog"],
 
