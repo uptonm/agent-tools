@@ -58,7 +58,7 @@ async function createMachine() {
       let isAnswered = false;
       for await (const chunk of child.stdout) {
         stdout += Buffer.from(chunk).toString();
-        const code = stdout.match(/shows this code: (\S+)\n/)?.[1];
+        const code = stdout.match(/asks for a code: (\S+)\n/)?.[1];
         if (!code || isAnswered) continue;
         stack.clerk.decide(code, answer);
         isAnswered = true;

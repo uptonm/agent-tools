@@ -33,7 +33,8 @@ export async function login(argv: string[]): Promise<void> {
     await getCliSignIn(app),
     (link, code) => {
       console.log(`Open ${link}`);
-      console.log(`and check that it shows this code: ${code}`);
+      // The link fills the code in, and then Clerk's page doesn't show it.
+      console.log(`If it asks for a code: ${code}`);
       console.log("Waiting for you to approve...");
     },
   );

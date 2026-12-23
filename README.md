@@ -29,9 +29,9 @@ Both use the production build and a real Postgres. Clerk's and Linear's servers 
 
 ## Set up the real thing
 
-1. **Clerk.** Create an application, turn on its production instance, and make that invite-only. Create your own user. [Production needs a domain you own](https://clerk.com/docs/guides/development/deployment/vercel); a `*.vercel.app` address won't do.
+1. **Clerk.** Create an application, turn on its production instance, and make that invite-only. Create your own user. [Production needs a domain you own](https://clerk.com/docs/guides/development/deployment/vercel). A development instance also works on `*.vercel.app`, which is enough to try it out.
 2. **Clerk, for the CLI.** Under OAuth applications, add one called `agent-tools CLI`. Turn on **Public** and **Device authorization grant**, and allow the `profile` scope.
-3. **Vercel.** Create a project from this repo with `apps/mcp` as its root directory, on that domain. Add Neon from the Vercel marketplace, which sets both `DATABASE_URL` settings.
+3. **Vercel.** Create a project with `apps/mcp` as its root directory. Add Neon from the Vercel marketplace, connected to production only. That sets both `DATABASE_URL` settings.
 4. **Settings.** Add the rest of these to the Vercel project:
 
 | Setting                             | Value                                                                     |
@@ -44,8 +44,15 @@ Both use the production build and a real Postgres. Clerk's and Linear's servers 
 | `DATABASE_URL`                      | Neon's pooled address                                                     |
 | `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                           |
 
-5. **Tables.** Run `bun run --cwd apps/mcp db:migrate` with `DATABASE_URL_UNPOOLED` set, now and after each new migration.
-6. **Use it.** Open the app, add your Linear key under Connectors, then run:
+5. **Tables.** Run this now and after each new migration, from the repo's root:
+
+```sh
+vercel link --project agent-tools
+vercel env run -e production -- bun run --cwd apps/mcp db:migrate
+```
+
+6. **Deploy.** Run `vercel deploy --prod` from the repo's root. A changed setting only takes effect after a deploy.
+7. **Use it.** Open the app, add your Linear key under Connectors, then run:
 
 ```sh
 bun run build:cli
