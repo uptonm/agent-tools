@@ -47,8 +47,8 @@ export default async function Machines() {
         </tbody>
       </table>
       <p>
-        Add a machine: run <code>agent-tools login</code> on it, then approve
-        the code it shows.
+        Add a machine: run <code>agent-tools login</code> on it, then open the
+        link it prints and approve.
       </p>
     </>
   );
