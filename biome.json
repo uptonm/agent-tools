@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "formatter": {
+    "indentStyle": "space"
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noExplicitAny": "error"
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "process": "Read keys through KeyStore (context.keys), not directly.",
+              "node:process": "Read keys through KeyStore (context.keys), not directly.",
+              "bun": {
+                "importNames": ["env", "secrets"],
+                "message": "Read keys through KeyStore (context.keys), not directly."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "path": "./lint/no-direct-key-read.grit",
+      "includes": ["**", "!packages/internal/key-store/env.ts", "!tests/**"]
+    }
+  ]
+}
