@@ -1,10 +1,5 @@
 import { catalog } from "@agent-tools/catalog";
-import {
-  type Tool,
-  type ToolContext,
-  type ToolEffect,
-  ToolError,
-} from "@agent-tools/internal";
+import type { ToolEffect, ToolResult } from "@agent-tools/internal";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
   CallToolRequestSchema,
@@ -12,6 +7,7 @@ import {
   ListToolsRequestSchema,
   type ToolAnnotations,
 } from "@modelcontextprotocol/sdk/types.js";
+import { type Caller, callTool } from "./call-tool";
 
 const ANNOTATIONS: Record<ToolEffect, ToolAnnotations> = {
   read: { readOnlyHint: true, destructiveHint: false },
@@ -19,24 +15,15 @@ const ANNOTATIONS: Record<ToolEffect, ToolAnnotations> = {
   destructive: { readOnlyHint: false, destructiveHint: true },
 };
 
-async function callTool(
-  tool: Tool | undefined,
-  input: unknown,
-  context: ToolContext,
-): Promise<CallToolResult> {
-  try {
-    if (!tool) throw new ToolError("invalid_input", "No such tool.");
-    const output = await tool.run(input, context);
-    return { content: [{ type: "text", text: JSON.stringify(output) }] };
-  } catch (error) {
-    if (!(error instanceof ToolError)) throw error;
-    const text = `${error.code}: ${error.message}`;
-    return { isError: true, content: [{ type: "text", text }] };
-  }
+function toMcp(result: ToolResult): CallToolResult {
+  const text = result.ok
+    ? JSON.stringify(result.output)
+    : `${result.error.code}: ${result.error.message}`;
+  return { isError: !result.ok, content: [{ type: "text", text }] };
 }
 
 // The low-level Server, because McpServer would validate input a second time.
-export function createMcpServer(context: ToolContext): Server {
+export function createMcpServer(caller: Caller): Server {
   const server = new Server(
     { name: "agent-tools", version: "0.0.0" },
     { capabilities: { tools: {} } },
@@ -49,12 +36,8 @@ export function createMcpServer(context: ToolContext): Server {
       annotations: ANNOTATIONS[effect],
     })),
   }));
-  server.setRequestHandler(CallToolRequestSchema, ({ params }) =>
-    callTool(
-      catalog.find((tool) => tool.name === params.name),
-      params.arguments ?? {},
-      context,
-    ),
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
+    toMcp(await callTool(caller, params.name, params.arguments ?? {})),
   );
   return server;
 }

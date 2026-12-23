@@ -1,6 +1,19 @@
 export { ToolError, type ToolErrorCode } from "./errors";
+export {
+  type CatalogTool,
+  catalogSchema,
+  cliSignInSchema,
+  machineTokenSchema,
+  newMachineSchema,
+  type ToolResult,
+  toolResultSchema,
+} from "./hosted-api";
 export { postJson } from "./http";
-export type { KeyStore, Service } from "./key-store/key-store";
+export {
+  type KeyStore,
+  SERVICES,
+  type Service,
+} from "./key-store/key-store";
 export {
   defineTool,
   type Tool,

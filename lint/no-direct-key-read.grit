@@ -1,6 +1,6 @@
 language js
 
-// Key store adapters are the only files allowed to read keys. biome.json lists them.
+// The hosted app reads its settings in one file, and the CLI reads none. biome.json lists it.
 or {
   `process.env`,
   `process["env"]`,

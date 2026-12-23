@@ -1,0 +1,42 @@
+import { z } from "zod";
+import { TOOL_ERROR_CODES } from "./errors";
+
+/** What the CLI and the hosted app say to each other. */
+
+/** GET /api/cli/sign-in: where the CLI starts Clerk's device flow. */
+export const cliSignInSchema = z.object({
+  issuer: z.url(),
+  clientId: z.string(),
+});
+
+/** POST /api/machines, with the Clerk token from that flow as the bearer. */
+export const newMachineSchema = z.object({
+  name: z.string().min(1).max(253),
+  system: z.string().min(1).max(100),
+});
+export const machineTokenSchema = z.object({ token: z.string() });
+
+/** GET /api/tools, with the machine token as the bearer from here on. */
+const catalogToolSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  effect: z.enum(["read", "write", "destructive"]),
+  inputSchema: z.looseObject({
+    type: z.literal("object"),
+    properties: z
+      .record(z.string(), z.looseObject({ type: z.string().optional() }))
+      .optional(),
+  }),
+});
+export const catalogSchema = z.object({ tools: z.array(catalogToolSchema) });
+export type CatalogTool = z.output<typeof catalogToolSchema>;
+
+/** POST /api/tools/:name. A tool that fails still answers 200: 401 only ever means signed out. */
+export const toolResultSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), output: z.unknown() }),
+  z.object({
+    ok: z.literal(false),
+    error: z.object({ code: z.enum(TOOL_ERROR_CODES), message: z.string() }),
+  }),
+]);
+export type ToolResult = z.output<typeof toolResultSchema>;

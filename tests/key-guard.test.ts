@@ -46,17 +46,15 @@ test.each([
   expect(await lint("packages/linear/leak.ts", source)).toContain(GUARD);
 });
 
-test.each(["apps/mcp/leak.ts", "packages/internal/key-store/leak.ts"])(
+test.each(["apps/mcp/leak.ts", "apps/mcp/db/leak.ts", "apps/cli/leak.ts"])(
   "%s cannot read a key directly either",
   async (path) => {
     expect(await lint(path, DIRECT_READ)).toContain(GUARD);
   },
 );
 
-test("the env key store can", async () => {
-  expect(await lint("packages/internal/key-store/env.ts", DIRECT_READ)).toEqual(
-    [],
-  );
+test("the hosted app's settings file can", async () => {
+  expect(await lint("apps/mcp/settings.ts", DIRECT_READ)).toEqual([]);
 });
 
 test("other uses of process are fine", async () => {

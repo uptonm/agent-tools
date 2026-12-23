@@ -1,15 +1,27 @@
-import { parseArgs } from "node:util";
-import { type Tool, ToolError } from "@agent-tools/internal";
+import { type ParseArgsConfig, parseArgs } from "node:util";
+import { type CatalogTool, ToolError } from "@agent-tools/internal";
 
 interface Flag {
   name: string;
   type: "string" | "number" | "integer" | "boolean";
 }
 
-export function flagsOf(tool: Tool): Flag[] {
+/** Reads flags, reporting a wrong one as a ToolError. */
+export function readFlags<
+  Options extends NonNullable<ParseArgsConfig["options"]>,
+>(argv: string[], options: Options) {
+  try {
+    return parseArgs({ args: argv, options }).values;
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    throw new ToolError("invalid_input", message, { cause });
+  }
+}
+
+export function flagsOf(tool: CatalogTool): Flag[] {
   return Object.entries(tool.inputSchema.properties ?? {}).map(
     ([name, schema]) => {
-      const type = typeof schema === "object" ? schema.type : undefined;
+      const { type } = schema;
       switch (type) {
         case "string":
         case "number":
@@ -25,25 +37,19 @@ export function flagsOf(tool: Tool): Flag[] {
 
 /** Turns flags into raw tool input. The tool itself validates the values. */
 export function parseFlags(
-  tool: Tool,
+  tool: CatalogTool,
   argv: string[],
 ): Record<string, unknown> {
   const flags = flagsOf(tool);
-  let values: Record<string, unknown>;
-  try {
-    ({ values } = parseArgs({
-      args: argv,
-      options: Object.fromEntries(
-        flags.map(({ name, type }) => [
-          name,
-          { type: type === "boolean" ? "boolean" : "string" } as const,
-        ]),
-      ),
-    }));
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    throw new ToolError("invalid_input", message, { cause });
-  }
+  const values: Record<string, unknown> = readFlags(
+    argv,
+    Object.fromEntries(
+      flags.map(({ name, type }) => [
+        name,
+        { type: type === "boolean" ? "boolean" : "string" } as const,
+      ]),
+    ),
+  );
 
   const input: Record<string, unknown> = {};
   for (const { name, type } of flags) {
