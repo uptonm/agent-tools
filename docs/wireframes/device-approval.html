@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Device approval (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <div class="frames phones">
+      <figure>
+        <figcaption>1. Opened without a code</figcaption>
+        <main class="screen body">
+          <strong>agent-tools</strong>
+          <h1>Sign in a machine</h1>
+          <label for="code">
+            Code from your terminal
+            <input id="code" class="field code" placeholder="____-____" />
+          </label>
+          <div class="actions stack">
+            <button type="button" class="main">Continue</button>
+          </div>
+          <p class="muted">
+            No code yet? Run <code>agent-tools login</code> on the machine.
+          </p>
+        </main>
+      </figure>
+      <figure>
+        <figcaption>2. Approve (the CLI's link starts here)</figcaption>
+        <main class="screen body">
+          <strong>agent-tools</strong>
+          <h1>Sign in this machine?</h1>
+          <p>Your terminal should show this code:</p>
+          <div class="code">KQ7M-R2XD</div>
+          <dl>
+            <dt>Machine</dt>
+            <dd>laptop</dd>
+            <dt>System</dt>
+            <dd>macOS, CLI 0.3.1</dd>
+            <dt>Asked</dt>
+            <dd>1 min ago</dd>
+            <dt>From</dt>
+            <dd>[city], [IP address]</dd>
+          </dl>
+          <p>
+            It will be able to pull <strong>all your keys</strong>: Linear,
+            GitHub, Home-lab A.
+          </p>
+          <div class="actions stack">
+            <button type="button" class="main">Approve</button>
+            <button type="button">Deny</button>
+          </div>
+          <p class="muted">Didn't start this yourself? Deny it.</p>
+        </main>
+      </figure>
+      <figure>
+        <figcaption>3. Approved</figcaption>
+        <main class="screen body">
+          <strong>agent-tools</strong>
+          <h1>laptop is signed in</h1>
+          <p>Go back to your terminal. You can close this page.</p>
+          <p><a href="machines.html">See all machines</a></p>
+        </main>
+      </figure>
+      <figure>
+        <figcaption>4. Wrong or expired code</figcaption>
+        <main class="screen body">
+          <strong>agent-tools</strong>
+          <h1>That code doesn't work</h1>
+          <p>
+            It may be mistyped, already used, or older than 10 minutes. Run
+            <code>agent-tools login</code> again for a new one.
+          </p>
+          <div class="actions stack">
+            <button type="button" class="main">Enter another code</button>
+          </div>
+        </main>
+      </figure>
+    </div>
+  </body>
+</html>

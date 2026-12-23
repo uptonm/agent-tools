@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Machines (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <figure>
+      <figcaption>Main view</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html">Connectors</a>
+          <a href="machines.html" aria-current="page">Machines</a>
+          <a href="agents.html">Agents</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <div class="head">
+            <h1>Machines</h1>
+            <a class="button" href="device-approval.html">Enter a code</a>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Machine</th>
+                <th>Last seen</th>
+                <th>CLI version</th>
+                <th>Keys it has pulled</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>laptop<small>macOS, signed in Dec 20</small></th>
+                <td>4 min ago</td>
+                <td>0.3.1</td>
+                <td>Linear, GitHub</td>
+                <td>
+                  <div class="actions"><button type="button">Revoke</button></div>
+                </td>
+              </tr>
+              <tr>
+                <th>home-server<small>Linux, signed in Dec 21</small></th>
+                <td>1 h ago</td>
+                <td>0.3.1</td>
+                <td>Linear, Home-lab A</td>
+                <td>
+                  <div class="actions"><button type="button">Revoke</button></div>
+                </td>
+              </tr>
+              <tr>
+                <th>old-desktop<small>Windows, signed in Sep 2</small></th>
+                <td>94 days ago</td>
+                <td>0.2.0<small>Update to 0.3.1</small></td>
+                <td>GitHub</td>
+                <td>
+                  <div class="actions"><button type="button">Revoke</button></div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="box note">
+            <p>
+              <strong>Add a machine:</strong> run <code>agent-tools login</code>
+              on it, then approve the code it shows.
+            </p>
+          </div>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames">
+      <figure>
+        <figcaption>Dialog: revoke a machine</figcaption>
+        <div class="screen body">
+          <h2>Revoke old-desktop?</h2>
+          <p>It will be signed out and can't pull keys again.</p>
+          <div class="box note">
+            <strong>It may still have your GitHub key</strong>
+            <p>
+              Revoking doesn't take back keys it already pulled. If the machine
+              is lost or not yours any more, replace the key too.
+            </p>
+            <p><a href="connectors.html">Replace GitHub key</a></p>
+          </div>
+          <div class="actions">
+            <button type="button" class="main">Revoke</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>What that machine's terminal says next time</figcaption>
+        <div class="screen body">
+          <code>$ agent-tools linear list-my-issues</code>
+          <code>This machine is signed out. Run: agent-tools login</code>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connectors (wireframe)</title>
+    <link rel="stylesheet" href="wireframe.css" />
+  </head>
+  <body>
+    <figure>
+      <figcaption>Main view</figcaption>
+      <div class="screen">
+        <nav class="bar">
+          <strong>agent-tools</strong>
+          <a href="connectors.html" aria-current="page">Connectors</a>
+          <a href="machines.html">Machines</a>
+          <a href="agents.html">Agents</a>
+          <span class="account">Mike ▾</span>
+        </nav>
+        <main class="body">
+          <h1>Connectors</h1>
+          <table>
+            <thead>
+              <tr>
+                <th>Connector</th>
+                <th>Status</th>
+                <th>Key</th>
+                <th>Works in</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>Linear</th>
+                <td>
+                  <span class="status">Connected</span>
+                  <small>Checked 2 min ago</small>
+                </td>
+                <td><code>••••3f9a</code><small>Added Dec 20</small></td>
+                <td><span class="tag">CLI</span> <span class="tag">MCP</span></td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>GitHub</th>
+                <td>
+                  <span class="status invalid">Invalid</span>
+                  <small>GitHub rejected this key 10 min ago</small>
+                </td>
+                <td><code>••••c21e</code><small>Added Sep 14</small></td>
+                <td><span class="tag">CLI</span> <span class="tag">MCP</span></td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="main">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>Home-lab A</th>
+                <td>
+                  <span class="status">Connected</span>
+                  <small>Last worked on home-server 1 h ago</small>
+                </td>
+                <td><code>••••88b0</code><small>Added Dec 21</small></td>
+                <td>
+                  <span class="tag">CLI only</span>
+                  <small>Needs your home network</small>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button type="button">Replace</button>
+                    <button type="button">Remove</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>Home-lab B</th>
+                <td><span class="status missing">Missing</span></td>
+                <td>None</td>
+                <td>
+                  <span class="tag">CLI only</span>
+                  <small>Needs your home network</small>
+                </td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="main">Add key</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </main>
+      </div>
+    </figure>
+
+    <div class="frames">
+      <figure>
+        <figcaption>Dialog: add or replace a key</figcaption>
+        <div class="screen body">
+          <h2>Replace GitHub key</h2>
+          <p><a href="#new-key">Create a key on GitHub ↗</a></p>
+          <p class="muted">It needs: [permissions this connector uses]</p>
+          <label for="new-key">
+            New key
+            <input id="new-key" class="field" placeholder="Paste key" />
+          </label>
+          <p>
+            We check the key with GitHub first. The old key stays until the new
+            one works. You can't view a key after saving it.
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Check and save</button>
+            <button type="button">Cancel</button>
+          </div>
+          <div class="box note">
+            <strong>If the check fails</strong>
+            <p>GitHub rejected this key. Nothing was changed.</p>
+          </div>
+        </div>
+      </figure>
+      <figure>
+        <figcaption>Dialog: remove a key</figcaption>
+        <div class="screen body">
+          <h2>Remove Linear key?</h2>
+          <p>Linear stops working for these:</p>
+          <ul>
+            <li>Machines: laptop, home-server</li>
+            <li>Agents: Muse, Claude</li>
+          </ul>
+          <p>
+            This doesn't cancel the key. Any copy of it works until you delete
+            it on Linear.
+            <a href="#new-key">Open Linear's key settings ↗</a>
+          </p>
+          <div class="actions">
+            <button type="button" class="main">Remove key</button>
+            <button type="button">Cancel</button>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </body>
+</html>
