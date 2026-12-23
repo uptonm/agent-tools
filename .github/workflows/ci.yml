@@ -90,11 +90,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      - run: bun ci
+        working-directory: .github/vercel
       # Swaps GitHub's token for this job for a Vercel one that lasts 10 minutes.
       - uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
         with:
           team: team_PksHIceAWlx1p1NMDH6vlHJg
-      - run: bunx vercel@69.10.0 deploy --prod
+      - run: .github/vercel/node_modules/.bin/vercel deploy --prod
 
   # After the deploy, so a new CLI never meets an older hosted app.
   release:
