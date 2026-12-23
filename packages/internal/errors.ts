@@ -1,5 +1,13 @@
-export type ToolErrorCode =
-  "invalid_input" | "missing_key" | "unauthorized" | "upstream";
+export const TOOL_ERROR_CODES = [
+  "invalid_input",
+  "missing_key",
+  "unauthorized",
+  "upstream",
+  "signed_out",
+  "internal",
+] as const;
+
+export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
 
 /** A failure the caller can act on. Its message is shown as is, so never put a key in it. */
 export class ToolError extends Error {

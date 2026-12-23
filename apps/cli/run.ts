@@ -1,49 +1,54 @@
-import { catalog } from "@agent-tools/catalog";
-import { type Tool, type ToolContext, ToolError } from "@agent-tools/internal";
+import { type CatalogTool, ToolError } from "@agent-tools/internal";
 import { flagsOf, parseFlags } from "./args";
-
-interface CliResult {
-  exitCode: number;
-  stdout?: string;
-  stderr?: string;
-}
+import { callTool, getCatalog } from "./hosted-app";
+import { login } from "./login";
+import { readLogin, SIGNED_OUT } from "./saved-login";
 
 /** `linear_list_my_issues` becomes `linear list-my-issues`. */
-function commandOf(tool: Tool): [service: string, action: string] {
-  const [service = "", ...action] = tool.name.split("_");
-  return [service, action.join("-")];
+function commandOf(tool: CatalogTool): string {
+  const [service, ...action] = tool.name.split("_");
+  return `${service} ${action.join("-")}`;
 }
 
-function help(): string {
+function help(catalog: CatalogTool[]): string {
   const commands = catalog.map((tool) => {
     const flags = flagsOf(tool).map(
       ({ name, type }) => ` [--${name} <${type}>]`,
     );
-    return `  ${commandOf(tool).join(" ")}${flags.join("")}\n      ${tool.description}`;
+    return `  ${commandOf(tool)}${flags.join("")}\n      ${tool.description}`;
   });
-  return `Usage: agent-tools <service> <action> [flags]\n\n${commands.join("\n")}`;
+  return [
+    "Usage: agent-tools <command> [flags]\n",
+    "  login [--app <address>]\n      Sign this machine in.",
+    ...commands,
+  ].join("\n");
 }
 
-export async function runCli(
-  argv: string[],
-  context: ToolContext,
-): Promise<CliResult> {
+/** Prints the result of a command. Throws a ToolError when it fails. */
+export async function run(argv: string[]): Promise<void> {
   const [service, action, ...flags] = argv;
-  if (service === undefined || service === "--help") {
-    return { exitCode: 0, stdout: help() };
+  if (service === "login") return login(argv.slice(1));
+
+  const saved = await readLogin();
+  const wantsHelp = service === undefined || service === "--help";
+  if (!saved) {
+    if (wantsHelp) return console.log(help([]));
+    throw new ToolError("signed_out", SIGNED_OUT);
   }
 
-  const tool = catalog.find((candidate) => {
-    const command = commandOf(candidate);
-    return command[0] === service && command[1] === action;
-  });
-  if (!tool) return { exitCode: 2, stderr: help() };
+  const catalog = await getCatalog(saved);
+  if (wantsHelp) return console.log(help(catalog));
 
-  try {
-    const output = await tool.run(parseFlags(tool, flags), context);
-    return { exitCode: 0, stdout: JSON.stringify(output, null, 2) };
-  } catch (error) {
-    if (!(error instanceof ToolError)) throw error;
-    return { exitCode: 1, stderr: `${error.code}: ${error.message}` };
+  const tool = catalog.find(
+    (each) => commandOf(each) === `${service} ${action}`,
+  );
+  if (!tool) {
+    throw new ToolError(
+      "invalid_input",
+      `No such command.\n\n${help(catalog)}`,
+    );
   }
+  const result = await callTool(saved, tool.name, parseFlags(tool, flags));
+  if (!result.ok) throw new ToolError(result.error.code, result.error.message);
+  console.log(JSON.stringify(result.output, null, 2));
 }

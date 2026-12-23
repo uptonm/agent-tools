@@ -1,30 +1,62 @@
 # agent-tools
 
-One list of tools, usable from a CLI and from an MCP server.
+One list of tools, usable from a CLI and from an MCP server. A hosted app makes every call and holds every connector key. Machines hold only a token of their own, which the owner can revoke.
 
 ```
-apps/cli           catalog -> commands, compiled to one binary with Bun
-apps/mcp           catalog -> MCP tools, a Next.js route at /api/mcp
-packages/internal  defineTool, KeyStore, HTTP, errors
+apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
+apps/mcp           the hosted app, on Next.js
+  app/             pages, and the API the CLI and MCP clients call
+  auth/            clerk.ts (the only file that talks to Clerk), machine tokens
+  db/              the only code that talks to Neon: schema, migrations, keys, machines, activity
+  call-tool.ts     the one way to run a tool, so every call is logged
+  settings.ts      the only file that reads the environment
+packages/internal  defineTool, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of tools
 packages/linear    client.ts (the only file that talks to Linear), operations/, tools/
-lint               the Biome rule that keeps key reads inside key stores
-tests              checks that span the apps
+lint               the Biome rule that keeps connectors from reading keys themselves
+tests              end-to-end tests, and the local stack they run on
 ```
 
-## Run it
+## Run it without any accounts
 
 ```sh
 bun install
-bun run check        # types, lint, tests
-bun run build:cli    # writes dist/agent-tools
-
-LINEAR_API_KEY=... dist/agent-tools linear list-my-issues --limit 5
-LINEAR_API_KEY=... bun run --cwd apps/mcp dev    # http://127.0.0.1:3000/api/mcp
+bun run check    # types, lint, tests
+bun run local    # builds the CLI, starts the hosted app, prints how to sign in
 ```
 
-The MCP route only answers requests from this machine until Clerk sign-in exists.
+Both use the production build and a real Postgres. Clerk's and Linear's servers are fakes. They need `node` and `openssl`.
+
+## Set up the real thing
+
+1. **Clerk.** Create an application and make it invite-only. Create your own user.
+2. **Clerk, for the CLI.** Under OAuth applications, add one called `agent-tools CLI`. Turn on **Public** and **Device authorization grant**, and allow the `profile` scope.
+3. **Vercel.** Create a project from this repo with `apps/mcp` as its root directory. Add Neon from the Vercel marketplace, which sets both `DATABASE_URL` settings.
+4. **Settings.** Add the rest of these to the Vercel project:
+
+| Setting                             | Value                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | From Clerk's API keys page                                                |
+| `CLERK_SECRET_KEY`                  | From Clerk's API keys page                                                |
+| `CLERK_CLI_CLIENT_ID`               | Client ID of the OAuth application from step 2                            |
+| `OWNER_USER_ID`                     | Your user ID in Clerk, `user_...`                                         |
+| `KEY_ENCRYPTION_KEY`                | Output of `openssl rand -base64 32`. Without it, saved keys can't be read |
+| `DATABASE_URL`                      | Neon's pooled address                                                     |
+| `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                           |
+
+5. **Tables.** Run `bun run --cwd apps/mcp db:migrate` with `DATABASE_URL_UNPOOLED` set, now and after each new migration.
+6. **Use it.** Open the app, add your Linear key under Connectors, then run:
+
+```sh
+bun run build:cli
+dist/agent-tools login --app https://your-app.vercel.app
+dist/agent-tools linear list-my-issues --limit 5
+```
+
+MCP clients connect to `/api/mcp` with a machine's token as the bearer, until agents have their own sign-in.
 
 ## Add a tool
 
-Define it with `defineTool` in its connector's `tools/` and add it to the connector's list. Both apps pick it up from the catalog. A tool gets keys only from `context.keys`; reading the environment anywhere else fails lint.
+Define it with `defineTool` in its connector's `tools/` and add it to the connector's list. The hosted app picks it up from the catalog, and the CLI gets its commands from the hosted app. A tool gets keys only from `context.keys`; reading the environment anywhere but `settings.ts` fails lint.
+
+After changing `apps/mcp/db/schema.ts`, run `bun run --cwd apps/mcp db:generate`.

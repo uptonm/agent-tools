@@ -1,0 +1,36 @@
+/* Low-fi on purpose, like docs/wireframes. */
+body {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 16px;
+  color: #222;
+  font:
+    14px / 1.5 system-ui,
+    sans-serif;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #aaa;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid #ccc;
+  text-align: left;
+}
+
+small {
+  color: #666;
+  font-weight: normal;
+}

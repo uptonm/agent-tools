@@ -1,0 +1,14 @@
+import { resolveCaller, signedOut } from "../../../../auth/caller";
+import { callTool } from "../../../../call-tool";
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ name: string }> },
+): Promise<Response> {
+  const caller = await resolveCaller(request);
+  if (!caller) return signedOut();
+
+  const input = await request.json().catch(() => null);
+  const { name } = await params;
+  return Response.json(await callTool(caller, name, input));
+}

@@ -1,0 +1,244 @@
+import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { join } from "node:path";
+
+/**
+ * Stands in for Clerk's servers, so the real Clerk SDK and the real CLI run
+ * against it. Follows Clerk's device flow docs. Everyone is `OWNER` unless a
+ * test says otherwise.
+ */
+export const OWNER = "user_owner";
+export const CLI_CLIENT_ID = "fake-cli-client";
+export const SECRET_KEY = "sk_live_fake";
+
+interface Attempt {
+  userCode: string;
+  clientId: string;
+  state: "pending" | "denied" | "expired" | { approvedBy: string };
+}
+
+const base64url = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/** Clerk's address is always https, so the CLI needs a certificate to trust. */
+function createCertificate(folder: string) {
+  const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
+  const { exitCode, stderr } = Bun.spawnSync(
+    `openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fake-clerk
+      -addext subjectAltName=IP:127.0.0.1,DNS:localhost -keyout ${key} -out ${cert}`.split(
+      /\s+/,
+    ),
+  );
+  if (exitCode !== 0) throw new Error(stderr.toString());
+  return { key, cert };
+}
+
+export function startFakeClerk(folder: string) {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const attempts = new Map<string, Attempt>();
+  const opaqueTokens = new Map<string, { clientId: string; userId: string }>();
+
+  function signJwt(header: object, claims: object): string {
+    const now = Math.floor(Date.now() / 1000);
+    const unsigned = [
+      { alg: "RS256", kid: "fake", ...header },
+      {
+        iss: clerk.url.origin,
+        iat: now - 5,
+        nbf: now - 5,
+        exp: now + 3600,
+        ...claims,
+      },
+    ]
+      .map(base64url)
+      .join(".");
+    const signature = sign("sha256", Buffer.from(unsigned), privateKey);
+    return `${unsigned}.${signature.toString("base64url")}`;
+  }
+
+  /** Clerk issues JWTs unless the app is set to opaque tokens. */
+  function issueToken(
+    clientId: string,
+    userId: string,
+    format: "jwt" | "opaque" = "jwt",
+  ): string {
+    if (format === "jwt") {
+      return signJwt(
+        { typ: "at+jwt" },
+        { sub: userId, client_id: clientId, scope: "profile" },
+      );
+    }
+    const token = `oat_${randomBytes(16).toString("hex")}`;
+    opaqueTokens.set(token, { clientId, userId });
+    return token;
+  }
+
+  function decide(userCode: string, state: Attempt["state"]): void {
+    const found = [...attempts.values()].find(
+      (attempt) => attempt.userCode === userCode,
+    );
+    if (!found) throw new Error(`No sign-in is waiting on ${userCode}.`);
+    found.state = state;
+  }
+
+  /** The cookies Clerk sets in a browser that signed in. */
+  function sessionCookies(userId: string): string[] {
+    const session = signJwt(
+      // The category marks a session, as opposed to a token for a machine.
+      { typ: "JWT", cat: "cl_B7d4PD111AAA" },
+      { sub: userId, sid: "sess_fake", azp: "http://localhost" },
+    );
+    return [`__session=${session}`, "__client_uat=1"];
+  }
+
+  // What Clerk serves to browsers and to the CLI.
+  const { key, cert } = createCertificate(folder);
+  const clerk = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    tls: { key: Bun.file(key), cert: Bun.file(cert) },
+    routes: {
+      "/.well-known/oauth-authorization-server": ({ url }) => {
+        const { origin } = new URL(url);
+        return Response.json({
+          issuer: origin,
+          device_authorization_endpoint: `${origin}/oauth/device_authorization`,
+          token_endpoint: `${origin}/oauth/token`,
+        });
+      },
+      "/oauth/device_authorization": {
+        async POST(request) {
+          const clientId = (await request.formData()).get("client_id");
+          if (clientId !== CLI_CLIENT_ID) {
+            return Response.json({ error: "invalid_client" }, { status: 401 });
+          }
+          const deviceCode = randomBytes(16).toString("hex");
+          const half = () => randomBytes(2).toString("hex").toUpperCase();
+          const userCode = `${half()}-${half()}`;
+          attempts.set(deviceCode, { userCode, clientId, state: "pending" });
+          const page = `${new URL(request.url).origin}/device`;
+          return Response.json({
+            device_code: deviceCode,
+            user_code: userCode,
+            verification_uri: page,
+            verification_uri_complete: `${page}?user_code=${userCode}`,
+            expires_in: 600,
+            // Clerk says 5. Shorter here, to keep the tests quick.
+            interval: 0.1,
+          });
+        },
+      },
+      "/oauth/token": {
+        async POST(request) {
+          const code = String((await request.formData()).get("device_code"));
+          const attempt = attempts.get(code);
+          const refuse = (error: string) =>
+            Response.json({ error }, { status: 400 });
+          if (!attempt) return refuse("invalid_grant");
+          const { state, clientId } = attempt;
+          if (state === "pending") return refuse("authorization_pending");
+          attempts.delete(code);
+          if (state === "denied") return refuse("access_denied");
+          if (state === "expired") return refuse("expired_token");
+          return Response.json({
+            access_token: issueToken(clientId, state.approvedBy),
+            token_type: "Bearer",
+            expires_in: 86_400,
+            scope: "profile",
+          });
+        },
+      },
+      "/device": {
+        GET(request) {
+          const code = new URL(request.url).searchParams.get("user_code");
+          return new Response(
+            `<h1>Fake Clerk, for local testing</h1><form method="post">
+              <input name="code" value="${Bun.escapeHTML(code ?? "")}">
+              <button name="state" value="approve">Approve</button>
+              <button name="state" value="deny">Deny</button></form>`,
+            { headers: { "content-type": "text/html" } },
+          );
+        },
+        async POST(request) {
+          const form = await request.formData();
+          const isApproved = form.get("state") === "approve";
+          decide(
+            String(form.get("code")),
+            isApproved ? { approvedBy: OWNER } : "denied",
+          );
+          return new Response(isApproved ? "Approved" : "Denied");
+        },
+      },
+      // Browsers share cookies between ports, so on localhost these also reach the app.
+      "/sign-in": (request) => {
+        const back = new URL(request.url).searchParams.get("redirect_url");
+        const headers = new Headers({ location: back ?? "/" });
+        for (const cookie of sessionCookies(OWNER)) {
+          headers.append("set-cookie", `${cookie}; Path=/`);
+        }
+        return new Response(null, { status: 302, headers });
+      },
+    },
+    fetch: () => new Response("Not found", { status: 404 }),
+  });
+
+  // What Clerk serves to the hosted app, which proves itself with the secret key.
+  // The SDK only parses this exact content type, without Bun's charset.
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  const backend = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if (request.headers.get("authorization") !== `Bearer ${SECRET_KEY}`) {
+        return reply({ errors: [] }, 401);
+      }
+      const { pathname } = new URL(request.url);
+      if (pathname === "/v1/jwks") {
+        const jwk = publicKey.export({ format: "jwk" });
+        return reply({
+          keys: [{ ...jwk, kid: "fake", alg: "RS256", use: "sig" }],
+        });
+      }
+      if (pathname === "/oauth_applications/access_tokens/verify") {
+        const { access_token } = await request.json();
+        const grant = opaqueTokens.get(access_token);
+        if (grant) {
+          return reply({
+            object: "clerk_idp_oauth_access_token",
+            id: "oat_fake",
+            client_id: grant.clientId,
+            subject: grant.userId,
+            scopes: ["profile"],
+            revoked: false,
+            expired: false,
+          });
+        }
+      }
+      return reply({ errors: [] }, 404);
+    },
+  });
+
+  return {
+    certificate: cert,
+    env: {
+      CLERK_API_URL: backend.url.origin,
+      CLERK_SECRET_KEY: SECRET_KEY,
+      CLERK_CLI_CLIENT_ID: CLI_CLIENT_ID,
+      OWNER_USER_ID: OWNER,
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_live_${btoa(`${clerk.url.host}$`)}`,
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: `https://localhost:${clerk.port}/sign-in`,
+      NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED: "1",
+    },
+    issueToken,
+    decide,
+    sessionCookies,
+    async stop() {
+      await Promise.all([clerk.stop(true), backend.stop(true)]);
+    },
+  };
+}

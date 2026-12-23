@@ -1,0 +1,85 @@
+import {
+  type CatalogTool,
+  catalogSchema,
+  cliSignInSchema,
+  machineTokenSchema,
+  ToolError,
+  type ToolResult,
+  toolResultSchema,
+} from "@agent-tools/internal";
+import type { z } from "zod";
+import { type SavedLogin, SIGNED_OUT } from "./saved-login";
+
+// Longer than the hosted app gives a connector, so its error arrives first.
+const TIMEOUT_MS = 30_000;
+
+/** The only file that talks to the hosted app. */
+async function send<Schema extends z.ZodType>(
+  app: string,
+  path: string,
+  schema: Schema,
+  options: { token?: string; body?: unknown; refusal?: string } = {},
+): Promise<z.output<Schema>> {
+  const { token, body, refusal = SIGNED_OUT } = options;
+  let response: Response;
+  try {
+    response = await fetch(new URL(path, app), {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (cause) {
+    throw new ToolError("upstream", `${app} did not answer.`, { cause });
+  }
+  if (response.status === 401) {
+    throw new ToolError("signed_out", refusal);
+  }
+  const parsed = schema.safeParse(await response.json().catch(() => undefined));
+  if (!response.ok || !parsed.success) {
+    throw new ToolError(
+      "upstream",
+      `${app} sent an unexpected response (${response.status}).`,
+    );
+  }
+  return parsed.data;
+}
+
+export function getCliSignIn(app: string) {
+  return send(app, "/api/cli/sign-in", cliSignInSchema);
+}
+
+export async function registerMachine(
+  app: string,
+  clerkToken: string,
+  machine: { name: string; system: string },
+): Promise<string> {
+  const { token } = await send(app, "/api/machines", machineTokenSchema, {
+    token: clerkToken,
+    body: machine,
+    refusal: "That account can't use this app.",
+  });
+  return token;
+}
+
+export async function getCatalog(login: SavedLogin): Promise<CatalogTool[]> {
+  const { tools } = await send(login.app, "/api/tools", catalogSchema, {
+    token: login.token,
+  });
+  return tools;
+}
+
+export function callTool(
+  login: SavedLogin,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<ToolResult> {
+  const path = `/api/tools/${encodeURIComponent(name)}`;
+  return send(login.app, path, toolResultSchema, {
+    token: login.token,
+    body: input,
+  });
+}

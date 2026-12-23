@@ -5,5 +5,10 @@
   "dependencies": {
     "@agent-tools/internal": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "embedded-postgres": "18.7.0-beta.19",
+    "pg": "^8.23.1"
   }
 }

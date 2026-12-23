@@ -10,7 +10,8 @@
   "scripts": {
     "check": "tsc --noEmit && biome check . && bun test",
     "build:cli": "bun build apps/cli/index.ts --compile --outfile dist/agent-tools",
-    "build:mcp": "bun run --cwd apps/mcp build"
+    "build:mcp": "bun run --cwd apps/mcp build",
+    "local": "bun run build:cli && bun tests/local-stack.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
