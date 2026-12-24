@@ -1,14 +1,14 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { google } from "@agent-tools/google";
 import type { ToolContext } from "@agent-tools/internal";
+import { paging } from "./fake-google";
+import { INJECTION, messages } from "./fake-google-data";
 import {
   accessTo,
   approve,
   GOOGLE_CLIENT,
   SCOPES,
 } from "./fake-google-sign-in";
-import "./fake-google";
-import { INJECTION, messages } from "./fake-google-data";
 
 const { connection, tools, status } = google;
 
@@ -60,6 +60,7 @@ let restore = () => {};
 afterEach(() => {
   restore();
   restore = () => {};
+  Object.assign(paging, { emptyPages: 0, repeatsToken: false });
 });
 
 const refusal = (status: number, reason: string) =>
@@ -210,6 +211,53 @@ test("trash and untrash work in batches and say what failed", async () => {
   expect(rest).toMatchObject({ restored: 199, hasMore: false });
 });
 
+test("an empty page with a next page isn't the end of a search", async () => {
+  paging.emptyPages = 2;
+  const q = "from:news";
+  const { content } = await call("gmail_count_messages", { q });
+  expect(content).toMatchObject({ matched: 510, hasMore: false });
+  expect(content.sample).toHaveLength(10);
+  expect(content.sample[0]).toMatchObject({ id: "news0", subject: "Issue 0" });
+
+  const change = { q, add: "Label_1", confirm };
+  expect(await call("gmail_modify_messages", change)).toMatchObject({
+    changed: 510,
+  });
+});
+
+test.each([
+  ["the same page comes again and again", { repeatsToken: true }, 2],
+  ["empty pages never end", { emptyPages: Number.POSITIVE_INFINITY }, 50],
+])("a search stops when %s, and says there's more", async (_, how, most) => {
+  Object.assign(paging, how);
+  // Without an end to it, a search that goes on forever would stop every test.
+  const seen: string[] = intercept(() =>
+    seen.length > 500 ? refusal(400, "tooMany") : undefined,
+  );
+  const countLists = () =>
+    seen.splice(0).filter((each) => each.endsWith("/messages")).length;
+  const q = "from:nobody";
+  const { content } = await call("gmail_count_messages", { q });
+  expect(content).toEqual({ matched: 0, hasMore: true, sample: [] });
+  // One search for the count, and one for the sample.
+  expect(countLists()).toBeLessThanOrEqual(2 * most);
+
+  // Nothing is changed when nobody knows what else matches.
+  expect(
+    await errorOf(call("gmail_modify_messages", { q, archive: true, confirm })),
+  ).toEqual({
+    code: "upstream",
+    message:
+      "Gmail didn't list every message that matches, so nothing was changed. Try again, or narrow the search.",
+  });
+  expect(countLists()).toBeLessThanOrEqual(most);
+  expect(await call("gmail_trash_messages", { q, confirm })).toEqual({
+    trashed: 0,
+    failed: [],
+    hasMore: true,
+  });
+});
+
 test.each([
   ["gmail_modify_messages", { q: "a", ids: "b", archive: true }],
   ["gmail_modify_messages", { archive: true }],
@@ -303,6 +351,31 @@ test("dates mean days in the calendar's own time zone", async () => {
   const { code } = await errorOf(boundsOf("2026-01-10T09:00:00", "2026-01-11"));
   expect(code).toBe("invalid_input");
 });
+
+test.each([
+  // The clocks go from 0:00 to 1:00, so the day starts at 1:00.
+  ["America/Santiago", "2026-09-06", "2026-09-06T04:00Z", "2026-09-07T03:00Z"],
+  ["America/Havana", "2026-03-08", "2026-03-08T05:00Z", "2026-03-09T04:00Z"],
+  // From 0:00 back to 23:00, so the day before is the long one.
+  ["America/Santiago", "2026-04-04", "2026-04-04T03:00Z", "2026-04-05T04:00Z"],
+  // From 1:00 back to 0:00, so midnight comes twice. The first one counts.
+  ["America/Havana", "2026-11-01", "2026-11-01T04:00Z", "2026-11-02T05:00Z"],
+  ["America/New_York", "2026-03-08", "2026-03-08T05:00Z", "2026-03-09T04:00Z"],
+  ["America/New_York", "2026-11-01", "2026-11-01T04:00Z", "2026-11-02T05:00Z"],
+])(
+  "in %s, %s is that whole day and no more",
+  async (timeZone, day, from, to) => {
+    intercept(({ url }) =>
+      url.endsWith("/calendarList/primary")
+        ? Response.json({ id: "me@example.com", summary: "Me", timeZone })
+        : undefined,
+    );
+    const range = { from: day, to: day, q: "x" };
+    const { content } = await call("calendar_list_events", range);
+    const bounds = [from, to].map((time) => new Date(time).toISOString());
+    expect(content.calendarSummary).toBe(bounds.join(" to "));
+  },
+);
 
 test("free_busy keeps what it can read, and limits the range", async () => {
   const ask = (to: string, calendarIds?: string) =>

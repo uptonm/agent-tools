@@ -279,6 +279,65 @@ test("a write needs confirmation over the CLI and MCP, and takes piped text", as
   });
 });
 
+test("the CLI and MCP get a call's answer when the log can't be written", async () => {
+  const machine = await createSignedInMachine();
+  const token = await machine.token();
+  const comment = (issue: string) =>
+    machine.run(
+      ...["linear", "comment-on-issue", "--issue", issue],
+      ...["--body", "Privately", "--confirm"],
+    );
+  const viaMcp = (issue: string) =>
+    callMcp(
+      token,
+      { issue, body: "Privately", confirm: true },
+      "linear_comment_on_issue",
+    );
+  const before = await countCalls();
+  const logged = stack.log().length;
+  await database.query(`
+    create function refuse() returns trigger language plpgsql as
+      $$ begin raise exception 'No: %', new; end $$;
+    create trigger refuse before insert on activity
+      for each row execute function refuse()`);
+  try {
+    const worked = await comment("ENG-18");
+    expect(worked).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(await viaMcp("ENG-18")).toMatchObject({ isError: false });
+    const failed = await comment("ENG-999");
+    expect(failed.stderr).toStartWith("not_found:");
+    expect(`${(await viaMcp("ENG-999")).text}\n`).toBe(failed.stderr);
+  } finally {
+    await database.query("drop function refuse cascade");
+  }
+  expect(await countCalls()).toBe(before);
+  const log = stack.log().slice(logged);
+  for (const outcome of ["ok", "not_found"]) {
+    const line = `Not saved: linear_comment_on_issue (${outcome}) in the activity log. Error: P0001.\n`;
+    expect(log.split(line)).toHaveLength(3);
+  }
+  for (const text of ["ENG-", "Privately", token, OWNER]) {
+    expect(log).not.toContain(text);
+  }
+
+  // Postgres refuses this character, and the entry is there all the same.
+  const answer = await fetch(new URL("/api/tools/x%00y", stack.app), {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: "{}",
+  });
+  expect(await answer.json()).toMatchObject({
+    error: { message: "No such tool." },
+  });
+  expect((await callMcp(token, {}, "x\0y")).text).toBe(
+    "invalid_input: No such tool.",
+  );
+  const { rows } = await database.query(
+    "select via from activity where tool = 'x\ufffdy' order by created_at",
+  );
+  expect(rows).toEqual([{ via: "cli" }, { via: "mcp" }]);
+}, 20_000);
+
 test.each(CONNECTOR_CASES)(
   "every $service tool gives the CLI and MCP the same answer",
   (connectorCase) => checkConnectorCase(clients, database, connectorCase),

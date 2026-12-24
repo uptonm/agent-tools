@@ -1,9 +1,11 @@
 import { ToolError } from "@agent-tools/internal";
 import type { GoogleClient } from "../../client";
-import { listMessageSummaries, listMessages } from "./read-messages";
+import { listMessages, summariesOf } from "./read-messages";
 
 /** Gmail's largest page. */
 const PAGE = 500;
+/** More than twice what the largest search needs with full pages. Gmail may send emptier ones. */
+const MOST_PAGES = 50;
 const SAMPLE = 10;
 
 /** Messages picked by a search, or by ID. */
@@ -26,7 +28,11 @@ export function selectionFrom(
   );
 }
 
-/** The IDs of up to `limit` selected messages, and whether there are more. */
+/**
+ * The IDs of up to `limit` selected messages, and whether there are more. An
+ * empty page isn't the end while it has a next one. A search that doesn't end
+ * is given up on, and then there are more too.
+ */
 export async function findIds(
   client: GoogleClient,
   selection: Selection,
@@ -37,8 +43,9 @@ export async function findIds(
     return { ids: ids.slice(0, limit), hasMore: ids.length > limit };
   }
   const ids: string[] = [];
+  const seen = new Set<string>();
   let pageToken: string | undefined;
-  do {
+  for (let pages = 0; pages < MOST_PAGES; pages++) {
     const maxResults = Math.min(PAGE, limit - ids.length);
     const page = await listMessages(client, {
       ...selection,
@@ -47,7 +54,9 @@ export async function findIds(
     });
     ids.push(...page.messages.map(({ id }) => id));
     pageToken = page.nextPageToken;
-  } while (pageToken && ids.length < limit);
+    if (!pageToken || seen.has(pageToken) || ids.length >= limit) break;
+    seen.add(pageToken);
+  }
   return { ids, hasMore: pageToken !== undefined };
 }
 
@@ -56,8 +65,11 @@ export async function sampleOf(client: GoogleClient, selection: Selection) {
   if ("ids" in selection) {
     return selection.ids.slice(0, SAMPLE).map((id) => ({ id }));
   }
-  const search = { ...selection, maxResults: SAMPLE };
-  const { messages } = await listMessageSummaries(client, search);
+  const { ids } = await findIds(client, selection, SAMPLE);
+  const messages = await summariesOf(
+    client,
+    ids.map((id) => ({ id })),
+  );
   return messages.map((message) => ({
     id: message.id,
     ...("from" in message && { from: message.from, subject: message.subject }),

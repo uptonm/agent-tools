@@ -258,6 +258,8 @@ export function startFakeGithub() {
   let cliRelease: CliRelease | undefined;
   /** How many of the next requests to fail. */
   let failures = 0;
+  /** The path of every request. */
+  const asked: string[] = [];
 
   function register(fields: Pick<App, "permissions" | "setupUrl">) {
     const { publicKey, privateKey } = generateKeyPairSync("rsa", {
@@ -314,6 +316,7 @@ export function startFakeGithub() {
     port: 0,
     async fetch(request) {
       const { pathname } = new URL(request.url);
+      asked.push(pathname);
 
       const slug = pathname.match(/^\/apps\/([\w-]+)$/)?.[1];
       if (slug) {
@@ -407,6 +410,7 @@ export function startFakeGithub() {
 
   return {
     url: server.url.origin,
+    asked,
     goDown(requests: number) {
       failures = requests;
     },

@@ -36,13 +36,12 @@ export async function getMessage(
   return readable(await client.json(request, messageSchema));
 }
 
-/** One page of messages, each with who sent it, its subject, date and snippet. */
-export async function listMessageSummaries(
+/** Who sent each message, its subject, date and snippet. */
+export const summariesOf = <Found extends { id: string }>(
   client: GoogleClient,
-  search: Search,
-) {
-  const page = await listMessages(client, search);
-  const messages = await concurrently(page.messages, async (found) => {
+  messages: readonly Found[],
+) =>
+  concurrently(messages, async (found) => {
     const request = {
       path: ["messages", found.id],
       query: { format: "metadata", metadataHeaders: SUMMARY_HEADERS },
@@ -55,5 +54,12 @@ export async function listMessageSummaries(
       return { ...found, error: error.message };
     }
   });
-  return { ...page, messages };
+
+/** One page of messages, each with its summary. */
+export async function listMessageSummaries(
+  client: GoogleClient,
+  search: Search,
+) {
+  const page = await listMessages(client, search);
+  return { ...page, messages: await summariesOf(client, page.messages) };
 }

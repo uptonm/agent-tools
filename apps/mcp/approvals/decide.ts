@@ -14,11 +14,15 @@ import {
 import type { ApprovalStatus } from "../db/schema";
 import { logged } from "../log-call";
 import { mayCall } from "../may-call";
+import { note } from "../note";
 import { type FoundTool, findTool, runTool } from "../run-tool";
 import { toolContext } from "../tool-context";
 import { connectionVersion } from "./connection-version";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
+
+/** Without its end, the agent only hears that the call may have run. So one hiccup of the database mustn't lose it. */
+const TRIES_TO_FINISH = 5;
 
 /** What a call would do as things are now. */
 export interface Description {
@@ -106,7 +110,11 @@ export async function approve(
   // It still runs for the agent, and that has no other way in than MCP.
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(() => runTool(userId, allowed, input));
-    await finishRequest(request, result);
+    await note(
+      `the end of an approved call of ${tool}`,
+      () => finishRequest(request, result),
+      { tries: TRIES_TO_FINISH },
+    );
     return { result, approvalId: id };
   });
   return { status: "done", result };

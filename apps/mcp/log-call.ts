@@ -3,6 +3,7 @@ import type { ToolResult } from "@agent-tools/internal";
 import type { Caller } from "./auth/caller";
 import { recordCall } from "./db/activity";
 import type { Via } from "./db/schema";
+import { note } from "./note";
 
 const isPlain = (value: unknown) => Object(value) !== value;
 
@@ -35,7 +36,20 @@ function forLog(name: string, input: unknown): unknown {
 /** Far longer than any tool's name. A caller can send anything. */
 const MOST_NAME_CHARACTERS = 100;
 
-/** Runs one call and logs it. `run` may name the approval that it's about. */
+/** Postgres refuses this character in a text. */
+const storable = (text: string) => text.replaceAll("\0", "\uFFFD");
+
+/** For the server's log. A name that isn't a tool's could be anything. */
+function summarize(name: string, result: ToolResult): string {
+  const isKnown = catalog.some((tool) => tool.name === name);
+  const outcome = result.ok ? "ok" : result.error.code;
+  return `${isKnown ? name : "an unknown tool"} (${outcome})`;
+}
+
+/**
+ * Runs one call and logs it. `run` may name the approval that it's about. What
+ * came of the call is returned even when it can't be logged.
+ */
 export async function logged(
   caller: Caller,
   via: Via,
@@ -45,17 +59,20 @@ export async function logged(
 ): Promise<ToolResult> {
   const startedAt = performance.now();
   const { result, approvalId } = await run();
-  await recordCall({
-    userId: caller.userId,
-    machineId: caller.kind === "machine" ? caller.machineId : null,
-    agentId: caller.kind === "agent" ? caller.agentId : null,
-    via,
-    tool: name.slice(0, MOST_NAME_CHARACTERS),
-    input: forLog(name, input),
-    errorCode: result.ok ? null : result.error.code,
-    errorMessage: result.ok ? null : result.error.message,
-    durationMs: Math.round(performance.now() - startedAt),
-    approvalId,
-  });
+  const durationMs = Math.round(performance.now() - startedAt);
+  await note(`${summarize(name, result)} in the activity log`, async () =>
+    recordCall({
+      userId: caller.userId,
+      machineId: caller.kind === "machine" ? caller.machineId : null,
+      agentId: caller.kind === "agent" ? caller.agentId : null,
+      via,
+      tool: storable(name.slice(0, MOST_NAME_CHARACTERS)),
+      input: forLog(name, input),
+      errorCode: result.ok ? null : result.error.code,
+      errorMessage: result.ok ? null : storable(result.error.message),
+      durationMs,
+      approvalId,
+    }),
+  );
   return result;
 }

@@ -176,6 +176,32 @@ test("a code gives one address, even when it's used many times at once", async (
   }
 });
 
+test("a download that can't be found leaves the command as it was", async () => {
+  const command = await makeCommand();
+  const machine = await createNewMachine();
+  stack.github.goDown(1_000);
+  const failed = await machine.paste(command);
+  stack.github.goDown(0);
+  expect(failed.exitCode).toBe(1);
+  expect(await machine.installed()).toEqual([]);
+
+  // It still works, and still only for one of them.
+  const fields = { code: installCodeIn(command), platform: "linux-x64" };
+  const answers = await Promise.all([ask(fields), ask(fields), ask(fields)]);
+  expect(answers.map(({ status }) => status).sort()).toEqual([200, 403, 403]);
+  expect(failed.stderr).toBe(
+    "GitHub returned 502. Nothing was installed, and this command still works: try it again soon.\n",
+  );
+
+  // Without a good code, GitHub isn't asked anything.
+  const asked = stack.github.asked.length;
+  expect(await (await ask(fields)).text()).toBe(USED);
+  expect(await (await ask({ ...fields, code: "0".repeat(40) })).text()).toBe(
+    USED,
+  );
+  expect(stack.github.asked).toHaveLength(asked);
+});
+
 test("a code opens nothing else, and a wrong one gets the same answer", async () => {
   const code = installCodeIn(await makeCommand());
   for (const [method, path] of [
