@@ -1,3 +1,5 @@
+import "./secret-key";
+
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { parsePublishableKey } from "@clerk/shared/keys";
 import { redirect } from "next/navigation";

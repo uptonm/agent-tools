@@ -1,3 +1,5 @@
+import "./auth/secret-key";
+
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { ownAddress } from "./own-address";
 

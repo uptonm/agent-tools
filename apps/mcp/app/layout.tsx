@@ -1,3 +1,5 @@
+import "../auth/secret-key";
+
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";

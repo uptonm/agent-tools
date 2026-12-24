@@ -74,7 +74,8 @@ async function checkClerk(): Promise<void> {
     throw new Wrong("CLERK_OWNER_ID isn't set, so nobody could sign in.");
   }
 
-  const { address, secretKey } = clerkApi();
+  const { address, secretKey, secretKeyName } = clerkApi();
+  if (!secretKey) throw new Wrong(`${secretKeyName} isn't set.`);
   const askApi = (path: string) =>
     ask(`${address}/v1/${path}`, {
       headers: { authorization: `Bearer ${secretKey}` },
@@ -83,7 +84,7 @@ async function checkClerk(): Promise<void> {
 
   const ofSecretKey = await askApi("jwks");
   if (ofSecretKey.refusal === "clerk_key_invalid") {
-    throw new Wrong("It refuses CLERK_SECRET_KEY.");
+    throw new Wrong(`It refuses ${secretKeyName}.`);
   }
   const ofPublishableKey = await ask(`${site}/.well-known/jwks.json`);
   const [ours, theirs] = [ofSecretKey, ofPublishableKey].map(({ keys }) =>
@@ -94,7 +95,7 @@ async function checkClerk(): Promise<void> {
   );
   if (!ours?.some((kid) => theirs?.includes(kid))) {
     throw new Wrong(
-      "CLERK_SECRET_KEY and NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY are from two different instances.",
+      `${secretKeyName} and NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY are from two different instances.`,
     );
   }
 

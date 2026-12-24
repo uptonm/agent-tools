@@ -61,7 +61,14 @@ export function startFakeClerk(
   /** An instance has IDs of its own, so the same person has another one at each. */
   const idHere = (userId: string) =>
     userId === OWNER && !isDevelopment ? CLERK_OWNER : userId;
-  const secretKey = isDevelopment ? "sk_test_fake" : SECRET_KEY;
+  const secretKeys = {
+    CLERK_SECRET_KEY: SECRET_KEY,
+    CLERK_DEVELOPMENT_SECRET_KEY: "sk_test_fake",
+  };
+  const secretKey = isDevelopment
+    ? secretKeys.CLERK_DEVELOPMENT_SECRET_KEY
+    : secretKeys.CLERK_SECRET_KEY;
+  let wrongKeys = 0;
   const kid = isDevelopment ? "ins_development" : "ins_production";
   const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
   const { publicKey, privateKey } = newKeys();
@@ -274,6 +281,7 @@ export function startFakeClerk(
     port: 0,
     async fetch(request) {
       if (request.headers.get("authorization") !== `Bearer ${secretKey}`) {
+        wrongKeys++;
         return reply({ errors: [{ code: "clerk_key_invalid" }] }, 401);
       }
       if (isDown) return reply({ errors: [] }, 500);
@@ -315,9 +323,12 @@ export function startFakeClerk(
     /** For the other https servers that a test needs. */
     tls: { key: Bun.file(key), cert: Bun.file(cert) },
     issuer: clerk.url.origin,
+    /** How often the hosted app came with a key that isn't this instance's. */
+    wrongKeys: () => wrongKeys,
     env: {
       CLERK_API_URL: backend.url.origin,
-      CLERK_SECRET_KEY: secretKey,
+      // Vercel has both. So a move between the instances changes no secret.
+      ...secretKeys,
       CLERK_CLI_CLIENT_ID: CLI_CLIENT_ID,
       OWNER_USER_ID: OWNER,
       ...(isDevelopment ? {} : { CLERK_OWNER_ID: CLERK_OWNER }),

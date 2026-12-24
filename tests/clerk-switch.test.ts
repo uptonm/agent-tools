@@ -135,14 +135,96 @@ async function checkNobodyGetsIn() {
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
 }
 
+/** What asks Clerk itself: a computer that signs in, and an agent. */
+async function checkSigningInWorks(name: string) {
+  const machine = await clients.createSignedInMachine();
+  expect((await machine.run("linear", "list-teams")).exitCode).toBe(0);
+
+  Object.assign(stack.clerk.agents.settings, {
+    registration: true,
+    audience: true,
+  });
+  const agent = createAgent(stack, { name });
+  await agent.signIn();
+  expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
+  expect(await see("/agents")).toContain(name);
+}
+
+/**
+ * Loads each part of the built app in a process of its own, as Vercel does, and
+ * says which secret keys Clerk's code gets there. Here, all parts share one
+ * process, so one that forgets to choose the key could go unnoticed.
+ */
+async function keysInEachPart(settings: Record<string, string | undefined>) {
+  const app = join(import.meta.dir, "../apps/mcp");
+  const paths = join(app, ".next/server/app-paths-manifest.json");
+  const pages: Record<string, string> = await Bun.file(paths).json();
+  const parts = ["middleware.js", ...Object.values(pages)];
+  const keys: Record<string, string[]> = {};
+  const loadNext = async (): Promise<void> => {
+    const part = parts.pop();
+    if (!part) return;
+    const child = Bun.spawn(["node", "../../tests/load-built.cjs", part], {
+      cwd: app,
+      env: { PATH: process.env.PATH, NODE_ENV: "production", ...settings },
+      stderr: "pipe",
+    });
+    const output = await new Response(child.stdout).text();
+    if (!output) throw new Error(await new Response(child.stderr).text());
+    keys[part] = [...new Set<string>(JSON.parse(output))];
+    return loadNext();
+  };
+  await Promise.all([loadNext(), loadNext(), loadNext(), loadNext()]);
+  return keys;
+}
+
+/** The parts that load Clerk's code: what asks it, and every page, for the layout. */
+const withClerk = (keys: Record<string, string[]>) =>
+  Object.entries(keys).filter(
+    ([part, seen]) =>
+      seen.length > 0 ||
+      /^middleware|(?<!_global-error)\/page\.js$|api\/(mcp|machines)\/route/.test(
+        part,
+      ),
+  );
+
 let askedBefore: string;
 let browserFromBefore: ReturnType<typeof owner>;
 
 test("at the development instance, it all works", async () => {
   await checkEverythingWorks();
+  await checkSigningInWorks("Came before the move");
+  expect(development.wrongKeys()).toBe(0);
   askedBefore = await askToComment("Asked before the move");
   browserFromBefore = owner();
   expect(await whereTo(browserFromBefore)).toBeNull();
+}, 60_000);
+
+test("each part of the app has the key of its own instance, and never the other one instead", async () => {
+  const { CLERK_SECRET_KEY, CLERK_DEVELOPMENT_SECRET_KEY } = development.env;
+  for (const [settings, key] of [
+    [
+      { CLERK_SECRET_KEY, CLERK_DEVELOPMENT_SECRET_KEY },
+      CLERK_DEVELOPMENT_SECRET_KEY,
+    ],
+    [{ CLERK_SECRET_KEY }, ""],
+  ] as const) {
+    const parts = withClerk(await keysInEachPart(settings));
+    expect(parts.length).toBeGreaterThan(15);
+    for (const part of parts) expect(part).toEqual([part[0], [key]]);
+  }
+
+  // Nobody gets in without it.
+  await stack.changeSettings({ CLERK_DEVELOPMENT_SECRET_KEY: undefined });
+  for (const path of ["/machines", "/connectors"]) {
+    const answer = await owner().open(path);
+    expect(answer.status).toBe(500);
+    expect(await answer.text()).not.toContain("Revoke");
+  }
+  const machine = await clients.createMachine();
+  expect((await machine.login({ approvedBy: OWNER })).exitCode).not.toBe(0);
+  expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
+  expect(development.wrongKeys()).toBe(0);
 }, 60_000);
 
 test("at the production instance, the owner has another ID and still has everything", async () => {
@@ -155,16 +237,14 @@ test("at the production instance, the owner has another ID and still has everyth
   await owner().submit("/approvals", [">Approve<", askedBefore]);
   expect(await muse.answer(askedBefore)).toMatchObject({ ok: true });
 
-  const machine = await clients.createSignedInMachine();
-  expect((await machine.run("linear", "list-teams")).exitCode).toBe(0);
-  Object.assign(production.agents.settings, {
-    registration: true,
-    audience: true,
-  });
-  const agent = createAgent(stack, { name: "Came after the move" });
-  await agent.signIn();
-  expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
-  expect(await see("/agents")).toContain("Came after the move");
+  await checkSigningInWorks("Came after the move");
+
+  const { CLERK_SECRET_KEY, CLERK_DEVELOPMENT_SECRET_KEY } = production.env;
+  const parts = withClerk(
+    await keysInEachPart({ CLERK_SECRET_KEY, CLERK_DEVELOPMENT_SECRET_KEY }),
+  );
+  for (const part of parts) expect(part).toEqual([part[0], [CLERK_SECRET_KEY]]);
+  expect(production.wrongKeys()).toBe(0);
 
   const stranger = clients.createBrowser("user_stranger");
   expect(await whereTo(stranger)).toBe("/not-allowed");
