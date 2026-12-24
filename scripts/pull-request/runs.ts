@@ -21,8 +21,14 @@ export interface Place {
   queue: string[];
 }
 
-/** Only this machine's own addresses exist in there, so nothing can reach an account or a device. */
-const OFFLINE = ["bwrap", "--dev-bind", "/", "/", "--unshare-net"];
+/**
+ * Only this machine's own addresses exist in there, so nothing can reach an
+ * account or a device. Its name is made up too, because the site shows it.
+ */
+const OFFLINE = [
+  ...["bwrap", "--dev-bind", "/", "/", "--unshare-net"],
+  ...["--unshare-uts", "--hostname", "little-server"],
+];
 const SAMPLE = join(import.meta.dir, "sample/run.ts");
 
 /** Runs something heavy, and returns its exit code. */

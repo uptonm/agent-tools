@@ -86,10 +86,12 @@ export function writeLinks(
   issues: Issue[],
   commit: string,
 ): string {
-  const specs = sections.map(
-    (section) =>
-      `- **${section.path === GUIDE ? "Guide" : "Spec"}:** [${section.title}](${linkTo(section, commit)}) in \`${section.path}\``,
-  );
+  const specs = [...new Set(sections.map(({ path }) => path))].map((path) => {
+    const links = sections
+      .filter((section) => section.path === path)
+      .map((section) => `[${section.title}](${linkTo(section, commit)})`);
+    return `- **${path === GUIDE ? "Guide" : "Spec"}:** ${links.join(", ")} in \`${path}\``;
+  });
   const work = issues.map(
     ({ id, title }) => `- **Issue:** [${id}](${ISSUES}/${id}) ${title}`,
   );

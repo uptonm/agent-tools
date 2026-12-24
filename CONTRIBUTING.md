@@ -25,7 +25,7 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 `what.md` is the part "What changes", in your words. The command makes the other three, pushes the branch, opens the pull request, and adds its link to the issues. It stops before that if a section or an issue doesn't exist.
 
 - **Look at it first** with `--try <folder>`. It then only writes the text and its files there.
-- **After a new commit,** run `bun run pull-request` again, without the rest. It replaces only what it made itself. What somebody wrote there stays.
+- **After a new commit,** run `bun run pull-request` again, without the rest. It replaces only what it made itself. What somebody wrote there stays. This also works after the merge, for a proof that wasn't ready in time.
 - **On a machine that others use too,** `--queue <command>` has the heavy work wait for its turn.
 - **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too.
 

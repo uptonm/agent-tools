@@ -80,13 +80,13 @@ export async function makePictures(
   await browser.close();
   const pages = await write(
     writeComparison(comparison),
-    { open: 6, most: 28_000 },
+    { open: 3, most: 24_000 },
     folder,
     ["more-pictures.md", "The other pages"],
   );
   const output = await write(
     compareOutput(shown.before.printed, shown.after.printed),
-    { open: 1, most: 12_000 },
+    { open: 0, most: 9_000 },
     folder,
     ["more-output.md", "The other commands"],
   );
@@ -111,7 +111,7 @@ export async function makeCoverage(
   }
   return write(
     writeCoverage(change, { before, after }, versions.after),
-    { open: 0, most: 10_000 },
+    { open: 0, most: 8_000 },
     folder,
     ["more-coverage.md", "The other files"],
   );

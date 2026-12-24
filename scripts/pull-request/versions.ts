@@ -30,21 +30,27 @@ export interface Versions {
   /** The commit on main that the branch started from. */
   before: string;
   after: string;
-  branch: string;
 }
 
-/** Throws when something isn't committed, because then the pull request would show something else. */
-export async function findVersions(base = "origin/main"): Promise<Versions> {
+/** The commit that's checked out. Throws when something isn't committed, because then the pull request would show something else. */
+export async function findHead(): Promise<{ commit: string; branch: string }> {
   if (await git("status", "--porcelain")) {
     throw new Error("Commit everything first. The proof is about a commit.");
   }
   const branch = await git("branch", "--show-current");
   if (!branch) throw new Error("Switch to the branch first.");
+  return { commit: await git("rev-parse", "HEAD"), branch };
+}
+
+/** Where `after` left `base`, such as `origin/main`. */
+export async function findVersions(
+  base: string,
+  after: string,
+): Promise<Versions> {
   await git("fetch", "--quiet", "origin");
-  const after = await git("rev-parse", "HEAD");
   const before = await git("merge-base", base, after);
   if (before === after) throw new Error(`${base} has all of this already.`);
-  return { before, after, branch };
+  return { before, after };
 }
 
 /** Lets a build skip the types. `bun run check` looks at them, and here they'd only take time and memory. */

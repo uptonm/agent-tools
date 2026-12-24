@@ -14,7 +14,8 @@ import { keepFiles, removeOld } from "./keep";
 import { findSection, issuesIn, placesIn, writeLinks } from "./links";
 import { makeCoverage, makePictures } from "./proof";
 import { fill, isEmpty, readText, writeText } from "./template";
-import { findVersions, newWork } from "./versions";
+import { findHead, findVersions, newWork } from "./versions";
+import { count } from "./words";
 
 const HELP = `bun run pull-request: makes the text of this branch's pull request, and opens or updates it.
 
@@ -62,9 +63,12 @@ function readSkips(skips: string[]) {
 
 async function run() {
   if (flags.help) return console.log(HELP);
-  const versions = await findVersions(`origin/${flags.base}`);
-  const { after: commit, branch } = versions;
-  const existing = await findPullRequest(branch);
+  const { commit, branch } = await findHead();
+  const existing = await findPullRequest(branch, commit);
+  const versions = await findVersions(
+    existing?.mergedAs ? `${existing.mergedAs}^` : `origin/${flags.base}`,
+    commit,
+  );
   const text = readText(existing?.body ?? "");
   if (flags.what) text.changes = await Bun.file(flags.what).text();
 
@@ -115,10 +119,11 @@ async function run() {
   const body = writeBody(kept.addressOf);
   // The text goes first: the check runs on the push, and wants a text for that commit.
   if (existing) await changePullRequest(existing.number, { title, body });
-  await pushBranch(branch);
+  if (!existing?.mergedAs) await pushBranch(branch);
   const { number, url } =
     existing ?? (await openPullRequest(branch, flags.base, { title, body }));
-  console.log(url);
+  const size = (kept.bytes / 1_000_000).toFixed(1);
+  console.log(`${url}\nIt shows ${count(kept.files, "file")}, ${size} MB.`);
 
   const link = `Pull request ${number}: ${title}`;
   for (const { id } of issues) {

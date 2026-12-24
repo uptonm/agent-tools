@@ -12,19 +12,28 @@ type Pair = Pick<Difference, "size" | "before" | "after">;
 /** As wide as GitHub shows them side by side. A click opens the whole picture. */
 const WIDTHS = { desktop: 440, phone: 260 };
 
-/** One page or part of it, in each size that there is. */
-function showPairs(name: string, pairs: readonly Pair[]): string {
-  const tables = pairs.map(({ size, before, after }) => {
-    const show = (side: string, file: string) =>
-      `<img src="${keptFile(file)}" alt="${name.replaceAll('"', "&quot;")}, ${side}" width="${WIDTHS[size]}">`;
-    if (before && after) {
-      return `| Before | After |\n| --- | --- |\n| ${show("before", before)} | ${show("after", after)} |`;
-    }
-    return after
-      ? `| New |\n| --- |\n| ${show("new", after)} |`
-      : `| Gone |\n| --- |\n| ${show("before", before ?? "")} |`;
-  });
-  return tables.join("\n\n");
+function showPair(name: string, { size, before, after }: Pair): string {
+  const show = (side: string, file: string) =>
+    `<img src="${keptFile(file)}" alt="${name.replaceAll('"', "&quot;")}, ${side}" width="${WIDTHS[size]}">`;
+  if (before && after) {
+    return `| Before | After |\n| --- | --- |\n| ${show("before", before)} | ${show("after", after)} |`;
+  }
+  return after
+    ? `| New |\n| --- |\n| ${show("new", after)} |`
+    : `| Gone |\n| --- |\n| ${show("before", before ?? "")} |`;
+}
+
+/** One page. The phone's pictures are folded, so that somebody gets through many pages quickly. */
+function showPage(name: string, pairs: readonly Pair[]): string {
+  const [first, ...others] = pairs.map((pair) => ({
+    size: pair.size,
+    text: showPair(name, pair),
+  }));
+  const folded = others.map(
+    ({ size, text }) =>
+      `<details><summary>On a ${size}</summary>\n\n${text}\n\n</details>`,
+  );
+  return [first?.text, ...folded].join("\n\n");
 }
 
 /** `2 Agents page, phone.before.png`: the number is only for the order. */
@@ -52,7 +61,7 @@ export async function useReady(folder: string, out: string): Promise<Block[]> {
   if (pairs.size === 0) throw new Error(`${folder} has no pictures.`);
   return Array.from(pairs, ([title, pair]) => ({
     title,
-    text: showPairs(title, [pair]),
+    text: showPair(title, pair),
   }));
 }
 
@@ -99,7 +108,7 @@ export function writeComparison({ pages, differences }: Comparison): {
       .filter(({ kind }) => kind !== "moved")
       .map(({ name, sizes }) => ({
         title: name,
-        text: showPairs(name, sizes),
+        text: showPage(name, sizes),
       })),
   };
 }
