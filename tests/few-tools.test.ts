@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { catalog, connectors } from "@agent-tools/catalog";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { Pool } from "pg";
 import type { Caller } from "../apps/mcp/auth/caller";
 import { describeFewTools } from "../apps/mcp/few-tools";
@@ -9,6 +8,8 @@ import { findTools } from "../apps/mcp/find-tools";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
+import { callAs, connectAs } from "./mcp-caller";
+import { levelsOf } from "./part-levels";
 
 // The two tools that stand in for many, through a real MCP client, on a real Postgres.
 
@@ -22,12 +23,11 @@ let agentId: string;
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { createMcpServer } = await import("../apps/mcp/mcp-server");
   const agents = await import("../apps/mcp/db/agents");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { saveHomeBox } = await import("../apps/mcp/db/home-box");
   const { listCalls } = await import("../apps/mcp/db/activity");
-  return { createMcpServer, ...agents, changeFields, saveHomeBox, listCalls };
+  return { ...agents, changeFields, saveHomeBox, listCalls };
 }
 
 beforeAll(async () => {
@@ -67,32 +67,31 @@ beforeEach(async () => {
     [clientId],
   );
   agentId = rows[0].id;
+  await app.allowAgent(OWNER, agentId);
+  // Many tools, and nothing to approve.
+  await app.setLevels(OWNER, agentId, [
+    ...levelsOf("linear", "read"),
+    ...levelsOf("unifi", "read"),
+    ...levelsOf("sonos", "read"),
+  ]);
 });
 
-/** Connects, as every request does, with what the caller may do right now. */
-async function connect(as?: Caller) {
-  const caller = as ?? (await app.findAgent(OWNER, agentId));
+/** Every request finds out what the caller may do right now. */
+async function callerNow() {
+  const caller = await app.findAgent(OWNER, agentId);
   if (!caller) throw new Error("No such agent.");
-  const [ours, theirs] = InMemoryTransport.createLinkedPair();
-  await app.createMcpServer(caller).connect(theirs);
-  const client = new Client({ name: "test", version: "0.0.0" });
-  await client.connect(ours);
-  return client;
+  return caller;
 }
+
+const connect = async (as?: Caller) => connectAs(as ?? (await callerNow()));
 
 async function listNames(as?: Caller) {
   const { tools } = await (await connect(as)).listTools();
   return tools.map(({ name }) => name);
 }
 
-async function call(name: string, input: object = {}, as?: Caller) {
-  const { isError, content } = await (await connect(as)).callTool({
-    name,
-    arguments: { ...input },
-  });
-  const [first] = content as { text: string }[];
-  return { isError, text: first?.text ?? "" };
-}
+const call = async (name: string, input?: object, as?: Caller) =>
+  callAs(as ?? (await callerNow()), name, input);
 
 const through = (name: string, input?: object) =>
   call("call_tool", { name, input });
@@ -116,7 +115,7 @@ test("an agent with many tools gets two, unless the owner says otherwise", async
   expect((await listNames()).length).toBeGreaterThan(50);
 
   await app.setToolList(OWNER, agentId, "auto");
-  await app.setLevel(OWNER, agentId, "unifi", "off");
+  await app.setLevels(OWNER, agentId, levelsOf("unifi", "off"));
   const few = await listNames();
   expect(few).toContain("linear_list_teams");
   expect(few).not.toContain("find_tools");
@@ -129,12 +128,12 @@ test("it only finds what it may call", async () => {
   expect(await find("create an issue in Linear")).not.toContain(
     "linear_create_issue",
   );
-  await app.setLevel(OWNER, agentId, "linear", "allow");
+  await app.setLevels(OWNER, agentId, levelsOf("linear", "allow"));
   expect((await find("create an issue in Linear"))[0]).toBe(
     "linear_create_issue",
   );
 
-  await app.setLevel(OWNER, agentId, "linear", "off");
+  await app.setLevels(OWNER, agentId, levelsOf("linear", "off"));
   await expect(find("linear_create_issue")).rejects.toThrow("not_found:");
   const { tools } = await (await connect()).listTools();
   expect(tools[0]?.description).toContain("UniFi (");
@@ -147,14 +146,16 @@ test("it only finds what it may call", async () => {
 
 test("an agent that may use nothing is told so", async () => {
   await app.setToolList(OWNER, agentId, "search");
-  for (const { service } of connectors) {
-    await app.setLevel(OWNER, agentId, service, "off");
-  }
-  const { tools } = await (await connect()).listTools();
-  expect(tools[0]?.description).toContain("You may not use any tool now.");
-  await expect(find("wifi")).rejects.toThrow(
-    "not_found: You may not use any tool now.",
+  await app.setLevels(
+    OWNER,
+    agentId,
+    connectors.flatMap(({ service }) => levelsOf(service, "off")),
   );
+  const { tools } = await (await connect()).listTools();
+  const why =
+    "The owner doesn't let this agent use any tool. They can change that at https://tools.example.com/agents.";
+  expect(tools[0]?.description).toContain(why);
+  await expect(find("wifi")).rejects.toThrow(`not_allowed: ${why}`);
 });
 
 test.each([
@@ -184,14 +185,14 @@ test("what it finds comes with everything a call needs", async () => {
     annotations: { readOnlyHint: true, destructiveHint: false },
   });
 
-  await app.setLevel(OWNER, agentId, "linear", "allow");
+  await app.setLevels(OWNER, agentId, levelsOf("linear", "allow"));
   const query = { query: "linear_update_issue" };
   const [change] = JSON.parse((await call("find_tools", query)).text).tools;
   expect(change.annotations.destructiveHint).toBe(true);
 });
 
 test("a call through call_tool has the same checks, answer and log as a direct one", async () => {
-  await app.setLevel(OWNER, agentId, "unifi", "allow");
+  await app.setLevels(OWNER, agentId, levelsOf("unifi", "allow"));
   const lastCall = async () => {
     const [last] = await app.listCalls(OWNER);
     return { ...last, id: null, createdAt: null, durationMs: null };
@@ -230,7 +231,7 @@ test("a call that names no tool, or puts its input in the wrong place, says so",
 });
 
 test("an agent that has to ask can ask, and get the answer", async () => {
-  await app.setLevel(OWNER, agentId, "linear", "ask");
+  await app.setLevels(OWNER, agentId, levelsOf("linear", "ask"));
   expect(await listNames()).toEqual(["get_approval_result", ...FEW]);
   const asked = await through("linear_comment_on_issue", {
     issue: "ENG-18",
@@ -250,7 +251,7 @@ test("call_tool is marked as harmless only while everything behind it is", async
     return tools.find(({ name }) => name === "call_tool")?.annotations;
   };
   expect(await marks()).toEqual({ readOnlyHint: true, destructiveHint: false });
-  await app.setLevel(OWNER, agentId, "linear", "allow");
+  await app.setLevels(OWNER, agentId, levelsOf("linear", "allow"));
   expect(await marks()).toEqual({ readOnlyHint: false, destructiveHint: true });
 });
 
@@ -267,7 +268,7 @@ test("a machine still gets every tool, and neither of the two", async () => {
 });
 
 test("the two stay small, however much is behind them", () => {
-  const few = describeFewTools(connectors);
+  const few = describeFewTools(connectors, "");
   expect(JSON.stringify(few).length).toBeLessThan(2_500);
   // OpenAI refuses longer ones.
   for (const { description } of few) {

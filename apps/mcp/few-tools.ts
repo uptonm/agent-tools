@@ -25,18 +25,18 @@ export const callInput = z.strictObject({
     .describe("What this tool takes, as its inputSchema from find_tools says."),
 });
 
-const NOTHING =
-  "You may not use any tool now. The owner can change that on the Agents page.";
-
-/** Both, as an agent with these tools sees them. */
-export function describeFewTools(connectors: readonly Connector[]) {
+/** Both, as an agent with these tools sees them. `whyNone` is for one without any. */
+export function describeFewTools(
+  connectors: readonly Connector[],
+  whyNone: string,
+) {
   const tools = connectors.flatMap((connector) => connector.tools);
   const services = connectors.map(({ label, about }) => `${label} (${about})`);
   const effects = tools.map(({ effect }) => effect);
   return [
     {
       name: FIND_TOOLS,
-      description: `Find the right tool before you call it with call_tool. ${tools.length === 0 ? NOTHING : `There are ${tools.length}, for ${services.join(", ")}.`}`,
+      description: `Find the right tool before you call it with call_tool. ${tools.length === 0 ? whyNone : `There are ${tools.length}, for ${services.join(", ")}.`}`,
       effect: "read" as const,
       inputSchema: z.toJSONSchema(findInput, { io: "input" }),
     },
@@ -45,10 +45,11 @@ export function describeFewTools(connectors: readonly Connector[]) {
       description:
         "Call a tool that find_tools found, by its name and with the input it takes. When otherNames has a better one, ask find_tools for it by name first.",
       // It can only have one mark, so it's that of the least harmless tool
-      // behind it. What find_tools finds has each tool's own.
+      // behind it. What find_tools finds has each tool's own. With none there
+      // yet, it can be any: an agent may keep the list it got while it waited.
       effect:
-        (["destructive", "write"] as const).find((each) =>
-          effects.includes(each),
+        (["destructive", "write"] as const).find(
+          (each) => effects.length === 0 || effects.includes(each),
         ) ?? ("read" as const),
       inputSchema: z.toJSONSchema(callInput, { io: "input" }),
     },
@@ -60,10 +61,14 @@ export function refuse(error: z.ZodError): never {
 }
 
 /** What `find_tools` answers. */
-export function findFor(connectors: readonly Connector[], input: unknown) {
+export function findFor(
+  connectors: readonly Connector[],
+  input: unknown,
+  whyNone: string,
+) {
   const { data, error } = findInput.safeParse(input);
   if (error) refuse(error);
-  if (connectors.length === 0) throw new ToolError("not_found", NOTHING);
+  if (connectors.length === 0) throw new ToolError("not_allowed", whyNone);
   const { tools, others, notShown } = findTools(connectors, data.query);
   if (tools.length === 0) {
     const services = connectors.map(({ label }) => label).join(", ");

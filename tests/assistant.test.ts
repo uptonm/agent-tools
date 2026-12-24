@@ -49,11 +49,11 @@ const refusal = async (promise: Promise<unknown>): Promise<string> =>
 test("anything that changes something is destructive and asks first", async () => {
   const changes = assistant.tools.filter(({ effect }) => effect !== "read");
   expect(changes.map(({ name, effect }) => `${name} ${effect}`)).toEqual([
-    "assistant_set_state destructive",
     "assistant_control_light destructive",
+    "assistant_activate_scene destructive",
+    "assistant_set_state destructive",
     "assistant_control_switch destructive",
     "assistant_control_climate destructive",
-    "assistant_activate_scene destructive",
     "assistant_run_script destructive",
     "assistant_call_service destructive",
     "assistant_trigger_automation destructive",

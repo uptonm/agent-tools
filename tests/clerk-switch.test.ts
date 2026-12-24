@@ -149,8 +149,10 @@ async function checkSigningInWorks(name: string) {
   });
   const agent = createAgent(stack, { name });
   await agent.signIn();
-  expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
+  expect((await agent.call("linear_list_teams")).isError).toBe(true);
   expect(await see("/agents")).toContain(name);
+  await owner().submit("/agents", [">Allow<"]);
+  expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
 }
 
 /**

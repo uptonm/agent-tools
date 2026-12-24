@@ -535,12 +535,20 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 ## Agents
 
-An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. A new one may look at everything you've connected and change nothing. At https://tools.uptonm.dev/agents you can disconnect it, and choose a level for each service. Both count from its next call.
+An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
+
+With that one press it gets the defaults, which the page shows you first. Each service has its own: lights and music are on Allow, for example, most of what can change something is on Ask me, and mail and cameras are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+
+On the same page you can disconnect an agent, and choose a level for each service. Some services have parts with a level each: Google has Gmail, Calendar and Drive. All of it counts from the agent's next call.
 
 - **Off:** it can't use the service, and doesn't see its tools.
 - **Read:** it looks and changes nothing.
 - **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking.
+- **Allow:** it looks and changes, without asking. A few tools still ask you each time, such as sending a message or changing a DNS record. The page names them.
+
+**Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
+
+None of this is about your own machines: the CLI may use every tool, without asking.
 
 ### Let agents sign in
 
@@ -560,11 +568,13 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
+Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
+
 An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, choose so under **What its list of tools has** on the Agents page.
 
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
-A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on the Agents page is the only way back, and every service is then on Read again.
+A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on the Agents page is the only way back, and it then starts over with the defaults.
 
 ## Check and clean up
 

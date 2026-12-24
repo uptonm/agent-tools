@@ -17,6 +17,7 @@ export const discord: Connector = {
     change: ["Send messages"],
   },
   runsOn: "hosted",
+  access: "ask",
   fields: {},
   connection,
   tools: [listChannelsTool, getMessagesTool, sendMessageTool],

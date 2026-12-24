@@ -27,6 +27,7 @@ export const linear: Connector = {
     change: ["Create and update issues", "Write comments", "Update projects"],
   },
   runsOn: "hosted",
+  access: "allow",
   fields,
   connection,
   tools: [

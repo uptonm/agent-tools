@@ -8,6 +8,7 @@ export const activateSceneTool = defineAssistantTool({
   description:
     "Activate a Home Assistant scene. It sets every device in it, locks and covers included. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z.strictObject({ scene: exactRef("scene") }),
   action: ({ scene }) => `activate the scene "${scene}"`,
   run: ({ scene }, client) => turnOn(client, "scene", scene),

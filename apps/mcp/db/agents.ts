@@ -1,51 +1,141 @@
 import { connectors } from "@agent-tools/catalog";
-import type { Service } from "@agent-tools/internal";
+import { type Level, type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
   countDistinct,
   desc,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
+  or,
+  sql,
 } from "drizzle-orm";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
-import type { Level, Levels } from "../may-call";
+import { defaultLevels, levelWithoutParts, lowest } from "../levels";
+import { type Levels, mayCall } from "../may-call";
 import type { ToolList } from "../tool-list";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
-import { agentLevels, agents, refusedAgents } from "./schema";
+import {
+  activity,
+  agentLevels,
+  agentPartLevels,
+  agents,
+  approvals,
+  refusedAgents,
+} from "./schema";
+
+/** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
+const MOST_WAITING = 20;
+
+const one = (userId: string, agentId: string) =>
+  and(eq(agents.id, agentId), eq(agents.userId, userId));
 
 const connected = (userId: string, agentId: string) =>
-  and(
-    eq(agents.id, agentId),
-    eq(agents.userId, userId),
-    isNull(agents.disconnectedAt),
+  and(one(userId, agentId), isNull(agents.disconnectedAt));
+
+const allowed = (userId: string, agentId: string) =>
+  and(connected(userId, agentId), isNotNull(agents.allowedAt));
+
+type Transaction = Parameters<
+  Parameters<ReturnType<typeof db>["transaction"]>[0]
+>[0];
+
+/**
+ * The version before parts may have served since a level was saved, during a
+ * deploy or after a rollback. Where a service has another level there now, the
+ * lowest counts. One that was changed there and changed back looks untouched.
+ */
+async function readLevels(
+  database: Pick<Transaction, "select">,
+  agentIds: string[],
+): Promise<ReadonlyMap<string, Levels>> {
+  const rows = await database
+    .select({ saved: agentPartLevels, serviceLevel: agentLevels.level })
+    .from(agentPartLevels)
+    .leftJoin(
+      agentLevels,
+      and(
+        eq(agentLevels.agentId, agentPartLevels.agentId),
+        eq(
+          agentLevels.service,
+          sql`split_part(${agentPartLevels.part}, '/', 1)`,
+        ),
+      ),
+    )
+    .where(inArray(agentPartLevels.agentId, agentIds));
+  const levels = new Map(
+    agentIds.map((id) => [id, new Map<PartId, Level>()] as const),
   );
+  for (const { saved, serviceLevel } of rows) {
+    const isSame = serviceLevel === saved.serviceLevel;
+    const level = isSame
+      ? saved.level
+      : lowest(saved.level, serviceLevel ?? "off");
+    levels.get(saved.agentId)?.set(saved.part, level);
+  }
+  return levels;
+}
+
+/** Saves all of an agent's levels, and ends what it asked for and may no longer do. */
+async function replaceLevels(
+  transaction: Transaction,
+  agentId: string,
+  levels: Levels,
+): Promise<void> {
+  const access = { kind: "agent", isWaiting: false, levels } as const;
+  const refused = connectors.flatMap((connector) =>
+    connector.tools
+      .filter((tool) => mayCall(access, connector, tool) === "refuse")
+      .map(({ name }) => name),
+  );
+  const services = connectors.map((connector) => ({
+    agentId,
+    service: connector.service,
+    level: levelWithoutParts(connector, levels),
+  }));
+  const parts = connectors.flatMap((connector) =>
+    partsOf(connector).map(({ id }) => ({
+      agentId,
+      part: id,
+      level: levels.get(id) ?? "off",
+      serviceLevel: levelWithoutParts(connector, levels),
+    })),
+  );
+  await cancelRequests(transaction, agentId, refused);
+  await transaction
+    .delete(agentPartLevels)
+    .where(eq(agentPartLevels.agentId, agentId));
+  await transaction.delete(agentLevels).where(eq(agentLevels.agentId, agentId));
+  await transaction.insert(agentPartLevels).values(parts);
+  await transaction.insert(agentLevels).values(services);
+}
 
 /** The agent as it is now, or undefined once it's disconnected. */
 export async function findAgent(
   userId: string,
   agentId: string,
 ): Promise<AgentCaller | undefined> {
-  const rows = await db()
-    .select({
-      toolList: agents.toolList,
-      service: agentLevels.service,
-      level: agentLevels.level,
-    })
+  const [agent] = await db()
+    .select()
     .from(agents)
-    .leftJoin(agentLevels, eq(agentLevels.agentId, agents.id))
     .where(connected(userId, agentId));
-  const [agent] = rows;
   if (!agent) return undefined;
-  const levels: Levels = new Map(
-    rows.flatMap(({ service, level }) =>
-      service && level ? [[service, level]] : [],
-    ),
-  );
-  return { kind: "agent", userId, agentId, levels, toolList: agent.toolList };
+  const isWaiting = agent.allowedAt === null;
+  const levels = isWaiting
+    ? undefined
+    : (await readLevels(db(), [agentId])).get(agentId);
+  return {
+    kind: "agent",
+    userId,
+    agentId,
+    isWaiting,
+    levels: levels ?? new Map(),
+    toolList: agent.toolList,
+  };
 }
 
 /** Marks the agent as seen, and says what it may do now. Undefined when it was never here. */
@@ -61,84 +151,119 @@ export async function seeAgent(
   return agent && ((await findAgent(userId, agent.id)) ?? "disconnected");
 }
 
-type Transaction = Parameters<
-  Parameters<ReturnType<typeof db>["transaction"]>[0]
->[0];
-
-/** It may look at everything and change nothing, whatever it could do or asked for before. */
-async function startOver(transaction: Transaction, agentId: string) {
-  await cancelRequests(transaction, agentId);
-  await transaction.delete(agentLevels).where(eq(agentLevels.agentId, agentId));
-  await transaction.insert(agentLevels).values(
-    connectors.map(({ service }) => ({
-      agentId,
-      service,
-      level: "read" as const,
-    })),
-  );
+/**
+ * So nobody can fill the page. What's saved about one that waits goes with it:
+ * its refused calls and, if the version before this one let it in, more.
+ */
+async function dropOldestWaiting(
+  transaction: Transaction,
+  userId: string,
+): Promise<void> {
+  const tooMany = await transaction
+    .select({ id: agents.id })
+    .from(agents)
+    .where(
+      and(
+        eq(agents.userId, userId),
+        isNull(agents.allowedAt),
+        isNull(agents.disconnectedAt),
+      ),
+    )
+    .orderBy(desc(agents.approvedAt))
+    .offset(MOST_WAITING)
+    .for("update");
+  const ids = tooMany.map(({ id }) => id);
+  if (ids.length === 0) return;
+  for (const table of [activity, approvals, agentLevels]) {
+    await transaction.delete(table).where(inArray(table.agentId, ids));
+  }
+  await transaction.delete(agents).where(inArray(agents.id, ids));
 }
 
-/** For an agent that the owner just approved at Clerk. Changes nothing for one that was here before. */
+/**
+ * For an agent that the owner just approved at Clerk. It waits until they
+ * allow it here. Changes nothing for one that was here before.
+ */
 export async function addAgent(
   userId: string,
   identity: AgentIdentity,
 ): Promise<void> {
   await db().transaction(async (transaction) => {
-    const [added] = await transaction
+    const added = await transaction
       .insert(agents)
       .values({ userId, ...identity })
       .onConflictDoNothing()
       .returning({ id: agents.id });
-    if (added) await startOver(transaction, added.id);
+    if (added.length > 0) await dropOldestWaiting(transaction, userId);
   });
 }
 
-/** Lets an agent back in that was disconnected. */
-export async function letBackIn(
+/**
+ * Lets in an agent that waits, or that was disconnected, with the defaults.
+ * Changes nothing for one that's in, so a second press doesn't either.
+ */
+export async function allowAgent(
   userId: string,
   agentId: string,
 ): Promise<void> {
   await db().transaction(async (transaction) => {
     const [agent] = await transaction
       .update(agents)
-      .set({ disconnectedAt: null, approvedAt: new Date() })
+      .set({ allowedAt: new Date(), disconnectedAt: null })
       .where(
         and(
-          eq(agents.id, agentId),
-          eq(agents.userId, userId),
-          isNotNull(agents.disconnectedAt),
+          one(userId, agentId),
+          or(isNull(agents.allowedAt), isNotNull(agents.disconnectedAt)),
         ),
       )
       .returning({ id: agents.id });
-    if (agent) await startOver(transaction, agent.id);
+    if (agent) await replaceLevels(transaction, agentId, defaultLevels());
   });
 }
 
-/** Every agent that was ever let in, with its levels. */
-export async function listAgents(userId: string) {
-  const [rows, levels] = await Promise.all([
-    db()
-      .select()
+/** Changes the levels of an agent that's in, one change at a time. */
+async function changeLevels(
+  userId: string,
+  agentId: string,
+  change: (levels: Levels) => Levels,
+): Promise<void> {
+  await db().transaction(async (transaction) => {
+    const [agent] = await transaction
+      .select({ id: agents.id })
       .from(agents)
-      .where(eq(agents.userId, userId))
-      .orderBy(desc(agents.approvedAt)),
-    db()
-      .select({
-        agentId: agentLevels.agentId,
-        service: agentLevels.service,
-        level: agentLevels.level,
-      })
-      .from(agentLevels)
-      .innerJoin(agents, eq(agents.id, agentLevels.agentId))
-      .where(eq(agents.userId, userId)),
-  ]);
+      .where(allowed(userId, agentId))
+      .for("no key update");
+    if (!agent) return;
+    const levels = (await readLevels(transaction, [agentId])).get(agentId);
+    await replaceLevels(transaction, agentId, change(levels ?? new Map()));
+  });
+}
+
+/** Leaves the other parts as they are. */
+export const setLevels = (
+  userId: string,
+  agentId: string,
+  changed: Iterable<readonly [PartId, Level]>,
+) =>
+  changeLevels(userId, agentId, (levels) => new Map([...levels, ...changed]));
+
+export const resetLevels = (userId: string, agentId: string) =>
+  changeLevels(userId, agentId, defaultLevels);
+
+/** Every agent that ever signed in, with its levels. The last one that was let in comes first. */
+export async function listAgents(userId: string) {
+  const rows = await db()
+    .select()
+    .from(agents)
+    .where(eq(agents.userId, userId))
+    .orderBy(desc(agents.allowedAt), desc(agents.approvedAt));
+  const levels = await readLevels(
+    db(),
+    rows.map(({ id }) => id),
+  );
   return rows.map((agent) => ({
     ...agent,
-    levels: new Map(
-      levels
-        .filter(({ agentId }) => agentId === agent.id)
-        .map(({ service, level }) => [service, level]),
-    ) as Levels,
+    levels: levels.get(agent.id) ?? (new Map() as Levels),
   }));
 }
 
@@ -177,27 +302,6 @@ export function listRefusals(userId: string) {
     .orderBy(desc(refusedAgents.lastTriedAt));
 }
 
-export async function setLevel(
-  userId: string,
-  agentId: string,
-  service: Service,
-  level: Level,
-): Promise<void> {
-  if (!(await findAgent(userId, agentId))) return;
-  await db().transaction(async (transaction) => {
-    await transaction
-      .insert(agentLevels)
-      .values({ agentId, service, level })
-      .onConflictDoUpdate({
-        target: [agentLevels.agentId, agentLevels.service],
-        set: { level },
-      });
-    if (level === "off" || level === "read") {
-      await cancelRequests(transaction, agentId, service);
-    }
-  });
-}
-
 export async function setToolList(
   userId: string,
   agentId: string,
@@ -206,6 +310,7 @@ export async function setToolList(
   await db().update(agents).set({ toolList }).where(connected(userId, agentId));
 }
 
+/** Also keeps out one that still waits. */
 export async function disconnectAgent(
   userId: string,
   agentId: string,

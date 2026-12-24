@@ -9,6 +9,7 @@ export const notifyTool = defineSonosTool({
   description:
     "Play a sound out loud in one Sonos room, then go back to what was on. Send a file or a url. Rooms that follow this one hear it too. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z
     .strictObject({
       room,

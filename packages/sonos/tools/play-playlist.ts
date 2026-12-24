@@ -8,6 +8,7 @@ export const playPlaylistTool = defineSonosTool({
   description:
     "Play a Sonos playlist in a group. It replaces the queue. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({
     name: text().describe("The playlist's exact name, in any case."),
     room: optionalRoom,

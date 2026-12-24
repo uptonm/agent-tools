@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { OWNER } from "./fake-clerk";
 import { rerouteCloudflare } from "./fake-cloudflare-api";
 import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
+import { levelsOf } from "./part-levels";
 
 /**
  * Agents that have to ask before they change something. They never sign in:
@@ -20,7 +21,7 @@ export async function createAgents(
   rerouteCloudflare(stack.cloudflare.url);
   const { callTool } = await import("../apps/mcp/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
-  const { findAgent, setLevel } = await import("../apps/mcp/db/agents");
+  const { findAgent, setLevels } = await import("../apps/mcp/db/agents");
   const { db } = await import("../apps/mcp/db/client");
   // It's still open when the stack's Postgres stops.
   db().$client.on("error", () => {});
@@ -30,11 +31,12 @@ export async function createAgents(
     { name = "Muse", returnsTo = "https://agent.example/callback" } = {},
   ) {
     const { rows } = await database.query(
-      "insert into agents (user_id, client_id, name, returns_to) values ($1, $2, $3, $4) returning id",
+      "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, $3, $4, now()) returning id",
       [OWNER, randomUUID(), name, returnsTo],
     );
     const { id } = rows[0];
-    for (const service of services) await setLevel(OWNER, id, service, "ask");
+    const levels = services.flatMap((service) => levelsOf(service, "ask"));
+    await setLevels(OWNER, id, levels);
 
     async function caller() {
       const agent = await findAgent(OWNER, id);

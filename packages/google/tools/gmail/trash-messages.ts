@@ -9,6 +9,7 @@ export const trashMessagesTool = defineGoogleTool("gmail", {
   name: "google_gmail_trash_messages",
   description: `Move Gmail messages to Trash, where Gmail deletes them after 30 days. Up to ${MAX_MOVED} at a time: when hasMore is true, wait a minute and repeat. Check with google_gmail_count_messages first. Needs confirm: true.`,
   effect: "destructive",
+  alwaysAsks: true,
   input: z.strictObject({ q, ids }),
   action: ({ q, ids }) =>
     q ? `trash every message matching ${q}` : `trash ${ids?.length} messages`,

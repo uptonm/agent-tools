@@ -8,6 +8,7 @@ export const callServiceTool = defineAssistantTool({
   description:
     "Call any Home Assistant service, such as light.turn_on. This reaches everything Home Assistant can do: unlock, open, disarm, restart. assistant_list_services says what there is and which data it takes. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z.strictObject({
     service: z
       .string()

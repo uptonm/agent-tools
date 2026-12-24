@@ -39,6 +39,12 @@ interface ReadTool<Input extends z.ZodObject, Context>
 interface ChangingTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "write" | "destructive";
+  /**
+   * Whether the owner approves each of an agent's calls, whatever else it may
+   * do: for what other people see, what can lock the owner out or let somebody
+   * in, and what's hard to undo.
+   */
+  readonly alwaysAsks: boolean;
   /** What it's about to do, for the refusal: "create issue ...". */
   action(input: z.output<Input>): string;
 }
@@ -72,6 +78,8 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly effect: ToolEffect;
+  /** Never for a `read`. */
+  readonly alwaysAsks: boolean;
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
@@ -131,6 +139,7 @@ export function defineTool<Input extends z.ZodObject>(
     name,
     description,
     effect,
+    alwaysAsks: definition.effect !== "read" && definition.alwaysAsks,
     returnsFile: definition.returnsFile ?? false,
     privateInputs: definition.privateInputs,
     inputSchema: {

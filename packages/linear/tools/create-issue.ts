@@ -7,6 +7,7 @@ export const createIssueTool = defineLinearTool({
   name: "linear_create_issue",
   description: "Create a Linear issue. Needs confirm: true.",
   effect: "write",
+  alwaysAsks: false,
   input: z.strictObject({
     title: text().describe("The title."),
     team: text().describe(

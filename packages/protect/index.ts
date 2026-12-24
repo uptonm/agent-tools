@@ -1,10 +1,7 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
 import { isSurelyProtect } from "./client";
 import { connect, fields } from "./connect";
-import { cameraTools } from "./tools/cameras";
-import { eventTools } from "./tools/events";
-import { lightTools } from "./tools/lights";
-import { listTools } from "./tools/lists";
+import { parts } from "./parts";
 
 export const protect: HomeBoxConnector = {
   service: "protect",
@@ -25,9 +22,10 @@ export const protect: HomeBoxConnector = {
     ],
   },
   runsOn: "home-box",
+  access: parts,
   fields,
   find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },
-  tools: [...listTools, ...eventTools, ...cameraTools, ...lightTools],
+  tools: parts.flatMap(({ tools }) => tools),
   async status(context) {
     const client = await connect(context);
     const { nvr, cameras } = await client.everything();

@@ -4,11 +4,14 @@ import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import type { Via } from "./db/schema";
 import { logged } from "./log-call";
-import { mayCall } from "./may-call";
+import { isWaiting, mayCall, refusalFor } from "./may-call";
 import { findTool, runTool } from "./run-tool";
 
 const isConfirmed = (input: unknown) =>
   (Object(input) as { confirm?: unknown }).confirm === true;
+
+const notAllowed = (caller: Caller, name: string) =>
+  new ToolError("not_allowed", refusalFor(caller, name));
 
 /** The one way for a caller to use a tool, for the CLI and MCP alike, so every call is logged. */
 export function callTool(
@@ -21,6 +24,8 @@ export function callTool(
     let approvalId: string | undefined;
     const result = await attempt(async () => {
       const { userId } = caller;
+      // The same for every name, or it could tell which services are set up here.
+      if (isWaiting(caller)) throw notAllowed(caller, name);
       const found = await findTool(userId, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");
       const verdict = mayCall(caller, found.connector, found.tool);
@@ -34,10 +39,7 @@ export function callTool(
         approvalId = request.id;
         throw new ToolError("approval_required", request.message);
       }
-      throw new ToolError(
-        "not_allowed",
-        `The owner doesn't let this agent use ${name}. They can change that on the Agents page.`,
-      );
+      throw notAllowed(caller, name);
     });
     return { result, approvalId };
   });

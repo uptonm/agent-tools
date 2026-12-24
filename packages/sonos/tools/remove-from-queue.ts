@@ -8,6 +8,7 @@ export const removeFromQueueTool = defineSonosTool({
   description:
     "Remove one track from the queue of a Sonos group. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({
     room: groupRoom,
     position: z

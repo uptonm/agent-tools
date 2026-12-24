@@ -8,6 +8,7 @@ export const restackStackTool = defineTool({
   description:
     "Rebase every branch in the stack onto its parent. Stops at a conflict and says how to go on or cancel.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({
     branch: branch
       .optional()

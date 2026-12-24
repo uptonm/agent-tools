@@ -29,6 +29,9 @@ export const networkTools = [
     description:
       "Get every setting of one UniFi Wi-Fi network (SSID). Its password shows as [hidden].",
   }),
+];
+
+export const reservationTools = [
   listTool(reservations, {
     name: "unifi_list_reservations",
     description:

@@ -8,6 +8,7 @@ export const controlClimateTool = defineAssistantTool({
   description:
     "Set a Home Assistant thermostat's temperature, its mode, or both. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z
     .strictObject({
       climate: looseRef("thermostat"),

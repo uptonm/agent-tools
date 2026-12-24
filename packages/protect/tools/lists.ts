@@ -3,7 +3,27 @@ import * as collections from "../operations/collections";
 import { defineProtectTool } from "../protect-tool";
 import { getTool, listTool } from "./collection-tools";
 
-/** Reading the devices, layouts and people that Protect knows about. */
+/** Reading which cameras there are, and the views that show them. */
+export const cameraListTools = [
+  listTool(collections.cameras, {
+    name: "protect_list_cameras",
+    description: "List UniFi Protect cameras and doorbells with their state.",
+  }),
+  getTool(collections.cameras, {
+    name: "protect_get_camera",
+    description: "Get everything UniFi Protect has on one camera. Long.",
+  }),
+  listTool(collections.liveviews, {
+    name: "protect_list_liveviews",
+    description: "List UniFi Protect live views, which show several cameras.",
+  }),
+  getTool(collections.liveviews, {
+    name: "protect_get_liveview",
+    description: "Get one UniFi Protect live view with its cameras.",
+  }),
+];
+
+/** Reading the other devices, and the people that Protect knows about. */
 export const listTools = [
   defineProtectTool({
     name: "protect_get_nvr",
@@ -12,14 +32,6 @@ export const listTools = [
     effect: "read",
     input: z.strictObject({}),
     run: async (_input, client) => (await client.everything()).nvr,
-  }),
-  listTool(collections.cameras, {
-    name: "protect_list_cameras",
-    description: "List UniFi Protect cameras and doorbells with their state.",
-  }),
-  getTool(collections.cameras, {
-    name: "protect_get_camera",
-    description: "Get everything UniFi Protect has on one camera. Long.",
   }),
   listTool(collections.lights, {
     name: "protect_list_lights",
@@ -70,14 +82,6 @@ export const listTools = [
   getTool(collections.bridges, {
     name: "protect_get_bridge",
     description: "Get everything UniFi Protect has on one bridge.",
-  }),
-  listTool(collections.liveviews, {
-    name: "protect_list_liveviews",
-    description: "List UniFi Protect live views, which show several cameras.",
-  }),
-  getTool(collections.liveviews, {
-    name: "protect_get_liveview",
-    description: "Get one UniFi Protect live view with its cameras.",
   }),
   listTool(collections.ringtones, {
     name: "protect_list_ringtones",

@@ -7,6 +7,7 @@ export const mergeStackTool = defineTool({
   description:
     "Merge every pull request from the trunk up to the checked-out branch.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({}),
   action: () =>
     "merge every pull request from the trunk up to the checked-out branch",

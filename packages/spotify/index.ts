@@ -22,6 +22,7 @@ export const spotify: Connector = {
     change: [],
   },
   runsOn: "hosted",
+  access: "read",
   fields: {},
   connection,
   tools: [

@@ -23,6 +23,7 @@ export const beszel: HomeBoxConnector = {
     change: [],
   },
   runsOn: "home-box",
+  access: "read",
   fields,
   find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },
   tools: [

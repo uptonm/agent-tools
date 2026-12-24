@@ -8,6 +8,7 @@ export const updateProjectTool = defineLinearTool({
   description:
     "Change a Linear project's name, description, state or target date. Replaces what was there, and leaves alone what you don't send. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z
     .strictObject({
       project: projectRef,

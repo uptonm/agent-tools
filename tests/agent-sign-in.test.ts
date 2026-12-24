@@ -63,6 +63,15 @@ async function press(button: string, clientId: string, fields = {}) {
   await owner().submit("/agents", [`value="${id}"`, `>${button}<`], fields);
 }
 
+/** An agent that signed in, and that the owner then allowed here. */
+async function signInAndAllow(options?: Parameters<typeof createAgent>[1]) {
+  const agent = createAgent(stack, options);
+  await agent.signIn();
+  await agent.connect();
+  await press("Allow", agent.clientId);
+  return agent;
+}
+
 /** Asks for the tools with nothing but a token. */
 function ask(path: string, token?: string, init: RequestInit = {}) {
   return fetch(new URL(path, stack.app), {
@@ -83,6 +92,9 @@ const namesOf = (service: string, isRead?: boolean) =>
     .filter(({ name }) => name.startsWith(`${service}_`))
     .filter(({ effect }) => !isRead || effect === "read")
     .map(({ name }) => name);
+
+const WAITS =
+  "The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at https://tools.example.com/agents. Then try again.";
 
 const CHANGE = { title: "From an agent", team: "ENG", confirm: true };
 
@@ -122,7 +134,7 @@ test("as long as Clerk has registration turned off, an agent can't sign in", asy
 });
 
 test.each(["registers", "describes itself in a document"])(
-  "an agent that %s signs in, looks, and can't change anything",
+  "an agent that %s signs in, waits, and gets the defaults once it's allowed",
   async (way) => {
     const isMuse = way === "registers";
     const agent = isMuse
@@ -145,12 +157,36 @@ test.each(["registers", "describes itself in a document"])(
     );
     if (!isMuse) expect(agent.clientId).toBe(`${site.url}claude.json`);
 
+    expect(await agent.toolNames()).toEqual([
+      "get_approval_result",
+      "find_tools",
+      "call_tool",
+    ]);
+    for (const [tool, input] of [
+      ["linear_list_teams", {}],
+      ["linear_create_issue", CHANGE],
+      ["find_tools", { query: "teams in Linear" }],
+      ["call_tool", { name: "linear_list_teams" }],
+      ["call_tool", { name: "linear_create_issue", input: CHANGE }],
+    ] as const) {
+      const text = `not_allowed: ${WAITS}`;
+      expect(await agent.call(tool, input)).toEqual({ isError: true, text });
+    }
+
     // Linear is the only service that's connected.
-    expect(await agent.toolNames()).toEqual(namesOf("linear", true));
+    const preview = await readPage("/agents");
+    expect(preview).toContain(
+      "<strong>Allow: looks and changes</strong><br/>Linear</li>",
+    );
+    expect(preview).toContain(
+      "Once you connect them: Allow for Home Assistant, Lights and scenes; ",
+    );
+    await press("Allow", agent.clientId);
+    expect(await agent.toolNames()).toEqual(namesOf("linear"));
     expect(await agent.call("linear_list_teams")).toMatchObject({
       isError: false,
     });
-    const refused = await agent.call("linear_create_issue", CHANGE);
+    const refused = await agent.call("unifi_list_clients");
     expect(refused.isError).toBe(true);
     expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
 
@@ -158,18 +194,65 @@ test.each(["registers", "describes itself in a document"])(
     const asText = `<div class="untrusted" dir="auto">${origin}</div>`;
     expect(await readPage("/agents")).toContain(`Returns to ${asText}`);
     const activity = await readPage("/activity");
-    // Of each agent so far, two calls.
-    expect(waysOn(activity)).toEqual(Array(isMuse ? 2 : 4).fill("MCP"));
+    // Of each agent so far, four calls while it waited and two after that.
+    expect(waysOn(activity)).toEqual(Array(isMuse ? 6 : 12).fill("MCP"));
     expect(visible(activity)).toMatch(
       new RegExp(`>${name}</[^/]*tried to create</span> issue`),
     );
   },
 );
 
-test("an agent stays signed in when its token expires", async () => {
+test("only the owner lets an agent in, at this very site", async () => {
   const agent = createAgent(stack);
   await agent.signIn();
-  await agent.call("linear_list_teams");
+  await agent.connect();
+  const { id } = await agentRow(agent.clientId);
+  const page = await (await owner().open("/agents")).text();
+  const { hidden } = findForm(page, `value="${id}"`, ">Allow<");
+  expect(hidden).toContainEqual(["id", id]);
+  const allow = (
+    browser: ReturnType<typeof owner>,
+    headers: Record<string, string> = {},
+  ) => {
+    const body = new FormData();
+    for (const [name, value] of hidden) body.append(name, value);
+    return browser.open("/agents", { method: "POST", body, headers });
+  };
+
+  const nobody = clients.createBrowser();
+  await allow(nobody);
+  await allow(nobody, { authorization: `Bearer ${agent.tokens.access_token}` });
+  await allow(clients.createBrowser(STRANGER));
+  await allow(clients.createBrowser(OWNER, "https://home.example.com"));
+  await allow(owner(), { origin: "https://home.example.com" });
+  expect((await agentRow(agent.clientId)).allowed_at).toBeNull();
+  expect((await agent.call("linear_list_teams")).text).toContain(WAITS);
+
+  await allow(owner());
+  expect((await agent.call("linear_list_teams")).isError).toBe(false);
+  // The same page is still open in another tab.
+  await press("Save", agent.clientId, { linear: "off" });
+  await allow(owner());
+  expect((await agent.call("linear_list_teams")).isError).toBe(true);
+});
+
+test("an agent that the owner doesn't allow stays out, and doesn't wait again", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  await press("Don&#x27;t allow", agent.clientId);
+  await expect(agent.connect()).rejects.toThrow(DISCONNECTED);
+  agent.forgetTokens();
+  await agent.signIn();
+  await expect(agent.connect()).rejects.toThrow(DISCONNECTED);
+  const { id } = await agentRow(agent.clientId);
+  const page = await (await owner().open("/agents")).text();
+  expect(() => findForm(page, id, ">Allow<")).toThrow("No form");
+  expect(findForm(page, id, ">Let it back in<")).toBeDefined();
+});
+
+test("an agent stays signed in when its token expires", async () => {
+  const agent = await signInAndAllow();
   const { access_token, refresh_token } = agent.tokens;
   const { issueToken } = stack.clerk;
   const old = { audience: MCP_ADDRESS, expiresIn: -60 };
@@ -186,9 +269,7 @@ test("an agent stays signed in when its token expires", async () => {
 });
 
 test("each level counts from the next call, for the list and for a call by name", async () => {
-  const agent = createAgent(stack);
-  await agent.signIn();
-  await agent.connect();
+  const agent = await signInAndAllow();
   const look = () => agent.call("linear_list_teams");
   const change = () => agent.call("linear_create_issue", CHANGE);
 
@@ -218,9 +299,7 @@ test("each level counts from the next call, for the list and for a call by name"
 
 /** An agent that signed in and has to ask before it changes anything in Linear. */
 async function signInToAsk() {
-  const agent = createAgent(stack);
-  await agent.signIn();
-  await agent.connect();
+  const agent = await signInAndAllow();
   await press("Save", agent.clientId, { linear: "ask" });
   return {
     ...agent,
@@ -289,23 +368,20 @@ test("what an agent asked for before it was disconnected never runs", async () =
 });
 
 test("the page takes no level that isn't one", async () => {
-  const agent = createAgent(stack);
-  await agent.signIn();
-  await agent.connect();
+  const agent = await signInAndAllow();
+  await press("Save", agent.clientId, { linear: "read" });
   await press("Save", agent.clientId, { linear: "everything" });
   await press("Save", agent.clientId, { linear: "allow", toolList: "none" });
   const { rows } = await database.query(
-    "select level from agent_levels where agent_id = $1 and service = 'linear'",
+    "select level from agent_part_levels where agent_id = $1 and part = 'linear'",
     [(await agentRow(agent.clientId)).id],
   );
   expect(rows).toEqual([{ level: "read" }]);
 });
 
 test("the owner can give an agent a search instead of its tools", async () => {
-  const agent = createAgent(stack);
-  await agent.signIn();
-  await agent.connect();
-  await press("Save", agent.clientId, { toolList: "search" });
+  const agent = await signInAndAllow();
+  await press("Save", agent.clientId, { linear: "read", toolList: "search" });
   expect(await agent.toolNames()).toEqual(["find_tools", "call_tool"]);
 
   const found = await agent.call("find_tools", { query: "teams in Linear" });
@@ -321,10 +397,8 @@ test("the owner can give an agent a search instead of its tools", async () => {
 });
 
 test("a disconnected agent stays out until the owner lets it back in", async () => {
-  const agent = createAgent(stack);
-  const other = createAgent(stack, { name: "Another" });
-  await agent.signIn();
-  await other.signIn();
+  const agent = await signInAndAllow();
+  const other = await signInAndAllow({ name: "Another" });
   const connected = await agent.connect();
   const callAgain = () => connected.callTool({ name: "linear_list_teams" });
   await press("Save", agent.clientId, { linear: "allow" });
@@ -354,9 +428,6 @@ test("a disconnected agent stays out until the owner lets it back in", async () 
 
   await press("Let it back in", agent.clientId);
   expect((await agent.call("linear_list_teams")).isError).toBe(false);
-  // It could change things before. That doesn't come back by itself.
-  const change = await agent.call("linear_create_issue", CHANGE);
-  expect(change.text).toStartWith("not_allowed:");
 });
 
 test("an agent that the owner turns away gets nothing", async () => {
@@ -470,7 +541,7 @@ test.each(["jwt", "opaque"] as const)(
       audience: MCP_ADDRESS,
     });
     expect((await ask("/api/mcp", token)).status).toBe(200);
-    await press("Save", id, { linear: "allow" });
+    await press("Allow", id);
 
     const post = (body: object) => ({ body: JSON.stringify(body) });
     const get = { method: "GET", body: undefined };
@@ -534,10 +605,7 @@ test.each(["jwt", "opaque"] as const)(
     );
 
     // One of its own requests has a file, which only the owner can get.
-    await database.query(
-      "update agent_levels set level = 'ask' where agent_id = $1 and service = 'sonos'",
-      [(await agentRow(id)).id],
-    );
+    await press("Save", id, { "sonos/links": "ask" });
     const sound = Buffer.from("ID3 a sound").toString("base64");
     const notify = { room: "Kitchen", file: sound, confirm: true };
     const params = { name: "sonos_notify", arguments: notify };
@@ -587,7 +655,7 @@ test.each(["jwt", "opaque"] as const)(
       headers: { authorization: `Bearer ${token}`, origin: stack.app },
     });
     const { rows } = await database.query(
-      "select level from agent_levels where agent_id = $1 and service = 'linear'",
+      "select level from agent_part_levels where agent_id = $1 and part = 'linear'",
       [(await agentRow(id)).id],
     );
     expect(rows).toEqual([{ level: "off" }]);

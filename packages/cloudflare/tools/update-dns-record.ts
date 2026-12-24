@@ -16,6 +16,7 @@ export const updateDnsRecordTool = definePreviewedTool({
   description:
     "Change one DNS record, named by its ID. Leaves alone what you don't send. Refuses to touch a record that Agent Tools itself needs. Without confirm: true, it shows the record as it is now and what would change.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z
     .strictObject({
       zone: zoneRef,
