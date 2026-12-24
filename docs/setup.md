@@ -657,7 +657,9 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 **Any day before**
 
 1. In [Clerk's dashboard](https://dashboard.clerk.com), in the app `uptonm.dev`, with **Production** picked: do step 2 of [Set up the real thing](../README.md#set-up-the-real-thing) for the CLI, and [Let agents sign in](#let-agents-sign-in). Under **OAuth applications**, **Settings**, turn on **Include Audience**. Clerk's test of the server fails until the move is done.
-2. In Vercel, check that both secret keys are there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. It doesn't count yet.
+2. Has the shared app an older secret key that's going to be deleted? **Delete it there first.** Vercel can't show which key is in `CLERK_SECRET_KEY`, and `Clerk: right.` only says that it's a valid one. Once the old key is gone, that can only be the new one. Otherwise signing in could break on the day somebody deletes the old key.
+3. In Vercel, check that both secret keys are there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. **Compare it with the dashboard:** the deploy only checks that this user exists, and whoever it is gets in. Add `NEXT_PUBLIC_CLERK_SIGN_IN_URL` with an empty value. Neither counts yet.
+4. Make a second user in that app, only to see that others stay out. Delete it afterwards.
 
 **On the day.** Nothing may be merged until the end, and no deploy may be running.
 
@@ -666,22 +668,27 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 
    | Setting                             | Value                                         |
    | ----------------------------------- | --------------------------------------------- |
-   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, from Clerk's API keys page     |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, copied from Clerk's API keys   |
    | `CLERK_CLI_CLIENT_ID`               | The client ID of `Agent Tools CLI` over there |
    | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                     |
 
-3. **Redeploy** the current deployment, without the existing build cache. Its log says one of these:
-   - `Clerk: right.` Go on.
-   - `Clerk: WRONG.`, and which setting. The deploy stopped, and the site runs as before. Correct it, or put the three settings back.
-   - `Clerk: not fully checked`. Clerk gave no clear answer, so nobody knows yet whether the key is right. Take the way back, and try again later.
-4. The owner signs in at https://tools.uptonm.dev/connectors, by email and once by Google. Every service has to be connected as before.
-5. On a machine that was signed in, `agent-tools status` has to work. Then `agent-tools login --app https://tools.uptonm.dev`, to see that a new sign-in works too.
-6. In Clerk's dashboard, test the MCP server again.
+   Copy the key, and don't put it together yourself. With a `=` at the end it names the same app, but nobody could sign in. The deploy refuses that.
+
+3. Deploy without going live. In a clean checkout of the commit that's live, run `vercel deploy --prod --skip-domain --force`. The last flag leaves out the build cache. Its log says one of these:
+   - `Clerk: right.`, and later `Migrations applied.` Go on.
+   - `Clerk: WRONG.`, and which setting. The deploy stopped. Correct it, or put the old values back.
+   - `Clerk: not fully checked`. Clerk gave no clear answer, so nobody knows yet whether the key is right. Don't make it live. Try again later.
+4. Make it live: `vercel promote` with the address of that deployment.
+5. Sign in at https://tools.uptonm.dev with the second user. It has to end at **This account can't use Agent Tools**, whichever page you open. Until this has worked, nobody knows whether signing in works at all, so take the way back if it hasn't after ten minutes.
+6. On a machine that was signed in, `agent-tools status` and a reading command for each service have to work, without signing in again.
+7. The owner signs in at https://tools.uptonm.dev/connectors, by email and once by Google. Every service has to be connected as before.
+8. `agent-tools login --app https://tools.uptonm.dev` has to show a code, and work with it.
+9. In Clerk's dashboard, test the MCP server again.
 
 **The way back.** Nothing that's saved changes in the move, so it needs no backup, and no secret either.
 
 1. In the menu of the deployment you noted, select **Instant Rollback**. It takes seconds. A deployment keeps the settings it was built with, so the old ones are in there.
-2. **Before anything is merged,** put the two old values back and delete `NEXT_PUBLIC_CLERK_SIGN_IN_URL`. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
-3. **After a rollback, merges look fine and don't go live.** So **Redeploy** the newest deployment without the build cache, and look for `Clerk: right.` in its log. Then select **Manage** on the project's [overview](https://vercel.com/mike-uptons-projects/agent-tools), pick that deployment, and **Confirm**.
+2. **Before anything is merged,** put the two old values back, and set `NEXT_PUBLIC_CLERK_SIGN_IN_URL` to an empty value, which counts as missing. An agent can do that, but Vercel doesn't let it delete a setting without a person's approval. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
+3. **After a rollback, merges look fine and don't go live.** So deploy once more as in step 3, and make that one live with `vercel promote`. From then on, merges go live again.
 
 **Once it has run well for a while,** delete `CLERK_DEVELOPMENT_SECRET_KEY` in Vercel, and what the code marks as temporary: `apps/mcp/auth/secret-key.ts`, its imports, and `giveClerkItsKey` in `settings.ts`.
