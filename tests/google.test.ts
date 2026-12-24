@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { google } from "@agent-tools/google";
 import type { ToolContext } from "@agent-tools/internal";
 import { paging } from "./fake-google";
-import { INJECTION, messages } from "./fake-google-data";
+import { files, INJECTION, messages } from "./fake-google-data";
 import {
   accessTo,
   approve,
@@ -61,7 +61,11 @@ let restore = () => {};
 afterEach(() => {
   restore();
   restore = () => {};
-  Object.assign(paging, { emptyPages: 0, repeatsToken: false });
+  Object.assign(paging, {
+    emptyPages: 0,
+    repeatsToken: false,
+    mostFiles: 1000,
+  });
 });
 
 const refusal = (status: number, reason: string) =>
@@ -436,6 +440,37 @@ test("Drive files are found by ID or exact name only", async () => {
   expect((await errorOf(get("a-name-that-looks-like-an-id"))).code).toBe(
     "not_found",
   );
+});
+
+test("a Drive file isn't picked by its name while there may be another one", async () => {
+  // Google may send fewer files than it's asked for, and still have more.
+  paging.mostFiles = 1;
+  const count = files.length;
+  const add = (id: string, name: string) =>
+    files.push({ id, name, mimeType: "text/plain", webViewLink: "" });
+  const get = () => call("drive_get_file", { file: "Budget" });
+
+  add("id-of-a-budget-from-1999", "Budget 1999");
+  expect((await get()).content.id).toBe("file-id-of-the-budget");
+
+  add("id-of-the-second-budget", "Budget");
+  expect(await errorOf(get())).toEqual({
+    code: "ambiguous",
+    message:
+      "Several files have that name. Pass an ID. These come close: file-id-of-the-budget, id-of-the-second-budget.",
+  });
+
+  files.length = count;
+  for (let year = 1; year <= 5; year++) add(`id-${year}`, `Budget ${year}`);
+  const tooMany = {
+    code: "ambiguous",
+    message:
+      "Too many files have a name like that, so there may be another one. Pass an ID. These come close: file-id-of-the-budget.",
+  };
+  expect(await errorOf(get())).toEqual(tooMany);
+  const csv = { file: "Budget", format: "csv" };
+  expect(await errorOf(call("drive_export_file", csv))).toEqual(tooMany);
+  files.length = count;
 });
 
 test("Drive files are downloaded and exported, up to the limit", async () => {

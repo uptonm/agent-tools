@@ -1,5 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { pickFile } from "../pick-file";
 import type { GoogleServers } from "./client";
 
 const fileSchema = z.looseObject({
@@ -101,38 +102,17 @@ export async function findFile(
   const byId = await findById(google, idOrName);
   if (byId) return byId;
 
-  const { files, nextPageToken } = await searchFiles(google, {
-    query: `title contains ${quote(idOrName)}${isFolder ? ` and mimeType = '${FOLDER}'` : ""}`,
-    pageSize: 100,
-  });
-  const wanted = idOrName.toLowerCase();
-  // The same file can be on a list twice.
-  const found = [...new Map(files.map((file) => [file.id, file])).values()];
-  const exact = found.filter(({ title }) => title.toLowerCase() === wanted);
-  const [file, ...others] = exact;
-  if (file && others.length === 0 && !nextPageToken) return file;
-
-  // Names stay out of errors, because errors are logged.
-  const candidates = exact.length > 0 ? exact : found;
-  const ids = candidates.slice(0, 10).map(({ id }) => id);
-  const close = ids.length > 0 ? ` These come close: ${ids.join(", ")}.` : "";
-  const hint = `Pass an ID.${close}`;
-  const what = isFolder ? "folder" : "file";
-  if (exact.length > 1) {
-    throw new ToolError(
-      "ambiguous",
-      `Several ${what}s have that name. ${hint}`,
-    );
-  }
-  if (nextPageToken) {
-    throw new ToolError(
-      "ambiguous",
-      `Too many ${what}s have a name like that, so there may be another one. ${hint}`,
-    );
-  }
-  throw new ToolError(
-    "not_found",
-    `No ${what} has that ID or exact name.${close && ` ${hint}`}`,
+  const query = `title contains ${quote(idOrName)}${isFolder ? ` and mimeType = '${FOLDER}'` : ""}`;
+  return pickFile(
+    idOrName,
+    ({ title }) => title,
+    async (pageToken) => {
+      const page = { query, pageSize: 100, pageToken };
+      const { files, nextPageToken } = await searchFiles(google, page);
+      // An empty page is the end here, even if it names a next one.
+      return files.length > 0 ? { files, nextPageToken } : { files };
+    },
+    { what: isFolder ? "folder" : "file" },
   );
 }
 
