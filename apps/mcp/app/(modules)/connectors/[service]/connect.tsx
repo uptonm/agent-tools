@@ -64,7 +64,27 @@ interface NewProps extends Props {
 
 /** What has to be entered before it's connected. */
 export function Connect(props: NewProps) {
-  if (props.connector.runsOn === "hosted") return <Enter {...props} />;
+  const { connector, userId, draft, sealed } = props;
+  const { keyPage, runsOn } = connector;
+  if (keyPage) {
+    return (
+      <div className={styles.guide}>
+        {/* The steps don't wait for it, so they are there without a script too. */}
+        <div>
+          <Suspense>
+            {runsOn === "home-box" && <HomeProblem userId={userId} />}
+          </Suspense>
+        </div>
+        <Guide
+          connector={connector}
+          keyPage={keyPage}
+          draft={draft}
+          sealed={sealed}
+        />
+      </div>
+    );
+  }
+  if (runsOn === "hosted") return <ConnectForms {...props} />;
   return (
     <Suspense
       fallback={
@@ -83,22 +103,7 @@ async function AtHome(props: NewProps) {
   const { userId } = props;
   const home = await readHomeBox(userId);
   if (!home?.isOnline) return <HomeProblem userId={userId} />;
-  return <Enter {...props} />;
-}
-
-/** One step at a time, where the connector says how. */
-function Enter({ connector, settings, draft, sealed }: NewProps) {
-  const { keyPage } = connector;
-  return keyPage ? (
-    <Guide
-      connector={connector}
-      keyPage={keyPage}
-      draft={draft}
-      sealed={sealed}
-    />
-  ) : (
-    <ConnectForms connector={connector} settings={settings} draft={draft} />
-  );
+  return <ConnectForms {...props} />;
 }
 
 /** A form, or one for each address that a search found. */
