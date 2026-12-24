@@ -1,5 +1,6 @@
-import { Avatar, InlineAlert } from "@agent-tools/design-kit";
+import { Avatar, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
+import { linkToGitHub } from "../../../../decisions/ending";
 import { type Choice, LONGEST_SENTENCE } from "../../../../decisions/kind";
 import type { LookedUp } from "../../../../decisions/look";
 import { OneOf } from "../../../../design/one-of";
@@ -233,7 +234,20 @@ function HowItIs({ decision }: { decision: LookedUp }) {
     );
   }
   const { text, tone } = outcomeOf(decision);
-  return <InlineAlert tone={tone}>{text}</InlineAlert>;
+  // Checked when it was saved, and again here.
+  const link = linkToGitHub(decision.ending?.link);
+  return (
+    <InlineAlert tone={tone}>
+      {text}
+      {link && (
+        <p className={request.next}>
+          <TextLink href={link} external>
+            Open on GitHub
+          </TextLink>
+        </p>
+      )}
+    </InlineAlert>
+  );
 }
 
 /** The buttons that its state has, the main one last. */

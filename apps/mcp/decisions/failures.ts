@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { ToolError } from "@agent-tools/internal";
 import type { Problem } from "../db/decisions";
 import { traceOf } from "../server/trace";
-import { NotAgain } from "./kind";
+import { NotAgain, NotNow } from "./kind";
 
 /** What a kind does can hang or fail. This is how long it may take, and what the owner reads then. */
 
@@ -46,9 +46,12 @@ export async function inTime<T>(
 
 /** What the owner may read about an error, and in whose words. The rest is only for the server's log. */
 export function problemOf(error: unknown, what: string): Problem {
-  if (error instanceof TookTooLong) return ours(error.message);
+  if (error instanceof TookTooLong || error instanceof NotNow) {
+    return ours(error.message);
+  }
   if (error instanceof NotAgain) {
-    return { text: error.message, isOurs: error.whose === "ours" };
+    const isOurs = error.whose === "ours";
+    return { text: error.message, isOurs, isFinal: true };
   }
   // It can have what a service answered in it.
   if (error instanceof ToolError) return { text: error.message, isOurs: false };
