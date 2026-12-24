@@ -14,6 +14,10 @@ export type Levels = ReadonlyMap<PartId, Level>;
 /** What decides about an agent's calls. */
 export type AgentAccess = Pick<AgentCaller, "kind" | "isWaiting" | "levels">;
 
+/** Whether it's an agent that the owner hasn't allowed yet. */
+export const isWaiting = (caller: Caller): boolean =>
+  caller.kind === "agent" && caller.isWaiting;
+
 /** The one place that decides whether a caller may use a tool. */
 export function mayCall(
   caller: MachineCaller | AgentAccess,
@@ -40,6 +44,6 @@ export function mayCall(
 
 /** What to tell an agent that may not use `what`, and where its owner can change that. */
 export const refusalFor = (caller: Caller, what: string): string =>
-  caller.kind === "agent" && caller.isWaiting
+  isWaiting(caller)
     ? `The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at ${agentsPage()}. Then try again.`
     : `The owner doesn't let this agent use ${what}. They can change that at ${agentsPage()}.`;

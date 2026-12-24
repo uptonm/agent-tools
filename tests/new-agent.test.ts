@@ -95,8 +95,12 @@ test("an agent that waits gets nothing, in every way it can call", async () => {
   for (const [name, input] of [
     ["linear_list_teams", {}],
     ["linear_comment_on_issue", COMMENT],
+    // The same for a service that isn't set up here, and for no tool at all.
+    ["cloudflare_list_zones", {}],
+    ["no_such_tool", {}],
     ["find_tools", { query: "teams" }],
     ["call_tool", { name: "linear_list_teams" }],
+    ["call_tool", { name: "no_such_tool" }],
     ["call_tool", { name: "linear_comment_on_issue", input: COMMENT }],
     ["call_tool", { name: "find_tools", input: { query: "teams" } }],
   ] as const) {

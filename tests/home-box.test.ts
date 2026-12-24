@@ -745,9 +745,14 @@ test("a self-signed certificate works only once it's accepted", async () => {
 
 test("an older box says so, and still runs the tools it has", async () => {
   const older = await buildEditedCli(stack.folder, async (repo) => {
-    const path = join(repo, "packages/assistant/index.ts");
-    const source = await Bun.file(path).text();
-    await Bun.write(path, source.replace(/triggerAutomationTool,?(?! )/, ""));
+    const partsPath = join(repo, "packages/assistant/parts.ts");
+    const partsSource = await Bun.file(partsPath).text();
+    const hasOneLess = partsSource.replace(
+      "      triggerAutomationTool,\n",
+      "",
+    );
+    expect(hasOneLess).not.toBe(partsSource);
+    await Bun.write(partsPath, hasOneLess);
     // It knew one path, and refused the others.
     const servePath = join(repo, "apps/cli/serve/index.ts");
     const serveSource = await Bun.file(servePath).text();
