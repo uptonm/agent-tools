@@ -34,6 +34,15 @@ export interface AgentCaller {
   readonly isPaused: boolean;
   readonly permissions: Permissions;
   readonly toolList: ToolList;
+  /** Only when it signed in with the CLI on a machine, and not at Clerk. It's an agent like any other: this says nothing about what it may do. */
+  readonly machine?: AgentsMachine | undefined;
+}
+
+/** Where an agent that signed in with the CLI says it is. */
+export interface AgentsMachine {
+  readonly signInId: string;
+  /** What the machine calls itself. Anyone can choose any name. */
+  readonly name: string;
 }
 
 export type Caller = MachineCaller | AgentCaller;

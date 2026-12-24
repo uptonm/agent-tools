@@ -39,6 +39,7 @@
     "auth",
     "packages/cloudflare/home-box",
     "server",
+    "sign-ins/kind",
     "toolboxes"
   ],
   "decision-kinds": ["decisions/kind"],
@@ -83,6 +84,7 @@
   "public": [],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
+  "sign-ins": [],
   "suggestions": [
     "db/suggestions",
     "decisions",
