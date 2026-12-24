@@ -7,7 +7,7 @@ import {
 import type { z } from "zod";
 import type { Access } from "./access";
 import { createGoogleClient, type GoogleClient } from "./client";
-import { readCredentials } from "./connect";
+import { readAccessToken } from "./connect";
 
 /** Vercel caps a response at 4.5 MB, and MCP escapes the text a second time. */
 const MAX_TEXT = 3_000_000;
@@ -20,8 +20,8 @@ export function defineGoogleTool<Input extends z.ZodObject>(
   return defineTool<Input>({
     ...definition,
     async run(input, context) {
-      const credentials = await readCredentials(context);
-      const client = createGoogleClient(credentials, access);
+      const accessToken = await readAccessToken(context);
+      const client = createGoogleClient(accessToken, access);
       const output = await definition.run(input, client);
       const isFile = definition.returnsFile;
       if (!isFile && Buffer.byteLength(JSON.stringify(output)) > MAX_TEXT) {

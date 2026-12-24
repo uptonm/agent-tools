@@ -13,12 +13,10 @@ export type {
   Values,
 } from "./connection";
 export {
-  type BrowserSignIn,
   type Connector,
   type ConnectorField,
   type ConnectorFields,
   type HomeBoxConnector,
-  type PendingSignIn,
   type RunsOn,
   readFields,
 } from "./connector";

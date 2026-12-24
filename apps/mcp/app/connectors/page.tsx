@@ -21,7 +21,6 @@ import { listServerApps } from "../../db/server-apps";
 import { ConnectedApp } from "./connected-app";
 import { ConnectorForm } from "./form";
 import { noticePath, readNotice } from "./notice";
-import { SignIn } from "./sign-in";
 import { Status } from "./status";
 
 function connectorIn(form: FormData): Connector {
@@ -40,9 +39,8 @@ function connectable(form: FormData): { connector: Connector; way: Way } {
 async function save(form: FormData) {
   "use server";
   const userId = await requireOwner();
-  const { service, fields, signIn } = connectorIn(form);
+  const { service, fields } = connectorIn(form);
   for (const [key, { kind }] of Object.entries(fields)) {
-    if (key === signIn?.field) continue;
     // A form may show only some of the fields.
     if (!form.has(key)) continue;
     const value = String(form.get(key) ?? "").trim();
@@ -169,12 +167,6 @@ export default async function Connectors({
                   <Status connector={connector} userId={userId} />
                 </Suspense>
               )}
-              <SignIn
-                connector={connector}
-                savedAt={savedAt}
-                connect={connect}
-                disconnect={disconnect}
-              />
               <ConnectorForm
                 connector={connector}
                 settings={settings}

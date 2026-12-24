@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Pool } from "pg";
-import { createClients } from "./clients";
+import { connectService } from "./check-connector-case";
+import { createClients, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PDF } from "./fake-google-data";
 import { approve, GOOGLE_CLIENT, SCOPES } from "./fake-google-sign-in";
@@ -28,14 +29,14 @@ afterAll(async () => {
 type Browser = ReturnType<typeof clients.createBrowser>;
 
 const saveClient = (browser: Browser) =>
-  browser.submit("/connectors", "Google Auth Platform", GOOGLE_CLIENT);
+  clients.saveServerApp(browser, "google", GOOGLE_CLIENT);
 
 const locationOf = (response: Response) =>
   response.headers.get("location") ?? "";
 
 /** Presses Connect, and returns the address of Google's page. */
 async function pressConnect(browser: Browser): Promise<string> {
-  const { response } = await browser.submit("/connectors", "Connect Google");
+  const { response } = await browser.submit("/connectors", ">Connect Google<");
   return locationOf(response);
 }
 
@@ -51,25 +52,43 @@ async function connect(browser: Browser, granted?: string[]) {
   return noticeAfter(browser, await browser.open(back));
 }
 
+const disconnect = (browser: Browser) =>
+  browser.submit("/connectors", ">Disconnect Google");
+
 const savedSignIn = async () =>
-  (
-    await database.query(
-      "select * from connector_fields where service = 'google' and field = 'refreshToken'",
-    )
-  ).rows[0];
+  (await database.query("select * from connections where service = 'google'"))
+    .rows[0];
+
+test("Google connects like every other service", async () => {
+  const seen = await connectService(clients, {
+    service: "google",
+    connect: {
+      app: GOOGLE_CLIENT,
+      approve: (page) =>
+        Object.fromEntries(new URL(approve(page.href)).searchParams),
+    },
+  });
+  for (const secret of [GOOGLE_CLIENT.clientSecret, "1//", "ya29."]) {
+    expect(seen.join("\n")).not.toContain(secret);
+  }
+  await disconnect(clients.createBrowser(OWNER));
+  await database.query("delete from server_apps");
+});
 
 test("connect, call a tool, disconnect, and the sign-in is dead at Google", async () => {
   const browser = clients.createBrowser(OWNER);
   const machine = await clients.createSignedInMachine();
   const profile = () => machine.run("google", "gmail-get-profile");
 
-  const before = await (await browser.open("/connectors")).text();
-  expect(before).toContain(
-    "To connect Google, first save its OAuth client ID and OAuth client secret below.",
+  const before = visible(await (await browser.open("/connectors")).text());
+  expect(before).toContain("This server has no Google app yet.");
+  const setup = visible(await (await browser.open("/server-setup")).text());
+  expect(setup).toContain(
+    `<code>${stack.app}/connectors/google/callback</code>`,
   );
   await saveClient(browser);
   expect((await profile()).stderr).toBe(
-    "missing_key: No google sign-in yet. Add it on the Connectors page.\n",
+    "missing_key: Google isn't connected. Connect it on the Connectors page.\n",
   );
 
   const consent = new URL(await pressConnect(browser));
@@ -95,32 +114,35 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
 
   // Encrypted in the database, and never in a page.
   const row = await savedSignIn();
-  const bytes = Buffer.from(row.encrypted_value, "base64").toString("latin1");
-  expect(bytes).not.toContain("1//");
-  expect(page).not.toContain("1//");
+  const bytes = Buffer.from(row.encrypted_values, "base64").toString("latin1");
+  for (const token of ["1//", "ya29."]) {
+    expect(bytes).not.toContain(token);
+    expect(page).not.toContain(token);
+  }
   expect(page).not.toContain(GOOGLE_CLIENT.clientSecret);
 
-  const { response } = await browser.submit("/connectors", ">Disconnect");
+  const { response } = await browser.submit(
+    "/connectors",
+    ">Disconnect Google",
+  );
   expect(await noticeAfter(browser, response)).toBe("Google is disconnected.");
   expect(await savedSignIn()).toBeUndefined();
   expect((await profile()).stderr).toStartWith("missing_key:");
 
-  // Even with the old token back in place, Google refuses it.
+  // Even with the old tokens back in place, Google refuses them.
   await database.query(
-    "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, $2, $3, $4)",
-    [row.user_id, row.service, row.field, row.encrypted_value],
+    "insert into connections (user_id, service, encrypted_values) values ($1, $2, $3)",
+    [row.user_id, row.service, row.encrypted_values],
   );
   expect((await profile()).stderr).toBe(
-    "unauthorized: Google no longer accepts this sign-in. Connect Google again on the Connectors page.\n",
+    "unauthorized: Google doesn't accept this sign-in. Connect Google again on the Connectors page.\n",
   );
 });
 
 test("only the answer to this browser's own question is accepted", async () => {
   const browser = clients.createBrowser(OWNER);
   await saveClient(browser);
-  await database.query(
-    "delete from connector_fields where field = 'refreshToken'",
-  );
+  await disconnect(browser);
   const EXPIRED =
     "This sign-in was not started here, or it took too long. Press Connect again.";
   const answerWith = async (change: (url: URL) => void, from = browser) => {
@@ -148,6 +170,14 @@ test("only the answer to this browser's own question is accepted", async () => {
   expect(await connect(browser, ["openid"])).toContain("No box was ticked");
   expect(await savedSignIn()).toBeUndefined();
 
+  const elsewhereSent = await answerWith((url) =>
+    url.searchParams.set("iss", "https://evil.example"),
+  );
+  expect(await noticeAfter(browser, elsewhereSent)).toContain(
+    "didn&#x27;t come from Google",
+  );
+  expect(await savedSignIn()).toBeUndefined();
+
   // An answer works once.
   const answer = approve(await pressConnect(browser));
   expect(await noticeAfter(browser, await browser.open(answer))).toBe(
@@ -173,6 +203,7 @@ test("the callback and its message are only for the owner", async () => {
 
 test("access that wasn't allowed is shown, and explained to the caller", async () => {
   const browser = clients.createBrowser(OWNER);
+  await disconnect(browser);
   await connect(browser, [SCOPES.gmail]);
   const page = await (await browser.open("/connectors")).text();
   expect(page).toContain(
@@ -183,6 +214,7 @@ test("access that wasn't allowed is shown, and explained to the caller", async (
   expect(stderr).toStartWith(
     "unauthorized: Google access doesn't include Google Calendar.",
   );
+  await disconnect(browser);
   await connect(browser);
 });
 

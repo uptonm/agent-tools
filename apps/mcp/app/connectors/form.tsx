@@ -10,14 +10,11 @@ interface Props {
 
 /** One input for each field the connector declares. */
 export function ConnectorForm({ connector, settings, savedAt, save }: Props) {
-  const { service, signIn } = connector;
-  const fields = Object.entries(connector.fields).filter(
-    ([key]) => key !== signIn?.field,
-  );
+  const { service, fields } = connector;
   return (
     <form action={save}>
       <input type="hidden" name="service" value={service} />
-      {fields.map(([key, { label, kind, required, help }]) => {
+      {Object.entries(fields).map(([key, { label, kind, required, help }]) => {
         const added = savedAt.get(key);
         const isSecret = kind === "secret";
         if (kind === "switch") {

@@ -1,17 +1,22 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { google } from "@agent-tools/google";
 import type { ToolContext } from "@agent-tools/internal";
-import { GOOGLE_CLIENT, SCOPES, signedIn } from "./fake-google-sign-in";
+import {
+  accessTo,
+  approve,
+  GOOGLE_CLIENT,
+  SCOPES,
+} from "./fake-google-sign-in";
 import "./fake-google";
 import { INJECTION, messages } from "./fake-google-data";
 
-const { tools, status } = google;
+const { connection, tools, status } = google;
 
-const contextWith = (refreshToken: string): ToolContext => ({
+const contextWith = (accessToken: string): ToolContext => ({
   userId: "user_owner",
-  keys: { read: async () => ({ ...GOOGLE_CLIENT, refreshToken }) },
+  keys: { read: async () => ({ accessToken }) },
 });
-const everything = contextWith(signedIn());
+const everything = contextWith(accessTo());
 
 function call(name: string, input: object = {}, context = everything) {
   const tool = tools.find((each) => each.name === `google_${name}`);
@@ -396,11 +401,11 @@ test("an answer that is too large is refused, not cut off", async () => {
 });
 
 test("access the user didn't allow is explained, and the rest works", async () => {
-  const some = contextWith(signedIn([SCOPES.gmail, SCOPES.calendar]));
+  const some = contextWith(accessTo([SCOPES.gmail, SCOPES.calendar]));
   expect(await errorOf(call("drive_list_files", {}, some))).toEqual({
     code: "unauthorized",
     message:
-      "Google access doesn't include Google Drive. Connect Google again on the Connectors page and tick its box.",
+      "Google access doesn't include Google Drive. Disconnect Google on the Connectors page, then connect it again and tick its box.",
   });
   const filter = { from: "a", archive: true, confirm };
   expect(
@@ -422,46 +427,72 @@ test("access the user didn't allow is explained, and the rest works", async () =
   });
 });
 
-test("a sign-in that ended, or a wrong client, says what to do", async () => {
-  const ended = await errorOf(
-    call("gmail_get_profile", {}, contextWith("1//x")),
-  );
-  expect(ended).toEqual({
+test("a sign-in that ended says what to do", async () => {
+  const ended = contextWith("ya29.x");
+  const refused = {
     code: "unauthorized",
     message:
-      "Google no longer accepts this sign-in. Connect Google again on the Connectors page.",
-  });
-  const wrong: ToolContext = {
-    userId: "user_owner",
-    keys: {
-      read: async () => ({
-        ...GOOGLE_CLIENT,
-        clientSecret: "wrong",
-        refreshToken: signedIn(),
-      }),
-    },
+      "Google doesn't accept this sign-in. Connect Google again on the Connectors page.",
   };
-  expect((await errorOf(call("gmail_get_profile", {}, wrong))).message).toBe(
-    "Google rejected the OAuth client. Check its ID and secret on the Connectors page.",
-  );
+  expect(await errorOf(call("gmail_get_profile", {}, ended))).toEqual(refused);
+  expect(await errorOf(status(ended))).toEqual(refused);
 });
 
-test("calls share one access token, and replace it when Google rejects it", async () => {
-  const fresh = contextWith(signedIn());
-  let rejections = 1;
-  const seen = intercept(({ url }) =>
-    url.endsWith("/profile") && rejections-- > 0
-      ? refusal(401, "authError")
-      : undefined,
+test("the sign-in checks who answered, and needs a box and a client that Google knows", async () => {
+  if (connection?.kind !== "oauth") throw new Error("Google has no OAuth.");
+  const client = {
+    app: GOOGLE_CLIENT,
+    settings: {},
+    redirectUri: "https://tools.example.com/connectors/google/callback",
+  };
+  const verifier = "verifier";
+  const challenge = new Bun.CryptoHasher("sha256")
+    .update(verifier)
+    .digest("base64url");
+  const page = connection.signInPage(client, { state: "state", challenge });
+  const exchange = (granted?: string[], issuer?: string) => {
+    const back = new URL(approve(page, granted)).searchParams;
+    const code = back.get("code") ?? "";
+    return connection.exchange(client, {
+      code,
+      issuer: issuer ?? back.get("iss") ?? undefined,
+      verifier,
+    });
+  };
+
+  const seen = intercept(() => undefined);
+  expect(await errorOf(exchange(undefined, "https://evil.example"))).toEqual({
+    code: "unauthorized",
+    message: "That code didn't come from Google.",
+  });
+  expect(seen).toEqual([]);
+  expect((await errorOf(exchange(["openid"]))).message).toContain(
+    "No box was ticked",
   );
-  await Promise.all([
-    call("gmail_list_labels", {}, fresh),
-    call("calendar_list_calendars", {}, fresh),
-  ]);
-  const tokens = () => seen.filter((each) => each === "POST /token").length;
-  expect(tokens()).toBe(1);
-  await call("gmail_get_profile", {}, fresh);
-  expect(tokens()).toBe(2);
+
+  const { refreshToken = "", expiresIn } = await exchange();
+  expect(expiresIn).toBe(3599);
+  // Google keeps the refresh token, so it leaves it out.
+  const renewed = await connection.refresh(client, refreshToken);
+  expect(renewed.refreshToken).toBeUndefined();
+  const context = contextWith(renewed.accessToken);
+  expect(await status(context)).toMatchObject({ account: "me@example.com" });
+
+  const wrong = { ...GOOGLE_CLIENT, clientSecret: "wrong" };
+  const rejected =
+    "Google rejected this server's client ID or secret. The owner can replace them on the Server setup page.";
+  for (const asking of [
+    connection.app?.check(wrong),
+    connection.refresh({ ...client, app: wrong }, refreshToken),
+  ]) {
+    expect((await errorOf(Promise.resolve(asking))).message).toBe(rejected);
+  }
+  await connection.app?.check(GOOGLE_CLIENT);
+
+  // A token that ran out already, next to one that hasn't.
+  await connection.revoke(client, { accessToken: "ya29.old", refreshToken });
+  expect((await errorOf(status(context))).code).toBe("unauthorized");
+  await connection.revoke(client, { accessToken: "ya29.old", refreshToken });
 });
 
 test("reads are tried again, and writes only when Google did nothing", async () => {
@@ -499,7 +530,7 @@ test("an API that is off in Google Cloud is named", async () => {
     url.includes("/drive/") ? refusal(403, "accessNotConfigured") : undefined,
   );
   expect((await errorOf(call("drive_list_files"))).message).toBe(
-    "The Google Drive API is off in the Google Cloud project. Turn it on, as docs/setup.md says.",
+    "The Google Drive API is off in the Google Cloud project. The owner turns it on with the steps on the Server setup page.",
   );
 });
 

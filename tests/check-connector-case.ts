@@ -10,9 +10,9 @@ import { OWNER } from "./fake-clerk";
 type Clients = Awaited<ReturnType<typeof createClients>>;
 
 /** From an empty server to a connected service. Returns every page that was shown. */
-async function connectService(
+export async function connectService(
   clients: Clients,
-  { service, connect }: ConnectorCase,
+  { service, connect }: Pick<ConnectorCase, "service" | "connect">,
 ): Promise<string[]> {
   const { label = "" } =
     connectors.find((each) => each.service === service) ?? {};
