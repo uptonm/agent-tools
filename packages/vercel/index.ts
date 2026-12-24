@@ -1,5 +1,6 @@
 import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
 import { getDeploymentTool } from "./tools/get-deployment";
 import { getDomainTool } from "./tools/get-domain";
@@ -22,6 +23,7 @@ export const vercel: Connector = {
   runsOn: "hosted",
   access: "read",
   fields,
+  connection,
   tools: [
     listProjectsTool,
     getProjectTool,

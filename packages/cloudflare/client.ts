@@ -14,6 +14,10 @@ const NO_SUCH_ADDRESS = [7000, 7003];
 /** Its code for a token that ended or was revoked. */
 const TOKEN_ENDED = 9109;
 
+/** Where somebody sets up Zero Trust, which Access is a part of. */
+export const ZERO_TRUST = "https://one.dash.cloudflare.com";
+const ACCESS = /^\/accounts\/[^/]+\/access\//;
+
 export type Query = Record<string, string | undefined>;
 
 const pageInfoSchema = z.object({
@@ -77,8 +81,12 @@ export function createCloudflareClient(
 ): CloudflareClient {
   const headers = { authorization: `Bearer ${token}` };
 
-  function explain(body: unknown, status: number): ToolError | undefined {
+  const explainAt = (path: string) => (body: unknown, status: number) => {
     const [error] = refusalSchema.safeParse(body).data?.errors ?? [];
+    const itsCode = error && `(its code ${error.code})`;
+    // Cloudflare may quote a record, and only a preview stays out of the activity log.
+    const preview =
+      error && `Cloudflare says: ${error.message.replaceAll(token, "[token]")}`;
     if (status === 401 || error?.code === TOKEN_ENDED) {
       return new ToolError(
         "unauthorized",
@@ -86,27 +94,32 @@ export function createCloudflareClient(
       );
     }
     if (status === 403) {
+      const [what, why] = ACCESS.test(path)
+        ? [
+            "use Access",
+            `Most likely, Zero Trust isn't set up in the account yet. Open ${ZERO_TRUST} once and choose a plan: the free one is enough. Otherwise, your own role in the account may not allow it.`,
+          ]
+        : [
+            "do that",
+            `${startAgain}. If that doesn't help, your own role in the account may not allow it.`,
+          ];
+      const refused = `Cloudflare doesn't allow this sign-in to ${what}`;
       return new ToolError(
         "unauthorized",
-        `Cloudflare doesn't allow this sign-in to do that. ${startAgain}. If that doesn't help, your own role in the account may not allow it.`,
+        `${[refused, itsCode].filter(Boolean).join(" ")}. ${why}`,
+        { preview },
       );
     }
     if (!error || status === 429 || status >= 500) return undefined;
     const isUnknown = status === 404 || NO_SUCH_ADDRESS.includes(error.code);
-    // Cloudflare may quote a record, and only a preview stays out of the activity log.
-    const preview = `Cloudflare says: ${error.message.replaceAll(token, "[token]")}`;
     return isUnknown
-      ? new ToolError(
-          "not_found",
-          `Cloudflare doesn't have that (its code ${error.code}).`,
-          { preview },
-        )
-      : new ToolError(
-          "invalid_input",
-          `Cloudflare refused this (its code ${error.code}).`,
-          { preview },
-        );
-  }
+      ? new ToolError("not_found", `Cloudflare doesn't have that ${itsCode}.`, {
+          preview,
+        })
+      : new ToolError("invalid_input", `Cloudflare refused this ${itsCode}.`, {
+          preview,
+        });
+  };
 
   return {
     get: (path, result) =>
@@ -116,7 +129,7 @@ export function createCloudflareClient(
         response: envelopeOf(result),
         effect: "read",
         signal,
-        explain,
+        explain: explainAt(path),
       }),
 
     async *each(path, query, item, perPage = 50) {
@@ -139,7 +152,7 @@ export function createCloudflareClient(
           response: pageSchema,
           effect: "read",
           signal,
-          explain,
+          explain: explainAt(path),
         });
         const items = result ?? [];
         yield* items;
@@ -160,7 +173,7 @@ export function createCloudflareClient(
         effect: "write",
         signal,
         ...(method !== "POST" && { method }),
-        explain,
+        explain: explainAt(path),
       }),
   };
 }

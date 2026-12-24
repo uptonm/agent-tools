@@ -169,6 +169,15 @@ const refuse = (status: number, message: string) =>
 /** What Spotify's docs list a permission for, or a user. */
 const ONLY_USERS = ["me", "playlists/{id}/items"];
 
+/** Everything that the tools need, with those that come later. */
+const SCOPES = [
+  "playlist-read-private playlist-read-collaborative",
+  "playlist-modify-private playlist-modify-public",
+  "user-library-read user-library-modify",
+  "user-follow-read user-follow-modify",
+  "user-read-playback-state user-modify-playback-state",
+].join(" ");
+
 /**
  * The user approves access on Spotify's page. Returns what Spotify then sends
  * back. The code says what it's for, because the page is opened in another
@@ -181,7 +190,7 @@ export function approveSpotify(page: URL): Record<string, string> {
     page.origin + page.pathname !== "https://accounts.spotify.com/authorize" ||
     client_id !== FAKE_SPOTIFY_APP.clientId ||
     response_type !== "code" ||
-    scope !== "playlist-read-private"
+    scope !== SCOPES
   ) {
     throw new Error("Spotify doesn't know what this page is for.");
   }

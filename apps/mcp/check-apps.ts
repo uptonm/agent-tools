@@ -19,7 +19,10 @@ async function report(
   const names = settingNamesOf(connector);
   const { app, missing } = readServerApp(connector);
   if (!connection?.app || missing.length === names.length) {
-    return { line: `${label}: not set, so it isn't offered.` };
+    const without = connection?.byHand
+      ? "is connected by hand"
+      : "isn't offered";
+    return { line: `${label}: not set, so it ${without}.` };
   }
   if (missing.length > 0) {
     const line = `${label}: WRONG. ${missing.join(" and ")} isn't set.`;

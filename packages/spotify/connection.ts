@@ -9,8 +9,23 @@ import { appFields } from "./connect";
 
 const ISSUER = "https://accounts.spotify.com";
 
-/** Only what listing a playlist's tracks needs. Everything else the tools read is public. */
-const SCOPE = "playlist-read-private";
+/**
+ * Everything to ask for, so that nobody has to connect again when the tools
+ * that play music and change playlists come. Today's only need the first one,
+ * to list a playlist's tracks. Everything else that they read is public.
+ */
+const SCOPES = [
+  "playlist-read-private",
+  "playlist-read-collaborative",
+  "playlist-modify-private",
+  "playlist-modify-public",
+  "user-library-read",
+  "user-library-modify",
+  "user-follow-read",
+  "user-follow-modify",
+  "user-read-playback-state",
+  "user-modify-playback-state",
+];
 
 function appOf({ clientId, clientSecret }: Values) {
   if (!clientId || !clientSecret) {
@@ -22,6 +37,8 @@ function appOf({ clientId, clientSecret }: Values) {
 export const connection: OAuthSignIn = {
   kind: "oauth",
   oldFields: ["clientId", "clientSecret"],
+  pageNote:
+    "Spotify will ask for more than the tools can do today: also to control what's playing, and to change your playlists and your library. The tools for that come later.",
 
   app: {
     fields: Object.keys(appFields),
@@ -38,7 +55,7 @@ export const connection: OAuthSignIn = {
       client_id: app.clientId ?? "",
       response_type: "code",
       redirect_uri: redirectUri,
-      scope: SCOPE,
+      scope: SCOPES.join(" "),
       state,
     })}`,
 

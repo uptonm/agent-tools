@@ -416,8 +416,11 @@ const APP = join(import.meta.dir, "../apps/mcp/app");
 
 /** Every address that opens in a browser, found by its file. So a new page is tried as well. */
 const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
-  // The first only leads to another one, two have nothing of the owner's, and the API checks tokens of its own.
-  .filter((file) => !/^(page\.tsx|api\/|not-allowed\/|renew\/)/.test(file))
+  // The first only leads to another one, four have nothing of the owner's, and the API checks tokens of its own.
+  .filter(
+    (file) =>
+      !/^(page\.tsx|api\/|(not-allowed|renew|terms|privacy)\/)/.test(file),
+  )
   .map((file) =>
     `/${dirname(file)}`
       .replace(/\/\([^/]+\)/g, "")
@@ -431,6 +434,61 @@ test("somebody else is told whose account this is, and can sign out", async () =
   expect(page).toContain("<h1>This account can&#x27;t use Agent Tools</h1>");
   expect(page).toContain("user_stranger");
   expect(page).toContain(">Sign out<");
+});
+
+const PUBLIC_PAGES = [
+  ["/terms", "Terms", "There is nothing to buy"],
+  ["/privacy", "Privacy", "Keys for those services are saved encrypted"],
+] as const;
+
+/** Signed in, and leads to /renew on every page that isn't public. */
+const visitFromAnotherSite = () =>
+  clients.createBrowser(OWNER, "https://home.example.com");
+
+test.each([
+  ["nobody", () => createBrowser()],
+  ["a stranger who's signed in", () => createBrowser("user_stranger")],
+  ["the owner", () => createBrowser(OWNER)],
+  ["a session made for another site", visitFromAnotherSite],
+] as const)(
+  "the public pages open for %s, and show the same to everyone",
+  async (_, visit) => {
+    for (const [path, title, words] of PUBLIC_PAGES) {
+      const response = await visit().open(path);
+      expect([path, response.status]).toEqual([path, 200]);
+      const page = await response.text();
+      for (const hint of [OWNER, "user_stranger", "Sign out", "mailto:"]) {
+        expect(page).not.toContain(hint);
+      }
+      expect(page.match(/<h1[^>]*>[^<]*/g)).toEqual([`<h1>${title}`]);
+      expect(page).toContain(words);
+      expect(page.match(/<a [^>]*>/g)).toEqual([
+        '<a href="https://uptonm.dev" class="ls-link">',
+      ]);
+      // It was made before anyone asked.
+      const built = join(APP, `../.next/server/app${path}.html`);
+      const textOf = (html: string) => html.match(/<main>.*<\/main>/s)?.[0];
+      expect(textOf(page)).toBeDefined();
+      expect(textOf(page)).toBe(textOf(await Bun.file(built).text()));
+    }
+  },
+);
+
+test("no address that only starts like a public page is one", async () => {
+  for (const path of [
+    "/terms/more",
+    "/terms-more",
+    "/privacy/more",
+    "/privacy-more",
+    "/Privacy",
+    "/connectors?to=/privacy",
+  ]) {
+    const { headers } = await visitFromAnotherSite().open(path);
+    expect([path, headers.get("location")]).toEqual([
+      path,
+      expect.stringContaining("/renew?to="),
+    ]);
+  }
 });
 
 /** Where a new session says it's from after signing in: the page where that happens. */

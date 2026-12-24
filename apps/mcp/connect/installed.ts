@@ -17,6 +17,7 @@ import {
   keepPending,
   readPending,
   takePending,
+  takeWithoutState,
 } from "./pending";
 import { serverAppOf } from "./saved";
 import type { Way } from "./way";
@@ -25,6 +26,8 @@ import type { Way } from "./way";
 
 /** Picking what the app may reach takes longer than a sign-in. */
 const MINUTES_TO_INSTALL = 60;
+/** Less, for a service that may leave out the state. */
+const MINUTES_WITHOUT_STATE = 15;
 
 function appOf({ connection, label }: Connector): InstalledApp {
   if (connection?.kind !== "installed") {
@@ -45,30 +48,62 @@ async function findAndSave(
   return found !== undefined;
 }
 
+/** What this browser started, if the answer can be to that. */
+function takeStarted(
+  userId: string,
+  connector: Connector,
+  sent: URLSearchParams,
+) {
+  const { service } = connector;
+  const state = sent.get("state");
+  return state === null && appOf(connector).mayLeaveOutState
+    ? takeWithoutState(userId, service)
+    : takePending(userId, service, state ?? "");
+}
+
+/** Where the service wants the browser to go on to. Anyone can write one into an address, so only its own pages count. */
+function nextIn(
+  connector: Connector,
+  sent: URLSearchParams,
+): string | undefined {
+  const { nextOrigin } = appOf(connector);
+  const next = sent.get("next") ?? "";
+  if (!nextOrigin || !URL.canParse(next)) return undefined;
+  const { origin, href } = new URL(next);
+  return origin === nextOrigin ? href : undefined;
+}
+
 export const installed: Way = {
   async start(userId, connector) {
     if (await findAndSave(userId, connector)) return null;
     const { service } = connector;
     const pending = await createPending(service);
     const app = serverAppOf(connector);
-    const page = await appOf(connector).installPage(app, pending);
-    await keepPending(userId, service, pending, MINUTES_TO_INSTALL);
+    const connection = appOf(connector);
+    const page = await connection.installPage(app, pending);
+    const minutes = connection.mayLeaveOutState
+      ? MINUTES_WITHOUT_STATE
+      : MINUTES_TO_INSTALL;
+    await keepPending(userId, service, pending, minutes);
     return page;
   },
 
   async finish(userId, connector, sent) {
-    const { service, label } = connector;
-    const state = sent.get("state") ?? "";
-    const { verifier, redirectUri } = await takePending(userId, service, state);
+    const { verifier, redirectUri } = await takeStarted(
+      userId,
+      connector,
+      sent,
+    );
     const code = sent.get("code") ?? undefined;
     const issuer = issuerIn(sent);
     const answer = { code, issuer, verifier, redirectUri };
     if (!(await findAndSave(userId, connector, answer))) {
       throw new ToolError(
         "missing_key",
-        `${label} was not connected, because the app isn't installed there.`,
+        `${connector.label} was not connected, because the app isn't installed there.`,
       );
     }
+    return nextIn(connector, sent);
   },
 
   /** Only forgets it here. */

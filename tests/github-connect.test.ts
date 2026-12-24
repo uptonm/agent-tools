@@ -155,6 +155,8 @@ test("a way back from GitHub that this browser didn't start is refused", async (
   const browser = createBrowser();
   await deployWith({ appId, pem });
   const install = await connect(browser);
+  const alsoAsked = createBrowser();
+  await connect(alsoAsked);
   app.isInstalled = true;
   const state = install.searchParams.get("state") ?? "";
   const callback = (query: string) =>
@@ -165,6 +167,8 @@ test("a way back from GitHub that this browser didn't start is refused", async (
   for (const [query, from] of [
     ["installation_id=1", other],
     ["installation_id=1&state=", other],
+    // An attempt of its own doesn't make up for the state.
+    ["installation_id=1", alsoAsked],
     [`installation_id=1&state=${state}`, other],
     [`installation_id=1&state=${state.slice(0, -4)}AAAA`, browser],
   ] as const) {
