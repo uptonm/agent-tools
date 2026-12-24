@@ -92,7 +92,7 @@ export function Decide({
 }
 
 function Said({
-  pressed: { problem, pull },
+  pressed: { problem, ending },
   hasChanged,
   children,
 }: {
@@ -105,10 +105,15 @@ function Said({
     return "It has changed since you opened this page. Look at it again.";
   }
   if (problem) return problem;
-  if (!pull) return children;
+  if (!ending) return children;
   return (
-    <TextLink href={pull} external>
-      Waiting in a pull request
-    </TextLink>
+    <>
+      {ending.line}.{" "}
+      {ending.link && (
+        <TextLink href={ending.link} external>
+          Open on GitHub
+        </TextLink>
+      )}
+    </>
   );
 }

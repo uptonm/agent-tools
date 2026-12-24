@@ -2100,8 +2100,15 @@ test("one that has to be taken over somewhere else says where, and the others go
   const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
   const first = await suggest(atlas, NIGHTLY, LATER);
   const second = await suggest(muse, NIGHTLY, LONGER);
-  home.link = "https://github.example/pull/7";
+  home.link = "https://github.com/octo/basement/pull/7";
   await press({ answer: "choice", choice: first.id });
+  const ending = {
+    line: "It went into a pull request, for you to merge",
+    link: home.link,
+  };
+  expect(await open((await requests())[0])).toMatchObject({
+    ...{ status: "done", ending },
+  });
   expect(home.text).toBe(TEXT);
   expect(await fake.outcome(atlas.agentId, first.id)).toMatchObject({
     ...{ status: "proposed", link: home.link },
@@ -2112,7 +2119,46 @@ test("one that has to be taken over somewhere else says where, and the others go
   // The same answer, carried out again.
   const [asked] = await requests();
   if (!asked) throw new Error("Nothing was asked.");
-  await choose({ ...asked, version: `${first.id} ${second.id}` }, first.id);
+  const again = { ...asked, version: `${first.id} ${second.id}` };
+  expect(await choose(again, first.id)).toEqual(ending);
   expect(await requests()).toHaveLength(2);
   expect((await rowOf(first)).status).toBe("proposed");
+});
+
+test("a yes to the only one says the same about where it is", async () => {
+  await suggest(await addAgent("Atlas"), NIGHTLY, LATER);
+  home.link = "https://github.com/octo/basement/pull/7";
+  const { answered } = await look();
+  const ending = {
+    line: expect.stringMatching(/pull request/),
+    link: home.link,
+  };
+  expect(await yes(answered)).toEqual(ending);
+  // A second time, when nobody could note the first.
+  expect(await yes(answered)).toEqual(ending);
+  // What's in the text has nothing more to say.
+  home.link = undefined;
+  await suggest(await addAgent("Muse"), NIGHTLY, LONGER);
+  expect(await yes((await look()).answered)).toBeUndefined();
+});
+
+test("while others keep changing the text, it's tried again later", async () => {
+  const saved = await suggest(await addAgent("Atlas"), NIGHTLY, LATER);
+  for (const line of ["One", "Two", "Three", "Four"]) {
+    home.whileSaving.push(async () => {
+      home.text = `${home.text}\n${line}.\n`;
+    });
+  }
+  await press();
+  expect(await open()).toMatchObject({
+    status: "answered",
+    problem: {
+      text: "Others are changing this text right now.",
+      isOurs: true,
+    },
+  });
+  expect((await rowOf(saved)).status).toBe("saving");
+  await goOn();
+  expect((await rowOf(saved)).status).toBe("saved");
+  expect(home.text).toContain(LATER);
 });

@@ -1,3 +1,5 @@
+import type { Ending } from "../decisions/kind";
+
 /** What's in a place now. */
 export interface CurrentText {
   /**
@@ -59,6 +61,12 @@ export interface TextName {
 export interface Proposed {
   readonly link: string;
 }
+
+/** What the owner reads about that. It's true before somebody merges it, and after. */
+export const endingOf = ({ link }: Proposed): Ending => ({
+  line: "It went into a pull request, for you to merge",
+  link,
+});
 
 /** Where some texts live, such as in a repo. Whoever has them says how to read and save one. */
 export interface Home {

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { SuggestionDetails } from "../../../../suggestions/suggestions";
+import { Suggested } from "./suggested";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
@@ -60,7 +62,15 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
   own as DecisionView;
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
-export const decisionViews: Readonly<Record<string, DecisionView>> = {};
+export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  specs: view<SuggestionDetails>({
+    group: "Suggestions",
+    name: "Suggestion",
+    icon: "file",
+    theirs: "the new text after each plus",
+    Details: Suggested,
+  }),
+};
 
 /** For a kind without one, which a test doesn't let in. */
 const PLAIN: DecisionView = {

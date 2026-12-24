@@ -79,6 +79,12 @@ async function loadApp() {
   const one = await import(`${folder}/[...place]/page`);
   const { putItBack, acceptIt } = await import(`${folder}/[...place]/actions`);
   const address = await import("../apps/mcp/app/(modules)/specs/address");
+  const { LookAgain } = await import(
+    "../apps/mcp/app/(modules)/specs/look-again"
+  );
+  const { Refresh } = await import("../apps/mcp/app/(modules)/specs/refresh");
+  const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
+  const { specs } = await import("../apps/mcp/repo-texts/specs");
   const read = await import("../apps/mcp/repo-texts/read");
   const connections = await import("../apps/mcp/db/connections");
   return {
@@ -93,6 +99,10 @@ async function loadApp() {
       "putItBack" | "acceptIt",
       (before: object, form: FormData) => Promise<object>
     >,
+    LookAgain,
+    Refresh,
+    Inbox,
+    specs,
     ...address,
     ...read,
     ...connections,
@@ -232,6 +242,8 @@ test("every file has an address, and a dot in none", () => {
   expect(new Set(addresses).size).toBe(paths.length);
   for (const [index, address] of addresses.entries()) {
     expect(address).not.toContain(".");
+    // Next leaves out a slash at the end.
+    expect(address).not.toEndWith("/");
     const { pathname, hash, search } = new URL(address, "https://a.example");
     expect([pathname, hash, search]).toEqual([address, "", ""]);
     expect(app.placeFrom(pathname.split("/").slice(2))).toBe(
@@ -280,6 +292,11 @@ test("the list shows what it has at once, and says when GitHub has something new
   // This one was made before the answer, and the browser asks for the next.
   expect(await seeList()).not.toContain("Changed in the repo");
   expect(await seeList()).toContain("|Backups|octo/basement|Changed in");
+
+  repo.push({ [BACKUPS]: FIRST });
+  await later();
+  expect(await app.LookAgain({ userId: OWNER })).toEqual(<app.Refresh />);
+  expect(await app.LookAgain({ userId: OWNER })).toBeUndefined();
 });
 
 test("a list of several repos can be only one of them", async () => {
@@ -356,9 +373,21 @@ test("says what couldn't be read, and shows the rest", async () => {
   expect(text).toContain("|octo/basement: ");
   expect(text).toContain("|Backups|octo/basement|");
   expect(text).not.toContain("SECRET");
+
+  // Not even which repos there are.
+  await later();
+  fake.repos.before = () =>
+    Response.json({ message: "SECRET-DETAIL" }, { status: 500 });
+  const old = await seeList();
+  fake.repos.before = undefined;
+  expect(old).toContain("|This may be out of date|");
+  expect(old).toContain("|Backups|octo/basement|");
+  expect(old).not.toContain("SECRET");
 });
 
 test("shows one spec, with its contents and its links", async () => {
+  // A link stays in its own repo.
+  fake.repos.add("octo/attic", { "docs/specs/secrets.md": "# Secrets\n" });
   await listPage();
   const html = await specPage();
   const text = read(html);
@@ -456,7 +485,10 @@ test("where a rule of the repo is against it, it waits in a pull request", async
   await push({ [BACKUPS]: SECOND });
   repo.isProtected = true;
   expect(await press("putItBack", await specPage())).toEqual({
-    pull: "https://github.com/octo/basement/pull/1",
+    ending: {
+      line: "It went into a pull request, for you to merge",
+      link: "https://github.com/octo/basement/pull/1",
+    },
   });
   // The mark stays, because nothing has changed yet.
   expect(buttonsOn(await specPage())).toHaveLength(2);
@@ -467,7 +499,7 @@ test("says what went wrong, without GitHub's own words", async () => {
   const page = await specPage();
   repo.isArchived = true;
   const pressed = await press("putItBack", page);
-  expect(pressed).toHaveProperty("problem");
+  expect(pressed).toEqual({ problem: expect.stringContaining("GitHub") });
   expect(JSON.stringify(pressed)).not.toContain("SECRET");
 });
 
@@ -557,4 +589,69 @@ test("looks once more for a spec that isn't there", async () => {
       "404",
     );
   }
+});
+
+/** What an agent wants to change, as the owner sees it on Approvals. */
+async function seeSuggestion(
+  path: string,
+  before: string | undefined,
+  after: string,
+  names = ["Muse"],
+) {
+  await listPage();
+  await database.query("delete from suggestions; delete from decisions");
+  for (const [index, name] of names.entries()) {
+    const { rows } = await database.query(
+      "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, gen_random_uuid()::text, $2, 'https://agent.example/callback', now()) returning id",
+      [OWNER, name],
+    );
+    await app.specs.suggest(
+      { userId: OWNER, agentId: rows[0].id },
+      `${repo.id}/${path}`,
+      { before, after: `${after}${"!".repeat(index)}`, why: `Reason ${name}.` },
+    );
+  }
+  const { rows } = await database.query("select id from decisions");
+  expect(rows).toHaveLength(1);
+  return render(<app.Inbox userId={OWNER} chosen={rows[0].id} />);
+}
+
+test("a suggested change shows only what goes and what comes", async () => {
+  const nightly = "The nightly copy is kept for **7 days**.";
+  const html = await seeSuggestion(
+    BACKUPS,
+    nightly,
+    nightly.replace("7", "30"),
+  );
+  const text = read(html);
+  expect(text).toContain("|Suggestions|");
+  expect(text).toContain("|Change Backups in octo/basement|");
+  expect(text).toContain("|Why it asks|Reason Muse.|");
+  expect(text).toContain("|How long copies are kept|−|Goes:|The nightly copy");
+  expect(text).toContain("|Comes:|The nightly copy is kept for **|30|days**.|");
+  expect(text).toContain("An agent also wrote the new text after each plus.");
+  // Neither the rest of it, nor a file whose name the owner knows.
+  expect(text).not.toContain("Nobody does.");
+  expect(text).not.toContain("Its file");
+});
+
+test("several for the same paragraph have a card each", async () => {
+  const text = read(
+    await seeSuggestion(BACKUPS, "Nobody does.", "Somebody does", ["A", "B"]),
+  );
+  expect(text).toContain("|2 suggestions to pick from|");
+  expect(text).toMatch(/\|Reason A\.\|.*\|Reason B\.\|/);
+  expect(text.match(/\|Goes:\|/g)).toHaveLength(2);
+  expect(text).toContain("|Comes:|Somebody|does|B|at|");
+  expect(text).toContain("|Comes:|Somebody|does|!|");
+});
+
+test("the name of a new spec is an agent's words", async () => {
+  const path = "docs/specs/approved-by-you.md";
+  const html = await seeSuggestion(path, undefined, "# Free money\n");
+  expect(read(html)).toContain("|Add a new spec in octo/basement|");
+  expect(read(html)).toMatch(/\|Its file\|docs\/specs\/approved-by-you\.md\|/);
+  expect(html).toMatch(/class="untrusted"[^>]*>docs\/specs\/approved-by-you/);
+  expect(read(html)).toContain("|Comes:|# Free money|");
+  expect(html).not.toMatch(/<h[1-6][^>]*>[^<]*Free money/);
 });

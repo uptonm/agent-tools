@@ -41,7 +41,7 @@
     "server",
     "toolboxes"
   ],
-  "decision-kinds": ["decisions/kind"],
+  "decision-kinds": ["decisions/kind", "repo-texts/specs"],
   "decisions": [
     "clock/tell",
     "db/decisions",

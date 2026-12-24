@@ -31,7 +31,9 @@ import {
   type Answered,
   type Asked,
   type DecisionKind,
+  type Ending,
   NotAgain,
+  NotNow,
   type Shown,
 } from "../decisions/kind";
 import {
@@ -44,7 +46,7 @@ import {
   type Reading,
   readingOf,
 } from "./change";
-import type { Home, Proposed } from "./home";
+import { endingOf, type Home, type Proposed } from "./home";
 import { withdrawEmpty } from "./withdraw";
 
 /** What the page shows. The owner's answer counts for exactly this. */
@@ -506,14 +508,14 @@ export function suggestionsFor(home: Home) {
       await noteProposed(chosen, saved.link);
       return saved;
     }
-    throw new ToolError("upstream", "Others are changing this text right now.");
+    throw new NotNow("Others are changing this text right now.");
   }
 
-  /** Returns where it is when it isn't in the text yet, and the same each time. */
+  /** Returns how it ended when it isn't in the text yet, and the same each time. */
   async function approve(
     asked: Asked,
     id: string,
-  ): Promise<Proposed | undefined> {
+  ): Promise<Ending | undefined> {
     const request = requestOf(asked, kind);
     try {
       const chosen = (await listRequest(request)).find((one) => one.id === id);
@@ -528,8 +530,9 @@ export function suggestionsFor(home: Home) {
       }
       const proposed = await save(chosen);
       // The text is as it was, so the owner still decides about the others.
-      if (proposed) await askAboutRest(asked);
-      return proposed;
+      if (!proposed) return undefined;
+      await askAboutRest(asked);
+      return endingOf(proposed);
     } catch (error) {
       if (!(error instanceof NotAgain)) throw error;
       const { status, link } = (await readResult(request, id)) ?? {};
@@ -537,7 +540,7 @@ export function suggestionsFor(home: Home) {
       if (status === "saved") return undefined;
       await noteFailed(request, id);
       await askAboutRest(asked);
-      if (status === "proposed" && link) return { link };
+      if (status === "proposed" && link) return endingOf({ link });
       const why = status && ENDED_BEFORE[status];
       throw why ? new NotAgain(why, "ours") : error;
     }
@@ -555,7 +558,7 @@ export function suggestionsFor(home: Home) {
           "ours",
         );
       }
-      await approve(asked, id);
+      return approve(asked, id);
     },
     async choose(asked, choice) {
       if (!seen(asked).includes(choice)) {
@@ -564,7 +567,7 @@ export function suggestionsFor(home: Home) {
           "ours",
         );
       }
-      await approve(asked, choice);
+      return approve(asked, choice);
     },
     async no(asked, why) {
       const ids = seen(asked);

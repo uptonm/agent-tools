@@ -556,6 +556,31 @@ test("of two looks at the same moment, the older one changes nothing any more", 
   expect(await listed("agent")).toHaveLength(2);
 });
 
+test("a look says whether there's anything new to show", async () => {
+  const hasNews = async () => (await lookAgain()).hasNews;
+  const failing = (path: string) =>
+    path.endsWith("/commits/HEAD") ? down() : undefined;
+  expect(await hasNews()).toBe(true);
+  expect(await hasNews()).toBe(false);
+  repo.push({ [BACKUPS]: SECOND });
+  expect(await hasNews()).toBe(true);
+  repo.push({ "src/a.ts": "a" });
+  expect(await hasNews()).toBe(false);
+
+  // A problem is news once, and so is its end.
+  repo.push({ "src/a.ts": "b" });
+  fake.repos.before = failing;
+  expect(await hasNews()).toBe(true);
+  expect(await hasNews()).toBe(false);
+  fake.repos.before = undefined;
+  expect(await hasNews()).toBe(true);
+  expect(await hasNews()).toBe(false);
+
+  repo.isListed = false;
+  expect(await hasNews()).toBe(true);
+  expect(await hasNews()).toBe(false);
+});
+
 test("disconnecting GitHub deletes the copy, also while a look is under way", async () => {
   await lookAgain();
   repo.push({ [BACKUPS]: SECOND });

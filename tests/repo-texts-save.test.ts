@@ -594,6 +594,13 @@ test("where no commit is allowed, it waits in one pull request", async () => {
   expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
     ...{ status: "proposed", link: repo.pulls[0]?.html_url },
   });
+  // GitHub's own address gets through to the page.
+  const { rows: endings } = await database.query(
+    "select id from decisions where status = 'done'",
+  );
+  expect(await app.findDecision(OWNER, endings[0]?.id)).toMatchObject({
+    ending: { link: repo.pulls[0]?.html_url },
+  });
 
   // The other one is still to be decided, because the text hasn't changed.
   expect(await statusOf(other, muse)).toBe("waiting");

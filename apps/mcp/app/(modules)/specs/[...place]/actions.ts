@@ -3,16 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
+import { linkToGitHub } from "../../../../decisions/ending";
+import type { Ending } from "../../../../decisions/kind";
 import { accept } from "../../../../repo-texts/read";
 import { putSpecBack, specsOf } from "../../../../repo-texts/specs";
 import { attempt } from "../../../../server/attempt";
-import type { Proposed } from "../../../../suggestions/home";
+import { endingOf, type Proposed } from "../../../../suggestions/home";
 
 /** What came of a press, unless the mark is gone. */
 export interface Pressed {
   readonly problem?: string;
-  /** The pull request that it waits in. Never in the page's address, because anybody can make one of those. */
-  readonly pull?: string;
+  /** For what isn't in the repo yet. Never in the page's address, because anybody can make one of those. */
+  readonly ending?: Ending;
 }
 
 /** Empty when the form doesn't have it. */
@@ -45,7 +47,10 @@ async function press(
 
 function pressedOf(done: boolean | Proposed): Pressed {
   if (done === true) return {};
-  if (done) return { pull: done.link };
+  if (done) {
+    const { line, link } = endingOf(done);
+    return { ending: { line, link: linkToGitHub(link) } };
+  }
   return { problem: "It has changed since you opened this page." };
 }
 
