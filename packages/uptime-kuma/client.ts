@@ -209,7 +209,7 @@ async function sendPassword(
   }
   throw new ToolError(
     "unauthorized",
-    "Uptime Kuma rejected the username and password.",
+    "Uptime Kuma rejected the username and password. Check both, and sign in again.",
   );
 }
 

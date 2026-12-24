@@ -195,7 +195,9 @@ test.each([
 test("a wrong password is refused by the server's own check", async () => {
   const login = { username: KUMA_USERNAME, password: "wrong-secret" };
   const error = await readBoard(signedIn({ login })).catch((cause) => cause);
-  expect(error.message).toBe("Uptime Kuma rejected the username and password.");
+  expect(error.message).toBe(
+    "Uptime Kuma rejected the username and password. Check both, and sign in again.",
+  );
 });
 
 const signIn = (code = "") =>

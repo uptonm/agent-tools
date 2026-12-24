@@ -100,7 +100,8 @@
     width: 100%;
   }
 
-  .actions > .scripted {
+  .actions > .scripted,
+  .actions > :global(a) {
     width: 100%;
   }
 

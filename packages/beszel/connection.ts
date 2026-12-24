@@ -17,7 +17,7 @@ export const connection: PasswordSignIn = {
       label: "password",
       kind: "secret",
       required: true,
-      help: "That user's password.",
+      help: "That user’s password.",
     },
   },
   code: {

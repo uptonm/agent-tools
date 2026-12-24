@@ -21,7 +21,8 @@ export const isBeszel = hasTitle("Beszel");
 const USERS = "/api/collections/users";
 const ENDED =
   "The sign-in at Beszel has ended. Sign in again on the Connectors page. It ends when the password changes, and when it wasn't used for some days.";
-const WRONG = "Beszel rejected the email and password.";
+const WRONG =
+  "Beszel rejected the email and password. Check both, and sign in again.";
 
 const grantSchema = z.object({ token: z.string().min(1) });
 const claimsSchema = z.object({ id: z.string(), exp: z.number() });
@@ -120,7 +121,10 @@ export async function signIn(
     const sent = await post(device, "request-otp", { body: { email } }, signal);
     const code = sentSchema.safeParse(jsonIn(sent));
     if (code.success) return { goesOn: { ...halfway.data, ...code.data } };
-    throw new ToolError("upstream", "Beszel couldn't send a code by email.");
+    throw new ToolError(
+      "upstream",
+      "Beszel couldn't send a code by email. Check its mail settings, then sign in again.",
+    );
   }
   if (isRefusal(answer)) throw toRefusal(answer);
   return tokensOf(tokenIn(answer));

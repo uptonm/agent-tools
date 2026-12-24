@@ -266,7 +266,8 @@ test("a failed sign-in never repeats the password or email", async () => {
   const rejected = listSystems(connect({ password: secret }));
   await expect(rejected).rejects.toMatchObject({
     code: "unauthorized",
-    message: "Beszel rejected the email and password.",
+    message:
+      "Beszel rejected the email and password. Check both, and sign in again.",
   });
 
   hub.state.passwordSignIn = false;
