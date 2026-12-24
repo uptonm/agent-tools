@@ -8,7 +8,6 @@ import {
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { listWaiting } from "../../../approvals/decide";
 import { findToolIn } from "../../../calls/run-tool";
 import {
   listEnded,
@@ -19,6 +18,7 @@ import {
 } from "../../../db/approvals";
 import { readPause } from "../../../db/pause";
 import { PageHeader } from "../../../design/page-header";
+import { listWaiting } from "../../../inbox/list";
 import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
@@ -43,7 +43,10 @@ export async function Inbox({
 }) {
   // With that, the owner has looked: the next notification makes a sound again.
   await Promise.all([seen(userId), tidyRequests()]);
-  const waiting = await listWaiting(userId);
+  // The first kind of decision brings its row and its page along.
+  const waiting = (await listWaiting(userId)).flatMap((each) =>
+    "request" in each ? [each.request] : [],
+  );
   const [unsure, ended, pausedSince] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
     listEnded(userId),
