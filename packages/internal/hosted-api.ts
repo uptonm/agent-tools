@@ -40,6 +40,34 @@ export const homeBoxTokenSchema = z.object({
   tunnelToken: z.string().nullish(),
 });
 
+/** GET /api/home-box/status, from any machine that is signed in: whether Home Connection works. */
+const machineSchema = z.object({ id: z.string(), name: z.string() });
+export const homeBoxStatusSchema = z
+  .object({
+    /** The machine that asks, as the pages call it. */
+    you: machineSchema,
+  })
+  .and(
+    z.discriminatedUnion("state", [
+      z.object({ state: z.literal("not-set-up") }),
+      /** Made on Cloudflare, but nobody has seen yet that the address is locked. */
+      z.object({ state: z.literal("unlocked"), machine: machineSchema }),
+      z.object({
+        state: z.literal("offline"),
+        machine: machineSchema,
+        /** Why, and what to do about it. */
+        message: z.string(),
+      }),
+      z.object({
+        state: z.literal("online"),
+        machine: machineSchema,
+        /** Its CLI is older than the hosted app. */
+        isOutdated: z.boolean(),
+      }),
+    ]),
+  );
+export type HomeBoxStatus = z.output<typeof homeBoxStatusSchema>;
+
 /** What the CLI is built for. Each has a file in every release. */
 export const cliPlatformSchema = z.enum([
   "linux-x64",

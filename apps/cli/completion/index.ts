@@ -1,6 +1,12 @@
 import { ToolError } from "@agent-tools/internal";
 import { type Flag, flagsOf } from "../args";
 import { COMMANDS, commandOf } from "../help";
+import {
+  FLAGS,
+  NAMES as HOME_CONNECTION,
+  isCommand,
+  textOf,
+} from "../home-connection/help";
 import { machineCatalog } from "../machine-tools";
 import { recentCatalog } from "../saved-catalog";
 import { SCRIPTS, type Shell } from "./scripts";
@@ -52,6 +58,14 @@ async function choicesAfter(typed: string[]): Promise<Choice[] | "file"> {
   const [first, action, ...rest] = typed;
   if (first === "completion") {
     return action ? [] : SHELLS.map((shell) => [shell, ""]);
+  }
+  if (first === "home-connection") {
+    if (!action) return HOME_CONNECTION.map((name) => [name, textOf(name)]);
+    if (!isCommand(action)) return [];
+    const flags = FLAGS[action].map((flag) => ({
+      ...{ flag, description: "", values: "none" as const },
+    }));
+    return afterFlags(rest, flags);
   }
   const command = COMMANDS.find(({ name }) => name === first);
   if (command) {

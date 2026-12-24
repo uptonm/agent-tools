@@ -109,6 +109,14 @@ const setUp = async (fields: Record<string, string> = {}) =>
     ...fields,
   });
 
+/** What a machine's CLI hears about Home Connection. */
+const askStatus = async (machine: typeof laptop) =>
+  fetch(`${stack.app}/api/home-box/status`, {
+    headers: { authorization: `Bearer ${await machine.token()}` },
+  });
+const statusFor = async (machine: typeof laptop) =>
+  (await askStatus(machine)).json();
+
 const homeBoxToken = async (token: string) =>
   (
     await fetch(`${stack.app}/api/home-box/token`, {
@@ -168,6 +176,8 @@ test("before setup, home lab calls say what's missing", async () => {
   expect((await getConfig()).stderr).toBe(
     "missing_key: Home Assistant isn't connected. Connect it on the Connectors page.\n",
   );
+  const you = { id: (await machineIds()).laptop, name: expect.any(String) };
+  expect(await statusFor(laptop)).toEqual({ you, state: "not-set-up" });
   // Its page has nothing to press yet, so this comes from another one's.
   expect(await readPage(pageOf("Home Assistant"))).not.toContain("<form");
   const connect = async (fields: Record<string, string>) => {
@@ -256,6 +266,18 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");
+  const ids = await machineIds();
+  const named = (id: string) => ({ id, name: expect.any(String) });
+  const online = {
+    ...{ state: "online", isOutdated: false },
+    machine: named(ids.box),
+  };
+  // Any of the owner's machines may ask, and hears which one it is itself.
+  expect(await statusFor(laptop)).toEqual({
+    you: named(ids.laptop),
+    ...online,
+  });
+  expect(await statusFor(box)).toEqual({ you: named(ids.box), ...online });
   assistant.calls.length = 0;
 
   const { stdout, stderr } = await getConfig();
@@ -683,6 +705,11 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
   expect(await failFast()).toBe(
     "home_box_offline: Home Connection offline: agent-tools serve isn't running on the machine at home.\n",
   );
+  expect(await statusFor(laptop)).toMatchObject({
+    state: "offline",
+    message:
+      "Home Connection offline: agent-tools serve isn't running on the machine at home.",
+  });
   const page = await readPage();
   expect(stateOn(page)).toBe("Offline");
   expect(page).toContain("Last seen");
@@ -768,14 +795,14 @@ test("an older box says so, and still runs the tools it has", async () => {
 
   expect((await getConfig()).stderr).toBe("");
   expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_outdated: The machine at home runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade\n",
+    "home_box_outdated: The machine at home runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run this there: cd / && sudo env HOME=/var/lib/agent-tools agent-tools upgrade\n",
   );
   expect(await readPage()).toContain(
     "The machine at home runs an older CLI than this app.",
   );
   // It has no steps of a sign-in, and says that instead of failing on them.
   expect(await disconnectAssistant()).toContain(
-    "Still connected. The machine at home runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
+    "Still connected. The machine at home runs an older agent-tools CLI than this app. To update it, run this there: cd / &amp;&amp; sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   // Nor can it search.
   const searched = await createBrowser(OWNER).submit(
@@ -785,7 +812,7 @@ test("an older box says so, and still runs the tools it has", async () => {
   expect(
     await readPage(searched.response.headers.get("location") ?? ""),
   ).toContain(
-    "The machine at home runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
+    "The machine at home runs an older agent-tools CLI than this app. To update it, run this there: cd / &amp;&amp; sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
@@ -842,6 +869,12 @@ test("revoking the box's machine stops home lab calls", async () => {
   expect((await getConfig()).stderr).toBe(
     "unauthorized: The machine at home was revoked. Set Home Connection up again on the Home Connection page.\n",
   );
+  expect(await statusFor(laptop)).toMatchObject({
+    state: "offline",
+    message: expect.stringContaining("was revoked"),
+  });
+  const itself = await askStatus(box);
+  expect([itself.status, await itself.text()]).toEqual([401, "Signed out"]);
   // Not what Cloudflare saw: a hello from the test before may come in late.
   expect(assistant.calls).toEqual([]);
 });

@@ -1,5 +1,6 @@
 import type { CatalogTool } from "@agent-tools/internal";
 import { flagsOf, usageOf } from "./args";
+import { NAMES as HOME_CONNECTION } from "./home-connection/help";
 
 /** `linear_list_my_issues` becomes `linear` and `list-my-issues`. */
 export function commandOf(tool: CatalogTool): {
@@ -28,6 +29,11 @@ export const COMMANDS: {
     name: "completion",
     usage: "<bash|zsh|fish>",
     text: "Print what makes the tab key complete commands in that shell.",
+  },
+  {
+    name: "home-connection",
+    usage: `<${HOME_CONNECTION.join("|")}>`,
+    text: "Set up the machine at home that local tools run on, and look after it.",
   },
   {
     name: "serve",

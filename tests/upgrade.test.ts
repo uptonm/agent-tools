@@ -165,7 +165,7 @@ test("a folder that isn't writable gets the command to run, and no download", as
   expect(stderr).toContain(`You can't write to ${real}, so nothing was`);
   // The printed command works. `env` alone here, because tests have no sudo.
   const command = stderr.split("\n")[1] ?? "";
-  expect(command).toStartWith(`sudo env HOME='${machine.home}' '`);
+  expect(command).toStartWith(`cd / && sudo env HOME='${machine.home}' '`);
   expect(releases.storage.state.asked).toEqual([]);
   await expectRelease("v1");
   await chmod(real, 0o755);

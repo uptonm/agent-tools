@@ -108,6 +108,13 @@ const tokensOf = async (machine: typeof box) =>
     })
   ).json();
 
+const statusFor = async (machine: typeof box) =>
+  (
+    await fetch(`${stack.app}/api/home-box/status`, {
+      headers: { authorization: `Bearer ${await machine.token()}` },
+    })
+  ).json();
+
 const savedSetup = async () =>
   (await database.query("select * from home_box_setups")).rows[0];
 
@@ -148,10 +155,15 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   expect(page.origin + page.pathname).toBe(
     "https://dash.cloudflare.com/oauth2/auth",
   );
+  // Also the reads, which the server's client has as required ones.
   expect(page.searchParams.get("scope")?.split(" ").sort()).toEqual([
+    "access-app.read",
     "access-app.write",
+    "access-policy.read",
     "access-policy.write",
+    "access-service-token.read",
     "access-service-token.write",
+    "argotunnel.read",
     "argotunnel.write",
     "dns.write",
     "zone.read",
@@ -168,6 +180,12 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   expect(stateOn(done)).toBe("Checking the lock");
   expect(stack.cloudflare.activeGrants()).toEqual([]);
   expect(await tokensOf(box)).toEqual({ token: null });
+  // The command on the machine at home can say what it waits for.
+  expect(await statusFor(box)).toMatchObject({
+    state: "unlocked",
+    you: { id: boxId },
+    machine: { id: boxId },
+  });
 
   const open = await checkNow(browser);
   expect(open).toContain("Not yet: Cloudflare Access isn't protecting");
@@ -326,6 +344,19 @@ test("only the browser that agreed to a plan can finish it, and only with every 
   ).toContain("That didn't come from the plan on this page.");
   expect(stack.cloudflare.state.changes).toEqual([]);
   expect(await tokensOf(box)).toEqual({ token: null });
+});
+
+test("it works when Cloudflare gives the permissions to write without those to read", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const page = await agree(browser);
+  const back = stack.cloudflare.approve(page, {
+    without: [
+      ...["argotunnel.read", "access-app.read"],
+      ...["access-policy.read", "access-service-token.read"],
+    ],
+  });
+  expect(await follow(browser, back)).toContain(`${EVERYTHING} ${ENDED}`);
+  expect(stack.cloudflare.activeGrants()).toEqual([]);
 });
 
 test("an address that can't work isn't even planned", async () => {

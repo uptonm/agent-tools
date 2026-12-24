@@ -1,6 +1,6 @@
 import type { Answer, OAuthClient, Tokens } from "@agent-tools/internal";
 import { end, exchange, signInPage } from "../oauth";
-import { SETUP_SCOPES } from "../scopes";
+import { SETUP_REQUEST, SETUP_SCOPES } from "../scopes";
 
 /** Where Cloudflare sends the browser back to, in the hosted app. */
 export const CALLBACK_PATH = "/home-box/cloudflare/callback";
@@ -12,7 +12,8 @@ export const CALLBACK_PATH = "/home-box/cloudflare/callback";
  */
 export const setupSignIn = {
   page: (client: OAuthClient, ask: { state: string; challenge: string }) =>
-    signInPage(client, ask, { scopes: SETUP_SCOPES, isKept: false }),
+    signInPage(client, ask, { scopes: SETUP_REQUEST, isKept: false }),
+  /** Only insists on what's needed: a permission to write may be given without the one to read. */
   exchange: (
     client: OAuthClient,
     answer: Pick<Answer, "issuer" | "verifier"> & { code: string },

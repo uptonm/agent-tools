@@ -78,6 +78,10 @@ export async function run(argv: string[]): Promise<void> {
     const { serve } = await import("./serve");
     return serve(argv.slice(1));
   }
+  if (service === "home-connection") {
+    const { homeConnection } = await import("./home-connection");
+    return homeConnection(argv.slice(1));
+  }
   if (service === "completion") return completion(argv.slice(1));
   if (service === "complete") return complete(argv.slice(1));
   if (service === "skill") return skill(argv.slice(1));

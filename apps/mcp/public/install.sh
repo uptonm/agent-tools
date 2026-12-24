@@ -29,6 +29,8 @@ add_to_path() {
 
 # Everything is in here, so a script that arrives cut off does nothing.
 main() {
+  # Not in the folder this was started in: others may have put files there.
+  cd "$HOME"
   app=${1:-}
   code=${AGENT_TOOLS_CODE:-}
   unset AGENT_TOOLS_CODE

@@ -4,6 +4,7 @@ One list of tools, usable from a CLI and from an MCP server. A hosted app, https
 
 ```
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
+  home-connection/ sets up the machine at home that `serve` runs on, and looks after it
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js
   app/             pages, and the API the CLI and MCP clients call. Those in (modules) are inside the frame

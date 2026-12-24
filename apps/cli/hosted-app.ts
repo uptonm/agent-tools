@@ -6,6 +6,7 @@ import {
   cliDownloadSchema,
   cliReleaseSchema,
   connectorStatusesSchema,
+  homeBoxStatusSchema,
   homeBoxTokenSchema,
   type MachineAnswer,
   machineAnswerSchema,
@@ -118,6 +119,28 @@ export async function getHomeBoxTokens(
     { token: login.token, body: {} },
   );
   return { token, tunnelToken: token === null ? null : tunnelToken };
+}
+
+/** Whether Home Connection works, as the hosted app sees it. Any machine of the owner may ask. */
+export function getHomeConnection(login: SavedLogin) {
+  return send(login.app, "/api/home-box/status", homeBoxStatusSchema, {
+    token: login.token,
+  });
+}
+
+/**
+ * How far this machine's clock is ahead of the hosted app's, to within a
+ * second. Undefined when it doesn't say. Any answer will do, also a refusal.
+ */
+export async function getClockLead(app: string): Promise<number | undefined> {
+  const startedAt = Date.now();
+  const response = await fetch(new URL("/api/machines", app), {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => undefined);
+  const theirs = Date.parse(response?.headers.get("date") ?? "");
+  if (Number.isNaN(theirs)) return undefined;
+  // It says whole seconds, rounded down, at some time between the two.
+  return (startedAt + Date.now()) / 2 - (theirs + 500);
 }
 
 /** For an answer that is a ToolResult: its output, or its error as ours. */

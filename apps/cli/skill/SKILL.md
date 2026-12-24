@@ -27,4 +27,4 @@ Some things only the user can do. Tell them, and don't work around it:
 
 - `signed_out`: they run `agent-tools login`.
 - `missing_key` or `unauthorized`: they connect the service on the hosted app's Connectors page. `agent-tools status` shows which ones work.
-- `home_box_offline`: their machine at home doesn't answer.
+- `home_box_offline`: their machine at home doesn't answer. `agent-tools home-connection status`, run on that machine, says why.
