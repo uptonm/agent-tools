@@ -8,7 +8,7 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
   toolboxes.ts     the one list of what an agent gets with a level: today, every connector
-  jobs.ts          the one list of what runs by itself once a day
+  jobs.ts          the one list of what runs by itself, each when it's due
   access/          who may do what: levels, presets, and which tools an agent sees
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
     levels.ts        what a new agent may do, and what a rollback would let one do
@@ -18,6 +18,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   calls/           one call of a tool, from the CLI or over MCP
     call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
     tool-context.ts  the only values a connector's tools get: their own service's, to read
+  clock/           looks every 15 minutes, from vercel.json, and runs each job that's due, once. It leaves the database asleep while nothing is
   connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema/ with one file for each part, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
   design/          what the design kit has nothing for: the frame's own sizes, and parts that haven't moved to it yet

@@ -19,8 +19,19 @@ async function loadClock() {
   const { daily } = await import("../apps/mcp/clock/daily");
   const { holdJob } = await import("../apps/mcp/db/clock");
   const { jobs } = await import("../apps/mcp/jobs");
+  const { runtimeCache } = await import("../apps/mcp/clock/note");
   const route = await import("../apps/mcp/app/api/clock/route");
-  return { look, somethingIsDue, daily, holdJob, jobs, route };
+  const oldRoute = await import("../apps/mcp/app/api/clean-up/route");
+  return {
+    look,
+    somethingIsDue,
+    daily,
+    holdJob,
+    jobs,
+    runtimeCache,
+    route,
+    oldRoute,
+  };
 }
 
 beforeAll(async () => {
@@ -122,7 +133,8 @@ test("while nothing is due, a look reads the note and nothing else", async () =>
   const store = cacheThatKeeps();
   const job = inventJob("nothing-to-do");
   expect(await clock.look([job], NOON, store)).toBe(true);
-  expect(job.asked).toBe(1);
+  // Once to see whether it's due, and once for the note, after all have run.
+  expect(job.asked).toBe(2);
   // One before the jobs, that counts the wake-up, and one after them.
   expect(store.writes).toBe(2);
 
@@ -133,7 +145,7 @@ test("while nothing is due, a look reads the note and nothing else", async () =>
   // One read of the cache each, and the database wasn't asked.
   expect(store.reads - reads).toBe(5);
   expect(store.writes).toBe(2);
-  expect(job.asked).toBe(1);
+  expect(job.asked).toBe(2);
   expect(job.runs).toEqual([]);
 });
 
@@ -192,7 +204,7 @@ test("a job that failed waits an hour, whoever asks", async () => {
   try {
     const job = inventJob("broken", NOON);
     job.failsWith = new Error("No.");
-    // A cache that keeps nothing: only the first look of an hour asks at all.
+    // A cache that keeps nothing: only a look at the start of an hour asks at all.
     await clock.look([job], NOON, cacheThatForgets);
     // And one that has a note which says that it's due.
     const store = cacheThatKeeps();
@@ -229,13 +241,13 @@ test("two looks at the same time run a job once", async () => {
 });
 
 test("a job that a dead look still holds is free again after 10 minutes", async () => {
-  const job = inventJob("held", NOON);
-  // A look that took it and never came back.
-  await clock.holdJob("held", NOON);
-  await clock.look([job], after(9 * MINUTE), cacheThatKeeps());
+  const job = inventJob("held", after(-9 * MINUTE));
+  // A look at 11:51 that took it and never came back.
+  await clock.holdJob("held", after(-9 * MINUTE));
+  await clock.look([job], NOON, cacheThatKeeps());
   expect(job.runs).toEqual([]);
-  await clock.look([job], after(11 * MINUTE), cacheThatKeeps());
-  expect(job.runs).toEqual([after(11 * MINUTE)]);
+  await clock.look([job], after(90_000), cacheThatKeeps());
+  expect(job.runs).toEqual([after(90_000)]);
 });
 
 test("a cache that keeps nothing costs 24 wake-ups a day, and makes a job an hour late at most", async () => {
@@ -245,6 +257,18 @@ test("a cache that keeps nothing costs 24 wake-ups a day, and makes a job an hou
   expect(woke.every((at) => at.getUTCMinutes() === 0)).toBe(true);
   // Due at 13:10, and run by the first look of the next hour.
   expect(job.runs).toEqual([after(2 * HOUR)]);
+});
+
+test("without a note, somebody who calls every minute wakes the database twice an hour", async () => {
+  const job = inventJob("nothing-to-do");
+  let woke = 0;
+  for (let minute = 0; minute < 24 * 60; minute++) {
+    const now = after(minute * MINUTE);
+    if (await clock.look([job], now, cacheThatForgets)) woke++;
+  }
+  // Only in the first 2 minutes of an hour. Nothing counts them, because
+  // there's nowhere to keep a count.
+  expect(woke).toBe(48);
 });
 
 test("a cache that throws is like one that keeps nothing", async () => {
@@ -306,6 +330,52 @@ test("a module that says something is due gets it run at the next look", async (
   expect(job.runs).toEqual([after(30 * MINUTE)]);
 });
 
+test("what a module says during a look isn't lost when that look writes its note", async () => {
+  const store = cacheThatKeeps();
+  const first = inventJob("first");
+  const second = inventJob("second", NOON);
+  // The look has asked `first` already, and found nothing.
+  second.whileRunning = async () => {
+    first.dueAt = after(20 * MINUTE);
+    await clock.somethingIsDue(first.dueAt, store);
+  };
+  expect(await lookFor(1, [first, second], store)).toEqual([
+    NOON,
+    after(30 * MINUTE),
+  ]);
+  expect(first.runs).toEqual([after(30 * MINUTE)]);
+});
+
+test("a time that isn't one fails that job alone, and is left out when a module says it", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const broken = inventJob("broken", new Date(Number.NaN));
+    const other = inventJob("other", after(30 * MINUTE));
+    // The note still has the time of the other one.
+    expect(await lookFor(1, [broken, other], store)).toEqual([
+      NOON,
+      after(30 * MINUTE),
+    ]);
+    expect(other.runs).toEqual([after(30 * MINUTE)]);
+    expect(broken.runs).toEqual([]);
+    expect(errors.mock.calls.flat()).toEqual([
+      "clock: broken failed. Error: INVALID_DATE.",
+      "clock: broken failed. Error: INVALID_DATE.",
+    ]);
+
+    errors.mockClear();
+    const writes = store.writes;
+    await clock.somethingIsDue(new Date("the day after tomorrow"), store);
+    expect(store.writes).toBe(writes);
+    expect(errors.mock.calls.flat()).toEqual([
+      "clock was told a time that isn't one, and left it out.",
+    ]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
 test("what nobody told the clock about still runs, at most 6 hours late", async () => {
   const store = cacheThatKeeps();
   const job = inventJob("untold");
@@ -330,6 +400,148 @@ test("the database is woken 40 times a day at most, and again the next day", asy
   // 9:45 was the last one, and the next day starts over.
   expect(woke[39]).toEqual(after(9 * HOUR + 45 * MINUTE, midnight));
   expect(onDay("2026-12-25")).toBe(8);
+});
+
+test("a job that's still due after its run waits for the next look, whoever calls", async () => {
+  const store = cacheThatKeeps();
+  const midnight = new Date("2026-12-24T00:00:00Z");
+  const backlog = inventJob("backlog", new Date(0));
+  backlog.run = async (now) => {
+    backlog.runs.push(now);
+  };
+  const atFive = inventJob("at-five", after(5 * HOUR, midnight));
+  const jobs = [backlog, atFive];
+  // Somebody calls 40 times in the first minute of the day.
+  for (let second = 0; second < 40; second++) {
+    await clock.look(jobs, after(second * 1_000, midnight), store);
+  }
+  expect(backlog.runs).toEqual([midnight]);
+  // So the day's 40 aren't used up, and the other job runs on time.
+  await lookFor(6, jobs, store, after(15 * MINUTE, midnight));
+  expect(atFive.runs).toEqual([after(5 * HOUR, midnight)]);
+  // Once at midnight, and once at each of Vercel's 24 looks.
+  expect(backlog.runs).toHaveLength(25);
+});
+
+test("Vercel's next look counts as 15 minutes later, wherever in its minute it comes", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const backlog = inventJob("backlog", new Date(0));
+    backlog.run = async (now) => {
+      backlog.runs.push(now);
+    };
+    const broken = inventJob("broken", NOON);
+    broken.failsWith = new Error("No.");
+    const jobs = [backlog, broken];
+    // The first one late in its minute, and the next ones early in theirs.
+    const first = after(40_000);
+    const next = after(15 * MINUTE + 5_000);
+    const anHourLater = after(HOUR + 5_000);
+    for (const now of [first, next, anHourLater]) {
+      await clock.look(jobs, now, store);
+    }
+    expect(backlog.runs).toEqual([first, next, anHourLater]);
+    expect(broken.runs).toEqual([first, anHourLater]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a job has a time limit, and the ones after it still run", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const slow = inventJob("slow", NOON);
+    slow.whileRunning = () => new Promise(() => {});
+    const last = inventJob("last", NOON);
+    const patience = { jobMs: 50, lookMs: 10_000 };
+    await clock.look([slow, last], NOON, cacheThatKeeps(), patience);
+    expect(last.runs).toEqual([NOON]);
+    expect(errors.mock.calls.flat()).toEqual([
+      "clock: slow failed. Error: TOOK_TOO_LONG.",
+    ]);
+    // It counts as failed, and nobody holds it any more.
+    const { rows } = await database.query(
+      "select name from jobs where failed_at is not null and held_until is null",
+    );
+    expect(rows).toEqual([{ name: "slow" }]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a look that has run for too long starts no more jobs, and the next look runs them", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const slow = inventJob("slow", NOON);
+    slow.whileRunning = () => new Promise(() => {});
+    const second = inventJob("second", NOON);
+    const third = inventJob("third", NOON);
+    const jobs = [slow, second, third];
+    await clock.look(jobs, NOON, store, { jobMs: 50, lookMs: 30 });
+    expect([second.runs, third.runs]).toEqual([[], []]);
+
+    slow.whileRunning = undefined;
+    await clock.look(jobs, after(15 * MINUTE), store);
+    expect([second.runs, third.runs]).toEqual([
+      [after(15 * MINUTE)],
+      [after(15 * MINUTE)],
+    ]);
+    // The one that failed waits its hour.
+    expect(slow.runs).toEqual([NOON]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a job whose next time can't be read after a good run didn't fail", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const job = inventJob("ran-well", NOON);
+    const due = job.due;
+    // Asked before the job is taken, after that, and once all have run.
+    job.due = async () => {
+      if (job.asked === 2) {
+        job.asked++;
+        throw new Error("The database is gone.");
+      }
+      return due();
+    };
+    // The look comes back an hour later to ask again.
+    expect(await lookFor(2, [job], store)).toEqual([NOON, after(HOUR)]);
+    expect(job.runs).toEqual([NOON]);
+    const { rows } = await database.query(
+      "select failed_at, held_until from jobs where name = 'ran-well' and ran_at is not null",
+    );
+    expect(rows).toEqual([{ failed_at: null, held_until: null }]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a look only gives back a job that it holds itself", async () => {
+  const job = inventJob("slow", NOON);
+  let finish = () => {};
+  const started = new Promise<void>((isRunning) => {
+    job.whileRunning = () =>
+      new Promise<void>((done) => {
+        finish = done;
+        isRunning();
+      });
+  });
+  const look = clock.look([job], NOON, cacheThatKeeps());
+  await started;
+  // Its 10 minutes are over, and another look has taken the job.
+  const other = await clock.holdJob("slow", after(11 * MINUTE));
+  expect(other?.heldUntil).toEqual(after(21 * MINUTE));
+  finish();
+  await look;
+  const { rows } = await database.query(
+    "select held_until, ran_at from jobs where name = 'slow'",
+  );
+  expect(rows).toEqual([{ held_until: after(21 * MINUTE), ran_at: null }]);
 });
 
 test("a look that dies in a job has counted its wake-up, so those end at 40 a day too", async () => {
@@ -397,6 +609,12 @@ test("daily jobs run together at 5:00 UTC, and one that was missed runs as soon 
   expect(ran).toHaveLength(9);
 });
 
+test("no two jobs have the same name, because the database knows a job by it", () => {
+  const names = clock.jobs.map(({ name }) => name);
+  expect(new Set(names).size).toBe(names.length);
+  expect(names.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name))).toBe(true);
+});
+
 test("the site's own jobs are the daily clean-up and the renewing of sign-ins", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "tidy-requests",
@@ -419,12 +637,40 @@ test("the site's own jobs are the daily clean-up and the renewing of sign-ins", 
   ]);
 });
 
-test("the address answers nothing, to anybody", async () => {
+test("both addresses answer nothing, to anybody, and do the same", async () => {
   const lines = spyOn(console, "log").mockImplementation(() => {});
+  // Outside of Vercel, the site's own cache is in this process.
+  const cache = clock.runtimeCache() as NoteStore & {
+    delete(key: string): Promise<void>;
+  };
+  const ran = async () => {
+    const { rows } = await database.query(
+      "select name from jobs where ran_at is not null",
+    );
+    return rows.length;
+  };
+  const day = new Date().toISOString().slice(0, 10);
+  const due = { next: 0, askedAt: Date.now(), day, wakes: 0 };
   try {
-    const answer = await clock.route.GET();
-    expect([answer.status, await answer.text()]).toEqual([204, ""]);
+    for (const route of [clock.route, clock.oldRoute]) {
+      await database.query("delete from jobs");
+      // The day's 40 are used up: nothing runs.
+      await cache.set("note", { ...due, wakes: 40 }, { ttl: 60 });
+      const refused = await route.GET();
+      expect([refused.status, await refused.text()]).toEqual([204, ""]);
+      expect(await ran()).toBe(0);
+
+      // Something is due: all of them run, once.
+      await cache.set("note", due, { ttl: 60 });
+      const answer = await route.GET();
+      expect([answer.status, await answer.text()]).toEqual([204, ""]);
+      expect(await ran()).toBe(clock.jobs.length);
+      await database.query("delete from jobs");
+      await route.GET();
+      expect(await ran()).toBe(0);
+    }
   } finally {
+    await cache.delete("note");
     lines.mockRestore();
   }
 });

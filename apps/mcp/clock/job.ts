@@ -16,6 +16,11 @@ export interface Job {
    * It may run again after a run that broke off, so twice has to be safe.
    * When it throws, `clock` tries it again an hour later. So catch what goes
    * wrong with one thing among many, and give that thing a later time yourself.
+   *
+   * It has 60 seconds. After that it counts as failed, and it isn't stopped:
+   * what it still does then is nobody's. So a job with more to do does a part,
+   * and stays due. `clock` then runs it again at the next look, 15 minutes
+   * later.
    */
   readonly run: (now: Date) => Promise<void>;
 }

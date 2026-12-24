@@ -452,10 +452,7 @@ test("strangers who ask all the time can't push the owner's request out", async 
 });
 
 test("old requests are deleted when somebody asks, and once a day", async () => {
-  const cleanUps = [
-    () => ask(),
-    () => fetch(`${stack.app}/api/clean-up`),
-  ] as const;
+  const cleanUps = [() => ask(), () => stack.runDailyJobs()] as const;
   for (const cleanUp of cleanUps) {
     const { code } = await ask();
     await wait(21);
