@@ -3,8 +3,9 @@ import {
   selfSignedField,
   type ToolContext,
   ToolError,
+  type Values,
 } from "@agent-tools/internal";
-import type { KumaSettings } from "./client";
+import type { KumaLogin, KumaSettings } from "./client";
 
 export const fields = {
   address: {
@@ -13,18 +14,6 @@ export const fields = {
     required: true,
     isAddress: true,
     help: "On your home network, such as http://192.168.1.5:3001.",
-  },
-  username: {
-    label: "username",
-    kind: "setting",
-    required: false,
-    help: "To sign in and see every monitor live. Leave it and the password empty to read only the public status page.",
-  },
-  password: {
-    label: "password",
-    kind: "secret",
-    required: false,
-    help: "That user's password. The user can't have two-factor sign-in.",
   },
   statusPage: {
     label: "status page",
@@ -41,6 +30,22 @@ export const fields = {
   acceptSelfSigned: selfSignedField,
 } as const;
 
+const ofSignIn = (label: string) =>
+  ({ label, kind: "secret", required: false, help: "Sign in." }) as const;
+
+/** The token comes with the settings, or what was saved before only the token was. */
+const signInValues = {
+  accessToken: ofSignIn("sign-in"),
+  username: ofSignIn("username"),
+  password: ofSignIn("password"),
+} as const;
+
+/** What a sign-in needs of the settings. */
+export const signInFields = ({ address = "", acceptSelfSigned }: Values) => ({
+  address,
+  acceptSelfSigned,
+});
+
 export interface KumaContext {
   /** Signed in when there is a user, because that shows the most. */
   readonly settings: KumaSettings;
@@ -49,36 +54,33 @@ export interface KumaContext {
 }
 
 export async function connect(context: ToolContext): Promise<KumaContext> {
-  const saved = await readFields("uptime-kuma", fields, context);
-  const { address, acceptSelfSigned, username, password, statusPage } = saved;
-  if (Boolean(username) !== Boolean(password)) {
-    throw new ToolError(
-      "missing_key",
-      "Uptime Kuma needs both a username and a password to sign in. Add the other on the Connectors page.",
-    );
-  }
-
+  const { accessToken, username, password, ...saved } = await readFields(
+    "uptime-kuma",
+    { ...fields, ...signInValues },
+    context,
+  );
+  const { address, acceptSelfSigned, statusPage } = saved;
   const server = { address, acceptSelfSigned };
   const page = (slug: string): KumaSettings => ({
     ...server,
     mode: "status-page",
     slug,
   });
-  const signedIn: KumaSettings | undefined =
-    username && password
-      ? {
-          ...server,
-          mode: "signed-in",
-          username,
-          password,
-          allowUntestedVersion: saved.allowUntestedVersion === "yes",
-        }
-      : undefined;
+  const oldLogin = username && password ? { username, password } : undefined;
+  const login: KumaLogin | undefined = accessToken
+    ? { token: accessToken }
+    : oldLogin;
+  const signedIn: KumaSettings | undefined = login && {
+    ...server,
+    mode: "signed-in",
+    login,
+    allowUntestedVersion: saved.allowUntestedVersion === "yes",
+  };
   const settings = signedIn ?? (statusPage ? page(statusPage) : undefined);
   if (!settings) {
     throw new ToolError(
       "missing_key",
-      "Uptime Kuma needs a username and password, or the name of a public status page. Add one on the Connectors page.",
+      "Uptime Kuma isn't connected. Sign in on the Connectors page, or enter the name of a public status page there.",
     );
   }
   return {

@@ -1,0 +1,19 @@
+import type { Connector, Values } from "@agent-tools/internal";
+import { attempt } from "../../../attempt";
+import { checkOnHomeBox } from "../../../home-box/call";
+
+/** Asks the service whether these values work, before any of them is saved. */
+export function tryValues(
+  userId: string,
+  connector: Connector,
+  entered: Values,
+) {
+  const values = Object.fromEntries(
+    Object.entries(entered).filter(([, value]) => value),
+  );
+  return attempt(() =>
+    connector.runsOn === "home-box"
+      ? checkOnHomeBox(userId, connector, values)
+      : connector.status({ userId, keys: { read: async () => values } }),
+  );
+}

@@ -1,5 +1,6 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
 import { fields } from "./connect";
+import { connection } from "./connection";
 import { served } from "./serve";
 
 export const beszel: HomeBoxConnector = {
@@ -15,4 +16,5 @@ export const beszel: HomeBoxConnector = {
   runsOn: "home-box",
   access: "ask",
   fields,
+  connection,
 };

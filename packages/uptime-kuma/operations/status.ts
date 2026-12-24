@@ -1,4 +1,4 @@
-import type { KumaSettings } from "../client";
+import { type KumaSettings, userOf } from "../client";
 import { readBoard } from "./board";
 import { summarize } from "./monitors";
 
@@ -11,7 +11,7 @@ export async function checkStatus(settings: KumaSettings) {
     worst,
     access:
       settings.mode === "signed-in"
-        ? `signed in as ${settings.username}`
+        ? `signed in as ${userOf(settings.login) ?? "a user"}`
         : `status page ${settings.slug}`,
   };
 }

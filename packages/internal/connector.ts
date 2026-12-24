@@ -22,6 +22,24 @@ export interface ConnectorField {
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;
 
+/** Where the user gets what they enter. Its page then leads there, one step at a time. */
+export interface KeyPage {
+  /** Where it's made: a path on the service at home, or the whole address of a page on the web. */
+  readonly open: string;
+  /** What to do there, in two or three short lines. */
+  readonly steps: readonly string[];
+  /** Where else it may be, for versions without that page. */
+  readonly elsewhere?: string;
+  /** The names of the fields that come back from there. Those that are neither these nor the address can wait. */
+  readonly bringsBack: readonly string[];
+  /**
+   * A service that may take the same key, when it runs on the same device. The
+   * page then offers the key saved for that one, and tries it only after a
+   * press. Both have to give these fields the same names.
+   */
+  readonly sameAs?: Service;
+}
+
 /** The names of the fields that say where keys and passwords go. */
 export const addressFields = (fields: ConnectorFields): string[] =>
   Object.keys(fields).filter((name) => fields[name]?.isAddress);
@@ -67,6 +85,8 @@ export interface Connector {
   readonly access: Level | readonly [Part, ...Part[]];
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;
+  /** Only without a `connection`. */
+  readonly keyPage?: KeyPage;
   /** Set when the Connect button does the rest. */
   readonly connection?: Connection;
   readonly tools: readonly Tool[];

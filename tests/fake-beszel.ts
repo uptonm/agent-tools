@@ -4,6 +4,11 @@
  */
 export const BESZEL_EMAIL = "agent@example.com";
 export const BESZEL_PASSWORD = "fake-beszel-password";
+/** What the hub mails to somebody with two-factor sign-in. */
+export const BESZEL_CODE = "482913";
+/** The end of every token. */
+export const BESZEL_TOKEN = "fake-beszel-token";
+const USER_ID = "user1";
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -155,7 +160,25 @@ function sorted(rows: Row[], sort: string): Row[] {
 export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
   const records = createRecords();
   const tokens = new Set<string>();
-  const state = { passwordSignIn: true, signIns: 0 };
+  const state = {
+    passwordSignIn: true,
+    twoFactor: false,
+    signIns: 0,
+    renewals: 0,
+    /** A week, as a hub has it. */
+    tokenSeconds: 7 * 24 * 3600,
+  };
+
+  const grant = () => {
+    const exp = Math.floor(Date.now() / 1000) + state.tokenSeconds;
+    const claims = { id: USER_ID, type: "auth", exp };
+    const text = Buffer.from(JSON.stringify(claims)).toString("base64url");
+    const token = `e30.${text}.${crypto.randomUUID()}-${BESZEL_TOKEN}`;
+    tokens.add(token);
+    return Response.json({ token, record: { id: USER_ID } });
+  };
+  const isSignedIn = (request: Request) =>
+    tokens.has(request.headers.get("authorization") ?? "");
 
   const refuse = (status: number, message: string) =>
     Response.json({ status, message, data: {} }, { status });
@@ -180,21 +203,43 @@ export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
           if (identity !== BESZEL_EMAIL || password !== BESZEL_PASSWORD) {
             return refuse(400, "Failed to authenticate.");
           }
-          const token = crypto.randomUUID();
-          tokens.add(token);
-          return Response.json({ token, record: {} });
+          return state.twoFactor
+            ? Response.json({ mfaId: "mfa1" }, { status: 401 })
+            : grant();
+        },
+      },
+      "/api/collections/users/request-otp": {
+        async POST(request) {
+          const { email } = await request.json();
+          return Response.json({ otpId: email === BESZEL_EMAIL ? "otp1" : "" });
+        },
+      },
+      "/api/collections/users/auth-with-otp": {
+        async POST(request) {
+          const { otpId, password, mfaId } = await request.json();
+          const isRight =
+            otpId === "otp1" && mfaId === "mfa1" && password === BESZEL_CODE;
+          return isRight ? grant() : refuse(400, "Failed to authenticate.");
+        },
+      },
+      "/api/collections/users/auth-refresh": {
+        POST(request) {
+          if (!isSignedIn(request)) {
+            return refuse(
+              401,
+              "The request requires valid record authorization token.",
+            );
+          }
+          state.renewals += 1;
+          return grant();
         },
       },
       "/api/collections/:collection/records": (request) => {
         const { searchParams } = new URL(request.url);
-        if (!tokens.has(request.headers.get("authorization") ?? "")) {
-          return refuse(
-            401,
-            "The request requires valid record authorization.",
-          );
-        }
-        const collection = records[request.params.collection];
-        if (!collection) return refuse(404, "Missing collection context.");
+        const all = records[request.params.collection];
+        if (!all) return refuse(404, "Missing collection context.");
+        // Whoever isn't signed in may ask, and sees nothing.
+        const collection = isSignedIn(request) ? all : [];
 
         const page = Number(searchParams.get("page"));
         const perPage = Number(searchParams.get("perPage"));
@@ -229,7 +274,7 @@ export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
     address: server.url.origin,
     records,
     state,
-    /** Signs everyone out, as a hub restart with a new secret does. */
+    /** Signs everyone out, as a new password does. */
     forgetTokens: () => tokens.clear(),
     stop: () => server.stop(true),
   };

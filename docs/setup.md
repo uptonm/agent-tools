@@ -443,23 +443,23 @@ Each starts with `agent-tools home-connection`.
 
 ## Find a device at home
 
-Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect each have a **Find it** button next to the address, on their own page under [Connectors](https://tools.uptonm.dev/connectors/add). Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
+Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect are each found for you on their own page under [Connectors](https://tools.uptonm.dev/connectors/add), with **Find … for me**, or with **Find it** next to the address. Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
 
 - It finds a service only on that machine's own network and on its usual port. Otherwise, type the address in.
-- If the page says that a certificate is self-signed, turn on **accept a self-signed certificate** for a device that you know is yours.
-- When you change an address, enter the password again too. The saved one never goes to a new address.
+- If the page says that a device made its own certificate, go on only if you know that the device is yours.
+- When you change an address, enter the key again or sign in again too. The saved one never goes to a new address.
 - Before the machine sends a key or password, it checks that the right service answers. If a tool says that something else answers at the address, nothing was sent.
 
 ## Home Assistant
 
 It needs Home Connection, so set that up first, and update the machine at home if the Home Connection page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-1. Open https://tools.uptonm.dev/connectors/assistant and select **Find it**, or enter the address yourself. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
-2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself.
-3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
+1. Open https://tools.uptonm.dev/connectors/assistant and select **Find Home Assistant for me**, or type its address. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
+2. Check that the address is yours, and go on. If it made its own certificate, the page says so first.
+3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
-Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
+Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
 
 A new agent starts at **Allow** here. It can switch lights and keep a list, such as the one for shopping, without asking. Everything else asks you first, such as moving a cover, locking or unlocking a door, running a script, switching an automation and sending a notification.
 
@@ -469,14 +469,14 @@ These are left out on purpose: turning an alarm system on or off, notifications 
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/beszel and select **Find it**. Check that the address is yours, enter the email and password, and select **Connect Beszel**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/beszel and go through its steps:
 
-| Field                            | Where it comes from                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `beszel`. The machine at home has to reach it        |
-| email                            | `home` has it: `email`, under `beszel`                                           |
-| password                         | `home` has it, as a secret: `beszel:password`                                    |
-| accept a self-signed certificate | On if `home` has `insecureTLS` on under `beszel`. Only for an `https://` address |
+1. **Where it is.** Select **Find Beszel for me**, or type its address. `home` has it: `url`, under `beszel`.
+2. **Sign in.** Enter the email and password of your Beszel user. `home` has them: `email`, under `beszel`, and as a secret `beszel:password`. If your hub has two-factor sign-in, it mails you a code, and the page asks for that next.
+
+The password goes to Beszel once, through the machine at home, and is never saved. What's kept is the token that Beszel gives for it, which lasts a week. Agent Tools renews it every few days by itself. It ends when you change your password, or when Home Connection was off for longer than that. The page then asks you to sign in again. **Disconnect** forgets the token here. Only a new password ends it at Beszel before its time.
+
+If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
 
 Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
 
@@ -486,44 +486,36 @@ It has to be a user with a password. One that signs in through another service c
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/uptime-kuma and select **Find it**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Connect Uptime Kuma**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/uptime-kuma and go through its steps:
 
-| Field                            | Where it comes from                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `uptime-kuma`. The machine at home has to reach it        |
-| username                         | `home` has it if it signs in: `username`, under `uptime-kuma`                         |
-| password                         | `home` has it if it signs in, as a secret: `uptime-kuma:password`                     |
-| status page                      | `home` has it: `statusPageSlug`, under `uptime-kuma`                                  |
-| allow an untested version        | On if `home` has `allowUnsupported` on under `uptime-kuma`                            |
-| accept a self-signed certificate | On if `home` has `insecureTLS` on under `uptime-kuma`. Only for an `https://` address |
+1. **Where it is.** Select **Find Uptime Kuma for me**, or type its address. `home` has it: `url`, under `uptime-kuma`.
+2. **Sign in.** Enter your username and password. `home` has them if it signs in: `username`, under `uptime-kuma`, and as a secret `uptime-kuma:password`. If you have two-factor sign-in, enter the code from your authenticator app too.
 
-There are two ways in, and you can save both:
+The password goes to Uptime Kuma once, through the machine at home, and is never saved. What's kept is the token that Uptime Kuma gives for it. That one lasts until you change your password. The page then asks you to sign in again. **Disconnect** forgets the token here. Only a new password ends it at Uptime Kuma.
 
-- **A username and password** show every monitor live, with the reason for each failed check and the certificates. The user can't have two-factor sign-in. Uptime Kuma has one user, so turning that off for this turns it off for you too: use the status page instead.
-- **A public status page** shows only the monitors on it, up to five minutes late. It's also the only place with incidents. To make one: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`.
+If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
+
+Signed in, agents see every monitor live, with the reason for each failed check and the certificates. **A public status page** shows only the monitors on it, up to five minutes late, and works without an account: open **No account?** in the second step and enter its name. It's also the only place with incidents, so you may want both: enter the name under **Settings** once you're signed in. To make a page: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`. `home` has it: `statusPageSlug`, under `uptime-kuma`.
+
+This was written for Uptime Kuma 1.23. For another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`.
 
 ## UniFi
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/unifi and select **Find it**. Check that the address is yours, enter the API key, and select **Connect UniFi**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/unifi and go through its three steps:
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `unifi`                                                       |
-| API key                          | `home` has it, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone  |
-| site                             | `home` may have it: `site`, under `unifi`. Leave it empty for `default`                   |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+1. **Where it is.** Select **Find UniFi for me**, or type the address of your console, which is usually your router. The machine at home looks whether UniFi answers there. Most consoles have a certificate of their own, and you say yes to that once.
+2. **Get the key.** Select **Open UniFi**. The console opens in a new tab, on the page that makes keys. Your browser warns you about the console's certificate first. Sign in as the console's owner or as a Super Admin: other admins may not see the page. Select **Create New API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+3. **Bring it back.** Go back to the first tab and select **Paste and connect**. Nothing is saved unless the key works.
 
-To make a new key:
+If the console shows another page in step 2, it has an older version: open **Network**, then **Settings**, **Control Plane**, **Integrations**. It has to be the console's own address. A key from unifi.ui.com doesn't work there.
 
-1. Open the console by its own address, such as https://192.168.1.1, and sign in with a local admin.
-2. Open **Network**, then **Settings**, **Control Plane**, **Integrations**. Newer consoles may show **Integrations** in the menu on the left instead.
-3. Select **Create API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+The key can do what the admin who made it can do. With a read-only key, agents can look but not change anything.
 
-The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
+`home` has a key too, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone. If your console has more than one site, enter the name of the right one under **Settings** once UniFi is connected. `home` may have it: `site`, under `unifi`. Leave it empty for `default`.
 
-The key is for UniFi only. The Protect tools need a username and password.
+The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
 
 ## UniFi Protect
 
@@ -531,15 +523,13 @@ It needs Home Connection, so set that up first.
 
 Protect has two ways in. An **API key** is enough for cameras, pictures, lights, sensors, chimes, a doorbell's message and the alarm. A **local user** adds what the official API doesn't have: past events and detections, smart locks, permission groups, ringtones, a camera's infrared and flood light, and turning a camera in steps. Use the key, and add the user if you want those too. A connection with only a user, from before there was a key, keeps working for all it did.
 
-Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the key, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/protect. If UniFi is connected on the same console, select **Use UniFi's key**, and that's all. It's tried first, and nothing is saved unless it works. Otherwise there are three steps:
 
-| Field                            | Where it comes from                                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| address                          | `home` has it: `url`, under `protect`                                                                                                                  |
-| API key                          | On the console: **Settings**, **Control Plane**, **Integrations**, **Create API key**. The one for UniFi works here too, if the same console runs both |
-| local username                   | `home` has it: `username`, under `protect`                                                                                                             |
-| password                         | `home` has it, as a secret: `protect:password`                                                                                                         |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it                                                              |
+1. **Where it is.** Select **Find UniFi Protect for me**, or type the console's address. `home` has it: `url`, under `protect`.
+2. **Get the key.** Select **Open UniFi Protect**. The console opens in a new tab, on the page that makes keys, after your browser's warning about its certificate. Sign in as the console's owner or as a Super Admin, name the key, and select **Create API Key**. If the page isn't there, look under **Settings**, **Control Plane**, **Integrations**.
+3. **Bring it back.** Copy the key, go back to the first tab and select **Paste and connect**.
+
+To add the local user, enter its name and password under **Settings** once Protect is connected. `home` has them: `username`, under `protect`, and as a secret `protect:password`.
 
 A separate user can be removed without breaking `home`. To make one:
 

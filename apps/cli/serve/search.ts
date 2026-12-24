@@ -2,7 +2,9 @@ import {
   type DeviceSearch,
   type Found,
   hasTrustedCertificate,
+  type Looked,
   MAX_FOUND,
+  type Recognise,
   ToolError,
 } from "@agent-tools/internal";
 import { ownNeighbours } from "./own-network";
@@ -18,32 +20,42 @@ const LIMITS = {
   atOnce: 64,
   /** For one address. */
   addressMs: 1_000,
+  /** For one that the user typed in. */
+  typedMs: 6_000,
   /** For everything together. The hosted app waits a little longer. */
   searchMs: 10_000,
 };
 
 export type Search = (find: DeviceSearch) => Promise<Found>;
 
-/** What answers at one address, or undefined when it isn't the service. */
 async function look(
   address: string,
-  { isAt }: DeviceSearch,
+  isAt: Recognise,
   signal: AbortSignal,
-): Promise<Found[number] | undefined> {
+): Promise<Looked> {
   // Any certificate will do here, because nothing secret is sent.
   const device = { label: "device", address, acceptSelfSigned: "yes" };
-  const isIt = await isAt(device, signal).catch(() => false);
-  if (!isIt) return undefined;
+  const isIt = await isAt(device, signal).catch(() => undefined);
+  if (!isIt) {
+    return {
+      is: isIt === undefined ? "nothing" : "something-else",
+      isTrusted: false,
+    };
+  }
   const isTrusted =
     address.startsWith("http:") ||
     (await hasTrustedCertificate(address, signal));
-  return { address, isTrusted };
+  return { is: "it", isTrusted };
 }
+
+/** What answers at an address that the user typed in, which may be slower than what a search finds. */
+export const lookAt = (address: string, { isAt }: DeviceSearch) =>
+  look(address, isAt, AbortSignal.timeout(LIMITS.typedMs));
 
 /** `getHosts` says where to look. One search at a time. */
 export function createSearch(
   getHosts: () => Promise<string[]>,
-  { atOnce, addressMs, searchMs } = LIMITS,
+  { atOnce, addressMs, searchMs }: Omit<typeof LIMITS, "typedMs"> = LIMITS,
 ): Search {
   let isBusy = false;
 
@@ -56,8 +68,12 @@ export function createSearch(
       for (const host of hosts) {
         if (end.aborted) return;
         const signal = AbortSignal.any([end, AbortSignal.timeout(addressMs)]);
-        const one = await look(find.addressOn(host), find, signal);
-        if (one && found.length < MAX_FOUND) found.push(one);
+        const address = find.addressOn(host);
+        const isAt = find.isSurelyAt ?? find.isAt;
+        const { is, isTrusted } = await look(address, isAt, signal);
+        if (is === "it" && found.length < MAX_FOUND) {
+          found.push({ address, isTrusted });
+        }
         if (found.length === MAX_FOUND) enough.abort();
       }
     };

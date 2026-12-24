@@ -9,7 +9,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import type { Search } from "./search";
+import { lookAt, type Search } from "./search";
 
 /** The keys that came with a request, for its own user and service only. */
 const keysIn = (ask: Extract<HomeBoxAsk, { saved: unknown }>): KeyStore => ({
@@ -35,6 +35,12 @@ async function runStep(
   client: OAuthClient,
   step: SignInStep,
 ): Promise<unknown> {
+  if ("logIn" in signIn) {
+    if (step.name === "refresh" && signIn.refresh) {
+      return signIn.refresh(client, step.refreshToken);
+    }
+    throw new Error(`A sign-in with a password has no ${step.name}.`);
+  }
   switch (step.name) {
     case "exchange":
       return signIn.exchange(client, { ...step, issuer: step.issuer });
@@ -68,13 +74,20 @@ export async function answer(
       ),
     };
   }
-  if (ask.kind === "find") {
+  if (ask.kind === "log-in") {
+    const signIn = connector?.signIn;
+    if (!signIn || !("logIn" in signIn)) {
+      return { known: false, result: UNKNOWN };
+    }
+    const run = () => signIn.logIn(ask.settings, ask.entered);
+    return { known: true, result: await attempt(run, logUnexpected) };
+  }
+  if (ask.kind === "find" || ask.kind === "look") {
     const find = connector?.find;
     if (!find) return { known: false, result: UNKNOWN };
-    return {
-      known: true,
-      result: await attempt(() => search(find), logUnexpected),
-    };
+    const run = () =>
+      ask.kind === "find" ? search(find) : lookAt(ask.address, find);
+    return { known: true, result: await attempt(run, logUnexpected) };
   }
   const context = { userId: ask.userId, keys: keysIn(ask) };
   if (ask.kind === "check") {

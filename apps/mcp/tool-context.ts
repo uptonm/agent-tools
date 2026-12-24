@@ -10,15 +10,15 @@ import { readConnection } from "./db/connections";
 import { neonKeyStore } from "./db/key-store";
 import { ownHosts } from "./own-hosts";
 
-/** What the user approved. Of an OAuth sign-in, tools get only a token that expires. */
+/** What the user approved. Of a sign-in, tools get only its access token. */
 async function readApproved(
   userId: string,
   connector: Connector,
 ): Promise<Values | undefined> {
   const { service, connection } = connector;
-  return connection?.kind === "oauth"
-    ? readSignIn(userId, connector)
-    : readConnection(userId, service);
+  return connection?.kind === "installed"
+    ? readConnection(userId, service)
+    : readSignIn(userId, connector);
 }
 
 /** The key that the user saved before there was a Connect button. Undefined unless it's complete. */
@@ -32,6 +32,16 @@ async function readOldFields(
   return names.every((name) => old[name]) ? old : undefined;
 }
 
+/** Whether some tools work without a sign-in, because of what the user entered instead. */
+async function worksWithout(
+  userId: string,
+  { service, connection }: Connector,
+): Promise<boolean> {
+  if (connection?.kind !== "password" || !connection.without) return false;
+  const saved = await neonKeyStore.read(userId, service);
+  return connection.without.fields.every((name) => saved[name]);
+}
+
 /** The connection, and what the client needs of the server's app. */
 async function readConnected(
   userId: string,
@@ -43,6 +53,7 @@ async function readConnected(
   if (!approved) {
     const old = await readOldFields(userId, connector);
     if (old) return old;
+    if (await worksWithout(userId, connector)) return {};
     throw new ToolError(
       "missing_key",
       `${label} isn't connected. Connect it on the Connectors page.`,
