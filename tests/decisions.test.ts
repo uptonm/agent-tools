@@ -353,6 +353,13 @@ test("only what's offered is an answer", async () => {
   const other = await ask();
   expect((await open(other)).can).toMatchObject({ yes: true, no: false });
   await expect(press(other, { answer: "no" })).rejects.toThrow(NOT_ONE);
+  delete kinds.suggestion?.choose;
+  const choices = [{ value: "a", label: "Seven days" }];
+  shown = { title: "Pick one", version: "v2", choices };
+  await expect(press(other, { answer: "choice", choice: "a" })).rejects.toThrow(
+    NOT_ONE,
+  );
+  expect(await statusOf(other)).toBe("waiting");
 });
 
 test("an answer only counts for exactly what the owner saw", async () => {
@@ -367,6 +374,16 @@ test("an answer only counts for exactly what the owner saw", async () => {
   const other = await ask({ about: "restore" });
   const seenThere = (await open(other)).seen ?? "";
   expect(await app.answer(OWNER, id, seenThere, yes)).toBe("changed");
+  // Nor can its kind let it count: the version is all that it gets, and that's the same.
+  const asks: unknown[] = [];
+  if (kinds.suggestion) {
+    kinds.suggestion.stillCounts = async ({ version }) => {
+      asks.push(version);
+      return version === shown?.version;
+    };
+  }
+  expect(await app.answer(OWNER, id, before, yes)).toBe("changed");
+  expect(asks).toEqual([]);
   expect(done).toEqual([]);
   expect(await statusOf(id)).toBe("waiting");
   expect(await press(id)).toBe("done");
@@ -460,12 +477,12 @@ test("an agent that keeps changing its suggestion can't stop an answer to anothe
   for (const seen of ["", "old", "old.", "."]) {
     expect(await app.answer(OWNER, other, seen, yes)).toBe("changed");
   }
-  // And not when it can't be shown now.
+  // And not when it can't be shown now. Nobody knows then if it has changed.
   const { seen = "" } = await open(other);
   suggestion.show = fails(LINEAR_IS_DOWN) as typeof suggestion.show;
-  expect(await app.answer(OWNER, other, seen, choose("Atlas 1"))).toBe(
-    "changed",
-  );
+  await expect(
+    app.answer(OWNER, other, seen, choose("Atlas 1")),
+  ).rejects.toThrow("Nobody can tell right now what it is.");
   expect(asks).toEqual([]);
 
   // Nobody knows if it counts, so nothing is saved.
@@ -533,9 +550,16 @@ test("a stuck one can only be tried again for what was answered", async () => {
     can: { tryAgain: true, drop: true },
   });
   expect(asks).toEqual([["v1", { answer: "yes" }]]);
+  expect((await open(id)).isUnsure).toBe(false);
   suggestion.stillCounts = fails(LINEAR_IS_DOWN) as () => Promise<never>;
-  expect((await open(id)).can).toMatchObject({ tryAgain: false, drop: true });
+  expect(await open(id)).toMatchObject({
+    isUnsure: true,
+    can: { tryAgain: false, drop: true },
+  });
+  await expect(app.tryAgain(OWNER, id)).rejects.toThrow("Nobody can tell");
+  expect(await statusOf(id)).toBe("stuck");
   delete suggestion.stillCounts;
+  expect((await open(id)).isUnsure).toBe(false);
 
   // It's there again as it was.
   shown = before;
@@ -546,6 +570,69 @@ test("a stuck one can only be tried again for what was answered", async () => {
   expect(await app.listAnswered(OWNER)).toMatchObject([
     { id, shown: undefined, hasChanged: true },
   ]);
+});
+
+test("a stuck one is asked about with the answer that the owner gave", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const asks: unknown[] = [];
+  suggestion.stillCounts = async ({ version }, said) => {
+    asks.push([version, said]);
+    return true;
+  };
+  const heard: unknown[] = [];
+  suggestion.show = async ({ version, said }) => {
+    heard.push([version, said]);
+    return shown;
+  };
+  const choice = { answer: "choice", choice: "b" } as const;
+  const choices = [
+    { value: "a", label: "Seven days" },
+    { value: "b", label: "Thirty days" },
+  ];
+  const first = { title: "Change Backups", version: "v1" };
+  for (const [before, pressed, said] of [
+    [first, { answer: "yes" }, { answer: "yes" }],
+    [first, { answer: "no", why: PRIVATE }, { answer: "no" }],
+    [{ ...first, choices }, choice, choice],
+  ] as const) {
+    shown = before;
+    const id = await getStuck(pressed);
+    shown = { title: "Delete Backups", version: "v2" };
+    asks.length = 0;
+    heard.length = 0;
+    expect((await open(id)).can.tryAgain).toBe(true);
+    expect(asks).toEqual([["v1", said]]);
+    // So it can show what was chosen, and nothing else.
+    expect(heard).toEqual([["v1", said]]);
+
+    // Without a version, or when it's dropped, there's no answer to ask about.
+    asks.length = 0;
+    for (const change of ["encrypted_version = null", "answer = 'drop'"]) {
+      const { rows } = await database.query(
+        "select encrypted_version, answer from decisions where id = $1",
+        [id],
+      );
+      await database.query(`update decisions set ${change} where id = $1`, [
+        id,
+      ]);
+      expect((await open(id)).can.tryAgain).toBe(false);
+      await database.query(
+        "update decisions set encrypted_version = $2, answer = $3 where id = $1",
+        [id, rows[0].encrypted_version, rows[0].answer],
+      );
+    }
+    expect(asks).toEqual([]);
+
+    // Nobody answers it a second time either, also not from a tab that's still open.
+    const decision = await app.readDecision(OWNER, id);
+    if (!decision) throw new Error("It's gone.");
+    expect(await app.saveAnswer(decision, { answer: "no" }, new Date())).toBe(
+      false,
+    );
+    expect(await app.readDecision(OWNER, id)).toEqual(decision);
+    await database.query("delete from decisions");
+  }
 });
 
 test("a kind that lets an answer count too easily still doesn't do anything else", async () => {
@@ -1244,21 +1331,32 @@ test("an error isn't gone, and doesn't hide the others", async () => {
   // Nobody can say yes to what they can't see.
   expect((await open(id)).can).toMatchObject({ yes: false, no: false });
   const yes = { answer: "yes" } as const;
-  expect(await app.answer(OWNER, id, seen ?? "", yes)).toBe("changed");
+  await expect(app.answer(OWNER, id, seen ?? "", yes)).rejects.toThrow(
+    "Nobody can tell right now what it is.",
+  );
   expect(await statusOf(id)).toBe("waiting");
   expect(await app.countWaiting(OWNER)).toBe(2);
 });
 
 test("one that hangs doesn't hold up the others for long", async () => {
   await ask();
-  await ask({ about: "restore" });
+  const other = await ask({ about: "restore" });
+  const { seen = "" } = await open(other);
+  shown = { title: "Change Restore", version: "v2" };
   if (kinds.suggestion) {
     kinds.suggestion.show = ({ about }) =>
       about === "backups" ? new Promise(() => {}) : Promise.resolve(shown);
+    kinds.suggestion.stillCounts = () => new Promise(() => {});
   }
   const start = performance.now();
-  const list = await app.listWaiting(OWNER);
+  // Nor does one whose kind never says if an answer still counts.
+  const late = app.answer(OWNER, other, seen, { answer: "yes" });
+  const [list] = await Promise.all([
+    app.listWaiting(OWNER),
+    expect(late).rejects.toThrow("It took too long."),
+  ]);
   expect(performance.now() - start).toBeLessThan(6_000);
+  expect(await statusOf(other)).toBe("waiting");
   expect(list).toMatchObject([
     { about: "restore", problem: undefined },
     { about: "backups", problem: { text: "It took too long.", isOurs: true } },

@@ -1,6 +1,6 @@
 import type { Decision } from "../db/decisions";
 import { decisionKinds } from "../decision-kinds";
-import type { Asked, DecisionKind } from "./kind";
+import type { Answered, Asked, DecisionKind } from "./kind";
 
 /** What this version can show and carry out. Others stay as they are, such as after a rollback. */
 export const kindNames = (): string[] => Object.keys(decisionKinds);
@@ -10,9 +10,19 @@ export const kindOf = ({
 }: Pick<Decision, "kind">): DecisionKind | undefined =>
   Object.hasOwn(decisionKinds, kind) ? decisionKinds[kind] : undefined;
 
-export const askedOf = ({ userId, id, about, saved }: Decision): Asked => ({
-  userId,
-  id,
-  about,
-  ...(saved?.version !== undefined && { version: saved.version }),
-});
+/** What the owner answered. Undefined when nobody did, and once they dropped it. */
+export function saidIn({ saved }: Decision): Answered | undefined {
+  const { answer, words = "" } = saved ?? {};
+  if (answer === "yes" || answer === "no") return { answer };
+  return answer === "choice" ? { answer, choice: words } : undefined;
+}
+
+export function askedOf(decision: Decision): Asked {
+  const { userId, id, about, saved } = decision;
+  const said = saidIn(decision);
+  return {
+    ...{ userId, id, about },
+    ...(saved?.version !== undefined && { version: saved.version }),
+    ...(said && { said }),
+  };
+}
