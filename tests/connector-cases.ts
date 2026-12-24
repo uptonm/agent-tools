@@ -134,7 +134,7 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
     calls: {
       linear_get_summary: { team: "ENG" },
       linear_list_my_issues: { limit: 2 },
-      linear_list_issues: { team: "OPS" },
+      linear_list_issues: { team: "OPS", updatedSince: "2025-01-01" },
       linear_search_issues: { query: "keys", team: "OPS" },
       linear_get_issue: { issue: "ENG-12" },
       linear_create_issue: {
