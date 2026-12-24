@@ -2,6 +2,8 @@
 export const REPO = "octo/widgets";
 /** Exists, but the App isn't installed on it. Must look the same as a repo that doesn't exist. */
 export const HIDDEN_REPO = "octo/secret";
+/** Somebody else's, which everybody can read. The App isn't installed there. */
+export const PUBLIC_REPO = "mona/open";
 
 /** More than one page of them. */
 export const installedRepos = [
@@ -212,6 +214,16 @@ export const releases = ["v2.0.0-rc.1", "v1.0.0"].map((tag) => ({
   draft: false,
   html_url: `https://github.com/${REPO}/releases/tag/${tag}`,
 }));
+
+/** Only for who may write. GitHub gives it an address without its tag. */
+export const draftRelease = {
+  tag_name: "v2.1.0",
+  name: "Not yet",
+  published_at: null,
+  prerelease: false,
+  draft: true,
+  html_url: `https://github.com/${REPO}/releases/tag/untagged-1a2b3c`,
+};
 
 export const repo = {
   name: "widgets",

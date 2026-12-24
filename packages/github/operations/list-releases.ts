@@ -2,6 +2,9 @@ import { z } from "zod";
 import type { GithubClient } from "../client";
 import { nameOf, pathOf, type Repo } from "../refs";
 
+const NO_DRAFTS =
+  "Drafts aren't included. GitHub only shows them to an App that may write in that repo.";
+
 const releasesSchema = z.array(
   z.object({
     tag_name: z.string(),
@@ -18,13 +21,14 @@ export async function listReleases(
   repo: Repo,
   limit: number,
 ) {
-  const releases = await client.get({
+  const { answer, hasDrafts } = await client.getWithDrafts(repo, {
     path: `${pathOf(repo)}/releases?per_page=${limit}`,
     what: `repo ${nameOf(repo)}`,
     response: releasesSchema,
   });
   return {
-    releases: releases.map((release) => ({
+    ...(hasDrafts ? {} : { note: NO_DRAFTS }),
+    releases: answer.map((release) => ({
       tag: release.tag_name,
       name: release.name,
       publishedAt: release.published_at,
