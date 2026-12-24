@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomInt } from "node:crypto";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
-import { seal, unseal } from "@agent-tools/internal";
+import { unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { buildEditedCli, startServe } from "./cli-binary";
 import {
@@ -38,6 +38,7 @@ import { PROTECT_KEY, PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { type LocalStack, startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
+import { saveField } from "./save-field";
 
 /**
  * Finding a service from its page, through the compiled `serve`.
@@ -148,12 +149,8 @@ const savedFields = async () =>
   ).rows.map(({ field }) => field);
 
 /** Saves a value as it was before the page had no field for it any more. */
-async function saveOldField(service: string, field: string, value: string) {
-  await database.query(
-    "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, $2, $3, $4)",
-    [OWNER, service, field, seal(key(), `${OWNER}/${service}/${field}`, value)],
-  );
-}
+const saveOldField = (...field: [string, string, string]) =>
+  saveField(database, stack, field);
 const key = () => Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
 
 /** What's kept of a sign-in, as text. */
