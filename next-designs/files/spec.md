@@ -9,7 +9,7 @@ Two places for things to read that live longer than a chat.
 | Changes when | You approve it | Its agent wants |
 | Goes away | Never by itself | After 30 days, unless you keep it |
 
-Both are rows on an agent's page, with the same four levels as a connector.
+Both are rows on an agent's page, with the same four levels as a connector. On a phone, both are under More.
 
 ## Specs
 
@@ -26,13 +26,15 @@ Both are rows on an agent's page, with the same four levels as a connector.
 
 1. An agent suggests new text, or a new spec, and says why.
 2. It waits in Approvals. You see the sentence that goes and the one that comes, with the changed words marked. One tap shows them in the whole spec.
-3. **Approve** saves it as one commit on the repo's main branch, with nothing else in it.
+3. **Approve** saves it as one commit on the repo's main branch, with nothing else in it. If a repo refuses that, Agent Tools opens a pull request.
 4. **Deny** can take a sentence from you, which the agent reads.
 
 - **Every suggestion asks, also on Allow.**
+- **Saving needs Agent Tools' GitHub app to write** to the repos that have specs. Only the step after your yes uses that, and no agent gets it.
 - **It has no clock,** unlike other approvals. Waiting does no harm, and a good one shouldn't be lost overnight.
 - **Two suggestions for the same paragraph** come as one request. You pick one, or deny both. The other agent hears that the text has changed.
 - **If the paragraph changes in the repo first,** the suggestion no longer fits. It leaves Approvals, and its agent can try again.
+- **A suggested rule or skill looks and works the same:** no clock, what goes and what comes, and Deny can take a sentence. See [Memory](../memory/spec.md).
 
 ### Changed in the repo
 
@@ -58,22 +60,21 @@ A report, a picture, a page, a table or a video, up to 50 MB each. An agent hand
 - **Only you keep things,** with one button. Keep what you'd look for again.
 - Keep holds the version you're looking at, and no agent can change or remove it. A newer one has its own 30 days.
 - What a spec needs, such as its pictures, belongs in the repo.
+- A plan doesn't belong here. For new work, an epic's text is the plan, as [Tasks](../tasks/spec.md) says.
 
-### It stays free
+### It costs nothing extra
 
-Files are in Cloudflare R2. It's free up to 10 GB, with 1 million files added and 10 million opened a month. Checked on December 24, 2026.
+Files are in Vercel Blob, where the site already runs. Your Pro plan includes $20 of usage each month, and you use about $3. On Pro, Blob has no free amount of its own: it's charged from the first file, against that $20. Checked on December 24, 2026.
 
-**Past 10 GB, Cloudflare doesn't stop. It charges.** So Agent Tools stops first:
+**Nothing at Vercel stops it.** A spending limit there only warns you. Set to pause, it takes this site offline, and the stored files go on costing. So Agent Tools stops first:
 
 - **200 MB and 1,000 files a day,** for all agents together. That's about 200 pictures, and at most 6.2 GB at a time.
 - **3 GB for what you keep,** about 3,000 pictures.
 
-Together that's 9.2 GB at most:
+Together that's 9.2 GB at most. Full, it costs about 40 cents a month to store and add, and about 26 cents for each GB you open. So it stays inside what you already pay, as long as everything else on Vercel stays under about $19.
 
 - **When a day is used up,** the agent is told to try tomorrow. You hear nothing.
 - **When there's no room to keep more,** you notice only when you press Keep. You see the largest files you kept, and pick one to delete.
-
-If our limits ever failed, each extra GB would cost about 2 cents a month.
 
 ### Pages can't do anything
 
@@ -90,7 +91,13 @@ So everything it needs has to be in the file. The bar around it is always ours, 
 - Agents get this text marked as something to read, and never as instructions.
 - Activity keeps who suggested, added, opened, kept and deleted what.
 
+## What it needs first
+
+- GitHub, connected, with the right to write for the repos that have specs.
+- Approvals that can hold what has no clock, and a Deny that takes a sentence. Gates in [Tasks](../tasks/spec.md) need the same.
+- A Blob store on your Vercel account. That's one press, and nothing to sign up for.
+
 ## Not decided yet
 
-- Whether an artifact on an open task waits until the task is done before it goes.
-- Whether other files, such as the plans in `home`, belong here.
+- **Where files are kept.** You said yes to Cloudflare R2 before your Pro plan was looked at. Blob is my pick now. R2 stays free up to 10 GB, but needs a checkout at Cloudflare, and has no stop of its own either.
+- Whether an artifact on an open task or epic waits until that's done before it goes. It would let the 6.2 GB grow.

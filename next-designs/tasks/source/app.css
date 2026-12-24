@@ -54,7 +54,8 @@
 .at-title .over .end { margin-left: auto; }
 .at-title .under { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; color: var(--text-muted); }
 .at-says { margin: 0; font-size: 15px; line-height: 24px; color: var(--text); }
-.at-chip { display: inline-flex; align-items: center; gap: 5px; margin: 4px 6px 0 0; padding: 1px 7px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 var(--hairline) var(--border-control); color: var(--text); font-size: 12px; line-height: 18px; }
+/* What a task made: plain text with an icon. Names and addresses get no box. */
+.at-chip { display: inline-flex; align-items: center; gap: 5px; margin: 4px 14px 0 0; color: var(--text); font-size: 12px; line-height: 18px; }
 .at-chip .ls-icon { color: var(--text-muted); }
 
 /* An epic's work in order, with its gates. */
@@ -98,3 +99,12 @@
 .at-pick b { flex: 1; font-weight: 500; color: var(--text-strong); }
 .at-pick span { color: var(--text-muted); }
 .at-main { padding: 24px 32px 48px; max-width: 760px; margin: 0 auto; }
+
+/* What an agent wrote, in the app's own box for it. */
+.at-box { display: inline-block; box-sizing: border-box; max-width: 100%; padding: 0 var(--space-6); border-radius: var(--radius-4); background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--border-strong); overflow: hidden; overflow-wrap: anywhere; vertical-align: top; color: var(--text); }
+.at-box.line { min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+/* A request's title, and who asks, as plain text. */
+.at-asks { display: flex; gap: 8px; min-width: 0; }
+.at-asks > i { font-style: normal; font-weight: 400; color: var(--text-muted); white-space: nowrap; }
+
+.at-access .t .at-box { color: var(--text); margin-top: 2px; width: fit-content; }

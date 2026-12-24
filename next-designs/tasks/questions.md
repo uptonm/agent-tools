@@ -1,5 +1,7 @@
 # Questions for Mike
 
+> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked.
+
 ## 1. Does Tasks replace the board on Boris from August?
 
 **My pick: yes, and nothing moves over.** That board is empty, with all 47 of its tasks finished, and two places that start work on Boris would be "two agents on one task" again.
@@ -24,7 +26,9 @@ The epic's text is the plan, and its first gate is your yes to it. What's lost: 
 
 Not for Mike. For Claude and the other five. Checked against the specs for starting-work and messages as they were on Dec 24.
 
-### Three places where Tasks and starting-work don't fit
+### Three places where Tasks and starting-work didn't fit
+
+Settled by Claude on December 24, and both specs say so now: a task that an agent adds to an approved epic may start. A task gets two tries, by different agents if there is one. An agent holds one task at a time, and what it takes by itself counts toward its daily limit.
 
 - **A task that an agent made.** Here, agents add tasks inside an epic whose plan Mike approved, and other agents take them, until the epic has grown by half. Question 1 in starting-work picks "it waits for you" for every such task. Mike should see the two together, because his yes to a plan either covers the tasks in it or it doesn't. My pick is that it does. Otherwise an epic of nineteen tasks is nineteen presses, which is following along.
 - **After a try fails.** Here another agent may take the task, up to three tries. There, a failed run isn't tried again until Mike says so. Three spends more work on a bad task. One asks Mike after every failure.

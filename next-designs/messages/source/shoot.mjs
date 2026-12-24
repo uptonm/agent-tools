@@ -5,7 +5,7 @@ const [out, browserPath] = process.argv.slice(2);
 const PHONE = [
   ["list", "messages/1-list"], ["opened", "messages/2-conversation", 1130], ["empty", "messages/3-empty"], ["stuck", "messages/4-stuck"], ["talked", "messages/5-talked-into"],
   ["both", "approvals/1-both-waiting"], ["nothing", "approvals/2-nothing-waiting"], ["request", "approvals/3-after-a-message", 1130],
-  ["lock", "notifications/1-lock-screen"], ["tapped", "notifications/2-after-the-tap"], ["answered", "notifications/3-answered"], ["devices", "notifications/4-notifications"], ["turnon", "notifications/5-turn-on"], ["stopped", "notifications/6-stopped-working"],
+  ["lock", "notifications/1-lock-screen"], ["tapped", "notifications/2-after-the-tap"], ["answered", "notifications/3-answered"], ["devices", "notifications/4-notifications", 960], ["turnon", "notifications/5-turn-on"], ["stopped", "notifications/6-stopped-working"],
 ];
 const DESKTOP = [["opened", "messages/2-conversation", 960], ["stuck", "messages/4-stuck"], ["request", "approvals/3-after-a-message", 960], ["devices", "notifications/4-notifications"]];
 const only = process.env.ONLY?.split(",");

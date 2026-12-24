@@ -1,15 +1,16 @@
 # Tasks
 
-Tasks is where your agents find work, and where you see whether the work as a whole moves. The work itself is kept in Linear.
+Tasks is where your agents find work, and where you see whether the work as a whole moves. The work itself is kept in Linear. Tasks replaces the board on Boris from August, and nothing moves over.
 
 ## What you open it for
 
-Not to follow along. What needs a yes or no from you is in Approvals.
+Not to follow along. Everything that waits for you is in Approvals.
 
-- **The first line answers "does anything need me?"** "Nothing waits for you", or how many gates do.
+- **The first line answers "does anything need me?"** "Nothing waits for you", or how many things do.
 - **Then one line for each epic:** how far it is, and one word, such as Moving or Waits for you.
 - **The number on Tasks counts work that can't move on its own:** a task that no agent may take, or tasks that wait for each other.
 - **There are no columns.** They give every task the same weight.
+- A second tab has the schedules and triggers that make tasks. See [Starting work](../starting-work/spec.md).
 
 ## What lives where
 
@@ -27,7 +28,7 @@ Not to follow along. What needs a yes or no from you is in Approvals.
 
 ## Who may take a task
 
-- **Tasks is one more line in an agent's levels.** Off: no board. Look: it sees work. Ask: each claim waits for you in Approvals. Allow: it takes work itself.
+- **Tasks is one more line in an agent's levels.** Off: no tasks. Look: it sees work. Ask: each claim waits for you in Approvals. Allow: it takes work itself.
 - **A task says what it needs** as connectors and levels, such as "GitHub at Ask or more".
 - **A task can be for one agent by name.**
 - **An agent sees only tasks it could take.** A task about your mail can hold what your mail holds.
@@ -37,18 +38,21 @@ Not to follow along. What needs a yes or no from you is in Approvals.
 ## Claims and tries
 
 - An agent claims a task before it starts. One claim wins.
+- **An agent holds one task at a time.** The page names that task next to the agent.
+- **You can press Start on a task.** That's a claim you make for an agent.
+- What an agent takes by itself counts toward its daily limit in [Starting work](../starting-work/spec.md). What you start doesn't.
 - **A claim runs out after 30 minutes of silence.** Saying where it is keeps the claim, and you see that line under Working.
-- It also ends when the agent is disconnected or its levels fall below the needs.
-- **A task that waits for your answer to a question keeps its claim.** The 30 minutes start again when you answer.
-- Each claim is one try (a run). It ends as done, failed, given back or gone quiet. Its notes stay for the next agent.
-- **After three tries that didn't end in done, the task stops** and asks you in Approvals: try again, or drop it.
+- It also ends when the run is stopped, the agent is disconnected, or its levels fall below the needs.
+- A task that waits for your answer to a question keeps its claim. The 30 minutes start again when you answer.
+- Each claim is one try, and a try is a run. It ends as done, failed, given back or gone quiet. Its report stays for the next agent.
+- **A task gets two tries, the second by a different agent if there is one.** After that it's yours. It waits in Approvals, where you say try again or drop it.
 
 ## Done
 
 - Every task has a "done when" line. Left out, it's the title.
 - **The agent that holds a task says it's done, and has to show what it made.**
 - **You say done only at gates.** Every epic ends with one, "Is it true now?", which shows the spec next to what each task made.
-- **"Not done" opens a task again.** You can say it any time, and an agent can about a task that its own builds on. It counts as a failed try, so nothing goes round more than three times.
+- **"Not done" opens a task again.** You can say it any time, and an agent can about a task that its own builds on. It counts as a failed try.
 
 ## Lineage
 
@@ -68,15 +72,18 @@ Not to follow along. What needs a yes or no from you is in Approvals.
 ## Epics
 
 - An epic links to the part of the spec it makes true. A one-off job needs no epic.
+- **The epic's text is the plan.** New work gets no plan file in a repo.
 - **Every epic starts with a gate,** "Approve the plan", whoever wrote the plan.
-- Inside an approved epic, agents add tasks freely. **If it grows by more than half since your last gate, it stops at a new one.**
-- Outside an epic, a task from an agent is a suggestion. It waits in your backlog and calls nobody.
+- **Inside an epic whose plan you approved, agents add tasks, and those may start.** If it grows by more than half since your last gate, it stops at a new one.
+- Outside of such an epic, a task from an agent waits under "Suggested by agents" until you say yes.
 - You can stop an epic. Then nothing in it is offered.
+
+## What it needs first
+
+- Approvals that can hold what has no clock, for gates.
+- Specs, for an epic's link to a heading. See [Specs and Artifacts](../files/spec.md).
+- The board on Boris is switched off on the day Claude on Boris takes work from Tasks.
 
 ## Not decided yet
 
-These three differ from [starting-work](../starting-work/spec.md). They're in [questions.md](questions.md).
-
-- How many tasks one agent may hold at once. There one, in these pictures more.
-- How many failed tries before you're asked. Here three, there one.
-- Whether a task that an agent adds to an approved epic starts without you. Here yes, there no.
+- Whether what a task made stays past its 30 days while its epic is open. See [Specs and Artifacts](../files/spec.md).

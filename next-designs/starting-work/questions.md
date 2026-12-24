@@ -1,5 +1,7 @@
 # Three decisions for Mike
 
+> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked.
+
 **1. May a task that an agent made start by itself?**
 My pick: **no, it waits for you.** This one rule stops every chain of agents that start agents, and the price is that a big job doesn't go on overnight without you.
 

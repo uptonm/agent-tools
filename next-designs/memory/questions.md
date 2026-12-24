@@ -1,5 +1,7 @@
 # Questions for Mike
 
+> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked.
+
 **1. May agents keep notes about other people?**
 My pick: only with your yes, each time. A flat no would also stop useful ones such as "Dana can't do Tuesdays", and without asking you'd never notice the ones that go too far.
 

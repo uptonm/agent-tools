@@ -1,6 +1,6 @@
 # Memory
 
-What all your agents know, whichever app they come from. One page with two halves:
+What all your agents know, whichever app they come from. One page with two halves. On a phone, it's under More.
 
 | | Rules | Notes |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ What all your agents know, whichever app they come from. One page with two halve
 - **A rule is one sentence.** Together they have at most 1,500 characters, about 250 words, because some apps cut off longer text. The first ones count most.
 - **Every rule goes to every agent you allowed.** A rule for one repo belongs in that repo's `AGENTS.md`.
 - **Only you change them, and only on the site.** The CLI can't, because agents use it too.
-- **An agent can suggest one.** It waits in Approvals until you decide, like a suggestion for a spec.
+- **An agent can suggest one.** It looks and works like a suggestion for a [spec](../files/spec.md): it waits in Approvals without a clock, shows what goes and what comes, and Deny can take a sentence.
 - **A rule is a request, not a lock.** An agent can forget it. What must never happen belongs in the agent's level: Off or Ask me.
 
 ### How they reach an agent
@@ -54,16 +54,25 @@ The closest one wins: first what you say in the chat, then the project's `AGENTS
 ### What's never saved
 
 - **Passwords and keys.** A note that looks like it has one is refused. Activity says which agent tried, without the text.
-- **Anything about other people, unless you say yes** in Approvals within a day. Agent Tools relies on the agent to say that a note is about somebody. What slips through is under "New this week".
+- **Anything about other people, unless you say yes** in Approvals within a day, each time. Agent Tools relies on the agent to say that a note is about somebody. What slips through is under "New this week".
 
 **Delete is for good.** The note is gone at once, and later from the backups. You see which agents have read it: they may remember it, and we can't delete it there.
 
 ## Skills
 
-**Skills aren't memory, and have a better home:** files in a repo of yours, like specs. Agent Tools shows them and hands every skill to every agent. The CLI puts them in the skill folders of Claude Code and Codex, Claude can take them from Agent Tools directly, and ChatGPT and Muse look them up.
+**Skills aren't memory, and have a better home:** files in a private repo of yours called `skills`, like specs. Agent Tools shows them and hands every skill to every agent. The CLI puts them in the skill folders of Claude Code and Codex, Claude can take them from Agent Tools directly, and ChatGPT and Muse look them up.
+
+An agent can suggest a change to a skill. That's a suggestion like one for a spec, and your yes saves it to the repo.
+
+## What it needs first
+
+- **Try your line in Claude, ChatGPT and Muse before anything else is built.** If they don't do what it says, rules and notes don't reach them.
+- Suggested rules need Approvals that can hold what has no clock.
+- Skills need what [Specs](../files/spec.md) needs: GitHub may read the repo `skills`, and write to it after your yes.
+- The file with the rules is written for each user on a machine. So an agent with a user of its own, as in [Who is using the CLI](../cli-identities/spec.md), gets its own.
 
 ## Not decided yet
 
-- **Whether your apps do what the line says.** In somebody else's small test, Claude did. Try all three before anything else is built.
+- **Whether your apps do what the line says.** In somebody else's small test, Claude did.
 - **Whether 90 and 14 days are right.** Look again after three months.
 - **How long backups last.** It's 6 hours on Neon's free plan. We didn't check yours.

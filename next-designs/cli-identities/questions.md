@@ -1,5 +1,7 @@
 # Three decisions for Mike
 
+> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked.
+
 ## 1. On a machine where agents share your user, who is a call without a name?
 
 - **You.** Nothing changes for you. But an agent that leaves its name out gets everything, so the levels of the agents there are only a courtesy.

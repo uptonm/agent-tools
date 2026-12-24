@@ -57,3 +57,6 @@ h1, h2, h3, p { margin: 0; }
   .sw-row .t span { font-size: 13px; }
   .sw-acts > * { flex: 1; }
 }
+
+/* A repo's name is plain text, with an icon in front. */
+.sw-repo { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); }

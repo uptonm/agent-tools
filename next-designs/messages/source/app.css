@@ -18,7 +18,7 @@
 .msg { display: flex; gap: var(--space-10); align-items: flex-start; }
 .msg .c { min-width: 0; max-width: 560px; }
 .msg .h, .mine .h, .sides .h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); margin-bottom: var(--space-6); font-size: 12px; line-height: 18px; color: var(--text-muted); }
-.msg .h .untrusted, .sides .h .untrusted { color: var(--text-strong); font-weight: 500; }
+.msg .h b, .sides .h b { color: var(--text-strong); font-weight: 500; }
 .msg .s { margin-top: var(--space-8); font-size: 12px; line-height: 18px; color: var(--text-muted); }
 .mine { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; }
 .mine .h b { font-weight: 500; color: var(--text-strong); }
@@ -73,7 +73,7 @@
 .decide { display: flex; justify-content: flex-end; gap: var(--space-16); }
 .ls-split .decide { max-width: 720px; margin-top: var(--space-20); }
 .named { display: flex; gap: var(--space-6); min-width: 0; }
-.named > .untrusted { flex: none; font-weight: 450; }
+.named > i { flex: none; font-style: normal; font-weight: 450; color: var(--text-muted); }
 
 /* What comes next, after an answer */
 .next { display: flex; align-items: center; gap: var(--space-12); }

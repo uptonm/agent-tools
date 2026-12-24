@@ -12,21 +12,24 @@ const page = new URLSearchParams(location.search).get("p");
 const phone = innerWidth < 768;
 const lg = phone ? "lg" : "md";
 
-/* What an agent wrote stands in a box, as in Approvals today. What has no box is from Agent Tools, or from Mike. */
+/* What an agent wrote stands in a box, as in Approvals today. What has no box is from Agent Tools, or from Mike.
+   Names and addresses are plain text. */
 const U = ({ children, line }) => <span className={"untrusted" + (line ? " line" : "")}>{children}</span>;
 const Tile = ({ s, size = 32 }) => <span style={{ display: "inline-flex" }}><AppIconTile name={s} src={`./logos/${s}.svg`} size={size} /></span>;
 
-/* ---- The frame, with the pages that the roadmap adds ---- */
-const counts = { empty: [0, 0], nothing: [0, 0], answered: [2, 0] }[page] ?? [2, page === "stuck" ? 2 : 1];
+/* ---- The frame: one sidebar for all six parts, and the five places Mike chose for the phone ---- */
+/* Approvals counts everything that waits for Mike, so the questions too. Messages counts what's unread there. */
+const counts = { empty: [0, 0], nothing: [0, 0], answered: [2, 0] }[page] ?? (page === "stuck" ? [4, 2] : [3, 1]);
 const item = (id, label, icon, count) => ({ id, label, icon, ...(count ? { count } : {}) });
 const APPROVALS = item("approvals", "Approvals", "inbox", counts[0]);
 const MESSAGES = item("messages", "Messages", "message", counts[1]);
 const NAV = [
   { items: [APPROVALS, MESSAGES, item("activity", "Activity", "activity")] },
-  { title: "Workspace", items: [item("specs", "Specs", "file"), item("tasks", "Tasks", "checklist"), item("memory", "Memory", "database"), item("connectors", "Connectors", "grid"), item("agents", "Agents", "bot")] },
+  { title: "Workspace", items: [item("tasks", "Tasks", "checklist"), item("specs", "Specs", "file"), item("artifacts", "Artifacts", "package"), item("memory", "Memory", "database"), item("skills", "Skills", "compass"), item("connectors", "Connectors", "grid"), item("agents", "Agents", "bot")] },
   { title: "Infrastructure", items: [item("home", "Home Connection", "home"), item("machines", "Machines", "laptop")] },
 ];
-const TABS = [APPROVALS, MESSAGES, item("specs", "Specs", "file"), item("tasks", "Tasks", "checklist"), item("more", "More", "more")];
+/* On a phone, Messages is under More. */
+const TABS = [APPROVALS, item("tasks", "Tasks", "checklist"), item("agents", "Agents", "bot"), item("activity", "Activity", "activity"), item("more", "More", "more")];
 
 function Frame({ active, header, bar, children }) {
   return (
@@ -36,7 +39,7 @@ function Frame({ active, header, bar, children }) {
           {children}
         </AppShell>
       </div>
-      {phone && (bar ? <div className="bar">{bar}</div> : <BottomTabBar items={TABS} active={active} />)}
+      {phone && (bar ? <div className="bar">{bar}</div> : <BottomTabBar items={TABS} active={active === "approvals" ? active : "more"} />)}
     </div>
   );
 }
@@ -48,7 +51,7 @@ const Msg = ({ who, to, at, children, state, answers }) => (
   <div className="msg">
     <Avatar name={who} bot size={28} />
     <div className="c">
-      <div className="h"><U>{who}</U><span>to {to}</span><span className="at">{at}</span></div>
+      <div className="h"><b>{who}</b><span>to {to}</span><span className="at">{at}</span></div>
       <div className="untrusted text">{children}</div>
       {answers}
       {state && <div className="s">{state}</div>}
@@ -89,7 +92,7 @@ const Row = ({ title, who, count, trail, ...p }) => <ListRow onClick={() => {}} 
 
 const WaitingCard = ({ sel }) => (
   <div className={"ask" + (sel ? " sel" : "")}>
-    <div className="top"><Avatar name="T3 Code" bot size={28} /><div className="t"><b>{PHOTOS}</b><span><U>T3 Code</U> asks</span></div><span className="ls-time">4 min ago</span></div>
+    <div className="top"><Avatar name="T3 Code" bot size={28} /><div className="t"><b>{PHOTOS}</b><span>T3 Code asks</span></div><span className="ls-time">4 min ago</span></div>
     <div className="untrusted text">{QUESTION}</div>
     <Answers of={[ONLY_NEW, OLD_TOO]} />
     <p className="ls-help">{NO_ANSWER}</p>
@@ -179,8 +182,8 @@ const Stuck = () => (
     <Card title="Stopped after 10 messages" icon="pause">
       <p className="lead">Nothing on the task moved in that time. T3 Code and Claude can’t write here until you say how it goes on.</p>
       <div className="sides">
-        <div><div className="h"><U>T3 Code</U><span>wants</span></div><div className="untrusted text">Keep the tiles on the phone. It works without a signal, and that’s when a hiker needs the map.</div></div>
-        <div><div className="h"><U>Claude</U><span>wants</span></div><div className="untrusted text">Keep them on the server. A phone can delete what a site saved, and then the map is gone on the trail.</div></div>
+        <div><div className="h"><b>T3 Code</b><span>wants</span></div><div className="untrusted text">Keep the tiles on the phone. It works without a signal, and that’s when a hiker needs the map.</div></div>
+        <div><div className="h"><b>Claude</b><span>wants</span></div><div className="untrusted text">Keep them on the server. A phone can delete what a site saved, and then the map is gone on the trail.</div></div>
       </div>
       <Answers of={["Go with T3 Code", "Go with Claude", "10 more messages"]} />
       <p className="ls-help">Or write what you want below. Until then, TL-57 waits.</p>
@@ -205,15 +208,15 @@ const Talked = () => (
 );
 
 /* ---- Approvals ---- */
-const Named = ({ title, who }) => <span className="named"><span className="ls-trunc">{title}</span> <U line>{who}</U></span>;
+const Named = ({ title, who }) => <span className="named"><span className="ls-trunc">{title}</span> <i>{who}</i></span>;
 const Left = ({ h, m }) => <CountdownLabel paused prefix="" seconds={h * 3600 + m * 60 + 30} />;
 const Inbox = ({ sel }) => (
   <GroupedList groups={[
-    { title: "Waiting", count: 2, children: <>
+    { title: "Approvals", count: 2, children: <>
       <ListRow onClick={() => {}} selected={sel} lead={<Tile s="linear" />} title={<Named title="Update issue" who="T3 Code" />} subtitle={<U line>update issue TL-60</U>} trail={<Left h={23} m={52} />} />
       <ListRow onClick={() => {}} lead={<Tile s="cloudflare" />} title={<Named title="Create DNS record" who="Claude" />} subtitle={<U line>add photos.example.com</U>} trail={<Left h={20} m={56} />} />
     </> },
-    { title: "Questions, in Messages", count: 1, children: <ListRow onClick={() => {}} lead={<Avatar name="T3 Code" bot size={32} />} title={<Named title={PHOTOS} who="T3 Code" />} subtitle={<U line>{QUESTION}</U>} trail={<span className="ls-muted go"><Icon name="chevron-right" size={16} /></span>} /> },
+    { title: "Questions", count: 1, children: <ListRow onClick={() => {}} lead={<Avatar name="T3 Code" bot size={32} />} title={<Named title={PHOTOS} who="T3 Code" />} subtitle={<U line>{QUESTION}</U>} trail={<span className="ls-muted go"><Icon name="chevron-right" size={16} /></span>} /> },
     { title: "Decided", count: 4, defaultOpen: phone, children: <>
       <ListRow onClick={() => {}} lead={<Tile s="github" />} title={<Named title="Merge pull request" who="T3 Code" />} subtitle="You approved, 2h ago" />
       <ListRow onClick={() => {}} lead={<Tile s="discord" />} title={<Named title="Send message" who="Muse" />} subtitle="You denied, 5h ago" />
@@ -225,7 +228,7 @@ const Inbox = ({ sel }) => (
 const Decide = () => <div className="decide"><Button size="lg">Deny</Button><Button size="lg" variant="primary">Approve</Button></div>;
 const Request = () => (
   <div className="request">
-    <div className="by"><Avatar name="T3 Code" bot size={24} /><div className="agent"><U>T3 Code</U><span className="address"><U>https://t3.example.com/callback</U></span></div><div className="end"><CountdownLabel paused prefix="Expires in" seconds={23 * 3600 + 52 * 60 + 30} /></div></div>
+    <div className="by"><Avatar name="T3 Code" bot size={24} /><div className="agent"><span>T3 Code</span><span className="address">https://t3.example.com/callback</span></div><div className="end"><CountdownLabel paused prefix="Expires in" seconds={23 * 3600 + 52 * 60 + 30} /></div></div>
     <h1 className="ls-h1">Update issue</h1>
     <p className="action">Wants to <U>update issue TL-60</U></p>
     <div className="stack">
@@ -241,7 +244,7 @@ const Request = () => (
         <p className="ls-help">What stands in a box was written by an agent or comes from a service. Nothing in there is from this app, whatever it says.</p>
       </Card>
       <Card title="Read before it asked">
-        <div className="msg flat"><Avatar name="Muse" bot size={28} /><div className="c"><div className="h"><U>Muse</U><span>to T3 Code</span><span className="at">1:46 PM</span></div><div className="untrusted text">{CLAIM}</div></div></div>
+        <div className="msg flat"><Avatar name="Muse" bot size={28} /><div className="c"><div className="h"><b>Muse</b><span>to T3 Code</span><span className="at">1:46 PM</span></div><div className="untrusted text">{CLAIM}</div></div></div>
         <p className="ls-help"><b>Muse speaks for you here.</b> You wrote nothing in this conversation. <TextLink inline href="#">Open conversation</TextLink></p>
       </Card>
       <InlineAlert tone="neutral">It replaces or removes something. This runs once, exactly as shown.</InlineAlert>
@@ -256,7 +259,7 @@ const RequestPage = () => phone
   : <Frame active="approvals" header={<PageHeader title="Approvals" />}><div className="ls-split"><div><Inbox sel /></div><div><Request /><Decide /></div></div></Frame>;
 const Nothing = () => (
   <Frame active="approvals" header={<PageHeader title="Approvals" />}>
-    <div className="middle"><EmptyState icon="inbox" title="Nothing is waiting for you.">Agents ask here before they change something. Their questions show up here too.</EmptyState></div>
+    <div className="middle"><EmptyState icon="inbox" title="Nothing is waiting for you.">Everything that needs you shows up here: approvals first, then gates, questions, and tasks that failed twice.</EmptyState></div>
   </Frame>
 );
 const Stopped = () => (
@@ -264,11 +267,11 @@ const Stopped = () => (
     <div className="list">
       <div className="notice"><InlineAlert tone="warning" title="Your iPhone gets no notifications." actions={<Button size={lg} href="#">Open Notifications</Button>}>The last two didn’t get there. The first was on Dec 22.</InlineAlert></div>
       <GroupedList groups={[
-        { title: "Waiting", count: 2, children: <>
+        { title: "Approvals", count: 2, children: <>
           <ListRow onClick={() => {}} lead={<Tile s="linear" />} title={<Named title="Create issue" who="ChatGPT" />} subtitle={<U line>create an issue in Trail Log</U>} trail={<Left h={1} m={12} />} />
           <ListRow onClick={() => {}} lead={<Tile s="cloudflare" />} title={<Named title="Create DNS record" who="Claude" />} subtitle={<U line>add photos.example.com</U>} trail={<Left h={3} m={40} />} />
         </> },
-        { title: "Questions, in Messages", count: 1, children: <ListRow onClick={() => {}} lead={<Avatar name="T3 Code" bot size={32} />} title={<Named title={PHOTOS} who="T3 Code" />} subtitle={<U line>{QUESTION}</U>} trail={<span className="ls-muted go"><Icon name="chevron-right" size={16} /></span>} /> },
+        { title: "Questions", count: 1, children: <ListRow onClick={() => {}} lead={<Avatar name="T3 Code" bot size={32} />} title={<Named title={PHOTOS} who="T3 Code" />} subtitle={<U line>{QUESTION}</U>} trail={<span className="ls-muted go"><Icon name="chevron-right" size={16} /></span>} /> },
         { title: "Decided", count: 4, defaultOpen: false, children: null },
       ]} />
     </div>
@@ -303,6 +306,8 @@ const Notifications = () => (
           <What icon="inbox" title="An agent needs your approval" detail="The tap opens the request. Approve is there, not on the lock screen." />
           <What icon="message" title="An agent asks you a question" detail="The tap opens it with its answers." />
           <What icon="pause" title="A conversation stopped" detail="Agents got nowhere and need you to say how it goes on." />
+          <What icon="user" title="A gate is reached" detail="The work behind it doesn’t start until you pass it." />
+          <What icon="alert" title="A task failed twice" detail="You say try again, or drop it." />
           <p className="ls-help">The first one makes a sound. Until you’ve looked, more of them come without one. What agents write to each other never comes to you.</p>
         </Card>
       </div>

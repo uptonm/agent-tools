@@ -6,13 +6,13 @@ const page = new URLSearchParams(location.search).get("p");
 const phone = innerWidth < 768;
 const size = phone ? "lg" : "md";
 
-/* The frame, with the modules that the other topics add. */
+/* The frame: one sidebar for all six parts, and the five places Mike chose for the phone. */
 const NAV = [
   { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 1 }, { id: "messages", label: "Messages", icon: "message" }, { id: "activity", label: "Activity", icon: "activity" }] },
-  { title: "Workspace", items: [{ id: "specs", label: "Specs", icon: "file" }, { id: "tasks", label: "Tasks", icon: "checklist" }, { id: "memory", label: "Memory", icon: "database" }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }] },
+  { title: "Workspace", items: [{ id: "tasks", label: "Tasks", icon: "checklist" }, { id: "specs", label: "Specs", icon: "file" }, { id: "artifacts", label: "Artifacts", icon: "package" }, { id: "memory", label: "Memory", icon: "database" }, { id: "skills", label: "Skills", icon: "compass" }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }] },
   { title: "Infrastructure", items: [{ id: "home", label: "Home Connection", icon: "home" }, { id: "machines", label: "Machines", icon: "laptop" }] },
 ];
-const TABS = [{ id: "approvals", label: "Approvals", icon: "inbox", count: 1 }, { id: "messages", label: "Messages", icon: "message" }, { id: "tasks", label: "Tasks", icon: "checklist" }, { id: "agents", label: "Agents", icon: "bot" }, { id: "more", label: "More", icon: "more" }];
+const TABS = [{ id: "approvals", label: "Approvals", icon: "inbox", count: 1 }, { id: "tasks", label: "Tasks", icon: "checklist" }, { id: "agents", label: "Agents", icon: "bot" }, { id: "activity", label: "Activity", icon: "activity" }, { id: "more", label: "More", icon: "more" }];
 function Frame({ active, bar, sheet, children, ...shell }) {
   return <div className="sw-app">
     <div className="sw-body"><AppShell height="100%" {...shell} sidebar={<Sidebar active={active} sections={NAV} account={<AccountMenu workspace="Agent Tools" />} />}>{children}</AppShell></div>
@@ -29,7 +29,7 @@ const Bot = ({ px = 32 }) => <Avatar name="Agent" bot size={px} />;
 
 /* ---------- Dispatch ---------- */
 const MENU = "Make the menu readable on phones";
-const TaskHead = ({ title = MENU, by = "From you, just now", repo = "harbor-coffee" }) => <div className="sw-head"><h1 className="ls-h1">{title}</h1><div className="by"><span>{by}</span>{repo && <Badge icon="folder">{repo}</Badge>}</div></div>;
+const TaskHead = ({ title = MENU, by = "From you, just now", repo = "harbor-coffee" }) => <div className="sw-head"><h1 className="ls-h1">{title}</h1><div className="by"><span>{by}</span>{repo && <span className="sw-repo"><Icon name="folder" size={14} />{repo}</span>}</div></div>;
 const MENU_TEXT = "On a phone the price column is cut off. Show each drink with its price, without scrolling sideways.";
 const Task = ({ sheet }) => <Frame active="tasks" header={<Crumbs to="Tasks" icon="checklist" here="HAR-42" />} sheet={sheet} bar={!sheet && <Button size="touch" variant="primary" icon="play" block>Start with Opus</Button>}>
   <div className="ls-page"><TaskHead /><p className="sw-text">{MENU_TEXT}</p>
@@ -56,7 +56,7 @@ const Working = () => <Frame active="tasks" header={<Crumbs to="Tasks" icon="che
       <div className="sw-said small">Checking the menu at 390 px wide</div>
       <div className="sw-acts"><Button size={size} iconEnd="external">Open in T3 Code</Button><Button size={size} variant="danger">Stop</Button></div>
     </div></Card>
-    <p className="sw-note">You can close this page. If it needs you, it asks in Approvals or Messages.</p>
+    <p className="sw-note">You can close this page. If it needs you, it asks, and that waits in Approvals.</p>
     <p className="sw-text" style={{ marginTop: 32 }}>{MENU_TEXT}</p>
   </div>
 </Frame>;
@@ -97,7 +97,7 @@ const Who = () => <Frame active="agents" header={<PageHeader title="Agents" />} 
       <Row lead={<Mark icon="home" />} title="Home" sub="At home"><Pick>Claude on Boris</Pick></Row>
       <Row lead={<Mark icon="inbox" />} title="Everything else" sub="Mail, plans, research"><Pick>Muse</Pick></Row>
     </Card>
-    <div className="sw-section"><SectionHeader title="What starts by itself" description="From your schedules and triggers. What you start yourself has no limit." />
+    <div className="sw-section"><SectionHeader title="What starts by itself" description="By a schedule, by a trigger, or because an agent took the task. What you start yourself doesn’t count." />
       <Card flush>
         <div style={{ padding: "10px 8px" }}><Switch end defaultChecked label="Let agents start by themselves" help="Turn it off, and every task waits for you." /></div>
         {/* Draws the line under the switch. */}<div className="sw-row" style={{ display: "none" }} />
@@ -105,7 +105,7 @@ const Who = () => <Frame active="agents" header={<PageHeader title="Agents" />} 
         <Row lead={<Bot />} title="Claude on Boris" sub={["1 of 5 in the last 24 hours", "Online"]}><Pick>5 a day</Pick></Row>
         <Row lead={<Bot />} title="Muse" sub={["1 of 5 in the last 24 hours", "Looked for work 6 min ago"]}><Pick>5 a day</Pick></Row>
       </Card>
-      <p className="sw-note">Each agent does one of these at a time, for about an hour. Then it’s stopped.</p>
+      <p className="sw-note">Each agent does one task at a time, for about an hour. Then it’s stopped.</p>
     </div>
   </div>
 </Frame>;
@@ -121,7 +121,7 @@ const Nobody = () => <Frame active="agents" header={<PageHeader title="Agents" /
 </Frame>;
 
 /* ---------- Schedules and triggers ---------- */
-const TaskTabs = ({ count }) => <div className="ls-toolbar"><Tabs label="Tasks" value="auto" items={[{ id: "board", label: "Board" }, { id: "auto", label: "Schedules and triggers", count }]} /></div>;
+const TaskTabs = ({ count }) => <div className="ls-toolbar"><Tabs label="Tasks" value="auto" items={[{ id: "work", label: "Work" }, { id: "auto", label: "Schedules and triggers", count }]} /></div>;
 /* Nobody can start Muse, so it can't start right away. */
 const how = (who, right) => !right ? "waits for you" : who === "Muse" ? "takes it when it looks" : "starts right away";
 const Auto = ({ lead, title, when, who, right, last, on = true }) => <Row lead={lead} title={title} off={!on}
@@ -173,14 +173,14 @@ const Nothing = () => <Frame active="tasks" header={<PageHeader title="Tasks" ac
 const Storm = () => <Frame active="tasks" header={<Crumbs to="Tasks" icon="checklist" here="HAR-51" />} bar={<><Button size="touch" block>Close task</Button><Button size="touch" variant="primary" icon="play" block>Start again</Button></>}>
   <div className="ls-page"><TaskHead title="harbor-coffee doesn’t deploy" by="From a trigger, 1:10 AM" />
     <div className="sw-stack" style={{ gap: 16 }}>
-      <InlineAlert tone="warning" title="Needs you">Opus worked on it for about an hour and was stopped. It isn’t tried again by itself.</InlineAlert>
+      <InlineAlert tone="warning" title="It’s yours now">Two runs were stopped after about an hour each. It isn’t tried a third time by itself.</InlineAlert>
       <Card title="What happened"><div className="sw-stack">
         <div className="ls-row"><Logo s="vercel" /><div><div className="ls-strong" style={{ fontWeight: 500 }}>37 failed deploys since 1:10 AM</div><div className="ls-muted">All in this one task</div></div></div>
         <div className="sw-said small">Module not found: can’t resolve “./menu.json”</div>
         <p className="ls-muted">The last one, 6:52 AM. What stands in a box comes from a service or an agent.</p>
       </div></Card>
       <Card title="The last it said"><div className="sw-said small">Another job writes menu.json and pushes to main every ten minutes. Each push deletes the fix. Turn that job off first.</div></Card>
-      <Card flush title="Runs"><Row lead={<StatusIcon status="canceled" />} title="Opus in T3 Code" sub="1:20 AM, stopped after 68 min" /></Card>
+      <Card flush title="Runs"><Row lead={<StatusIcon status="canceled" />} title="Opus in T3 Code" sub="2:35 AM, stopped after 61 min" /><Row lead={<StatusIcon status="canceled" />} title="Opus in T3 Code" sub="1:20 AM, stopped after 68 min" /></Card>
     </div>
   </div>
 </Frame>;

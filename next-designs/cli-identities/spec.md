@@ -1,13 +1,15 @@
 # Who is using the CLI
 
-Today, whatever runs the CLI on a signed-in machine counts as you. This says how the CLI tells you from your agents later. It builds on `docs/specs/agent-identities.md`, and adds no levels, presets or approvals.
+Today, whatever runs the CLI on a signed-in machine counts as you. This says how the CLI tells you from your agents later. It builds on Agent identities and permissions, in `docs/specs/agent-identities.md`, and adds no levels, presets or approvals.
+
+**Until this is live, every CLI counts as you, and nothing changes.**
 
 ## What's true once it exists
 
 - **A machine no longer counts as anyone.** It's a place that holds sign-ins: yours, one for each agent there, and Home Connection's.
 - **The sign-in decides who a call is from.** A name alone decides nothing.
 - **An agent on a machine is an agent like any other,** such as "Claude Code on the laptop": the Agents page, a preset, Approvals and Activity.
-- **A call that proves nothing is an agent too.** Where agents share your user, it's "Unnamed on the laptop", with levels of its own.
+- **A call that proves nothing is an agent too.** Where agents share your user, it's "Unnamed on the laptop", with levels of its own. An agent that leaves its name out should lose rights, not gain them.
 - **The page never says more than a machine can keep.** Each machine shows one of three words.
 
 ## Three kinds of machine
@@ -41,6 +43,7 @@ You and your agents work there under the same user, and nothing on the laptop ca
 - Agents say their names and keep to their own levels.
 - You type as always. What Unnamed may do runs at once. For more, the CLI asks for your finger, for that one command.
 - Tools that always ask go to your phone, for you too.
+- A touch isn't an approval. It's you running your own command, and Activity says "you, by Touch ID".
 
 What stays open, and the page says so:
 
@@ -70,7 +73,12 @@ A machine becomes Guarded with one button on its page. Once on each Mac, `agent-
 
 Its sign-in on Boris is neither you nor an agent. It becomes a kind of its own: it keeps the tunnel open and runs the local tools that the site sends. It can't call a tool itself and has no levels. Its machine's page lists it.
 
-Today it's an ordinary machine sign-in, which could do everything as you. That ends.
+Today it's an ordinary machine sign-in, which could do everything as you. That ends first, by itself: it's small, and it changes nothing that you see.
+
+## What it needs first
+
+- Nothing but Agent identities and permissions, in `docs/specs/agent-identities.md`, which is built.
+- Others wait for it: work that starts by itself on a machine, in [Starting work](../starting-work/spec.md), and what [Messages](../messages/spec.md) can't hold back there.
 
 ## Not decided yet
 

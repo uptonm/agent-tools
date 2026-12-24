@@ -1,5 +1,7 @@
 # Questions for Mike
 
+> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked.
+
 **1. Say T3 Code is on Allow, and it read a message from an agent that may do less. Does its next change on that task ask you first?**
 My pick: **yes**, because otherwise your least trusted agent can do whatever your most trusted one can, just by asking it. You'd get a few more approvals. Picture: `approvals/3-after-a-message`.
 
