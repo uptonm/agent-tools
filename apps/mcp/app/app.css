@@ -39,3 +39,15 @@ small {
 code {
   overflow-wrap: anywhere;
 }
+
+/* Clipped, so nothing in it can cover what's around it. */
+.untrusted {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid #ccc;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  vertical-align: top;
+}
