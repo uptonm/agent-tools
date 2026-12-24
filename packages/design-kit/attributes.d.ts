@@ -48,10 +48,19 @@ declare module "./built/kit" {
     disabled?: boolean;
     onClick?: ComponentProps<"button">["onClick"];
   }
-  interface TextFieldProps extends Input {
+  interface ExternalLinkButtonProps {
+    className?: string;
+    onClick?: ComponentProps<"a">["onClick"];
+    size?: ButtonProps["size"];
+  }
+  interface TextFieldProps
+    extends Input,
+      Pick<ComponentProps<"input">, "onInput" | "onPaste" | "ref"> {
     type?: "date" | "email" | "number" | "search" | "tel" | "text" | "url";
   }
-  interface PasswordFieldProps extends Omit<Input, "autoComplete"> {
+  interface PasswordFieldProps
+    extends Omit<Input, "autoComplete">,
+      Pick<ComponentProps<"input">, "onInput" | "onPaste" | "ref"> {
     invalid?: boolean;
     size?: "touch";
   }
@@ -91,6 +100,9 @@ declare module "./built/kit" {
     two?: boolean;
   }
   interface EmptyStateProps {
+    heading?: "h1" | "h2" | "h3";
+  }
+  interface SuccessStateProps {
     heading?: "h1" | "h2" | "h3";
   }
 }

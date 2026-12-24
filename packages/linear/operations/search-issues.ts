@@ -19,14 +19,19 @@ interface Search {
   query: string;
   team?: string;
   limit: number;
+  pageToken?: string;
 }
 
 export async function searchIssues(client: LinearClient, search: Search) {
   const team = await findTeamIfGiven(client, search.team);
   const filter = team && { team: { id: { eq: team.id } } };
-  const { nodes, hasMore } = await collect(search.limit, async (page) => {
-    const variables = { term: search.query, filter, ...page };
-    return (await client.query(SEARCH, variables, searchSchema)).searchIssues;
-  });
-  return { issues: nodes.map(toIssueRow), hasMore };
+  const { nodes, ...more } = await collect(
+    search.limit,
+    async (page) => {
+      const variables = { term: search.query, filter, ...page };
+      return (await client.query(SEARCH, variables, searchSchema)).searchIssues;
+    },
+    search.pageToken,
+  );
+  return { issues: nodes.map(toIssueRow), ...more };
 }

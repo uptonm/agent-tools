@@ -11,6 +11,10 @@ import { Server } from "socket.io";
 export const KUMA_USERNAME = "agent";
 export const KUMA_PASSWORD = "fake-kuma-password";
 export const KUMA_SLUG = "home";
+/** What the authenticator app shows for a user with two-factor sign-in. */
+export const KUMA_CODE = "730164";
+/** The end of every token. */
+export const KUMA_TOKEN = "fake-kuma-token";
 
 const beat = (status: number, time: string, ping: number | null, msg = "") => ({
   status,
@@ -143,6 +147,10 @@ export async function startFakeKuma(
   const state = {
     version: "1.23.17",
     signInReply: undefined as object | undefined,
+    twoFactor: false,
+    /** Changes with the password. */
+    passwordHash: "first",
+    signIns: 0,
     /** Leaves out one monitor's uptime, so Kuma never finishes sending. */
     isSlow: false,
     certificates: [
@@ -189,7 +197,19 @@ export async function startFakeKuma(
   const io = new Server(http);
   io.on("connection", (socket) => {
     socket.emit("info", { serverTimezone: "UTC" });
-    socket.on("login", ({ username, password }, acknowledge) => {
+    const token = () => {
+      const claims = { username: KUMA_USERNAME, h: state.passwordHash };
+      const text = Buffer.from(JSON.stringify(claims)).toString("base64url");
+      return `e30.${text}.${KUMA_TOKEN}`;
+    };
+    socket.on("loginByToken", (sent, acknowledge) => {
+      if (sent !== token()) {
+        return acknowledge({ ok: false, msg: "Invalid token." });
+      }
+      sendEverything(() => acknowledge({ ok: true }));
+    });
+    socket.on("login", ({ username, password, token: code }, acknowledge) => {
+      state.signIns += 1;
       if (state.signInReply) return acknowledge(state.signInReply);
       if (username !== KUMA_USERNAME || password !== KUMA_PASSWORD) {
         return acknowledge({
@@ -197,13 +217,20 @@ export async function startFakeKuma(
           msg: "Incorrect username or password.",
         });
       }
+      if (state.twoFactor && !code) return acknowledge({ tokenRequired: true });
+      if (state.twoFactor && code !== KUMA_CODE) {
+        return acknowledge({ ok: false, msg: "Invalid Token!" });
+      }
+      sendEverything(() => acknowledge({ ok: true, token: token() }));
+    });
+    function sendEverything(acknowledge: () => void) {
       socket.emit("monitorList", MONITORS);
       socket.emit("info", { version: state.version });
       socket.emit(
         "maintenanceList",
         Object.fromEntries(MAINTENANCES.map((each) => [each.id, each])),
       );
-      acknowledge({ ok: true, token: "fake-session" });
+      acknowledge();
       for (const id of Object.keys(MONITORS)) {
         // In two batches: the newest beats, then the older ones.
         const beats = BEATS[id] ?? [];
@@ -219,7 +246,7 @@ export async function startFakeKuma(
           state.certificates.find(([monitor]) => String(monitor) === id) ?? [];
         if (stored) socket.emit("certInfo", Number(id), stored);
       }
-    });
+    }
   });
 
   await new Promise<void>((resolve) => {

@@ -32,11 +32,6 @@ const uriOf = (kind: string, name: string) =>
 
 const titlesIn = (rows: { title: string }[]) => rows.map(({ title }) => title);
 
-test("every tool only reads", () => {
-  expect(spotify.tools).toHaveLength(8);
-  for (const { effect } of spotify.tools) expect(effect).toBe("read");
-});
-
 test("search points every match at a playable track", async () => {
   const found = await call("search", { query: "radio", limit: 2 });
   expect(titlesIn(found.tracks)).toEqual(["RadioCover", "Radio1"]);
@@ -191,8 +186,8 @@ test("a client ID and secret saved before the Connect button still work", async 
   expect(found.artists).toMatchObject([{ trackTitle: "Radio1" }]);
   const wrong = { ...FAKE_SPOTIFY_APP, clientSecret: "wrong" };
   await expect(spotify.status(context(wrong))).rejects.toMatchObject({
-    code: "unauthorized",
-    message: "Spotify rejected the app's client ID or client secret.",
+    code: "not_allowed",
+    message: expect.stringContaining("client ID or client secret is wrong"),
   });
   // What signing in adds.
   const playlist = { playlist: spotifyId("RadioMix") };

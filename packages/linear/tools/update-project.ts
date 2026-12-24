@@ -1,35 +1,44 @@
+import { planned } from "@agent-tools/internal";
 import { z } from "zod";
-import { defineLinearTool } from "../linear-tool";
-import { updateProject } from "../operations/update-project";
-import { description, hasChanges, projectRef, text } from "./inputs";
+import { definePreviewedTool } from "../linear-tool";
+import { CLEARABLE, planProjectUpdate } from "../operations/update-project";
+import {
+  clear,
+  date,
+  description,
+  hasChanges,
+  lead,
+  overview,
+  projectRef,
+  projectState,
+  text,
+} from "./inputs";
 
-export const updateProjectTool = defineLinearTool({
+export const updateProjectTool = definePreviewedTool({
   name: "linear_update_project",
   description:
-    "Change a Linear project's name, description, state or target date. Replaces what was there, and leaves alone what you don't send. Needs confirm: true.",
+    "Change a Linear project: its name, description, overview, state, lead, start date or target date. Replaces what was there, and leaves alone what you don't send. Without confirm: true, it shows what would change.",
   effect: "destructive",
   alwaysAsks: false,
   input: z
     .strictObject({
       project: projectRef,
       name: text().optional().describe("The new name."),
-      description,
-      state: text()
-        .optional()
-        .describe(
-          "A project status by name or UUID, or a type such as started when only one status has it.",
-        ),
-      targetDate: z.iso
-        .date()
-        .optional()
-        .describe("The new target date, as YYYY-MM-DD."),
+      description: description.describe(
+        "The short description under the name, as plain text.",
+      ),
+      overview,
+      state: projectState,
+      lead,
+      startDate: date.describe("The new start date, as YYYY-MM-DD."),
+      targetDate: date.describe("The new target date, as YYYY-MM-DD."),
+      clear: clear(CLEARABLE),
     })
     .refine(
       hasChanges("project"),
-      "Nothing to change. Send a name, description, state or targetDate.",
+      "Nothing to change. Send at least one field.",
     ),
-  privateInputs: ["description"],
+  privateInputs: ["description", "overview"],
   action: ({ project }) => `update project "${project}"`,
-  run: ({ project, ...changes }, { client }) =>
-    updateProject(client, project, changes),
+  ...planned(planProjectUpdate),
 });

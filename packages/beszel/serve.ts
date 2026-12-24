@@ -1,7 +1,8 @@
 import type { ServedConnector } from "@agent-tools/internal";
-import { isBeszel } from "./client";
 import { connect } from "./connect";
 import { checkStatus } from "./operations/status";
+import { isBeszel } from "./session";
+import { signIn } from "./sign-in";
 import { getContainerTool } from "./tools/get-container";
 import { getContainerMetricsTool } from "./tools/get-container-metrics";
 import { getDiskHealthTool } from "./tools/get-disk-health";
@@ -27,4 +28,5 @@ export const served: ServedConnector = {
     listAlertsTool,
   ],
   status: async (context) => checkStatus(await connect(context)),
+  signIn,
 };

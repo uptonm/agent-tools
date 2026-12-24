@@ -22,12 +22,7 @@ const freeBusySchema = z.object({
     .default({}),
 });
 
-/** When calendars are busy. One that can't be read has `errors` instead. */
-export async function getFreeBusy(
-  client: GoogleClient,
-  { from, to }: { from: string; to: string },
-  calendarIds: string[],
-) {
+export function checkLength(from: string, to: string): void {
   const length = Date.parse(to) - Date.parse(from);
   if (length <= 0) {
     throw new ToolError("invalid_input", "`to` must be after `from`.");
@@ -38,6 +33,15 @@ export async function getFreeBusy(
       `The range can be ${MAX_DAYS} days at most.`,
     );
   }
+}
+
+/** When calendars are busy. One that can't be read has `errors` instead. */
+export async function getFreeBusy(
+  client: GoogleClient,
+  { from, to }: { from: string; to: string },
+  calendarIds: string[],
+) {
+  checkLength(from, to);
   const { timeMin, timeMax, calendars } = await client.json(
     {
       method: "POST",

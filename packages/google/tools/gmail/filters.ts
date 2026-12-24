@@ -5,7 +5,38 @@ import {
   deleteFilter,
   listFilters,
 } from "../../operations/gmail/filters";
+import {
+  createFilter as createFilterThroughServers,
+  listFilters as listFiltersThroughServers,
+} from "../../servers/mail-settings";
 import { list, text } from "../inputs";
+
+/** The same in Gmail's API and on Google's servers. */
+function filterFrom({
+  hasAttachment,
+  add,
+  archive,
+  markRead,
+  ...criteria
+}: {
+  from?: string;
+  to?: string;
+  subject?: string;
+  query?: string;
+  hasAttachment: boolean;
+  add?: string[];
+  archive: boolean;
+  markRead: boolean;
+}) {
+  const removed = [archive && "INBOX", markRead && "UNREAD"];
+  return {
+    criteria: { ...criteria, ...(hasAttachment && { hasAttachment }) },
+    action: {
+      addLabelIds: add,
+      removeLabelIds: removed.filter((label) => label !== false),
+    },
+  };
+}
 
 export const listFiltersTool = defineGoogleTool("gmail", {
   name: "google_gmail_list_filters",
@@ -13,6 +44,7 @@ export const listFiltersTool = defineGoogleTool("gmail", {
   effect: "read",
   input: z.strictObject({}),
   run: (_, client) => listFilters(client),
+  throughServers: { run: (_, servers) => listFiltersThroughServers(servers) },
 });
 
 export const createFilterTool = defineGoogleTool("gmailSettings", {
@@ -45,15 +77,10 @@ export const createFilterTool = defineGoogleTool("gmailSettings", {
       "Say what to do with it: send add, archive or markRead.",
     ),
   action: () => "create a filter for new mail",
-  run({ hasAttachment, add, archive, markRead, ...criteria }, client) {
-    const removed = [archive && "INBOX", markRead && "UNREAD"];
-    return createFilter(client, {
-      criteria: { ...criteria, ...(hasAttachment && { hasAttachment }) },
-      action: {
-        addLabelIds: add,
-        removeLabelIds: removed.filter((label) => label !== false),
-      },
-    });
+  run: (input, client) => createFilter(client, filterFrom(input)),
+  throughServers: {
+    run: (input, servers) =>
+      createFilterThroughServers(servers, filterFrom(input)),
   },
 });
 
@@ -69,4 +96,5 @@ export const deleteFilterTool = defineGoogleTool("gmailSettings", {
     await deleteFilter(client, id);
     return { deleted: true, id };
   },
+  throughServers: undefined,
 });

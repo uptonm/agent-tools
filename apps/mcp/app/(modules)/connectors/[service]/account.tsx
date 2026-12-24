@@ -2,10 +2,12 @@ import { DescriptionList, TextLink } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { Suspense } from "react";
 import { listRequests } from "../../../../db/approvals";
+import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, dayOf } from "../../../../time";
 import { factsOf, notGrantedIn } from "../answer";
 import { check } from "../check";
+import { shareKey } from "../guide-actions";
 import styles from "./account.module.css";
 import { Again } from "./state";
 
@@ -14,6 +16,8 @@ interface Props {
   userId: string;
   connectedAt: Date | undefined;
   lastUsedAt: Date | undefined;
+  /** Another service at the same address, whose key may work here too. */
+  sharedFrom?: string | undefined;
 }
 
 /** Whose account it is. What the service says about it comes once it has answered. */
@@ -24,6 +28,17 @@ export function Account(props: Props) {
       <Suspense fallback={<Known {...props} />}>
         <Answered {...props} />
       </Suspense>
+      {props.sharedFrom && (
+        <form action={shareKey} className={styles.more}>
+          <input type="hidden" name="service" value={props.connector.service} />
+          <p className="ls-help">
+            {`${props.sharedFrom} is connected at the same address. With its key, agents may be able to do more here. What you saved stays.`}
+          </p>
+          <SubmitButton working="Trying it…">
+            {`Use ${props.sharedFrom}’s key`}
+          </SubmitButton>
+        </form>
+      )}
       {connection?.kind === "installed" && props.connectedAt && (
         <p className={`ls-help ${styles.note}`}>
           Disconnecting only forgets it here.{" "}

@@ -13,10 +13,12 @@ interface Props {
   /** Never given for a secret. */
   value?: string | undefined;
   savedAt?: Date | undefined;
+  /** For a code that somebody was just sent, or that an app shows. */
+  isCode?: boolean;
 }
 
 /** One input for a value that a connector needs. */
-export function FieldInput({ name, field, value, savedAt }: Props) {
+export function FieldInput({ name, field, value, savedAt, isCode }: Props) {
   const { kind, required, help } = field;
   const label = titleOf(field);
   if (kind === "switch") {
@@ -50,7 +52,14 @@ export function FieldInput({ name, field, value, savedAt }: Props) {
       />
     );
   }
-  return <TextField {...shared} help={help} defaultValue={value} />;
+  return (
+    <TextField
+      {...shared}
+      {...(isCode && { inputMode: "numeric", autoComplete: "one-time-code" })}
+      help={help}
+      defaultValue={value}
+    />
+  );
 }
 
 export const titleOf = ({ label }: ConnectorField) =>

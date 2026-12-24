@@ -39,15 +39,19 @@
   max-width: 100%;
 }
 
-/* The address tells two agents of one name apart, so it gets most of a phone's line. */
+/* Below what it was called with, so nobody takes one for the other. */
+.failure {
+  flex-basis: 100%;
+}
+
+/* The address tells two agents of one name apart, so a phone has more lines for it. */
 @media (width <= 768px) {
-  /* Its icon is enough here. A screen reader still says the word. */
-  .twin > :global(.ls-badge) {
-    gap: 0;
-    font-size: 0;
+  .notes > .twin {
+    flex-wrap: wrap;
+    row-gap: var(--space-4);
   }
 
-  .twin > :global(.ls-trunc) {
-    max-width: 80px;
+  .twin > :global(.untrusted) {
+    max-width: 100%;
   }
 }

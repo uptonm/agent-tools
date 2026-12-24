@@ -156,7 +156,16 @@ It's an ordinary client in the Google Cloud project `uptonm-dev`. Google only ma
 
 **Change nothing else in this project.** Signing in to every uptonm.dev site goes through another client in it, and both share the pages **Branding**, **Audience** and **Data Access**.
 
-1. _No secret._ Select **Enable** for each of the three APIs: [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com), [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+1. _No secret._ Select **Enable** for each of these ten APIs. The tools that change something go through Google's servers for agents, which Google calls MCP servers. Each of those needs the API of its product too.
+
+   | Product  | API                                                                                               | For agents                                                                                   |
+   | -------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+   | Gmail    | [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)                   | [Gmail MCP API](https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com)       |
+   | Calendar | [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) | [Calendar MCP API](https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com) |
+   | Drive    | [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)            | [Drive MCP API](https://console.cloud.google.com/apis/library/drivemcp.googleapis.com)       |
+   | Docs     | [Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com)              | [Docs MCP API](https://console.cloud.google.com/apis/library/docsmcp.googleapis.com)         |
+   | Sheets   | [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com)          | [Sheets MCP API](https://console.cloud.google.com/apis/library/sheetsmcp.googleapis.com)     |
+
 2. _No secret._ Look at [Audience](https://console.cloud.google.com/auth/audience). It has to say **External** and **In production**.
 3. **Secret.** Under [Clients](https://console.cloud.google.com/auth/clients), select **Create client**. Pick **Web application** as the type and enter `agent-tools` as the name. Tick **Use this client for an AI-powered agent**, which only says what it's for. Add this under **Authorized redirect URIs**, then select **Create**:
 
@@ -172,6 +181,7 @@ Why it's done this way:
 - **A new client, not `home`'s.** That one is for a **Desktop app**. Google only sends a website's sign-ins to a **Web application** client.
 - **In production, not testing.** While a project's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). An app with fewer than 100 users doesn't need Google's verification.
 - **A shared project.** One for Agent Tools alone would be better, but Google limits how many an account can have. What it means: Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). So the next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
+- **Google's servers for agents.** From February 1, 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) want agents to go through these, and not through its APIs. The new tools do so from the start. The earlier ones follow with one line, in `packages/google/way.ts`. They're free for 5,000 requests a day for each product.
 - **Not Google's [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).** It would show no warning, but it only works in a new project.
 
 ### Register GitHub
@@ -229,6 +239,10 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
+A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link and posting a project update ask you first. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
+
+These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
+
 A **default team** is optional, under **Settings** on the same page: the tools use it when you don't name one. `home` may have it: `defaultTeam`, under `linear`.
 
 **Disconnect Linear** ends the sign-in at Linear. If an old API key is still saved here, the tools go back to using it, and that page says so. To end that key too, delete it in Linear under **Settings**, **Security & access**, **Personal API keys**. If it's the one `home` uses, `home` stops working with Linear as well.
@@ -261,7 +275,13 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 The tools act as a bot, in the one server that you connect. They refuse every other server the bot is in, and its direct messages. To use another server, connect that one instead.
 
-**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
+**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow twelve permissions, one for each thing the tools can do: see channels, read and send messages, embed links, attach files, react, mention everyone, pin messages, make threads, write in them and manage them, and manage channels.
+
+A server that you connected before keeps working for what the bot could do then. The other tools say which permission is missing. Connect again to give it.
+
+Whatever everybody in the server gets to see asks you first, with the channel and the whole text. A message notifies @everyone and roles only if it's asked to, and you see that too.
+
+These are left out on purpose: deleting a channel, changing or deleting messages that others wrote, roles, members and bans, webhooks, private threads, and searching all messages, which Discord doesn't offer to a bot everywhere.
 
 **Disconnect Discord** only forgets the server here. To remove the bot, open the server's settings in Discord, then **Integrations**.
 
@@ -322,17 +342,19 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 
 What the boxes allow:
 
-| Google's permission    | What the tools do with it                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending, which no tool does yet    |
-| `gmail.settings.basic` | Create and delete filters                                                              |
-| `calendar.readonly`    | Read calendars and events                                                              |
-| `calendar.events`      | Nothing yet. It's for tools that change events                                         |
-| `drive`                | Read files. It also allows changing, sharing and deleting them, which no tool does yet |
+| Google's permission    | What the tools do with it                                       |
+| ---------------------- | --------------------------------------------------------------- |
+| `gmail.modify`         | Read, write, send, label, archive and trash mail                |
+| `gmail.settings.basic` | Create and delete filters                                       |
+| `calendar.readonly`    | Read calendars and events                                       |
+| `calendar.events`      | Plan, change and delete events, and answer invitations          |
+| `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-The tools that send email and change events and files come later. Google is asked for everything now, so that you won't have to connect again. Until then the tools can't do more than before, but the saved sign-in may do whatever you allow here.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself, and then you answer that one too.
 
-If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you have goes on working with it. For the tools that come later, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
+A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
+
+If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that change events and files, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 
@@ -340,20 +362,21 @@ You need to connect again after you change your Google password, because that en
 
 ## Spotify
 
-**Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
+[Spotify's developer policy](https://developer.spotify.com/policy) forbids building an AI agent or assistant with its service, and Mike decided on December 24, 2026 to use it anyway.
 
-**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Today's tools need one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks. The others are for tools that come later, so that you won't have to connect again:
+If Spotify blocks the app one day, its tools and its page say so. Everything else goes on working, and so does the next deploy.
 
-| Spotify's permission                                     | What it's for                                           |
-| -------------------------------------------------------- | ------------------------------------------------------- |
-| `playlist-read-private`                                  | List a playlist's tracks. Later also your own playlists |
-| `playlist-read-collaborative`                            | Later: the playlists that you share with others         |
-| `playlist-modify-private`, `playlist-modify-public`      | Later: create and change playlists                      |
-| `user-library-read`, `user-library-modify`               | Later: list, save and remove liked songs and albums     |
-| `user-follow-read`, `user-follow-modify`                 | Later: follow and unfollow artists                      |
-| `user-read-playback-state`, `user-modify-playback-state` | Later: see and control what's playing, and where        |
+**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Controlling what's playing needs Premium, and Spotify has to be open on some device.
 
-If you connected before December 24, 2026, everything you have goes on working. For the tools that come later, select **Connect again** on the same page.
+| Spotify's permission                                     | What it's for                                             |
+| -------------------------------------------------------- | --------------------------------------------------------- |
+| `playlist-read-private`, `playlist-read-collaborative`   | List your playlists, and the tracks of a playlist         |
+| `playlist-modify-private`, `playlist-modify-public`      | Make playlists, which are always private, and change them |
+| `user-library-read`, `user-library-modify`               | List, save and remove songs and albums                    |
+| `user-follow-read`, `user-follow-modify`                 | List, follow and unfollow artists                         |
+| `user-read-playback-state`, `user-modify-playback-state` | See and control what's playing, and where                 |
+
+If you connected before December 24, 2026, everything you had goes on working. For the rest, select **Connect again** on the same page.
 
 Spotify ends every sign-in after six months. The tools then say to connect it again.
 
@@ -452,36 +475,40 @@ Each starts with `agent-tools home-connection`.
 
 ## Find a device at home
 
-Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect each have a **Find it** button next to the address, on their own page under [Connectors](https://tools.uptonm.dev/connectors/add). Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
+Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect are each found for you on their own page under [Connectors](https://tools.uptonm.dev/connectors/add), with **Find … for me**, or with **Find it** next to the address. Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
 
 - It finds a service only on that machine's own network and on its usual port. Otherwise, type the address in.
-- If the page says that a certificate is self-signed, turn on **accept a self-signed certificate** for a device that you know is yours.
-- When you change an address, enter the password again too. The saved one never goes to a new address.
+- If the page says that a device made its own certificate, go on only if you know that the device is yours.
+- When you change an address, enter the key again or sign in again too. The saved one never goes to a new address.
 - Before the machine sends a key or password, it checks that the right service answers. If a tool says that something else answers at the address, nothing was sent.
 
 ## Home Assistant
 
 It needs Home Connection, so set that up first, and update the machine at home if the Home Connection page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-1. Open https://tools.uptonm.dev/connectors/assistant and select **Find it**, or enter the address yourself. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
-2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself.
-3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
+1. Open https://tools.uptonm.dev/connectors/assistant and select **Find Home Assistant for me**, or type its address. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
+2. Check that the address is yours, and go on. If it made its own certificate, the page says so first.
+3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
-Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
+Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
+
+A new agent starts at **Allow** here. It can switch lights and keep a list, such as the one for shopping, without asking. Everything else asks you first, such as moving a cover, locking or unlocking a door, running a script, switching an automation and sending a notification.
+
+These are left out on purpose: turning an alarm system on or off, notifications that ring through a phone's silent mode or carry a link, and changing or deleting events in a calendar.
 
 ## Beszel
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/beszel and select **Find it**. Check that the address is yours, enter the email and password, and select **Connect Beszel**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/beszel and go through its steps:
 
-| Field                            | Where it comes from                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `beszel`. The machine at home has to reach it        |
-| email                            | `home` has it: `email`, under `beszel`                                           |
-| password                         | `home` has it, as a secret: `beszel:password`                                    |
-| accept a self-signed certificate | On if `home` has `insecureTLS` on under `beszel`. Only for an `https://` address |
+1. **Where it is.** Select **Find Beszel for me**, or type its address. `home` has it: `url`, under `beszel`.
+2. **Sign in.** Enter the email and password of your Beszel user. `home` has them: `email`, under `beszel`, and as a secret `beszel:password`. If your hub has two-factor sign-in, it mails you a code, and the page asks for that next.
+
+The password goes to Beszel once, through the machine at home, and is never saved. What's kept is the token that Beszel gives for it, which lasts a week. Agent Tools renews it every few days by itself. It ends when you change your password, or when Home Connection was off for longer than that. The page then asks you to sign in again. **Disconnect** forgets the token here. Only a new password ends it at Beszel before its time.
+
+If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
 
 Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
 
@@ -491,66 +518,63 @@ It has to be a user with a password. One that signs in through another service c
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/uptime-kuma and select **Find it**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Connect Uptime Kuma**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/uptime-kuma and go through its steps:
 
-| Field                            | Where it comes from                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `uptime-kuma`. The machine at home has to reach it        |
-| username                         | `home` has it if it signs in: `username`, under `uptime-kuma`                         |
-| password                         | `home` has it if it signs in, as a secret: `uptime-kuma:password`                     |
-| status page                      | `home` has it: `statusPageSlug`, under `uptime-kuma`                                  |
-| allow an untested version        | On if `home` has `allowUnsupported` on under `uptime-kuma`                            |
-| accept a self-signed certificate | On if `home` has `insecureTLS` on under `uptime-kuma`. Only for an `https://` address |
+1. **Where it is.** Select **Find Uptime Kuma for me**, or type its address. `home` has it: `url`, under `uptime-kuma`.
+2. **Sign in.** Enter your username and password. `home` has them if it signs in: `username`, under `uptime-kuma`, and as a secret `uptime-kuma:password`. If you have two-factor sign-in, enter the code from your authenticator app too.
 
-There are two ways in, and you can save both:
+The password goes to Uptime Kuma once, through the machine at home, and is never saved. What's kept is the token that Uptime Kuma gives for it. That one lasts until you change your password. The page then asks you to sign in again. **Disconnect** forgets the token here. Only a new password ends it at Uptime Kuma.
 
-- **A username and password** show every monitor live, with the reason for each failed check and the certificates. The user can't have two-factor sign-in. Uptime Kuma has one user, so turning that off for this turns it off for you too: use the status page instead.
-- **A public status page** shows only the monitors on it, up to five minutes late. It's also the only place with incidents. To make one: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`.
+If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
+
+Signed in, agents see every monitor live, with the reason for each failed check and the certificates. **A public status page** shows only the monitors on it, up to five minutes late, and works without an account: open **No account?** in the second step and enter its name. It's also the only place with incidents, so you may want both: enter the name under **Settings** once you're signed in. To make a page: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`. `home` has it: `statusPageSlug`, under `uptime-kuma`.
+
+This was written for Uptime Kuma 1.23. For another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`.
 
 ## UniFi
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/unifi and select **Find it**. Check that the address is yours, enter the API key, and select **Connect UniFi**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/unifi and go through its three steps:
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `unifi`                                                       |
-| API key                          | `home` has it, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone  |
-| site                             | `home` may have it: `site`, under `unifi`. Leave it empty for `default`                   |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+1. **Where it is.** Select **Find UniFi for me**, or type the address of your console, which is usually your router. The machine at home looks whether UniFi answers there. Most consoles have a certificate of their own, and you say yes to that once.
+2. **Get the key.** Select **Open UniFi**. The console opens in a new tab, on the page that makes keys. Your browser warns you about the console's certificate first. Sign in as the console's owner or as a Super Admin: other admins may not see the page. Select **Create New API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+3. **Bring it back.** Go back to the first tab and select **Paste and connect**. Nothing is saved unless the key works.
 
-To make a new key:
+If the console shows another page in step 2, it has an older version: open **Network**, then **Settings**, **Control Plane**, **Integrations**. It has to be the console's own address. A key from unifi.ui.com doesn't work there.
 
-1. Open the console by its own address, such as https://192.168.1.1, and sign in with a local admin.
-2. Open **Network**, then **Settings**, **Control Plane**, **Integrations**. Newer consoles may show **Integrations** in the menu on the left instead.
-3. Select **Create API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+The key can do what the admin who made it can do. With a read-only key, agents can look but not change anything.
 
-The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
+`home` has a key too, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone. If your console has more than one site, enter the name of the right one under **Settings** once UniFi is connected. `home` may have it: `site`, under `unifi`. Leave it empty for `default`.
 
-The key is for UniFi only. The Protect tools need a username and password.
+The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
 
 ## UniFi Protect
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the username and password, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
+Protect has two ways in. An **API key** is enough for cameras, pictures, lights, sensors, chimes, a doorbell's message and the alarm. A **local user** adds what the official API doesn't have: past events and detections, smart locks, permission groups, ringtones, a camera's infrared and flood light, and turning a camera in steps. Use the key, and add the user if you want those too. A connection with only a user, from before there was a key, keeps working for all it did.
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `protect`                                                     |
-| local username                   | `home` has it: `username`, under `protect`                                                |
-| password                         | `home` has it, as a secret: `protect:password`                                            |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+Open https://tools.uptonm.dev/connectors/protect. If UniFi is connected on the same console, select **Use UniFi's key**, and that's all. It's tried first, and nothing is saved unless it works. Otherwise there are three steps:
+
+1. **Where it is.** Select **Find UniFi Protect for me**, or type the console's address. `home` has it: `url`, under `protect`.
+2. **Get the key.** Select **Open UniFi Protect**. The console opens in a new tab, on the page that makes keys, after your browser's warning about its certificate. Sign in as the console's owner or as a Super Admin, name the key, and select **Create API Key**. If the page isn't there, look under **Settings**, **Control Plane**, **Integrations**.
+3. **Bring it back.** Copy the key, go back to the first tab and select **Paste and connect**.
+
+To add the local user, enter its name and password under **Settings** once Protect is connected. `home` has them: `username`, under `protect`, and as a secret `protect:password`.
 
 A separate user can be removed without breaking `home`. To make one:
 
 1. Open the console by its own address, such as https://192.168.1.1. It can't be done from unifi.ui.com.
 2. Open **Admins & Users** and add an admin.
 3. Turn on **Restrict to local access only**, and enter `agent-tools` and a new password. A Ubiquiti account won't work here, because it asks for a second factor.
-4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch lights.
+4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch their lights.
 
-The UniFi API key can't replace this. It does open Protect's official API, but that one has no event history, door locks or users.
+With both, the key makes every change it can, and the user does the rest. Lists come from the user, because Protect tells them more, such as when a camera last saw something move.
+
+A new agent starts at **Off** here. Each picture and each change asks you first, whatever the level.
+
+These are left out on purpose: unlocking doors, deleting recordings, turning off a camera's microphone for good, which can't be undone, and creating or changing alarm profiles, users and permission groups.
 
 ## Sonos
 
@@ -566,6 +590,8 @@ If a firewall is between them, let these through:
 
 1. From the machine at home to the speakers: TCP port 1400.
 2. From the speakers to that machine, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from there, on a port that is open only while it plays and only to that speaker. With `ufw`: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
+
+A new agent starts at **Allow** here. It can play, pause and set the volume without asking. Playing something from a link, saying something out loud, and making, changing, turning off or deleting an alarm ask you first. An alarm plays Sonos's chime or one of your favorites.
 
 To say something out loud, make the sound first. The first command runs on the machine you call it from:
 

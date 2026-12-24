@@ -2,17 +2,41 @@ import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
 
-export const stateSchema = z.looseObject({
-  entity_id: z.string(),
-  state: z.string(),
-  attributes: z.record(z.string(), z.unknown()).default({}),
-});
+/** A text helper can be made for a password. Home Assistant shows dots for it. */
+export const isPassword = ({
+  entity_id,
+  attributes,
+}: {
+  entity_id: string;
+  attributes: Record<string, unknown>;
+}): boolean =>
+  entity_id.startsWith("input_text.") && attributes.mode === "password";
+
+export const stateSchema = z
+  .looseObject({
+    entity_id: z.string(),
+    state: z.string(),
+    attributes: z.record(z.string(), z.unknown()).default({}),
+  })
+  .transform((each) =>
+    isPassword(each) ? { ...each, state: "[hidden]" } : each,
+  );
 export type State = z.output<typeof stateSchema>;
 
 export function friendlyName({ attributes }: State): string | undefined {
   const name = attributes.friendly_name;
   return typeof name === "string" ? name : undefined;
 }
+
+/** "Garden gate (switch.gate)" */
+export function nameOf(state: State): string {
+  const name = friendlyName(state);
+  return name ? `${name} (${state.entity_id})` : state.entity_id;
+}
+
+/** Whether it can do something. Home Assistant adds up a number for each thing. */
+export const canDo = ({ attributes }: State, feature: number): boolean =>
+  (Number(attributes.supported_features ?? 0) & feature) !== 0;
 
 export async function listStates(
   client: AssistantClient,
