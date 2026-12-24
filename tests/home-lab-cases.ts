@@ -7,6 +7,7 @@ import {
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
+import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { HIDE_ME } from "./hide-me";
 import { callsOf } from "./tool-case";
@@ -143,5 +144,71 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
     },
     secrets: [UNIFI_KEY, HIDE_ME],
     calls: callsOf(unifiCases),
+  },
+  {
+    service: "sonos",
+    start() {
+      const { stop } = startFakeSonos();
+      return { fields: { subnet: FAKE_SUBNET }, stop };
+    },
+    // Sonos has no key.
+    secrets: [],
+    calls: {
+      sonos_list_players: {},
+      sonos_get_player: { room: "kitchen" },
+      sonos_list_groups: {},
+      sonos_get_group: { room: "Office" },
+      sonos_get_now_playing: { room: "Kitchen" },
+      sonos_get_volume: { room: "Kitchen" },
+      sonos_get_group_volume: { room: "Kitchen" },
+      sonos_list_queue: { room: "Kitchen", start: 1, limit: 1 },
+      sonos_list_favorites: {},
+      sonos_list_playlists: {},
+      sonos_get_playlist: { name: "Dinner" },
+      sonos_get_play_mode: { room: "Kitchen" },
+      sonos_get_sleep_timer: { room: "Kitchen" },
+      sonos_get_eq: { room: "Living Room" },
+      sonos_browse_library: { category: "albums", limit: 5 },
+      sonos_search_library: { category: "tracks", query: "some" },
+      sonos_list_music_services: {},
+      sonos_list_spotify_accounts: {},
+      sonos_list_alarms: {},
+      sonos_get_alarm: { id: 7 },
+      sonos_set_volume: { room: "Kitchen", level: 12 },
+      sonos_set_mute: { room: "Kitchen", state: "on" },
+      sonos_set_group_volume: { room: "Kitchen", level: 12 },
+      sonos_set_group_mute: { room: "Kitchen", state: "on" },
+      sonos_set_play_mode: { room: "Kitchen", repeat: "all", shuffle: "on" },
+      sonos_set_sleep_timer: { room: "Kitchen", duration: "30m" },
+      sonos_set_eq: { room: "Living Room", bass: 2, nightMode: "on" },
+      sonos_enable_alarm: { id: 7 },
+      sonos_disable_alarm: { id: 7 },
+      sonos_notify: {
+        room: "Kitchen",
+        url: "https://radio.example/chime.mp3",
+        volume: 30,
+      },
+      sonos_seek: { room: "Kitchen", position: "0:30" },
+      sonos_add_to_queue: {
+        room: "Kitchen",
+        uri: "https://radio.example/song.mp3",
+        next: true,
+      },
+      sonos_play_next: { room: "Kitchen" },
+      sonos_play_previous: { room: "Kitchen" },
+      sonos_pause: { room: "Kitchen" },
+      sonos_play: { room: "Kitchen" },
+      sonos_remove_from_queue: { room: "Kitchen", position: 1 },
+      sonos_save_queue: { room: "Kitchen", name: "Later" },
+      sonos_clear_queue: { room: "Kitchen" },
+      sonos_play_uri: { room: "Kitchen", uri: "https://radio.example/live" },
+      sonos_play_favorite: { room: "Kitchen", name: "Jazz & Blues" },
+      sonos_play_playlist: { room: "Kitchen", name: "Dinner" },
+      sonos_play_line_in: { room: "Kitchen" },
+      sonos_join_group: { room: "Living Room", target: "Kitchen" },
+      sonos_leave_group: { room: "Living Room" },
+      sonos_group_all_rooms: { room: "Kitchen" },
+      sonos_ungroup_all_rooms: {},
+    },
   },
 ];

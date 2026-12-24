@@ -291,3 +291,25 @@ To make a new key:
 The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
 
 The key is for UniFi only. The Protect tools need a username and password.
+
+## Sonos
+
+It runs on the home box, so set that up first. Sonos has no key: anything on your network can control the speakers.
+
+| Field          | Where it comes from                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| speaker subnet | `home` has it on the machine it runs on: `subnet`, under `sonos`. Needed when the speakers are on another network than the box |
+
+The subnet is where the box looks, so it has to be right for the box and not for your laptop. If you leave it empty, the box asks its own network with multicast, which stops at routers and doesn't get out of most containers. If the speakers have a fixed address, enter one speaker's address instead: that is the fastest.
+
+If a firewall is between them, let these through:
+
+1. From the box to the speakers: TCP port 1400.
+2. From the speakers to the box, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from the box, on a port that is open only while it plays and only to that speaker. With `ufw` on the box: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
+
+To say something out loud, make the sound first. The first command runs on the machine you call it from:
+
+```sh
+agent-tools tts synthesize-speech --text "Dinner is ready" --out dinner.mp3
+agent-tools sonos notify --room Kitchen --file dinner.mp3 --confirm
+```
