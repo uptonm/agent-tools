@@ -32,6 +32,8 @@ interface Change<Data extends z.ZodType> {
   response?: Data;
   /** The permissions that it takes, by their names on Vercel's pages. */
   needs: string;
+  /** What Vercel refuses an integration even with those. */
+  limit?: string;
 }
 
 export interface VercelClient {
@@ -100,6 +102,7 @@ export function createVercelClient(access: VercelAccess): VercelClient {
       body,
       response,
       needs,
+      limit,
     }: Change<Data>): Promise<z.output<Data>> {
       const token = await access.token();
       return requestJson({
@@ -116,7 +119,7 @@ export function createVercelClient(access: VercelAccess): VercelClient {
           // variable that it won't take. So its own reason always comes along.
           const reason = readRefusal(token, refused) || "no reason given";
           const hint = access.whenForbidden
-            ? ` If Agent Tools may not change that yet: on Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.`
+            ? ` If Agent Tools may not change that yet: on Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.${limit ? ` ${limit}` : ""}`
             : "";
           return new ToolError(
             "unauthorized",

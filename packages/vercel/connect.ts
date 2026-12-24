@@ -8,6 +8,7 @@ import {
 } from "./client";
 import {
   type Missing,
+  mayChangeAllVariables,
   missingPermissions,
   NOTHING_MISSING,
 } from "./permissions";
@@ -71,6 +72,11 @@ export interface VercelContext {
   readonly defaultProject: string | undefined;
   /** What the tools need and the integration doesn't seem to have, by its name on Vercel's pages. */
   findMissing(): Promise<Missing>;
+  /**
+   * The integration whose environment variables are the only ones that can be
+   * changed: this one. Undefined when all of them can.
+   */
+  findOnlyOwner(): Promise<string | undefined>;
   /** The host names that Agent Tools itself needs. Throws when they aren't known. */
   ownHosts(): Promise<readonly string[]>;
 }
@@ -101,6 +107,7 @@ export async function connect(context: ToolContext): Promise<VercelContext> {
       team: { slug: team },
       defaultProject,
       findMissing: async () => NOTHING_MISSING,
+      findOnlyOwner: async () => undefined,
       ownHosts,
     };
   }
@@ -123,6 +130,10 @@ export async function connect(context: ToolContext): Promise<VercelContext> {
     async findMissing() {
       const { scope } = await createdToken();
       return missingPermissions(scope ?? "");
+    },
+    async findOnlyOwner() {
+      const { scope } = await createdToken();
+      return mayChangeAllVariables(scope ?? "") ? undefined : installationId;
     },
     ownHosts,
   };

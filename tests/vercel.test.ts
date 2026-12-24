@@ -9,6 +9,7 @@ import {
   FAKE_VERCEL_APP,
   FAKE_VERCEL_TEAM,
   FAKE_VERCEL_TOKEN,
+  FOR_ALL_VARIABLES,
   installVercel,
   ON_ANOTHER_TEAM,
   OTHER_WORDS,
@@ -272,7 +273,10 @@ test("every tool that looks answers the same through the button as with a token"
   expect(names).toEqual(new Set(looks.map(({ name }) => name)));
   for (const [name, input] of ONE_OF_EACH) {
     const before = countTokens();
-    const answer = await run(name, input, connectedTo(FAKE_INSTALLATION));
+    // What the button leaves closed there is in vercel-changes.test.ts.
+    const installation =
+      name === "list_env_vars" ? FOR_ALL_VARIABLES : FAKE_INSTALLATION;
+    const answer = await run(name, input, connectedTo(installation));
     expect(answer).toEqual(await run(name, input, context()));
     // However many requests it takes.
     expect([name, countTokens() - before]).toEqual([name, 1]);

@@ -3,10 +3,12 @@ import {
   deployments,
   envOf,
   events,
+  FAKE_INSTALLATION,
   FAKE_VERCEL_TEAM,
   findDeployment,
   findIn,
   findProject,
+  makerOf,
   page,
   projectDomains,
   projects,
@@ -15,7 +17,11 @@ import {
   teams,
 } from "./fake-vercel-data";
 
-export { FAKE_ENV_VALUE, FAKE_VERCEL_TEAM } from "./fake-vercel-data";
+export {
+  FAKE_ENV_VALUE,
+  FAKE_INSTALLATION,
+  FAKE_VERCEL_TEAM,
+} from "./fake-vercel-data";
 
 /**
  * Stands in for Vercel: importing this answers api.vercel.com from memory.
@@ -36,9 +42,9 @@ export const FAKE_VERCEL_APP = {
 export const FAKE_HOUR_TOKEN = "fake-vercel-hour-token";
 
 /** As the integration asks for them: more than reading, except for the team. */
+const EVERYBODYS = "global-project-env-vars";
 const ALL_SCOPES =
   "read-write:deployment read-write:project read-write:project-env-vars read-write:domain read:team";
-export const FAKE_INSTALLATION = "icfg_fakeInstallation0000001";
 /** The integration's owner forgot one permission. */
 export const WITHOUT_DOMAINS = "icfg_fakeInstallation0000002";
 /** On an account without a team. */
@@ -51,6 +57,8 @@ export const OTHER_WORDS = "icfg_fakeInstallation0000006";
 export const REMOVED_INSTALLATION = "icfg_fakeInstallation0000004";
 /** On a team that isn't this server's. */
 export const ON_ANOTHER_TEAM = "icfg_fakeInstallation0000007";
+/** Has the permission for everybody's variables, and not only for its own. */
+export const FOR_ALL_VARIABLES = "icfg_fakeInstallation0000008";
 
 interface Installation {
   teamId: string | null;
@@ -85,6 +93,13 @@ const installations = new Map<string, Installation>([
     { teamId: "team_1", scope: ALL_SCOPES, isRemoved: true },
   ],
   [ON_ANOTHER_TEAM, { teamId: "team_2", scope: ALL_SCOPES }],
+  [
+    FOR_ALL_VARIABLES,
+    {
+      teamId: "team_1",
+      scope: ALL_SCOPES.replace("project-env-vars", EVERYBODYS),
+    },
+  ],
 ]);
 function filterDeployments(query: URLSearchParams) {
   const project = query.get("projectId");
@@ -265,9 +280,15 @@ function isAllowed(
   if (start !== FAKE_HOUR_TOKEN || !installation) return false;
   if (slug !== null || teamId !== installation.teamId) return false;
   // "/v10/projects/site/domains" is about a project. Only variables have a scope of their own.
-  const [, , what = "", , part] = pathname.split("/");
+  const [, , what = "", , part, variable] = pathname.split("/");
+  const isForAll = installation.scope.includes(EVERYBODYS);
+  // "Create and manage integration-owned project environment variables."
+  if (part === "env" && variable && !isForAll && makerOf(variable) !== id) {
+    return false;
+  }
   const scope = part === "env" ? "project-env-vars" : what.replace(/s$/, "");
   return installation.scope
+    .replace(EVERYBODYS, "project-env-vars")
     .split(" ")
     .some(
       (each) =>

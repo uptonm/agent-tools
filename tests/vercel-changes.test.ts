@@ -7,6 +7,7 @@ import {
   FAKE_VERCEL_APP,
   FAKE_VERCEL_TEAM,
   FAKE_VERCEL_TOKEN,
+  FOR_ALL_VARIABLES,
   ON_ANOTHER_TEAM,
   WITHOUT_DOMAINS,
 } from "./fake-vercel";
@@ -65,17 +66,21 @@ const failureOf = (running: Promise<unknown>) =>
   );
 
 /** What a call without a yes says. It must change nothing. */
-async function previewOf(name: string, input: object): Promise<string[]> {
-  const error = await failureOf(run(name, input));
+async function previewOf(
+  name: string,
+  input: object,
+  using = context(),
+): Promise<string[]> {
+  const error = await failureOf(run(name, input, using));
   expect(error).toMatchObject({ code: "confirmation_required" });
   expect(made).toEqual([]);
   return error.preview.split("\n");
 }
 
 /** Makes the change. Returns the tool's answer, and what Vercel was asked to do. */
-async function change(name: string, input: object) {
+async function change(name: string, input: object, using = context()) {
   made.length = 0;
-  const answer = await run(name, { ...input, confirm: true });
+  const answer = await run(name, { ...input, confirm: true }, using);
   const [only, ...others] = made;
   expect(others).toEqual([]);
   made.length = 0;
@@ -115,7 +120,7 @@ const ONE_OF_EACH: Record<string, Record<string, unknown>> = {
     ...{ project: "shop", name: "NEW_KEY", value: NEW_VALUE },
     environments: "production",
   },
-  delete_env_var: { project: "shop", id: "env_db" },
+  delete_env_var: { project: "shop", id: "env_key" },
   add_domain: { project: "shop", domain: "more.example.com" },
   verify_domain: { project: "shop", domain: "new.example.com" },
   remove_domain: { project: "shop", domain: "beta.example.com" },
@@ -144,21 +149,31 @@ test("the owner approves every change, whatever the agent may do", async () => {
   }
 });
 
+const ONLY_OWN =
+  "Vercel lets Agent Tools change only the environment variables that it made itself.";
+const MAY_BE_THERE =
+  "Vercel may not show Agent Tools every variable, so it may be there already. Vercel then refuses.";
+
 test("list_env_vars shows names and never a value", async () => {
   const { variables, ...rest } = await run("list_env_vars", {
     project: "shop",
   });
-  expect(rest).toEqual({ hiddenCount: 0, hasMore: false });
+  const note = `${ONLY_OWN} It may leave out others here, so one that isn't listed can still be there.`;
+  expect(rest).toEqual({ hiddenCount: 0, hasMore: false, note });
   expect(variables).toHaveLength(7);
   expect(variables[0]).toEqual({
     ...{ id: "env_key", name: "API_KEY", type: "sensitive" },
     environments: ["production", "preview"],
     ...{ customEnvironmentIds: [], gitBranch: null },
-    isFromIntegration: false,
+    ...{ madeBy: "agent-tools", canChange: true },
     createdAt: "2026-06-29T00:00:00.000Z",
     updatedAt: "2026-06-30T00:00:00.000Z",
   });
-  expect(variables[2]).toMatchObject({ isFromIntegration: true });
+  expect(variables[2]).toMatchObject({
+    ...{ madeBy: "integration", canChange: false },
+  });
+  expect(variables[3]).toMatchObject({ madeBy: "person", canChange: false });
+  expect(variables[6]).toMatchObject({ madeBy: "vercel", canChange: false });
   expect(variables[4]).toMatchObject({ environments: ["preview"] });
   expect(variables[5]).toMatchObject({
     ...{ environments: [], customEnvironmentIds: ["env_team"] },
@@ -166,11 +181,30 @@ test("list_env_vars shows names and never a value", async () => {
 
   // The two other forms of Vercel's answer.
   expect(await run("list_env_vars", { project: "manual" })).toEqual({
-    ...{ variables: [], hiddenCount: 2, hasMore: false },
+    ...{ variables: [], hiddenCount: 2, hasMore: false, note },
   });
   expect(await run("list_env_vars", { project: "site" })).toMatchObject({
     ...{ variables: [{ name: "API_SECRET" }], hiddenCount: 0, hasMore: false },
   });
+});
+
+test("whoever may change everybody's variables gets no such note", async () => {
+  for (const saved of [byHand, installed(FOR_ALL_VARIABLES)]) {
+    const input = { project: "shop" };
+    const answer = await run("list_env_vars", input, context(saved));
+    expect(answer.note).toBeUndefined();
+    const open = answer.variables.filter(
+      ({ canChange }: { canChange: boolean }) => !canChange,
+    );
+    expect(open).toMatchObject([{ name: "VERCEL_URL", madeBy: "vercel" }]);
+    const own = { ...input, id: "env_name" };
+    expect(await change("delete_env_var", own, context(saved))).toMatchObject({
+      answer: { deleted: "NEXT_PUBLIC_NAME" },
+    });
+  }
+  expect(
+    await vercel.status(context(installed(FOR_ALL_VARIABLES))),
+  ).toMatchObject({ warning: null });
 });
 
 test("redeploy builds for the same environment as before", async () => {
@@ -445,9 +479,19 @@ test("set_env_var adds a variable that nobody can read again", async () => {
     environments: "production, preview",
   };
   const NEXT = "The site only notices with its next deployment.";
-  expect(await previewOf("set_env_var", input)).toEqual([
+  const adding = [
     "This adds the environment variable NEW_KEY to the project shop, for production, preview.",
     "It's a sensitive one: nobody can read its value on Vercel afterwards.",
+  ];
+  expect(await previewOf("set_env_var", input)).toEqual([
+    ...adding,
+    MAY_BE_THERE,
+    "It will belong to Agent Tools. If you remove Agent Tools on Vercel, Vercel may delete it.",
+    NEXT,
+  ]);
+  const token = context(byHand);
+  expect(await previewOf("set_env_var", input, token)).toEqual([
+    ...adding,
     NEXT,
   ]);
   const target = ["production", "preview"];
@@ -476,13 +520,8 @@ test("set_env_var adds a variable that nobody can read again", async () => {
   expect(plain.asked?.body).toMatchObject({ type: "encrypted" });
 
   expect(
-    await previewOf("set_env_var", { ...input, project: "manual" }),
-  ).toEqual([
-    "This adds the environment variable NEW_KEY to the project manual, for production, preview.",
-    "It's a sensitive one: nobody can read its value on Vercel afterwards.",
-    "Vercel doesn't show Agent Tools all variables for production, so it may be there already. Vercel then refuses.",
-    NEXT,
-  ]);
+    await previewOf("set_env_var", { ...input, project: "manual" }, token),
+  ).toContain(MAY_BE_THERE);
 });
 
 test("set_env_var gives one that's there a new value, and only that", async () => {
@@ -492,6 +531,7 @@ test("set_env_var gives one that's there a new value, and only that", async () =
   };
   expect(await previewOf("set_env_var", input)).toEqual([
     "This gives the environment variable API_KEY of the project shop a new value, for production, preview. It was last changed 2026-06-30T00:00:00.000Z, and that value is gone after this.",
+    "Agent Tools made it, so Vercel lets it change this one.",
     "The site only notices with its next deployment.",
   ]);
   expect(await change("set_env_var", input)).toMatchObject({
@@ -503,7 +543,8 @@ test("set_env_var gives one that's there a new value, and only that", async () =
   const database = {
     ...{ ...input, name: "DATABASE_URL", environments: "production" },
   };
-  expect((await previewOf("set_env_var", database))[1]).toBe(
+  const token = context(byHand);
+  expect((await previewOf("set_env_var", database, token))[1]).toBe(
     "An integration on Vercel made it, and may still rely on it.",
   );
 
@@ -513,7 +554,7 @@ test("set_env_var gives one that's there a new value, and only that", async () =
     "invalid_input: API_KEY is there already for production, preview. Set it for exactly the same environments, or delete it first.",
   );
   const all = { ...database, environments: "production,preview,development" };
-  expect(await errorOf("set_env_var", all)).toBe(
+  expect(await errorOf("set_env_var", all, token)).toBe(
     "invalid_input: DATABASE_URL is there already for production, and another one for preview, development. Set it for exactly the same environments, or delete it first.",
   );
   expect(await errorOf("set_env_var", { ...input, sensitive: false })).toBe(
@@ -523,6 +564,27 @@ test("set_env_var gives one that's there a new value, and only that", async () =
   expect(await errorOf("set_env_var", own)).toBe(
     "invalid_input: VERCEL_URL is one of Vercel's own. Change it on Vercel.",
   );
+});
+
+test("a variable that Agent Tools didn't make is refused before anybody has to approve it", async () => {
+  const refusal = (name: string) =>
+    `invalid_input: ${name} is there already, and Agent Tools didn't make it. ${ONLY_OWN} Change this one on Vercel.`;
+  // Another integration's, and one that a person made.
+  for (const [name, id, environments] of [
+    ["DATABASE_URL", "env_db", "production"],
+    ["NEXT_PUBLIC_NAME", "env_name", "preview"],
+  ] as const) {
+    const input = { project: "shop", name, value: NEW_VALUE, environments };
+    expect(await errorOf("set_env_var", input)).toBe(refusal(name));
+    const removal = { project: "shop", id };
+    expect(await errorOf("delete_env_var", removal)).toBe(refusal(name));
+  }
+  // The same name counts somewhere else, so a new one can go next to it.
+  const elsewhere = {
+    ...{ project: "shop", name: "NEXT_PUBLIC_NAME", value: NEW_VALUE },
+    environments: "production",
+  };
+  expect((await change("set_env_var", elsewhere)).asked?.method).toBe("POST");
 });
 
 test("a value stays out of Vercel's refusals too", async () => {
@@ -536,37 +598,42 @@ test("a value stays out of Vercel's refusals too", async () => {
   );
   // Here, Vercel's answer is a yes that says no.
   expect(await messageOf("FAILS")).toBe("Vercel: Can't save [hidden].");
-  expect(await messageOf("TAKEN")).toStartWith(
-    "Vercel refused this change: TAKEN already exists. If Agent Tools may",
+  // One that Vercel didn't show before.
+  const taken = await messageOf("TAKEN");
+  expect(taken).toStartWith(
+    "Vercel refused this change: TAKEN already exists.",
   );
+  expect(taken).toEndWith(ONLY_OWN);
   expect(await messageOf("NOT-A-NAME")).toContain("Must have only letters");
 });
 
 test("delete_env_var says which one it is", async () => {
-  const input = { project: "shop", id: "env_db" };
+  const input = { project: "shop", id: "env_key" };
   expect(await previewOf("delete_env_var", input)).toEqual([
-    "This deletes the environment variable DATABASE_URL of the project shop, for production. It was last changed 2026-06-30T00:00:00.000Z. Its value can't be brought back.",
-    "An integration on Vercel made it, and may still rely on it.",
+    "This deletes the environment variable API_KEY of the project shop, for production, preview. It was last changed 2026-06-30T00:00:00.000Z. Its value can't be brought back.",
+    "Agent Tools made it, so Vercel lets it change this one.",
     "The site only notices with its next deployment.",
   ]);
   expect(await change("delete_env_var", input)).toEqual({
     answer: {
-      ...{ project: "shop", deleted: "DATABASE_URL", id: "env_db" },
-      environments: ["production"],
+      ...{ project: "shop", deleted: "API_KEY", id: "env_key" },
+      environments: ["production", "preview"],
     },
-    asked: asked("DELETE", "/v9/projects/prj_shop/env/env_db"),
+    asked: asked("DELETE", "/v9/projects/prj_shop/env/env_key"),
   });
+  const token = context(byHand);
   for (const [id, where] of [
     ["env_key_beta", "preview, only the branch beta"],
     ["env_qa", "1 of the team's own environments"],
   ] as const) {
-    const [first] = await previewOf("delete_env_var", { project: "shop", id });
+    const other = { project: "shop", id };
+    const [first] = await previewOf("delete_env_var", other, token);
     expect(first).toContain(` of the project shop, for ${where}. It was `);
   }
   expect(
     await errorOf("delete_env_var", { project: "shop", id: "env_nobody" }),
   ).toBe(
-    "not_found: the project shop has no environment variable with the ID env_nobody.",
+    "not_found: the project shop has no environment variable with the ID env_nobody, or Vercel doesn't show it to Agent Tools.",
   );
 });
 
@@ -752,7 +819,7 @@ test("a change that the integration may not make says what's missing", async () 
   expect(variables).toHaveLength(7);
   for (const [name, needs] of [
     ["redeploy", "Deployments"],
-    ["set_env_var", "Project Environment Variables"],
+    ["set_env_var", `Project Environment Variables. ${ONLY_OWN.slice(0, -1)}`],
   ] as const) {
     const input = { ...ONE_OF_EACH[name], confirm: true };
     expect(await failureOf(run(name, input, limited))).toMatchObject({
