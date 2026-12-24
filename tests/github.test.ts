@@ -226,6 +226,17 @@ test("search_code searches everywhere unless told where", async () => {
   expect(matches[0].fragments[1]).toHaveLength(300);
 });
 
+test("search_code says when private repos are left out", async () => {
+  const noteFor = async (input: object) =>
+    (await call("search_code", input)).note;
+  const note =
+    "Private repos aren't included, because no repo was named. Name a repo to search it, private or not.";
+  expect(await noteFor({ query: "a" })).toBe(note);
+  expect(await noteFor({ query: "a", owner: "octo" })).toBe(note);
+  expect(await noteFor({ query: "a", repo: REPO })).toBeUndefined();
+  expect(await noteFor({ query: `a repo:${REPO}` })).toBeUndefined();
+});
+
 test("get_summary is about the person it's asked about", async () => {
   expect(await call("get_summary", { username: "mona" })).toMatchObject({
     repo: REPO,
