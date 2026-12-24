@@ -126,8 +126,6 @@ export const NOTHING_LEFT = { encryptedInput: null, encryptedQuestion: null };
 interface SameRequest {
   readonly id: string;
   readonly status: ApprovalStatus;
-  /** Whether it waits for an answer to the service's own question. */
-  readonly isAsked: boolean;
 }
 
 /** A request for the same call that the agent has no final answer to yet. */
@@ -136,11 +134,7 @@ async function findSame(
   call: Pick<AskedCall, "agentId" | "tool" | "input">,
 ): Promise<SameRequest | undefined> {
   const [same] = await database
-    .select({
-      id: approvals.id,
-      status: approvals.status,
-      isAsked: sql<boolean>`${approvals.encryptedQuestion} is not null`,
-    })
+    .select({ id: approvals.id, status: approvals.status })
     .from(approvals)
     .where(
       and(
@@ -167,7 +161,7 @@ export const findRequestFor = (
 export async function saveRequest(
   call: AskedCall,
   asks?: ServiceAsks,
-): Promise<Pick<SameRequest, "id" | "status"> | undefined> {
+): Promise<SameRequest | undefined> {
   const { userId, agentId, service, tool, input, connection } = call;
   const row = { id: randomUUID(), userId, agentId, service, tool, connection };
   const encryptedInput = seal(

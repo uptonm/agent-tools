@@ -12,7 +12,6 @@ import {
   saveRequest,
   tidyRequests,
 } from "../db/approvals";
-import type { ApprovalStatus } from "../db/schema";
 import { type FoundTool, runTool } from "../run-tool";
 import { toolContext } from "../tool-context";
 import { ANSWER_TOOL } from "./answer";
@@ -98,13 +97,12 @@ export async function requestApproval(
   return toAnswer(orTooMany(await saveRequest(call)));
 }
 
-const MAY_HAVE_RUN: ApprovalStatus[] = ["running", "done", "unknown"];
-
 /**
  * Runs a confirmed call that the agent may make without asking. If the service
  * itself asks the owner about it, it's saved for them like any other. Until
- * the agent has the answer to that one, the same call isn't made again: their
- * yes could let both through.
+ * the agent has the answer to a request, the same call isn't made again: the
+ * owner's yes could let both through, also to one from before the agent was on
+ * Allow. And their no still counts.
  */
 export async function runUnlessAsked(
   { userId, agentId }: AgentCaller,
@@ -125,9 +123,7 @@ export async function runUnlessAsked(
     // Before it runs, so that a question about one account is never answered for another.
     connectionVersion(userId, service),
   ]);
-  if (same && (same.isAsked || MAY_HAVE_RUN.includes(same.status))) {
-    return { request: toAnswer(same) };
-  }
+  if (same) return { request: toAnswer(same) };
   try {
     return {
       output: await runTool(userId, found, rawInput, { isApproved: false }),
