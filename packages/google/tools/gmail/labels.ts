@@ -1,3 +1,4 @@
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import {
@@ -6,6 +7,10 @@ import {
   getLabel,
   listLabels,
 } from "../../operations/gmail/labels";
+import {
+  createLabel as createLabelThroughServers,
+  listLabels as listLabelsThroughServers,
+} from "../../servers/mail-settings";
 import { text } from "../inputs";
 
 const id = text().describe("The label's ID, such as INBOX or Label_5.");
@@ -16,6 +21,11 @@ export const listLabelsTool = defineGoogleTool("gmail", {
   effect: "read",
   input: z.strictObject({}),
   run: (_, client) => listLabels(client),
+  throughServers: {
+    run: async (_, servers) => ({
+      labels: await listLabelsThroughServers(servers),
+    }),
+  },
 });
 
 export const getLabelTool = defineGoogleTool("gmail", {
@@ -25,6 +35,14 @@ export const getLabelTool = defineGoogleTool("gmail", {
   effect: "read",
   input: z.strictObject({ id }),
   run: ({ id }, client) => getLabel(client, id),
+  throughServers: {
+    async run({ id }, servers) {
+      const labels = await listLabelsThroughServers(servers);
+      const label = labels.find((each) => each.id === id);
+      if (label) return label;
+      throw new ToolError("not_found", "No label has that ID.");
+    },
+  },
 });
 
 export const createLabelTool = defineGoogleTool("gmail", {
@@ -38,6 +56,9 @@ export const createLabelTool = defineGoogleTool("gmail", {
   }),
   action: ({ name }) => `create label ${name}`,
   run: ({ name }, client) => createLabel(client, name),
+  throughServers: {
+    run: ({ name }, servers) => createLabelThroughServers(servers, name),
+  },
 });
 
 export const deleteLabelTool = defineGoogleTool("gmail", {
@@ -52,4 +73,5 @@ export const deleteLabelTool = defineGoogleTool("gmail", {
     await deleteLabel(client, id);
     return { deleted: true, id };
   },
+  throughServers: undefined,
 });

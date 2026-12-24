@@ -34,8 +34,13 @@ export {
   signInDeadline,
 } from "./device";
 export {
+  AnswerOutdated,
+  AppBlocked,
   AppRefused,
   describeError,
+  type Question,
+  type QuestionChoice,
+  ServiceAsks,
   TOOL_ERROR_CODES,
   ToolError,
   type ToolErrorCode,
@@ -88,6 +93,12 @@ export {
 export { requestJson } from "./http";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
+export {
+  describeChanges,
+  type FieldChange,
+  type Plan,
+  planned,
+} from "./plan";
 export {
   type DeviceSearch,
   hasManifest,

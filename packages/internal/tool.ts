@@ -18,6 +18,8 @@ export interface ToolContext {
    * tool that could break one has to refuse.
    */
   ownHosts?(): Promise<readonly string[]>;
+  /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
+  readonly answer?: { readonly choice: string; readonly state: string };
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {

@@ -3,9 +3,20 @@ import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { FORMAT_NAMES } from "../../operations/drive/export-formats";
 import { exportFile } from "../../operations/drive/file-content";
+import { exportFile as exportThroughServers } from "../../operations/drive/through-servers";
 import { untrusted } from "../../untrusted";
 import { text } from "../inputs";
 import { file } from "./inputs";
+
+const answerWith = ({
+  id,
+  name,
+  mimeType,
+  bytes,
+}: Awaited<ReturnType<typeof exportFile>>) => ({
+  ...untrusted({ id, name, mimeType, size: bytes.length }),
+  file: toolFile(name, mimeType, bytes),
+});
 
 export const exportFileTool = defineGoogleTool("drive", {
   name: "google_drive_export_file",
@@ -17,12 +28,10 @@ export const exportFileTool = defineGoogleTool("drive", {
     file,
     format: text().describe(`${FORMAT_NAMES}, or a full MIME type.`),
   }),
-  async run({ file, format }, client) {
-    const exported = await exportFile(client, file, format);
-    const { id, name, mimeType, bytes } = exported;
-    return {
-      ...untrusted({ id, name, mimeType, size: bytes.length }),
-      file: toolFile(name, mimeType, bytes),
-    };
+  run: async ({ file, format }, client) =>
+    answerWith(await exportFile(client, file, format)),
+  throughServers: {
+    run: async ({ file, format }, servers) =>
+      answerWith(await exportThroughServers(servers, file, format)),
   },
 });

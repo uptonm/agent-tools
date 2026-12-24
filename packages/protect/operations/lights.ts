@@ -1,4 +1,4 @@
-import type { ProtectClient } from "../client";
+import { needLocalUser, type ProtectClient } from "../client";
 import { getToChange, lights } from "./collections";
 
 /** Protect has six steps of brightness. */
@@ -15,11 +15,16 @@ export async function setLight(
   const isOn = change.isOn ?? !light.isLightOn;
   // Turning a light off keeps its brightness for the next time.
   const brightness = isOn ? change.brightness : undefined;
-  await client.update("lights", light.id, {
-    lightOnSettings: { isLedForceOn: isOn },
-    ...(brightness === undefined
-      ? {}
-      : { lightDeviceSettings: { ledLevel: ledLevelOf(brightness) } }),
-  });
+  const ledLevel =
+    brightness === undefined ? undefined : ledLevelOf(brightness);
+  if (client.official) {
+    await client.official.setLight(light.id, { isOn, ledLevel });
+  } else {
+    const localUser = needLocalUser(client, "switch lights");
+    await localUser.update("lights", light.id, {
+      lightOnSettings: { isLedForceOn: isOn },
+      ...(ledLevel !== undefined && { lightDeviceSettings: { ledLevel } }),
+    });
+  }
   return { light: light.name, isOn, brightness: brightness ?? null };
 }

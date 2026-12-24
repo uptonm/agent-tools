@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { EVENT_KINDS, listDetections, listEvents } from "../operations/events";
+import {
+  EVENT_KINDS,
+  getEvent,
+  listDetections,
+  listEvents,
+} from "../operations/events";
 import { defineProtectTool } from "../protect-tool";
 import { limit, refTo, since, text } from "./inputs";
 
@@ -33,6 +38,6 @@ export const eventTools = [
     description: "Get one UniFi Protect event.",
     effect: "read",
     input: z.strictObject({ id: text().describe("The event's ID.") }),
-    run: ({ id }, client) => client.event(id),
+    run: ({ id }, client) => getEvent(client, id),
   }),
 ];
