@@ -13,11 +13,19 @@ import {
 
 /** Emphasis in emphasis, and so on. React can't show a thousand levels. */
 const MOST_LEVELS = 20;
+/** Lists and quotes in each other, in pixels. A phone would have no room left for the words. */
+const MOST_INDENT = 220;
+/** How far a quote moves to the right, with its line. */
+const QUOTE = 15;
+/** And a list, unless its numbers are longer. The styles have both. */
+const LIST = 24;
 
 /** While one paragraph is shown. */
 interface Showing extends Page {
   readonly along: Along;
   readonly level: number;
+  /** How far it's to the right, in pixels. */
+  readonly indent: number;
   readonly isInLink?: boolean;
 }
 
@@ -32,6 +40,7 @@ const showAll = (parts: readonly Part[], show: Show, showing: Showing) =>
 /** Somebody else's text, and how it's written if that's not the same. */
 function say(text: string, { along }: Showing, written = text): ReactNode {
   along.take(written);
+  along.see(text);
   return markUp(text);
 }
 
@@ -62,6 +71,7 @@ function link(
     else along.take(`(${written.address}${written.title})`);
   }
 
+  along.see(notes.join());
   const all = (
     <>
       {children}
@@ -99,6 +109,7 @@ function inline(part: Part, showing: Showing): ReactNode {
       return isInLink ? " " : "\n";
     case "hardbreak":
       along.skipSigns("line that goes on");
+      along.break();
       return isInLink ? " " : <br />;
     case "code_inline": {
       const { content, markup } = token;
@@ -175,21 +186,52 @@ const Table = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+const rooms = new WeakMap<Part, number>();
+
+/** How far a list moves to the right, in pixels: as far as its longest number needs. */
+function roomOf(list: Part): number {
+  let room = rooms.get(list);
+  if (room === undefined) {
+    let digits = 0;
+    for (const { token } of list.parts) {
+      digits = Math.max(digits, token.info.length);
+    }
+    room = Math.max(LIST, 12 + 10 * digits);
+    rooms.set(list, room);
+  }
+  return room;
+}
+
+function List({ of, children }: { of: Part; children: ReactNode }) {
+  if (of.token.type === "bullet_list_open") return <ul>{children}</ul>;
+  const room = roomOf(of);
+  return (
+    <ol style={room > LIST ? { paddingInlineStart: room } : undefined}>
+      {children}
+    </ol>
+  );
+}
+
 /** What starts on a line of its own. The same as `inline` for what it doesn't know. */
 function block(part: Part, showing: Showing): ReactNode {
   const { token, parts } = part;
   const { along } = showing;
   const all = () => showAll(parts, block, showing);
+  const moved = (by: number) => {
+    const indent = showing.indent + by;
+    if (indent > MOST_INDENT) return along.lose();
+    return showAll(parts, block, { ...showing, indent });
+  };
   switch (token.type) {
     case "inline":
       return showAll(nest(token.children ?? []), inline, showing);
     case "paragraph_open":
-      return token.hidden ? all() : <p>{all()}</p>;
+      return token.hidden ? all() : <p>{along.notEmpty(all)}</p>;
     case "heading_open": {
       const Heading = HEADINGS[Number(token.tag.slice(1)) - 1] ?? "h6";
       const isUnderlined = !token.markup.startsWith("#");
       if (!isUnderlined) along.take(token.markup);
-      const words = all();
+      const words = along.notEmpty(all);
       along.skipSigns(
         isUnderlined ? "line under a heading" : "end of a heading",
       );
@@ -199,11 +241,14 @@ function block(part: Part, showing: Showing): ReactNode {
       along.take(token.markup);
       return <hr />;
     case "blockquote_open":
-      return <blockquote>{along.inQuote(all)}</blockquote>;
+      return (
+        <blockquote>
+          {along.notEmpty(() => along.inQuote(() => moved(QUOTE)))}
+        </blockquote>
+      );
     case "bullet_list_open":
-      return <ul>{all()}</ul>;
     case "ordered_list_open":
-      return <ol>{all()}</ol>;
+      return <List of={part}>{moved(roomOf(part))}</List>;
     case "list_item_open":
       return point(part, showing);
     case "table_open":
@@ -243,10 +288,14 @@ function block(part: Part, showing: Showing): ReactNode {
  * of it: a comment, the third cell of a row in a table of two, or a trick that
  * nobody has thought of yet. An agent reads those, so its owner has to see them.
  */
-function shownOf({ part, text }: Paragraph, page: Page): ReactNode | undefined {
+function shownOf(
+  { part, text, within }: Paragraph,
+  page: Page,
+): ReactNode | undefined {
   if (!part) return;
   const along = new Along(text);
-  const shown = block(part, { ...page, along, level: 0 });
+  const indent = within && !isTable(within.part) ? roomOf(within.part) : 0;
+  const shown = block(part, { ...page, along, level: 0, indent });
   return along.isDone ? shown : undefined;
 }
 
@@ -271,13 +320,13 @@ function Around({
   page: Page;
   children: ReactNode;
 }) {
-  if (part.token.type === "bullet_list_open") return <ul>{children}</ul>;
-  if (part.token.type === "ordered_list_open") return <ol>{children}</ol>;
+  if (!isTable(part)) return <List of={part}>{children}</List>;
   // The first row says what the others are, so it's always there.
   const [head] = part.parts;
   return (
     <Table>
-      {head && block(head, { ...page, along: new Along(""), level: 0 })}
+      {head &&
+        block(head, { ...page, along: new Along(""), level: 0, indent: 0 })}
       <tbody>{children}</tbody>
     </Table>
   );

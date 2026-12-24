@@ -47,8 +47,9 @@
   margin: 0 0 var(--space-12);
 }
 
+/* One with long numbers says how much room it needs, or they'd be cut off. */
 .text :is(ul, ol) {
-  padding-left: 24px;
+  padding-inline-start: 24px;
 }
 
 .text li {
@@ -79,8 +80,8 @@
 }
 
 .text blockquote {
-  padding-left: var(--space-12);
-  border-left: 3px solid var(--border-strong);
+  padding-inline-start: var(--space-12);
+  border-inline-start: 3px solid var(--border-strong);
   color: var(--text-muted);
 }
 

@@ -44,7 +44,8 @@ function PieceOf({
   isWhole?: boolean;
   isEnglish: boolean;
 }) {
-  // Two ways to end a line are only different where that's the change.
+  // Two ways to end a line are only different where that's the change. A new
+  // block of code doesn't say which one it has: a suggestion always takes the text's.
   const { isChanged } = piece;
   if (isChanged) {
     return <span className={styles.word}>{show(piece.text, isEnglish)}</span>;

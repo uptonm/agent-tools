@@ -1,6 +1,9 @@
 /** What Markdown calls a space. Any other one can carry something that nobody sees. */
 const SPACES = new Set([" ", "\t", "\n"]);
 
+/** With more in a row, the lines between them look like the end of the text. */
+const MOST_BREAKS = 4;
+
 const SIGNS = {
   "end of a heading": /#+(?=[ \t]*(?:\n|$))/y,
   "line under a heading": /(?:=+|-+)(?=[ \t]*(?:\n|$))/y,
@@ -24,6 +27,10 @@ export class Along {
   #quotes = 0;
   /** How many of those can still come in this line. */
   #quotesLeft = 0;
+  /** How often a reader saw something. */
+  #seen = 0;
+  /** How many lines ended since then. */
+  #breaks = 0;
 
   constructor(text: string) {
     this.#text = text.replaceAll("\r\n", "\n");
@@ -48,6 +55,26 @@ export class Along {
   /** For what can't be shown. */
   lose(): undefined {
     this.#isLost = true;
+  }
+
+  /** Says what a reader gets to see. */
+  see(shown: string): void {
+    if (!/\S/.test(shown)) return;
+    this.#seen++;
+    this.#breaks = 0;
+  }
+
+  /** The end of a line inside a paragraph. */
+  break(): void {
+    if (++this.#breaks > MOST_BREAKS) this.lose();
+  }
+
+  /** For what leaves only a gap, or nothing at all, when there's nothing to see in it. */
+  notEmpty<Shown>(show: () => Shown): Shown {
+    const before = this.#seen;
+    const shown = show();
+    if (this.#seen === before) this.lose();
+    return shown;
   }
 
   /** What comes next. */

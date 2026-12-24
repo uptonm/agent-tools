@@ -27,6 +27,8 @@ const MOST_PIECES = 1_000;
 
 /** With more changes than this, only what's there once on both sides is matched. */
 const MOST_EDITS = 600;
+/** The same for all pairs of paragraphs together, in steps of looking for them. */
+const MOST_STEPS = 10_000_000;
 /** How far ahead to look for the new version of a paragraph. */
 const NEAR = 10;
 /** Below this, it's another paragraph and not a new version of it. */
@@ -86,10 +88,16 @@ function anchors(a: readonly string[], b: readonly string[]): Match[] {
   return run.reverse();
 }
 
+/** What's left of `MOST_STEPS`. */
+interface Effort {
+  left: number;
+}
+
 /** Myers' way to the fewest edits. Undefined when there are too many. */
 function fewestEdits(
   a: readonly string[],
   b: readonly string[],
+  effort: Effort,
 ): Match[] | undefined {
   const middle = MOST_EDITS + 1;
   const reached = new Int32Array(2 * middle + 1);
@@ -98,7 +106,8 @@ function fewestEdits(
     k === -edits ||
     (k !== edits && (from[middle + k - 1] ?? 0) < (from[middle + k + 1] ?? 0));
 
-  for (let edits = 0; edits <= MOST_EDITS; edits++) {
+  for (let edits = 0; edits <= MOST_EDITS && effort.left > 0; edits++) {
+    effort.left -= edits + 1;
     steps.push(reached.slice(middle - edits - 1, middle + edits + 2));
     for (let k = -edits; k <= edits; k += 2) {
       let x = comesFromAbove(reached, edits, k)
@@ -133,7 +142,11 @@ function walkBack(
 }
 
 /** The places of what both have, in order. Long lists stay fast, and may then miss some. */
-export function inBoth(a: readonly string[], b: readonly string[]): Match[] {
+export function inBoth(
+  a: readonly string[],
+  b: readonly string[],
+  effort: Effort = { left: MOST_STEPS },
+): Match[] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let end = 0;
@@ -154,7 +167,8 @@ export function inBoth(a: readonly string[], b: readonly string[]): Match[] {
   };
   const [ours, theirs] = [candidates(a, b), candidates(b, a)];
   const between =
-    fewestEdits(ours.texts, theirs.texts) ?? anchors(ours.texts, theirs.texts);
+    fewestEdits(ours.texts, theirs.texts, effort) ??
+    anchors(ours.texts, theirs.texts);
   return [
     ...Array.from({ length: start }, (_, place): Match => [place, place]),
     ...between.map(
@@ -199,7 +213,7 @@ const meaningOf = ({ part, text }: Paragraph) =>
   !part || hasCode(part) ? text : text.replaceAll("\r\n", "\n");
 
 /** Both versions of one paragraph, with the words that changed. */
-function compareWords(before: Paragraph, after: Paragraph) {
+function compareWords(before: Paragraph, after: Paragraph, effort: Effort) {
   const wordsOf = (paragraph: Paragraph) => splitWords(meaningOf(paragraph));
   const [goes, comes] = [wordsOf(before), wordsOf(after)];
   // There, a line may break in another place. Anywhere else, spaces say what belongs to what.
@@ -208,7 +222,7 @@ function compareWords(before: Paragraph, after: Paragraph) {
   );
   const keys = (words: string[]) =>
     isProse ? words.map((word) => (word === "\n" ? " " : word)) : words;
-  const same = inBoth(keys(goes), keys(comes));
+  const same = inBoth(keys(goes), keys(comes), effort);
   return {
     goes: pieces(goes, new Set(same.map(([place]) => place))),
     comes: pieces(comes, new Set(same.map(([, place]) => place))),
@@ -240,6 +254,7 @@ function alike(a: Bag, b: Bag): number {
 function* compareStretch(
   gone: readonly Paragraph[],
   added: readonly Paragraph[],
+  effort: Effort,
 ): Generator<Step> {
   const bags = added.map(bagOf);
   let next = 0;
@@ -261,7 +276,9 @@ function* compareStretch(
       continue;
     }
     for (const other of added.slice(next, found)) yield { after: other };
-    yield { before, after, words: compareWords(before, after) };
+    // The second point of a list that's now the third, and still says "2.".
+    if (before.text === after.text) yield { before, after };
+    else yield { before, after, words: compareWords(before, after, effort) };
     next = found + 1;
   }
   for (const after of added.slice(next)) yield { after };
@@ -285,13 +302,15 @@ function keyOf(paragraph: Paragraph): string {
 function stepsOf(before: string, after: string): Step[] {
   const [old, now] = [paragraphsOf(before), paragraphsOf(after)];
   const steps: Step[] = [];
+  const effort = { left: MOST_STEPS };
   let [x, y] = [0, 0];
   for (const [a, b] of [
-    ...inBoth(old.map(keyOf), now.map(keyOf)),
+    ...inBoth(old.map(keyOf), now.map(keyOf), effort),
     [old.length, now.length] as const,
   ]) {
     // One by one: Node can't take a hundred thousand at once.
-    for (const step of compareStretch(old.slice(x, a), now.slice(y, b))) {
+    const stretch = compareStretch(old.slice(x, a), now.slice(y, b), effort);
+    for (const step of stretch) {
       steps.push(step);
     }
     if (a < old.length) steps.push({ before: old[a], after: now[b] });

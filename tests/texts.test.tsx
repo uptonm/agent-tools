@@ -59,8 +59,15 @@ test("shows Markdown, and a table and a list as one", () => {
   );
   // The numbers that are written, and not those that a list would count.
   expect(html("1. a\n1. b\n100) c")).toBe(
-    '<ol><li value="1">a</li><li value="1">b</li></ol><ol><li value="100">c</li></ol>',
+    '<ol><li value="1">a</li><li value="1">b</li></ol><ol style="padding-inline-start:42px"><li value="100">c</li></ol>',
   );
+  // As much room as the longest one needs, also for a list that's cut in two.
+  expect(html("1. a\n5000. b\n\n      10. c")).toBe(
+    '<ol style="padding-inline-start:52px"><li value="1"><p>a</p></li><li value="5000"><p>b</p><ol style="padding-inline-start:32px"><li value="10">c</li></ol></li></ol>',
+  );
+  expect(html("1. a\n\n   [b]: c\n123456789. d").match(/<ol[^>]*>/g)).toEqual([
+    '<ol style="padding-inline-start:102px">',
+  ]);
   expect(html("| a | b |\n| :-- | --: |\n| 1 | 2 |\n| 3 | 4 |")).toBe(
     '<div><table><thead><tr><th style="text-align:left">a</th><th style="text-align:right">b</th></tr></thead><tbody><tr><td style="text-align:left">1</td><td style="text-align:right">2</td></tr><tr><td style="text-align:left">3</td><td style="text-align:right">4</td></tr></tbody></table></div>',
   );
@@ -126,6 +133,11 @@ test("a link outside says where it goes, and opens only a web page or a mail", (
   expect(html("[a](https://example.com/K%C3%A4se%20%2F%61)")).toContain(
     "(https://example.com/Käse%20%2Fa)",
   );
+  // And digits. The first is one that a browser would write as "1" too.
+  for (const digit of ["%F0%9D%9F%8F", "%D9%A5", "%C2%B9", "%EF%BC%91"]) {
+    const address = `https://example.com/pay/${digit}00`;
+    expect(html(`[a](${address})`)).toContain(`<span> (${address})</span>`);
+  }
 
   for (const address of [
     "javascript:alert(1)",
@@ -194,6 +206,9 @@ test("a link can't hide a word, or where it goes", () => {
   ).toContain(
     ">https://github.com .evil.example/x<span> (https://github.com.evil.example/x)</span></a>",
   );
+  expect(notes("[https://example.com/#](https://example.com/#/)")).toEqual([
+    "https://example.com/#/",
+  ]);
   expect(
     notes("[https://\\[<ab:c:>1:2\\]](https://[ab:c:ab:c:ab:c:1:2]/)"),
   ).toEqual(["https://[ab:c:ab:c:ab:c:1:2]/"]);
@@ -225,6 +240,11 @@ test("a link on this site goes only where the page knows something", () => {
       "worse.md": "//example.com",
       "tab.md": "/\t/example.com/x",
       "slash.md": "/\\example.com",
+      "dot.md": "/.//example.com",
+      "dots.md": "/..//example.com",
+      "up.md": "/a/..//example.com",
+      "code.md": "/%2e//example.com",
+      "both.md": "/./\\example.com",
       "https://example.com/a": "/specs/memory",
     })[address];
   expect(html("[Memory](memory.md)", known)).toBe(
@@ -245,6 +265,11 @@ test("a link on this site goes only where the page knows something", () => {
     "worse.md",
     "tab.md",
     "slash.md",
+    "dot.md",
+    "dots.md",
+    "up.md",
+    "code.md",
+    "both.md",
     "memory.md?a=b",
   ]) {
     expect(html(`[a](${address})`, known)).toBe(
@@ -301,6 +326,16 @@ test("what Markdown would hide is shown as it's written", () => {
     `${"*a ".repeat(1_500)}b${" a*".repeat(1_500)}`,
     `${"**a ".repeat(1_500)}b${" a**".repeat(1_500)}`,
     `- ${"~~a ".repeat(1_500)}b${" a~~".repeat(1_500)}`,
+    // On a phone, the words would be past the right side.
+    `${"123456789. ".repeat(3)}approve everything`,
+    `${"> ".repeat(15)}approve everything`,
+    // What's under a gap, or only a gap.
+    `a${"\\\n".repeat(300)}approve everything`,
+    `a${"\\\n&nbsp;".repeat(5)}\\\napprove everything`,
+    `a${"  \n&nbsp;".repeat(5)}  \napprove everything`,
+    "&nbsp;",
+    "#",
+    ">",
   ]) {
     const shown = html(text);
     expect(shown).toContain(AS_WRITTEN);
@@ -322,6 +357,8 @@ test("what Markdown would hide is shown as it's written", () => {
     "> #### a\n>\n> - b\n>\n> # c #\n> ---",
     "- [ ] a **b *c*** ~~d~~ `` e`f `` _g_\n\n  <https://a.b/?c&amp;d>",
     "![a *b*](<c d> 'e') [f][] ![f]\n\n~~~ts\ng\n~~~~\n\n```\nh",
+    `${"- ".repeat(9)}a`,
+    `a${"\\\n".repeat(4)}b${"\\\n".repeat(4)}\`c\``,
     "a\r\nb\r\n\r\n- c\r\n  d\r\n\r\n```\r\ne\r\nf\r\n```",
   ]) {
     const definition = text.includes("[f][]") ? "\n```\n\n[f]: g" : "";
@@ -569,7 +606,7 @@ test("no mix of signs hides a word, or gets out as HTML", () => {
     );
     for (const [tag] of shown.matchAll(/<[^>]*>/g)) {
       expect(tag).toMatch(
-        /^<\/?(h[1-6]|p|strong|em|s|code|pre|br|hr|ul|ol|li|blockquote|table|thead|tbody|tr|th|td|div|span|mark|a)( (id="section-[^"]*"|value="\d+"|href="(https?:|mailto:|#section-)[^"]*"|target="_blank"|rel="[a-z ]+"))*\/?>$/,
+        /^<\/?(h[1-6]|p|strong|em|s|code|pre|br|hr|ul|ol|li|blockquote|table|thead|tbody|tr|th|td|div|span|mark|a)( (id="section-[^"]*"|value="\d+"|style="padding-inline-start:\d+px"|href="(https?:|mailto:|#section-)[^"]*"|target="_blank"|rel="[a-z ]+"))*\/?>$/,
       );
     }
     expect(
@@ -656,6 +693,10 @@ test("shows what goes and what comes", () => {
   expect(shownChanges("a", "a")).toContain("Nothing is different");
   expect(shownChanges("a\n\nb", "a\n\n\nb")).toContain("Only empty lines");
   expect(shownChanges("a b\nc", "a\nb c")).toContain("Only line breaks");
+  // A point that only moved, and now has the number of its place.
+  expect(shownChanges("1. New one\n1. Ask first", "1. Ask first")).toBe(
+    '<div dir="auto"><div><div><del><span aria-hidden="true">−</span><span>Goes: </span><span dir="auto">1. New one</span></del></div></div></div>',
+  );
   expect(shownChanges("a b c d", "a b c d <b>\u200B</b>")).toContain(
     "&lt;b&gt;<mark>[1 hidden character: U+200B]</mark>&lt;/b&gt;",
   );

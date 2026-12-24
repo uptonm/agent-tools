@@ -105,6 +105,14 @@ export function problems(): string[] {
   run("other named paragraphs", () =>
     compared(words(3, 25_000, "\n\n"), words(5, 25_000, "\n\n")),
   );
+  // Every one of them alone is still short enough to look for the fewest edits.
+  const signs = Array.from({ length: 302 }, (_, i) =>
+    String.fromCharCode(0x4e00 + i),
+  );
+  const point = (all: string[]) => fill(`- ${all.join("")}\n`);
+  run("points turned around", () =>
+    compared(point(signs), point(signs.toReversed())),
+  );
   const spec = PARTS[0] ?? "";
   run("a megabyte", () =>
     compared(fill(spec, 1_000_000), fill(`x${spec}`, 1_000_000)),

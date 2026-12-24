@@ -38,11 +38,12 @@ function inside(address: string, { linkTo, names }: Page): string | undefined {
   const found = linkTo?.(readable(path));
   // As the browser reads it: for that, "/\t/example.com" is another site.
   const url = found?.startsWith("/") ? URL.parse(found, HERE) : undefined;
-  if (url?.origin !== HERE) return;
+  // And "/.//example.com" is a path here, but what's left of it isn't.
+  if (url?.origin !== HERE || url.pathname.startsWith("//")) return;
   return `${url.pathname}${url.search}${section ? `#${encodeURIComponent(section)}` : url.hash}`;
 }
 
-/** With "ü" for "%C3%BC". Everything but letters and numbers stays, and so does what looks like another letter. */
+/** With "ü" for "%C3%BC". Everything but letters and digits stays, and so does what looks like another one. */
 function withLetters(address: string): string {
   const plain = address.replaceAll(/(?:%[\da-f]{2})+/gi, (codes) => {
     let text: string;
@@ -55,10 +56,12 @@ function withLetters(address: string): string {
     return Array.from(text, (sign) => {
       const start = at;
       at += 3 * new TextEncoder().encode(sign).length;
-      return /[\p{L}\p{M}\p{N}]/u.test(sign) ? sign : codes.slice(start, at);
+      return /[\p{L}\p{M}\d]/u.test(sign) ? sign : codes.slice(start, at);
     }).join("");
   });
-  return lookAlikesIn(plain).length > 0 ? address : plain;
+  // Such as "𝟏", which is a "1" for everybody who reads it.
+  const isPlain = plain === plain.normalize("NFKC");
+  return isPlain && lookAlikesIn(plain).length === 0 ? plain : address;
 }
 
 /** What `paragraphs.ts` keeps of an address or a title, without the signs around it and in it. */
@@ -104,7 +107,7 @@ export function destinationOf(
   if (there) {
     same.push(there);
     // "https://example.com" and "a@example.com", as everybody writes them.
-    if (URL.parse(there)?.pathname === "/") same.push(there.replace(/\/$/, ""));
+    if (there === `${URL.parse(there)?.origin}/`) same.push(there.slice(0, -1));
     if (there.startsWith("mailto:")) same.push(there.slice("mailto:".length));
   }
 
