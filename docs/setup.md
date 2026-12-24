@@ -156,7 +156,16 @@ It's an ordinary client in the Google Cloud project `uptonm-dev`. Google only ma
 
 **Change nothing else in this project.** Signing in to every uptonm.dev site goes through another client in it, and both share the pages **Branding**, **Audience** and **Data Access**.
 
-1. _No secret._ Select **Enable** for each of the three APIs: [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com), [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+1. _No secret._ Select **Enable** for each of these ten APIs. The tools that change something go through Google's servers for agents, which Google calls MCP servers. Each of those needs the API of its product too.
+
+   | Product  | API                                                                                               | For agents                                                                                   |
+   | -------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+   | Gmail    | [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)                   | [Gmail MCP API](https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com)       |
+   | Calendar | [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) | [Calendar MCP API](https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com) |
+   | Drive    | [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)            | [Drive MCP API](https://console.cloud.google.com/apis/library/drivemcp.googleapis.com)       |
+   | Docs     | [Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com)              | [Docs MCP API](https://console.cloud.google.com/apis/library/docsmcp.googleapis.com)         |
+   | Sheets   | [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com)          | [Sheets MCP API](https://console.cloud.google.com/apis/library/sheetsmcp.googleapis.com)     |
+
 2. _No secret._ Look at [Audience](https://console.cloud.google.com/auth/audience). It has to say **External** and **In production**.
 3. **Secret.** Under [Clients](https://console.cloud.google.com/auth/clients), select **Create client**. Pick **Web application** as the type and enter `agent-tools` as the name. Tick **Use this client for an AI-powered agent**, which only says what it's for. Add this under **Authorized redirect URIs**, then select **Create**:
 
@@ -172,6 +181,7 @@ Why it's done this way:
 - **A new client, not `home`'s.** That one is for a **Desktop app**. Google only sends a website's sign-ins to a **Web application** client.
 - **In production, not testing.** While a project's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). An app with fewer than 100 users doesn't need Google's verification.
 - **A shared project.** One for Agent Tools alone would be better, but Google limits how many an account can have. What it means: Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). So the next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
+- **Google's servers for agents.** From February 1, 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) want agents to go through these, and not through its APIs. The new tools do so from the start. The earlier ones follow with one line, in `packages/google/way.ts`. They're free for 5,000 requests a day for each product.
 - **Not Google's [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).** It would show no warning, but it only works in a new project.
 
 ### Register GitHub
@@ -313,17 +323,19 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 
 What the boxes allow:
 
-| Google's permission    | What the tools do with it                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending, which no tool does yet    |
-| `gmail.settings.basic` | Create and delete filters                                                              |
-| `calendar.readonly`    | Read calendars and events                                                              |
-| `calendar.events`      | Nothing yet. It's for tools that change events                                         |
-| `drive`                | Read files. It also allows changing, sharing and deleting them, which no tool does yet |
+| Google's permission    | What the tools do with it                                       |
+| ---------------------- | --------------------------------------------------------------- |
+| `gmail.modify`         | Read, write, send, label, archive and trash mail                |
+| `gmail.settings.basic` | Create and delete filters                                       |
+| `calendar.readonly`    | Read calendars and events                                       |
+| `calendar.events`      | Plan, change and delete events, and answer invitations          |
+| `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-The tools that send email and change events and files come later. Google is asked for everything now, so that you won't have to connect again. Until then the tools can't do more than before, but the saved sign-in may do whatever you allow here.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself, and then you answer that one too.
 
-If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you have goes on working with it. For the tools that come later, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
+A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
+
+If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that change events and files, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 
@@ -331,20 +343,21 @@ You need to connect again after you change your Google password, because that en
 
 ## Spotify
 
-**Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
+[Spotify's developer policy](https://developer.spotify.com/policy) forbids building an AI agent or assistant with its service, and Mike decided on December 24, 2026 to use it anyway.
 
-**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Today's tools need one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks. The others are for tools that come later, so that you won't have to connect again:
+If Spotify blocks the app one day, its tools and its page say so. Everything else goes on working, and so does the next deploy.
 
-| Spotify's permission                                     | What it's for                                           |
-| -------------------------------------------------------- | ------------------------------------------------------- |
-| `playlist-read-private`                                  | List a playlist's tracks. Later also your own playlists |
-| `playlist-read-collaborative`                            | Later: the playlists that you share with others         |
-| `playlist-modify-private`, `playlist-modify-public`      | Later: create and change playlists                      |
-| `user-library-read`, `user-library-modify`               | Later: list, save and remove liked songs and albums     |
-| `user-follow-read`, `user-follow-modify`                 | Later: follow and unfollow artists                      |
-| `user-read-playback-state`, `user-modify-playback-state` | Later: see and control what's playing, and where        |
+**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Controlling what's playing needs Premium, and Spotify has to be open on some device.
 
-If you connected before December 24, 2026, everything you have goes on working. For the tools that come later, select **Connect again** on the same page.
+| Spotify's permission                                     | What it's for                                             |
+| -------------------------------------------------------- | --------------------------------------------------------- |
+| `playlist-read-private`, `playlist-read-collaborative`   | List your playlists, and the tracks of a playlist         |
+| `playlist-modify-private`, `playlist-modify-public`      | Make playlists, which are always private, and change them |
+| `user-library-read`, `user-library-modify`               | List, save and remove songs and albums                    |
+| `user-follow-read`, `user-follow-modify`                 | List, follow and unfollow artists                         |
+| `user-read-playback-state`, `user-modify-playback-state` | See and control what's playing, and where                 |
+
+If you connected before December 24, 2026, everything you had goes on working. For the rest, select **Connect again** on the same page.
 
 Spotify ends every sign-in after six months. The tools then say to connect it again.
 

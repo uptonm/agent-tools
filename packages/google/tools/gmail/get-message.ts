@@ -4,6 +4,7 @@ import {
   getMessage,
   MESSAGE_FORMATS,
 } from "../../operations/gmail/read-messages";
+import { getMessage as getMessageThroughServers } from "../../operations/gmail/through-servers";
 import { untrusted } from "../../untrusted";
 import { text } from "../inputs";
 
@@ -23,4 +24,10 @@ export const getMessageTool = defineGoogleTool("gmail", {
   }),
   run: async ({ id, format }, client) =>
     untrusted(await getMessage(client, id, format)),
+  throughServers: {
+    description:
+      "Read one Gmail message, with its text. Attachments are listed but not included. raw only works for a message without attachments.",
+    run: async ({ id, format }, servers) =>
+      untrusted(await getMessageThroughServers(servers, id, format)),
+  },
 });

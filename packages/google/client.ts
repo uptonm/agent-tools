@@ -5,10 +5,21 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
-import { ACCESS, type Access, accessIn } from "./access";
-import { errorFrom, SignInRefused } from "./errors";
+import { type Access, accessIn } from "./access";
+import { errorFrom, NoAnswer, SignInRefused } from "./errors";
 
-/** The only file that talks to Google. */
+/** Talks to Google's APIs and its sign-in. Its servers for agents have a client of their own, in `servers`. */
+
+const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
+/** Where each kind of access has its API. */
+const BASES = {
+  gmail: GMAIL,
+  gmailSettings: GMAIL,
+  calendar: "https://www.googleapis.com/calendar/v3",
+  drive: "https://www.googleapis.com/drive/v3",
+} satisfies Partial<Record<Access, string>>;
+/** The kinds of access that today's tools use. Newer ones go through `servers`. */
+export type ApiAccess = keyof typeof BASES;
 
 const OAUTH = "https://oauth2.googleapis.com";
 const TIMEOUT_MS = 15_000;
@@ -51,20 +62,20 @@ export interface GoogleClient {
   ): Promise<Buffer>;
 }
 
-async function fetchGoogle(url: URL, init: RequestInit) {
+export async function fetchGoogle(url: URL, init: RequestInit) {
   try {
     return await fetch(url, init);
   } catch (cause) {
-    throw new ToolError("upstream", "Google did not answer.", { cause });
+    throw new NoAnswer("Google did not answer.", { cause });
   }
 }
 
 /** After a timeout there is no time left to try again. */
-const isTimeout = ({ cause }: ToolError) =>
+export const isTimeout = ({ cause }: ToolError) =>
   cause instanceof Error && cause.name === "TimeoutError";
 
 /** For when nobody knows whether a change went through. */
-const withCaution = ({ code, message, cause }: ToolError) =>
+export const withCaution = ({ code, message, cause }: ToolError) =>
   new ToolError(
     code,
     `${message} The change may have been saved, so check before trying again.`,
@@ -196,14 +207,14 @@ async function readBytes(response: Response, maxBytes: number) {
 /** A client for the one kind of access that a tool needs. */
 export function createGoogleClient(
   accessToken: string,
-  access: Access,
+  access: ApiAccess,
 ): GoogleClient {
   async function sendOnce(
     request: GoogleRequest,
     timeoutMs: number,
   ): Promise<Response> {
     const { method = "GET", body } = request;
-    const response = await fetchGoogle(urlOf(ACCESS[access].base, request), {
+    const response = await fetchGoogle(urlOf(BASES[access], request), {
       method,
       headers: {
         authorization: `Bearer ${accessToken}`,

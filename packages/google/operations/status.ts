@@ -1,5 +1,5 @@
 import { ACCESS, type Access, ALL_ACCESS } from "../access";
-import { createGoogleClient, grantedAccess } from "../client";
+import { type ApiAccess, createGoogleClient, grantedAccess } from "../client";
 import { getPrimaryCalendar } from "./calendar/calendars";
 import { getStorage } from "./drive/about";
 import { getProfile } from "./gmail/profile";
@@ -14,7 +14,7 @@ export async function checkStatus(accessToken: string) {
   const granted = await grantedAccess(accessToken);
   const missing = ALL_ACCESS.filter((access) => !granted.includes(access));
   const ask = async <Answer>(
-    access: Access,
+    access: ApiAccess,
     run: (client: ReturnType<typeof createGoogleClient>) => Promise<Answer>,
   ) =>
     granted.includes(access)
