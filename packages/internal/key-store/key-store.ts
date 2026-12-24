@@ -1,7 +1,7 @@
-export const SERVICES = ["linear"] as const;
-export type Service = (typeof SERVICES)[number];
+/** Every connector. Each tool's name starts with one of these. */
+export type Service = "linear";
 
 export interface KeyStore {
-  /** Throws a `missing_key` ToolError when this user has no key for the service. */
-  get(userId: string, service: Service): Promise<string>;
+  /** Everything this user saved for a service, by field. Use `readFields` for typed values. */
+  read(userId: string, service: Service): Promise<Record<string, string>>;
 }

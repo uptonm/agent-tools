@@ -1,7 +1,11 @@
 export const TOOL_ERROR_CODES = [
   "invalid_input",
+  "confirmation_required",
+  "not_found",
+  "ambiguous",
   "missing_key",
   "unauthorized",
+  "rate_limited",
   "upstream",
   "signed_out",
   "internal",

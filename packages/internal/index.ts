@@ -1,3 +1,10 @@
+export {
+  type Connector,
+  type ConnectorField,
+  type ConnectorFields,
+  type RunsOn,
+  readFields,
+} from "./connector";
 export { ToolError, type ToolErrorCode } from "./errors";
 export {
   checkFileSize,
@@ -7,22 +14,21 @@ export {
 } from "./file";
 export {
   type CatalogTool,
+  type ConnectorStatus,
   catalogSchema,
   cliSignInSchema,
+  connectorStatusesSchema,
   machineTokenSchema,
   newMachineSchema,
   type ToolResult,
   toolResultSchema,
 } from "./hosted-api";
 export { postJson } from "./http";
-export {
-  type KeyStore,
-  SERVICES,
-  type Service,
-} from "./key-store/key-store";
+export type { KeyStore, Service } from "./key-store/key-store";
 export {
   defineTool,
   type Tool,
   type ToolContext,
+  type ToolDefinition,
   type ToolEffect,
 } from "./tool";

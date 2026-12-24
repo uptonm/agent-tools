@@ -24,12 +24,14 @@ const catalogToolSchema = z.object({
   returnsFile: z.boolean().default(false),
   inputSchema: z.looseObject({
     type: z.literal("object"),
+    required: z.array(z.string()).optional(),
     properties: z
       .record(
         z.string(),
         z.looseObject({
           type: z.string().optional(),
           contentEncoding: z.string().optional(),
+          enum: z.array(z.unknown()).optional(),
         }),
       )
       .optional(),
@@ -47,3 +49,13 @@ export const toolResultSchema = z.discriminatedUnion("ok", [
   }),
 ]);
 export type ToolResult = z.output<typeof toolResultSchema>;
+
+/** GET /api/connectors: asks each service whether its saved keys work. */
+const connectorStatusSchema = z.object({
+  service: z.string(),
+  status: toolResultSchema,
+});
+export const connectorStatusesSchema = z.object({
+  connectors: z.array(connectorStatusSchema),
+});
+export type ConnectorStatus = z.output<typeof connectorStatusSchema>;

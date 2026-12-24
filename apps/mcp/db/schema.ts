@@ -12,6 +12,22 @@ import {
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
+/** What the user saved for each connector, one row per field. */
+export const connectorFields = pgTable(
+  "connector_fields",
+  {
+    userId: text("user_id").notNull(),
+    service: text("service").$type<Service>().notNull(),
+    field: text("field").notNull(),
+    encryptedValue: text("encrypted_value").notNull(),
+    updatedAt: time("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.service, table.field] }),
+  ],
+);
+
+/** Replaced by connector_fields. Unused, and kept only so that a rollback finds its keys. */
 export const connectorKeys = pgTable(
   "connector_keys",
   {

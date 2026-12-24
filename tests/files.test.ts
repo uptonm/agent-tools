@@ -47,7 +47,10 @@ beforeAll(async () => {
       "/api/tools": Response.json({ tools: [echo] }),
       "/api/tools/linear_echo": async (request) => {
         const input = await request.json();
-        const context = { userId: "user_test", keys: { get: async () => "" } };
+        const context = {
+          userId: "user_test",
+          keys: { read: async () => ({}) },
+        };
         return Response.json({
           ok: true,
           output: await echo.run(input, context),

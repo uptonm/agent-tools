@@ -1,64 +1,84 @@
-import { type KeyStore, type Service, ToolError } from "@agent-tools/internal";
+import type { KeyStore, Service } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { settings } from "../settings";
 import { db } from "./client";
 import { decrypt, encrypt } from "./encryption";
-import { connectorKeys } from "./schema";
+import { connectorFields } from "./schema";
 
-const labelOf = (userId: string, service: Service) => `${userId}/${service}`;
+/** `apiKey` has no field in its label: keys from before there were fields were saved so. */
+const labelOf = (userId: string, service: Service, field: string) =>
+  field === "apiKey" ? `${userId}/${service}` : `${userId}/${service}/${field}`;
 
-/** Connector keys in Neon, encrypted with a key that Neon never sees. */
+/** What the user saved, in Neon, encrypted with a key that Neon never sees. */
 export const neonKeyStore: KeyStore = {
-  async get(userId, service) {
-    const [row] = await db()
-      .select({ encryptedKey: connectorKeys.encryptedKey })
-      .from(connectorKeys)
+  async read(userId, service) {
+    const rows = await db()
+      .select()
+      .from(connectorFields)
       .where(
         and(
-          eq(connectorKeys.userId, userId),
-          eq(connectorKeys.service, service),
+          eq(connectorFields.userId, userId),
+          eq(connectorFields.service, service),
         ),
       );
-    if (!row) {
-      throw new ToolError(
-        "missing_key",
-        `No ${service} key yet. Add it on the Connectors page.`,
-      );
-    }
-    return decrypt(
-      settings().KEY_ENCRYPTION_KEY,
-      labelOf(userId, service),
-      row.encryptedKey,
+    return Object.fromEntries(
+      rows.map(({ field, encryptedValue }) => {
+        const label = labelOf(userId, service, field);
+        const key = settings().KEY_ENCRYPTION_KEY;
+        return [field, decrypt(key, label, encryptedValue)];
+      }),
     );
   },
 };
 
-/** Adds or replaces a key. Not on KeyStore, so tools can't call it. */
-export async function saveKey(
+/** Adds or replaces a value. Not on KeyStore, so tools can't call it. */
+export async function saveField(
   userId: string,
   service: Service,
-  secret: string,
+  field: string,
+  value: string,
 ): Promise<void> {
-  const encryptedKey = encrypt(
+  const encryptedValue = encrypt(
     settings().KEY_ENCRYPTION_KEY,
-    labelOf(userId, service),
-    secret,
+    labelOf(userId, service, field),
+    value,
   );
   await db()
-    .insert(connectorKeys)
-    .values({ userId, service, encryptedKey })
+    .insert(connectorFields)
+    .values({ userId, service, field, encryptedValue })
     .onConflictDoUpdate({
-      target: [connectorKeys.userId, connectorKeys.service],
-      set: { encryptedKey, updatedAt: new Date() },
+      target: [
+        connectorFields.userId,
+        connectorFields.service,
+        connectorFields.field,
+      ],
+      set: { encryptedValue, updatedAt: new Date() },
     });
 }
 
-export function listKeys(userId: string) {
+export async function removeField(
+  userId: string,
+  service: Service,
+  field: string,
+): Promise<void> {
+  await db()
+    .delete(connectorFields)
+    .where(
+      and(
+        eq(connectorFields.userId, userId),
+        eq(connectorFields.service, service),
+        eq(connectorFields.field, field),
+      ),
+    );
+}
+
+export function listSavedFields(userId: string) {
   return db()
     .select({
-      service: connectorKeys.service,
-      updatedAt: connectorKeys.updatedAt,
+      service: connectorFields.service,
+      field: connectorFields.field,
+      updatedAt: connectorFields.updatedAt,
     })
-    .from(connectorKeys)
-    .where(eq(connectorKeys.userId, userId));
+    .from(connectorFields)
+    .where(eq(connectorFields.userId, userId));
 }
