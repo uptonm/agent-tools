@@ -1,0 +1,26 @@
+.busy {
+  opacity: 0.6;
+}
+
+@media (width > 768px) {
+  .opener {
+    display: none;
+  }
+}
+
+/* Without scripts nothing opens the sheet, so the row stays. */
+@media (width <= 768px) and (scripting: enabled) {
+  .row {
+    display: none;
+  }
+}
+
+@media (width <= 768px) and (scripting: none) {
+  .opener {
+    display: none;
+  }
+
+  .row button {
+    height: var(--touch);
+  }
+}

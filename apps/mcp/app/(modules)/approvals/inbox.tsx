@@ -1,3 +1,4 @@
+import { connectors } from "@agent-tools/catalog";
 import {
   EmptyState,
   GroupedList,
@@ -16,11 +17,13 @@ import {
   tidyRequests,
 } from "../../../db/approvals";
 import { PageHeader } from "../../../design/page-header";
+import { findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
-import { ago } from "../../../time";
-import { Untrusted } from "../../untrusted";
+import { agoAfter } from "../../../time";
+import { UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
+import { actionOf } from "./inputs";
 import { type NotRun, outcomeOf } from "./outcome";
 import { Request, TimeLeft } from "./request";
 
@@ -62,15 +65,31 @@ export async function Inbox({
     { subtitle, trail }: { subtitle: ReactNode; trail?: ReactNode },
   ) => (
     <ListRow
+      two
       key={each.id}
       href={`/approvals/${each.id}`}
       selected={each.id === id}
       lead={<ServiceTile service={each.service} size={32} />}
-      title={titleOf(each.service, each.tool)}
+      title={
+        <span className={styles.title}>
+          <span className="ls-trunc">{titleOf(each.service, each.tool)}</span>{" "}
+          <span className="ls-sr">from</span>{" "}
+          <UntrustedLine text={each.agentName} />
+        </span>
+      }
       subtitle={subtitle}
       trail={trail}
     />
   );
+  /** Ten of them can have the same title. */
+  const aboutOf = (each: SavedRequest) => {
+    const action = actionOf(each, findToolIn(connectors, each.tool)?.tool);
+    return action === undefined ? (
+      `Asked ${agoAfter(each.createdAt)}`
+    ) : (
+      <UntrustedLine text={action} />
+    );
+  };
   const groups: GroupedListProps["groups"] = [
     {
       title: "Waiting",
@@ -81,12 +100,7 @@ export async function Inbox({
         ) : (
           waiting.map((each) =>
             row(each, {
-              subtitle: (
-                <>
-                  <Untrusted text={each.agentName} />{" "}
-                  {ago(each.createdAt).toLowerCase()}
-                </>
-              ),
+              subtitle: aboutOf(each),
               trail: <TimeLeft request={each} />,
             }),
           )
@@ -99,7 +113,7 @@ export async function Inbox({
       count: unsure.length,
       children: unsure.map((each) =>
         row(each, {
-          subtitle: `You approved, ${ago(each.changedAt).toLowerCase()}`,
+          subtitle: aboutOf(each),
           trail:
             each.status === "running" ? (
               <StatusIndicator busy>Running</StatusIndicator>
@@ -116,7 +130,7 @@ export async function Inbox({
       count: ended.length,
       children: ended.map((each) =>
         row(each, {
-          subtitle: `${outcomeOf(each).short}, ${ago(each.changedAt).toLowerCase()}`,
+          subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
           trail: each.status === "done" && <HowItWent ending={each.ending} />,
         }),
       ),

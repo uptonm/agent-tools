@@ -1,3 +1,8 @@
+/* Also inside of another one, which has muted text. */
+.fold {
+  color: var(--text);
+}
+
 .fold[open] > summary > :global(.caret) {
   transform: rotate(180deg);
 }

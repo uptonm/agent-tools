@@ -12,6 +12,7 @@ import { describeRequest } from "../../../approvals/decide";
 import { attempt } from "../../../attempt";
 import { HOURS_TO_DECIDE, type SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
+import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
@@ -21,7 +22,7 @@ import { titleOf } from "../../../services/words";
 import { ago, lengthOf } from "../../../time";
 import { isFolded, Untrusted } from "../../untrusted";
 import { approveRequest, denyRequest } from "./actions";
-import { type Inputs, readInputs } from "./inputs";
+import { actionOf, type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
 import styles from "./request.module.css";
 
@@ -65,7 +66,8 @@ export async function Request({ request, notRun, isAlone }: Props) {
     return <Ended {...{ request, found, isAlone }} />;
   }
   const inputs = readInputs(request, found.tool);
-  const { action, preview, seen } = description ?? {};
+  const { preview, seen } = description ?? {};
+  const action = actionOf(request, found.tool);
   const outOfSight = [
     ...(action && isFolded(action) ? ["Wants to"] : []),
     ...(preview && isFolded(preview) ? ["What it would change"] : []),
@@ -74,6 +76,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
   return (
     <Frame
       request={request}
+      action={action}
       isAlone={isAlone}
       end={<TimeLeft request={request} prefix="Expires in" />}
       decision={
@@ -85,27 +88,29 @@ export async function Request({ request, notRun, isAlone }: Props) {
             </InlineAlert>
           )}
           <div className={styles.buttons}>
-            <form action={denyRequest}>
-              <input type="hidden" name="id" value={request.id} />
-              <SubmitButton size="lg" working="Denying…">
-                Deny
-              </SubmitButton>
-            </form>
-            {seen && (
-              <form action={approveRequest}>
+            <OneOf>
+              <form action={denyRequest}>
                 <input type="hidden" name="id" value={request.id} />
-                <input type="hidden" name="seen" value={seen} />
-                <SubmitButton size="lg" variant="primary" working="Running…">
-                  Approve
+                <SubmitButton size="lg" working="Denying…">
+                  Deny
                 </SubmitButton>
               </form>
-            )}
+              {seen && (
+                <form action={approveRequest}>
+                  <input type="hidden" name="id" value={request.id} />
+                  <input type="hidden" name="seen" value={seen} />
+                  <SubmitButton size="lg" variant="primary" working="Running…">
+                    Approve
+                  </SubmitButton>
+                </form>
+              )}
+            </OneOf>
           </div>
         </>
       }
     >
       {notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>}
-      <Details {...{ request, found, inputs, action, preview }} />
+      <Details {...{ request, found, inputs, preview }} isWaiting />
       {tried.ok ? (
         <InlineAlert tone="neutral">
           {found.connector.runsOn === "home-box" &&
@@ -128,13 +133,15 @@ export async function Request({ request, notRun, isAlone }: Props) {
 
 /** Who asks for what, around the rest. */
 function Frame({
-  request: { service, tool, agentName, agentReturnsTo },
+  request: { service, tool, status, agentName, agentReturnsTo },
+  action,
   isAlone,
   end,
   decision,
   children,
 }: {
   request: SavedRequest;
+  action: string | undefined;
   isAlone: boolean;
   end: ReactNode;
   decision?: ReactNode;
@@ -158,6 +165,12 @@ function Frame({
       <Title id={id} className="ls-h1">
         {titleOf(service, tool)}
       </Title>
+      {action !== undefined && (
+        <div className={styles.action}>
+          {status === "waiting" ? "Wants to" : "Wanted to"}{" "}
+          <Untrusted text={action} />
+        </div>
+      )}
       <Stack>{children}</Stack>
       {/* On a phone, that takes the place of the tabs. */}
       {decision && (
@@ -171,17 +184,18 @@ function Frame({
 
 function Details({
   title = "What will happen",
+  isWaiting,
   request: { tool, createdAt },
-  found: { connector },
+  found: { connector, tool: foundTool },
   inputs: { short, long, leftOut },
-  action,
   preview,
 }: {
   title?: string;
+  /** Whether there's still something to decide. */
+  isWaiting?: boolean;
   request: SavedRequest;
   found: FoundTool;
   inputs: Inputs;
-  action?: string | undefined;
   preview?: string | undefined;
 }) {
   return (
@@ -191,11 +205,18 @@ function Details({
           labelWidth={104}
           items={[
             connectorFact(connector),
-            ...(action === undefined
-              ? []
-              : [{ label: "Wants to", value: <Untrusted text={action} /> }]),
             ...short,
             ...aboutFacts(tool, createdAt),
+            ...(isWaiting
+              ? [
+                  {
+                    label: "Why it asks",
+                    value: foundTool.alwaysAsks
+                      ? "This tool always asks first, also on Allow."
+                      : "When it asked, this agent was on Ask me.",
+                  },
+                ]
+              : []),
           ]}
         />
         <p className={`ls-help ${styles.note}`}>
@@ -259,21 +280,28 @@ function Ended({
   const { service, tool, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);
+  const label = found?.connector.label ?? service;
   return (
     <Frame
       request={request}
+      action={actionOf(request, found?.tool)}
       isAlone={isAlone}
       end={<span className="ls-time">{ago(changedAt)}</span>}
     >
       {ending?.ok === false ? (
         <InlineAlert tone="danger" title="Approved, but it didn't work:">
           <Untrusted text={ending.message} />
+          <p className={styles.next}>
+            {`Look in ${label} whether something changed anyway. To try it again, the agent has to ask again.`}
+          </p>
         </InlineAlert>
       ) : (
         <InlineAlert tone={tone}>
           {text}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
+          {status === "unknown" &&
+            ` Look in ${label} before you let the agent try again.`}
         </InlineAlert>
       )}
       {found && input !== undefined ? (
@@ -288,10 +316,7 @@ function Ended({
           <DescriptionList
             labelWidth={104}
             items={[
-              connectorFact({
-                service,
-                label: found?.connector.label ?? service,
-              }),
+              connectorFact({ service, label }),
               ...aboutFacts(tool, createdAt),
             ]}
           />

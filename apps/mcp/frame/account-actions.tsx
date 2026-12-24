@@ -1,6 +1,12 @@
 "use client";
 
-import { Button, DropdownMenu, Icon } from "@agent-tools/design-kit";
+import {
+  Avatar,
+  Button,
+  DropdownMenu,
+  Icon,
+  InlineCode,
+} from "@agent-tools/design-kit";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { Mark } from "../design/mark";
 
@@ -54,6 +60,36 @@ export function AccountButtons() {
       <Button variant="raised" size="touch" block onClick={manage}>
         Manage account
       </Button>
+    </>
+  );
+}
+
+/** Clerk's script knows it, a moment after the page is there. */
+export function AccountEmail() {
+  const { user } = useUser();
+  return user?.primaryEmailAddress?.emailAddress ?? "the owner";
+}
+
+/** The same for an account that may have no address. That one, and a page without a script, has its ID. */
+export function SignedInAs({ id }: { id: string }) {
+  const { isLoaded, user } = useUser();
+  const email = user?.primaryEmailAddress?.emailAddress;
+  const sentence = (
+    <> You are signed in as {email ?? <InlineCode>{id}</InlineCode>}.</>
+  );
+  return isLoaded ? sentence : <noscript>{sentence}</noscript>;
+}
+
+/** For the foot of a card. Without a way to another account: only the owner sees such a page. */
+export function AccountInUse() {
+  const { user } = useUser();
+  const email = user?.primaryEmailAddress?.emailAddress;
+  return (
+    <>
+      {email && <Avatar name={email} size={20} />}
+      <span className="ls-grow ls-trunc">
+        <AccountEmail />
+      </span>
     </>
   );
 }

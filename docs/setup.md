@@ -570,11 +570,11 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 
 Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
 
-An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, choose so under **What its list of tools has** on the Agents page.
+An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, open the agent on the Agents page and choose so under **Its list of tools**.
 
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
-A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on the Agents page is the only way back, and it then starts over with the defaults.
+A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with the defaults.
 
 ## Check and clean up
 

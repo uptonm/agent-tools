@@ -103,7 +103,7 @@ Waiting for you to connect this machine...
 Signed in as ${hostname()}.
 `,
   });
-  expect(page).toContain("<h1>Connected</h1>");
+  expect(page).toContain("<h1>Agent Tools CLI is connected</h1>");
   expect((await machine.run("--help")).exitCode).toBe(0);
 
   const token = await machine.token();
@@ -151,9 +151,9 @@ test("a code from a link is only shown, until the owner says that it matches", a
   const question = matches.response.headers.get("location") ?? "";
   expect(question).toMatch(/^\/device\?request=[0-9a-f-]{36}$/);
   const asked = visible(await (await owner().open(question)).text());
-  expect(asked).toContain("<h1>Connect this machine?</h1>");
+  expect(asked).toContain("<h1>Connect Agent Tools CLI?</h1>");
   expect(asked).toContain("Somebody's laptop");
-  expect(asked).toContain("linux");
+  expect(asked).toContain("Linux");
   expect(asked).toContain("Less than a minute ago");
   expect(asked).toContain(code);
   await wait(3);
@@ -172,6 +172,51 @@ test("a code from a link is only shown, until the owner says that it matches", a
   );
   expect(await answerFor(token)).toBe("denied");
   expect(await count("machines")).toBe(0);
+});
+
+test("a link for Home Connection leads on to it, with the new machine", async () => {
+  const LEADS_ON = "Go on to Home Connection";
+  /** Connects a machine from its link. Returns the page after that. */
+  async function follow(query: string, answer = "connected") {
+    const browser = owner();
+    const { code } = await ask({ name: "box" });
+    const link = `/device?user_code=${code}${query}`;
+    const question = await browser.submit(link, 'name="matches"', {
+      matches: "yes",
+    });
+    const asked = question.response.headers.get("location") ?? "";
+    expect(await (await browser.open(asked)).text()).not.toContain(LEADS_ON);
+    const { response } = await browser.submit(asked, 'name="answer"', {
+      answer,
+    });
+    const outcome = response.headers.get("location") ?? "";
+    return visible(await (await browser.open(outcome)).text());
+  }
+  for (const query of [
+    "",
+    "&for=",
+    "&for=home-box",
+    "&for=Home-Connection",
+    "&for=//evil.example",
+    "&for=home-connection&for=home-connection",
+  ]) {
+    const page = await follow(query);
+    expect([
+      query,
+      page.includes("<h1>Agent Tools CLI is connected</h1>"),
+    ]).toEqual([query, true]);
+    expect([query, page.includes(LEADS_ON)]).toEqual([query, false]);
+  }
+  const denied = await follow("&for=home-connection", "denied");
+  expect(denied).toContain("<h1>Nothing was connected</h1>");
+  expect(denied).not.toContain(LEADS_ON);
+
+  const page = await follow("&for=home-connection");
+  expect(page).toContain(LEADS_ON);
+  const { rows } = await database.query(
+    "select id from machines order by created_at desc limit 1",
+  );
+  expect(page).toContain(`href="/home-box?machine=${rows[0].id}"`);
 });
 
 test.each([
@@ -236,7 +281,7 @@ test("each request is answered once, whoever presses, and however often", async 
   // The code still finds it, and only says what became of it.
   const again = await clients.enterCode(code);
   expect(await (await first.open(again)).text()).toContain(
-    "<h1>Connected</h1>",
+    "<h1>Agent Tools CLI is connected</h1>",
   );
 
   const other = await ask();
@@ -277,7 +322,7 @@ test("an answer after ten minutes connects nothing, and the page says so", async
   await wait(10);
   await ask();
   expect(await (await browser.open(question)).text()).toContain(
-    "This code is too old. Look at your machine.",
+    "This code is too old. Run the command again, unless your machine is connected.",
   );
 });
 
@@ -401,7 +446,7 @@ test("strangers who ask all the time can't push the owner's request out", async 
   await ask({ address: "192.0.2.1" });
   expect(await count("machine_requests")).toBe(10_000);
   expect(await answerFor(mine.token)).toBe("waiting");
-  expect(await clients.connectMachine(mine.code)).toContain("Connected");
+  expect(await clients.connectMachine(mine.code)).toContain("is connected");
   // It doesn't say where anybody is.
   expect(await saved()).not.toMatch(/198\.51|2001:db8/);
 });
@@ -469,9 +514,17 @@ test("a code is found however it's typed, and trying many is stopped", async () 
     expect(await clients.enterCode(typed)).toStartWith("/device?request=");
   }
   const problemWith = async (typed: string) => {
-    const address = await clients.enterCode(typed);
-    const page = visible(await (await owner().open(address)).text());
-    return page.match(/<p role="alert">(.*?)<\/p>/)?.[1];
+    const { response } = await owner().submit("/device", 'name="code"', {
+      code: typed,
+    });
+    const page = visible(await response.text());
+    // It stays there, to be corrected.
+    const letters = typed
+      .toUpperCase()
+      .replace(/[^B-Z]|[EIOUY]/g, "")
+      .slice(0, 8);
+    expect(page).toContain(`value="${letters}"`);
+    return page.match(/<p[^>]* role="alert"><svg.*?<\/svg>(.*?)<\/p>/)?.[1];
   };
   // None of these can be a code, so they don't count as tries.
   for (const typed of ["BCDF", "AAAA-AAAA", "1234-5678", "<b>", `${code}B`]) {
@@ -483,7 +536,8 @@ test("a code is found however it's typed, and trying many is stopped", async () 
       "We don't know this code. Check it on your machine.",
     );
   }
-  const stopped = "That's too many tries. Wait ten minutes.";
+  const stopped =
+    "That's too many tries. Wait ten minutes, then run the command again for a new code.";
   expect(await problemWith(wrong)).toBe(stopped);
   expect(await problemWith(code)).toBe(stopped);
   await database.query(

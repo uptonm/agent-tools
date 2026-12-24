@@ -1,4 +1,29 @@
-/* As high as the label in it, so that both start on the same line as an error that needs several. */
+/* What's in it gives way with "…", and its first part never takes more than half of it. */
+.line,
+.twin {
+  display: flex;
+  gap: var(--space-6);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.line > *,
+.twin > * {
+  flex: none;
+}
+
+.line > :global(.ls-trunc),
+.line > :global(.untrusted),
+.twin > :global(.untrusted) {
+  flex: 0 1 auto;
+}
+
+.line > :global(:first-child:is(.ls-trunc, .untrusted)) {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+/* An error is there in full, on as many lines as it needs. */
 .notes {
   display: flex;
   flex-wrap: wrap;
@@ -6,4 +31,23 @@
   gap: var(--space-4) var(--space-8);
   margin-top: var(--space-4);
   line-height: 20px;
+}
+
+.notes > .line,
+.notes > .twin {
+  gap: var(--space-8);
+  max-width: 100%;
+}
+
+/* The address tells two agents of one name apart, so it gets most of a phone's line. */
+@media (width <= 768px) {
+  /* Its icon is enough here. A screen reader still says the word. */
+  .twin > :global(.ls-badge) {
+    gap: 0;
+    font-size: 0;
+  }
+
+  .twin > :global(.ls-trunc) {
+    max-width: 80px;
+  }
 }

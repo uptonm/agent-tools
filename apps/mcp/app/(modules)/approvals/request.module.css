@@ -42,7 +42,21 @@
   margin-bottom: var(--space-20);
 }
 
+.request > :global(.ls-h1):has(+ .action) {
+  margin-bottom: var(--space-8);
+}
+
+.action {
+  margin-bottom: var(--space-20);
+  color: var(--text-muted);
+  font: var(--text-body);
+}
+
 .note {
+  margin-top: var(--space-8);
+}
+
+.next {
   margin-top: var(--space-8);
 }
 

@@ -25,6 +25,19 @@ export interface Inputs {
   leftOut: { name: string; description?: string }[];
 }
 
+/** "comment on issue ENG-18". Undefined once its values are deleted, or when the tool wouldn't take them any more. */
+export function actionOf(
+  { input }: SavedRequest,
+  tool: Tool | undefined,
+): string | undefined {
+  if (input === undefined) return undefined;
+  try {
+    return tool?.actionOf?.(input);
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the agent called the tool with, and what the tool has for the rest. */
 export function readInputs(
   { id, input }: SavedRequest,

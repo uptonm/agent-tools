@@ -1,5 +1,4 @@
 import { wayBack } from "../../renew";
-import "../plain.css";
 import { Renew } from "./renew";
 
 export const metadata = { title: "One moment" };
@@ -12,9 +11,5 @@ export default async function RenewPage({
 }) {
   const { to, ask, failed } = await searchParams;
   const firstStep = failed ? "failed" : ask ? "asking" : "renewing";
-  return (
-    <main className="plain">
-      <Renew {...wayBack(to)} firstStep={firstStep} />
-    </main>
-  );
+  return <Renew {...wayBack(to)} firstStep={firstStep} />;
 }

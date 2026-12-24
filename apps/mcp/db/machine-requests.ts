@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { MachineAnswer, NewMachine } from "@agent-tools/internal";
 import { and, DrizzleQueryError, eq, gt, lt, sql } from "drizzle-orm";
+import { inTwoHalves, LENGTH, LETTERS } from "../machine-code";
 import { db } from "./client";
 import { hashOf } from "./hash";
 import { findMachine } from "./machines";
@@ -18,27 +19,12 @@ const MOST_FROM_ONE_NETWORK = 10;
 const MOST_IN_ALL = 10_000;
 const MOST_WRONG_CODES = 10;
 
-/** Without vowels, so no words. None looks like a digit or like another one. */
-const LETTERS = "BCDFGHJKLMNPQRSTVWXZ";
-const LENGTH = 8;
-
 const ago = (minutes: number) => sql`now() - ${`${minutes} minutes`}::interval`;
 
 const newCode = () =>
   Array.from({ length: LENGTH }, () => LETTERS[randomInt(LETTERS.length)]).join(
     "",
   );
-
-/** As people read and compare it. */
-const inTwoHalves = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
-
-/** A code as somebody typed it, or as it's in a link. Undefined when it can't be one. */
-export function readCode(typed: string): string | undefined {
-  const code = typed.toUpperCase().replace(/[\s-]/g, "");
-  const isCode =
-    code.length === LENGTH && [...code].every((each) => LETTERS.includes(each));
-  return isCode ? inTwoHalves(code) : undefined;
-}
 
 /** Drizzle's errors repeat the values of a query, and errors end up in the log. */
 function withoutValues(error: unknown): never {
@@ -115,11 +101,12 @@ export async function answerFor(token: string): Promise<MachineAnswer> {
     : "expired";
 }
 
-/** For the owner, by the ID that they got for a code. */
+/** For the owner, by the ID that they got for a code. With the machine, once it's connected. */
 export async function readMachineRequest(id: string) {
   const [request] = await db()
-    .select(columns)
+    .select({ ...columns, machineId: machines.id })
     .from(machineRequests)
+    .leftJoin(machines, eq(machines.tokenHash, machineRequests.tokenHash))
     .where(eq(machineRequests.id, id));
   return request;
 }

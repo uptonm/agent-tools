@@ -75,7 +75,12 @@ async function Answered({ notice, ...props }: Props & { notice: ReactNode }) {
           icon="grid"
           title="Nothing connected yet"
           actions={
-            <Button href="/connectors/add" variant="primary" icon="plus">
+            <Button
+              href="/connectors/add"
+              variant="primary"
+              icon="plus"
+              className="main-action"
+            >
               Add a connector
             </Button>
           }

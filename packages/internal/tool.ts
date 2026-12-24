@@ -93,8 +93,13 @@ export interface Tool {
   /** Throws the ToolError that `run` would for bad input or a missing confirmation. */
   check(input: unknown): void;
   /**
-   * What a call would do, for whoever approves it. Only a tool that changes
-   * something has it. Throws for bad input, and when the preview throws.
+   * What a call would do, in a few words: "comment on issue ENG-18". Looks
+   * nothing up. Only a tool that changes something has it. Throws for bad input.
+   */
+  actionOf?(input: unknown): string;
+  /**
+   * The same with a preview, for whoever approves it. Throws for bad input, and
+   * when the preview throws.
    */
   describe?(input: unknown, context: ToolContext): Promise<ToolSummary>;
   run(input: unknown, context: ToolContext): Promise<unknown>;
@@ -184,6 +189,8 @@ export function defineTool<Input extends z.ZodObject>(
       throw new ToolError("confirmation_required", refusal, { preview });
     },
     ...(definition.effect !== "read" && {
+      actionOf: (rawInput: unknown) =>
+        definition.action(prepare(rawInput).values),
       async describe(rawInput: unknown, context: ToolContext) {
         const { values } = prepare(rawInput);
         return {

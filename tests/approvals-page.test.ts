@@ -292,7 +292,7 @@ test("when the server stops halfway, the owner and the agent hear that it may ha
   expect(later).toContain("c.example.net");
   expect(() => findForm(later, ">Approve<")).toThrow();
   expect(await press(again, page, "Approve", id)).toContain(
-    "It may have been done, so check that first.",
+    "It may have been done. Look in Cloudflare before you let the agent try again.",
   );
   expect(await agent.answer(id)).toMatchObject({
     output: { status: "unknown" },

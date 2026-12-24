@@ -12,6 +12,12 @@
   vertical-align: top;
 }
 
+.untrusted.line {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .untrusted mark {
   border-radius: var(--radius-4);
   background: var(--warning-tint);
@@ -29,8 +35,8 @@
   }
 }
 
-/* The kit cuts long text in a row. This text is always there in full. */
-.ls-trunc:has(.untrusted) {
+/* The kit cuts long text in a row. This text is there in full, unless it's a line. */
+.ls-trunc:has(.untrusted:not(.line)) {
   overflow: visible;
   white-space: normal;
 }

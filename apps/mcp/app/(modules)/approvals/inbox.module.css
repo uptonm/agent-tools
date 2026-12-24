@@ -11,6 +11,26 @@
   flex-direction: column;
 }
 
+/* The box of the action needs some room below the one of the name. */
+.list :global(.ls-lrow > .main) {
+  gap: 3px;
+}
+
+/* The agent's name gives way first. */
+.title {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.title > :first-child {
+  flex: none;
+  max-width: calc(100% - 62px);
+}
+
+.title > :last-child {
+  font-weight: 450;
+}
+
 .none {
   padding: var(--space-8);
   color: var(--text-muted);
