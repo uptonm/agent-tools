@@ -20,6 +20,7 @@
     "packages/catalog",
     "server"
   ],
+  "clock": [],
   "connect": [
     "calls/check-connector",
     "db",

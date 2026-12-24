@@ -1,0 +1,21 @@
+/**
+ * Something the site does by itself once its time has come. Each one is an
+ * entry in `jobs.ts`, so `clock` never knows which part of the site it's from.
+ */
+export interface Job {
+  /** In lowercase with dashes, and the same for good: the database knows a job by it. */
+  readonly name: string;
+  /**
+   * When it next has something to do. A time that's past means now, and null
+   * that nothing waits. It reads its own tables, and `clock` only asks while
+   * the database is awake anyway.
+   */
+  readonly due: () => Promise<Date | null>;
+  /**
+   * Does what's due at `now`, and nothing else: anybody can make `clock` look.
+   * It may run again after a run that broke off, so twice has to be safe.
+   * When it throws, `clock` tries it again an hour later. So catch what goes
+   * wrong with one thing among many, and give that thing a later time yourself.
+   */
+  readonly run: (now: Date) => Promise<void>;
+}
