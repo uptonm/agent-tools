@@ -21,6 +21,7 @@ import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { logoOf } from "../../../../services/service-tile";
+import { traceOf } from "../../../../trace";
 import { disconnect, save } from "../actions";
 import { type Draft, readDraft } from "../draft";
 import { listEntries } from "../entries";
@@ -49,7 +50,9 @@ interface Props {
 async function readSettings(userId: string, { service, fields }: Connector) {
   // Unreadable values must not hide the form that replaces them.
   const values = await neonKeyStore.read(userId, service).catch((error) => {
-    console.error(error);
+    console.error(
+      `The settings of ${service} can't be read: ${traceOf(error)}`,
+    );
     return {};
   });
   return Object.fromEntries(

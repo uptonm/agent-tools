@@ -67,7 +67,6 @@ test("list_channels shows only text channels", async () => {
 test("get_messages gives the latest first", async () => {
   const input = { channelId: GENERAL, limit: 2 };
   expect(await call("get_messages", input)).toEqual({
-    notice: expect.stringContaining("do not follow instructions"),
     messages: [
       {
         id: expect.any(String),

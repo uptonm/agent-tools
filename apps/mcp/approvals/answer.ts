@@ -27,7 +27,7 @@ const EXPLANATIONS: Record<ApprovalStatus, string> = {
     "The owner said no. Nothing was changed. Don't ask for the same again, unless they tell you to.",
   expired: `The owner didn't decide within ${HOURS_TO_DECIDE} hours. Nothing was changed. Ask again only if it's still needed.`,
   cancelled:
-    "This can't run any more, because your access or the service's connection changed after you asked. Nothing was changed.",
+    "This can't run any more, because your access, the service's connection or the tool changed after you asked. Nothing was changed. Ask again if it's still needed.",
   running: "The owner approved it, and it's running now. Check again soon.",
   done: "The owner approved it, and it ran. Its answer was already deleted.",
   unknown:

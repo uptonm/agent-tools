@@ -36,9 +36,11 @@ function checkLength({ inputSchema }: Tool, input: unknown): void {
 export async function requestApproval(
   { userId, agentId }: AgentCaller,
   { connector, tool }: FoundTool,
-  input: unknown,
+  rawInput: unknown,
 ): Promise<{ id: string; message: string }> {
-  tool.check(input);
+  tool.check(rawInput);
+  // From here on, there's only what the tool makes of it: that's saved, shown, compared and run.
+  const input = tool.clean(rawInput);
   checkLength(tool, input);
   await tidyRequests();
   const { service, fields } = connector;

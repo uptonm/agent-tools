@@ -3,7 +3,7 @@ import { requestApproval } from "./approvals/request";
 import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import type { Via } from "./db/schema";
-import { logged } from "./log-call";
+import { knownName, logged } from "./log-call";
 import { isWaiting, mayCall, refusalFor } from "./may-call";
 import { findTool, runTool } from "./run-tool";
 
@@ -40,7 +40,7 @@ export function callTool(
         throw new ToolError("approval_required", request.message);
       }
       throw notAllowed(caller, name);
-    });
+    }, knownName(name));
     return { result, approvalId };
   });
 }

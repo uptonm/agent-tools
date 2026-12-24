@@ -27,6 +27,9 @@ async function loadApp() {
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const decide = await import("../apps/mcp/approvals/decide");
   const requests = await import("../apps/mcp/db/approvals");
+  const { connectionVersion } = await import(
+    "../apps/mcp/approvals/connection-version"
+  );
   const agents = await import("../apps/mcp/db/agents");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const connections = await import("../apps/mcp/db/connections");
@@ -36,6 +39,7 @@ async function loadApp() {
     getAnswer,
     ...decide,
     ...requests,
+    connectionVersion,
     ...agents,
     ...connections,
     changeFields,
@@ -201,6 +205,52 @@ test("an approved call runs, and the agent gets the tool's own answer", async ()
       ? decision.result.output
       : undefined,
   );
+});
+
+test("a call is saved, shown, compared and run as the tool reads it, not as the agent typed it", async () => {
+  const agent = await addAgent();
+  const id = await ask(agent, { issue: " eng-18", body: "  Ship it.\n\n" });
+  expect(await app.readRequest(OWNER, id)).toMatchObject({
+    input: { issue: "ENG-18", body: "Ship it.", confirm: true },
+  });
+  // The same call, typed in another way.
+  expect(await ask(agent, { body: "Ship it.  " })).toBe(id);
+  await approve(id);
+  expect(sent).toEqual(["Ship it."]);
+});
+
+test("a request from before a deploy that the tool now reads in another way is cancelled", async () => {
+  const agent = await addAgent();
+  // As the version before this one saved it.
+  const save = async (input: object) => {
+    const saved = await app.saveRequest({
+      userId: OWNER,
+      agentId: agent.agentId,
+      service: "linear",
+      tool: "linear_comment_on_issue",
+      input,
+      connection: await app.connectionVersion(OWNER, "linear"),
+    });
+    return saved?.id ?? "";
+  };
+  for (const change of [
+    { body: " Ship it." },
+    { issue: "eng-18" },
+    { renamed: "x" },
+  ]) {
+    const id = await save({ ...COMMENT, ...change });
+    expect(await app.approve(OWNER, id, "seen")).toEqual({
+      status: "cancelled",
+    });
+    expect(await answerFor(agent, id)).toMatchObject({
+      output: { message: expect.stringContaining("the tool changed") },
+    });
+  }
+  expect(sent).toEqual([]);
+  // One that it reads as it was saved still runs.
+  const { confirm, body, issue } = COMMENT;
+  await approve(await save({ confirm, body, issue }));
+  expect(sent).toEqual([body]);
 });
 
 test("the tool's own failure is the answer too", async () => {
@@ -687,6 +737,32 @@ test("a log that hangs holds nobody up for long", async () => {
   // It's still there in the end.
   while ((await app.listCalls(OWNER)).length === 0) await Bun.sleep(20);
 }, 20_000);
+
+test("the server's log says which tool failed unexpectedly, and not with what", async () => {
+  const agent = await addAgent();
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  await database.query("alter table connector_fields rename to gone");
+  const results = [
+    await app.callTool(agent, "mcp", "linear_get_issue", { issue: "ENG-18" }),
+    await comment(agent),
+  ];
+  await database.query("alter table gone rename to connector_fields");
+  const lines = log.mock.calls.map((each) => each.map(String).join(" "));
+  log.mockRestore();
+  for (const result of results) {
+    expect(result).toMatchObject({ ok: false, error: { code: "internal" } });
+  }
+  // 42P01 is Postgres's code for a table that isn't there.
+  expect(lines).toEqual([
+    expect.stringMatching(/^linear_get_issue failed: \w+ \(42P01\)\n {4}at /),
+    expect.stringMatching(
+      /^linear_comment_on_issue failed: \w+ \(42P01\)\n {4}at /,
+    ),
+  ]);
+  for (const text of [OWNER, "ENG-18", COMMENT.body, "params"]) {
+    expect(lines.join()).not.toContain(text);
+  }
+});
 
 test("text that Postgres can't keep doesn't stop the log", async () => {
   const agent = allowed(await addAgent());

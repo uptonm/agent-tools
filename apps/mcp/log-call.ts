@@ -40,11 +40,8 @@ const MOST_NAME_CHARACTERS = 100;
 const storable = (text: string) => text.replaceAll("\0", "\uFFFD");
 
 /** For the server's log. A name that isn't a tool's could be anything. */
-function summarize(name: string, result: ToolResult): string {
-  const isKnown = catalog.some((tool) => tool.name === name);
-  const outcome = result.ok ? "ok" : result.error.code;
-  return `${isKnown ? name : "an unknown tool"} (${outcome})`;
-}
+export const knownName = (name: string): string =>
+  catalog.some((tool) => tool.name === name) ? name : "an unknown tool";
 
 /**
  * Runs one call and logs it. `run` may name the approval that it's about. What
@@ -60,7 +57,8 @@ export async function logged(
   const startedAt = performance.now();
   const { result, approvalId } = await run();
   const durationMs = Math.round(performance.now() - startedAt);
-  await note(`${summarize(name, result)} in the activity log`, async () =>
+  const what = `${knownName(name)} (${result.ok ? "ok" : result.error.code})`;
+  await note(`${what} in the activity log`, async () =>
     recordCall({
       userId: caller.userId,
       machineId: caller.kind === "machine" ? caller.machineId : null,

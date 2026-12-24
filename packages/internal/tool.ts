@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { ToolError } from "./errors";
 import type { KeyStore, Service } from "./key-store/key-store";
@@ -83,6 +84,12 @@ export interface Tool {
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
+  /**
+   * The input as the tool reads it, for whoever approves it: spaces that it
+   * cuts off are gone, and JSON only holds what counts. A call with this does
+   * the same as one with the original. Throws for bad input.
+   */
+  clean(input: unknown): Record<string, unknown>;
   /** Throws the ToolError that `run` would for bad input or a missing confirmation. */
   check(input: unknown): void;
   /**
@@ -108,6 +115,16 @@ function check<Schema extends z.ZodType>(
   const parsed = schema.safeParse(input);
   if (parsed.success) return parsed.data;
   throw new ToolError("invalid_input", z.prettifyError(parsed.error));
+}
+
+/** The plainest form that a tool reads as the same value. */
+function cleanValue(schema: z.ZodType, raw: unknown): unknown {
+  const value = check(schema, raw);
+  // A list and an object come as text, because inputs are flat.
+  const asText = Array.isArray(value) ? value.join(",") : JSON.stringify(value);
+  const isSame = (form: unknown) =>
+    isDeepStrictEqual(schema.safeParse(form).data, value);
+  return [value, asText].find(isSame) ?? raw;
 }
 
 export function defineTool<Input extends z.ZodObject>(
@@ -149,6 +166,16 @@ export function defineTool<Input extends z.ZodObject>(
     check(rawInput) {
       const { refusal } = prepare(rawInput);
       if (refusal) throw new ToolError("confirmation_required", refusal);
+    },
+    clean(rawInput) {
+      prepare(rawInput);
+      const given = Object.entries(Object(rawInput));
+      return Object.fromEntries(
+        given.flatMap(([name, raw]) => {
+          const schema = shown.shape[name];
+          return schema ? [[name, cleanValue(schema, raw)]] : [];
+        }),
+      );
     },
     async run(rawInput, context) {
       const { values, refusal } = prepare(rawInput);

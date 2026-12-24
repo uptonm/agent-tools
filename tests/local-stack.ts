@@ -125,6 +125,19 @@ export async function startLocalStack(
   }
 
   let server = await startServer(toSettings(apps));
+
+  /**
+   * Makes room for another one. A page that a test didn't read to its end keeps
+   * the server for 4 seconds. Only `stop` leaves it all the time it wants, as a
+   * real deploy does.
+   */
+  async function endServer() {
+    server.kill();
+    const timer = setTimeout(() => server.kill("SIGKILL"), 1_000);
+    await server.exited;
+    clearTimeout(timer);
+  }
+
   // For ctrl-c, when Postgres stops itself and ends this process.
   process.once("exit", () => {
     server.kill();
@@ -154,8 +167,7 @@ export async function startLocalStack(
     },
     /** What a deploy with other settings does: the app starts again with only these services. */
     async deploy(apps: ServiceApps) {
-      server.kill();
-      await server.exited;
+      await endServer();
       server = await startServer(toSettings(apps));
     },
     /**
@@ -164,8 +176,7 @@ export async function startLocalStack(
      * instance doesn't have stay as they were.
      */
     async switchClerk(other: typeof clerk) {
-      server.kill();
-      await server.exited;
+      await endServer();
       clerk = other;
       Object.assign(env, other.env);
       await runInApp(["bun", "run", "build"], env);
@@ -173,8 +184,7 @@ export async function startLocalStack(
     },
     /** What changing some settings and deploying again does. Undefined removes one. */
     async changeSettings(settings: Record<string, string | undefined>) {
-      server.kill();
-      await server.exited;
+      await endServer();
       server = await startServer({ ...toSettings(apps), ...settings });
     },
     /** The check that a deploy runs first, with these settings. */
