@@ -293,7 +293,7 @@ What holds for all of them:
 | `github issues list`        | read          | `github_list_issues`   | read          |                                                                                                                                     |
 | `github issues get`         | read          | `github_get_issue`     | read          |                                                                                                                                     |
 | `github notifications list` | read          | Not ported             |               | GitHub only gives a person's inbox to that person's own classic token. The App has no inbox and can't ask for one.                  |
-| `github releases list`      | read          | `github_list_releases` | read          | Published ones only. GitHub shows drafts to people who can write.                                                                   |
+| `github releases list`      | read          | `github_list_releases` | read          | With the drafts where the App may write. The result says when they're left out.                                                     |
 | `github search code`        | read          | `github_search_code`   | read          | Finds private code only in a repo you name, because GitHub leaves private repos out of an App's wider searches. The result says so. |
 
 ## graphite: 12 of 12

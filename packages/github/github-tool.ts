@@ -25,7 +25,7 @@ export function defineGithubChange<Input extends z.ZodObject>({
   );
 }
 
-/** `defineTool` with GitHub connected, for everything that only looks. GitHub itself refuses it a change. */
+/** `defineTool` with GitHub connected, for everything that only looks. GitHub itself refuses it a change. Only `getWithDrafts` asks with more. */
 export function defineGithubTool<Input extends z.ZodObject>(
   definition: ToolDefinition<Input, GithubContext>,
 ): Tool {
