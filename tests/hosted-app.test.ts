@@ -2,6 +2,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { catalog } from "@agent-tools/catalog";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
 import { createClients, findForm } from "./clients";
@@ -134,6 +138,40 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   });
   await expect(callMcp(token, {})).rejects.toThrow("Signed out");
   expect(await countCalls()).toBe(3);
+});
+
+test("today's MCP clients get the same tools and answers as older ones", async () => {
+  const token = await (await createSignedInMachine()).token();
+  const older = await callMcp(token, { limit: 2 });
+
+  const client = new Client(
+    { name: "test", version: "0.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+  );
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL("/api/mcp", stack.app), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+    }),
+  );
+  const { tools } = await client.listTools();
+  expect(tools).toEqual(older.tools as typeof tools);
+  const call = (name: string, input: Record<string, unknown>) =>
+    client.callTool({ name, arguments: input });
+  expect(await call("linear_list_my_issues", { limit: 2 })).toMatchObject({
+    isError: false,
+    content: older.content,
+  });
+
+  // 3 MB is the largest file a tool takes, and base64 makes it a third longer.
+  const text = "a".repeat(4 * 1024 * 1024);
+  const refused = "invalid_input: No such tool.";
+  expect(await call("no_such_tool", { text })).toMatchObject({
+    content: [{ text: refused }],
+  });
+  expect(await callMcp(token, { text }, "no_such_tool")).toMatchObject({
+    text: refused,
+  });
+  await client.close();
 });
 
 test("the CLI and MCP report bad input and a sign-in that ended the same way", async () => {

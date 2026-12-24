@@ -3,7 +3,7 @@ import {
   fileOutputSchema,
   type ToolResult,
 } from "@agent-tools/internal";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
 
 function text(value: string) {
   return { type: "text" as const, text: value };
