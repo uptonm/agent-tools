@@ -39,7 +39,7 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
   },
   "github search code": {
     tool: "github_search_code",
-    note: "Finds private code only in repos the App is installed on.",
+    note: "Finds private code only in a repo you name, because GitHub leaves private repos out of an App's wider searches. The result says so.",
   },
   "assistant states list": { tool: "assistant_list_states" },
   "assistant states search": { tool: "assistant_search_states" },

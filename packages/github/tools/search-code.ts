@@ -7,7 +7,7 @@ import { limit, text, username } from "./inputs";
 export const searchCodeTool = defineGithubTool({
   name: "github_search_code",
   description:
-    "Search code on GitHub's default branches: repo, path, URL and the matching lines. Searches everywhere the App can see unless you give an owner or a repo.",
+    "Search code on GitHub's default branches: repo, path, URL and the matching lines. Private code is only searched in a repo you name. Without one, it searches public code, of everyone or of one owner.",
   effect: "read",
   input: z.strictObject({
     query: text().describe(

@@ -6,6 +6,10 @@ import { cut } from "../text";
 const MAX_FRAGMENTS = 3;
 const MAX_FRAGMENT = 300;
 
+/** GitHub leaves private repos out of an App's search without saying so. */
+const PUBLIC_ONLY =
+  "Private repos aren't included, because no repo was named. Name a repo to search it, private or not.";
+
 const matchesSchema = z.object({
   total_count: z.int(),
   incomplete_results: z.boolean(),
@@ -35,6 +39,7 @@ export async function searchCode(
     owner && `user:${owner}`,
     repo && `repo:${nameOf(repo)}`,
   ];
+  const isOneRepo = repo || /(^|\s)repo:/.test(query);
   const parameters = new URLSearchParams({
     q: parts.filter(Boolean).join(" "),
     per_page: String(limit),
@@ -46,6 +51,7 @@ export async function searchCode(
     response: matchesSchema,
   });
   return {
+    ...(isOneRepo ? {} : { note: PUBLIC_ONLY }),
     matches: found.items.map((item) => ({
       repo: item.repository.full_name,
       path: item.path,
