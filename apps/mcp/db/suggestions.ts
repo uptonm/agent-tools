@@ -56,8 +56,8 @@ type Transaction = Parameters<
 type Row = typeof suggestions.$inferSelect;
 type Names = Pick<Row, "id" | "userId" | "agentId" | "kind" | "textDigest">;
 type InText = Pick<Row, "textDigest">;
-/** One that the owner has nothing left to decide about, by the ID that its decision has too. */
-export type EmptyRequest = Pick<Row, "userId" | "kind" | "request">;
+/** What the owner decides about at once, by the ID that its decision has too. */
+export type OneRequest = Pick<Row, "userId" | "kind" | "request">;
 
 /** The owner said yes to these, and they can still be saved. */
 const CHOSEN: SuggestionStatus[] = ["saving", "failed"];
@@ -168,15 +168,24 @@ export async function readAgentName(
   return agent.name;
 }
 
+/** Only one of this request, whatever ID somebody comes with. */
+const oneOf = ({ userId, kind, request }: OneRequest, id: string) =>
+  and(
+    eq(suggestions.id, id),
+    eq(suggestions.userId, userId),
+    eq(suggestions.kind, kind),
+    eq(suggestions.request, request),
+  );
+
 /** One that has nothing in it any more has a status still. */
 export async function readStatus(
-  userId: string,
+  request: OneRequest,
   id: string,
 ): Promise<SuggestionStatus | undefined> {
   const [row] = await db()
     .select({ status: suggestions.status })
     .from(suggestions)
-    .where(and(eq(suggestions.id, id), eq(suggestions.userId, userId)));
+    .where(oneOf(request, id));
   return row?.status;
 }
 
@@ -374,11 +383,14 @@ export async function noteSaved({
 }
 
 /** The owner said yes, and it can't be saved. It stays readable, in case they try again. */
-export async function noteFailed(id: string): Promise<void> {
+export async function noteFailed(
+  request: OneRequest,
+  id: string,
+): Promise<void> {
   await db()
     .update(suggestions)
     .set({ status: "failed", changedAt: now })
-    .where(and(eq(suggestions.id, id), eq(suggestions.status, "saving")));
+    .where(and(oneOf(request, id), eq(suggestions.status, "saving")));
 }
 
 /** They don't try again. From now on, no try starts any more. */
@@ -511,9 +523,9 @@ export async function findOwnOpen(
 /** Those with nothing open left in them. Only with the lock, or one could join them meanwhile. Afterwards none can: it only joins one that waits. */
 async function emptyOf(
   transaction: Transaction,
-  ended: readonly EmptyRequest[],
-): Promise<EmptyRequest[]> {
-  const empty = new Map<string, EmptyRequest>();
+  ended: readonly OneRequest[],
+): Promise<OneRequest[]> {
+  const empty = new Map<string, OneRequest>();
   for (const { userId, kind, request } of ended) {
     const open = await transaction.$count(
       suggestions,
@@ -527,7 +539,7 @@ async function emptyOf(
 /** The same while the owner isn't looking. Returns the requests with nothing left in them, for `withdrawEmpty`. */
 export async function endOutdated(
   outdated: readonly OpenSuggestion[],
-): Promise<EmptyRequest[]> {
+): Promise<OneRequest[]> {
   const [first] = outdated;
   if (!first) return [];
   return db().transaction(async (transaction) => {
@@ -555,7 +567,7 @@ export const listWaiting = (text: TextPlace): Promise<OpenSuggestion[]> =>
 export async function cancelSuggestions(
   transaction: Transaction,
   agentId: string,
-): Promise<EmptyRequest[]> {
+): Promise<OneRequest[]> {
   const isWaiting = and(
     eq(suggestions.agentId, agentId),
     eq(suggestions.status, "waiting"),

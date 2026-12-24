@@ -85,6 +85,7 @@
   "suggestions": [
     "db/suggestions",
     "decisions",
+    "server/note",
     "texts/compare",
     "texts/paragraphs"
   ],

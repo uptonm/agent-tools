@@ -42,7 +42,7 @@ import {
   refusedAgents,
 } from "./schema/agents";
 import { approvals } from "./schema/approvals";
-import { cancelSuggestions, type EmptyRequest } from "./suggestions";
+import { cancelSuggestions, type OneRequest } from "./suggestions";
 
 /** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
 const MOST_WAITING = 20;
@@ -386,7 +386,7 @@ export async function setToolList(
 export async function disconnectAgent(
   userId: string,
   agentId: string,
-): Promise<EmptyRequest[]> {
+): Promise<OneRequest[]> {
   return db().transaction(async (transaction) => {
     const disconnected = await transaction
       .update(agents)

@@ -91,7 +91,7 @@ class Backups extends FakeHome {
   }
 
   get text() {
-    return this.texts.get(PLACE)?.text ?? "";
+    return this.textIn(PLACE) ?? "";
   }
 
   set text(text: string) {
@@ -363,7 +363,7 @@ test("a new text, and only while there's none", async () => {
     },
   });
   await yes(answered);
-  expect(home.texts.get(place)?.text).toBe("# New\n\nHi.\n");
+  expect(home.textIn(place)).toBe("# New\n\nHi.\n");
   expect(await statusOf(atlas, suggested)).toBe("saved");
   await expect(suggest(atlas, undefined, "# Other", { place })).rejects.toThrow(
     "There's a text with this name already.",
@@ -648,10 +648,12 @@ test("one that's being saved while the others end isn't forgotten", async () => 
   ({ answered } = await look());
   const [picked = ""] = answered.version?.split(" ") ?? [];
   let joined: Promise<unknown> | undefined;
-  home.whileSaving = () =>
-    new Promise((goOn) => {
-      joined = joinDuring(muse, async () => goOn(undefined));
-    });
+  home.whileSaving.push(
+    () =>
+      new Promise((goOn) => {
+        joined = joinDuring(muse, async () => goOn(undefined));
+      }),
+  );
   await choose(answered, picked);
   await joined;
   expect(await statusesOf(muse)).toEqual(["outdated"]);
@@ -728,7 +730,7 @@ test("one that no longer fits is gone, and its agent hears why", async () => {
   expect(await app.countWaiting(OWNER)).toBe(1);
   await fake.textChanged(OWNER, PLACE);
   expect(await app.countWaiting(OWNER)).toBe(1);
-  home.texts.delete(PLACE);
+  home.put(PLACE, undefined);
   await fake.textChanged(OWNER, PLACE);
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await statusOf(atlas, other)).toBe("outdated");
@@ -781,9 +783,9 @@ test("somebody who saves at the same moment loses nothing", async () => {
   const atlas = await addAgent("Atlas");
   const suggested = await suggest(atlas, NIGHTLY, LATER);
   const { answered } = await look();
-  home.whileSaving = async () => {
+  home.whileSaving.push(async () => {
     home.text = TEXT.replace("Every", "Each");
-  };
+  });
   await yes(answered);
   expect(home.text).toBe(TEXT.replace("Every", "Each").replace(NIGHTLY, LATER));
   expect(await statusOf(atlas, suggested)).toBe("saved");
@@ -887,6 +889,27 @@ test("an agent's suggestions end when it's disconnected, and others stay", async
 
   // When the server stops in the middle, it leaves as soon as the owner looks.
   await app.disconnectAgent(OWNER, muse.agentId);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+});
+
+test("a text that changed has changed, also when a request can't be taken away", async () => {
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  home.text = TEXT.replace(NIGHTLY, "It's gone.");
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  await database.query(
+    "alter table decisions add constraint never_gone check (status <> 'gone') not valid",
+  );
+  try {
+    await fake.textChanged(OWNER, PLACE);
+    expect(quiet).toHaveBeenCalledTimes(1);
+  } finally {
+    await database.query("alter table decisions drop constraint never_gone");
+    quiet.mockRestore();
+  }
+  expect(await statusOf(atlas, suggested)).toBe("outdated");
+  expect(await app.countWaiting(OWNER)).toBe(1);
   expect(await app.listWaiting(OWNER)).toEqual([]);
   expect(await app.countWaiting(OWNER)).toBe(0);
 });
@@ -1067,7 +1090,7 @@ test("the owner reads what really ended the one that they said yes to", async ()
   // Once it's being saved, it goes on without the agent.
   const muse = await addAgent("Muse");
   const second = await suggest(muse, NIGHTLY, LONGER);
-  home.whileSaving = () => disconnect(muse);
+  home.whileSaving.push(() => disconnect(muse));
   expect(await press()).toBe("done");
   expect(home.text).toContain(LONGER);
   expect((await rowOf(second)).status).toBe("saved");
@@ -1187,7 +1210,7 @@ test("an agent that keeps changing its own doesn't get in the way of a choice", 
     "while it's carried out": () => {
       onceAnswered(async () => {
         home.whileReading = change;
-        home.whileSaving = change;
+        home.whileSaving.push(change);
       });
     },
     "between two tries": () => {
@@ -1320,10 +1343,11 @@ test("a yes that got stuck is still about the one that was picked", async () => 
   home.fails = "for good";
   expect(await press(picked(first))).toBe("stuck");
   // The other one has a decision of its own by now, and this one is as it was.
-  expect((await fake.decision.show(answered))?.version).toBe(answered.version);
-  expect((await fake.decision.show(answered))?.details?.suggestions).toEqual([
-    { id: first.id, after: TEXT.replace(NIGHTLY, LATER) },
-  ]);
+  const itself = {
+    ...{ title: "Change Backups", version: answered.version },
+    details: { before: NIGHTLY, suggestions: [{ id: first.id, after: LATER }] },
+  };
+  expect(await fake.decision.show(answered)).toMatchObject(itself);
   const { stillCounts } = fake.decision;
   expect(await stillCounts(answered, picked(first))).toBe(true);
   expect(await stillCounts(answered, picked(second))).toBe(false);
@@ -1333,17 +1357,167 @@ test("a yes that got stuck is still about the one that was picked", async () => 
     const asked = { ...answered, ...other };
     expect(await stillCounts(asked, picked(first))).toBe(false);
   }
-  home.isDown = true;
-  await expect(stillCounts(answered, picked(first))).rejects.toThrow();
-  home.isDown = false;
-
+  // Whether it still fits is for the next try to find out.
   home.text = TEXT.replace(NIGHTLY, "It's gone.");
-  expect(await stillCounts(answered, picked(first))).toBe(false);
+  home.isDown = true;
+  expect(await stillCounts(answered, picked(first))).toBe(true);
+  expect(await fake.decision.show(answered)).toMatchObject(itself);
+  home.isDown = false;
   home.text = TEXT;
   const [request] = await requests();
   expect(await app.drop(OWNER, request?.id ?? "")).toBe("dropped");
   expect(await stillCounts(answered, picked(first))).toBe(false);
   quiet.mockRestore();
+});
+
+test("the owner can finish a yes that's in the text, though nobody could tell", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const place = "docs/specs/new.md";
+  for (const [before, after] of [
+    [NIGHTLY, LATER],
+    [undefined, "# New"],
+  ] as const) {
+    home.saved.length = 0;
+    const suggested = await suggest(atlas, before, after, {
+      place: before ? PLACE : place,
+    });
+    const request = await last();
+    home.fails = "after";
+    expect(await press()).toBe("answered");
+    home.isSilent = true;
+    for (let time = 0; time < 4; time++) await goOn();
+    const stuck = await open(request);
+    expect(stuck).toMatchObject({
+      ...{ status: "stuck", hasChanged: false, can: { tryAgain: true } },
+      shown: {
+        title: before ? "Change Backups" : "Add a new spec",
+        details: {
+          before: before ?? "",
+          suggestions: [{ id: suggested.id, after }],
+        },
+      },
+    });
+    const asked = { ...request, version: suggested.id };
+    expect(await fake.decision.stillCounts(asked, { answer: "yes" })).toBe(
+      true,
+    );
+    home.isSilent = false;
+    expect(await app.tryAgain(OWNER, stuck.id)).toBe("done");
+    expect(home.saved.map(({ id }) => id)).toEqual([suggested.id]);
+    expect(await statusOf(atlas, suggested)).toBe("saved");
+  }
+  quiet.mockRestore();
+});
+
+test("a try that hangs doesn't save what the owner has read isn't saved", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const other = "docs/specs/new.md";
+  for (const [place, before, after] of [
+    [PLACE, NIGHTLY, LATER],
+    [other, undefined, "# New"],
+  ] as const) {
+    const text = home.textIn(place);
+    const suggested = await suggest(atlas, before, after, { place });
+    const request = await last();
+    let goOnSaving = () => {};
+    const hangs = new Promise<void>((started) => {
+      home.whileSaving.push(() => {
+        started();
+        return new Promise<void>((goOn) => {
+          goOnSaving = goOn;
+        });
+      });
+    });
+    const first = press();
+    await hangs;
+    // Somebody has something else there for a while.
+    home.put(place, "Somebody's own.\n");
+    await goOn();
+    expect(await open(request)).toMatchObject({
+      status: "stuck",
+      problem: { text: expect.stringContaining("Nothing was saved.") },
+    });
+    home.put(place, text);
+    goOnSaving();
+    await first;
+    expect(home.saved).toEqual([]);
+    expect(home.textIn(place)).toBe(text);
+    expect(await statusOf(atlas, suggested)).toBe("outdated");
+  }
+  quiet.mockRestore();
+});
+
+test("a save that gets through while the next try looks isn't called too late", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  const request = await last();
+  let goOnSaving = () => {};
+  const hangs = new Promise<void>((started) => {
+    home.whileSaving.push(() => {
+      started();
+      return new Promise<void>((goOn) => {
+        goOnSaving = goOn;
+      });
+    });
+  });
+  // Nobody hears from this one that it worked.
+  home.fails = "after";
+  const first = press();
+  await hangs;
+  home.whileReading = async () => {
+    goOnSaving();
+    await first;
+  };
+  await goOn();
+  expect((await open(request)).status).toBe("done");
+  expect(await statusOf(atlas, suggested)).toBe("saved");
+  expect(home.saved.map(({ id }) => id)).toEqual([suggested.id]);
+  quiet.mockRestore();
+});
+
+test("an answer changes nothing of another request, whatever it comes with", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const own = await suggest(atlas, NIGHTLY, LATER);
+  const { answered } = await look();
+  const other = await suggest(muse, "Every machine makes one.", "All do.");
+  const elsewhere = (await look()).answered;
+  home.fails = "before";
+  await expect(yes(elsewhere)).rejects.toThrow("No way there");
+  const refuse = async (version: string | undefined, choice: string) => {
+    const asked = { ...answered, version };
+    await expect(yes(asked)).rejects.toBeInstanceOf(app.NotAgain);
+    await expect(choose(asked, choice)).rejects.toBeInstanceOf(app.NotAgain);
+    const { stillCounts } = fake.decision;
+    for (const said of [
+      { answer: "yes" },
+      { answer: "no" },
+      picked({ id: choice }),
+    ] as const) {
+      expect(await stillCounts(asked, said)).toBe(false);
+    }
+  };
+  // While that one is being saved, and once it is.
+  await refuse(other.id, other.id);
+  expect((await rowOf(other)).status).toBe("saving");
+  await yes(elsewhere);
+  await refuse(other.id, other.id);
+  expect((await rowOf(other)).status).toBe("saved");
+  for (const made of [
+    ...[undefined, "", " ", "x", "%", `${own.id} `, ` ${own.id}`],
+    ...[`${own.id}  ${own.id}`, `${own.id} x`, own.id.toUpperCase()],
+  ]) {
+    await refuse(made, "x");
+    await refuse(made, made ?? "");
+  }
+  for (const made of [undefined, "", "x", `${own.id} x`]) {
+    const asked = { ...answered, version: made };
+    await expect(no(asked)).rejects.toBeInstanceOf(app.NotAgain);
+  }
+  expect(await statusOf(atlas, own)).toBe("waiting");
+  expect(home.saved.map(({ id }) => id)).toEqual([other.id]);
 });
 
 test("an agent can only make so many in an hour", async () => {
@@ -1446,12 +1620,12 @@ test("dropping one while a try still runs never says that it surely wasn't saved
   };
   // The try is at the home already, and nobody can stop it.
   let { suggested, answered } = await start();
-  home.whileSaving = async () => {
+  home.whileSaving.push(async () => {
     await fake.decision.dropped?.(answered);
     const { status, message } = await fake.outcome(atlas.agentId, suggested.id);
     expect(status).toBe("dropped");
     expect(message).toContain("read the text to be sure");
-  };
+  });
   await yes(answered);
   expect(home.saved).toHaveLength(1);
   expect(await statusOf(atlas, suggested)).toBe("saved");

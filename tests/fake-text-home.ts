@@ -1,22 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { NotAgain } from "../apps/mcp/decisions/kind";
-import type { CurrentText, Home, NextText } from "../apps/mcp/suggestions/home";
+import type {
+  CurrentText,
+  Home,
+  MaybeSaved,
+  NextText,
+} from "../apps/mcp/suggestions/home";
 
-/** Texts in memory, which behave as a repo does: each save makes a new version, and says whose it is. */
+/** Texts in memory. It does what `home.ts` promises, and no more. */
 export class FakeHome implements Home {
   readonly kind: string = "fake";
   readonly noun = "spec";
-  readonly texts = new Map<string, CurrentText>();
   readonly saved: NextText[] = [];
+  readonly #places = new Map<string, CurrentText>();
+  /** What was saved up to each version. */
+  readonly #savedUpTo = new Map<string, Set<string>>();
   /** What goes wrong with the next save: before it's done, or after. */
   fails: "before" | "after" | "for good" | undefined;
   isDown = false;
+  /** Nobody hears whether something was saved. */
+  isSilent = false;
   /** Each look and save takes up to this many milliseconds. */
   slow = 0;
   /** Runs in the middle of the next look at a text. */
   whileReading: (() => Promise<unknown>) | undefined;
-  /** Runs in the middle of the next save, such as somebody who's faster. */
-  whileSaving: (() => Promise<unknown>) | undefined;
+  /** Each runs in the middle of one of the next saves, such as somebody who's faster. */
+  readonly whileSaving: (() => Promise<unknown>)[] = [];
   /** Runs once the next one is saved, before the save says so. */
   afterSaving: (() => Promise<unknown>) | undefined;
 
@@ -27,9 +36,24 @@ export class FakeHome implements Home {
     return this.names[place] ?? place;
   }
 
-  put(place: string, text: string) {
-    this.texts.set(place, { text, version: randomUUID() });
+  /** Undefined when there's none. */
+  textIn(place: string) {
+    return this.#in(place).text;
   }
+
+  /** Undefined takes it away. */
+  put(place: string, text: string | undefined): CurrentText {
+    const current = { text, version: randomUUID() };
+    this.#places.set(place, current);
+    this.#savedUpTo.set(
+      current.version,
+      new Set(this.saved.map(({ id }) => id)),
+    );
+    return current;
+  }
+
+  #in = (place: string) =>
+    this.#places.get(place) ?? this.put(place, undefined);
 
   async #work() {
     if (this.isDown) throw new Error("The repo doesn't answer.");
@@ -41,27 +65,30 @@ export class FakeHome implements Home {
     const { whileReading } = this;
     this.whileReading = undefined;
     await whileReading?.();
-    return this.texts.get(place);
+    return this.#in(place);
   }
 
-  async isSaved(_userId: string, _place: string, id: string) {
+  async isSaved(_userId: string, _place: string, { id, version }: MaybeSaved) {
     await this.#work();
+    if (this.isSilent) throw new Error("The repo doesn't say.");
+    if (version) return this.#savedUpTo.get(version)?.has(id) ?? false;
     return this.saved.some((one) => one.id === id);
   }
 
   async save(_: string, place: string, next: NextText) {
-    const { fails, whileSaving, afterSaving } = this;
+    const { fails, afterSaving } = this;
     this.fails = undefined;
-    this.whileSaving = undefined;
     this.afterSaving = undefined;
+    const whileSaving = this.whileSaving.shift();
     await this.#work();
     await whileSaving?.();
     if (fails === "before") throw new Error("No way there.");
-    if (fails === "for good")
+    if (fails === "for good") {
       throw new NotAgain("The repo is archived.", "ours");
-    if (this.texts.get(place)?.version !== next.version) return false;
-    this.put(place, next.text);
+    }
+    if (this.#in(place).version !== next.version) return false;
     this.saved.push(next);
+    this.put(place, next.text);
     await afterSaving?.();
     if (fails === "after") throw new Error("No way back.");
     return true;
