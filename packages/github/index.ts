@@ -15,8 +15,8 @@ export const github: Connector = {
   abilities: {
     look: [
       "Read pull requests and issues",
-      "See builds and releases",
-      "Search code",
+      "Read and search code",
+      "See releases, builds and their logs",
     ],
     change: [
       "Open, change and merge pull requests",

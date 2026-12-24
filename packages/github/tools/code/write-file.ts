@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineGithubChange } from "../../github-tool";
 import { planFile } from "../../operations/changes/code";
-import { branch, inRepo, repo, text } from "../inputs";
+import { branch, filePath, inRepo, repo, text } from "../inputs";
 
 export const writeFileTool = defineGithubChange({
   name: "github_write_file",
@@ -10,14 +10,9 @@ export const writeFileTool = defineGithubChange({
   effect: "destructive",
   alwaysAsks: true,
   input: z.strictObject({
-    path: text()
-      .max(500)
-      .refine(
-        (path) =>
-          !/^\/|\/$|\/\/|(^|\/)\.{1,2}(\/|$)|(^|\/)\.git(\/|$)/i.test(path),
-        "Must be a path in the repo, such as docs/setup.md.",
-      )
-      .describe("Where the file goes in the repo, such as docs/setup.md."),
+    path: filePath().describe(
+      "Where the file goes in the repo, such as docs/setup.md.",
+    ),
     content: z.string().max(200_000).describe("The whole file, as text."),
     message: text().max(2_000).describe("The commit's message."),
     branch: branch()

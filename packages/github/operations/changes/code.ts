@@ -1,7 +1,8 @@
 import { type Plan, pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../../client";
-import { nameOf, pathOf, type Repo } from "../../refs";
+import { contentsPath, nameOf, pathOf, type Repo } from "../../refs";
+import { foundSchema, readText } from "../file";
 import { compareLines, count } from "./describe";
 import { openRepo, refuse } from "./open-repo";
 
@@ -102,32 +103,6 @@ export async function planBranchRemoval(
   };
 }
 
-const fileSchema = z.object({
-  type: z.string(),
-  sha: z.string(),
-  size: z.int(),
-  /** Empty for a file over 1 MB. */
-  content: z.string().default(""),
-  encoding: z.string().default("none"),
-});
-
-/** GitHub answers with a list for a folder. */
-const foundSchema = z.union([fileSchema, z.array(z.unknown())]);
-
-/** Not the text of a picture or a program. */
-function readText({ content, encoding, size }: z.output<typeof fileSchema>) {
-  if (encoding !== "base64") return undefined;
-  const bytes = Buffer.from(content, "base64");
-  if (bytes.length !== size) return undefined;
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes,
-    );
-  } catch {
-    return undefined;
-  }
-}
-
 const WORKFLOWS = /^\.github\/(workflows|actions)\//i;
 
 export interface NewFile {
@@ -145,7 +120,7 @@ export async function planFile(
   const { label, defaultBranch } = await openRepo(client, repo);
   const branch = asked ?? defaultBranch;
   const what = `${path} on ${branch} in ${nameOf(repo)}`;
-  const address = `${pathOf(repo)}/contents/${path.split("/").map(pathPart).join("/")}`;
+  const address = contentsPath(repo, path);
   // First, because GitHub answers the same for a file and a branch that aren't there.
   await client.get({
     path: branchPath(repo, branch),

@@ -16,16 +16,23 @@ const eventsSchema = z.array(
 export async function listDeploymentEvents(
   client: VercelClient,
   idOrUrl: string,
-  limit: number,
+  { fromStart, limit }: { fromStart: boolean; limit: number },
 ) {
   const path = `${deploymentPath("v3", idOrUrl)}/events`;
-  const query = { limit: String(limit) };
+  const query = {
+    direction: fromStart ? "forward" : "backward",
+    // One more, to learn whether there are more.
+    limit: String(limit + 1),
+  };
   const events = await client.get(path, query, eventsSchema);
+  const shown = events.slice(0, limit);
   return {
-    events: events.slice(0, limit).map((event) => ({
+    // Vercel sends the newest first when it starts at the end.
+    events: (fromStart ? shown : shown.toReversed()).map((event) => ({
       type: event.type,
       created: event.created ?? event.date,
       text: event.text ?? event.payload?.text ?? null,
     })),
+    hasMore: events.length > limit,
   };
 }

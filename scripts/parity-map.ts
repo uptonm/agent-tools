@@ -24,7 +24,7 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
   "github prs checks": { tool: "github_get_pr_checks" },
   "github prs diff": {
     tool: "github_get_pr_diff",
-    note: "Names up to 1,000 changed files. home cut that list at 256 KB of names.",
+    note: "Names up to 3,000 changed files. home cut that list at 256 KB of names.",
   },
   "github runs list": { tool: "github_list_runs" },
   "github runs get": {

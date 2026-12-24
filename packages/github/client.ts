@@ -16,6 +16,10 @@ const JSON_TYPE = "application/vnd.github+json";
 // For all requests of one tool call together, so the CLI's 30 seconds are never reached.
 const TIMEOUT_MS = 20_000;
 
+/** Where GitHub keeps the logs of builds. */
+const LOG_STORAGE =
+  /\.(blob\.core\.windows\.net|actions\.githubusercontent\.com)$/;
+
 /** Less than the App may do, for a token that only has one job. */
 interface TokenLimits {
   repositories: string[];
@@ -260,6 +264,28 @@ export function createGithubClient(
         redirect: "manual",
       });
       return response.headers.get("location");
+    },
+
+    /** The log of a build, which GitHub keeps somewhere else. Its address works without a credential, so never log it. */
+    async getLog(path: string, what: string) {
+      const response = await asInstallation(path, what, {
+        redirect: "manual",
+      });
+      const url = URL.parse(response.headers.get("location") ?? "");
+      if (url?.protocol !== "https:" || !LOG_STORAGE.test(url.hostname)) {
+        throw new ToolError(
+          "upstream",
+          `GitHub didn't say where the ${what} is, or it's somewhere new.`,
+        );
+      }
+      // Without the App's token: this isn't GitHub's own server.
+      const log = await fetch(url, { redirect: "error", signal }).catch(
+        () => undefined,
+      );
+      if (!log?.ok) {
+        throw new ToolError("upstream", `GitHub didn't send the ${what}.`);
+      }
+      return log.body;
     },
 
     /** The body as it is, for diffs. */

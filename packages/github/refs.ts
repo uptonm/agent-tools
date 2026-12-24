@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 
 export interface Repo {
   readonly owner: string;
@@ -16,6 +16,12 @@ const ITEM_URL =
 
 export const nameOf = ({ owner, name }: Repo) => `${owner}/${name}`;
 export const pathOf = (repo: Repo) => `/repos/${nameOf(repo)}`;
+
+/** The slashes in a file's path are part of the address here. Without a path, it's the top of the repo. */
+export const contentsPath = (repo: Repo, path?: string) =>
+  [`${pathOf(repo)}/contents`, ...(path?.split("/").map(pathPart) ?? [])].join(
+    "/",
+  );
 
 export function parseRepo(value: string): Repo {
   const [, owner, name] = value.trim().match(REPO) ?? [];

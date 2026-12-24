@@ -33,7 +33,7 @@ const commit = (sha: string, message: string) => ({
 });
 
 /** By name. `ahead` is how many commits aren't in `main`. */
-const branches: Record<
+export const branches: Record<
   string,
   { sha: string; message: string; ahead: number; protected?: true }
 > = {
@@ -42,7 +42,7 @@ const branches: Record<
   old: { sha: SHA("c"), message: "Add old", ahead: 0 },
   release: { sha: SHA("d"), message: "Release", ahead: 1, protected: true },
 };
-const tags: Record<string, { sha: string; message: string }> = {
+export const tags: Record<string, { sha: string; message: string }> = {
   "v1.0.0": { sha: SHA("e"), message: "Version 1" },
   "v1.1.0": { sha: SHA("f"), message: "Version 1.1" },
 };
@@ -50,7 +50,7 @@ const tags: Record<string, { sha: string; message: string }> = {
 export const SETUP = ["# Setup", "", "1. Clone it.", "2. Run it.", ""].join(
   "\n",
 );
-const PICTURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]);
+export const PICTURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe]);
 const file = (type: string, bytes: Buffer) => ({
   ...{ type, size: bytes.length, encoding: "base64" },
   sha: `blob-${bytes.length}`,
@@ -58,13 +58,19 @@ const file = (type: string, bytes: Buffer) => ({
   content: bytes.toString("base64").replace(/(.{60})/g, "$1\n"),
 });
 const files: Record<string, unknown> = {
-  docs: [{ type: "file", name: "setup.md" }],
+  docs: [
+    { type: "dir", name: "old", path: "docs/old", size: 0 },
+    {
+      ...{ type: "file", name: "setup.md", path: "docs/setup.md" },
+      size: SETUP.length,
+    },
+  ],
   "docs/setup.md": file("file", Buffer.from(SETUP)),
   "logo.png": file("file", PICTURE),
   latest: file("symlink", Buffer.from("")),
 };
 
-const workflows = [
+export const workflows = [
   { id: 1, name: "Deploy", path: "deploy.yml", state: "active" },
   { id: 2, name: "CI", path: "ci.yml", state: "disabled_manually" },
 ].map((each) => ({ ...each, path: `.github/workflows/${each.path}` }));
@@ -125,13 +131,13 @@ function issueOf(number: number) {
 const orNotFound = (found: unknown, status = 200) =>
   found ? json(found, status) : notFound();
 
-type Look = [
+export type Look = [
   RegExp,
   needs: string,
-  (parts: string[], query: URLSearchParams) => Response,
+  (parts: string[], query: URLSearchParams, request: Request) => Response,
 ];
 
-const commitAt = (ref: string) => {
+export const commitAt = (ref: string) => {
   const known = [...Object.entries(branches), ...Object.entries(tags)];
   const [, found] =
     known.find(([name, { sha }]) => [name, sha].includes(ref)) ?? [];
@@ -185,8 +191,8 @@ const LOOKS: Look[] = [
     /^contents\/(.+)$/,
     "contents",
     ([path = ""], query) => {
-      const branch = query.get("ref")?.replace("refs/heads/", "") ?? "main";
-      return orNotFound(branches[branch] && files[path]);
+      const ref = query.get("ref")?.replace("refs/heads/", "") ?? "main";
+      return orNotFound(commitAt(ref) && files[path]);
     },
   ],
   [
@@ -469,16 +475,20 @@ const forbidden = (accepted: string) =>
     "x-accepted-github-permissions": accepted,
   });
 
-/** What a tool looks at before a change. Undefined for another address. */
+/** For everything that only looks. Undefined for an address that isn't in `looks`. */
 export function answerLook(
+  request: Request,
   path: string,
-  query: URLSearchParams,
   granted: Permissions,
+  looks = LOOKS,
 ): Response | undefined {
-  for (const [pattern, needs, answer] of LOOKS) {
+  const { searchParams } = new URL(request.url);
+  for (const [pattern, needs, answer] of looks) {
     const parts = partsOf(path, pattern);
     if (!parts) continue;
-    return granted[needs] ? answer(parts, query) : forbidden(`${needs}=read`);
+    return granted[needs]
+      ? answer(parts, searchParams, request)
+      : forbidden(`${needs}=read`);
   }
   return undefined;
 }

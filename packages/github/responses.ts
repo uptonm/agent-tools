@@ -59,6 +59,12 @@ export function refusedError(
         "upstream",
         `GitHub won't show the ${what}: it is too large.`,
       );
+    // Only for a look: `refusedChange` has its own words.
+    case 409:
+      return new ToolError(
+        "not_found",
+        `GitHub has no ${what}, because the repo is empty.`,
+      );
     case 422:
       return new ToolError("invalid_input", `GitHub can't run the ${what}.`);
     default:

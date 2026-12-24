@@ -7,6 +7,12 @@ import {
 import { z } from "zod";
 import { answerChange, answerLook, type Change } from "./fake-github-changes";
 import * as data from "./fake-github-data";
+import {
+  answerLog,
+  EMPTY_REPO,
+  LOOK_QUERIES,
+  LOOKS_AROUND,
+} from "./fake-github-looks";
 
 /**
  * Stands in for GitHub, both the website and the API, from the App's point of
@@ -151,6 +157,7 @@ const QUERIES: Record<
       toReview: take(searchPrs(String(toReview)), 20),
     }),
   },
+  ...LOOK_QUERIES,
 };
 
 function answerQuery(body: unknown, granted: Permissions): Response {
@@ -214,6 +221,9 @@ function answerRest(
     });
   }
 
+  if (pathname.startsWith(`/repos/${EMPTY_REPO}/commits`)) {
+    return json({ message: "SECRET-DETAIL" }, 409);
+  }
   const root = `/repos/${data.REPO}`;
   if (pathname === root) return json(data.repo);
   if (!pathname.startsWith(`${root}/`)) return notFound();
@@ -235,9 +245,6 @@ function answerRest(
       return json({ total_count: found.length, workflow_runs });
     });
   }
-  if (rest === "actions/runs/900/jobs") {
-    return answers("actions", () => json({ total_count: 1, jobs: data.jobs }));
-  }
   if (rest === "releases") {
     return answers("contents", () => json(data.releases.slice(0, limit)));
   }
@@ -256,7 +263,11 @@ function answerRest(
       json(data.files.slice((pageNumber - 1) * limit, pageNumber * limit)),
     );
   }
-  return answerLook(rest, searchParams, granted) ?? notFound();
+  return (
+    answerLook(request, rest, granted, LOOKS_AROUND) ??
+    answerLook(request, rest, granted) ??
+    notFound()
+  );
 }
 
 export function startFakeGithub() {
@@ -329,6 +340,7 @@ export function startFakeGithub() {
     async fetch(request) {
       const { pathname } = new URL(request.url);
       asked.push(pathname);
+      if (pathname.startsWith("/log-storage/")) return answerLog(request);
 
       const slug = pathname.match(/^\/apps\/([\w-]+)$/)?.[1];
       if (slug) {

@@ -68,6 +68,11 @@ const detailsOf = ({
 }: (typeof deployments)[number]) => ({
   ...deployment,
   readySubstate: "PROMOTED",
+  ...(deployment.readyState === "ERROR" && {
+    errorCode: "BUILD_FAILED",
+    errorMessage: 'Command "bun run build" exited with 1',
+    errorStep: "buildStep",
+  }),
   alias: ["www.example.com"],
   gitSource: { type: "github", sha: "sha-from-git", ref: "main" },
   buildingAt: NEWEST + 1000,

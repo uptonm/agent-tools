@@ -126,7 +126,9 @@ const ROUTES: [RegExp, Answer][] = [
     /^\/v3\/deployments\/([^/]+)\/events$/,
     (query, ref) => {
       findDeployment(ref);
-      return events.slice(0, Number(query.get("limit")));
+      const isBackward = query.get("direction") === "backward";
+      const ordered = isBackward ? events.toReversed() : events;
+      return ordered.slice(0, Number(query.get("limit")));
     },
   ],
   [
