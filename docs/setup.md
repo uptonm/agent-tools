@@ -24,6 +24,14 @@ Save each service's values at https://tools.uptonm.dev/connectors/add, on its ow
 
 This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
 
+### Machines
+
+**Whoever can run the CLI on a signed-in machine can use every service you connected, without being asked.** That includes sending messages, merging, changing settings and deleting. It counts for you, and just as much for any coding agent or script that runs there as your user. The levels and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
+
+- Changing something needs `--confirm`. That stops a slip, and nobody who means it.
+- https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
+- So sign in only machines where you trust everything that runs as your user. To take a machine's access away, press **Revoke** at https://tools.uptonm.dev/machines. It counts right away.
+
 ## Get the values `home` already has
 
 Run these on a machine where `home` is set up:
@@ -306,6 +314,7 @@ The address is locked before it exists, and leads nowhere until the lock was see
 It says what:
 
 - **A step failed.** What the run had made is deleted again. Start again.
+- **Cloudflare doesn't allow this sign-in to use Access.** Most likely, Zero Trust was never set up in the account. Open it at https://one.dash.cloudflare.com, choose a team name and a plan, then start again. If it's there already, your role in the account doesn't allow it.
 - **It couldn't clean up, or was cut off, or Cloudflare didn't say how a step went.** The page shows the name of what may still be there. The next setup deletes that first, and shows it in the plan. It only knows its own things, by the ID that Cloudflare gave them or by their random name, so it never touches anything else.
 - **Nothing was deleted, because something changed.** You've used the setup's things for something else, such as another address on its tunnel, another policy on its application, or its service token for another application. Undo that. Or select **Forget them**, and delete them in Cloudflare's dashboard yourself.
 - **The sign-in may still be active.** Nobody has it any more, but it's better ended: use the link on the page. Otherwise it runs out by itself. Cloudflare's docs don't say how long that takes. It tells the app at each sign-in, and the page shows the time.
@@ -486,7 +495,7 @@ On the same page you can disconnect an agent, and choose a level for each servic
 
 **Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
 
-None of this is about your own machines: the CLI may use every tool, without asking.
+None of this is about your own machines: the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines).
 
 ### Let agents sign in
 

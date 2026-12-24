@@ -1,3 +1,4 @@
+import { ZERO_TRUST } from "@agent-tools/cloudflare/home-box";
 import { redirect } from "next/navigation";
 import { attempt } from "../../../../../attempt";
 import { requireOwner } from "../../../../../auth/clerk";
@@ -18,7 +19,13 @@ export async function GET(request: Request): Promise<Response> {
       "/home-connection",
       result.ok
         ? { text: String(result.output) }
-        : { text: result.error.message, tone: "danger" },
+        : {
+            text: result.error.message,
+            tone: "danger",
+            ...(result.error.message.includes(ZERO_TRUST) && {
+              link: ZERO_TRUST,
+            }),
+          },
     ),
   );
 }

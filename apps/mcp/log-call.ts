@@ -12,7 +12,7 @@ const hide = (value: unknown) =>
   typeof value === "string" ? `(${value.length} characters)` : "(hidden)";
 
 /**
- * Private text, files and long text don't belong in the log. Neither does what
+ * Private text, secrets, files and long text don't belong in the log. Neither does what
  * the tool never asked for: private text under a misspelled name, or as an
  * object instead of text, would look like anything else.
  */
@@ -22,7 +22,8 @@ function forLog(name: string, input: unknown): unknown {
   const tool = catalog.find((candidate) => candidate.name === name);
   const known = Object.keys(tool?.inputSchema.properties ?? {});
   const entries = Object.entries(input).map(([key, value]) => {
-    const isPrivate = tool?.privateInputs?.includes(key);
+    const isPrivate =
+      tool?.privateInputs?.includes(key) || tool?.secretInputs?.includes(key);
     if (isPrivate || !known.includes(key) || !isPlain(value)) {
       return [key, hide(value)];
     }

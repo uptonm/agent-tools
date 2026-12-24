@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { connectors } from "@agent-tools/catalog";
+import { catalog, connectors } from "@agent-tools/catalog";
 import {
   type Connector,
   defineTool,
@@ -150,6 +150,68 @@ test("every tool is in one part, of its own service", () => {
       connector.tools.map(({ name }) => name).sort(),
     );
   }
+});
+
+/**
+ * All that a new agent changes without asking: issues in a workspace that's
+ * the owner's alone, lights, and what the speakers play. A new tool doesn't
+ * belong here. It always asks, or goes in a part that starts at `ask` or lower.
+ */
+const WITHOUT_ASKING = [
+  "assistant_control_light",
+  "linear_comment_on_issue",
+  "linear_create_issue",
+  "linear_update_issue",
+  "linear_update_project",
+  "sonos_clear_queue",
+  "sonos_enable_alarm",
+  "sonos_group_all_rooms",
+  "sonos_join_group",
+  "sonos_leave_group",
+  "sonos_pause",
+  "sonos_play",
+  "sonos_play_favorite",
+  "sonos_play_line_in",
+  "sonos_play_next",
+  "sonos_play_playlist",
+  "sonos_play_previous",
+  "sonos_remove_from_queue",
+  "sonos_save_queue",
+  "sonos_seek",
+  "sonos_set_eq",
+  "sonos_set_group_mute",
+  "sonos_set_group_volume",
+  "sonos_set_mute",
+  "sonos_set_play_mode",
+  "sonos_set_sleep_timer",
+  "sonos_set_volume",
+  "sonos_ungroup_all_rooms",
+];
+
+test("a new agent asks before every change that is not harmless and easy to undo", () => {
+  const levels = new Map(
+    connectors.flatMap(partsOf).map(({ id, startsWith }) => [id, startsWith]),
+  );
+  const agent: AgentCaller = { ...agentWith("linear"), levels };
+  const runs = connectors.flatMap((connector) =>
+    connector.tools.filter(
+      (tool) =>
+        tool.effect !== "read" && mayCall(agent, connector, tool) === "run",
+    ),
+  );
+  expect(runs.map(({ name }) => name).sort()).toEqual(WITHOUT_ASKING);
+});
+
+/** Verbs of what can't be undone, reaches others, costs money, goes live, or lets somebody in. */
+const SERIOUS =
+  /_(delete|purge|send|reply|forward|merge|promote|redeploy|roll_back|unlock|open|authorize|block|unblock|pause_project|transfer|publish|invite|share|buy|pay|trash|revoke)(_|$)/;
+
+test("what deletes, sends, pays, opens or goes live always asks", () => {
+  const without = catalog.filter(
+    ({ name, effect, alwaysAsks }) =>
+      effect !== "read" && SERIOUS.test(name) && !alwaysAsks,
+  );
+  expect(without.map(({ name }) => name)).toEqual([]);
 });
 
 test("a changed level and a disconnect count from the next call", async () => {

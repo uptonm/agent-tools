@@ -2,6 +2,14 @@
 
 `bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
 
+## What it's for
+
+Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do, with `off`, `read`, `ask` and `allow`.
+
+So a connector that can only look isn't finished. Ask the service for every permission that a useful tool needs, to change things as well as to read them, and leave the limits to Agent Tools. Cover what somebody really does with the service, not its whole API.
+
+A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`.
+
 ## Add a connector
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
@@ -14,11 +22,12 @@
    - Ask for a key only when the service has no page where a user can approve access. Otherwise, connect it with a button: see below.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
-5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
+5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`. One tool does one thing: none of them sends whatever request the caller makes up.
 6. **Export a `Connector`** from `index.ts`, with its `tools`, what it's `about` in the words somebody would look for it with, and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. For the page where people add it: a `cardText`, where about 32 letters fit, its `group`, and `abilities`, which say what agents can do with it. `runsOn` is `"hosted"`, or `"home-box"` for something on the home network: see below.
-   - `access` is what a new agent may do with it: `off`, `read`, `ask` or `allow`. It doesn't build without one. Take `ask`, or `read` if it has nothing to change: a new agent that may look can always ask for the rest. Take `off` for what's private, such as mail, cameras, and who is home. `allow` is only for what's harmless and easy to undo, such as music, or issues in a workspace that's the owner's alone.
+   - `access` is what a new agent may do with it: `off`, `read`, `ask` or `allow`. It doesn't build without one. Take `ask`: the agent looks, and every change waits for the owner. A part where something can change never starts on `read`, because an agent couldn't even ask for the change. Take `off` for what's private, such as mail, cameras, and who is home. `allow` is only for what's harmless and easy to undo, such as music, or issues in a workspace that's the owner's alone.
    - Where one level for all tools makes no sense, `access` is a list of parts with a level each, as in `packages/google/parts.ts`, and the connector's `tools` come from it. Keep one part wherever that's enough.
    - What the owner chose is saved under a part's ID. A new or renamed one is off for every agent that's already in, and that's the safe way around. A test sees to it that every tool is in exactly one part. If you split a service later, a migration has to give each part the level that the service had, as `_agent_parts` did.
+   - **A new tool that changes something starts at `ask` or lower.** In a part that's on `allow`, for a new agent or for one that's already in, it would run without asking from the first day. So it always asks, or it goes in a new part. That needs no migration: the part that's there keeps its ID and its tools, and a connector with a single level becomes a list whose first part has the service's name as its ID. A test has the list of what a new agent changes without asking.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
@@ -41,6 +50,8 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 **`kind: "oauth"`** is for signing in: Linear, Google, Spotify, Home Assistant. `tests/fake-oauth.ts` has two small ones.
 
 - You write four steps: the page to open, `exchange`, `refresh` and `revoke`. The hosted app calls `refresh` before an access token runs out, one call at a time for each user, and saves the new pair. Never refresh in your client.
+- **Ask for everything the tools need at once**, to read and to change. The user approves it one time, and the levels say what each agent does with it. Leave out what no tool should ever do, and say so in `docs/setup.md`.
+- **A connection from before has fewer permissions.** What it could do goes on working. A tool that needs more fails with `unauthorized`, and says to connect again on the Connectors page.
 - Your tools get `accessToken`, and nothing else of the sign-in.
 - Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
 - Leave out `app` when the service has no app to register. A setting the sign-in needs, such as an address, is a required field.
@@ -87,13 +98,14 @@ Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, a
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
 - **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first. An agent that may only look can call every `read`, so a tool that changes anything must never be one.
-- **Always asks:** every tool that isn't a `read` says with `alwaysAsks` whether the owner approves each of an agent's calls, also on Allow. Say `true` for what other people see, such as a message, for what can lock the owner out or let somebody in, and for what's hard to undo. It's not for the CLI, which never asks. In doubt, `true`: the owner can't turn it on, and an agent only has to wait.
+- **Always asks:** every tool that isn't a `read` says with `alwaysAsks` whether the owner approves each of an agent's calls, also on Allow. Say `true` for what deletes something, sends something to others or shows it to them, costs money, merges or goes live, opens a door or a network, lets somebody in or locks the owner out, takes something offline, and for whatever can't be undone. It's not for the CLI, which never asks. In doubt, `true`: the owner can't turn it on, and an agent only has to wait.
 - **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a local tool. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
 - **Text from others**, such as mail, is marked as data and not instructions. `apps/mcp/run-tool.ts` does that to every answer, so a connector has nothing to do.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.
 - **Files:** a tool that returns one sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
 - **Private text**, such as a message to someone, goes in `privateInputs`. The activity log then keeps only its length, and nothing of what a tool didn't ask for.
+- **Secrets** never come back. A tool that reads says that there's a password, a key or the value of an environment variable, and never what it is. One that the caller sets goes in `secretInputs`: the activity log and the owner who approves it get only its length, and `defineTool` takes it out of the `action`, the `preview` and every error. A new one that the service makes up and shows once needs the owner's yes before you build it.
 - **Errors** are shown as they are and kept in the activity log, so never put a key in one.
 - **Paths:** `pathPart` puts a value into an address, because escaping alone lets `..` through. Queries use `URLSearchParams`. Lint refuses `encodeURIComponent` in a connector.
 - **Our own hosts:** a tool that could break an address that Agent Tools itself needs asks `context.ownHosts()`, and refuses when that's missing or fails.

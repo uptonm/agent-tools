@@ -46,6 +46,13 @@ interface ChangingTool<Input extends z.ZodObject, Context>
    * in, and what's hard to undo.
    */
   readonly alwaysAsks: boolean;
+  /**
+   * Inputs that nobody gets to see again, such as a password that it sets. The
+   * activity log and the owner who approves the call only get their length.
+   * Unlike with a message, the owner decides without having read them, so
+   * `action` has to say what it's for.
+   */
+  readonly secretInputs?: readonly Extract<keyof z.input<Input>, string>[];
   /** What it's about to do, for the refusal: "create issue ...". */
   action(input: z.output<Input>): string;
 }
@@ -83,6 +90,7 @@ export interface Tool {
   readonly alwaysAsks: boolean;
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
+  readonly secretInputs?: readonly string[];
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
   /**
    * The input as the tool reads it, for whoever approves it: spaces that it
@@ -122,6 +130,9 @@ function check<Schema extends z.ZodType>(
   throw new ToolError("invalid_input", z.prettifyError(parsed.error));
 }
 
+/** Anything shorter, such as a 1, is in so many words that hiding it would only make those unreadable. */
+const FEWEST_SECRET_CHARACTERS = 4;
+
 /** The plainest form that a tool reads as the same value. */
 function cleanValue(schema: z.ZodType, raw: unknown): unknown {
   const value = check(schema, raw);
@@ -138,6 +149,18 @@ export function defineTool<Input extends z.ZodObject>(
   const { name, description, effect, input } = definition;
   const shown = effect === "read" ? input : input.extend(CONFIRM);
 
+  const secretInputs =
+    definition.effect === "read" ? undefined : definition.secretInputs;
+
+  /** Takes the call's own secrets out of a text about it, whoever wrote that: the tool, or the service in an error. */
+  function withoutSecrets(text: string, rawInput: unknown): string {
+    const given = new Map(Object.entries(Object(rawInput)));
+    return (secretInputs ?? [])
+      .map((name) => String(given.get(name) ?? "").trim())
+      .filter(({ length }) => length >= FEWEST_SECRET_CHARACTERS)
+      .reduce((rest, secret) => rest.replaceAll(secret, "[hidden]"), text);
+  }
+
   /** The values for `run`, and why it can't run yet. Throws for bad input. */
   function prepare(rawInput: unknown): {
     values: z.output<Input>;
@@ -150,12 +173,35 @@ export function defineTool<Input extends z.ZodObject>(
     if (confirm) return { values };
     return {
       values,
-      refusal: `Refusing to ${definition.action(values)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
+      refusal: `Refusing to ${withoutSecrets(definition.action(values), rawInput)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
     };
   }
 
-  const previewOf = async (values: z.output<Input>, context: ToolContext) =>
-    "preview" in definition ? definition.preview(values, context) : undefined;
+  async function previewOf(
+    values: z.output<Input>,
+    rawInput: unknown,
+    context: ToolContext,
+  ): Promise<string | undefined> {
+    if (!("preview" in definition)) return undefined;
+    return withoutSecrets(await definition.preview(values, context), rawInput);
+  }
+
+  /** Runs what may name the call's secrets when it fails. */
+  async function guarded<Result>(
+    rawInput: unknown,
+    act: () => Promise<Result>,
+  ): Promise<Result> {
+    try {
+      return await act();
+    } catch (error) {
+      if (!secretInputs || !(error instanceof ToolError)) throw error;
+      const { code, message, preview } = error;
+      throw new ToolError(code, withoutSecrets(message, rawInput), {
+        cause: error.cause,
+        preview: preview && withoutSecrets(preview, rawInput),
+      });
+    }
+  }
 
   return {
     name,
@@ -164,6 +210,7 @@ export function defineTool<Input extends z.ZodObject>(
     alwaysAsks: definition.effect !== "read" && definition.alwaysAsks,
     returnsFile: definition.returnsFile ?? false,
     privateInputs: definition.privateInputs,
+    secretInputs,
     inputSchema: {
       ...z.toJSONSchema(shown, { io: "input" }),
       type: "object",
@@ -184,18 +231,22 @@ export function defineTool<Input extends z.ZodObject>(
     },
     async run(rawInput, context) {
       const { values, refusal } = prepare(rawInput);
-      if (!refusal) return definition.run(values, context);
-      const preview = await previewOf(values, context);
-      throw new ToolError("confirmation_required", refusal, { preview });
+      return guarded(rawInput, async () => {
+        if (!refusal) return definition.run(values, context);
+        const preview = await previewOf(values, rawInput, context);
+        throw new ToolError("confirmation_required", refusal, { preview });
+      });
     },
     ...(definition.effect !== "read" && {
       actionOf: (rawInput: unknown) =>
-        definition.action(prepare(rawInput).values),
+        withoutSecrets(definition.action(prepare(rawInput).values), rawInput),
       async describe(rawInput: unknown, context: ToolContext) {
         const { values } = prepare(rawInput);
         return {
-          action: definition.action(values),
-          preview: await previewOf(values, context),
+          action: withoutSecrets(definition.action(values), rawInput),
+          preview: await guarded(rawInput, () =>
+            previewOf(values, rawInput, context),
+          ),
         };
       },
     }),
