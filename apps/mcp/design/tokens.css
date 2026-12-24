@@ -63,6 +63,16 @@
 
   /* What lies on top */
   --layer-header: 100;
+  --layer-frame: 110;
+
+  /* Where a page starts: below the gap around the panel. */
+  --page-top: calc(var(--space-8) + var(--hairline));
+}
+
+@media (width < 768px) {
+  :root {
+    --page-top: 0px;
+  }
 }
 
 @media (min-resolution: 2dppx) {

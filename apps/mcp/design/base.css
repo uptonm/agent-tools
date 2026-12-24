@@ -10,7 +10,7 @@ html {
   /* Phones enlarge text by themselves otherwise. */
   text-size-adjust: 100%;
   /* What a page's header would cover. */
-  scroll-padding-top: var(--bar);
+  scroll-padding-top: calc(var(--page-top) + var(--bar));
 }
 
 body {

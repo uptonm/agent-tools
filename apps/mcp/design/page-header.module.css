@@ -1,6 +1,7 @@
 .header {
   position: sticky;
-  top: 0;
+  /* Where the frame's panel starts. */
+  top: var(--page-top);
   z-index: var(--layer-header);
   flex: none;
   display: flex;
