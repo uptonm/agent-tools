@@ -46,7 +46,7 @@ const askingSchema = z.object({
 });
 
 const ABOUT_LASTING =
-  "Google keeps a lasting answer for 90 days, also after you disconnect Google here, and may still ask again. You can take it back in Google Workspace Studio: Settings, Permissions, Non-Google.";
+  "Google keeps a lasting answer for 90 days, for all your agents, also after you disconnect Google here. It may still ask again, and what you approve here stays the same. You can take it back in Google Workspace Studio: Settings, Permissions, Non-Google.";
 
 /** What has to come back with the answer. */
 const stateSchema = z.object({
