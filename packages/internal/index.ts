@@ -37,7 +37,7 @@ export {
   fileOutputSchema,
   toolFile,
 } from "./file";
-export { hideSecrets } from "./hide-secrets";
+export { hideSecrets, hideUrlTokens } from "./hide-secrets";
 export {
   HOME_BOX_PATH,
   type HomeBoxAsk,
@@ -63,6 +63,7 @@ export {
 } from "./hosted-api";
 export { requestJson } from "./http";
 export type { KeyStore, Service } from "./key-store/key-store";
+export { pathPart } from "./path-part";
 export { seal, unseal } from "./seal";
 export {
   defineTool,

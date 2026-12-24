@@ -4,6 +4,7 @@ import {
   type DeviceAnswer,
   type DeviceRequest,
   hideSecrets,
+  pathPart,
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
@@ -132,7 +133,7 @@ export function createProtectClient({
     body?: Record<string, unknown>,
   ) => askSignedIn({ path, method, body, effect: "write" });
 
-  const cameraPath = (id: string) => `cameras/${encodeURIComponent(id)}`;
+  const cameraPath = (id: string) => `cameras/${pathPart(id)}`;
 
   return {
     everything: () => read("bootstrap", everythingSchema),
@@ -141,8 +142,7 @@ export function createProtectClient({
     events: (start: number, end: number) =>
       read(`events?start=${start}&end=${end}`, z.array(eventSchema)),
 
-    event: (id: string) =>
-      read(`events/${encodeURIComponent(id)}`, eventSchema),
+    event: (id: string) => read(`events/${pathPart(id)}`, eventSchema),
 
     /** A JPEG. */
     async snapshot(cameraId: string, width?: number): Promise<Uint8Array> {
@@ -161,7 +161,7 @@ export function createProtectClient({
       id: string,
       changes: Record<string, unknown>,
     ): Promise<void> {
-      await change("PATCH", `${kind}/${encodeURIComponent(id)}`, changes);
+      await change("PATCH", `${kind}/${pathPart(id)}`, changes);
     },
 
     /** Turns a camera from where it points now, in the steps of its motor. */
@@ -189,7 +189,7 @@ export function createProtectClient({
     /** Where to send sound for a camera's speaker. The console writes its own name for itself in it, so this puts back the address we know. */
     async talkbackUrl(cameraId: string): Promise<string> {
       const answer = await read(
-        `ws/talkback?camera=${encodeURIComponent(cameraId)}`,
+        `ws/talkback?${new URLSearchParams({ camera: cameraId })}`,
         z.object({ url: z.url() }),
       );
       const talkback = new URL(answer.url);

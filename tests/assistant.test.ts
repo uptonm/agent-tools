@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { assistant } from "@agent-tools/assistant";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { PICTURE } from "./fake-home-assistant-data";
+import { HIDE_ME } from "./hide-me";
 
 let fake: ReturnType<typeof startFakeHomeAssistant>;
 let initial: typeof fake.state;
@@ -85,6 +86,26 @@ test("states are listed by domain and found by any part of a name", async () => 
   expect(await refusal(call("get_state", { entity: "light.attic" }))).toBe(
     "not_found: Home Assistant has no entity light.attic.",
   );
+});
+
+test("a camera's token never comes out", async () => {
+  const camera = { entity: "camera.door" };
+  fake.state.template = `{{ url }}?token=${HIDE_ME}&width=1`;
+  const outputs = [
+    await call("list_states", { domain: "camera" }),
+    await call("get_state", camera),
+    await call("call_service", {
+      service: "light.turn_on",
+      data: '{"entity_id":"camera.door"}',
+    }),
+    await call("render_template", { template: "{{ picture }}" }),
+  ];
+  expect(JSON.stringify(outputs)).not.toContain(HIDE_ME);
+  expect(outputs[1].attributes).toEqual({
+    friendly_name: "Door camera",
+    access_token: "[hidden]",
+    entity_picture: "/api/camera_proxy/camera.door?token=[hidden]",
+  });
 });
 
 test("a light takes a brightness and any kind of color", async () => {

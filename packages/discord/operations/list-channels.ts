@@ -1,3 +1,4 @@
+import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { DiscordClient } from "../client";
 
@@ -13,7 +14,7 @@ const channelsSchema = z.array(
 );
 
 export async function listChannels(client: DiscordClient, guildId: string) {
-  const path = `/guilds/${encodeURIComponent(guildId)}/channels`;
+  const path = `/guilds/${pathPart(guildId)}/channels`;
   const channels = await client.get(path, channelsSchema);
   return {
     channels: channels

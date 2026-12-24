@@ -165,6 +165,46 @@ test("setup refuses a way in that doesn't work or isn't protected", async () => 
   expect((await database.query("select * from home_boxes")).rows).toEqual([]);
 });
 
+test.each([
+  ["a 403", () => new Response("Forbidden", { status: 403 }), "look like"],
+  ["a 401", () => new Response("Log in", { status: 401 }), "look like"],
+  ["a redirect", () => Response.redirect("https://example.com"), "look like"],
+  [
+    "a lookalike",
+    () => Response.redirect("https://cloudflareaccess.com.example.com/login"),
+    "look like",
+  ],
+  ["silence", () => new Promise<Response>(() => {}), "did not answer"],
+])(
+  "setup never sends the Cloudflare token to %s",
+  async (_, answer, says) => {
+    const got: string[] = [];
+    const stranger = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch({ headers }) {
+        got.push(...headers.keys());
+        return answer();
+      },
+    });
+    expect(await setUp({ address: stranger.url.origin })).toContain(says);
+    await stranger.stop(true);
+    expect(got).toContain("host");
+    expect(got.filter((name) => name.startsWith("cf-"))).toEqual([]);
+    expect((await database.query("select * from home_boxes")).rows).toEqual([]);
+  },
+  10_000,
+);
+
+test("setup knows Cloudflare Access by its refusal too", async () => {
+  cloudflare.state.refusal = "page";
+  // The wrong token is refused, so it was sent.
+  expect(await setUp({ accessSecret: "wrong" })).toContain(
+    "Cloudflare refused the home box&#x27;s service token.",
+  );
+  cloudflare.state.refusal = "login";
+});
+
 test("a call goes to the device and back, over the CLI and MCP, and leaves no keys behind", async () => {
   const page = await setUp();
   expect(page).toContain("<h2>Online</h2>");
@@ -285,11 +325,16 @@ test("serve refuses anything repeated, old, changed or sealed with another token
   const { token } = await homeBoxToken(await box.token());
   const hello: HomeBoxAsk = { kind: "hello" };
   expect((await askServe(sealRequest(token, hello).body)).status).toBe(200);
-  for (const minutes of [-2, 2]) {
-    setSystemTime(Date.now() + minutes * 60_000);
+  for (const seconds of [-120, 3, 120]) {
+    setSystemTime(Date.now() + seconds * 1_000);
     const { body } = sealRequest(token, hello);
     setSystemTime();
     expect(await askServe(body)).toEqual(refusal("old"));
+    // Not even once its time has come.
+    if (seconds === 3) {
+      await Bun.sleep(1_500);
+      expect(await askServe(body)).toEqual(refusal("repeated"));
+    }
   }
   const { body } = sealRequest(token, hello);
   const changed = `${body.slice(0, -8)}${body.at(-8) === "A" ? "B" : "A"}${body.slice(-7)}`;
@@ -307,11 +352,20 @@ test("serve refuses anything repeated, old, changed or sealed with another token
 
 test("a request from before serve started is old, so a restart forgets nothing", async () => {
   const { token } = await homeBoxToken(await box.token());
-  const { body } = sealRequest(token, { kind: "hello" });
+  // With the clocks the same, and with the hosted app's as far ahead as it may be.
+  const bodies = [0, 1_900].map((ahead) => {
+    setSystemTime(Date.now() + ahead);
+    const { body } = sealRequest(token, { kind: "hello" });
+    setSystemTime();
+    return body;
+  });
+  for (const body of bodies) expect((await askServe(body)).status).toBe(200);
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
   await serve.waitFor("Ready");
-  expect(await askServe(body)).toEqual(refusal("old"));
+  for (const body of bodies) {
+    expect(await askServe(body)).toEqual(refusal("old"));
+  }
 });
 
 test("serve only runs home box tools, with the effect the app knows", async () => {
@@ -501,18 +555,49 @@ test("an older box says so, and still runs the tools it has", async () => {
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
 }, 30_000);
 
-test("a stranger can't change the home box by replaying the owner's form", async () => {
-  const { body } = await createBrowser(OWNER).submit(
+/** Everything saved about the home box. */
+const savedBox = async () =>
+  (await database.query("select * from home_boxes")).rows;
+
+/** Sends a form that the owner filled in, as somebody else. */
+const replayAsStranger = (body: FormData) =>
+  createBrowser("user_stranger").open("/home-box", { method: "POST", body });
+
+test("a stranger can't replay any of the owner's home box forms", async () => {
+  const owner = createBrowser(OWNER);
+  const replaceAccess = await owner.submit("/home-box", "Check and replace", {
+    accessId: "second.access",
+    accessSecret: "second-secret",
+    accessExpiresOn: "2028-01-01",
+  });
+  const replaceToken = await owner.submit(
     "/home-box",
     'aria-label="Replace agent-tools token"',
   );
-  const { token } = await homeBoxToken(await box.token());
-  await createBrowser("user_stranger").open("/home-box", {
-    method: "POST",
-    body,
-  });
-  expect((await homeBoxToken(await box.token())).token).toBe(token);
-});
+  const remove = await owner.submit("/home-box", "Remove home box");
+  expect(await savedBox()).toEqual([]);
+  const fields = {
+    machineId: (await machineIds()).box,
+    address: cloudflare.address,
+    accessId: "second.access",
+    accessSecret: "second-secret",
+    accessExpiresOn: "2027-12-24",
+  };
+  const setUpForm = await owner.submit("/home-box", "Check and save", fields);
+
+  const before = await savedBox();
+  expect(before).toHaveLength(1);
+  for (const { body } of [replaceAccess, replaceToken, remove]) {
+    await replayAsStranger(body);
+    expect(await savedBox()).toEqual(before);
+  }
+
+  await owner.submit("/home-box", "Remove home box");
+  await replayAsStranger(setUpForm.body);
+  expect(await savedBox()).toEqual([]);
+  await owner.submit("/home-box", "Check and save", fields);
+  expect(await savedBox()).toHaveLength(1);
+}, 20_000);
 
 test("revoking the box's machine stops home lab calls", async () => {
   await database.query("update machines set revoked_at = now() where id = $1", [

@@ -1,3 +1,5 @@
+import { HIDE_ME } from "./hide-me";
+
 /** What the fake Home Assistant knows. */
 
 const entity = (entity_id: string, state: string, friendly_name: string) => ({
@@ -16,7 +18,14 @@ export const createStates = () => [
   entity("scene.movie", "scening", "Movie night"),
   entity("script.good_night", "off", "Good night"),
   entity("lock.front_door", "locked", "Front door"),
-  entity("camera.door", "idle", "Door camera"),
+  {
+    ...entity("camera.door", "idle", "Door camera"),
+    attributes: {
+      friendly_name: "Door camera",
+      access_token: HIDE_ME,
+      entity_picture: `/api/camera_proxy/camera.door?token=${HIDE_ME}`,
+    },
+  },
   entity("sensor.outside", "21.5", "Outside"),
 ];
 

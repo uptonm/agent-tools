@@ -15,9 +15,15 @@ function isSecret(name: string, value: unknown): boolean {
   return snake.startsWith("x_") || SECRET_NAME.test(snake);
 }
 
+/** For text with addresses in it, such as a picture's: `/api/image?token=...`. */
+export function hideUrlTokens(text: string): string {
+  return text.replace(/([?&]\w*token=)[^&\s"'<>]+/gi, `$1${HIDDEN}`);
+}
+
 /** Copies data from a device, with every password, key and token replaced. */
 export function hideSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(hideSecrets);
+  if (typeof value === "string") return hideUrlTokens(value);
   if (typeof value !== "object" || value === null) return value;
   return Object.fromEntries(
     Object.entries(value).map(([name, inner]) => [

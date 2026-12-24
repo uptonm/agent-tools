@@ -1,4 +1,4 @@
-import { toolFile } from "@agent-tools/internal";
+import { pathPart, toolFile } from "@agent-tools/internal";
 import type { AssistantClient } from "../client";
 import { findEntity } from "./find-entity";
 
@@ -13,7 +13,7 @@ export async function takeSnapshot(client: AssistantClient, camera: string) {
     match: "part",
   });
   const { entity_id } = entity;
-  const path = `/api/camera_proxy/${encodeURIComponent(entity_id)}`;
+  const path = `/api/camera_proxy/${pathPart(entity_id)}`;
   let image = await client.getImage(path);
   if (image.bytes.byteLength > LARGE_BYTES) {
     image = await client.getImage(`${path}?${SMALLER}`);

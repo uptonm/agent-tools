@@ -66,6 +66,12 @@ export function usageOf({ flag, type, required, choices }: Flag): string {
   return required ? `--${flag}${value}` : `[--${flag}${value}]`;
 }
 
+/** The tool refuses what isn't a number, but it can't tell a blank one from 0. */
+function readNumber(flag: string, value: string): number {
+  if (value.trim()) return Number(value);
+  throw new ToolError("invalid_input", `--${flag} needs a number.`);
+}
+
 /**
  * Turns flags into raw tool input. The tool itself validates the values. A
  * lone `-` stands for what's piped in, for text that shouldn't end up in the
@@ -96,7 +102,7 @@ export async function parseFlags(
     if (value === undefined) continue;
     const isNumber = type === "number" || type === "integer";
     if (type === "file") input[name] = await readFileFlag(flag, String(value));
-    else if (isNumber) input[name] = Number(value);
+    else if (isNumber) input[name] = readNumber(flag, String(value));
     else input[name] = value === "-" ? await readPiped() : value;
   }
   return input;

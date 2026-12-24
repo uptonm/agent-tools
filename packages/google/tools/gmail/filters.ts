@@ -18,8 +18,8 @@ export const listFiltersTool = defineGoogleTool("gmail", {
 export const createFilterTool = defineGoogleTool("gmailSettings", {
   name: "google_gmail_create_filter",
   description:
-    "Create a Gmail filter that labels, archives or marks as read new mail. Mail that is already there stays as it is. Needs confirm: true.",
-  effect: "write",
+    "Create a Gmail filter that labels, archives or marks as read new mail. With add: TRASH it throws that mail away. Mail that is already there stays as it is. Needs confirm: true.",
+  effect: "destructive",
   input: z
     .strictObject({
       from: text().optional().describe("The sender: an address or a domain."),

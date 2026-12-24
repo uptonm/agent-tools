@@ -53,6 +53,13 @@ test.each(["apps/mcp/leak.ts", "apps/mcp/db/leak.ts", "apps/cli/leak.ts"])(
   },
 );
 
+test("a connector escapes a path only with pathPart", async () => {
+  const source = "export const path = encodeURIComponent('..');";
+  expect(await lint("packages/linear/path.ts", source)).toContain(
+    "Do not use the global variable encodeURIComponent.",
+  );
+});
+
 test("the hosted app's settings file can", async () => {
   expect(await lint("apps/mcp/settings.ts", DIRECT_READ)).toEqual([]);
 });

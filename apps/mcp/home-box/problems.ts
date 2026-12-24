@@ -46,7 +46,7 @@ export const EXPLANATIONS: Record<Problem, Explanation> = {
     `The home box doesn't have the current agent-tools token. Restart agent-tools serve, or replace the token ${PAGE}.`,
   ),
   old: refused(
-    "The home box refused the request as too old. Its clock may be wrong, or it was just started: then try again.",
+    "The home box refused the request because of its time. The box's clock may be wrong, or it was just started: then try again.",
   ),
   repeated: refused("The home box refused the request as a repeat."),
   version: {

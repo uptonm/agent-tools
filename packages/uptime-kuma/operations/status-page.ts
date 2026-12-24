@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { getPublic, type StatusPageSettings } from "../client";
 import { beatSchema } from "./beats";
@@ -71,7 +71,7 @@ export async function readStatusPage(
     "not_found",
     `Uptime Kuma has no status page called "${slug}".`,
   );
-  const name = encodeURIComponent(slug);
+  const name = pathPart(slug);
   // The page's own route never answers for a page that doesn't exist. This one does.
   if (!(await getPublic(settings, `${name}/manifest.json`, z.unknown()))) {
     throw missing;

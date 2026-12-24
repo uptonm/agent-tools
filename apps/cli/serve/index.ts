@@ -11,7 +11,7 @@ import { getHomeBoxToken } from "../hosted-app";
 import { readLogin, SIGNED_OUT } from "../saved-login";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
-import { createLock } from "./lock";
+import { createLock, MAX_AHEAD_MS } from "./lock";
 
 const DEFAULT_PORT = 8765;
 // A 3 MB file for a device grows when it is wrapped.
@@ -41,6 +41,8 @@ export async function serve(argv: string[]): Promise<void> {
   const login = await readLogin();
   if (!login) throw new ToolError("signed_out", SIGNED_OUT);
   const lock = createLock(() => getHomeBoxToken(login));
+  // The lock would refuse everything until then.
+  await Bun.sleep(MAX_AHEAD_MS);
 
   Bun.serve({
     // Only cloudflared, on this same machine, can reach it.

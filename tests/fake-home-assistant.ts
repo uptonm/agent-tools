@@ -42,6 +42,8 @@ export function startFakeHomeAssistant(
     /** Services that fail, by name: `climate.set_temperature`. */
     failing: new Map<string, Response>(),
     pictureBytes: PICTURE.byteLength,
+    /** What a template turns into. */
+    template: "It is 21.5 degrees",
   };
   const entities = createStates();
   const refuse = (status: number, message: string) =>
@@ -94,7 +96,7 @@ export function startFakeHomeAssistant(
     "POST /api/template": ({ body }) =>
       String(body.template).includes("{{ broken")
         ? refuse(400, "Error rendering template: unexpected end of template")
-        : new Response("It is 21.5 degrees"),
+        : new Response(state.template),
     "GET /api/camera_proxy/camera\\.door": ({ query }) => {
       // The real one scales only when it's told both.
       const isScaled = query.has("width") && query.has("height");

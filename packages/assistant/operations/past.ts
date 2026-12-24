@@ -1,9 +1,9 @@
+import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
 
 /** Home Assistant stops a day after the start unless it's told where the end is. */
-const untilNow = () =>
-  `end_time=${encodeURIComponent(new Date().toISOString())}`;
+const untilNow = () => ({ end_time: new Date().toISOString() });
 
 const historySchema = z.array(
   z.array(z.looseObject({ state: z.string(), last_changed: z.string() })),
@@ -15,8 +15,12 @@ export async function getHistory(
   entity: string,
   since: Date,
 ) {
+  const query = new URLSearchParams({
+    filter_entity_id: entity,
+    ...untilNow(),
+  });
   const [states = []] = await client.get(
-    `/api/history/period/${encodeURIComponent(since.toISOString())}?filter_entity_id=${encodeURIComponent(entity)}&${untilNow()}`,
+    `/api/history/period/${pathPart(since.toISOString())}?${query}`,
     historySchema,
   );
   return states;
@@ -30,9 +34,12 @@ export function listLogbook(
   since: Date,
   entity?: string,
 ) {
-  const filter = entity ? `&entity=${encodeURIComponent(entity)}` : "";
+  const query = new URLSearchParams({
+    ...untilNow(),
+    ...(entity && { entity }),
+  });
   return client.get(
-    `/api/logbook/${encodeURIComponent(since.toISOString())}?${untilNow()}${filter}`,
+    `/api/logbook/${pathPart(since.toISOString())}?${query}`,
     logbookSchema,
   );
 }

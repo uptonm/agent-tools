@@ -54,6 +54,19 @@ test("list_projects says when there are more", async () => {
   expect((await call("list_projects", { limit: 100 })).hasMore).toBe(true);
 });
 
+test("a name can't lead to another address", async () => {
+  for (const name of [".", ".."]) {
+    const message = `"${name}" is not a valid ID.`;
+    await expect(call("get_project", { project: name })).rejects.toThrow(
+      message,
+    );
+    await expect(call("get_deployment", { deployment: name })).rejects.toThrow(
+      message,
+    );
+    await expect(call("get_domain", { domain: name })).rejects.toThrow(message);
+  }
+});
+
 test("get_project shows its repo, targets and domains", async () => {
   expect(await call("get_project", { project: "site" })).toMatchObject({
     id: "prj_site",

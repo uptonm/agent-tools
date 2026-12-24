@@ -1,3 +1,4 @@
+import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiClient } from "../client";
 
@@ -5,7 +6,7 @@ const PATH = "hotspot/vouchers";
 
 const voucherSchema = z.looseObject({ id: z.string(), code: z.string() });
 
-const pathOf = (id: string) => `${PATH}/${encodeURIComponent(id)}`;
+const pathOf = (id: string) => `${PATH}/${pathPart(id)}`;
 
 export const listVouchers = async (client: UnifiClient) => ({
   vouchers: await client.official.list(PATH, voucherSchema),

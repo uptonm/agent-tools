@@ -20,6 +20,7 @@ export const createIssueTool = defineLinearTool({
       .optional()
       .describe("The name or UUID of one of the team's states."),
   }),
+  privateInputs: ["description"],
   action: ({ title, team }) => `create issue "${title}" in team "${team}"`,
   run: (issue, { client }) => createIssue(client, issue),
 });

@@ -31,6 +31,25 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["packages/**", "!packages/internal/path-part.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "encodeURIComponent": "Use pathPart for a path, and URLSearchParams for a query."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "plugins": [
     {
       "path": "./lint/no-direct-key-read.grit",

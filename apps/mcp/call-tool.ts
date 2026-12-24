@@ -30,19 +30,32 @@ function run(
   });
 }
 
-/** Private text, files and long text don't belong in the log. */
+const isPlain = (value: unknown) => Object(value) !== value;
+
+/** That something was there, and not what. */
+const hide = (value: unknown) =>
+  typeof value === "string" ? `(${value.length} characters)` : "(hidden)";
+
+/**
+ * Private text, files and long text don't belong in the log. Neither does what
+ * the tool never asked for: private text under a misspelled name, or as an
+ * object instead of text, would look like anything else.
+ */
 function forLog(name: string, input: unknown): unknown {
+  if (input === undefined || input === null) return null;
+  if (isPlain(input) || Array.isArray(input)) return hide(input);
   const tool = catalog.find((candidate) => candidate.name === name);
-  return JSON.parse(
-    JSON.stringify(input ?? null, (key, value) => {
-      if (typeof value !== "string") return value;
-      const length = `(${value.length} characters)`;
-      if (tool?.privateInputs?.includes(key)) return length;
-      return value.length > 1_000
-        ? `${value.slice(0, 100)}... ${length}`
-        : value;
-    }),
-  );
+  const known = Object.keys(tool?.inputSchema.properties ?? {});
+  const entries = Object.entries(input).map(([key, value]) => {
+    const isPrivate = tool?.privateInputs?.includes(key);
+    if (isPrivate || !known.includes(key) || !isPlain(value)) {
+      return [key, hide(value)];
+    }
+    return typeof value === "string" && value.length > 1_000
+      ? [key, `${value.slice(0, 100)}... ${hide(value)}`]
+      : [key, value];
+  });
+  return Object.fromEntries(entries);
 }
 
 /** The one way to run a tool, for the CLI and MCP alike, so every call is logged. */

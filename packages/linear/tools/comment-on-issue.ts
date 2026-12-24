@@ -11,6 +11,7 @@ export const commentOnIssueTool = defineLinearTool({
     issue: issueRef,
     body: text().describe("The comment, in Markdown."),
   }),
+  privateInputs: ["body"],
   action: ({ issue }) => `comment on issue ${issue}`,
   run: ({ issue, body }, { client }) => commentOnIssue(client, issue, body),
 });

@@ -3,6 +3,8 @@ import {
   type Device,
   type DeviceAnswer,
   type DeviceRequest,
+  hideSecrets,
+  hideUrlTokens,
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
@@ -87,7 +89,8 @@ export function createAssistantClient(
   }
 
   function parse<Data extends z.ZodType>(answer: DeviceAnswer, schema: Data) {
-    const parsed = schema.safeParse(jsonOf(answer));
+    // A camera's state holds a token that shows its picture without a login.
+    const parsed = schema.safeParse(hideSecrets(jsonOf(answer)));
     if (parsed.success) return parsed.data;
     throw new ToolError("upstream", `${LABEL} sent an unexpected response.`, {
       cause: parsed.error,
@@ -103,9 +106,11 @@ export function createAssistantClient(
         schema,
       ),
     getText: async (path, missing) =>
-      textOf(await send({ path, effect: "read" }, missing)),
+      hideUrlTokens(textOf(await send({ path, effect: "read" }, missing))),
     render: async (path, body) =>
-      textOf(await send({ path, method: "POST", body, effect: "read" })),
+      hideUrlTokens(
+        textOf(await send({ path, method: "POST", body, effect: "read" })),
+      ),
     async getImage(path) {
       const { headers, bytes } = await send({ path, effect: "read" });
       const [mimeType = ""] = (headers.get("content-type") ?? "").split(";");
