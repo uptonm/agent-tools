@@ -79,8 +79,7 @@
 .f-by { padding: var(--space-10) var(--space-16) var(--space-8); font-size: 12px; line-height: 20px; color: var(--text-muted); white-space: nowrap; }
 .f-by .n { display: flex; min-width: 0; margin-bottom: var(--space-6); font-size: 15px; line-height: 24px; font-weight: 500; }
 .f-by .m { display: flex; align-items: center; gap: var(--space-8); }
-.f-by .f-box { color: var(--text); }
-.f-by .n .f-box { color: var(--text-strong); }
+.f-by .n { color: var(--text-strong); }
 .f-by .ls-icon { color: inherit; flex: none; }
 .f-by .lock { margin-left: auto; display: inline-flex; gap: 5px; align-items: center; }
 .f-stage { min-height: 0; margin: 0 var(--space-8) var(--space-8); border-radius: var(--radius-10); overflow: hidden; box-shadow: 0 0 0 var(--hairline) var(--border-strong); background: var(--bg-panel); display: grid; }
@@ -93,7 +92,7 @@
 .f-choose + .f-choose { border-top: var(--hairline) solid var(--border-strong); }
 .f-choose .t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
 .f-choose .t > span:last-child { color: var(--text-muted); font-size: 12px; line-height: 18px; margin-top: 2px; }
-.f-choose .t .f-box { width: fit-content; }
+.f-choose .t b { font-weight: 500; color: var(--text-strong); }
 .f-choose .s { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (width > 768px) {
   .f-find { padding: 0; }
@@ -104,3 +103,8 @@
   .f-app .ls-pagehead .ls-btn, .f-find .ls-btn { position: relative; }
   .f-app .ls-pagehead .ls-btn::after, .f-find .ls-btn::after { content: ""; position: absolute; inset: -8px; }
 }
+
+/* A request's title, and who asks, as plain text. */
+.f-asks { display: flex; gap: var(--space-8); min-width: 0; }
+.f-asks > i { font-style: normal; font-weight: 400; color: var(--text-muted); white-space: nowrap; }
+.f-who > b, .f-pick .h > b { font-weight: 500; color: var(--text-strong); }

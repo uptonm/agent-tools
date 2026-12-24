@@ -4,13 +4,13 @@ const { AppShell, Sidebar, PageHeader, BottomTabBar, AccountMenu, GroupedList, L
 const page = new URLSearchParams(location.search).get("p"), phone = innerWidth <= 768;
 const S = window.SAMPLES;
 
+/* One sidebar for all six parts, and the five places Mike chose for the phone. Specs and Artifacts are under More there. */
 const NAV = [
-  { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "activity", label: "Activity", icon: "activity" }] },
-  { title: "Workspace", items: [{ id: "specs", label: "Specs", icon: "file" }, { id: "artifacts", label: "Artifacts", icon: "package" }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }] },
+  { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "messages", label: "Messages", icon: "message" }, { id: "activity", label: "Activity", icon: "activity" }] },
+  { title: "Workspace", items: [{ id: "tasks", label: "Tasks", icon: "checklist" }, { id: "specs", label: "Specs", icon: "file" }, { id: "artifacts", label: "Artifacts", icon: "package" }, { id: "memory", label: "Memory", icon: "database" }, { id: "skills", label: "Skills", icon: "compass" }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }] },
   { title: "Infrastructure", items: [{ id: "home", label: "Home Connection", icon: "home" }, { id: "machines", label: "Machines", icon: "laptop" }] },
 ];
-/* Today's five. Which topics get a place here is for all of them together. */
-const TABS = [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }, { id: "activity", label: "Activity", icon: "activity" }, { id: "more", label: "More", icon: "more" }];
+const TABS = [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "tasks", label: "Tasks", icon: "checklist" }, { id: "agents", label: "Agents", icon: "bot" }, { id: "activity", label: "Activity", icon: "activity" }, { id: "more", label: "More", icon: "more" }];
 
 function Frame({ active, bar, sheet, children, ...shell }) {
   return <div className="f-app">
@@ -19,6 +19,7 @@ function Frame({ active, bar, sheet, children, ...shell }) {
     {sheet}
   </div>;
 }
+/* The box is for what an agent wrote or wants to do. Names, titles and addresses are plain text. */
 const Box = ({ children, line }) => <span className={"f-box" + (line ? " line" : "")}>{children}</span>;
 const End = ({ icon, soon, children }) => <span className={"f-end" + (soon ? " soon" : "")}>{icon && <Icon name={icon} size={14} />}{children}</span>;
 const Crumbs = ({ of, icon, name }) => <Breadcrumb items={[{ label: of, icon, href: "#" }, { label: name }]} />;
@@ -78,6 +79,7 @@ function Spec() {
   </Frame>;
 }
 
+const Asks = ({ what, who }) => <span className="f-asks"><span>{what}</span><i>{who}</i></span>;
 const Diff = ({ kind, children }) => <div className={"f-diff " + kind}><i>{kind === "add" ? "+" : "−"}</i><div>{children}</div></div>;
 const Then = "After that, the oldest one makes room for the newest.";
 const Goes = () => <Diff kind="del">The nightly copy starts at <mark>2:00 AM</mark> and is kept for <mark>7 days</mark>. {Then}</Diff>;
@@ -86,7 +88,7 @@ const Hand = "A copy that was made by hand stays until somebody deletes it.";
 
 function Suggestion() {
   const body = <>
-    <div className="f-who"><Avatar name="Claude" bot size={24} /><Box>Claude</Box><span className="ls-muted">22 min ago</span><End>Waits until you decide</End></div>
+    <div className="f-who"><Avatar name="Claude" bot size={24} /><b>Claude</b><span className="ls-muted">22 min ago</span><End>Waits until you decide</End></div>
     <div><h1 className="ls-h1">Change Backups</h1><p className="f-lead">Why it asks <Box>The 2:00 copy runs into the photo import and was late on 9 nights this month. Dana also asked for a file from two weeks ago, and it was gone.</Box></p></div>
     <Card flush title="How long copies are kept">
       <div className="f-view"><SegmentedControl label="How much to show" options={[{ value: "a", label: "The change" }, { value: "b", label: "In the whole spec" }]} defaultValue="a" /></div>
@@ -102,15 +104,15 @@ function Suggestion() {
   const T = ({ icon }) => <span className="f-thumb"><Icon name={icon} size={16} /></span>;
   return <Frame active="approvals" header={header}><div className="ls-split">
     <div><GroupedList groups={[
-      { title: "Waiting", count: 2, children: <><ListRow selected onClick={nothing} lead={<T icon="file" />} title={<>Change Backups <Box>Claude</Box></>} subtitle="How long copies are kept" /><ListRow onClick={nothing} lead={<T icon="calendar" />} title={<>Create event <Box>Muse</Box></>} subtitle={<Box line>dinner with Sam</Box>} trail={<End icon="clock">22h 54m</End>} /></> },
-      { title: "Decided", count: 2, children: <><ListRow onClick={nothing} lead={<T icon="file" />} title={<>Change Quiet hours <Box>Muse</Box></>} subtitle="You approved, Nov 28" /><ListRow onClick={nothing} lead={<T icon="file" />} title={<>New spec: Guest Wi-Fi <Box>Claude</Box></>} subtitle="You approved, 3d ago" /></> },
+      { title: "Approvals", count: 2, children: <><ListRow selected onClick={nothing} lead={<T icon="file" />} title={<Asks what="Change Backups" who="Claude" />} subtitle="How long copies are kept" /><ListRow onClick={nothing} lead={<T icon="calendar" />} title={<Asks what="Create event" who="Muse" />} subtitle={<Box line>dinner with Sam</Box>} trail={<End icon="clock">22h 54m</End>} /></> },
+      { title: "Decided", count: 2, children: <><ListRow onClick={nothing} lead={<T icon="file" />} title={<Asks what="Change Quiet hours" who="Muse" />} subtitle="You approved, Nov 28" /><ListRow onClick={nothing} lead={<T icon="file" />} title={<Asks what="New spec: Guest Wi-Fi" who="Claude" />} subtitle="You approved, 3d ago" /></> },
     ]} /></div>
     <div><div className="f-stack" style={{ maxWidth: 640 }}>{body}<div className="ls-row" style={{ justifyContent: "flex-end" }}>{answer("lg")}</div></div></div>
   </div></Frame>;
 }
 
 function Two() {
-  const Pick = ({ on, who, at, why, children }) => <div className={"f-pick" + (on ? " on" : "")} role="radio" aria-checked={!!on}><div className="h"><span className="r" /><Box>{who}</Box><span className="ls-muted">{at}</span></div><div className="why"><Box>{why}</Box></div>{children}</div>;
+  const Pick = ({ on, who, at, why, children }) => <div className={"f-pick" + (on ? " on" : "")} role="radio" aria-checked={!!on}><div className="h"><span className="r" /><b>{who}</b><span className="ls-muted">{at}</span></div><div className="why"><Box>{why}</Box></div>{children}</div>;
   return <Frame active="approvals" header={<PageHeader breadcrumb={<Crumbs of="Approvals" icon="inbox" name="2 suggestions" />} />} bar={<><Button size="touch" block>Deny both</Button><Button size="touch" block variant="primary">Approve Claude’s</Button></>}>
     <div className="ls-page"><div className="f-stack">
       <div><h1 className="ls-h1">Change Backups</h1><p className="f-lead">Two agents want to change the same paragraph in “How long copies are kept”. Pick one.</p></div>
@@ -144,7 +146,7 @@ const FILES = {
 const PICTURES = { picture: "/sample/shelf-plan.svg", paint: "/sample/paint.svg" };
 const Thumb = ({ kind }) => <span className="f-thumb">{PICTURES[kind] ? <img alt="" src={PICTURES[kind]} /> : <Icon name={KIND[kind]} size={16} />}</span>;
 const Left = ({ days }) => days === undefined ? <End icon="star">Kept</End> : <End soon={days < 3}>{days} {days === 1 ? "day" : "days"} left</End>;
-const FileRow = ([title, kind, who, at, size, days]) => <ListRow key={title} onClick={nothing} lead={<Thumb kind={kind} />} title={<Box line>{title}</Box>} subtitle={`${who}, ${at}${phone ? "" : `, ${size}`}`} trail={<Left days={days} />} />;
+const FileRow = ([title, kind, who, at, size, days]) => <ListRow key={title} onClick={nothing} lead={<Thumb kind={kind} />} title={title} subtitle={`${who}, ${at}${phone ? "" : `, ${size}`}`} trail={<Left days={days} />} />;
 const Views = () => <Tabs label="Which" items={[{ id: "all", label: "All" }, { id: "kept", label: "Kept" }]} />;
 function Artifacts() {
   if (page === "artifacts-empty") return <Frame active="artifacts" header={<PageHeader title="Artifacts" />}>
@@ -153,12 +155,12 @@ function Artifacts() {
   const list = <GroupedList groups={Object.entries(FILES).map(([title, files]) => ({ title, count: title === "Earlier" ? 38 : files.length, children: files.map(FileRow) }))} />;
   if (phone) return <Frame active="artifacts" header={<PageHeader title="Artifacts" />} toolbar={<div className="f-find"><SearchField placeholder="Search" value="" onChange={nothing} /><Views /></div>}><div className="f-list" style={{ paddingTop: 0 }}>{list}</div></Frame>;
   return <Frame active="artifacts" header={<PageHeader title="Artifacts" />} toolbar={<div className="ls-toolbar"><Views /><div className="a" style={{ width: 260 }}><SearchField placeholder="Search" kbd="/" /></div></div>}
-    rail={<Card title="Room"><div className="f-stack"><ProgressBar value={7} label="Kept" detail="0.2 of 3 GB" /><ProgressBar value={9} label="Added today" detail="18 of 200 MB" /><p className="f-note">What isn’t kept goes away after 30 days. With these two limits, it can’t grow past what Cloudflare gives for free.</p></div></Card>}>
+    rail={<Card title="Room"><div className="f-stack"><ProgressBar value={7} label="Kept" detail="0.2 of 3 GB" /><ProgressBar value={9} label="Added today" detail="18 of 200 MB" /><p className="f-note">What isn’t kept goes away after 30 days. With these two limits, it stays inside what your Vercel plan already includes.</p></div></Card>}>
     <div className="f-list">{list}</div></Frame>;
 }
 
 const Stage = ({ html, title }) => <div className="f-stage"><iframe title={title} sandbox="allow-scripts" srcDoc={S[html]} /></div>;
-const By = ({ name, who, at, box = true }) => <div className="f-by"><div className="n"><Box line>{name}</Box></div><div className="m">Made by <Box>{who}</Box><span>{at}</span>{box && <span className="lock"><Icon name="lock" size={14} />Closed box</span>}</div></div>;
+const By = ({ name, who, at, box = true }) => <div className="f-by"><div className="n"><span className="ls-trunc">{name}</span></div><div className="m"><span>Made by {who}</span><span>{at}</span>{box && <span className="lock"><Icon name="lock" size={14} />Closed box</span>}</div></div>;
 const FileHead = ({ kind }) => <PageHeader breadcrumb={<Crumbs of="Artifacts" icon="package" name={kind} />} actions={<><IconButton icon="link" label="Copy link" /><IconButton icon="more" label="More" /></>} />;
 const Keep = ({ size = "touch" }) => <Button size={size} variant="primary" icon="star">Keep</Button>;
 const Goes30 = ({ on = "Jan 23" }) => <span className="ls-muted" style={{ flex: 1 }}>Goes away {on}</span>;
@@ -166,9 +168,9 @@ function Artifact() {
   const name = "Dryers that fit a 24-inch closet";
   return <Frame active="artifacts" header={<FileHead kind="Page" />} bar={<><Goes30 /><Keep /></>}
     rail={phone ? undefined : <>
-      <Card title="About" footer={<Keep size="md" />}><DescriptionList labelWidth={84} items={[{ label: "Made by", value: <Box>Muse</Box> }, { label: "Made", value: "2h ago" }, { label: "Kind", value: "Page, 86 KB" }, { label: "Can reach", value: "Nothing outside itself" }, { label: "Goes away", value: "Jan 23" }]} /></Card>
+      <Card title="About" footer={<Keep size="md" />}><DescriptionList labelWidth={84} items={[{ label: "Made by", value: "Muse" }, { label: "Made", value: "2h ago" }, { label: "Kind", value: "Page, 86 KB" }, { label: "Can reach", value: "Nothing outside itself" }, { label: "Goes away", value: "Jan 23" }]} /></Card>
       <Card title="Versions" flush><ListRow selected title="Version 2" subtitle="Muse, 2h ago" trail={<End>Newest</End>} /><ListRow onClick={nothing} title="Version 1" subtitle="Muse, 3h ago" /></Card>
-      <Card title="Opened by" flush><ListRow title={<Box>Claude</Box>} trail={<End>1h ago</End>} /></Card></>}>
+      <Card title="Opened by" flush><ListRow title="Claude" trail={<End>1h ago</End>} /></Card></>}>
     <div className="f-open"><By name={name} who="Muse" at="2h ago" /><Stage html="dryer.html" title={name} /></div>
   </Frame>;
 }
@@ -185,7 +187,7 @@ function Full() {
     sheet={<BottomSheet contained open title="No room to keep this" onClose={nothing} footer={<Button size="touch" block variant="primary">Delete 1 and keep this</Button>}>
       <p>It needs 31 MB, and 12 MB are left. Pick what can go, or leave it, and this one goes away Jan 19.</p>
       <SheetGroup><div className="f-room"><ProgressBar value={99.6} label="Kept" detail="2.99 of 3 GB" /></div></SheetGroup>
-      <SheetGroup>{files.map(([title, size, note, on]) => <div className="f-choose" key={title}><Checkbox checked={!!on} onChange={nothing} /><div className="t"><Box line>{title}</Box><span>{note}</span></div><span className="s">{size}</span></div>)}</SheetGroup>
+      <SheetGroup>{files.map(([title, size, note, on]) => <div className="f-choose" key={title}><Checkbox checked={!!on} onChange={nothing} /><div className="t"><b className="ls-trunc">{title}</b><span>{note}</span></div><span className="s">{size}</span></div>)}</SheetGroup>
     </BottomSheet>}>
     <div className="f-open"><By name="New recipe page, walked through" who="Claude" at="4d ago" box={false} /><div className="f-stage film"><Icon name="play" size={24} /></div></div>
   </Frame>;

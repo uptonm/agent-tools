@@ -79,3 +79,11 @@
   .acts.wide > * { flex: 1; }
   .rule, .who { min-height: 52px; }
 }
+
+/* A suggested rule shows what comes, as a suggestion for a spec does. */
+.why { margin-bottom: var(--space-20); display: flex; flex-direction: column; gap: var(--space-4); font-size: 15px; line-height: 24px; color: var(--text-muted); }
+.context { margin: 0; padding: var(--space-12) var(--space-16) var(--space-8); font-size: 15px; line-height: 24px; color: var(--text-muted); }
+.diff { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--space-8); margin: 0 var(--space-4) var(--space-12); padding: var(--space-10) var(--space-16) var(--space-10) 9px; border-left: 3px solid; font-size: 15px; line-height: 24px; color: var(--text); }
+.diff > i { font: 500 14px/24px var(--font-mono); font-style: normal; }
+.diff.add { background: var(--diff-add); border-color: var(--success); }
+.diff.add > i { color: var(--success-text); }

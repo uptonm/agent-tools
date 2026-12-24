@@ -9,13 +9,13 @@ const page = q.get("p") ?? "machines";
 const which = q.get("s") ?? "";
 const phone = innerWidth < 768;
 
-/* The frame of the app as it is today. */
+/* One sidebar for all six parts, and the five places Mike chose for the phone. Machines is under More there. */
 const NAV = [
-  { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "activity", label: "Activity", icon: "activity" }] },
-  { title: "Workspace", items: [{ id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot", count: page === "add" ? 1 : undefined }] },
+  { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "messages", label: "Messages", icon: "message" }, { id: "activity", label: "Activity", icon: "activity" }] },
+  { title: "Workspace", items: [{ id: "tasks", label: "Tasks", icon: "checklist" }, { id: "specs", label: "Specs", icon: "file" }, { id: "artifacts", label: "Artifacts", icon: "package" }, { id: "memory", label: "Memory", icon: "database" }, { id: "skills", label: "Skills", icon: "compass" }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot", count: page === "add" ? 1 : undefined }] },
   { title: "Infrastructure", items: [{ id: "home", label: "Home Connection", icon: "home" }, { id: "machines", label: "Machines", icon: "laptop" }] },
 ];
-const TABS = [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }, { id: "activity", label: "Activity", icon: "activity" }, { id: "more", label: "More", icon: "more" }];
+const TABS = [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "tasks", label: "Tasks", icon: "checklist" }, { id: "agents", label: "Agents", icon: "bot", count: page === "add" ? 1 : undefined }, { id: "activity", label: "Activity", icon: "activity" }, { id: "more", label: "More", icon: "more" }];
 
 function Frame({ active, bar, children, ...rest }) {
   return <div className="id-app">
@@ -27,8 +27,7 @@ function Frame({ active, bar, children, ...rest }) {
 
 const Mark = ({ icon, size = 32 }) => <span className="id-tile" style={{ width: size, height: size }}><Icon name={icon} size={Math.round(size * 0.5)} /></span>;
 const Logo = ({ s, size = 32 }) => <span className="id-tile" role="img" aria-label={s} style={{ width: size, height: size }}><i style={{ "--logo": `url(logos/${s}.svg)` }} /></span>;
-/* Text that a machine or an agent gave itself is in a box, as everywhere in the app. */
-const Said = ({ children }) => <span className="id-said">{children}</span>;
+/* Names of agents and machines are plain text. */
 const Cmd = ({ children }) => <code className="ls-code-inline">{children}</code>;
 
 /* The three kinds of machine. */
@@ -43,7 +42,7 @@ const Kind = ({ kind }) => <Badge tone={KIND[kind].tone}>{KIND[kind].word}</Badg
 const ICON = { you: "user", agent: "bot", unnamed: "terminal", home: "home" };
 const Who = ({ kind, name, how, trail }) => <ListRow
   lead={kind === "agent" ? <Avatar name={name} bot size={32} /> : <Mark icon={ICON[kind]} />}
-  title={kind === "agent" ? <Said>{name}</Said> : name}
+  title={name}
   subtitle={how}
   trail={typeof trail === "string" ? <span className="ls-muted">{trail}</span> : trail}
   onClick={kind === "you" ? undefined : () => {}} />;
@@ -171,16 +170,16 @@ const PRESETS = [{ value: "Standard", label: "Standard", help: "Most agents" }, 
 const ADD = {
   own: {
     name: "Claude Code", on: "boris", as: "the user claude", code: "KTRV-MWQD", preset: "Builder",
-    where: [["Machine", <span className="id-inline"><Said>boris</Said><Kind kind="separate" /></span>], ["Runs as", "Its own user, claude"], ["Becomes root", "No"], ["Can read", "Only its own sign-in"]],
+    where: [["Machine", <span className="id-inline">boris<Kind kind="separate" /></span>], ["Runs as", "Its own user, claude"], ["Becomes root", "No"], ["Can read", "Only its own sign-in"]],
   },
   shared: {
     name: "Claude Code", on: "MacBook", as: "your user", code: "KTRV-MWQD", preset: "Standard",
-    where: [["Machine", <span className="id-inline"><Said>MacBook</Said><Kind kind="guarded" /></span>], ["Runs as", "Your user, mike"], ["Becomes root", "No"], ["Can read", "The sign-ins of Codex and Unnamed"]],
+    where: [["Machine", <span className="id-inline">MacBook<Kind kind="guarded" /></span>], ["Runs as", "Your user, mike"], ["Becomes root", "No"], ["Can read", "The sign-ins of Codex and Unnamed"]],
     alert: { tone: "warning", title: "It shares your user with Codex and Unnamed", text: "Each of them can use what you allow here, and Claude Code can use theirs. Give it nothing that you wouldn’t give all three." },
   },
   root: {
     name: "Scout", on: "boris", as: "the user scout", code: "QHPD-XWLT", preset: "Look only", danger: true,
-    where: [["Machine", <span className="id-inline"><Said>boris</Said><Kind kind="separate" /></span>], ["Runs as", "Its own user, scout"], ["Becomes root", <StatusIndicator tone="danger">Yes, it’s in the group sudo</StatusIndicator>], ["Can read", "Every sign-in on boris, yours too"]],
+    where: [["Machine", <span className="id-inline">boris<Kind kind="separate" /></span>], ["Runs as", "Its own user, scout"], ["Becomes root", <StatusIndicator tone="danger">Yes, it’s in the group sudo</StatusIndicator>], ["Can read", "Every sign-in on boris, yours too"]],
     alert: { tone: "danger", title: "Levels can’t hold Scout on boris", text: "It can become root there, and root can read your sign-in. If you allow it, boris counts as Open, and Scout can do all that you can." },
   },
 };
@@ -193,7 +192,7 @@ function Add() {
   const decide = <div className="id-decide"><Button size={phone ? "touch" : "lg"} variant={a.danger ? "primary" : "secondary"} block={phone}>Don’t allow</Button><Button size={phone ? "touch" : "lg"} variant={a.danger ? "danger" : "primary"} block={phone}>{a.danger ? "Allow anyway" : "Allow"}</Button></div>;
   return <Frame active="agents" header={crumbs} bar={phone ? <div className="id-barin"><span className="ls-muted">{a.preset}</span>{decide}</div> : undefined}>
     <div className="ls-page">
-      <div className="id-title top"><Avatar name={a.name} bot size={phone ? 40 : 48} /><div><h1 className="ls-h1"><Said>{a.name}</Said></h1><p>On <Said>{a.on}</Said>, as {a.as}</p><p className="small">Asked 1 min ago</p></div></div>
+      <div className="id-title top"><Avatar name={a.name} bot size={phone ? 40 : 48} /><div><h1 className="ls-h1">{a.name}</h1><p>On {a.on}, as {a.as}</p><p className="small">Asked 1 min ago</p></div></div>
       <div className="id-code"><div><span className="ls-muted">Code</span><b>{a.code}</b></div><p>Your terminal on {a.on} shows the same code. If it doesn’t, or you didn’t just run the command there, don’t allow it.</p></div>
       {a.alert && <div className="id-gap"><InlineAlert tone={a.alert.tone} title={a.alert.title}>{a.alert.text}</InlineAlert></div>}
       <Card title="Where it runs"><DescriptionList labelWidth={phone ? 104 : 120} items={a.where.map(([label, value]) => ({ label, value }))} /></Card>

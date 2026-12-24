@@ -30,13 +30,13 @@ flock /tmp/agent-tools-heavy.lock systemd-run --user --scope --quiet -p MemoryMa
 | `tasks-new` | Giving work from the phone |
 | `epic` | An epic that moves, with a gate that an agent added. Also at 1280 |
 | `epic-proposed` | An epic that an agent proposed. Nothing starts before Mike's yes |
-| `epic-grown` | Grown from 11 to 19 tasks and stopped, with a task that failed three times, one whose agent went quiet, and two that wait for each other |
+| `epic-grown` | Grown from 11 to 19 tasks and stopped, with a task that failed twice, one whose agent went quiet, and two that wait for each other |
 | `task` | A task on its second try: who holds it, done when, needs, lineage, tries. Also at 1280 |
 | `task-nobody` | Ready, and no agent may take it |
-| `task-failed` | Failed three times: one wrong "done", one that went quiet, one that failed |
+| `task-failed` | Failed twice: one wrong "done", and one that failed |
 | `approvals` | Gates on the Approvals page, next to requests for tools. Gates show no time left |
 | `gate` | A gate: what was done before it, what starts after it, the spec. Also at 1280 |
 | `gate-not-yet` | "Not yet" asks what's missing and which task opens again |
-| `gate-failed` | The request after three failed tries: try again, or drop the task |
+| `gate-failed` | The request after two failed tries: try again, or drop the task |
 
 All names, tasks and addresses are made up, except the names of the agents and of Boris, which the earlier drawings use too.

@@ -18,15 +18,17 @@ const Account = () => <button type="button" className="ls-reset ls-ws">
   <svg className="mark" viewBox="0 0 16 16" fill="currentColor" fillRule="evenodd" aria-hidden><path d={SMALL} /></svg>
   <span className="ls-trunc">Agent Tools</span><Icon name="chevron-down" size={12} color="text-muted" />
 </button>;
+/* One sidebar for all six parts, and the five places Mike chose for the phone. Memory and Skills are under More there. */
 const NAV = [
-  { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "activity", label: "Activity", icon: "activity" }] },
+  { items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "messages", label: "Messages", icon: "message" }, { id: "activity", label: "Activity", icon: "activity" }] },
   { title: "Workspace", items: [
+    { id: "tasks", label: "Tasks", icon: "checklist" }, { id: "specs", label: "Specs", icon: "file" }, { id: "artifacts", label: "Artifacts", icon: "package" },
     { id: "memory", label: "Memory", icon: "database" }, { id: "skills", label: "Skills", icon: "compass" },
     { id: "connectors", label: "Connectors", icon: "grid" }, { id: "agents", label: "Agents", icon: "bot" }] },
   { title: "Infrastructure", items: [{ id: "home", label: "Home Connection", icon: "home" }, { id: "machines", label: "Machines", icon: "laptop" }] },
 ];
 const TABS = [
-  { id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "connectors", label: "Connectors", icon: "grid" },
+  { id: "approvals", label: "Approvals", icon: "inbox", count: 2 }, { id: "tasks", label: "Tasks", icon: "checklist" },
   { id: "agents", label: "Agents", icon: "bot" }, { id: "activity", label: "Activity", icon: "activity" }, { id: "more", label: "More", icon: "more" },
 ];
 const Frame = ({ active, title, parent, actions, bar, sheet, children }) => <div className="app">
@@ -101,7 +103,7 @@ const Noted = ({ text, by, when, tag, disagree, kept }) => <button type="button"
     <b>{by}</b><span>checked {when}</span>
     {disagree && <StatusIndicator tone="warning">Agents disagree</StatusIndicator>}
     {kept && <span className="pair"><Icon name="lock" size={12} />Kept</span>}
-    <span className="end"><Tag small>{tag}</Tag></span>
+    <span className="end">{tag}</span>
   </span>
 </button>;
 const NoteGroups = () => <div className="sections">{NOTES.map(({ title, count, notes, more }) => <div key={title} className="stack">
@@ -168,10 +170,11 @@ const WhoHasThem = () => <Frame active="memory" title="Who has the rules" parent
 
 const APPROVALS = { label: "Approvals", icon: "inbox" };
 const MemoryTile = ({ size = 32 }) => <AppIconTile name="Memory" icon="database" size={size} />;
-const Request = ({ agent, address, ago, left, title, wants, children }) => <article className="request">
+const Request = ({ agent, address, ago, left, title, wants, why, children }) => <article className="request">
   <div className="by"><Avatar name="Agent" bot size={24} /><div className="agent"><b>{agent}</b><span>{ago}</span><div className="address">{address}</div></div><div className="end">{left ? <CountdownLabel paused prefix="Expires in" seconds={left} /> : <span className="waits">Waits until you decide</span>}</div></div>
   <h1 className="ls-h1" style={{ marginBottom: 8 }}>{title}</h1>
-  <p className="ls-lead" style={{ marginBottom: 20 }}>{wants}</p>
+  {wants && <p className="ls-lead" style={{ marginBottom: 20 }}>{wants}</p>}
+  {why && <div className="why"><span>Why it asks</span><Said>{why}</Said></div>}
   <div className="stack">{children}</div>
   {!phone && <div className="buttons"><Button size="lg">Deny</Button><Button size="lg" variant="primary">Approve</Button></div>}
 </article>;
@@ -181,8 +184,8 @@ const BOX = <p className="ls-help" style={{ marginTop: 8 }}>What stands in a box
 function Approval({ request, selected }) {
   const page = phone ? <div className="ls-page">{request}</div> : <div className="ls-split">
     <div className="list"><GroupedList groups={[
-      { title: "Waiting", count: 2, children: <>
-        <ListRow two selected={selected === "rule"} onClick={nothing} lead={<MemoryTile />} title={<span className="asks"><span>Suggest a rule</span><i>ChatGPT</i></span>} subtitle={<Wants>Keep every pull request under 400 lines.</Wants>} />
+      { title: "Approvals", count: 2, children: <>
+        <ListRow two selected={selected === "rule"} onClick={nothing} lead={<MemoryTile />} title={<span className="asks"><span>New rule</span><i>ChatGPT</i></span>} subtitle={<Wants>Keep every pull request under 400 lines.</Wants>} />
         <ListRow two selected={selected === "person"} onClick={nothing} lead={<MemoryTile />} title={<span className="asks"><span>Save a note</span><i>Muse</i></span>} subtitle={<Wants>Dana can't do Tuesdays in January.</Wants>} trail={<CountdownLabel paused seconds={79_300} />} />
       </> },
       { title: "Decided", count: 2, children: <>
@@ -194,14 +197,18 @@ function Approval({ request, selected }) {
 }
 
 const SUGGESTED = "Keep every pull request under 400 lines.";
-const Suggested = () => <Approval selected="rule" request={<Request agent="ChatGPT" address="https://chatgpt.com" ago="12 min ago" title="Suggest a rule" wants="If you approve, every agent reads this each time it starts.">
-  <Card title="The rule"><Said large>{SUGGESTED}</Said></Card>
-  <Card title="Why it asks"><Said>You asked for smaller pull requests in trail-map on Dec 11, Dec 17 and today.</Said>{BOX}</Card>
+/* The same form as a suggestion for a spec: no clock, why it asks, what comes, and what your yes does. */
+const Suggested = () => <Approval selected="rule" request={<Request agent="ChatGPT" address="https://chatgpt.com" ago="12 min ago" title="New rule" why="You asked for smaller pull requests in trail-map on Dec 11, Dec 17 and today.">
+  <Card flush title="Your rules">
+    <p className="context">{RULES[RULES.length - 1]}</p>
+    <div className="diff add"><i>+</i><div>{SUGGESTED}</div></div>
+  </Card>
   <Card title="When you approve"><Facts items={[
-    ["Where", "It goes after your 5 rules"],
+    ["Goes to", "Every agent, each time it starts"],
+    ["Where", "After your 5 rules"],
     ["Room", `It takes ${SUGGESTED.length} characters, and ${number(MOST - used)} are free`],
   ]} /></Card>
-  <InlineAlert tone="neutral">Is it only true for one repo? Then deny it, and put it in that repo's AGENTS.md.</InlineAlert>
+  <InlineAlert tone="neutral">Is it only true for one repo? Then deny it, and say so. The agent reads your sentence.</InlineAlert>
 </Request>} />;
 
 const AboutPerson = () => <Approval selected="person" request={<Request agent="Muse" address="https://agent.meta.ai" ago="2h ago" left={79_300} title="Save a note" wants="It's about somebody else, so nothing is saved without you.">
@@ -268,7 +275,7 @@ const Delete = () => <Note sheet={<BottomSheet contained onClose={nothing} title
 
 /* ---- Skills ---- */
 
-const SKILLS_ARE = <>Instructions for one kind of job. They're files in your repo <InlineCode>skills</InlineCode>, and every agent gets the same ones.</>;
+const SKILLS_ARE = <>Instructions for one kind of job. They're files in your repo called skills, and every agent gets the same ones.</>;
 const SKILLS = [
   ["release-notes", "Write release notes from merged pull requests", "Yesterday"],
   ["code-review", "Review a pull request the way I like it", "Dec 12"],
