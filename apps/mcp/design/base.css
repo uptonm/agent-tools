@@ -1,4 +1,11 @@
-@import "./tokens.css";
+/* What the design kit leaves to the app. Its own tokens and styles are in @agent-tools/design-kit/kit.css. */
+
+html {
+  /* The only theme for now. */
+  color-scheme: dark;
+  /* Phones enlarge text by themselves otherwise. */
+  text-size-adjust: 100%;
+}
 
 *,
 *::before,
@@ -6,55 +13,115 @@
   box-sizing: border-box;
 }
 
-html {
-  /* Phones enlarge text by themselves otherwise. */
-  text-size-adjust: 100%;
-  /* What a page's header would cover. */
-  scroll-padding-top: calc(var(--page-top) + var(--bar));
-}
-
 body {
-  margin: 0;
   background: var(--bg-sidebar);
-  color: var(--text);
-  font: var(--text-ui);
-  -webkit-font-smoothing: antialiased;
 }
 
-button,
-input,
-select,
-textarea {
+/* The kit's own styles go first: these don't count as a selector. */
+:where(h1, h2, h3, p) {
+  margin: 0;
+}
+
+:where(h2, h3) {
+  font: inherit;
+}
+
+:where(a) {
+  color: var(--link);
+}
+
+:where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }
 
-button {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: inherit;
-}
-
-:focus-visible {
+:where(:focus-visible) {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
 
-/* For screen readers only. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* The logos are black shapes, and the kit's tile can't color them. */
+[data-theme="dark"] .ls-apptile img {
+  filter: invert(1);
 }
 
-[popover] {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color: inherit;
+/* Nothing can open the kit's accordion then, so all of it shows. */
+@media (scripting: none) {
+  .ls-acc-body[hidden] {
+    display: block;
+  }
+}
+
+/*
+ * The kit's controls have the same size at every width. A thumb needs 44 px, so
+ * large ones grow to that on a phone, and small ones only take a press around them.
+ */
+@media (width <= 768px) {
+  .ls-btn.lg {
+    height: var(--touch);
+    padding-inline: var(--space-20);
+    font-size: 15px;
+  }
+
+  .ls-btn:not(.lg, .touch),
+  .ls-crumbs a {
+    position: relative;
+  }
+
+  .ls-btn:not(.lg, .touch)::after,
+  .ls-crumbs a::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    min-width: var(--touch);
+    height: var(--touch);
+    transform: translateY(-50%);
+  }
+
+  .ls-btn.icon-only::after {
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .ls-field-box,
+  .ls-field-box > input {
+    min-height: var(--touch);
+  }
+
+  /* Below 16px, an iPhone zooms in on a field. */
+  .ls-field-box > input,
+  .ls-field-box.mono > input,
+  .ls-field-box > textarea,
+  .ls-select-btn {
+    font-size: 16px;
+  }
+
+  .ls-choice,
+  .ls-acc-head,
+  .ls-lrow.click {
+    min-height: var(--touch);
+  }
+}
+
+/* Touched on a tablet, where the sidebar shows, too. */
+@media (pointer: coarse) {
+  .ls-side-item,
+  .ls-sidebar .sec > .h,
+  .ls-ws,
+  .ls-item {
+    min-height: var(--touch);
+  }
+}
+
+/* Windows' high contrast replaces every background, and the kit's switch is made of them. */
+@media (forced-colors: active) {
+  .ls-switch,
+  .ls-check {
+    appearance: auto;
+  }
+
+  .ls-switch::after,
+  .ls-check::after {
+    content: none;
+  }
 }

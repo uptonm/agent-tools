@@ -553,6 +553,7 @@ test.each(["jwt", "opaque"] as const)(
     // Pages, and the forms on them: here, one that would let an agent do more.
     const pages = [
       "connectors",
+      "connectors/linear",
       "connectors/linear/callback?code=x&state=x",
       "machines",
       "agents",

@@ -116,8 +116,14 @@ export async function checkConnectorCase(
     status: { ok: true },
   });
 
-  const page = await createBrowser(OWNER).open("/connectors");
-  seen.push(stdout, await page.text());
+  seen.push(stdout);
+  for (const path of [
+    "/connectors",
+    "/connectors/add",
+    `/connectors/${service}`,
+  ]) {
+    seen.push(await (await createBrowser(OWNER).open(path)).text());
+  }
   const { rows } = await database.query(
     "select activity::text as row from activity union all select connector_fields::text from connector_fields union all select connections::text from connections",
   );
@@ -128,7 +134,10 @@ export async function checkConnectorCase(
 
   if (connectorCase.connect) {
     const { label = "" } = connector ?? {};
-    await createBrowser(OWNER).submit("/connectors", `>Disconnect ${label}<`);
+    await createBrowser(OWNER).submit(
+      `/connectors/${service}`,
+      `>Disconnect ${label}<`,
+    );
     const [name = "", input = {}] = Object.entries(calls)[0] ?? [];
     expect(await callMcp(token, name, input)).toMatchObject({
       isError: true,

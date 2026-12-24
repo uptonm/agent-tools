@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { nameOf } from "@agent-tools/cloudflare/home-box";
 import { Pool } from "pg";
 import { buildEditedCli, startServe } from "./cli-binary";
-import { createClients, findForm, visible } from "./clients";
+import { createClients, findForm, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { idOf } from "./fake-cloudflare-data";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
@@ -125,25 +125,22 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   stack.cloudflare.setup.edge.servePort = serve.port;
   await serve.waitFor("Home Connection doesn't run on this machine yet.");
   const browser = clients.createBrowser(OWNER);
-  await clients.saveSettings(browser, "assistant", {
-    address: assistant.address,
-  });
 
   const start = await seeAt(browser);
   expect(start).toContain("Show what it will make");
   const plan = await seeAt(browser, pathOfPlan());
-  const steps = plan.match(/<ol>.*<\/ol>/s)?.[0] ?? "";
+  const [, steps = ""] =
+    plan.match(/What it makes on Cloudflare(.*?)<\/form>/s) ?? [];
   for (const text of [
-    "A service token",
-    "An Access application",
+    "an Access application",
+    "one service token",
     "A tunnel",
-    "A DNS record",
+    "a DNS record",
     HOST,
     "port 8765",
   ]) {
     expect(steps).toContain(text);
   }
-  expect(plan).toContain("This is made,");
   expect(plan).not.toContain("this is deleted");
   expect(stack.cloudflare.state.changes).toEqual([]);
 
@@ -168,7 +165,7 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   back.searchParams.set("hostname", "elsewhere.example.com");
   const done = await follow(browser, back);
   expect(done).toContain(`${EVERYTHING} ${ENDED}`);
-  expect(done).toContain("<h2>Checking the lock</h2>");
+  expect(stateOn(done)).toBe("Checking the lock");
   expect(stack.cloudflare.activeGrants()).toEqual([]);
   expect(await tokensOf(box)).toEqual({ token: null });
 
@@ -176,17 +173,19 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   expect(open).toContain("Not yet: Cloudflare Access isn't protecting");
   expect(await tokensOf(box)).toEqual({ token: null });
   const locked = await checkNow(browser);
-  expect(locked).toContain("to open the tunnel</h2>");
+  expect(stateOn(locked)).toBe("Starting");
+  expect(locked).toContain("to open the tunnel");
   expect(locked).not.toContain("offline");
 
   await serve.waitFor("fake cloudflared: connected", 20_000);
   const online = await checkNow(browser);
-  expect(online).toContain("<h2>Online</h2>");
-  expect(online).toContain("2027-12-24");
+  expect(stateOn(online)).toStartWith("Online");
+  expect(online).toContain("Dec 24, 2027");
   expect(online).not.toContain("to open the tunnel");
   // Signing in there runs on the box, and so does the call.
-  const { approve } = assistant.signIn;
-  await clients.connect(browser, "Home Assistant", approve);
+  const { address, signIn } = assistant;
+  await clients.saveSettings(browser, "assistant", { address });
+  await clients.connect(browser, "Home Assistant", signIn.approve);
   const { stdout, stderr } = await laptop.run("assistant", "get-config");
   expect(stderr).toBe("");
   expect(JSON.parse(stdout)).toMatchObject({ location_name: "Test house" });
@@ -348,7 +347,7 @@ test("an address that can't work isn't even planned", async () => {
   // People paste addresses.
   expect(
     await seeAt(browser, pathOfPlan(" https://Home-Box.example.com/ ")),
-  ).toContain(`points <strong>${HOST}</strong> at`);
+  ).toContain(`>${HOST}<`);
 });
 
 test("it stops when things aren't as planned, and makes nothing", async () => {
@@ -583,7 +582,7 @@ test("a setup that isn't finished can't become the home box later", async () => 
   expect(everything()).toEqual(kept);
   expect(await seeAt(browser)).not.toContain("still be on Cloudflare");
   const other = pathOfPlan("home-box-2.example.com");
-  expect(await seeAt(browser, other)).toContain("This is made,");
+  expect(await seeAt(browser, other)).toContain("What it makes on Cloudflare");
   expect(await setUp(browser, other)).toContain(EVERYTHING);
   expect(everything().records[idOf("example.com")]?.slice(0, -1)).toEqual(
     kept.records[idOf("example.com")],
@@ -607,11 +606,11 @@ test("a setup that isn't finished can't become the home box later", async () => 
 test("a problem that waiting won't solve is shown as what it is", async () => {
   const browser = clients.createBrowser(OWNER);
   await setUp(browser);
-  expect(await checkNow(browser)).toContain("to open the tunnel</h2>");
+  expect(stateOn(await checkNow(browser))).toBe("Starting");
   stack.cloudflare.state.serviceTokens.pop();
   const page = await seeAt(browser);
   expect(page).toContain("Cloudflare refused Home Connection's service token.");
-  expect(page).not.toContain("to open the tunnel</h2>");
+  expect(stateOn(page)).toBe("Offline");
 });
 
 test("the DNS tools leave the address alone while it's being set up", async () => {
@@ -624,7 +623,7 @@ test("the DNS tools leave the address alone while it's being set up", async () =
     ...["--zone", "example.com", "--record", record],
   );
   expect(stderr).toContain(`Agent Tools itself needs ${HOST}`);
-  await browser.submit("/connectors", ">Disconnect Cloudflare");
+  await browser.submit("/connectors/cloudflare", ">Disconnect Cloudflare");
 });
 
 test("a run that died halfway blocks nothing, and the next one deletes what it left", async () => {
@@ -649,7 +648,7 @@ test("a run that died halfway blocks nothing, and the next one deletes what it l
 
   await database.query("update home_box_setups set busy_until = now()");
   const page = await seeAt(browser);
-  expect(page).toContain(`named <code>${old}</code>`);
+  expect(page).toMatch(new RegExp(`named <code[^>]*>${old}</code>`));
   expect(page).toContain(STILL_ACTIVE);
   expect(page).toContain("It runs out by itself at 2099-01-01T01:00:00.000Z.");
   const plan = await seeAt(browser, pathOfPlan());
@@ -756,7 +755,7 @@ test("the same running box opens the new tunnel after a second setup", async () 
   const browser = clients.createBrowser(OWNER);
   const waitUntilOnline = async () => {
     for (let left = 40; left > 0; left--) {
-      if ((await checkNow(browser)).includes("<h2>Online</h2>")) return;
+      if (stateOn(await checkNow(browser)).startsWith("Online")) return;
       await Bun.sleep(250);
     }
     throw new Error(`Not online: ${serve.output()}`);
@@ -836,7 +835,7 @@ test("an upgraded box closes the tunnel, starts again and opens it again", async
   await setUp(browser);
   await checkNow(browser);
   await old.waitFor("fake cloudflared: connected", 20_000);
-  expect(await seeAt(browser)).toContain("<h2>Online</h2>");
+  expect(stateOn(await seeAt(browser))).toStartWith("Online");
 
   // As `agent-tools upgrade` does.
   await copyFile(clients.cli, `${file}.new`);
@@ -850,13 +849,13 @@ test("an upgraded box closes the tunnel, starts again and opens it again", async
   const status = first?.argv[first.argv.indexOf("--metrics") + 1];
   const gone = await fetch(`http://${status}/ready`).catch(() => "gone");
   expect(gone).toBe("gone");
-  expect(await seeAt(browser)).not.toContain("<h2>Online</h2>");
+  expect(stateOn(await seeAt(browser))).toBe("Offline");
 
   const next = await startServe(systemd, {
     ...{ home: box.home, path, port: old.port },
   });
   await next.waitFor("fake cloudflared: connected");
-  expect(await seeAt(browser)).toContain("<h2>Online</h2>");
+  expect(stateOn(await seeAt(browser))).toStartWith("Online");
   expect(await seen()).toHaveLength(2);
   expect(stack.cloudflare.state.everOpen).toEqual([]);
   await next.stop();
@@ -868,10 +867,9 @@ test("without the server's client, only the way by hand is there, and nothing sa
   const back = stack.cloudflare.approve(agreed);
   await stack.deploy({});
   try {
-    // Without the navigation, which has <details> of its own.
-    const [page = ""] = (await seeAt(browser)).match(/<main.*<\/main>/s) ?? [];
+    const page = await seeAt(browser);
     expect(page).toContain("Check and save");
-    expect(page).not.toMatch(/by hand|<details|Show what it will make/);
+    expect(page).not.toMatch(/by hand|Show what it will make/);
     expect(page).not.toMatch(/Server setup|isn't (set|available)/);
 
     const plan = await browser.open(pathOfPlan());

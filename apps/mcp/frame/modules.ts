@@ -1,10 +1,9 @@
-import type { IconName } from "../design/icon";
-
 /** One part of Agent Tools, with its own page. */
 export interface Module {
   label: string;
   path: string;
-  icon: IconName;
+  /** The name of one of the kit's icons. */
+  icon: string;
 }
 
 const approvals: Module = {
@@ -52,9 +51,13 @@ export const TABS: readonly Module[] = [
   activity,
 ];
 
-export const MORE: readonly Module[] = SECTIONS.flatMap(
+export const MODULES: readonly Module[] = SECTIONS.flatMap(
   ({ modules }) => modules,
-).filter((module) => !TABS.includes(module));
+);
+
+export const MORE: readonly Module[] = MODULES.filter(
+  (module) => !TABS.includes(module),
+);
 
 /** The module whose waiting requests the navigation counts. */
 export const COUNTED = approvals;

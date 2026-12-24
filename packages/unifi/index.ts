@@ -15,6 +15,20 @@ export const unifi: HomeBoxConnector = {
   service: "unifi",
   label: "UniFi",
   about: "the home network: Wi-Fi, connected devices and firewall",
+  cardText: "Network, clients and Wi-Fi.",
+  group: "infrastructure",
+  abilities: {
+    look: [
+      "See networks and connected devices",
+      "See events and alarms",
+      "See Wi-Fi and firewall settings",
+    ],
+    change: [
+      "Restart devices and ports",
+      "Block and unblock devices",
+      "Let guests in and make vouchers",
+    ],
+  },
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `https://${host}`, isAt: isSurelyNetwork },

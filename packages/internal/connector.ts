@@ -39,11 +39,25 @@ export type FieldValues<Fields extends ConnectorFields> = {
  */
 export type RunsOn = "hosted" | "home-box";
 
+/** Short plain sentences about the tools, up to about 45 letters each. */
+export interface Abilities {
+  /** What the tools that only read are for. */
+  readonly look: readonly string[];
+  /** What the others are for. Empty when there are none. */
+  readonly change: readonly string[];
+}
+
 export interface Connector {
   readonly service: Service;
   readonly label: string;
   /** What it's for, in a few plain words. Agents with many tools find them by it. */
   readonly about: string;
+  /** The same for a person, next to its name. Up to about 32 letters fit on one line. */
+  readonly cardText: string;
+  /** What kind of thing it is, for finding it among all the others. */
+  readonly group: "work" | "infrastructure" | "home";
+  /** What agents can do with it, for a person who thinks about connecting it. */
+  readonly abilities: Abilities;
   readonly runsOn: RunsOn;
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;
@@ -52,7 +66,8 @@ export interface Connector {
   readonly tools: readonly Tool[];
   /**
    * Asks the service whether the saved values work, and says who they belong
-   * to. Throws a ToolError when they don't.
+   * to. Throws a ToolError when they don't. The first value is in
+   * the list of connectors, so the most telling one goes there.
    */
   status(context: ToolContext): Promise<Record<string, string | null>>;
 }

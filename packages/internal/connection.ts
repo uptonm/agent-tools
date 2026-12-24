@@ -36,14 +36,22 @@ export interface Answer {
   readonly redirectUri: string;
 }
 
-/** For a service that asked for a key before it had a Connect button. */
-interface Replaces {
-  /** The saved fields that tools get until the user connects. Not in `fields`, so nobody is asked for them again. */
+interface Shared {
+  /**
+   * What looks odd on the service's own page, or is easy to get wrong there.
+   * The user reads it before they go.
+   */
+  readonly pageNote?: string;
+  /**
+   * For a service that asked for a key before it had a Connect button: the
+   * saved fields that tools get until the user connects. They aren't in
+   * `fields`, so nobody is asked for them again.
+   */
   readonly oldFields?: readonly string[];
 }
 
 /** For services where the server's app is installed on an account, such as a GitHub App or a bot. */
-export interface InstalledApp extends Replaces {
+export interface InstalledApp extends Shared {
   readonly kind: "installed";
   readonly app: ServerApp;
   /** The service's page where the user installs the app. */
@@ -95,7 +103,7 @@ export interface OAuthClient {
  *
  * The steps throw a ToolError when the service refuses.
  */
-export interface OAuthSignIn extends Replaces {
+export interface OAuthSignIn extends Shared {
   readonly kind: "oauth";
   /** Left out when the service knows its clients by address alone, such as Home Assistant. */
   readonly app?: ServerApp;

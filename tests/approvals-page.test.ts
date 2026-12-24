@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { createClients, findForm, visible } from "./clients";
@@ -105,11 +106,11 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
     "|ENG-18|",
     "|Hello Ada|",
     "Asked 1 minute ago. Runs out in 23 hours.",
-    // In the navigation of every page.
-    "|1| waiting|",
   ]) {
     expect(text).toContain(shown);
   }
+  // In the navigation of every page.
+  expect(page).toContain('aria-label="1 waiting"');
   expect(text).not.toContain("confirm");
   expect(visible(await see(owner, "/activity"))).toContain(
     "Waits for your approval",
@@ -118,7 +119,7 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
   const after = await press(owner, page, "Approve", id);
   expect(after).toContain("Approved, and done.");
   expect(after).toContain("Nothing is waiting for you.");
-  expect(after).not.toContain("> waiting<");
+  expect(after).not.toContain(' waiting"');
   expect(await countComments("ENG-18")).toBe(1);
   expect(await agent.answer(id)).toMatchObject({
     ok: true,
@@ -346,10 +347,17 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
     "<summary>description, project, assignee, priority, state</summary>",
   );
   await database.query("delete from approvals");
-  await clients.saveSettings(owner, "unifi", {
-    address: "https://unifi.example.net",
-    apiKey: "key",
-  });
+  // Its page takes nothing without a Home Connection.
+  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+  for (const [field, label, value] of [
+    ["address", `${OWNER}/unifi/address`, "https://unifi.example.net"],
+    ["apiKey", `${OWNER}/unifi`, "key"],
+  ] as const) {
+    await database.query(
+      "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, 'unifi', $2, $3)",
+      [OWNER, field, seal(key, label, value)],
+    );
+  }
   await agent.ask("unifi_create_vouchers", { count: 3 });
   const text = visible(await see(owner)).replace(/<[^>]*>/g, "|");
   expect(text).toContain(
@@ -412,7 +420,7 @@ test("a request that can't run any more leaves the page", async () => {
   const agent = await addAgent(["linear"]);
   const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Old account" });
   const page = await see(owner);
-  await owner.submit("/connectors", ">Disconnect Linear<");
+  await owner.submit("/connectors/linear", ">Disconnect Linear<");
   await clients.connectLinear(owner);
   expect(await press(owner, page, "Approve", id)).toContain(
     "This can't run any more",

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { cloudflare } from "@agent-tools/cloudflare";
 import { Pool } from "pg";
-import { createClients, visible } from "./clients";
+import { createClients, factsOn, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { idOf, SAAS_SECRET, SCIM_PASSWORD } from "./fake-cloudflare-data";
 import { CLOUDFLARE_CLIENT, Refusal } from "./fake-cloudflare-server";
@@ -32,7 +32,7 @@ beforeEach(async () => {
   await database.query("delete from activity");
 });
 
-const seeAt = async (browser: Browser, path = "/connectors") =>
+const seeAt = async (browser: Browser, path = "/connectors/cloudflare") =>
   visible(await (await browser.open(path)).text());
 
 /** Opens one address of ours, and returns the page it leads to. */
@@ -60,7 +60,11 @@ test("Connect, and Disconnect ends the sign-in at Cloudflare", async () => {
   const back = stack.cloudflare.approve(page);
   const connected = await follow(browser, back);
   expect(connected).toContain("Cloudflare is connected.");
-  expect(connected).toContain("Example Home, 2 zones");
+  expect(stateOn(connected)).toBe("Working");
+  expect(factsOn(connected)).toMatchObject({
+    Account: "Example Home",
+    Zones: "2 zones",
+  });
   // The way back works once.
   expect(await follow(browser, back)).toContain("was not started here");
 
@@ -74,7 +78,7 @@ test("Connect, and Disconnect ends the sign-in at Cloudflare", async () => {
   }
 
   expect(stack.cloudflare.activeGrants()).toHaveLength(1);
-  await browser.submit("/connectors", ">Disconnect Cloudflare");
+  await browser.submit("/connectors/cloudflare", ">Disconnect Cloudflare");
   expect(await savedConnection()).toBeUndefined();
   expect(stack.cloudflare.activeGrants()).toEqual([]);
 });

@@ -8,15 +8,15 @@ import { spotify } from "@agent-tools/spotify";
 import { vercel } from "@agent-tools/vercel";
 import { homeBoxConnectors } from "./home-box";
 
-/** Every connector, listed once. The Connectors page and the status check read this. */
+/** Every connector, listed once, in the order in which people see them. */
 export const connectors: readonly Connector[] = [
+  github,
   linear,
-  vercel,
+  google,
+  cloudflare,
   discord,
   spotify,
-  google,
-  github,
-  cloudflare,
+  vercel,
   ...homeBoxConnectors,
 ];
 

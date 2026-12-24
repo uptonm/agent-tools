@@ -1,5 +1,6 @@
 import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { connectors } from "@agent-tools/catalog";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildCli } from "./cli-binary";
@@ -56,15 +57,48 @@ export function findForm(page: string, ...markers: string[]) {
   const hidden = [...html.matchAll(/<input[^>]*type="hidden"[^>]*>/g)].map(
     ([input]) => [attribute(input, "name"), attribute(input, "value")] as const,
   );
+  // A field can be somewhere else on the page, and name its form.
+  const id = attribute(html, "id");
+  const elsewhere = id
+    ? [...page.matchAll(/<input[^>]*>/g)]
+        .map(([input]) => input)
+        .filter((input) => attribute(input, "form") === id)
+    : [];
   return {
     action: attribute(html, "action"),
-    untouched: untouched(html),
+    untouched: untouched([...elsewhere, html].join("")),
     hidden,
   };
 }
 
 /** What somebody fills in. `undefined` is a box they untick. */
 export type Fields = Record<string, string | File | undefined>;
+
+/** The page of the connector with this name. */
+export function pageOf(label: string): string {
+  const connector = connectors.find((each) => each.label === label);
+  if (!connector) throw new Error(`No connector is called ${label}.`);
+  return `/connectors/${connector.service}`;
+}
+
+/** How a connector or the Home Connection is doing, by its page. The last one, as "Checking…" comes before it. */
+export const stateOn = (page: string) =>
+  [
+    ...page.matchAll(
+      /(<dd>)?<span class="ls-status"><span[^>]*><\/span>([^<]*)/g,
+    ),
+  ]
+    // A fact on the page can have a state of its own.
+    .filter(([, fact]) => !fact)
+    .at(-1)?.[2] ?? "";
+
+/** What a page says about something, by name: the account of a connector, for one. */
+export const factsOn = (page: string): Record<string, string> =>
+  Object.fromEntries(
+    [...page.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map(
+      ([, name, value]) => [name, value],
+    ),
+  );
 
 /** Everything that talks to the hosted app: machines, browsers and agents. */
 export async function createClients(stack: LocalStack) {
@@ -208,23 +242,25 @@ export async function createClients(stack: LocalStack) {
 
   type Browser = ReturnType<typeof createBrowser>;
 
-  /** Saves what the user types in for a connector. */
-  const saveSettings = (
+  /** Enters something for a connector, and sends it: to connect it, or as its settings once it is. */
+  async function saveSettings(
     browser: Browser,
     service: string,
-    fields: Record<string, string>,
-  ) => browser.submit("/connectors", [`value="${service}"`, ">Save<"], fields);
+    fields: Fields,
+    path = `/connectors/${service}`,
+  ) {
+    const page = await (await browser.open(path)).text();
+    const button = page.includes(">Save<") ? ">Save<" : ">Connect ";
+    return browser.submit(path, button, fields);
+  }
 
   /** Presses Connect and returns where the browser is sent. */
   async function pressConnect(
     browser: Browser,
     label: string,
-    button = "Connect",
+    button = `Connect ${label}`,
   ): Promise<URL> {
-    const { response } = await browser.submit(
-      "/connectors",
-      `>${button} ${label}<`,
-    );
+    const { response } = await browser.submit(pageOf(label), `>${button}<`);
     return new URL(response.headers.get("location") ?? "", stack.app);
   }
 
@@ -240,16 +276,15 @@ export async function createClients(stack: LocalStack) {
     return visible(await page.text());
   }
 
-  /** Goes through Connect, or Reconnect, as a user does. Returns what the Connectors page then says. */
+  /** Connects, or signs in again, as a user does. Returns what its page then says. */
   async function connect(
     browser: Browser,
     label: string,
     approve: (page: URL) => URL,
   ): Promise<string> {
-    const before = await (await browser.open("/connectors")).text();
-    const isAgain = before.includes(`>Reconnect ${label}<`);
-    const button = isAgain ? "Reconnect" : "Connect";
-    let next = await pressConnect(browser, label, button);
+    const before = await (await browser.open(pageOf(label))).text();
+    const [, again] = before.match(/>((?:Sign in|Connect) again)</) ?? [];
+    let next = await pressConnect(browser, label, again);
     // It stays here when something is wrong before the service's page.
     if (next.origin !== stack.app) {
       const { pathname, search } = approve(next);

@@ -12,7 +12,7 @@ Go through the list from top to bottom. You can stop after any step: what you've
 8. [Connect agents](#agents), such as Muse, Claude and ChatGPT
 9. [Check and clean up](#check-and-clean-up)
 
-Save each service's values at https://tools.uptonm.dev/connectors, under its name. Saved keys are encrypted and never shown again.
+Save each service's values at https://tools.uptonm.dev/connectors/add, on its own page. Saved keys are encrypted and never shown again.
 
 ## Install the CLI and sign in
 
@@ -170,19 +170,19 @@ This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need th
 
 The tools act as you, with everything you can see and change in one workspace.
 
-**Connect:** open https://tools.uptonm.dev/connectors, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
+**Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
-A **default team** is optional, under **Settings**: the tools use it when you don't name one. `home` may have it: `defaultTeam`, under `linear`.
+A **default team** is optional, under **Settings** on the same page: the tools use it when you don't name one. `home` may have it: `defaultTeam`, under `linear`.
 
-**Disconnect Linear** ends the sign-in at Linear. If an old API key is still saved here, the tools go back to using it, and the Connectors page says so. To end that key too, delete it in Linear under **Settings**, **Security & access**, **Personal API keys**. If it's the one `home` uses, `home` stops working with Linear as well.
+**Disconnect Linear** ends the sign-in at Linear. If an old API key is still saved here, the tools go back to using it, and that page says so. To end that key too, delete it in Linear under **Settings**, **Security & access**, **Personal API keys**. If it's the one `home` uses, `home` stops working with Linear as well.
 
 ## GitHub
 
 The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
 
-**Connect:** open https://tools.uptonm.dev/connectors and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may read. If GitHub doesn't send you back afterwards, open the Connectors page again in the same browser, within an hour. It finds the installation by itself.
+**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may read. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
-A **default repo** is optional, under **Settings**. `home` may have it: `defaultRepo`, under `github`.
+A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
 
 **Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
@@ -190,7 +190,7 @@ A **default repo** is optional, under **Settings**. `home` may have it: `default
 
 The tools act as a bot, in the one server that you connect. They refuse every other server the bot is in, and its direct messages. To use another server, connect that one instead.
 
-**Connect:** open https://tools.uptonm.dev/connectors, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
+**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
 
 **Disconnect Discord** only forgets the server here. To remove the bot, open the server's settings in Discord, then **Integrations**.
 
@@ -216,10 +216,10 @@ Vercel has no read-only tokens: this one can change the team's projects. The con
 
 Gmail, Calendar and Drive share one connector and one sign-in.
 
-**Connect:** open https://tools.uptonm.dev/connectors, select **Connect Google** and pick your account. `home` has nothing to copy: its sign-ins can't be used here.
+**Connect:** open https://tools.uptonm.dev/connectors/google, select **Connect Google** and pick your account. `home` has nothing to copy: its sign-ins can't be used here.
 
 1. Google says it hasn't verified this app, because it's your own. Select **Advanced**, then **Go to … (unsafe)**. The name there is the project's, and not agent-tools.
-2. Tick every box, then select **Continue**. A box you leave empty only turns off the tools that need it, and the Connectors page says which. To add it later, disconnect Google and connect it again.
+2. Tick every box, then select **Continue**. A box you leave empty only turns off the tools that need it, and that page says which. To add it later, disconnect Google and connect it again.
 
 What the boxes allow:
 
@@ -238,7 +238,7 @@ You need to connect again after you change your Google password, because that en
 
 **Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
 
-**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Spotify**. It asks for one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks.
+**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. It asks for one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks.
 
 Spotify ends every sign-in after six months. The tools then say to connect it again.
 
@@ -246,11 +246,11 @@ Spotify ends every sign-in after six months. The tools then say to connect it ag
 
 The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
 
-**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. The tools need the six in the table below. If one of those is missing, nothing is saved, and the page names it.
+**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. The tools need the six in the table below. If one of those is missing, nothing is saved, and the page names it.
 
 The other 77 are optional. They're for tools that come later, so that you won't have to connect again. No tool uses them today, so the tools can't do more than before. But the saved sign-in may do whatever you allow here, so leave out what you never want it to have.
 
-An **account** is optional, under **Settings**. Only needed when you allowed more than one.
+An **account** is optional, under **Settings** on the same page. Only needed when you allowed more than one.
 
 **Disconnect Cloudflare** ends the sign-in at Cloudflare too. You can also end it at https://dash.cloudflare.com/profile/access-management/authorization.
 
@@ -344,7 +344,7 @@ That's all for `cloudflared`: `serve` starts it, with the right token.
 
 1. Open https://tools.uptonm.dev/home-box. Choose it under **Machine**, and enter a new address in a domain that you have on Cloudflare, such as `home-box.<your domain>`. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.box.<your domain>`.
 2. Select **Show what it will make**, and read it. It's a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free.
-3. Select **Sign in to Cloudflare and make these**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
+3. Select **Sign in to Cloudflare**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
 4. The page checks that the address refuses strangers. After that, the machine gets the tunnel's token from the app and opens the tunnel. The page should say **Online** within a few minutes.
 
 The address is locked before it exists, and leads nowhere until the lock was seen to work. You never see the two secrets, and neither is ever in a command or a log.
@@ -393,14 +393,14 @@ Pick an address, such as `home-box.<your domain>`.
 ### Afterwards
 
 - **To update the machine**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A machine with v21 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. It never updates itself. The Home Connection page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
-- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then select **Replace** on the Home Connection page, and delete the old one on Cloudflare.
-- **To replace our token**, select **Replace** next to it. The machine picks up the new one by itself.
-- **To start over, or for another machine or address**, select **Remove Home Connection**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the machine: within a minute or two it notices that its tunnel is gone, and opens the new one.
+- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then open **Replace Cloudflare's** on the Home Connection page, enter it there, and delete the old one on Cloudflare.
+- **To replace our token**, select **Replace Agent Tools' own**. The machine picks up the new one by itself.
+- **To start over, or for another machine or address**, open **Remove Home Connection…** and select **Remove Home Connection**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the machine: within a minute or two it notices that its tunnel is gone, and opens the new one.
 - **If the machine is lost**, revoke it on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
 
 ## Find a device at home
 
-Under Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect, the [Connectors](https://tools.uptonm.dev/connectors) page has a **Find … on my network** button. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
+Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect each have a **Find it** button next to the address, on their own page under [Connectors](https://tools.uptonm.dev/connectors/add). Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
 
 - It finds a service only on that machine's own network and on its usual port. Otherwise, type the address in.
 - If the page says that a certificate is self-signed, turn on **accept a self-signed certificate** for a device that you know is yours.
@@ -411,7 +411,7 @@ Under Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect, the [Connect
 
 It needs Home Connection, so set that up first, and update the machine at home if the Home Connection page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-1. On [Connectors](https://tools.uptonm.dev/connectors), under **Home Assistant**, open **Settings**. Select **Find Home Assistant on my network**, then **Use** next to the address that is yours. Or enter the address yourself and select **Save**. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
+1. Open https://tools.uptonm.dev/connectors/assistant and select **Find it**, or enter the address yourself. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
 2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself.
 3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
@@ -422,7 +422,7 @@ Home Assistant ends a sign-in that wasn't used for 90 days. The error then says 
 
 It needs Home Connection, so set that up first.
 
-On [Connectors](https://tools.uptonm.dev/connectors), under **Beszel**, select **Find Beszel on my network**. Check that the address is yours, enter the email and password, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/beszel and select **Find it**. Check that the address is yours, enter the email and password, and select **Connect Beszel**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                              |
 | -------------------------------- | -------------------------------------------------------------------------------- |
@@ -439,7 +439,7 @@ It has to be a user with a password. One that signs in through another service c
 
 It needs Home Connection, so set that up first.
 
-On [Connectors](https://tools.uptonm.dev/connectors), under **Uptime Kuma**, select **Find Uptime Kuma on my network**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/uptime-kuma and select **Find it**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Connect Uptime Kuma**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
@@ -459,7 +459,7 @@ There are two ways in, and you can save both:
 
 It needs Home Connection, so set that up first.
 
-On [Connectors](https://tools.uptonm.dev/connectors), under **UniFi**, select **Find UniFi on my network**. Check that the address is yours, enter the API key, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/unifi and select **Find it**. Check that the address is yours, enter the API key, and select **Connect UniFi**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                       |
 | -------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -482,7 +482,7 @@ The key is for UniFi only. The Protect tools need a username and password.
 
 It needs Home Connection, so set that up first.
 
-On [Connectors](https://tools.uptonm.dev/connectors), under **UniFi Protect**, select **Find UniFi Protect on my network**. Check that the address is yours, enter the username and password, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the username and password, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                       |
 | -------------------------------- | ----------------------------------------------------------------------------------------- |

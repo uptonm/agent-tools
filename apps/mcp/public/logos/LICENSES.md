@@ -1,6 +1,6 @@
 # Logos
 
-One file for each connector, named after its service. The site only uses the shape, and fills it with the text color. The empty space around a logo is part of the file: it makes every logo look equally large on its tile.
+One file for each connector, named after its service. It's a black shape, which the site turns white on its dark tiles. The little empty space around a logo is part of the file: it makes every logo look equally large on its tile.
 
 | Logo                                                                                             | From                                                                                              | License                               |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------- |

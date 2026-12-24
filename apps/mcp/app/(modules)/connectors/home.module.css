@@ -1,0 +1,17 @@
+.mark {
+  display: inline-flex;
+  margin-left: var(--space-6);
+  color: var(--text-muted);
+  vertical-align: -2px;
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-6);
+  padding: var(--space-12) var(--space-2) 0;
+}
+
+/* In the middle of the first line. */
+.legend > svg {
+  margin-top: 2px;
+}

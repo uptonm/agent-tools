@@ -4,11 +4,11 @@ import { describeRequest } from "../../../approvals/decide";
 import { isFileInput } from "../../../approvals/file-input";
 import { attempt } from "../../../attempt";
 import { HOURS_TO_DECIDE, type SavedRequest } from "../../../db/approvals";
+import { SubmitButton } from "../../../design/submit-button";
 import { type FoundTool, findToolIn } from "../../../run-tool";
-import { SubmitButton } from "../../submit-button";
+import { lengthOf } from "../../../time";
 import { isFolded, Untrusted } from "../../untrusted";
 import { approveRequest, denyRequest } from "./actions";
-import { lengthOf } from "./length-of";
 
 const HOUR_MS = 3_600_000;
 

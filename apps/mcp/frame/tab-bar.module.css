@@ -1,19 +1,7 @@
-.bar {
-  display: none;
-}
-
-.tabs {
-  display: flex;
-  padding: var(--space-4) var(--space-8)
-    calc(var(--space-4) + env(safe-area-inset-bottom));
-  border-top: var(--hairline) solid var(--border-panel);
-  background: var(--bg-panel);
-}
-
+/* The same as the kit's, which only styles buttons. */
 .tab {
   position: relative;
   flex: 1;
-  min-width: 0;
   min-height: var(--touch);
   display: flex;
   flex-direction: column;
@@ -22,8 +10,9 @@
   gap: 3px;
   border-radius: var(--radius-10);
   font: var(--text-micro);
-  color: var(--text-muted);
+  text-align: center;
   text-decoration: none;
+  color: var(--text-muted);
 }
 
 .tab[aria-current] {
@@ -31,23 +20,19 @@
 }
 
 .tab:focus-visible {
-  outline-offset: -2px;
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 
-/* The count, on the icon's corner. */
-.tab > span {
-  --count: var(--accent);
-  --on-count: var(--on-accent);
-  position: absolute;
-  top: 2px;
-  left: calc(50% + 6px);
-}
-
-@media (width < 768px) {
+@media (width > 768px) {
   .bar {
-    display: block;
-    position: sticky;
-    bottom: 0;
-    z-index: var(--layer-header);
+    display: none;
+  }
+}
+
+/* A page with a decision has its own bar there. */
+@media (width <= 768px) {
+  :global(.ls-shell):has([data-action-bar]) + .bar {
+    display: none;
   }
 }

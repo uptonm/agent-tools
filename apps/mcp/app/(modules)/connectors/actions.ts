@@ -1,9 +1,10 @@
 "use server";
 
-import { addressFields, type Connector } from "@agent-tools/internal";
+import type { Connector } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
 import { attempt } from "../../../attempt";
 import { requireOwner } from "../../../auth/clerk";
+import { wayOf } from "../../../connect/connect";
 import {
   changesFor,
   readForm,
@@ -15,12 +16,102 @@ import { changeFields } from "../../../db/key-store";
 import { checkOnHomeBox } from "../../../home-box/call";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
 import { connectorIn } from "./connector-in";
-import { draftPath } from "./draft";
+import { draftPath, pathOf, TRUSTED } from "./draft";
+import { noticePath } from "./notice";
+
+/** Connects with what was entered, if anything, and goes to the service's own page when it has one. */
+export async function connect(form: FormData) {
+  const userId = await requireOwner();
+  const connector = connectorIn(form);
+  const { service, label } = connector;
+  const way = wayOf(connector);
+  if (!way) return tryAndSave(userId, connector, form);
+  const entered = readForm(connector, form);
+  if (Object.keys(entered).length > 0) {
+    await saveEntered(userId, connector, form);
+  }
+  const path = pathOf(service);
+  const page = await attempt(() => way.start(userId, connector));
+  if (!page.ok) {
+    redirect(
+      noticePath(userId, path, { text: page.error.message, tone: "danger" }),
+    );
+  }
+  if (page.output) redirect(String(page.output));
+  redirect(noticePath(userId, path, { text: `${label} is connected.` }));
+}
+
+/** Asks the service whether what was entered works, and saves it all only then. */
+async function tryAndSave(
+  userId: string,
+  connector: Connector,
+  form: FormData,
+) {
+  const { service, label, runsOn } = connector;
+  const entered = readForm(connector, form);
+  const values = Object.fromEntries(
+    Object.entries(entered).filter(([, value]) => value),
+  );
+  const tried = await attempt(() =>
+    runsOn === "home-box"
+      ? checkOnHomeBox(userId, connector, values)
+      : connector.status({ userId, keys: { read: async () => values } }),
+  );
+  if (!tried.ok) {
+    redirect(
+      draftPath(userId, {
+        service,
+        text: `Not connected. ${tried.error.message}`,
+        tone: "danger",
+        entered: withoutSecrets(connector, entered),
+        trusted: trustedIn(form),
+      }),
+    );
+  }
+  await changeFields(userId, service, () => replaceWith(connector, entered));
+  const text = `${label} is connected.`;
+  redirect(noticePath(userId, pathOf(service), { text }));
+}
+
+/** The address that a search found with a certificate somebody vouches for. */
+const trustedIn = (form: FormData) => String(form.get(TRUSTED) ?? "");
+
+/** Ends the connection. What was entered for a service without a Connect page is forgotten. */
+export async function disconnect(form: FormData) {
+  const userId = await requireOwner();
+  const connector = connectorIn(form);
+  const { service, label } = connector;
+  const path = pathOf(service);
+  const way = wayOf(connector);
+  if (!way) {
+    await changeFields(userId, service, () => replaceWith(connector, {}));
+    const text = `${label} is disconnected. What you entered for it is forgotten.`;
+    redirect(noticePath(userId, path, { text }));
+  }
+  let next = "";
+  const ended = await attempt(async () => {
+    next = noticePath(userId, path, await way.disconnect(userId, connector));
+  });
+  if (!ended.ok) {
+    const text = `Still connected. ${ended.error.message}`;
+    next = noticePath(userId, path, { text, tone: "danger" });
+  }
+  redirect(next);
+}
 
 /** Saves what the user entered for a connector, all of it or nothing. */
 export async function save(form: FormData) {
   const userId = await requireOwner();
   const connector = connectorIn(form);
+  await saveEntered(userId, connector, form);
+  redirect(draftPath(userId, { service: connector.service, text: "Saved." }));
+}
+
+async function saveEntered(
+  userId: string,
+  connector: Connector,
+  form: FormData,
+) {
   const { service, label, fields } = connector;
   const entered = readForm(connector, form);
   const mayForget = form.has("forget");
@@ -33,19 +124,20 @@ export async function save(form: FormData) {
     const names = error.names.map((name) => fields[name]?.label);
     // An old key isn't on the form any more, so it can only be forgotten.
     const wayOut = names.includes(undefined)
-      ? "Tick the box below to have it forgotten, then connect."
-      : "Enter it again, or tick the box below to have it forgotten.";
+      ? "Turn on the switch below to have it forgotten, then connect."
+      : "Enter it again, or turn on the switch below to have it forgotten.";
     const what = names.map((name) => name ?? "old key").join(" and ");
     redirect(
       draftPath(userId, {
         service,
         text: `Not saved. This is another address, and the ${what} you saved for ${label} would go there. ${wayOut}`,
+        tone: "danger",
         entered: withoutSecrets(connector, entered),
         mayForget: true,
+        trusted: trustedIn(form),
       }),
     );
   }
-  redirect(draftPath(userId, { service, text: "Saved." }));
 }
 
 function findable(form: FormData): Connector {
@@ -66,39 +158,11 @@ export async function search(form: FormData) {
       found.length > 0
         ? "Check that the address is yours before you use it."
         : `${label} wasn't found on the network of the machine at home. It may be on another one, or use another port. Type its address in instead.`;
-    path = draftPath(userId, { service, text, found });
+    path = draftPath(userId, { service, text, tone: "info", found });
   });
   if (!searched.ok) {
-    path = draftPath(userId, { service, text: searched.error.message });
+    const text = searched.error.message;
+    path = draftPath(userId, { service, text, tone: "danger" });
   }
   redirect(path);
-}
-
-/** Tries an address with what the user entered for it, and saves it all only when that works. */
-export async function signInAt(form: FormData) {
-  const userId = await requireOwner();
-  const connector = findable(form);
-  const { service, label } = connector;
-  if (connector.connection) throw new Error(`${label} has a Connect button.`);
-  const entered = readForm(connector, form);
-  const values = Object.fromEntries(
-    Object.entries(entered).filter(([, value]) => value),
-  );
-  const tried = await attempt(() => checkOnHomeBox(userId, connector, values));
-  if (!tried.ok) {
-    const [addressField = ""] = addressFields(connector.fields);
-    const { [addressField]: address = "" } = entered;
-    // The form only asks about the certificate when it's self-signed.
-    const isTrusted = !("acceptSelfSigned" in entered);
-    redirect(
-      draftPath(userId, {
-        service,
-        text: `Not saved. ${tried.error.message}`,
-        found: URL.canParse(address) ? [{ address, isTrusted }] : [],
-        entered: withoutSecrets(connector, entered),
-      }),
-    );
-  }
-  await changeFields(userId, service, () => replaceWith(connector, entered));
-  redirect(draftPath(userId, { service, text: `${label} works. Saved.` }));
 }

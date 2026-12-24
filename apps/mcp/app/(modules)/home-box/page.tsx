@@ -1,25 +1,25 @@
+import {
+  Accordion,
+  InlineAlert,
+  StatusIndicator,
+} from "@agent-tools/design-kit";
+import { type ReactNode, Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
-import { findHomeBox } from "../../../db/home-box";
-import { readSetup, type SavedSetup } from "../../../db/home-box-setups";
+import { homeBoxAddress } from "../../../db/home-box";
+import { readSetup } from "../../../db/home-box-setups";
 import { listMachines } from "../../../db/machines";
+import { Page, PageTitle, Stack } from "../../../design/page";
+import { PageHeader } from "../../../design/page-header";
 import { EXPLANATIONS } from "../../../home-box/problems";
-import { ask, findGuard } from "../../../home-box/send";
 import { waitingIn } from "../../../home-box/setup/lock";
-import { PlainPage } from "../../plain-page";
 import { readNotice } from "../connectors/notice";
-import { checkBox, remove } from "./actions";
+import { NoticeAlert } from "../connectors/notice-alert";
+import { checkLock } from "./actions";
 import { CheckButton } from "./check-button";
 import { OpenSignIn } from "./open-sign-in";
-import { Parts } from "./parts";
+import { Saved } from "./saved";
 import { Setup } from "./setup";
-import { Tokens } from "./tokens";
-import { Waiting } from "./waiting";
-
-const UNGUARDED =
-  "Cloudflare Access isn't protecting this address: a request without the service token got through. Add the Access application first, as in docs/setup.md.";
-
-const UNKNOWN_GUARD =
-  "Something refused a request without the service token, but it doesn't look like Cloudflare Access, so the token wasn't sent there. Check the address. If it's right, turn off \"401 Response for Service Auth policies\" in the Access application, and any bot protection for this address.";
+import { UNGUARDED, UNKNOWN_GUARD } from "./texts";
 
 /** What an action found, from its redirect. Unknown words show nothing. */
 function noticeFor(problem: string | string[] | undefined) {
@@ -31,6 +31,9 @@ function noticeFor(problem: string | string[] | undefined) {
     .message;
 }
 
+const textIn = (value: string | string[] | undefined) =>
+  typeof value === "string" ? value : undefined;
+
 export const metadata = { title: "Home Connection" };
 
 export default async function HomeBoxPage(props: {
@@ -40,113 +43,110 @@ export default async function HomeBoxPage(props: {
   const search = await props.searchParams;
   const problem = noticeFor(search.problem);
   const notice = readNotice(userId, search.notice);
-  const [box, last] = await Promise.all([
-    findHomeBox(userId),
+  const [address, last] = await Promise.all([
+    homeBoxAddress(userId),
     readSetup(userId),
   ]);
-  return (
-    <PlainPage title="Home Connection">
-      <p>
-        A private tunnel from Agent Tools to one machine at home. Local
-        connectors go through it.
-      </p>
-      {notice && <p role="status">{notice.text}</p>}
+  const alerts = (
+    <>
+      {notice && <NoticeAlert notice={notice} />}
       {problem && (
-        <p role="alert">
-          <strong>Not saved.</strong> {problem}
-        </p>
+        <InlineAlert tone="danger" title="Not saved.">
+          {problem}
+        </InlineAlert>
       )}
       <OpenSignIn last={last} />
-      {box ? (
-        <Saved box={box} userId={userId} />
-      ) : (
-        <New userId={userId} last={last} finding={noticeFor(search.waiting)} />
-      )}
-    </PlainPage>
+    </>
   );
-}
+  if (address) {
+    return (
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Home Connection" isRepeated />
+            <Page>
+              <PageTitle title="Home Connection">
+                <StatusIndicator busy>Checking…</StatusIndicator>
+              </PageTitle>
+            </Page>
+          </>
+        }
+      >
+        <Saved userId={userId} address={address} alerts={alerts} />
+      </Suspense>
+    );
+  }
 
-async function New(props: {
-  userId: string;
-  last: SavedSetup | undefined;
-  finding: string | undefined;
-}) {
-  const { userId, last, finding } = props;
-  const machines = await listMachines(userId);
-  const waiting = waitingIn(last);
-  const setup = (
-    <Setup machines={machines.filter((each) => !each.revokedAt)} last={last} />
+  const machines = (await listMachines(userId)).filter(
+    (each) => !each.revokedAt,
   );
-  if (!waiting) return setup;
-  return (
+  const setup = (
+    <Setup
+      machines={machines}
+      last={last}
+      chosen={{
+        machineId: textIn(search.machineId),
+        hostname: textIn(search.hostname),
+      }}
+    />
+  );
+  const waiting = waitingIn(last);
+  return waiting ? (
+    <Waiting
+      hostname={waiting.hostname}
+      finding={noticeFor(search.waiting)}
+      alerts={alerts}
+    >
+      {setup}
+    </Waiting>
+  ) : (
     <>
-      <Waiting hostname={waiting.hostname} finding={finding} />
-      <details>
-        <summary>Start again</summary>
-        {setup}
-      </details>
+      <PageHeader title="Home Connection" isRepeated />
+      <Page>
+        <PageTitle
+          title="Set up Home Connection"
+          lead="A private tunnel from Agent Tools to one machine at home. Local connectors go through it."
+        />
+        <Stack>
+          {alerts}
+          {setup}
+        </Stack>
+      </Page>
     </>
   );
 }
 
-async function Saved(props: {
-  box: NonNullable<Awaited<ReturnType<typeof findHomeBox>>>;
-  userId: string;
+/** Between the setup with Cloudflare and the box: the lock has to be seen first. */
+function Waiting(props: {
+  hostname: string;
+  finding: string | undefined;
+  alerts: ReactNode;
+  children: ReactNode;
 }) {
-  const { box, userId } = props;
-  const [sent, guard] = await Promise.all([
-    box.machine.revokedAt
-      ? ({ problem: "revoked" } as const)
-      : ask(box, { kind: "hello" }),
-    findGuard(box.address),
-  ]);
-  const isOnline = "reply" in sent;
-  // The setup was just now. Any other problem isn't solved by waiting.
-  const isNew =
-    box.isOurTunnel &&
-    !box.lastSeenAt &&
-    "problem" in sent &&
-    (sent.problem === "tunnel" || sent.problem === "no-answer");
+  const { hostname, finding, alerts, children } = props;
   return (
     <>
-      {isNew ? (
-        <>
-          <h2>Waiting for {box.machine.name} to open the tunnel</h2>
-          <p>
-            That takes a minute or two. If it doesn't happen, check on that
-            machine that agent-tools is up to date and that{" "}
-            <code>cloudflared</code> is installed, then restart it:{" "}
-            <code>sudo systemctl restart agent-tools-serve</code>
-          </p>
-          <CheckButton check={checkBox} />
-        </>
-      ) : (
-        <form action="/home-box">
-          <button type="submit">Check now</button>
-        </form>
-      )}
-      {!isNew && <h2>{isOnline ? "Online" : "Home Connection is offline"}</h2>}
-      {guard === "none" && (
-        <p role="alert">
-          <strong>Not protected.</strong> {UNGUARDED}
-        </p>
-      )}
-      {!isNew && <Parts box={box} sent={sent} userId={userId} />}
-      <Tokens box={box} />
-      <details>
-        <summary>Remove</summary>
-        <form action={remove}>
-          <p>
-            Local tools stop working right away. What's on Cloudflare stays
-            there: the tunnel, its DNS record, the application and the service
-            token.{" "}
-            {box.isOurTunnel
-              ? "The next setup with Cloudflare deletes what this one made. You can also delete it there yourself."
-              : "Delete them there yourself."}
-          </p>
-          <button type="submit">Remove Home Connection</button>
-        </form>
-      </details>
+      <PageHeader title="Home Connection" isRepeated>
+        <CheckButton check={checkLock} isWaiting />
+      </PageHeader>
+      <Page>
+        <PageTitle title="Home Connection">
+          <StatusIndicator busy>Checking the lock</StatusIndicator>
+        </PageTitle>
+        <Stack>
+          {alerts}
+          <InlineAlert title="Everything is on Cloudflare">
+            <p>
+              The machine at home gets the way in as soon as{" "}
+              <strong>{hostname}</strong> refuses a request without the service
+              token. That can take a few minutes. This page checks by itself
+              every few seconds.
+            </p>
+            {finding && <p>Not yet: {finding}</p>}
+          </InlineAlert>
+          <Accordion items={[{ title: "Start again", children }]} />
+        </Stack>
+      </Page>
     </>
   );
 }

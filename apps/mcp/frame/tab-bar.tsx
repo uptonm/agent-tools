@@ -1,41 +1,68 @@
-import { Icon } from "../design/icon";
-import { Sheet, SheetGroup, sheetItem } from "../design/sheet";
-import { AccountActions } from "./account-actions";
-import { MORE, TABS } from "./modules";
-import { MoreTab } from "./more-tab";
-import { NavLink } from "./nav-link";
+"use client";
+
+import { BottomSheet, Icon } from "@agent-tools/design-kit";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useState } from "react";
+import { useAccountItems } from "./account-actions";
+import { COUNTED, MORE, type Module, TABS } from "./modules";
 import styles from "./tab-bar.module.css";
-import { WaitingCount } from "./waiting-count";
 
-const SHEET = "more";
-
-/** The navigation on a phone. What isn't a tab is under More. */
-export function TabBar() {
+/**
+ * The navigation on a phone. The kit's BottomTabBar only has buttons, which do
+ * nothing before the script is there. This one has links, until the kit does.
+ */
+export function TabBar({
+  open,
+  count,
+}: {
+  /** The module on the page. */
+  open: Module | undefined;
+  count: ReactNode;
+}) {
+  const router = useRouter();
+  const accountItems = useAccountItems();
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const isMore = open !== undefined && MORE.includes(open);
   return (
     <div className={styles.bar}>
-      <nav aria-label="Main" className={styles.tabs}>
+      <nav aria-label="Main" className="ls-tabbar">
         {TABS.map((module) => (
-          <NavLink key={module.path} path={module.path} className={styles.tab}>
+          <a
+            key={module.path}
+            href={module.path}
+            className={styles.tab}
+            aria-current={module === open ? "page" : undefined}
+          >
             <Icon name={module.icon} size={20} />
             {module.label}
-            <WaitingCount module={module} />
-          </NavLink>
+            {module === COUNTED && count}
+          </a>
         ))}
-        <MoreTab sheet={SHEET} className={styles.tab} />
+        <button
+          type="button"
+          className={`ls-reset ${styles.tab}`}
+          aria-current={isMore ? "true" : undefined}
+          aria-haspopup="dialog"
+          onClick={() => setIsMoreOpen(true)}
+        >
+          <Icon name="more" size={20} />
+          More
+        </button>
       </nav>
-      <Sheet id={SHEET} title="More">
-        <SheetGroup>
-          {MORE.map(({ path, icon, label }) => (
-            <NavLink key={path} path={path} className={sheetItem}>
-              <Icon name={icon} size={20} />
-              {label}
-            </NavLink>
-          ))}
-        </SheetGroup>
-        <SheetGroup>
-          <AccountActions within={SHEET} className={sheetItem} iconSize={20} />
-        </SheetGroup>
-      </Sheet>
+      <BottomSheet
+        open={isMoreOpen}
+        onClose={() => setIsMoreOpen(false)}
+        title="More"
+        items={[
+          ...MORE.map(({ path, icon, label }) => ({
+            icon,
+            label,
+            onSelect: () => router.push(path),
+          })),
+          "sep",
+          ...accountItems,
+        ]}
+      />
     </div>
   );
 }

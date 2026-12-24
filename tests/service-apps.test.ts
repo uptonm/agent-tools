@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { catalog, connectors } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
-import { createClients, visible } from "./clients";
+import { createClients, factsOn, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
 import { FAKE_DISCORD_APP } from "./fake-discord";
@@ -60,6 +60,14 @@ const allSettings = () => ({
   CLOUDFLARE_CLIENT_SECRET: CLOUDFLARE_CLIENT.clientSecret,
 });
 
+/** Every connector that the page to add one leads to. */
+const namesOn = (page: string) =>
+  connectors
+    .filter(({ service }) => page.includes(`href="/connectors/${service}"`))
+    .map(({ label }) => label);
+
+const ASKS_FOR_AN_APP = /client ID|client secret|private key|App ID/i;
+
 const withApp = connectors.filter(({ connection }) => connection?.app);
 const servicesIn = (names: string[]) =>
   new Set(names.map((name) => name.split("_")[0]));
@@ -67,7 +75,7 @@ const servicesIn = (names: string[]) =>
 test("a service whose app isn't set is nowhere, and can't be called by name", async () => {
   const machine = await clients.createSignedInMachine();
   const token = await machine.token();
-  const page = await see();
+  const page = await see("/connectors/add");
   const help = (await machine.run("--help")).stdout;
   const { stdout } = await machine.run("status");
   const { tools } = await clients.callMcp(token, "x", {});
@@ -100,11 +108,17 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       state: "state",
     });
     expect(back).toContain("This sign-in was not started here");
+    const own = await clients
+      .createBrowser(OWNER)
+      .open(`/connectors/${service}`);
+    expect(own.status).toBe(404);
   }
   // The others need no app, and are all there.
-  for (const { label, connection } of connectors) {
-    if (!connection?.app) expect(page).toContain(`>${label}</h3>`);
-  }
+  expect(namesOn(page)).toEqual(
+    connectors
+      .filter(({ connection }) => !connection?.app)
+      .map(({ label }) => label),
+  );
   expect(offered.size).toBe(connectors.length - withApp.length);
 });
 
@@ -117,12 +131,21 @@ test("with their apps set, every service is offered, and no page asks for one", 
     github,
     cloudflare: CLOUDFLARE_CLIENT,
   });
-  const page = await see();
-  for (const { label } of withApp) {
-    expect(page).toContain(`>Connect ${label}<`);
+  const page = await see("/connectors/add");
+  expect(namesOn(page)).toEqual(connectors.map(({ label }) => label));
+  for (const { service, label } of withApp) {
+    const own = await see(`/connectors/${service}`);
+    expect(own).toContain(`>Connect ${label}<`);
+    expect(own).not.toMatch(ASKS_FOR_AN_APP);
   }
-  expect(page).not.toMatch(/client ID|client secret|private key|App ID/i);
-  for (const path of ["/connectors", "/machines", "/activity", "/home-box"]) {
+  expect(page).not.toMatch(ASKS_FOR_AN_APP);
+  for (const path of [
+    "/connectors",
+    "/connectors/add",
+    "/machines",
+    "/activity",
+    "/home-box",
+  ]) {
     expect(await see(path)).not.toMatch(/server.?setup/i);
   }
   const machine = await clients.createSignedInMachine();
@@ -154,9 +177,12 @@ test("one wrong value only affects its own service", async () => {
     discord: { clientId: FAKE_DISCORD_APP.clientId, clientSecret: "" },
     spotify: FAKE_SPOTIFY_APP,
   });
-  const page = await see();
-  expect(page).toContain(">Connect Spotify<");
-  expect(page).toContain("Working. Ada Owner");
+  expect(await see()).toContain("Example");
+  const page = await see("/connectors/add");
+  expect(page).toContain("Spotify");
+  const linear = await see("/connectors/linear");
+  expect(stateOn(linear)).toBe("Working");
+  expect(factsOn(linear)).toMatchObject({ Organization: "Example" });
   expect(page).not.toContain("Discord");
   const browser = clients.createBrowser(OWNER);
   const next = await clients.pressConnect(browser, "GitHub");

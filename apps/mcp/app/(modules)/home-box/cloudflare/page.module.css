@@ -1,0 +1,19 @@
+/* The kit cuts long text off. What is about to be made has to be readable in full. */
+.parts :global(.ls-trunc) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding-left: var(--space-16);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin-top: var(--space-4);
+  color: var(--text-muted);
+}

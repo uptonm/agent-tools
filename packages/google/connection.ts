@@ -27,6 +27,8 @@ const toTokens = (
 
 export const connection: OAuthSignIn = {
   kind: "oauth",
+  pageNote:
+    "Google will say that it hasn't verified this app, because it's your own. Select Advanced, then Go to … (unsafe). Then tick every box: one that you leave empty only turns off the tools that need it.",
 
   app: {
     fields: ["clientId", "clientSecret"],

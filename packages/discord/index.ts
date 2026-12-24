@@ -10,6 +10,12 @@ export const discord: Connector = {
   service: "discord",
   label: "Discord",
   about: "channels and messages",
+  cardText: "Read and post in your server.",
+  group: "work",
+  abilities: {
+    look: ["Read channels and messages"],
+    change: ["Send messages"],
+  },
   runsOn: "hosted",
   fields: {},
   connection,

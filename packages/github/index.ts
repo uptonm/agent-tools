@@ -21,6 +21,16 @@ export const github: Connector = {
   service: "github",
   label: "GitHub",
   about: "repositories, pull requests, issues and builds",
+  cardText: "Repos, pull requests and issues.",
+  group: "work",
+  abilities: {
+    look: [
+      "Read pull requests and issues",
+      "See builds and releases",
+      "Search code",
+    ],
+    change: [],
+  },
   runsOn: "hosted",
   fields,
   connection,

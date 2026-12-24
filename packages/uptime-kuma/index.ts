@@ -15,6 +15,12 @@ export const uptimeKuma: HomeBoxConnector = {
   service: "uptime-kuma",
   label: "Uptime Kuma",
   about: "whether websites and services are up",
+  cardText: "Monitors and uptime.",
+  group: "infrastructure",
+  abilities: {
+    look: ["See what's up and what's down", "See certificates and incidents"],
+    change: [],
+  },
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `http://${host}:3001`, isAt: isKuma },

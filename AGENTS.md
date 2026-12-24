@@ -6,16 +6,16 @@
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
 
-1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`, and its logo as `apps/mcp/public/logos/acme.svg`: one shape without a color, with the empty space around it that the others have, its name as `<title>`, and a line in `LICENSES.md` there.
+1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`, and its logo as `apps/mcp/public/logos/acme.svg`: one black shape, with the empty space around it that the others have, its name as `<title>`, and a line in `LICENSES.md` there.
 2. **Declare what it needs** in `packages/acme/connect.ts`: one entry in `fields` for each value the user has to give.
    - `kind: "secret"` is never shown again once saved. `kind: "setting"` is. `kind: "switch"` is a checkbox, and `"yes"` when it's on.
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
-   - The Connectors page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
+   - The connector's own page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
    - Ask for a key only when the service has no page where a user can approve access. Otherwise, connect it with a button: see below.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
 5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
-6. **Export a `Connector`** from `index.ts`, with its `tools`, what it's `about` in the words somebody would look for it with, and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. `runsOn` is `"hosted"`, or `"home-box"` for something on the home network: see below.
+6. **Export a `Connector`** from `index.ts`, with its `tools`, what it's `about` in the words somebody would look for it with, and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. For the page where people add it: a `cardText`, where about 32 letters fit, its `group`, and `abilities`, which say what agents can do with it. `runsOn` is `"hosted"`, or `"home-box"` for something on the home network: see below.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
@@ -31,7 +31,7 @@ Three kinds of values are involved, and each has one place:
 | A connection: what one user approved                       | The Connect button. Nobody types it                | `connection`            | `connections`      |
 | Settings, such as a default repo                           | Each user, on Connectors                           | `fields`                | `connector_fields` |
 
-Export a `connection` and put it on the `Connector`. Its types, in `packages/internal/connection.ts`, say what each part is for. The hosted app does the rest for every service alike, in `apps/mcp/connect`: the page, the state, the callback at `/connectors/<service>/callback`, encryption, refreshing, and Disconnect. Nothing under `apps/mcp` should name your service.
+Export a `connection` and put it on the `Connector`. Its types, in `packages/internal/connection.ts`, say what each part is for. When the service's own page says something that needs explaining, as Google's does, say it in `pageNote`. The hosted app does the rest for every service alike, in `apps/mcp/connect`: the page, the state, the callback at `/connectors/<service>/callback`, encryption, refreshing, and Disconnect. Nothing under `apps/mcp` should name your service.
 
 **`kind: "installed"`** is for an app that's installed on an account: GitHub, Discord, Vercel. Copy `packages/github/connection.ts`. `find` has to prove where the app is installed by asking the service, with the app's own credential or with the one-time code. An ID from the address can be made up. When the service names itself in `issuer`, check it. If anyone could have installed the app, refuse. When the server's own credential reaches more than one user's data, as a bot does, check every ID that a tool takes against the connection, as `packages/discord/operations/check-channel.ts` does.
 

@@ -1,0 +1,288 @@
+import {
+  type ButtonProps,
+  Icon,
+  InlineAlert,
+  IntegrationDetailHeader,
+  StatusIndicator,
+} from "@agent-tools/design-kit";
+import type { Connector } from "@agent-tools/internal";
+import { notFound } from "next/navigation";
+import { type ReactNode, Suspense } from "react";
+import { requireOwner } from "../../../../auth/clerk";
+import { findConnector } from "../../../../check-connector";
+import { pickUpConnection } from "../../../../connect/installed";
+import { isSecret } from "../../../../connect/new-settings";
+import { hasServerApp } from "../../../../connect/saved";
+import { listConnections } from "../../../../db/connections";
+import { homeBoxAddress } from "../../../../db/home-box";
+import { listSavedFields, neonKeyStore } from "../../../../db/key-store";
+import { Page, PageWithRail, Stack } from "../../../../design/page";
+import { PageHeader } from "../../../../design/page-header";
+import { SubmitButton } from "../../../../design/submit-button";
+import { TitledCard } from "../../../../design/titled-card";
+import { logoOf } from "../../../../services/service-tile";
+import { disconnect, save } from "../actions";
+import { type Draft, readDraft } from "../draft";
+import { listEntries } from "../entries";
+import { readNotice } from "../notice";
+import { NoticeAlert } from "../notice-alert";
+import { readUsage } from "../usage";
+import { Abilities, HowItConnects } from "./about";
+import { Account } from "./account";
+import {
+  Connect,
+  ConnectButton,
+  ConnectForms,
+  NeedsHome,
+  SetUpHome,
+} from "./connect";
+import { FieldsForm } from "./fields-form";
+import styles from "./page.module.css";
+import { Again, Problem, State } from "./state";
+
+interface Props {
+  params: Promise<{ service: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+/** The settings to show. Secrets stay on the server. */
+async function readSettings(userId: string, { service, fields }: Connector) {
+  // Unreadable values must not hide the form that replaces them.
+  const values = await neonKeyStore.read(userId, service).catch((error) => {
+    console.error(error);
+    return {};
+  });
+  return Object.fromEntries(
+    Object.entries(values).filter(([key]) => fields[key]?.kind !== "secret"),
+  );
+}
+
+export async function generateMetadata({ params }: Props) {
+  return { title: findConnector((await params).service)?.label };
+}
+
+/** One connector. The only place where it's connected, changed or disconnected. */
+export default async function ConnectorPage({ params, searchParams }: Props) {
+  const userId = await requireOwner();
+  const [{ service }, search] = await Promise.all([params, searchParams]);
+  const offered = findConnector(service);
+  if (offered) await pickUpConnection(userId, offered);
+  const entries = await listEntries(userId);
+  const entry = entries.find((each) => each.connector.service === service);
+  if (!entry) notFound();
+
+  const { connector } = entry;
+  const notice = readNotice(userId, search.notice);
+  const anyDraft = readDraft(userId, search.draft);
+  const draft = anyDraft?.service === service ? anyDraft : undefined;
+  const props = {
+    connector,
+    userId,
+    draft,
+    settings: await readSettings(userId, connector),
+    news: (
+      <>
+        {notice && <NoticeAlert notice={notice} />}
+        {draft && <InlineAlert tone={draft.tone}>{draft.text}</InlineAlert>}
+      </>
+    ),
+  };
+  return entry.isConnected ? <Connected {...props} /> : <New {...props} />;
+}
+
+interface Shared {
+  connector: Connector;
+  userId: string;
+  draft: Draft | undefined;
+  /** Saved values that may be shown, by field. */
+  settings: Record<string, string>;
+  /** What just happened. */
+  news: ReactNode;
+}
+
+const LIST = { label: "Connectors", href: "/connectors", icon: "grid" };
+
+/** Before it's connected: what it's good for, and the one way to connect it. */
+async function New({ connector, userId, draft, settings, news }: Shared) {
+  const { service, label, cardText, fields, connection, runsOn } = connector;
+  const isLocal = runsOn === "home-box";
+  const isLocked = isLocal && !(await homeBoxAddress(userId));
+  const needsInput = Object.values(fields).some(({ required }) => required);
+  const secret = Object.values(fields).find(isSecret);
+  const legend = [
+    isLocal && "Goes through your Home Connection.",
+    secret && `The ${secret.label} is saved encrypted and never shown again.`,
+  ].filter(Boolean);
+  return (
+    <>
+      <PageHeader
+        title={label}
+        parents={[LIST, { label: "Add", href: "/connectors/add" }]}
+      />
+      <Page>
+        <Stack>
+          <IntegrationDetailHeader
+            name={label}
+            description={cardText}
+            src={logoOf(service)}
+            actions={
+              isLocked ? (
+                <SetUpHome />
+              ) : (
+                !needsInput && <ConnectButton connector={connector} />
+              )
+            }
+          />
+          {news}
+          {isLocked && <NeedsHome label={label} />}
+          {connection?.pageNote && (
+            <InlineAlert title={`On ${label}'s page`}>
+              {connection.pageNote}
+            </InlineAlert>
+          )}
+          {!isLocked && needsInput && (
+            <Connect
+              connector={connector}
+              userId={userId}
+              settings={settings}
+              draft={draft}
+            />
+          )}
+          <Abilities connector={connector} />
+          {connection && <HowItConnects connector={connector} />}
+        </Stack>
+        {!isLocked && legend.length > 0 && (
+          <p className={`ls-help ${styles.legend}`}>
+            <Icon name={isLocal ? "home" : "lock"} size={14} />
+            {legend.join(" ")}
+          </p>
+        )}
+      </Page>
+    </>
+  );
+}
+
+/** How it's doing, whose account it is, and everything that can be changed about it. */
+async function Connected({ connector, userId, draft, settings, news }: Shared) {
+  const { service, label, cardText, fields, connection } = connector;
+  const [allSaved, connections, usageOf] = await Promise.all([
+    listSavedFields(userId),
+    listConnections(userId),
+    readUsage(userId),
+  ]);
+  const savedAt = new Map(
+    allSaved
+      .filter((each) => each.service === service)
+      .map(({ field, updatedAt }) => [field, updatedAt]),
+  );
+  // Without a Connect page, it's from when everything was entered.
+  const connectedAt = connection
+    ? connections.get(service)
+    : [...savedAt.values()].sort((one, other) => +other - +one)[0];
+  const canDisconnect = connection
+    ? connectedAt !== undefined
+    : Object.values(fields).some(({ required }) => required);
+  // Works with a key from before there was a Connect button, and could use it now.
+  const hasOldKey =
+    connection !== undefined && !connectedAt && hasServerApp(connector);
+  const disconnectWith = (text: string, look?: Partial<ButtonProps>) => (
+    <form action={disconnect}>
+      <input type="hidden" name="service" value={service} />
+      <SubmitButton variant="danger" working="Disconnecting…" {...look}>
+        {text}
+      </SubmitButton>
+    </form>
+  );
+  return (
+    <>
+      <PageHeader title={label} parents={[LIST]} />
+      <PageWithRail
+        top={
+          <Stack>
+            <IntegrationDetailHeader
+              name={label}
+              description={cardText}
+              src={logoOf(service)}
+              meta={
+                <Suspense
+                  fallback={<StatusIndicator busy>Checking…</StatusIndicator>}
+                >
+                  <State connector={connector} userId={userId} />
+                </Suspense>
+              }
+              actions={
+                canDisconnect && (
+                  <div className={styles.wide}>
+                    {disconnectWith("Disconnect")}
+                  </div>
+                )
+              }
+            />
+            {news}
+            {hasOldKey ? (
+              <InlineAlert
+                title={`${label} has a Connect button now`}
+                actions={
+                  <Again connector={connector} verb={`Connect ${label}`} />
+                }
+              >
+                This uses the key you saved before, until you connect.
+              </InlineAlert>
+            ) : (
+              <Suspense>
+                <Problem connector={connector} userId={userId} />
+              </Suspense>
+            )}
+          </Stack>
+        }
+        rail={
+          <Account
+            connector={connector}
+            userId={userId}
+            connectedAt={connectedAt}
+            lastUsedAt={usageOf(connector).lastUsedAt}
+          />
+        }
+      >
+        <Stack>
+          {draft && draft.found.length > 0 && (
+            <ConnectForms
+              connector={connector}
+              settings={settings}
+              draft={draft}
+            />
+          )}
+          {Object.keys(fields).length > 0 && (
+            <TitledCard title="Settings">
+              <FieldsForm
+                connector={connector}
+                action={save}
+                values={
+                  draft?.mayForget
+                    ? { ...settings, ...draft.entered }
+                    : settings
+                }
+                savedAt={savedAt}
+                mayForget={draft?.mayForget}
+              >
+                <div className={styles.end}>
+                  <SubmitButton size="lg" working="Saving…">
+                    Save
+                  </SubmitButton>
+                </div>
+              </FieldsForm>
+            </TitledCard>
+          )}
+          {canDisconnect && (
+            <div className={styles.narrow}>
+              {disconnectWith(`Disconnect ${label}`, {
+                size: "touch",
+                block: true,
+              })}
+            </div>
+          )}
+        </Stack>
+      </PageWithRail>
+    </>
+  );
+}

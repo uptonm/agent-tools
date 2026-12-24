@@ -1,22 +1,14 @@
 import type { ReactNode } from "react";
-import styles from "./frame.module.css";
-import { Sidebar } from "./sidebar";
-import { TabBar } from "./tab-bar";
+import { requireOwner } from "../auth/clerk";
+import { countWaiting } from "../db/approvals";
+import { Shell } from "./shell";
 
-const CONTENT = "content";
+/** How many requests wait for the owner. */
+async function readWaiting(): Promise<number> {
+  return countWaiting(await requireOwner());
+}
 
-/** What stays around every page: a sidebar on a desktop, a tab bar on a phone. */
+/** What stays around every page. It doesn't wait for the count. */
 export function Frame({ children }: { children: ReactNode }) {
-  return (
-    <div className={styles.frame}>
-      <a href={`#${CONTENT}`} className={styles.skip}>
-        Skip to content
-      </a>
-      <Sidebar />
-      <main id={CONTENT} tabIndex={-1} className={styles.page}>
-        {children}
-      </main>
-      <TabBar />
-    </div>
-  );
+  return <Shell waiting={readWaiting()}>{children}</Shell>;
 }

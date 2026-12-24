@@ -49,7 +49,7 @@ declare module "./built/kit" {
     onClick?: ComponentProps<"button">["onClick"];
   }
   interface TextFieldProps extends Input {
-    type?: "email" | "number" | "search" | "tel" | "text" | "url";
+    type?: "date" | "email" | "number" | "search" | "tel" | "text" | "url";
   }
   interface PasswordFieldProps extends Omit<Input, "autoComplete"> {
     invalid?: boolean;

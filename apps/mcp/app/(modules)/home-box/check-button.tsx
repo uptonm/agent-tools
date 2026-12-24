@@ -1,16 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SubmitButton } from "../../../design/submit-button";
 
 const EVERY_MS = 5_000;
 /** Ten minutes. A forgotten tab shouldn't keep the database awake. */
 const TRIES = 120;
 
-/** Presses itself every few seconds, so the page moves on by itself. */
-export function CheckButton({ check }: { check(): Promise<void> }) {
+/** Looks again. While something is about to happen, it also presses itself every few seconds. */
+export function CheckButton({
+  check,
+  isWaiting,
+}: {
+  check(): Promise<void>;
+  isWaiting: boolean;
+}) {
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (tries === TRIES) return;
+    if (!isWaiting || tries === TRIES) return;
     const timer = setTimeout(async () => {
       try {
         if (!document.hidden) await check();
@@ -20,11 +27,12 @@ export function CheckButton({ check }: { check(): Promise<void> }) {
       setTries(tries + 1);
     }, EVERY_MS);
     return () => clearTimeout(timer);
-  }, [check, tries]);
+  }, [check, isWaiting, tries]);
   return (
     <form action={check}>
-      <button type="submit">Check now</button>{" "}
-      {tries < TRIES && <small>Checks by itself every few seconds.</small>}
+      <SubmitButton icon="refresh" working="Checking…">
+        Check now
+      </SubmitButton>
     </form>
   );
 }

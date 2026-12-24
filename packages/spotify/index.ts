@@ -15,6 +15,12 @@ export const spotify: Connector = {
   service: "spotify",
   label: "Spotify",
   about: "songs, albums, artists and playlists",
+  cardText: "Songs, albums and playlists.",
+  group: "home",
+  abilities: {
+    look: ["Search songs, albums and artists", "See what's in a playlist"],
+    change: [],
+  },
   runsOn: "hosted",
   fields: {},
   connection,

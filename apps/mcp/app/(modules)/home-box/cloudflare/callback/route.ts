@@ -12,6 +12,13 @@ export async function GET(request: Request): Promise<Response> {
   const userId = await requireOwner();
   const answer = new URL(request.url).searchParams;
   const result = await attempt(() => finishRun(userId, answer));
-  const text = result.ok ? String(result.output) : result.error.message;
-  redirect(noticePath(userId, text, undefined, "/home-box"));
+  redirect(
+    noticePath(
+      userId,
+      "/home-box",
+      result.ok
+        ? { text: String(result.output) }
+        : { text: result.error.message, tone: "danger" },
+    ),
+  );
 }

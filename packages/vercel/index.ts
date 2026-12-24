@@ -13,6 +13,12 @@ export const vercel: Connector = {
   service: "vercel",
   label: "Vercel",
   about: "websites, deployments and their domains",
+  cardText: "Projects, deploys and logs.",
+  group: "infrastructure",
+  abilities: {
+    look: ["See projects and domains", "See deployments and why one failed"],
+    change: [],
+  },
   runsOn: "hosted",
   fields,
   tools: [
