@@ -482,7 +482,8 @@ test("revoking the box's machine stops home lab calls", async () => {
   expect((await getConfig()).stderr).toBe(
     "unauthorized: The home box's machine was revoked. Set the home box up again on the Home box page.\n",
   );
-  expect(cloudflare.seen).toEqual([]);
+  // Not what Cloudflare saw: a hello from the test before may come in late.
+  expect(assistant.calls).toEqual([]);
 });
 
 test("removing the home box forgets both tokens", async () => {

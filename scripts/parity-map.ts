@@ -214,6 +214,15 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "google_calendar_get_free_busy",
     note: "A date means that day in the main calendar's time zone, too.",
   },
+  "beszel systems list": { tool: "beszel_list_systems" },
+  "beszel systems get": { tool: "beszel_get_system" },
+  "beszel containers list": { tool: "beszel_list_containers" },
+  "beszel containers get": { tool: "beszel_get_container" },
+  "beszel metrics get": { tool: "beszel_get_metrics" },
+  "beszel container-metrics get": { tool: "beszel_get_container_metrics" },
+  "beszel smart get": { tool: "beszel_get_disk_health" },
+  "beszel alerts list": { tool: "beszel_list_alerts" },
+  "beszel overview": { tool: "beszel_get_overview" },
 };
 
 const REPLACED_BY_KEY_STORE =
