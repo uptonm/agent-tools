@@ -1347,7 +1347,8 @@ test("a yes that got stuck is still about the one that was picked", async () => 
     ...{ title: "Change Backups", version: answered.version },
     details: { before: NIGHTLY, suggestions: [{ id: first.id, after: LATER }] },
   };
-  expect(await fake.decision.show(answered)).toMatchObject(itself);
+  const chosen = { ...answered, said: picked(first) };
+  expect(await fake.decision.show(chosen)).toMatchObject(itself);
   const { stillCounts } = fake.decision;
   expect(await stillCounts(answered, picked(first))).toBe(true);
   expect(await stillCounts(answered, picked(second))).toBe(false);
@@ -1361,13 +1362,82 @@ test("a yes that got stuck is still about the one that was picked", async () => 
   home.text = TEXT.replace(NIGHTLY, "It's gone.");
   home.isDown = true;
   expect(await stillCounts(answered, picked(first))).toBe(true);
-  expect(await fake.decision.show(answered)).toMatchObject(itself);
+  expect(await fake.decision.show(chosen)).toMatchObject(itself);
   home.isDown = false;
   home.text = TEXT;
   const [request] = await requests();
   expect(await app.drop(OWNER, request?.id ?? "")).toBe("dropped");
   expect(await stillCounts(answered, picked(first))).toBe(false);
   quiet.mockRestore();
+});
+
+test("the page has only what the owner answered, also before that's carried out", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const alone = (await look()).answered;
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  const { answered } = await look();
+  const shownFor = async (asked: Asked, said?: Said) => {
+    const shown = await fake.decision.show({ ...asked, said });
+    const { suggestions = [] } = shown?.details ?? {};
+    return shown && { ...shown, ids: suggestions.map(({ id }) => id) };
+  };
+  const ofFirst = { from: { name: "Atlas" }, ids: [first.id] };
+  const chosen = await shownFor(answered, picked(first));
+  expect(chosen).toMatchObject({ ...ofFirst, version: answered.version });
+  expect(chosen?.choices).toBeUndefined();
+  const { version } = alone;
+  expect(await shownFor(alone, { answer: "yes" })).toMatchObject({
+    ...{ ...ofFirst, version },
+  });
+  // What wasn't offered is nobody's answer.
+  expect(await shownFor(answered, { answer: "yes" })).toBeUndefined();
+  expect(await shownFor(alone, picked(second))).toBeUndefined();
+  expect(await shownFor(answered, { answer: "no" })).toMatchObject({
+    ...{ version: answered.version, ids: [first.id, second.id] },
+  });
+  await suggest(muse, NIGHTLY, LATER);
+  expect(await shownFor(answered, { answer: "no" })).toMatchObject({
+    ...{ version: first.id, ids: [first.id] },
+  });
+  // It's over, so the other one isn't what they chose.
+  expect(await shownFor(answered, picked(second))).toBeUndefined();
+  // They dropped it.
+  expect(await shownFor(answered)).toBeUndefined();
+});
+
+test("a no that no agent heard isn't called done", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const { answered } = await look();
+  const another = await suggest(atlas, NIGHTLY, LONGER);
+  const refused = no(answered, "Keep it at 2.");
+  await expect(refused).rejects.toBeInstanceOf(app.NotAgain);
+  await expect(refused).rejects.toThrow("was gone by then");
+  expect(await statusOf(atlas, first)).toBe("replaced");
+  expect(await statusOf(atlas, another)).toBe("waiting");
+  // It waits in a decision of its own, and only a no to that one is for it.
+  const own = await look();
+  expect(own.answered.id).not.toBe(answered.id);
+  await no(own.answered, "Keep it at 2.");
+  expect(await fake.outcome(atlas.agentId, another.id)).toMatchObject({
+    ...{ status: "denied", answer: "Keep it at 2." },
+  });
+  quiet.mockRestore();
+});
+
+test("the owner looks again when another paragraph has changed meanwhile", async () => {
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  const { id, seen = "" } = await open();
+  home.text = TEXT.replace("Every", "Each");
+  const yes = { answer: "yes" } as const;
+  expect(await app.answer(OWNER, id, seen, yes)).toBe("changed");
+  expect(home.saved).toEqual([]);
+  expect(await press()).toBe("done");
+  expect(home.saved.map((one) => one.id)).toEqual([suggested.id]);
+  expect(home.text).toContain("Each");
 });
 
 test("the owner can finish a yes that's in the text, though nobody could tell", async () => {

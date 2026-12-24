@@ -96,6 +96,9 @@ const HAS_CHANGED =
 
 const NOT_THERE = "There was no such suggestion. Nothing was saved.";
 
+const NOBODY_HEARD =
+  "What you said no to was gone by then, so no agent got your answer.";
+
 /** Why the one that the owner said yes to was over before anybody could save it. */
 const ENDED_BEFORE: Partial<Record<Outcome["status"], string>> = {
   replaced:
@@ -130,6 +133,13 @@ const idsOf = (suggestions: readonly OpenSuggestion[]) =>
 function seen({ version = "" }: Asked): string[] {
   const ids = version.split(" ");
   return ids.every((id) => ID.test(id)) ? ids : [];
+}
+
+/** Those of them that an answer is for. None when what they saw didn't offer it. */
+function idsFor(asked: Asked, said: Answered): string[] {
+  const ids = seen(asked);
+  if (said.answer === "choice") return ids.filter((id) => id === said.choice);
+  return said.answer === "yes" && ids.length > 1 ? [] : ids;
 }
 
 /**
@@ -285,59 +295,61 @@ export function suggestionsFor(home: Home) {
     }
   }
 
-  /**
-   * What the owner has answered, for as long as it isn't over: the one that
-   * they said yes to, or all that they saw until somebody carries it out.
-   */
-  async function listAnswered(asked: Asked) {
-    const ids = seen(asked);
+  /** What an answer is for, without what's over: the one that they said yes to, or all that they can still refuse. */
+  async function listAnswered(asked: Asked, said: Answered) {
+    const ids = idsFor(asked, said);
     const open = await listRequest(asked.userId, kind, asked.about);
-    const answered = open.filter(({ id }) => ids.includes(id));
-    const chosen = answered.filter(({ status }) => status !== "waiting");
-    return { chosen, waiting: chosen.length > 0 ? [] : answered };
+    return open.filter(
+      ({ id, status }) =>
+        ids.includes(id) && (said.answer !== "no" || status === "waiting"),
+    );
   }
 
-  /** What the page has of them. Only what waits is looked for in the text as it is now. */
-  async function readAnswered(asked: Asked) {
-    const { chosen, waiting } = await listAnswered(asked);
-    const [first] = waiting;
-    if (first) {
+  /** What the page has of an answer that isn't carried out yet. */
+  async function readAnswered(asked: Asked, said: Answered) {
+    const answered = await listAnswered(asked, said);
+    const [first] = answered;
+    if (!first) return undefined;
+    if (said.answer === "no") {
       const { text } = await home.read(asked.userId, first.place);
       const reading = readingOf(text);
-      return { before: reading.text, fits: fitting(reading, waiting) };
+      return { before: reading.text, fits: fitting(reading, answered) };
     }
     // The text may have it already, or something else in its place. It's still
     // the one that they said yes to, whatever became of the others.
+    const { before, after } = first.change;
     return {
-      before: chosen[0]?.change.before,
-      fits: chosen.map((suggestion) => ({
-        suggestion,
-        after: suggestion.change.after,
-      })),
+      before,
+      fits: [{ suggestion: first, after }],
       version: asked.version,
     };
   }
 
   /** The same before anybody has answered. */
   async function readWaiting(asked: Asked) {
-    const { reading, fits = [] } = (await readRequest(asked)) ?? {};
-    return { before: reading?.text, fits, version: undefined };
+    const waiting = await readRequest(asked);
+    return (
+      waiting && {
+        ...{ before: waiting.reading.text, fits: waiting.fits },
+        version: undefined,
+      }
+    );
   }
 
   async function show(
     asked: Asked,
   ): Promise<Shown<SuggestionDetails> | undefined> {
-    const {
-      before = "",
-      fits,
-      version,
-    } = await (asked.version ? readAnswered(asked) : readWaiting(asked));
+    const { said } = asked;
+    // They dropped what they answered, so nothing is left to decide.
+    if (asked.version !== undefined && !said) return undefined;
+    const found = await (said ? readAnswered(asked, said) : readWaiting(asked));
+    const { before = "", fits = [], version } = found ?? {};
     const [first, ...others] = fits;
     if (!first) return undefined;
 
     const isNew = first.suggestion.change.before === undefined;
     const name = await home.nameOf(asked.userId, first.suggestion.place);
-    const said = fits.map(({ suggestion }) => ({
+    const choices = fits.map(({ suggestion }) => ({
       value: suggestion.id,
       from: {
         name: suggestion.agentName,
@@ -358,8 +370,8 @@ export function suggestionsFor(home: Home) {
         })),
       },
       ...(others.length === 0
-        ? { from: said[0]?.from, words: said[0]?.words }
-        : { line: `${fits.length} suggestions to pick from`, choices: said }),
+        ? { from: choices[0]?.from, words: choices[0]?.words }
+        : { line: `${fits.length} suggestions to pick from`, choices }),
     };
   }
 
@@ -375,20 +387,14 @@ export function suggestionsFor(home: Home) {
    * asked whether that still fits, because it may be in the text already.
    */
   async function stillCounts(asked: Asked, said: Answered): Promise<boolean> {
-    const { chosen, waiting } = await listAnswered(asked);
-    const ids = seen(asked);
-    const [only] = ids.length === 1 ? ids : [];
-    const picked = said.answer === "choice" ? said.choice : only;
-    const isPicked = ({ id }: OpenSuggestion) => id === picked;
-    if (chosen.length > 0) return said.answer !== "no" && chosen.some(isPicked);
-    const [first] = waiting;
+    const answered = await listAnswered(asked, said);
+    const [first] = answered;
     if (!first) return false;
+    if (first.status !== "waiting") return true;
     const { text } = await home.read(asked.userId, first.place);
     const reading = readingOf(text);
-    return fitting(reading, waiting).some(
-      ({ suggestion, after }) =>
-        (said.answer === "no" || isPicked(suggestion)) &&
-        canBeShown(reading, after),
+    return fitting(reading, answered).some(({ after }) =>
+      canBeShown(reading, after),
     );
   }
 
@@ -486,14 +492,18 @@ export function suggestionsFor(home: Home) {
       await approve(asked, choice);
     },
     async no(asked, why) {
-      const ids = new Set(seen(asked));
-      if (ids.size === 0) throw new NotAgain(NOT_THERE, "ours");
-      const open = await listRequest(asked.userId, kind, asked.about);
+      const ids = seen(asked);
+      if (ids.length === 0) throw new NotAgain(NOT_THERE, "ours");
       await noteDenied(
-        open.filter(({ id }) => ids.has(id)),
+        await listAnswered(asked, { answer: "no" }),
         why?.trim(),
       );
       await askAboutRest(asked);
+      // By this try, or by an earlier one.
+      const { userId, about } = asked;
+      const request = { userId, kind, request: about };
+      const all = await Promise.all(ids.map((id) => readStatus(request, id)));
+      if (!all.includes("denied")) throw new NotAgain(NOBODY_HEARD, "ours");
     },
     async dropped(asked) {
       const open = await listRequest(asked.userId, kind, asked.about);
