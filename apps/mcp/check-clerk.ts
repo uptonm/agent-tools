@@ -55,6 +55,15 @@ async function checkClerk(): Promise<void> {
   if (!instance) {
     throw new Wrong("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY isn't one of its keys.");
   }
+  // Clerk names its cookies after the exact text of the key, so with another
+  // form of the same key, nobody could sign in. Clerk's own have no "=".
+  if (
+    !/^pk_(live|test)_[A-Za-z0-9+/]+$/.test(NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY)
+  ) {
+    throw new Wrong(
+      "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY has something at its end that Clerk's own keys don't have, such as a = or a line break.",
+    );
+  }
   if (!VERCEL_PROJECT_PRODUCTION_URL) {
     throw new Wrong(
       "VERCEL_PROJECT_PRODUCTION_URL isn't set, so no sign-in would count here.",

@@ -112,6 +112,18 @@ test("a move to the other instance that's only half made stops the deploy", asyn
   }
 });
 
+test("another form of the same publishable key is refused, because nobody could sign in", async () => {
+  for (const instance of [development, production]) {
+    const key = instance.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+    for (const end of ["=", "==", "\n", " "]) {
+      const NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = `${key}${end}`;
+      expect(
+        await check(instance, { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }),
+      ).toEqual(wrong("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY (has|isn't)"));
+    }
+  }
+});
+
 test("a setting that the app can't run without stops the deploy too", async () => {
   for (const name of [
     "VERCEL_PROJECT_PRODUCTION_URL",
