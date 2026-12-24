@@ -32,8 +32,12 @@ export {
   signInDeadline,
 } from "./device";
 export {
+  AnswerOutdated,
   AppRefused,
   describeError,
+  type Question,
+  type QuestionChoice,
+  ServiceAsks,
   TOOL_ERROR_CODES,
   ToolError,
   type ToolErrorCode,

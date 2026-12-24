@@ -4,7 +4,7 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
-import { ACCESS, ALL_ACCESS, accessIn } from "./access";
+import { ALL_SCOPES, accessIn } from "./access";
 import { checkApp, type GoogleApp, requestTokens, revokeToken } from "./client";
 
 /** How Google names itself, next to the code it sends. */
@@ -41,7 +41,7 @@ export const connection: OAuthSignIn = {
       client_id: appOf(app).clientId,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: ALL_ACCESS.map((access) => ACCESS[access].scope).join(" "),
+      scope: ALL_SCOPES.join(" "),
       // Together these make Google send a refresh token every time.
       access_type: "offline",
       prompt: "consent",

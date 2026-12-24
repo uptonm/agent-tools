@@ -23,8 +23,15 @@ export class SignInRefused extends ToolError {
   }
 }
 
-const notGranted = (access: Access) =>
-  `Google access doesn't include ${ACCESS[access].label}. Disconnect Google on the Connectors page, then connect it again and tick its box.`;
+/** For when nobody knows whether Google got a call, or what it did with it. */
+export class NoAnswer extends ToolError {
+  constructor(message: string, options?: ErrorOptions) {
+    super("upstream", message, options);
+  }
+}
+
+export const notGranted = (access: Access) =>
+  `Google access doesn't include ${ACCESS[access].label}. Connect Google again on the Connectors page and tick every box.`;
 
 const RATE_LIMITS = [
   "rateLimitExceeded",

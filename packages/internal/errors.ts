@@ -46,6 +46,57 @@ export class AppRefused extends ToolError {
   }
 }
 
+/** One answer to a service's own question, in the service's own words. */
+export interface QuestionChoice {
+  readonly value: string;
+  readonly label: string;
+  /** Then the call isn't sent again, so nothing happens. */
+  readonly isNo: boolean;
+  /** The service won't ask about the like of it for a while. */
+  readonly isLasting: boolean;
+}
+
+/** What a service asks the owner itself. All of it comes from the service, and can quote anybody. */
+export interface Question {
+  /** Who asks: "Google Calendar". */
+  readonly from: string;
+  readonly title: string;
+  /** What it's about, in Markdown. */
+  readonly message: string;
+  /** In the service's order. Shown exactly like this, with none picked in advance. */
+  readonly choices: readonly QuestionChoice[];
+}
+
+/**
+ * A service asks the owner itself before it does something, so nothing was
+ * changed yet. Whoever has no way to ask the owner treats it as the error that
+ * it is. A model must never get to answer.
+ */
+export class ServiceAsks extends ToolError {
+  readonly question: Question;
+  /** What `ToolContext.answer` takes back. Not for anybody to see. */
+  readonly state: string;
+
+  constructor(question: Question, state: string) {
+    super(
+      "approval_required",
+      `${question.from} wants the owner to confirm this, and nobody could ask them here. Nothing was changed.`,
+    );
+    this.question = question;
+    this.state = state;
+  }
+}
+
+/** The owner answered a question about another call than the one that would run now. Nothing was changed. */
+export class AnswerOutdated extends ToolError {
+  constructor() {
+    super(
+      "approval_required",
+      "This would now do something else than what the owner was asked about. Nothing was changed.",
+    );
+  }
+}
+
 /** What the caller sees of a failure, in the CLI and over MCP alike. */
 export const describeError = ({
   code,
