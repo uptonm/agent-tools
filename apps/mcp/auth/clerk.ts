@@ -1,12 +1,17 @@
 import "./secret-key";
 
-import { auth, clerkClient } from "@clerk/nextjs/server";
+import { auth, clerkClient, clerkMiddleware } from "@clerk/nextjs/server";
 import { parsePublishableKey } from "@clerk/shared/keys";
 import { redirect } from "next/navigation";
+import { ownAddress } from "../own-address";
+import { detourFor } from "../renew";
 import { settings, signInPage } from "../settings";
 import { mcpAddress } from "./mcp-address";
 
-/** The only file that asks Clerk who someone is. */
+/**
+ * The only file that asks Clerk who someone is. A test sees to that: whatever
+ * asked for a session elsewhere would leave out the checks in requireOwner.
+ */
 
 /** Which instance of Clerk this app uses. */
 function clerkInstance() {
@@ -39,11 +44,39 @@ function ownerIdFor(clerkUserId: string | null): string | undefined {
   return undefined;
 }
 
-/** For pages and their actions. Sends anyone but the owner away. */
+/**
+ * For pages and their actions. Sends anyone but the owner away.
+ *
+ * Only a session that Clerk made for this site counts, and one that doesn't say
+ * for which is no better than another site's. Any site next to ours on the same
+ * domain can leave a cookie here, and some share our instance of Clerk.
+ *
+ * Clerk's own setting for this, authorizedParties, would refuse a session
+ * before giveSession can get a better one. So this is the only lock.
+ *
+ * Without an address of our own, this throws and no page opens.
+ */
 export async function requireOwner(): Promise<string> {
-  const { userId } = await auth.protect();
+  const ourSite = ownAddress();
+  const { userId, sessionClaims } = await auth.protect();
+  if (sessionClaims.azp !== ourSite) {
+    const { redirectToSignIn } = await auth();
+    return redirectToSignIn();
+  }
   return ownerIdFor(userId) ?? redirect("/not-allowed");
 }
+
+/** Only for telling someone which account they use. It says nothing about what they may do. */
+export async function accountInUse(): Promise<string | null> {
+  return (await auth()).userId;
+}
+
+/** For proxy.ts: gives pages Clerk's session, or leads to a better one first. */
+export const giveSession = clerkMiddleware(async (getAuth, request) => {
+  const { userId, sessionClaims } = await getAuth();
+  if (!userId) return undefined;
+  return detourFor(request, sessionClaims.azp);
+});
 
 const clerkHost = () => clerkInstance().frontendApi;
 

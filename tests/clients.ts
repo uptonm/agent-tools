@@ -162,6 +162,13 @@ export async function createClients(stack: LocalStack) {
     }
     return {
       open,
+      /** Gets another session from Clerk. Its script on a page gets one that says which site it's for. */
+      renewSession(site?: string | null) {
+        if (!userId) throw new Error("Nobody is signed in.");
+        for (const cookie of stack.clerk.sessionCookies(userId, site)) {
+          cookies.set(...splitCookie(cookie));
+        }
+      },
       /** Fills in and sends the first form that contains `marker`, or each of several. */
       async submit(
         path: string,

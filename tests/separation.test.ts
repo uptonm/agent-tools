@@ -29,3 +29,34 @@ test("connectors import nothing from each other", async () => {
   expect(found.filter((each) => !each.endsWith(": internal"))).toEqual([]);
   expect(found.filter((each) => each.startsWith("internal/"))).toEqual([]);
 });
+
+/** What a page may use of Clerk's. None of it says who may do something. */
+const FROM_CLERK: Record<string, string[]> = {
+  "@clerk/nextjs": ["ClerkProvider", "useAuth", "useClerk", "useUser"],
+  "@clerk/shared/keys": ["parsePublishableKey"],
+};
+
+test("only auth/clerk.ts asks Clerk for a session", async () => {
+  const root = join(import.meta.dir, "..");
+  const files = new Glob("{apps,packages}/**/*.{ts,tsx,mts,js,jsx,mjs}");
+  const found: string[] = [];
+  for await (const file of files.scan({ cwd: root })) {
+    if (file.includes("node_modules/")) continue;
+    if (file === "apps/mcp/auth/clerk.ts") continue;
+    const source = await Bun.file(join(root, file)).text();
+    // Any other way to load it stays in the text, and is found below.
+    const rest = source.replace(
+      /^import \{([^}]*)\} from "(@clerk\/[^"]*)";$/gm,
+      (whole, names: string, path: string) => {
+        const used = names.split(",").map((name) => name.trim());
+        const isFine = used.every(
+          (name) => !name || FROM_CLERK[path]?.includes(name),
+        );
+        if (isFine) found.push(file);
+        return isFine ? "" : whole;
+      },
+    );
+    expect([file, rest.match(/.*@clerk\/.*/)?.[0]]).toEqual([file, undefined]);
+  }
+  expect(found).toContain("apps/mcp/app/layout.tsx");
+});
