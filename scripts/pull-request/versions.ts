@@ -53,6 +53,10 @@ export async function findVersions(
   return { before, after };
 }
 
+/** What's in a commit. After a squash, the one on main often has the same as the branch had, and what's known about it still counts. */
+export const contentOf = (commit: string) =>
+  git("rev-parse", `${commit}^{tree}`);
+
 /** Lets a build skip the types. `bun run check` looks at them, and here they'd only take time and memory. */
 async function skipTypes(folder: string) {
   const app = join(folder, "apps/mcp");

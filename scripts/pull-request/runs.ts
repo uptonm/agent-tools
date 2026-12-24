@@ -2,7 +2,7 @@ import { exists, mkdir, open, rename } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { Printed } from "./output/run";
 import type { Shot } from "./pictures/shot";
-import { CACHE, checkOut, type Versions } from "./versions";
+import { CACHE, checkOut, contentOf, type Versions } from "./versions";
 
 /** Runs both versions, each in a process of its own and without a network. */
 
@@ -72,7 +72,8 @@ async function hashOfCode() {
 
 async function show(commit: string, { work, queue }: Place): Promise<Shown> {
   // The same for the same code, so it's kept for the next run.
-  const kept = join(CACHE, `shown-${commit}-${await hashOfCode()}`);
+  const content = await contentOf(commit);
+  const kept = join(CACHE, `shown-${content}-${await hashOfCode()}`);
   if (!(await exists(kept))) {
     const out = join(work, "shown", commit);
     const folder = join(work, "versions", commit);

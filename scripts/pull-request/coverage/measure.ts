@@ -1,7 +1,7 @@
 import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { failedWith, type Place, runHeavy } from "../runs";
-import { CACHE, checkOut } from "../versions";
+import { CACHE, checkOut, contentOf } from "../versions";
 import { type Counted, countIn, type Ran } from "./count";
 import { joinRuns, type Lines, linesOf } from "./lines";
 
@@ -21,7 +21,8 @@ const PARTS = [1, 2, 3, 4];
 const VERSION = 1;
 
 export async function measure(commit: string, place: Place): Promise<Measured> {
-  const file = join(CACHE, `coverage-${VERSION}`, `${commit}.json`);
+  const content = await contentOf(commit);
+  const file = join(CACHE, `coverage-${VERSION}`, `${content}.json`);
   const kept = Bun.file(file);
   if (await kept.exists()) return kept.json();
   const out = join(place.work, "counting", commit);
