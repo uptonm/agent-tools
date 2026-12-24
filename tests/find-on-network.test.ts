@@ -25,6 +25,7 @@ import {
 } from "./fake-beszel";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
+import { startFakeConsole } from "./fake-console";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import {
   KUMA_CODE,
@@ -33,6 +34,7 @@ import {
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
+import { PROTECT_KEY, PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { type LocalStack, startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
@@ -562,6 +564,102 @@ test("a key can't be entered for an address that nobody looked at", async () => 
   expect(early.path).toBe(page);
   expect(await savedFields()).toEqual([]);
   await unifi.stop();
+});
+
+test("Protect in three steps, with a key of its own", async () => {
+  const protect = startFakeProtect();
+  const page = pageOf("UniFi Protect");
+  const typed = { address: protect.address };
+  const chosen = await submit(CHECK_ADDRESS, typed, page);
+  expect(chosen.html).toContain(
+    `href="${protect.address}/protect/integrations/"`,
+  );
+  const wrong = await submit(BRING_KEY, { apiKey: "wrong-key" }, chosen.path);
+  expect(wrong.text).toContain("Not connected yet");
+  expect(wrong.text).toContain("Copy it again, or make a new one.");
+  expect(await savedFields()).toEqual([]);
+  const done = await submit(BRING_KEY, { apiKey: PROTECT_KEY }, wrong.path);
+  expect(done.text).toContain("UniFi Protect is connected");
+  expect(done.text).toContain("2 cameras");
+  expect(await savedFields()).toEqual(["address", "apiKey"]);
+  await protect.stop();
+});
+
+const USE_UNIFI = ">Use UniFi’s key<";
+const keysOf = async (service: string) => {
+  const { rows } = await database.query(
+    "select field from connector_fields where service = $1 order by field",
+    [service],
+  );
+  return rows.map(({ field }) => field);
+};
+const open = async (label: string) =>
+  (await clients.createBrowser(OWNER).open(pageOf(label))).text();
+
+test("one key for UniFi and Protect takes a press, and is tried first", async () => {
+  const console = startFakeConsole();
+  const { address, state } = console;
+  expect(await open("UniFi Protect")).not.toContain(USE_UNIFI);
+  await save("unifi", { address, apiKey: UNIFI_KEY });
+  const offered = await open("UniFi Protect");
+  expect(visible(offered)).toContain("UniFi is connected at ");
+  expect(offered).toContain(USE_UNIFI);
+  expect(offered).not.toContain(UNIFI_KEY);
+  // Nothing went there before the press.
+  expect(state.keysForProtect).toEqual([]);
+
+  state.keysOpenBoth = false;
+  const no = await submit(USE_UNIFI, {}, pageOf("UniFi Protect"));
+  expect(no.text).toContain(
+    "UniFi’s key doesn’t work for UniFi Protect. Make one for UniFi Protect instead.",
+  );
+  expect(no.html).toContain(`href="${address}/protect/integrations/"`);
+  expect(await keysOf("protect")).toEqual([]);
+
+  state.keysOpenBoth = true;
+  const yes = await submit(USE_UNIFI, {}, pageOf("UniFi Protect"));
+  expect(yes.text).toContain("UniFi Protect is connected");
+  expect(await keysOf("protect")).toEqual(["address", "apiKey"]);
+  expect(`${no.path}${no.html}${yes.path}${yes.html}`).not.toContain(UNIFI_KEY);
+
+  // And the other way around.
+  await submit(">Disconnect UniFi<", {}, pageOf("UniFi"));
+  expect(await keysOf("unifi")).toEqual([]);
+  const USE_PROTECT = ">Use UniFi Protect’s key<";
+  const back = await submit(USE_PROTECT, {}, pageOf("UniFi"));
+  expect(back.text).toContain("UniFi is connected");
+  expect(await keysOf("unifi")).toEqual(["address", "apiKey"]);
+  await console.stop();
+});
+
+test("a key is only offered for the same address, and adds to what was saved", async () => {
+  const console = startFakeConsole();
+  const { address } = console;
+  const unifi = startFakeUnifi();
+  // From before Protect took a key.
+  await saveOldField("protect", "address", `${address}/`);
+  await saveOldField("protect", "username", PROTECT_LOGIN.username);
+  await saveOldField("protect", "password", PROTECT_LOGIN.password);
+  await save("unifi", { address: unifi.address, apiKey: UNIFI_KEY });
+  expect(await open("UniFi Protect")).not.toContain(USE_UNIFI);
+
+  await save("unifi", { address, apiKey: UNIFI_KEY });
+  const page = await open("UniFi Protect");
+  expect(visible(page)).toContain("UniFi is connected at the same address.");
+  const done = await submit(USE_UNIFI, {}, pageOf("UniFi Protect"));
+  expect(done.text).toContain("UniFi Protect is connected");
+  expect(done.html).not.toContain(USE_UNIFI);
+  expect(await keysOf("protect")).toEqual([
+    ...["address", "apiKey", "password", "username"],
+  ]);
+
+  // A console without Protect gets no key for it.
+  await submit(">Disconnect UniFi Protect<", {}, pageOf("UniFi Protect"));
+  await save("unifi", { address: unifi.address, apiKey: UNIFI_KEY });
+  const none = await submit(USE_UNIFI, {}, pageOf("UniFi Protect"));
+  expect(none.text).toContain("isn't UniFi Protect");
+  expect(await keysOf("protect")).toEqual([]);
+  await Promise.all([console.stop(), unifi.stop()]);
 });
 
 test("only the owner's button starts a search", async () => {

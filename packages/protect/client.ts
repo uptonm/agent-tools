@@ -28,7 +28,7 @@ interface ProtectSettings {
   user: { username: string; password: string } | undefined;
 }
 
-const isProtect = isConsoleApp(LOCAL_USER_API);
+export const isProtect = isConsoleApp(LOCAL_USER_API);
 /** For a search, which must not take just any device for a console. */
 export const isSurelyProtect = isConsoleApp(LOCAL_USER_API, {
   mustSayConsole: true,

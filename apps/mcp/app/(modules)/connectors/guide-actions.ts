@@ -23,6 +23,7 @@ import {
   signInWith,
 } from "../../../connect/password";
 import { settingsOf } from "../../../connect/saved";
+import { findSharedKey } from "../../../connect/shared-key";
 import { changeFields } from "../../../db/key-store";
 import { locate } from "./address";
 import { factsOf } from "./answer";
@@ -67,15 +68,33 @@ function placeOf({ fields }: Connector, chosen: Draft["chosen"]): Values {
   return { [address]: at, acceptSelfSigned: isTrusted ? "" : "yes" };
 }
 
+/** Saves what just worked in place of everything from before, and says what the service answered. */
+async function saveAll(
+  userId: string,
+  connector: Connector,
+  values: Values,
+  answer: unknown,
+) {
+  const { service, label } = connector;
+  await changeFields(userId, service, () => replaceWith(connector, values));
+  const text = `${label} is connected`;
+  const facts = factsOf(answer);
+  redirect(noticePath(userId, pathOf(service), { text, facts }));
+}
+
+/** Services say what to do next in their own words, for somebody who isn't on this page. */
+const firstSentenceOf = (message: string) => message.split(/(?<=\.) /)[0];
+
 /** Connects with what the user brought back from the key page, or uses what works without a sign-in, if it works. */
 export async function bring(form: FormData) {
   const userId = await requireOwner();
   const connector = connectorIn(form);
-  const { service, label, fields, keyPage, connection } = connector;
+  const { service, fields, keyPage, connection } = connector;
   const chosen = readDraft(userId, service, form.get(DRAFT))?.chosen;
   if (addressFields(fields).length > 0 && !chosen) redirect(pathOf(service));
 
-  const without = connection?.kind === "password" ? connection.without : [];
+  const without =
+    connection?.kind === "password" ? connection.without?.fields : undefined;
   const names = keyPage?.bringsBack ?? without ?? [];
   const brought = Object.fromEntries(
     Object.entries(readForm(connector, form)).filter(([name]) =>
@@ -92,7 +111,7 @@ export async function bring(form: FormData) {
       draftPath(userId, {
         service,
         text: isRefused
-          ? `${message} Copy it again, or make a new one.`
+          ? `${firstSentenceOf(message)} Copy it again, or make a new one.`
           : message,
         tone: "danger",
         chosen,
@@ -100,13 +119,37 @@ export async function bring(form: FormData) {
       }),
     );
   }
-  await changeFields(userId, service, () => replaceWith(connector, values));
-  redirect(
-    noticePath(userId, pathOf(service), {
-      text: `${label} is connected`,
-      facts: factsOf(tried.output),
-    }),
-  );
+  await saveAll(userId, connector, values, tried.output);
+}
+
+/** Connects with the key of another service on the same device, if it works here too. */
+export async function shareKey(form: FormData) {
+  const userId = await requireOwner();
+  const connector = connectorIn(form);
+  const { service, label } = connector;
+  const shared = await findSharedKey(userId, connector);
+  if (!shared) redirect(pathOf(service));
+
+  const { address, values, isExtra } = shared;
+  const tried = await tryValues(userId, connector, values);
+  if (!tried.ok) {
+    const { code, message } = tried.error;
+    const isRefused = code === "unauthorized" && !isExtra;
+    const isTrusted = values.acceptSelfSigned !== "yes";
+    redirect(
+      draftPath(userId, {
+        service,
+        text: isRefused
+          ? `${shared.label}’s key doesn’t work for ${label}. Make one for ${label} instead.`
+          : `${isExtra ? "Nothing changed. " : ""}${message}`,
+        tone: "danger",
+        // Goes on at the page for a new one.
+        ...(isRefused && { chosen: { address, isTrusted } }),
+        entered: { address },
+      }),
+    );
+  }
+  await saveAll(userId, connector, values, tried.output);
 }
 
 /** Signs in with what the user typed in. The service gets it once, and only its token is saved. */

@@ -171,8 +171,13 @@ export interface PasswordSignIn extends Shared {
   readonly code?: ConnectorField;
   /** When the token ends, for a person: "It lasts until you change your password." */
   readonly ends: string;
-  /** Settings that make some tools work without a sign-in, such as a public page. */
-  readonly without?: readonly string[];
+  /** What agents can still see without a sign-in, once the user entered something else. */
+  readonly without?: {
+    /** The settings it takes. */
+    readonly fields: readonly string[];
+    /** What that is: "its public status page". */
+    readonly what: string;
+  };
   /** `entered` has what `asks` names. Or the `code`, together with what `goesOn` was. */
   signIn(settings: Values, entered: Values): Promise<SignedIn>;
   /** Left out when the token doesn't expire. */

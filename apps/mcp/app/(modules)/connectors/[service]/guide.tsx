@@ -8,7 +8,9 @@ import {
   type Connector,
   deviceAddress,
   type KeyPage,
+  type PasswordSignIn,
 } from "@agent-tools/internal";
+import type { SharedKey } from "../../../../connect/shared-key";
 import { TextField } from "../../../../design/field";
 import { Fold } from "../../../../design/fold";
 import { OneOf } from "../../../../design/one-of";
@@ -17,7 +19,7 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { search } from "../actions";
 import { DRAFT, type Draft, pathOf } from "../draft";
-import { allow, bring, choose } from "../guide-actions";
+import { allow, bring, choose, shareKey } from "../guide-actions";
 import { FieldInput, titleOf } from "./field-input";
 import styles from "./guide.module.css";
 import { LookAgain } from "./look-again";
@@ -32,6 +34,8 @@ interface Props {
   sealed: string;
   /** Saved values that may be shown, by field. */
   settings: Record<string, string>;
+  /** Another service whose key may work here too, and where that one is. */
+  shared: Pick<SharedKey, "label" | "address"> | undefined;
 }
 
 type KeyProps = Props & { keyPage: KeyPage };
@@ -66,7 +70,7 @@ function stepsAfter(props: Props): Step[] {
             <NotYet draft={draft} />
             <SignIn {...{ connector, connection, draft, sealed }} />
             {connection.without && !draft?.goesOn && (
-              <Without {...props} names={connection.without} />
+              <Without {...props} without={connection.without} />
             )}
           </div>
         ),
@@ -112,7 +116,7 @@ export function Guide(props: Props) {
 }
 
 /** Step 1: found on the network, or typed in. */
-function Find({ connector, draft, sealed, settings }: Props) {
+function Find({ connector, draft, sealed, settings, shared }: Props) {
   const { service, label, fields } = connector;
   const [name = ""] = addressFields(fields);
   const field = fields[name];
@@ -148,18 +152,40 @@ function Find({ connector, draft, sealed, settings }: Props) {
             </form>
           ))
         ) : (
-          <form action={search}>
-            <input type="hidden" name="service" value={service} />
-            <SubmitButton
-              size="lg"
-              variant="primary"
-              icon="search"
-              className="main-action"
-              working="Looking on your network…"
-            >
-              {`Find ${label} for me`}
-            </SubmitButton>
-          </form>
+          <>
+            {shared && (
+              <form action={shareKey} className={styles.found}>
+                <input type="hidden" name="service" value={service} />
+                <p>
+                  {`${shared.label} is connected at `}
+                  <strong className={styles.address}>{shared.address}</strong>
+                  {`. If ${label} runs there too, the same key opens both.`}
+                </p>
+                <SubmitButton
+                  size="lg"
+                  variant="primary"
+                  className="main-action"
+                  working="Trying it…"
+                >
+                  {`Use ${shared.label}’s key`}
+                </SubmitButton>
+              </form>
+            )}
+            <form action={search}>
+              <input type="hidden" name="service" value={service} />
+              <SubmitButton
+                size="lg"
+                {...(!shared && {
+                  variant: "primary",
+                  className: "main-action",
+                })}
+                icon="search"
+                working="Looking on your network…"
+              >
+                {`Find ${label} for me`}
+              </SubmitButton>
+            </form>
+          </>
         )}
         {tone === "info" && found.length === 0 && (
           <InlineAlert>{text}</InlineAlert>
@@ -316,11 +342,11 @@ function Without({
   connector: { service, fields },
   draft,
   sealed,
-  names,
-}: Props & { names: readonly string[] }) {
+  without: { fields: names, what },
+}: Props & { without: NonNullable<PasswordSignIn["without"]> }) {
   return (
     <Fold
-      title="No account? Read only its public page"
+      title={`No account? Use only ${what}`}
       // After a try with it that didn't work.
       isOpen={names.some((name) => draft?.entered[name])}
     >

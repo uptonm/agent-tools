@@ -27,7 +27,7 @@ export const connection: PasswordSignIn = {
     },
   },
   ends: "It lasts until you change your password in Uptime Kuma.",
-  without: ["statusPage"],
+  without: { fields: ["statusPage"], what: "its public status page" },
   signIn: (settings, { username = "", password = "", code = "" }) =>
     logIn(signInFields(settings), { username, password, code }),
 };

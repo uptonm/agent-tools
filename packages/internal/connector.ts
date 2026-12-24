@@ -32,6 +32,12 @@ export interface KeyPage {
   readonly elsewhere?: string;
   /** The names of the fields that come back from there. Those that are neither these nor the address can wait. */
   readonly bringsBack: readonly string[];
+  /**
+   * A service that may take the same key, when it runs on the same device. The
+   * page then offers the key saved for that one, and tries it only after a
+   * press. Both have to give these fields the same names.
+   */
+  readonly sameAs?: Service;
 }
 
 /** The names of the fields that say where keys and passwords go. */

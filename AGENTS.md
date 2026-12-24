@@ -20,7 +20,7 @@ A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
    - The connector's own page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
    - Ask for a key only when the service has no page where a user can approve access. Otherwise, connect it with a button: see below.
-   - When it needs a key, put a `keyPage` on the `Connector`: the address of the page that makes one, what to do there in two or three short lines, and which fields come back. For a service at home, `open` is only a path, and the app puts the address in front once the user has chosen it. The connector's page then leads through it one step at a time, as UniFi's does. Fields that aren't in `bringsBack` can be filled in once it's connected.
+   - When it needs a key, put a `keyPage` on the `Connector`: the address of the page that makes one, what to do there in two or three short lines, and which fields come back. For a service at home, `open` is only a path, and the app puts the address in front once the user has chosen it. The connector's page then leads through it one step at a time, as UniFi's does. Fields that aren't in `bringsBack` can be filled in once it's connected. If another service on the same device takes the same key, name it in `sameAs`: the page then offers that key, and tries it only after a press.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
 5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`. One tool does one thing: none of them sends whatever request the caller makes up.
@@ -67,7 +67,7 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 - If the service sends the user a code first, return `goesOn` with what the second request needs, and declare `code`. A code that an app shows is one more of the `asks`.
 - Say in `ends` when the token stops working. If it runs out by itself, give it an `expiresIn` and a `refresh`: a daily job renews it for whoever doesn't use it.
 - Some services answer an ended token with nothing instead of an error. Find that out before a tool says that there's nothing.
-- Name the settings that make some tools work without a sign-in in `without`, such as a public page.
+- If agents can see something without a sign-in, such as a public page, name it and the settings it takes in `without`.
 - Throw `unauthorized` when the token has ended. The page then asks to sign in again.
 
 For the first two kinds:

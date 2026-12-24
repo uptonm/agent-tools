@@ -28,7 +28,7 @@ export async function connectedConnectors(
     return (
       connection.kind === "password" &&
       connection.without !== undefined &&
-      hasAll(connection.without)
+      hasAll(connection.without.fields)
     );
   });
 }

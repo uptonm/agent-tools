@@ -39,7 +39,7 @@ async function worksWithout(
 ): Promise<boolean> {
   if (connection?.kind !== "password" || !connection.without) return false;
   const saved = await neonKeyStore.read(userId, service);
-  return connection.without.every((name) => saved[name]);
+  return connection.without.fields.every((name) => saved[name]);
 }
 
 /** The connection, and what the client needs of the server's app. */

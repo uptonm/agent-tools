@@ -35,6 +35,7 @@ export const unifi: HomeBoxConnector = {
     elsewhere:
       "Not there? Older versions have it under Settings, Control Plane, Integrations.",
     bringsBack: ["apiKey"],
+    sameAs: "protect",
   },
   find: {
     addressOn: (host) => `https://${host}`,

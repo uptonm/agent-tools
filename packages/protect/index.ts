@@ -1,5 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isSurelyProtect } from "./client";
+import { isProtect, isSurelyProtect } from "./client";
 import { connect, fields } from "./connect";
 import { checkStatus } from "./operations/status";
 import { tools } from "./tools";
@@ -26,7 +26,23 @@ export const protect: HomeBoxConnector = {
   runsOn: "home-box",
   access: "off",
   fields,
-  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },
+  keyPage: {
+    open: "/protect/integrations/",
+    steps: [
+      "Sign in as the console’s owner or as a Super Admin.",
+      "Name the key Agent Tools, and press Create API Key.",
+      "Copy the key. Protect shows it only once.",
+    ],
+    elsewhere:
+      "Not there? Older versions have it under Settings, Control Plane, Integrations.",
+    bringsBack: ["apiKey"],
+    sameAs: "unifi",
+  },
+  find: {
+    addressOn: (host) => `https://${host}`,
+    isAt: isProtect,
+    isSurelyAt: isSurelyProtect,
+  },
   tools,
   status: async (context) => checkStatus(await connect(context)),
 };

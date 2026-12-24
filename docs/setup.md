@@ -501,7 +501,7 @@ The key can do what the admin who made it can do. With a read-only key, agents c
 
 `home` has a key too, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone. If your console has more than one site, enter the name of the right one under **Settings** once UniFi is connected. `home` may have it: `site`, under `unifi`. Leave it empty for `default`.
 
-The key is for UniFi only. The Protect tools need a username and password.
+The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
 
 ## UniFi Protect
 
@@ -509,15 +509,13 @@ It needs Home Connection, so set that up first.
 
 Protect has two ways in. An **API key** is enough for cameras, pictures, lights, sensors, chimes, a doorbell's message and the alarm. A **local user** adds what the official API doesn't have: past events and detections, smart locks, permission groups, ringtones, a camera's infrared and flood light, and turning a camera in steps. Use the key, and add the user if you want those too. A connection with only a user, from before there was a key, keeps working for all it did.
 
-Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the key, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/protect. If UniFi is connected on the same console, select **Use UniFi's key**, and that's all. It's tried first, and nothing is saved unless it works. Otherwise there are three steps:
 
-| Field                            | Where it comes from                                                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| address                          | `home` has it: `url`, under `protect`                                                                                                                  |
-| API key                          | On the console: **Settings**, **Control Plane**, **Integrations**, **Create API key**. The one for UniFi works here too, if the same console runs both |
-| local username                   | `home` has it: `username`, under `protect`                                                                                                             |
-| password                         | `home` has it, as a secret: `protect:password`                                                                                                         |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it                                                              |
+1. **Where it is.** Select **Find UniFi Protect for me**, or type the console's address. `home` has it: `url`, under `protect`.
+2. **Get the key.** Select **Open UniFi Protect**. The console opens in a new tab, on the page that makes keys, after your browser's warning about its certificate. Sign in as the console's owner or as a Super Admin, name the key, and select **Create API Key**. If the page isn't there, look under **Settings**, **Control Plane**, **Integrations**.
+3. **Bring it back.** Copy the key, go back to the first tab and select **Paste and connect**.
+
+To add the local user, enter its name and password under **Settings** once Protect is connected. `home` has them: `username`, under `protect`, and as a secret `protect:password`.
 
 A separate user can be removed without breaking `home`. To make one:
 

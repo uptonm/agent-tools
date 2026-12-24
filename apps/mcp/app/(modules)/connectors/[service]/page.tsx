@@ -13,6 +13,7 @@ import { findConnector } from "../../../../check-connector";
 import { pickUpConnection } from "../../../../connect/installed";
 import { isSecret } from "../../../../connect/new-settings";
 import { hasServerApp } from "../../../../connect/saved";
+import { findSharedKey, type SharedKey } from "../../../../connect/shared-key";
 import { listConnections } from "../../../../db/connections";
 import { homeBoxAddress } from "../../../../db/home-box";
 import { listSavedFields, neonKeyStore } from "../../../../db/key-store";
@@ -83,8 +84,10 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
   const { connector } = entry;
   const notice = readNotice(userId, search.notice);
   const draft = readDraft(userId, service, search.draft);
+  const shared = await findSharedKey(userId, connector);
   const props = {
     connector,
+    shared,
     userId,
     draft,
     settings: await readSettings(userId, connector),
@@ -118,6 +121,8 @@ interface Shared {
   sealed: string;
   /** Saved values that may be shown, by field. */
   settings: Record<string, string>;
+  /** The key of another service that may work here too. */
+  shared: SharedKey | undefined;
   /** What just happened. */
   news: ReactNode;
 }
@@ -131,6 +136,7 @@ async function New({
   draft,
   sealed,
   settings,
+  shared,
   news,
 }: Shared) {
   const { service, label, cardText, fields, connection, keyPage, runsOn } =
@@ -180,6 +186,7 @@ async function New({
               settings={settings}
               draft={draft}
               sealed={sealed}
+              shared={shared}
             />
           )}
           <Abilities connector={connector} />
@@ -204,6 +211,7 @@ async function Connected({
   draft,
   sealed,
   settings,
+  shared,
   news,
 }: Shared) {
   const { service, label, cardText, fields, connection } = connector;
@@ -306,6 +314,7 @@ async function Connected({
             userId={userId}
             connectedAt={connectedAt}
             lastUsedAt={usageOf(connector).lastUsedAt}
+            sharedFrom={shared?.label}
           />
         }
       >
@@ -320,7 +329,7 @@ async function Connected({
             >
               {hasOldPassword
                 ? `Agent Tools still has the password you saved for ${label}. After this, it only keeps a token, and forgets the password.`
-                : `Agents only see its public status page now. Sign in to let them see everything.`}
+                : `Agents only see ${byPassword.without?.what} now. Sign in to let them see everything.`}
             </SignInCard>
           )}
           {draft && draft.found.length > 0 && (

@@ -1,10 +1,10 @@
-import { Button, InlineAlert, StatusIndicator } from "@agent-tools/design-kit";
+import { Button, InlineAlert } from "@agent-tools/design-kit";
 import { addressFields, type Connector } from "@agent-tools/internal";
 import { Suspense } from "react";
+import type { SharedKey } from "../../../../connect/shared-key";
 import { MainAction } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
-import { readHomeBox } from "../../../../home-box/state";
 import { connect, save } from "../actions";
 import type { Draft } from "../draft";
 import { HomeProblem } from "../home";
@@ -62,50 +62,26 @@ interface NewProps extends Props {
   userId: string;
   /** The draft as it came. */
   sealed: string;
+  shared: SharedKey | undefined;
 }
 
 /** What has to be entered before it's connected. */
 export function Connect(props: NewProps) {
-  const { connector, userId, draft, sealed, settings } = props;
-  const { runsOn } = connector;
-  if (isGuided(connector)) {
-    return (
-      <div className={styles.guide}>
-        {/* The steps don't wait for it, so they are there without a script too. */}
-        <div>
-          <Suspense>
-            {runsOn === "home-box" && <HomeProblem userId={userId} />}
-          </Suspense>
-        </div>
-        <Guide
-          connector={connector}
-          draft={draft}
-          sealed={sealed}
-          settings={settings}
-        />
-      </div>
-    );
-  }
-  if (runsOn === "hosted") return <ConnectForms {...props} />;
+  const { userId, ...rest } = props;
+  if (!isGuided(props.connector)) return <ConnectForms {...props} />;
   return (
-    <Suspense
-      fallback={
-        <TitledCard title="Connect">
-          <StatusIndicator busy>Checking your Home Connection…</StatusIndicator>
-        </TitledCard>
-      }
-    >
-      <AtHome {...props} />
-    </Suspense>
+    <div className={styles.guide}>
+      {/* The steps don't wait for it, so they are there without a script too. */}
+      <div>
+        <Suspense>
+          {props.connector.runsOn === "home-box" && (
+            <HomeProblem userId={userId} />
+          )}
+        </Suspense>
+      </div>
+      <Guide {...rest} />
+    </div>
   );
-}
-
-/** Nothing can be connected before the Home Connection is there. */
-async function AtHome(props: NewProps) {
-  const { userId } = props;
-  const home = await readHomeBox(userId);
-  if (!home?.isOnline) return <HomeProblem userId={userId} />;
-  return <ConnectForms {...props} />;
 }
 
 /** A form, or one for each address that a search found. */

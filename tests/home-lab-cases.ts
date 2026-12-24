@@ -228,8 +228,8 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
     service: "protect",
     start() {
       const { address, stop } = startFakeProtect();
-      const fields = { address, apiKey: PROTECT_KEY, ...PROTECT_LOGIN };
-      return { fields, stop };
+      const fields = { address, apiKey: PROTECT_KEY };
+      return { fields, later: PROTECT_LOGIN, stop };
     },
     secrets: [PROTECT_KEY, PROTECT_LOGIN.password, HIDE_ME],
     privateText: ["Back at six"],
