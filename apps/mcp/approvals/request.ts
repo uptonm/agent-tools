@@ -13,21 +13,14 @@ import { ANSWER_TOOL } from "./answer";
 import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
 import { isFileInput } from "./file-input";
+import { refuseUnreadable } from "./readable";
 
-/** What somebody can still read on a phone before they decide. Files don't count: the page offers those as a download. */
-const MOST_CHARACTERS = 20_000;
-
-/** Refuses what the owner couldn't read, because nobody should approve that. */
+/** Files don't count: the page offers those as a download. */
 function checkLength({ inputSchema }: Tool, input: unknown): void {
   const text = Object.entries(Object(input))
     .filter(([name]) => !isFileInput(inputSchema, name))
     .map(([, value]) => String(value));
-  const length = text.join("").length;
-  if (length <= MOST_CHARACTERS) return;
-  throw new ToolError(
-    "invalid_input",
-    `The owner has to read this before they approve it, and ${length} characters are too many. The limit is ${MOST_CHARACTERS}. It didn't run.`,
-  );
+  refuseUnreadable(text.join(""));
 }
 
 /**

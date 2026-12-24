@@ -53,13 +53,14 @@ function read({ result, listeners }: TemplateEvent): Rendered {
   if (typeof result !== "string" || !result.startsWith(MARK) || !listeners) {
     throw unexpected();
   }
-  const { all, domains, entities } = listeners;
+  const { all, domains } = listeners;
+  const entities = listeners.entities.map((each) => each.toLowerCase());
   return {
     text: result.slice(MARK.length).trim(),
     hasRead: (entity) =>
       all ||
       entities.includes(entity) ||
-      domains.some((domain) => entity.startsWith(`${domain}.`)),
+      domains.some((each) => entity.startsWith(`${each.toLowerCase()}.`)),
   };
 }
 

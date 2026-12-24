@@ -27,6 +27,9 @@ async function findCommit(client: GithubClient, repo: Repo, ref: string) {
 const branchPath = (repo: Repo, branch: string) =>
   `${pathOf(repo)}/branches/${pathPart(branch)}`;
 
+/** After a branch got a new name, GitHub answers with that one for the old name too. */
+const branchSchema = z.object({ name: z.string() });
+
 const branchName = (repo: Repo, branch: string) =>
   `branch ${branch} in ${nameOf(repo)}`;
 
@@ -72,8 +75,14 @@ export async function planBranchRemoval(
   const found = await client.get({
     path: branchPath(repo, branch),
     what: branchName(repo, branch),
-    response: z.object({ protected: z.boolean(), commit: commitSchema }),
+    response: branchSchema.extend({
+      protected: z.boolean(),
+      commit: commitSchema,
+    }),
   });
+  if (found.name !== branch) {
+    throw refuse(`${branch} is called ${found.name} now in ${nameOf(repo)}.`);
+  }
   if (found.protected) {
     throw refuse(`${branch} is protected in ${nameOf(repo)}.`);
   }
@@ -118,15 +127,16 @@ export async function planFile(
   { path, content, message, branch: asked }: NewFile,
 ): Promise<Plan> {
   const { label, defaultBranch } = await openRepo(client, repo);
-  const branch = asked ?? defaultBranch;
-  const what = `${path} on ${branch} in ${nameOf(repo)}`;
+  const wanted = asked ?? defaultBranch;
   const address = contentsPath(repo, path);
   // First, because GitHub answers the same for a file and a branch that aren't there.
-  await client.get({
-    path: branchPath(repo, branch),
-    what: branchName(repo, branch),
-    response: z.object({ name: z.string() }),
+  // From here on, only the name that GitHub says counts, or the default branch could pass for another.
+  const { name: branch } = await client.get({
+    path: branchPath(repo, wanted),
+    what: branchName(repo, wanted),
+    response: branchSchema,
   });
+  const what = `${path} on ${branch} in ${nameOf(repo)}`;
   const query = new URLSearchParams({ ref: `refs/heads/${branch}` });
   const found = await client.find({
     path: `${address}?${query}`,

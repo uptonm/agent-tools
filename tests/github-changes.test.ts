@@ -385,6 +385,9 @@ test("delete_branch says what would be lost, and keeps the ones that matter", as
   expect(await errorOf("delete_branch", { branch: "release" })).toContain(
     "is protected",
   );
+  expect(await errorOf("delete_branch", { branch: "older" })).toContain(
+    "older is called old now",
+  );
 });
 
 test("write_file shows the lines that change, and only replaces the file it showed", async () => {
@@ -619,7 +622,8 @@ test("only a file that goes straight onto the default branch needs the owner's y
   const write = (more: object, isApproved?: boolean) =>
     run("write_file", { ...file, ...more, confirm: true }, working, isApproved);
   // Left out, the branch is the default one.
-  for (const more of [{}, { branch: "main" }]) {
+  // GitHub still takes the name that it had before.
+  for (const more of [{}, { branch: "main" }, { branch: "master" }]) {
     await expect(write(more, false)).rejects.toMatchObject({
       code: "approval_required",
       message:

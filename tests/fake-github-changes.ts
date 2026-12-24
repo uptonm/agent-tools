@@ -42,6 +42,8 @@ export const branches: Record<
   old: { sha: SHA("c"), message: "Add old", ahead: 0 },
   release: { sha: SHA("d"), message: "Release", ahead: 1, protected: true },
 };
+/** What a branch was called before. GitHub sends whoever asks for that one to the new name. */
+const FORMER: Record<string, string> = { master: "main", older: "old" };
 export const tags: Record<string, { sha: string; message: string }> = {
   "v1.0.0": { sha: SHA("e"), message: "Version 1" },
   "v1.1.0": { sha: SHA("f"), message: "Version 1.1" },
@@ -177,7 +179,8 @@ const LOOKS: Look[] = [
   [
     /^branches\/([^/]+)$/,
     "contents",
-    ([name = ""]) => {
+    ([asked = ""]) => {
+      const name = FORMER[asked] ?? asked;
       const found = branches[name];
       return orNotFound(
         found && {

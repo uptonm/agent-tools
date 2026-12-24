@@ -186,8 +186,6 @@ const WITHOUT_ASKING = [
   "linear_update_document",
   "linear_update_issue",
   "linear_update_project",
-  "sonos_clear_queue",
-  "sonos_enable_alarm",
   "sonos_group_all_rooms",
   "sonos_join_group",
   "sonos_leave_group",
