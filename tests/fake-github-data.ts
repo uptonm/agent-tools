@@ -7,11 +7,22 @@ export const HIDDEN_REPO = "octo/secret";
 export const installedRepos = [
   REPO,
   ...Array.from({ length: 34 }, (_, index) => `octo/repo-${index}`),
-].map((full_name) => ({ full_name }));
+].map((full_name, index) => ({
+  name: full_name.split("/")[1],
+  full_name,
+  description: index === 1 ? "The first one" : null,
+  default_branch: "main",
+  visibility: index === 1 ? "public" : "private",
+  archived: false,
+  fork: false,
+  html_url: `https://github.com/${full_name}`,
+  // Nobody ever pushed to the last one.
+  pushed_at: index === 34 ? null : `2026-01-01T00:${10 + index}:00Z`,
+}));
 
-const time = (minute: number) =>
+export const time = (minute: number) =>
   `2026-01-01T00:${String(minute).padStart(2, "0")}:00Z`;
-const user = (login: string) => ({ __typename: "User", login });
+export const user = (login: string) => ({ __typename: "User", login });
 const page = <T>(nodes: T[], hasNextPage = false) => ({
   nodes,
   pageInfo: { hasNextPage, endCursor: hasNextPage ? "next" : null },
@@ -112,6 +123,11 @@ export const PATCH = "diff --git a/a.ts b/a.ts\n+added\n";
 export const LONG_PATCH = `+${"é".repeat(200_000)}`;
 export const files = Array.from({ length: 101 }, (_, index) => ({
   filename: `file-${index}.ts`,
+  ...{ status: "modified", additions: 2, deletions: 1 },
+  patch: `@@ -1 +1,2 @@ ${index}`,
+  ...(index === 1 && { status: "renamed", previous_filename: "old.ts" }),
+  // A picture, for one.
+  ...(index === 2 && { patch: undefined }),
 }));
 
 const issue = (number: number, state: string, labels: string[]) => ({
@@ -131,6 +147,7 @@ const issue = (number: number, state: string, labels: string[]) => ({
   comments: Array.from({ length: number === 11 ? 25 : 0 }, (_, index) => ({
     author: user("hubot"),
     createdAt: time(index),
+    url: `https://github.com/${REPO}/issues/${number}#issuecomment-${index}`,
     body: index === 24 ? "y".repeat(5_000) : `Comment ${index}`,
   })),
 });
@@ -161,16 +178,31 @@ export const runs = [
   head_sha: "abc123",
 }));
 
-export const jobs = [
-  {
-    name: "test",
-    status: "completed",
-    conclusion: "failure",
-    started_at: time(1),
-    completed_at: time(2),
-    html_url: `https://github.com/${REPO}/actions/runs/900/job/1`,
-  },
-];
+const job = (id: number, name: string, conclusion: string) => ({
+  id,
+  name,
+  status: "completed",
+  conclusion,
+  started_at: time(1),
+  completed_at: time(2),
+  html_url: `https://github.com/${REPO}/actions/runs/900/job/${id}`,
+  steps: [
+    { name: "Set up job", conclusion: "success" },
+    { name: `Run ${name}`, conclusion },
+    { name: "Clean up", conclusion: null },
+  ],
+});
+
+/** By run. The second one is over, the third still goes on. */
+export const jobs: Record<string, ReturnType<typeof job>[]> = {
+  900: [job(1, "test", "failure")],
+  901: [
+    job(2, "build", "success"),
+    job(3, "moved", "success"),
+    job(4, "expired", "success"),
+  ],
+  902: [5, 6, 7, 8].map((id) => job(id, `test ${id}`, "timed_out")),
+};
 
 export const releases = ["v2.0.0-rc.1", "v1.0.0"].map((tag) => ({
   tag_name: tag,

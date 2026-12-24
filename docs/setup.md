@@ -249,11 +249,25 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 ## GitHub
 
-The tools act as a GitHub App of their own, never as you. On GitHub, the App may read and write contents, pull requests, issues, Actions and workflows. What an agent may do with that is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
+The tools act as a GitHub App of their own, never as you: what they write, GitHub shows as the App's. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
 A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
+
+These permissions of the App are for the tools that change something:
+
+| GitHub's permission, on **Read and write** | What the tools do with it                                                                           |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Issues                                     | Open, change, label and assign issues, and comment on them                                          |
+| Pull requests                              | Open and change pull requests, comment on them and review them                                      |
+| Contents                                   | Merge a pull request, add and delete branches, write one file as a commit, and publish a release    |
+| Actions                                    | Start, repeat and stop builds                                                                       |
+| Workflows                                  | Write a file that says what a build does. GitHub refuses that without it, and everything else works |
+
+If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
+
+**You approve every change,** also on Allow. Even a label can merge something in some repos, and a new branch can start a build. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
 **Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
@@ -273,22 +287,28 @@ These are left out on purpose: deleting a channel, changing or deleting messages
 
 ## Vercel
 
-So far, the tools only read. `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
+The tools look at your projects and change them. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
 
-**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. On Vercel's page, select **Connect Account**, then **All Projects**. If you pick only some projects, the tools don't see the others. If Vercel opens a window for this, leave it open until it closes by itself: people report that Vercel undoes the installation otherwise. Then go back to the page on Agent Tools. You have 15 minutes for all of this. Vercel shows every permission that the integration asks for, and most of them are for reading and changing. Today's tools use four, and only to read:
+**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. On Vercel's page, select **Connect Account**, then **All Projects**. If you pick only some projects, the tools don't see the others. If Vercel opens a window for this, leave it open until it closes by itself: people report that Vercel undoes the installation otherwise. Then go back to the page on Agent Tools. You have 15 minutes for all of this. Vercel shows every permission that the integration asks for. The tools use these:
 
-| Vercel's permission | What the tools do with it                                       |
-| ------------------- | --------------------------------------------------------------- |
-| Deployments         | List deployments, and show their details and build logs         |
-| Projects            | List projects, and show their details and domains               |
-| Domains             | List the team's domains, and check whether each is set up right |
-| Teams               | Show which team is connected                                    |
+| Vercel's permission           | To look                                                         | To change                                                              |
+| ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Deployments                   | List deployments, and show their details and build logs         | Build one again, take it live, go back to an earlier one, stop, delete |
+| Projects                      | List projects, and show their details and domains               | Add, change, pause and delete projects, and give them domains          |
+| Project Environment Variables | List their names, and where they count                          | Add new ones, and change and delete those                              |
+| Domains                       | List the team's domains, and check whether each is set up right | Give a project a domain, and take it away                              |
+| Teams                         | Show which team is connected                                    | nothing                                                                |
+
+- **You approve every change,** also on Allow. The page shows what is there now and what would change.
+- **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
+- **Agent Tools only changes the variables that it made itself.** Vercel allows an integration nothing more with [this permission](https://vercel.com/docs/integrations/install-an-integration/manage-integrations-reference). The list may also leave out the others. So a variable that you or another integration made, you change on Vercel. The permission **Global Project Environment Variables** would open all of them, with their values, in every project. Agent Tools doesn't ask for it.
+- **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
 A **default project** is optional, under **Settings** on the same page. `home` may have it: `defaultProject`, under `vercel`.
 
-**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Once it's removed there, the tools say to connect again. If Vercel's page has no **Connect Account** when you press Connect, the integration is still installed. Remove it there first.
+**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Vercel may then delete the variables that your agents added, because they belong to the integration. It says so for one that was turned off for 30 days. Once it's removed there, the tools say to connect again. If Vercel's page has no **Connect Account** when you press Connect, the integration is still installed. Remove it there first.
 
 If you saved an access token here before, it keeps working until you connect. After **Disconnect Vercel**, the tools go back to using it, and that page says so. To end the token too, delete it at https://vercel.com/account/tokens.
 
@@ -310,7 +330,7 @@ To make the token:
 4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
 5. Copy the token now. Vercel shows it once.
 
-Such a token can't be read-only: it can change the team's projects. So far, the tools only read.
+Such a token can't be read-only: it can change the team's projects, and so can the tools.
 
 ## Google
 
@@ -418,7 +438,7 @@ The optional ones that a tool uses:
 - A change to a redirect or firewall rule that was written by hand in the dashboard. The tools can delete one, but not in a zone with an address that Agent Tools needs.
 - A route in a tunnel that takes its routes from a file on the machine.
 
-For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and say so.
+For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
 
 ## Home Connection
 

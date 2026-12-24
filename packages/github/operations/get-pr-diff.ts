@@ -1,11 +1,14 @@
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../client";
 import { type ItemRef, nameOf, pathOf } from "../refs";
-import { readUpTo } from "../text";
+import { cut, readUpTo } from "../text";
+import { changedFileSchema, toChangedFile } from "./changed-files";
+import { takeItems } from "./pages";
 
 const MAX_PATCH_BYTES = 262_144;
-const FILES_PER_PAGE = 100;
-const MAX_FILE_PAGES = 10;
+/** GitHub lists no more of them. */
+const MAX_FILES = 3000;
 
 const pathOfPr = ({ repo, number }: ItemRef) =>
   `${pathOf(repo)}/pulls/${number}`;
@@ -22,16 +25,50 @@ export async function getPrPatch(client: GithubClient, ref: ItemRef) {
   return { patch: text, truncated: isTruncated };
 }
 
-export async function getPrFiles(client: GithubClient, ref: ItemRef) {
-  const files: string[] = [];
-  for (let page = 1; page <= MAX_FILE_PAGES; page++) {
-    const found = await client.get({
-      path: `${pathOfPr(ref)}/files?per_page=${FILES_PER_PAGE}&page=${page}`,
+const listFiles = (client: GithubClient, ref: ItemRef, limit: number) =>
+  takeItems(limit, (page) =>
+    client.get({
+      path: `${pathOfPr(ref)}/files?${new URLSearchParams(page)}`,
       what: describe(ref),
-      response: z.array(z.object({ filename: z.string() })),
-    });
-    files.push(...found.map(({ filename }) => filename));
-    if (found.length < FILES_PER_PAGE) return { files, truncated: false };
+      response: z.array(changedFileSchema),
+    }),
+  );
+
+/** How each file changed, without the changes. */
+export async function listPrFiles(
+  client: GithubClient,
+  ref: ItemRef,
+  limit: number,
+) {
+  const { items, hasMore } = await listFiles(client, ref, limit);
+  return { files: items.map(toChangedFile), hasMore };
+}
+
+/** For a pull request whose whole patch is too long. */
+export async function getFilePatch(
+  client: GithubClient,
+  ref: ItemRef,
+  path: string,
+) {
+  const { items } = await listFiles(client, ref, MAX_FILES);
+  const file = items.find(({ filename }) => filename === path);
+  if (!file) {
+    throw new ToolError(
+      "not_found",
+      `${nameOf(ref.repo)}#${ref.number} doesn't change ${path}. github_list_pr_files shows what it changes.`,
+    );
   }
-  return { files, truncated: true };
+  if (file.patch === undefined) {
+    throw new ToolError(
+      "upstream",
+      `GitHub shows no patch for ${path}: it isn't text, it only moved, or its change is too large. github_get_file reads the file itself.`,
+    );
+  }
+  const { text, isTruncated } = cut(file.patch, MAX_PATCH_BYTES);
+  return { patch: text, truncated: isTruncated };
+}
+
+export async function getPrFiles(client: GithubClient, ref: ItemRef) {
+  const { items, hasMore } = await listFiles(client, ref, MAX_FILES);
+  return { files: items.map(({ filename }) => filename), truncated: hasMore };
 }

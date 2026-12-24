@@ -3,12 +3,22 @@ import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
 import { describeNeeded } from "./permissions";
 import { nameOf, pathOf, type Repo } from "./refs";
-import { queryError, readJson, refusedError } from "./responses";
+import {
+  CHECK_FIRST,
+  queryError,
+  readJson,
+  refusedChange,
+  refusedError,
+} from "./responses";
 
 const API = "https://api.github.com";
 const JSON_TYPE = "application/vnd.github+json";
 // For all requests of one tool call together, so the CLI's 30 seconds are never reached.
 const TIMEOUT_MS = 20_000;
+
+/** Where GitHub keeps the logs of builds. */
+const LOG_STORAGE =
+  /\.(blob\.core\.windows\.net|actions\.githubusercontent\.com)$/;
 
 /** Less than the App may do, for a token that only has one job. */
 interface TokenLimits {
@@ -23,6 +33,16 @@ interface Request<Schema extends z.ZodType> {
   what: string;
   response: Schema;
   accept?: string;
+}
+
+interface Change<Schema extends z.ZodType> {
+  method: "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  /** What is being changed, such as "issue a/b#1", for error messages. */
+  what: string;
+  body?: object;
+  /** Left out when the answer says nothing. */
+  response?: Schema;
 }
 
 const appSchema = z.object({
@@ -209,17 +229,32 @@ export function createGithubClient(
     return response;
   }
 
+  async function get<Schema extends z.ZodType>(
+    request: Request<Schema>,
+  ): Promise<z.output<Schema>> {
+    const { path, what, accept = JSON_TYPE } = request;
+    const response = await asInstallation(path, what, { headers: { accept } });
+    return readJson(response, request.response);
+  }
+
+  function ifMissing(error: unknown): undefined {
+    if (error instanceof ToolError && error.code === "not_found") return;
+    throw error;
+  }
+
   return {
     getInstallation: () => app.getInstallation(installationId),
 
-    async get<Schema extends z.ZodType>(
-      request: Request<Schema>,
-    ): Promise<z.output<Schema>> {
-      const { path, what, accept = JSON_TYPE } = request;
-      const response = await asInstallation(path, what, {
-        headers: { accept },
-      });
-      return readJson(response, request.response);
+    get,
+
+    /** Undefined when it isn't there. Look at the repo first: one that the App can't see looks the same. */
+    find: <Schema extends z.ZodType>(request: Request<Schema>) =>
+      get(request).catch(ifMissing),
+
+    /** The same for whether something is there. */
+    async exists(path: string, what: string): Promise<boolean> {
+      const headers = { accept: JSON_TYPE };
+      return !!(await asInstallation(path, what, { headers }).catch(ifMissing));
     },
 
     /** Where GitHub sends us for a file, which it doesn't hand out itself. */
@@ -231,12 +266,63 @@ export function createGithubClient(
       return response.headers.get("location");
     },
 
+    /** The log of a build, which GitHub keeps somewhere else. Its address works without a credential, so never log it. */
+    async getLog(path: string, what: string) {
+      const response = await asInstallation(path, what, {
+        redirect: "manual",
+      });
+      const url = URL.parse(response.headers.get("location") ?? "");
+      if (url?.protocol !== "https:" || !LOG_STORAGE.test(url.hostname)) {
+        throw new ToolError(
+          "upstream",
+          `GitHub didn't say where the ${what} is, or it's somewhere new.`,
+        );
+      }
+      // Without the App's token: this isn't GitHub's own server.
+      const log = await fetch(url, { redirect: "error", signal }).catch(
+        () => undefined,
+      );
+      if (!log?.ok) {
+        throw new ToolError("upstream", `GitHub didn't send the ${what}.`);
+      }
+      return log.body;
+    },
+
     /** The body as it is, for diffs. */
     async getBody(path: string, what: string, accept: string) {
       const response = await asInstallation(path, what, {
         headers: { accept },
       });
       return response.body;
+    },
+
+    /** Sent once. Without an answer, nobody knows whether it went through. */
+    async change<Schema extends z.ZodType = z.ZodUnknown>({
+      method,
+      path,
+      what,
+      body,
+      response: schema,
+    }: Change<Schema>): Promise<z.output<Schema>> {
+      const { token, permissions } = await installationToken();
+      const unknown = (cause: unknown) =>
+        new ToolError("upstream", `GitHub did not answer.${CHECK_FIRST}`, {
+          cause,
+        });
+      const response = await send(path, {
+        method,
+        headers: { authorization: `Bearer ${token}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      }).catch((cause) => {
+        throw unknown(cause);
+      });
+      if (!response.ok) throw await refusedChange(response, what, permissions);
+      // biome-ignore lint/suspicious/noExplicitAny: nobody reads an answer without a schema.
+      if (!schema) return undefined as any;
+      return readJson(response, schema).catch((cause) => {
+        throw unknown(cause);
+      });
     },
 
     async query<Schema extends z.ZodType>(

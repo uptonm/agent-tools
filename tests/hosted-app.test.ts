@@ -50,6 +50,9 @@ const saveDefaultTeam = (defaultTeam: string) =>
 const connectLinear = (options?: { isRemoved: boolean }) =>
   clients.connectLinear(createBrowser(OWNER), options);
 
+const disconnectLinear = () =>
+  createBrowser(OWNER).submit("/connectors/linear", ">Disconnect Linear");
+
 const countCalls = async (): Promise<number> =>
   (await database.query("select count(*)::int as n from activity")).rows[0].n;
 
@@ -272,9 +275,7 @@ test("today's MCP clients get the same tools and answers as older ones", async (
 test("the CLI and MCP report bad input and a sign-in that ended the same way", async () => {
   const machine = await createSignedInMachine();
   const token = await machine.token();
-  const disconnect = () =>
-    createBrowser(OWNER).submit("/connectors/linear", ">Disconnect Linear");
-  await disconnect();
+  await disconnectLinear();
   await connectLinear({ isRemoved: true });
 
   const badInput = await machine.run(
@@ -297,7 +298,7 @@ test("the CLI and MCP report bad input and a sign-in that ended the same way", a
     expect(mcp.isError).toBe(true);
     expect(`${mcp.text}\n`).toBe(cli.stderr);
   }
-  await disconnect();
+  await disconnectLinear();
   await connectLinear();
 });
 
@@ -394,7 +395,11 @@ test("the CLI and MCP get a call's answer when the log can't be written", async 
 
 test.each(CONNECTOR_CASES)(
   "every $service tool gives the CLI and MCP the same answer",
-  (connectorCase) => checkConnectorCase(clients, database, connectorCase),
+  async (connectorCase) => {
+    // The tests above need it connected, and its case connects it as a user does.
+    if (connectorCase.service === "linear") await disconnectLinear();
+    await checkConnectorCase(clients, database, connectorCase);
+  },
 );
 
 test("a connector's settings are shown, its secrets never, and both are checked", async () => {

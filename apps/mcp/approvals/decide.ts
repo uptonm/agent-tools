@@ -145,7 +145,10 @@ async function run(
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(async () => {
       try {
-        return await runTool(userId, allowed, input, answer);
+        return await runTool(userId, allowed, input, {
+          isApproved: true,
+          answer,
+        });
       } catch (error) {
         if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
           undone = error;

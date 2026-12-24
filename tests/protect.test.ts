@@ -409,8 +409,7 @@ test("the alarm says what's on now, and only one is armed at a time", async () =
     { method: "POST", path: "integration/v1/arm-profiles/enable", body: null },
   ]);
 
-  fake.state.armMode.armedAt = Date.parse("2026-01-01T00:00:00Z");
-  const now = '"Away" is armed, since 2026-01-01T00:00:00.000Z';
+  const now = '"Away" is on';
   expect(await previewOf("arm_alarm", { profile: "arm1" })).toBe(
     `Now: ${now}. Nothing would change.`,
   );
@@ -427,6 +426,26 @@ test("the alarm says what's on now, and only one is armed at a time", async () =
     profiles: [{ state: "alarm" }, { state: "off", since: null }],
   });
   expect(fake.changes).toHaveLength(2);
+});
+
+test("an approval to turn the alarm off survives the end of the delay", async () => {
+  // It only counts while the preview is word for word the same.
+  const { armMode } = fake.state;
+  const soon = Date.parse("2026-01-01T00:01:00Z");
+  Object.assign(armMode, {
+    status: "arming",
+    armProfileId: "arm1",
+    willBeArmedAt: soon,
+  });
+  const before = await previewOf("disarm_alarm", {});
+  expect(before).toStartWith('Now: "Away" is on. This would turn "Away" off.');
+  Object.assign(armMode, { status: "armed", armedAt: soon });
+  expect(await previewOf("disarm_alarm", {})).toBe(before);
+  // That it has gone off is news, so it has to be asked again.
+  armMode.status = "breach";
+  expect(await previewOf("disarm_alarm", {})).toStartWith(
+    'Now: "Away" has gone off, and is still on.',
+  );
 });
 
 test("an alarm that another app keeps can have several on", async () => {

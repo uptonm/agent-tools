@@ -1,4 +1,5 @@
 import {
+  NeedsApproval,
   ServiceAsks,
   type TerminalQuestion,
   ToolError,
@@ -6,7 +7,7 @@ import {
 } from "@agent-tools/internal";
 import { requestApproval, runUnlessAsked } from "./approvals/request";
 import { attempt } from "./attempt";
-import type { Caller } from "./auth/caller";
+import type { Caller, MachineCaller } from "./auth/caller";
 import type { Via } from "./db/schema";
 import { knownName, logged } from "./log-call";
 import { isStopped, mayCall, refusalFor } from "./may-call";
@@ -45,26 +46,21 @@ export function callTool(
       throw new ToolError("approval_required", request.message);
     }
 
-    /**
-     * A service may ask the owner something before it does this. An agent's
-     * owner finds that in Approvals, and a CLI has somebody in front of it.
-     * Everybody else gets the question as the error that it is.
-     */
-    async function runFor({ userId }: Caller, found: FoundTool) {
-      if (caller.kind === "agent" && isConfirmed(input)) {
-        const ran = await runUnlessAsked(caller, found, input);
-        return "output" in ran ? ran.output : waitFor(ran.request);
-      }
-      if (caller.kind !== "machine" || via !== "cli") {
-        return runTool(userId, found, input);
-      }
+    /** The owner's own call. A CLI has somebody in front of it, for a question from the service. */
+    async function runForMachine(machine: MachineCaller, found: FoundTool) {
+      const { userId } = machine;
       const answer =
-        answered && (await openAnswer(caller, found, input, answered));
+        via === "cli" && answered
+          ? await openAnswer(machine, found, input, answered)
+          : undefined;
       try {
-        return await runTool(userId, found, input, answer);
+        return await runTool(userId, found, input, {
+          isApproved: true,
+          answer,
+        });
       } catch (error) {
-        if (error instanceof ServiceAsks) {
-          question = await toTerminalQuestion(caller, found, input, error);
+        if (error instanceof ServiceAsks && via === "cli") {
+          question = await toTerminalQuestion(machine, found, input, error);
         }
         throw error;
       }
@@ -77,16 +73,26 @@ export function callTool(
       const found = await findTool(userId, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");
       const verdict = mayCall(caller, found.connector, found.tool);
-      if (verdict === "run") return runFor(caller, found);
-      if (verdict === "ask" && caller.kind === "agent") {
-        // One that only looks takes no confirmation.
-        if (found.tool.effect !== "read" && !isConfirmed(input)) {
-          // Set again, so that this can only ever be the tool's own refusal.
-          return runTool(userId, found, { ...Object(input), confirm: false });
+      if (verdict === "refuse") throw notAllowed(caller, name);
+      if (caller.kind !== "agent") return runForMachine(caller, found);
+      if (verdict === "run") {
+        try {
+          if (!isConfirmed(input)) {
+            return await runTool(userId, found, input, { isApproved: false });
+          }
+          const ran = await runUnlessAsked(caller, found, input);
+          return "output" in ran ? ran.output : waitFor(ran.request);
+        } catch (error) {
+          // Nothing was changed yet, and this one call is for the owner to decide after all.
+          if (!(error instanceof NeedsApproval)) throw error;
         }
-        return waitFor(await requestApproval(caller, found, input));
       }
-      throw notAllowed(caller, name);
+      if (!isConfirmed(input)) {
+        // Set again, so that this can only ever be the tool's own refusal.
+        const refused = { ...Object(input), confirm: false };
+        return runTool(userId, found, refused, { isApproved: false });
+      }
+      return waitFor(await requestApproval(caller, found, input));
     }, knownName(name));
     if (result.ok || !question) return { result, approvalId };
     const error = { ...result.error, question };

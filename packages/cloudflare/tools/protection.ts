@@ -129,8 +129,6 @@ const firewallTools = [
     description:
       "List who Cloudflare's firewall stopped or checked in a zone, newest first, with their IP addresses. Reaches back 30 days at most.",
     effect: "read",
-    // Visitors' addresses, and what they looked at.
-    alwaysAsks: true,
     input: z.strictObject({
       zone: zoneRef,
       hours: z
@@ -141,8 +139,6 @@ const firewallTools = [
         .describe("How far to look back."),
       limit: limit(50),
     }),
-    action: ({ zone, hours }) =>
-      `list who the firewall of ${zone} stopped in the last ${hours} hours`,
     run: ({ zone, ...range }, context) =>
       listFirewallEvents(context, zone, range),
   }),
@@ -333,10 +329,7 @@ export const protectionTools = [
     description:
       "List who tried to get past Cloudflare Access, newest first, and whether they got in. How far back depends on the plan: the free one keeps a day.",
     effect: "read",
-    // Who, from where and when.
-    alwaysAsks: true,
     input: z.strictObject({ limit: limit(50) }),
-    action: () => "list who tried to sign in through Access",
     run: (input, context) => listLogins(context, input.limit),
   }),
 ];

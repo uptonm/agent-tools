@@ -112,7 +112,9 @@ export async function runUnlessAsked(
   const { service, runsOn } = connector;
   // No question comes from there, and a light shouldn't wait for these lookups.
   if (runsOn === "home-box") {
-    return { output: await runTool(userId, found, rawInput) };
+    return {
+      output: await runTool(userId, found, rawInput, { isApproved: false }),
+    };
   }
   const input = cleanInput(tool, rawInput);
   const [same, connection] = await Promise.all([
@@ -124,7 +126,9 @@ export async function runUnlessAsked(
     return { request: toAnswer(same) };
   }
   try {
-    return { output: await runTool(userId, found, rawInput) };
+    return {
+      output: await runTool(userId, found, rawInput, { isApproved: false }),
+    };
   } catch (error) {
     if (!(error instanceof ServiceAsks)) throw error;
     checkLength(tool, input);

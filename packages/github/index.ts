@@ -2,18 +2,7 @@ import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
-import { getIssueTool } from "./tools/get-issue";
-import { getPrTool } from "./tools/get-pr";
-import { getPrChecksTool } from "./tools/get-pr-checks";
-import { getPrDiffTool } from "./tools/get-pr-diff";
-import { getRepoTool } from "./tools/get-repo";
-import { getRunTool } from "./tools/get-run";
-import { getSummaryTool } from "./tools/get-summary";
-import { listIssuesTool } from "./tools/list-issues";
-import { listPrsTool } from "./tools/list-prs";
-import { listReleasesTool } from "./tools/list-releases";
-import { listRunsTool } from "./tools/list-runs";
-import { searchCodeTool } from "./tools/search-code";
+import { tools } from "./tools";
 
 export { readRelease } from "./operations/release-files";
 
@@ -26,28 +15,19 @@ export const github: Connector = {
   abilities: {
     look: [
       "Read pull requests and issues",
-      "See builds and releases",
-      "Search code",
+      "Read and search code",
+      "See releases, builds and their logs",
     ],
-    change: [],
+    change: [
+      "Open, change and merge pull requests",
+      "Open and answer issues",
+      "Change files and start builds",
+    ],
   },
   runsOn: "hosted",
   access: "ask",
   fields,
   connection,
-  tools: [
-    getSummaryTool,
-    getRepoTool,
-    listPrsTool,
-    getPrTool,
-    getPrChecksTool,
-    getPrDiffTool,
-    listRunsTool,
-    getRunTool,
-    listIssuesTool,
-    getIssueTool,
-    listReleasesTool,
-    searchCodeTool,
-  ],
+  tools,
   status: async (context) => checkStatus(await connect(context)),
 };

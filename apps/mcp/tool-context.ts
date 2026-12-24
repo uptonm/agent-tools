@@ -64,14 +64,9 @@ async function readConnected(
 }
 
 /** What one connector's tools get to work with: this user's values for this service, to read. */
-export function toolContext(
-  userId: string,
-  connector: Connector,
-  answer?: ToolContext["answer"],
-): ToolContext {
+export function toolContext(userId: string, connector: Connector): ToolContext {
   return {
     userId,
-    ...(answer && { answer }),
     ownHosts: () => ownHosts(userId),
     keys: {
       async read(askedUser, askedService) {
