@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. Nothing here starts before `collected` is live.
 
-**In short:** 7 shared modules, 9 for the parts, 2 new adapters. Five go-lives, in January, and the first one in December if there are enough minutes. Three threads build at once.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January, and the first one in December if there are enough minutes. Three threads build at once.
 
 ## Rules
 
@@ -44,6 +44,16 @@ All in `apps/mcp`, except where it says `packages`.
 | `sign-ins` | Says which sign-in on a machine is which agent, and what kind of machine it is | Machines, Agents | nothing |
 
 New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
+
+### For building, not part of the site
+
+| Module | Its one job | Used by |
+| --- | --- | --- |
+| Pull request command | Fills in `.github/pull_request_template.md`: links, pictures and coverage, before and after | Every pull request |
+| Its picture script | Takes a page with invented data, on a desktop and on a phone | That command, and everybody who looks at a page |
+| Its coverage | Says how much of the changed code is tested | That command |
+
+One thread builds these first, on the branch `pull-request-proof`, because every builder uses them. Whoever adds a page adds it to the picture script in the same pull request. No part gets a picture script of its own. `CONTRIBUTING.md` will say how it's done.
 
 ### What changes in what we have
 
@@ -145,6 +155,7 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 - **Everything after go-live 1 is January.**
 - **A go-live costs about 40 minutes:** one pull request and one deploy. Five are 200, and with one fix each 400.
 - **Until then, everything goes to a branch `next`.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here, under the lock.
+- **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
 - **Each part gets a review by a fresh Claude Fable 5.2** before it goes into `next`.
 - **Claude also reads these, because they decide who may do what:** `decisions`, groups and `may-call.ts`, `sign-ins`, `wake`, who gets which note, and the closed box for pages in Artifacts.
 
