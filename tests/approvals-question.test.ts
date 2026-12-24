@@ -213,6 +213,7 @@ test("Google's question goes to the owner, and their yes sends the mail once", a
       },
       { value: NO, label: "Don't allow", isNo: true, isLasting: false },
     ],
+    aboutLasting: expect.stringContaining("Non-Google"),
     isApproved: true,
   });
   expect(request?.ending).toBeUndefined();

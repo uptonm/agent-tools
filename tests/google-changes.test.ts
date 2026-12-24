@@ -722,6 +722,7 @@ test("Google's question comes back, and only the owner's yes sends the mail", as
         isLasting: false,
       },
     ],
+    aboutLasting: expect.stringContaining("Non-Google"),
   });
   expect(sent).toHaveLength(before);
 
