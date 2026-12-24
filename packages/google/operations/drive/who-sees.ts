@@ -20,6 +20,8 @@ export async function othersWithAccess(
 ): Promise<string[]> {
   if (fileId === TOP.id) return [];
   const permissions = await listPermissions(google, fileId);
+  // Every file has somebody who may open it, so an empty list says nothing.
+  if (permissions.length === 0) return ["Google doesn't say who"];
   return permissions
     .filter(({ role }) => role !== "owner")
     .map((permission) => `${nameOf(permission)} (${permission.role})`);
@@ -39,6 +41,6 @@ export async function privateFolder(
   if ((await othersWithAccess(google, id)).length === 0) return id;
   throw new ToolError(
     "invalid_input",
-    "Others can open that folder. Make it without a folder first, then put it there with google_drive_move_file, which the owner approves.",
+    "Others can open that folder, or Google doesn't say who can. Make it without a folder first, then put it there with google_drive_move_file, which the owner approves.",
   );
 }

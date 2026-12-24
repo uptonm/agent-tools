@@ -15,6 +15,7 @@ import {
   sent,
   servers,
   sheet,
+  unsaid,
 } from "./fake-google-servers";
 import { accessTo, OLD_SCOPES } from "./fake-google-sign-in";
 
@@ -498,6 +499,40 @@ test("new files are only the owner's, wherever they go", async () => {
     );
   }
   expect(changes()).toHaveLength(before);
+});
+
+test("a folder isn't private just because Google doesn't say who can open it", async () => {
+  unsaid.add("file-id-of-the-folder");
+  const before = changes().length;
+  const input = { name: "Rome", folder: "Papers" };
+  const { message } = await errorOf(change("drive_create_folder", input));
+  expect(message).toContain("or Google doesn't say who can");
+  const move = { file: "Budget", folder: "Papers" };
+  expect(await previewOf("drive_move_file", move)).toContain(
+    "Others who can open that folder: Google doesn't say who",
+  );
+  expect(changes()).toHaveLength(before);
+  unsaid.clear();
+});
+
+test("a file isn't picked by its name while there may be another one", async () => {
+  const count = allFiles.length;
+  for (let number = 0; number < 100; number++) {
+    allFiles.push({
+      id: `id-of-one-of-many-files-${number}`,
+      name: `Notes ${number}`,
+      mimeType: "text/plain",
+      webViewLink: "https://drive.google.com/",
+    });
+  }
+  const before = changes().length;
+  expect(await errorOf(change("drive_trash_file", { file: "Notes" }))).toEqual({
+    code: "ambiguous",
+    message:
+      "Too many files have a name like that, so there may be another one. Pass an ID. These come close: file-id-of-the-document.",
+  });
+  expect(changes()).toHaveLength(before);
+  allFiles.length = count;
 });
 
 test("moving, sharing and trashing say who can open it", async () => {
