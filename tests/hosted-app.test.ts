@@ -2,23 +2,29 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { catalog, connectors } from "@agent-tools/catalog";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Pool } from "pg";
+import { CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 import { startLocalStack } from "./local-stack";
 
-const CLI = join(import.meta.dir, "../apps/cli/index.ts");
 const SIGNED_OUT =
   "signed_out: This machine is signed out. Run: agent-tools login\n";
 
 let stack: Awaited<ReturnType<typeof startLocalStack>>;
 let database: Pool;
+/** The CLI as people get it: one compiled file. */
+let cli: string;
 
 beforeAll(async () => {
   stack = await startLocalStack();
   database = new Pool({ connectionString: stack.databaseUrl });
+  cli = join(stack.folder, "agent-tools");
+  const source = join(import.meta.dir, "../apps/cli/index.ts");
+  await Bun.$`${process.execPath} build ${source} --compile --outfile ${cli}`.quiet();
 }, 60_000);
 
 afterAll(async () => {
@@ -30,7 +36,7 @@ afterAll(async () => {
 async function createMachine() {
   const home = await mkdtemp(join(stack.folder, "machine-"));
   const start = (argv: string[], piped = "") =>
-    Bun.spawn([process.execPath, CLI, ...argv], {
+    Bun.spawn([cli, ...argv], {
       stdin: Buffer.from(piped),
       env: {
         PATH: process.env.PATH,
@@ -113,8 +119,11 @@ function createBrowser(userId?: string) {
   };
 }
 
+const saveFields = (service: string, fields: Record<string, string>) =>
+  createBrowser(OWNER).submit("/connectors", `value="${service}"`, fields);
+
 const saveLinear = (fields: { apiKey?: string; defaultTeam?: string }) =>
-  createBrowser(OWNER).submit("/connectors", 'name="apiKey"', fields);
+  saveFields("linear", fields);
 
 async function callMcp(
   token: string,
@@ -170,7 +179,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(JSON.parse(mcp.text)).toEqual(output);
   const hintsOf = (name: string) =>
     mcp.tools.find((tool) => tool.name === name)?.annotations;
-  expect(mcp.tools).toHaveLength(13);
+  expect(mcp.tools).toHaveLength(catalog.length);
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,
@@ -281,6 +290,48 @@ test("a write needs confirmation over the CLI and MCP, and takes piped text", as
     description: "Piped",
   });
 });
+
+test.each(CONNECTOR_CASES)(
+  "every $service tool gives the CLI and MCP the same answer",
+  async ({ service, fields, secrets, calls }) => {
+    const connector = connectors.find((each) => each.service === service);
+    const names = connector?.tools.map(({ name }) => name);
+    expect(Object.keys(calls).toSorted()).toEqual(names?.toSorted() ?? []);
+
+    const machine = await createSignedInMachine();
+    const token = await machine.token();
+    await saveFields(service, fields);
+    const seen: string[] = [];
+
+    for (const [name, input] of Object.entries(calls)) {
+      const [, ...action] = name.split("_");
+      const flags = Object.entries(input).flatMap(([key, value]) => {
+        const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
+        return value === true ? [flag] : [flag, String(value)];
+      });
+      const viaCli = await machine.run(service, action.join("-"), ...flags);
+      expect({ name, stderr: viaCli.stderr }).toEqual({ name, stderr: "" });
+      const viaMcp = await callMcp(token, input, name);
+      expect(viaMcp.isError).toBe(false);
+      expect(JSON.parse(viaMcp.text)).toEqual(JSON.parse(viaCli.stdout));
+      seen.push(viaCli.stdout);
+    }
+
+    const { stdout } = await machine.run("status");
+    const statuses: { service: string }[] = JSON.parse(stdout);
+    expect(statuses.find((each) => each.service === service)).toMatchObject({
+      status: { ok: true },
+    });
+
+    const page = await createBrowser(OWNER).open("/connectors");
+    seen.push(stdout, await page.text());
+    const { rows } = await database.query(
+      "select activity::text as row from activity union all select connector_fields::text from connector_fields",
+    );
+    seen.push(...rows.map(({ row }) => row));
+    for (const secret of secrets) expect(seen.join("\n")).not.toContain(secret);
+  },
+);
 
 test("a connector's settings are shown, its secrets never, and both are checked", async () => {
   const machine = await createSignedInMachine();

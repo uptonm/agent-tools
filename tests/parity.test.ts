@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
-import { PORTED } from "../scripts/parity-map";
+import { NOT_PORTED, PORTED } from "../scripts/parity-map";
 
 test("docs/parity.md is up to date with the tools", async () => {
   const page = await Bun.file(
@@ -14,5 +14,9 @@ test("docs/parity.md is up to date with the tools", async () => {
     const effect = catalog.find(({ name }) => name === tool)?.effect;
     const row = lines.find((line) => line.includes(`\`${command}\``));
     expect(row).toContain(`| \`${tool}\` | ${effect} |`);
+  }
+  for (const [command, why] of Object.entries(NOT_PORTED)) {
+    const row = lines.find((line) => line.includes(`\`${command}\``));
+    expect(row).toContain(`| Not ported | | ${why} |`);
   }
 });

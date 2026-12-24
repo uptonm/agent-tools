@@ -23,7 +23,7 @@ export {
   type ToolResult,
   toolResultSchema,
 } from "./hosted-api";
-export { postJson } from "./http";
+export { requestJson } from "./http";
 export type { KeyStore, Service } from "./key-store/key-store";
 export {
   defineTool,

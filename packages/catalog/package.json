@@ -5,6 +5,7 @@
   "exports": "./index.ts",
   "dependencies": {
     "@agent-tools/internal": "workspace:*",
-    "@agent-tools/linear": "workspace:*"
+    "@agent-tools/linear": "workspace:*",
+    "@agent-tools/vercel": "workspace:*"
   }
 }

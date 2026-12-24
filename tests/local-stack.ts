@@ -10,6 +10,8 @@ import { FAKE_KEY } from "./fake-linear";
 
 const REPO = join(import.meta.dir, "..");
 const HOSTED_APP = join(REPO, "apps/mcp");
+/** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
+const FAKES = ["linear", "vercel"];
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
@@ -54,8 +56,8 @@ async function runInApp(command: string[], env: Record<string, string>) {
 }
 
 /**
- * The production build of the hosted app on a real Postgres. Only Clerk's and
- * Linear's servers are fakes.
+ * The production build of the hosted app on a real Postgres. Only Clerk and the
+ * services the tools talk to are fakes.
  */
 export async function startLocalStack() {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
@@ -80,7 +82,9 @@ export async function startLocalStack() {
         ...process.env,
         ...env,
         PORT: String(port),
-        NODE_OPTIONS: `--import=${join(REPO, "tests/fake-linear.ts")}`,
+        NODE_OPTIONS: FAKES.map(
+          (name) => `--import=${join(REPO, `tests/fake-${name}.ts`)}`,
+        ).join(" "),
       },
       stdout: "ignore",
       stderr: "inherit",
@@ -118,5 +122,5 @@ Database    ${databaseUrl}
 Linear key  ${FAKE_KEY}
 Sign in     NODE_EXTRA_CA_CERTS=${clerk.certificate} dist/agent-tools login --app ${app}
 
-Clerk and Linear are fakes. Stop with ctrl-c.`);
+Clerk and the services behind the tools are fakes. Stop with ctrl-c.`);
 }

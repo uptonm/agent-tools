@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import { catalog } from "@agent-tools/catalog";
 import { z } from "zod";
-import { PORTED } from "./parity-map";
+import { NOT_PORTED, PORTED } from "./parity-map";
 
 /**
  * Writes docs/parity.md from home's own list of commands:
@@ -38,8 +38,10 @@ const commands = modules.flatMap(({ name, commands }) =>
 );
 
 const known = new Set(commands.map(({ command }) => command));
-for (const [command, { tool }] of Object.entries(PORTED)) {
+for (const command of [PORTED, NOT_PORTED].flatMap(Object.keys)) {
   if (!known.has(command)) throw new Error(`home has no "${command}".`);
+}
+for (const { tool } of Object.values(PORTED)) {
   if (!catalog.some(({ name }) => name === tool)) {
     throw new Error(`There is no tool ${tool}.`);
   }
@@ -51,9 +53,9 @@ function rowOf({ command, effect }: (typeof commands)[number]): string {
   const cells = [
     `\`${command}\``,
     effect,
-    tool ? `\`${tool.name}\`` : "",
+    tool ? `\`${tool.name}\`` : command in NOT_PORTED ? "Not ported" : "",
     tool?.effect ?? "",
-    ported?.note ?? "",
+    ported?.note ?? NOT_PORTED[command] ?? "",
   ];
   return `| ${cells.join(" | ")} |`;
 }
