@@ -15,7 +15,9 @@ const read = {
   effect: "read",
   input: {},
 } as const;
-const change = { ...read, effect: "destructive" } as const;
+/** Without a confirmation, the machine only says what would change. */
+const preview = { ...read, effect: "destructive" } as const;
+const change = { ...preview, input: { confirm: true } } as const;
 
 const silence = () => new Promise<Response>(() => {});
 const badGateway = async () => new Response("Bad gateway", { status: 502 });
@@ -96,13 +98,14 @@ test.concurrent("a slow change isn't cut off by any number of them", async () =>
 }, 20_000);
 
 test.concurrent.each([
-  ["silent", silence, silence],
-  ["cut off after it got the call", silence, badGateway],
+  ["read", "silent", read, silence],
+  ["read", "cut off after it got the call", read, badGateway],
+  ["preview", "silent", preview, silence],
 ])(
-  "a read from a machine that is %s is given up on after two hellos",
-  async (_, call, hello) => {
-    const { seen, send } = startBox({ call, hello });
-    const { answer, seconds } = await send(read);
+  "a %s from a machine that is %s is given up on after two hellos",
+  async (_, _how, request, hello) => {
+    const { seen, send } = startBox({ call: silence, hello });
+    const { answer, seconds } = await send(request);
     expect(answer).toEqual(NO_ANSWER);
     expect(seconds).toBeLessThan(9.8);
     expect(seen).toEqual({ calls: 1, hellos: 2, finished: 0 });
