@@ -31,4 +31,27 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "linear_get_summary",
     note: "Issues closed as duplicates no longer count as blockers.",
   },
+  "vercel projects list": { tool: "vercel_list_projects" },
+  "vercel projects get": { tool: "vercel_get_project" },
+  "vercel deployments list": {
+    tool: "vercel_list_deployments",
+    note: "Also knows Vercel's newer state, blocked.",
+  },
+  "vercel deployments get": { tool: "vercel_get_deployment" },
+  "vercel deployments events": { tool: "vercel_list_deployment_events" },
+  "vercel domains list": { tool: "vercel_list_domains" },
+  "vercel domains get": {
+    tool: "vercel_get_domain",
+    note: "Vercel's docs no longer list nameservers and DNS records, so they're left out when missing. home showed empty lists.",
+  },
+};
+
+const REPLACED_BY_KEY_STORE =
+  "It synced home's own settings between machines. Every machine now uses the settings saved on the Connectors page.";
+
+/** The commands that won't get a tool, and why. */
+export const NOT_PORTED: Record<string, string> = {
+  "vercel config push": REPLACED_BY_KEY_STORE,
+  "vercel config pull": REPLACED_BY_KEY_STORE,
+  "vercel config diff": REPLACED_BY_KEY_STORE,
 };

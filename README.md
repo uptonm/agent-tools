@@ -12,7 +12,8 @@ apps/mcp           the hosted app, on Next.js
   settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
-packages/linear    client.ts (the only file that talks to Linear), operations/, tools/
+packages/<service> one connector each: client.ts (the only file that talks to the service), operations/, tools/
+docs/setup.md      what each connector needs from its service
 scripts            writes docs/parity.md, the list of what's ported from home
 lint               the Biome rule that keeps connectors from reading keys themselves
 tests              end-to-end tests, and the local stack they run on
@@ -26,7 +27,7 @@ bun run check    # types, lint, tests
 bun run local    # builds the CLI, starts the hosted app, prints how to sign in
 ```
 
-Both use the production build and a real Postgres. Clerk's and Linear's servers are fakes. They need `node` and `openssl`.
+Both use the production build and a real Postgres. Clerk and the services behind the tools are fakes. They need `node` and `openssl`.
 
 ## Set up the real thing
 

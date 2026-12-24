@@ -1,0 +1,27 @@
+import type { Connector } from "@agent-tools/internal";
+import { connect, fields } from "./connect";
+import { checkStatus } from "./operations/status";
+import { getDeploymentTool } from "./tools/get-deployment";
+import { getDomainTool } from "./tools/get-domain";
+import { getProjectTool } from "./tools/get-project";
+import { listDeploymentEventsTool } from "./tools/list-deployment-events";
+import { listDeploymentsTool } from "./tools/list-deployments";
+import { listDomainsTool } from "./tools/list-domains";
+import { listProjectsTool } from "./tools/list-projects";
+
+export const vercel: Connector = {
+  service: "vercel",
+  label: "Vercel",
+  runsOn: "hosted",
+  fields,
+  tools: [
+    listProjectsTool,
+    getProjectTool,
+    listDeploymentsTool,
+    getDeploymentTool,
+    listDeploymentEventsTool,
+    listDomainsTool,
+    getDomainTool,
+  ],
+  status: async (context) => checkStatus(await connect(context)),
+};

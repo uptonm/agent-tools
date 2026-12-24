@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { catalog, connectors } from "@agent-tools/catalog";
 import type { ToolContext } from "@agent-tools/internal";
+import { linear } from "@agent-tools/linear";
 import { FAKE_KEY } from "./fake-linear";
 import { issues, projects } from "./fake-linear-data";
 
@@ -10,7 +10,7 @@ const context = (fields: Record<string, string> = {}): ToolContext => ({
 });
 
 function call(name: string, input: object = {}, fields = {}) {
-  const tool = catalog.find((each) => each.name === `linear_${name}`);
+  const tool = linear.tools.find((each) => each.name === `linear_${name}`);
   if (!tool) throw new Error(`No tool ${name}.`);
   // biome-ignore lint/suspicious/noExplicitAny: each test checks the shape it needs.
   return tool.run(input, context(fields)) as Promise<any>;
@@ -29,8 +29,10 @@ async function errorOf(running: Promise<unknown>) {
 
 test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
-    catalog.filter((tool) => tool.effect === effect).map(({ name }) => name);
-  expect(catalog).toHaveLength(13);
+    linear.tools
+      .filter((tool) => tool.effect === effect)
+      .map(({ name }) => name);
+  expect(linear.tools).toHaveLength(13);
   expect(namesWith("write")).toEqual([
     "linear_create_issue",
     "linear_comment_on_issue",
@@ -333,7 +335,7 @@ test("the default team never decides where an issue is created", async () => {
 });
 
 test("the status says who the key belongs to, or what's wrong", async () => {
-  const status = (fields = {}) => connectors[0]?.status(context(fields));
+  const status = (fields = {}) => linear.status(context(fields));
   expect(await status({ defaultTeam: "engineering" })).toEqual({
     user: "Ada Owner",
     email: "ada@example.com",

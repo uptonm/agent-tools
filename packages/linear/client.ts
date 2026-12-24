@@ -1,4 +1,4 @@
-import { postJson, ToolError } from "@agent-tools/internal";
+import { requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 
 const ENDPOINT = "https://api.linear.app/graphql";
@@ -55,7 +55,8 @@ function toToolError(errors: z.output<typeof errorsSchema>): ToolError {
 }
 
 /** Linear explains some refusals in the body of a 400. */
-function explain(body: unknown): ToolError | undefined {
+function explain(body: unknown, status: number): ToolError | undefined {
+  if (status !== 400) return undefined;
   const parsed = z.object({ errors: errorsSchema.min(1) }).safeParse(body);
   return parsed.success ? toToolError(parsed.data.errors) : undefined;
 }
@@ -67,7 +68,7 @@ export function createLinearClient(apiKey: string): LinearClient {
   const sendAs =
     (effect: "read" | "write"): Send =>
     async (document, variables, schema) => {
-      const { data, errors = [] } = await postJson({
+      const { data, errors = [] } = await requestJson({
         url: ENDPOINT,
         headers: { authorization: apiKey },
         body: { query: document, variables },

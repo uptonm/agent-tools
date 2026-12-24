@@ -5,10 +5,11 @@ const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 30_000;
 const READ_RETRIES = 2;
 
-interface JsonPost<Schema extends z.ZodType> {
+interface JsonRequest<Schema extends z.ZodType> {
   url: string;
   headers: Record<string, string>;
-  body: unknown;
+  /** Posted as JSON, or as a form if it's URLSearchParams. Without one it's a GET. */
+  body?: unknown;
   response: Schema;
   /**
    * Whether this changes anything. A read is tried again when the service is
@@ -16,7 +17,7 @@ interface JsonPost<Schema extends z.ZodType> {
    */
   effect: "read" | "write";
   /** Turns the body of a refusal into an error, for services that say why. */
-  explain?(body: unknown): ToolError | undefined;
+  explain?(body: unknown, status: number): ToolError | undefined;
 }
 
 interface Answer {
@@ -26,12 +27,16 @@ interface Answer {
   body: unknown;
 }
 
-async function send(request: JsonPost<z.ZodType>): Promise<Answer> {
+async function send(request: JsonRequest<z.ZodType>): Promise<Answer> {
   const isRead = request.effect === "read";
-  const response = await fetch(request.url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...request.headers },
-    body: JSON.stringify(request.body),
+  const { url, headers, body } = request;
+  const isForm = body instanceof URLSearchParams;
+  const response = await fetch(url, {
+    method: body === undefined ? "GET" : "POST",
+    headers: isForm
+      ? headers
+      : { "content-type": "application/json", ...headers },
+    body: isForm ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(isRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
   });
   const text = await response.text();
@@ -47,7 +52,9 @@ const isTimeout = (error: unknown) =>
   error instanceof Error && error.name === "TimeoutError";
 
 /** Retries a read that failed fast. After a timeout there is no time left to. */
-async function sendWithRetries(request: JsonPost<z.ZodType>): Promise<Answer> {
+async function sendWithRetries(
+  request: JsonRequest<z.ZodType>,
+): Promise<Answer> {
   const retries = request.effect === "read" ? READ_RETRIES : 0;
   for (let attempt = 0; ; attempt++) {
     const isLast = attempt === retries;
@@ -61,8 +68,8 @@ async function sendWithRetries(request: JsonPost<z.ZodType>): Promise<Answer> {
   }
 }
 
-export async function postJson<Schema extends z.ZodType>(
-  request: JsonPost<Schema>,
+export async function requestJson<Schema extends z.ZodType>(
+  request: JsonRequest<Schema>,
 ): Promise<z.output<Schema>> {
   const { host } = new URL(request.url);
   // For when nobody knows whether a write went through.
@@ -81,6 +88,8 @@ export async function postJson<Schema extends z.ZodType>(
   }
 
   const { status, ok, body } = answer;
+  const explained = ok ? undefined : request.explain?.(body, status);
+  if (explained) throw explained;
   if (status === 401 || status === 403) {
     throw new ToolError("unauthorized", `${host} rejected the key.`);
   }
@@ -91,12 +100,9 @@ export async function postJson<Schema extends z.ZodType>(
     );
   }
   if (!ok) {
-    throw (
-      request.explain?.(body) ??
-      new ToolError(
-        "upstream",
-        `${host} returned ${status}.${status >= 500 ? caution : ""}`,
-      )
+    throw new ToolError(
+      "upstream",
+      `${host} returned ${status}.${status >= 500 ? caution : ""}`,
     );
   }
 

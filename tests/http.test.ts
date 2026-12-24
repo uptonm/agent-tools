@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { postJson } from "@agent-tools/internal";
+import { requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 
 /** Answers with these statuses in turn, then with 200. */
@@ -19,7 +19,7 @@ beforeEach(() => {
 afterAll(() => service.stop(true));
 
 const post = (effect: "read" | "write") =>
-  postJson({
+  requestJson({
     url: service.url.href,
     headers: {},
     body: {},
@@ -43,4 +43,47 @@ test("being told to slow down is not tried again", async () => {
   statuses = [429];
   await expect(post("read")).rejects.toMatchObject({ code: "rate_limited" });
   expect(requests).toBe(1);
+});
+
+test("a request without a body is a GET, and a form is sent as one", async () => {
+  const seen: (string | null)[][] = [];
+  const echo = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const type = request.headers.get("content-type");
+      seen.push([request.method, type, await request.text()]);
+      return Response.json({});
+    },
+  });
+  const send = (body?: unknown) =>
+    requestJson({
+      url: echo.url.href,
+      headers: {},
+      body,
+      effect: "read",
+      response: z.object({}),
+    });
+  await send();
+  await send(new URLSearchParams({ a: "1 2" }));
+  await echo.stop(true);
+  expect(seen).toEqual([
+    ["GET", "application/json", ""],
+    ["POST", "application/x-www-form-urlencoded;charset=UTF-8", "a=1+2"],
+  ]);
+});
+
+test("a service can explain a refusal before it's blamed on the key", async () => {
+  const refused = (explain?: (body: unknown, status: number) => ToolError) =>
+    requestJson({
+      url: service.url.href,
+      headers: {},
+      effect: "read",
+      response: z.object({}),
+      explain,
+    });
+  statuses = [403, 403];
+  await expect(refused()).rejects.toMatchObject({ code: "unauthorized" });
+  await expect(
+    refused((_body, status) => new ToolError("not_found", `Got ${status}.`)),
+  ).rejects.toThrow("Got 403.");
 });
