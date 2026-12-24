@@ -11,7 +11,10 @@ export const beszel: HomeBoxConnector = {
   group: "infrastructure",
   abilities: {
     look: ["See CPU, memory and disk use", "See containers", "See alerts"],
-    change: [],
+    change: [
+      "Set alerts and quiet hours",
+      "Add, rename, pause and delete machines",
+    ],
   },
   runsOn: "home-box",
   access: "ask",

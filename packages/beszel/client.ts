@@ -3,6 +3,7 @@ import {
   type Device,
   type DeviceAnswer,
   jsonIn,
+  pathPart,
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
@@ -35,6 +36,25 @@ export interface BeszelClient {
     query: Query,
   ): Promise<z.output<Record>[]>;
   count(collection: string, filter: string): Promise<number>;
+  /** Reads one of the hub's own addresses. */
+  read<Schema extends z.ZodType>(
+    path: string,
+    params: Record<string, string>,
+    schema: Schema,
+  ): Promise<z.output<Schema>>;
+  /** Asks the hub for a change at one of its addresses. */
+  send(
+    method: "POST" | "DELETE",
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<void>;
+  /** Changes or deletes one record. */
+  sendTo(
+    method: "PATCH" | "DELETE",
+    collection: string,
+    id: string,
+    body?: Record<string, unknown>,
+  ): Promise<void>;
   /** The ID of the user it's signed in as. */
   userId(): Promise<string>;
 }
@@ -50,6 +70,31 @@ const pageSchema = z.object({
   totalPages: z.int(),
   items: z.array(z.unknown()),
 });
+
+const refusalSchema = z.object({
+  message: z.string().catch(""),
+  data: z.record(z.string(), z.object({ message: z.string() })).catch({}),
+});
+
+/** PocketBase says 404 for a record that this user may see and not change, too. */
+function refusalOf(answer: DeviceAnswer): ToolError {
+  const { status } = answer;
+  if ([401, 403, 404].includes(status)) {
+    return new ToolError(
+      "unauthorized",
+      "Beszel didn't let this user change that. Either its role there is read-only, or the hub is older than 0.18.",
+    );
+  }
+  const { data } = refusalSchema.safeParse(jsonIn(answer));
+  const reasons = Object.entries(data?.data ?? {}).map(
+    ([field, { message }]) => `${field}: ${message}`,
+  );
+  const why = [data?.message, ...reasons].filter(Boolean).join(" ");
+  return new ToolError(
+    status === 400 ? "invalid_input" : "upstream",
+    `Beszel refused the change (${status}). ${why}`.trim(),
+  );
+}
 
 /** Quotes a value for a PocketBase filter. */
 export function quote(value: string): string {
@@ -74,6 +119,17 @@ export function createBeszelClient(settings: BeszelSettings): BeszelClient {
   async function get(path: string): Promise<DeviceAnswer> {
     const headers = { authorization: await signIn() };
     return askDevice(device, { path, headers, effect: "read" });
+  }
+
+  async function change(
+    method: "POST" | "PATCH" | "DELETE",
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<void> {
+    const headers = { authorization: await signIn() };
+    const request = { path, method, headers, body, effect: "write" } as const;
+    const answer = await askDevice(device, request);
+    if (answer.status < 200 || answer.status > 299) throw refusalOf(answer);
   }
 
   async function getPage(
@@ -131,6 +187,25 @@ export function createBeszelClient(settings: BeszelSettings): BeszelClient {
       });
       return totalItems;
     },
+    async read(path, params, schema) {
+      const answer = await get(`${path}?${new URLSearchParams(params)}`);
+      if (answer.status !== 200) {
+        throw new ToolError(
+          answer.status === 404 ? "not_found" : "upstream",
+          `Beszel returned ${answer.status}. Its agent may not answer, or the hub has this turned off.`,
+        );
+      }
+      const parsed = schema.safeParse(jsonIn(answer));
+      if (!parsed.success) throw unexpected("answer", parsed.error);
+      return parsed.data;
+    },
+    send: change,
+    sendTo: (method, collection, id, body) =>
+      change(
+        method,
+        `/api/collections/${collection}/records/${pathPart(id)}`,
+        body,
+      ),
     async userId() {
       const id = userOf(await signIn());
       if (id) return id;

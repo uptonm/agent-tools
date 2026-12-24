@@ -243,6 +243,7 @@ const PRIVATE_LOOKS = [
   "assistant_get_camera_snapshot",
   "assistant_get_error_log",
   "assistant_render_template",
+  "beszel_get_container_logs",
   "protect_take_snapshot",
 ];
 

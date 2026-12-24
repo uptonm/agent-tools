@@ -68,3 +68,31 @@ export async function getContainer(
   const containers = await containersOf(client, system.id, MAX_CONTAINERS);
   return findExact("container", containers, containerRef);
 }
+
+const logsSchema = z.object({ logs: z.string() });
+
+/** Colors and the like, which a terminal would show. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: that's how they start.
+const ESCAPES = /\u001b\[[0-9;?]*[A-Za-z]/g;
+
+export async function getContainerLogs(
+  client: BeszelClient,
+  input: { system: string; container: string; lines: number },
+) {
+  const system = await findSystem(client, input.system);
+  const containers = await containersOf(client, system.id, MAX_CONTAINERS);
+  const container = findExact("container", containers, input.container);
+  const { logs } = await client.read(
+    "/api/beszel/containers/logs",
+    { system: system.id, container: container.id },
+    logsSchema,
+  );
+  const lines = logs.replace(ESCAPES, "").trimEnd().split("\n");
+  return {
+    system: system.name,
+    container: container.name,
+    logs: lines.slice(-input.lines).join("\n"),
+    /** The hub itself only has the newest ones. */
+    truncated: lines.length > input.lines,
+  };
+}
