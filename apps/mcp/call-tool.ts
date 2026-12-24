@@ -28,6 +28,17 @@ async function run(
   }
 }
 
+/** Files and long text don't belong in the log. */
+function shorten(input: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(input ?? null, (_, value) =>
+      typeof value === "string" && value.length > 1_000
+        ? `${value.slice(0, 100)}... (${value.length} characters)`
+        : value,
+    ),
+  );
+}
+
 /** The one way to run a tool, for the CLI and MCP alike, so every call is logged. */
 export async function callTool(
   { userId, machineId }: Caller,
@@ -40,7 +51,7 @@ export async function callTool(
     userId,
     machineId,
     tool: name,
-    input,
+    input: shorten(input),
     errorCode: result.ok ? null : result.error.code,
     errorMessage: result.ok ? null : result.error.message,
     durationMs: Math.round(performance.now() - startedAt),

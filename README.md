@@ -83,4 +83,6 @@ chmod +x agent-tools
 
 Define it with `defineTool` in its connector's `tools/` and add it to the connector's list. The hosted app picks it up from the catalog, and the CLI gets its commands from the hosted app. A tool gets keys only from `context.keys`; reading the environment anywhere but `settings.ts` fails lint.
 
+A tool that returns a file sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
+
 After changing `apps/mcp/db/schema.ts`, run `bun run --cwd apps/mcp db:generate`. The next deploy applies the new migration.

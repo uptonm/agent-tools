@@ -333,6 +333,22 @@ test("an encrypted key is useless to another user", async () => {
   expect(stderr).toBe("internal: The hosted app failed. Its logs say why.\n");
 });
 
+test("long text and files are not kept in the log", async () => {
+  const machine = await createSignedInMachine();
+  await fetch(new URL("/api/tools/linear_list_my_issues", stack.app), {
+    method: "POST",
+    headers: { authorization: `Bearer ${await machine.token()}` },
+    body: JSON.stringify({ note: "x".repeat(5_000), limit: 2 }),
+  });
+  const { rows } = await database.query(
+    "select input from activity order by created_at desc limit 1",
+  );
+  expect(rows[0].input).toEqual({
+    note: `${"x".repeat(100)}... (5000 characters)`,
+    limit: 2,
+  });
+});
+
 test("calls older than 30 days are dropped", async () => {
   const machine = await createSignedInMachine();
   await database.query(

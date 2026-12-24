@@ -21,10 +21,17 @@ const catalogToolSchema = z.object({
   name: z.string(),
   description: z.string(),
   effect: z.enum(["read", "write", "destructive"]),
+  returnsFile: z.boolean().default(false),
   inputSchema: z.looseObject({
     type: z.literal("object"),
     properties: z
-      .record(z.string(), z.looseObject({ type: z.string().optional() }))
+      .record(
+        z.string(),
+        z.looseObject({
+          type: z.string().optional(),
+          contentEncoding: z.string().optional(),
+        }),
+      )
       .optional(),
   }),
 });
