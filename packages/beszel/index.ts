@@ -1,4 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
+import { isBeszel } from "./client";
 import { connect, fields } from "./connect";
 import { checkStatus } from "./operations/status";
 import { getContainerTool } from "./tools/get-container";
@@ -16,6 +17,7 @@ export const beszel: HomeBoxConnector = {
   label: "Beszel",
   runsOn: "home-box",
   fields,
+  find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },
   tools: [
     getOverviewTool,
     listSystemsTool,

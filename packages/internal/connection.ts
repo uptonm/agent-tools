@@ -123,18 +123,16 @@ export interface OAuthClient {
  * hosted app keeps the state, the PKCE verifier and the tokens. It refreshes
  * them too, one call at a time. Tools only ever get `accessToken`.
  *
+ * A sign-in stays with the addresses it was made with: see `isAddress`. Once
+ * the user changes one, nothing is sent to either place until they connect
+ * again.
+ *
  * The steps throw a ToolError when the service refuses.
  */
 export interface OAuthSignIn extends Replaces {
   readonly kind: "oauth";
   /** Left out when the service knows its clients by address alone, such as Home Assistant. */
   readonly app?: ServerApp;
-  /**
-   * The settings that say where tokens go, such as the address of the user's
-   * own server. A sign-in keeps the ones it was made with. Once the user
-   * changes one, nothing is sent to either place until they connect again.
-   */
-  readonly tiedTo?: readonly string[];
   /** The service's page where the user approves. `challenge` is the verifier's SHA-256, for PKCE. */
   signInPage(
     client: OAuthClient,

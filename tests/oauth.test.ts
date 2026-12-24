@@ -4,10 +4,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assistant } from "@agent-tools/assistant";
+import { beszel } from "@agent-tools/beszel";
 import {
   type Connector,
   type HomeBoxAsk,
   openRequest,
+  type Service,
   sealReply,
   ToolError,
 } from "@agent-tools/internal";
@@ -54,11 +56,12 @@ async function loadApp() {
   const { oauth } = await import("../apps/mcp/connect/oauth");
   const { toolContext } = await import("../apps/mcp/tool-context");
   const { saveServerApp } = await import("../apps/mcp/db/server-apps");
-  const { saveField } = await import("../apps/mcp/db/key-store");
+  const { changeFields } = await import("../apps/mcp/db/key-store");
+  const { changesFor } = await import("../apps/mcp/connect/new-settings");
   const { db } = await import("../apps/mcp/db/client");
   const { saveHomeBox, findHomeBox } = await import("../apps/mcp/db/home-box");
   return {
-    ...{ oauth, toolContext, saveServerApp, saveField, db },
+    ...{ oauth, toolContext, saveServerApp, changeFields, changesFor, db },
     ...{ saveHomeBox, findHomeBox },
   };
 }
@@ -107,6 +110,9 @@ beforeEach(async () => {
 
 const read = (connector: Connector) =>
   app.toolContext(USER, connector).keys.read(USER, connector.service);
+
+const saveField = (service: Service, field: string, value: string) =>
+  app.changeFields(USER, service, () => ({ [field]: value }));
 
 const errorOf = async (promise: Promise<unknown>) => {
   const error = await promise.then(
@@ -183,9 +189,9 @@ test("signing in needs the state this browser got, and gives tools only an acces
   expect(await countConnections()).toBe(0);
 
   await connect(cloud);
-  await app.saveField(USER, "linear", "team", "ENG");
+  await saveField("linear", "team", "ENG");
   // Saved before there was a button. It isn't needed any more.
-  await app.saveField(USER, "linear", "apiKey", "old-key");
+  await saveField("linear", "apiKey", "old-key");
   const values = await read(cloud);
   expect(values).toEqual({
     team: "ENG",
@@ -198,8 +204,8 @@ test("signing in needs the state this browser got, and gives tools only an acces
 });
 
 test("a key from before the button works until the user connects", async () => {
-  await app.saveField(USER, "linear", "apiKey", "old-key");
-  await app.saveField(USER, "linear", "team", "ENG");
+  await saveField("linear", "apiKey", "old-key");
+  await saveField("linear", "team", "ENG");
   const old = { apiKey: "old-key", team: "ENG" };
   expect(await read(cloud)).toEqual(old);
   await app.saveServerApp("linear", service.app);
@@ -300,7 +306,7 @@ test("a user's own server needs its address first, and no app", async () => {
   expect(await errorOf(app.oauth.start(USER, ownServer))).toBe(
     "missing_key: No assistant address yet. Add it on the Connectors page.",
   );
-  await app.saveField(USER, "assistant", "address", service.url);
+  await saveField("assistant", "address", service.url);
   service.state.expiresIn = 60;
   await connect(ownServer);
 
@@ -312,6 +318,9 @@ test("a user's own server needs its address first, and no app", async () => {
   expect(service.state.asked.refresh).toBe(1);
   expect(rest).toEqual({});
 });
+
+/** Nothing here may look at a real network. */
+const noSearch = async () => [];
 
 /** A box at home, with Home Assistant next to it. It answers with the code of `serve`. */
 async function startHome() {
@@ -325,7 +334,7 @@ async function startHome() {
       const opened = openRequest(token, await request.text());
       if (!opened) return Response.json({ refused: "token" }, { status: 401 });
       asks.push(opened.ask);
-      const reply = { code: "test", ...(await answer(opened.ask)) };
+      const reply = { code: "test", ...(await answer(opened.ask, noSearch)) };
       return new Response(sealReply(token, opened.id, reply));
     },
   });
@@ -340,7 +349,7 @@ async function startHome() {
     ...{ accessId: "id", accessSecret: "secret", accessExpiresOn: null },
   });
   token = (await app.findHomeBox(USER))?.token ?? "";
-  await app.saveField(USER, "assistant", "address", home.address);
+  await saveField("assistant", "address", home.address);
   return {
     ...home,
     asks,
@@ -432,7 +441,7 @@ test("a code goes to the address where the user approved, and older versions wor
   home.signIn.state.knowsPkce = false;
   const { page } = await startAt(assistant);
   const back = home.signIn.approve(page);
-  await app.saveField(USER, "assistant", "address", other.address);
+  await saveField("assistant", "address", other.address);
   await app.oauth.finish(USER, assistant, back.searchParams);
   expect(home.signIn.asked.exchange).toBe(1);
   expect(other.seen).toEqual([]);
@@ -449,7 +458,7 @@ test("a code goes to the address where the user approved, and older versions wor
 
 test("a long-lived token from before works at home until the user connects", async () => {
   const home = await startHome();
-  await app.saveField(USER, "assistant", "token", ASSISTANT_TOKEN);
+  await saveField("assistant", "token", ASSISTANT_TOKEN);
   const address = home.address;
   expect(await read(assistant)).toEqual({ address, token: ASSISTANT_TOKEN });
   await home.connect();
@@ -464,4 +473,48 @@ test("a long-lived token from before works at home until the user connects", asy
   await app.oauth.disconnect(USER, assistant);
   expect(home.signIn.refreshTokens.size).toBe(0);
   await home.stop();
+});
+
+test("a call during a Save never gets the old password with the new address", async () => {
+  const pairs = ["old", "new"].map((name) => ({
+    ...{ address: `http://${name}`, email: name, password: name },
+  }));
+  const [first = {}] = pairs;
+  await app.changeFields(USER, "beszel", () => first);
+  let isSaving = true;
+  const saveOften = async () => {
+    for (let round = 1; round <= 60; round++) {
+      const { changesFor } = app;
+      const entered = pairs[round % 2] ?? {};
+      await app.changeFields(USER, "beszel", (saved) =>
+        changesFor(beszel, saved, entered, false),
+      );
+    }
+    isSaving = false;
+  };
+  const seen = new Set<string>();
+  const readOften = async () => {
+    while (isSaving) seen.add(JSON.stringify(await read(beszel)));
+  };
+  await Promise.all([saveOften(), readOften(), readOften(), readOften()]);
+  const mixed = [...seen].filter((text) => {
+    const { address, email, password } = JSON.parse(text);
+    return address !== `http://${password}` || email !== password;
+  });
+  expect(seen.size).toBe(2);
+  expect(mixed).toEqual([]);
+
+  // Two at once: whoever comes second decides about what the first one saved.
+  const move = (address: string) =>
+    app
+      .changeFields(USER, "beszel", (saved) =>
+        app.changesFor(beszel, saved, { address }, true),
+      )
+      .then(() => read(beszel));
+  await Promise.all([move("http://a"), move("http://b")]).catch(() => {});
+  const { rows } = await database.query("select field from connector_fields");
+  expect(rows.map(({ field }) => field).toSorted()).toEqual([
+    "address",
+    "email",
+  ]);
 });

@@ -3,8 +3,9 @@ import {
   type Service,
   seal,
   unseal,
+  type Values,
 } from "@agent-tools/internal";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { settings } from "../settings";
 import { db } from "./client";
 import { connectorFields } from "./schema";
@@ -35,45 +36,64 @@ export const neonKeyStore: KeyStore = {
   },
 };
 
-/** Adds or replaces a value. Not on KeyStore, so tools can't call it. */
-export async function saveField(
-  userId: string,
-  service: Service,
-  field: string,
-  value: string,
-): Promise<void> {
-  const encryptedValue = seal(
-    settings().KEY_ENCRYPTION_KEY,
-    labelOf(userId, service, field),
-    value,
-  );
-  await db()
-    .insert(connectorFields)
-    .values({ userId, service, field, encryptedValue })
-    .onConflictDoUpdate({
-      target: [
-        connectorFields.userId,
-        connectorFields.service,
-        connectorFields.field,
-      ],
-      set: { encryptedValue, updatedAt: new Date() },
-    });
-}
+/** What to save for each field. Undefined removes it. */
+export type Changes = Readonly<Record<string, string | undefined>>;
 
-export async function removeField(
+/**
+ * Changes a user's fields for one service, all at once: whoever reads them
+ * gets the old ones or the new ones, and never a mix. So a password can't be
+ * read together with an address it wasn't saved for. `decide` gets what is
+ * saved, with an empty text for a value that can't be read any more. When it
+ * throws, nothing changes. Not on KeyStore, so tools can't call it.
+ */
+export async function changeFields(
   userId: string,
   service: Service,
-  field: string,
+  decide: (saved: Values) => Changes,
 ): Promise<void> {
-  await db()
-    .delete(connectorFields)
-    .where(
-      and(
-        eq(connectorFields.userId, userId),
-        eq(connectorFields.service, service),
-        eq(connectorFields.field, field),
-      ),
+  const key = settings().KEY_ENCRYPTION_KEY;
+  const rowsOf = and(
+    eq(connectorFields.userId, userId),
+    eq(connectorFields.service, service),
+  );
+  await db().transaction(async (transaction) => {
+    // Two at once would each decide without the other. Rows that don't exist yet can't be locked.
+    const lock = `connector_fields/${userId}/${service}`;
+    await transaction.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`,
     );
+    const rows = await transaction.select().from(connectorFields).where(rowsOf);
+    const saved = rows.map(({ field, encryptedValue }) => {
+      try {
+        const label = labelOf(userId, service, field);
+        return [field, unseal(key, label, encryptedValue)];
+      } catch {
+        return [field, ""];
+      }
+    });
+    const changes = Object.entries(decide(Object.fromEntries(saved)));
+    for (const [field, value] of changes) {
+      if (value === undefined) {
+        await transaction
+          .delete(connectorFields)
+          .where(and(rowsOf, eq(connectorFields.field, field)));
+        continue;
+      }
+      const label = labelOf(userId, service, field);
+      const encryptedValue = seal(key, label, value);
+      await transaction
+        .insert(connectorFields)
+        .values({ userId, service, field, encryptedValue })
+        .onConflictDoUpdate({
+          target: [
+            connectorFields.userId,
+            connectorFields.service,
+            connectorFields.field,
+          ],
+          set: { encryptedValue, updatedAt: new Date() },
+        });
+    }
+  });
 }
 
 export function listSavedFields(userId: string) {

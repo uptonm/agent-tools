@@ -12,6 +12,7 @@ import { readLogin, SIGNED_OUT } from "../saved-login";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
 import { createLock, MAX_AHEAD_MS } from "./lock";
+import { searchOwnNetwork } from "./search";
 
 const DEFAULT_PORT = 8765;
 // A 3 MB file for a device grows when it is wrapped.
@@ -27,6 +28,8 @@ function nameOf(ask: HomeBoxAsk): string {
       return `check ${ask.service}`;
     case "sign-in":
       return `sign-in ${ask.service} ${ask.step.name}`;
+    case "find":
+      return `find ${ask.service}`;
   }
 }
 
@@ -73,7 +76,7 @@ export async function serve(argv: string[]): Promise<void> {
 
       const startedAt = performance.now();
       const { ask, id } = opened.request;
-      const { known, result } = await answer(ask);
+      const { known, result } = await answer(ask, searchOwnNetwork);
       log(ask, result, startedAt);
       return new Response(
         sealReply(opened.token, id, { code: codeId, known, result }),

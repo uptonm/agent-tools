@@ -1,4 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
+import { isSurelyNetwork } from "./client";
 import { connect, fields } from "./connect";
 import { checkStatus } from "./operations/controller";
 import { clientTools } from "./tools/clients";
@@ -15,6 +16,7 @@ export const unifi: HomeBoxConnector = {
   label: "UniFi",
   runsOn: "home-box",
   fields,
+  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyNetwork },
   tools: [
     ...controllerTools,
     ...deviceTools,

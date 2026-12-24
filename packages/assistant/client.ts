@@ -3,8 +3,11 @@ import {
   type Device,
   type DeviceAnswer,
   type DeviceRequest,
+  hasManifest,
   hideSecrets,
   hideUrlTokens,
+  jsonIn,
+  makeSure,
   signInDeadline,
   type Tokens,
   ToolError,
@@ -39,18 +42,10 @@ function textOf({ bytes }: DeviceAnswer): string {
   return new TextDecoder().decode(bytes);
 }
 
-function jsonOf(answer: DeviceAnswer): unknown {
-  try {
-    return JSON.parse(textOf(answer));
-  } catch {
-    return undefined;
-  }
-}
-
 /** Home Assistant says what's wrong in `message`. Any other body is never shown. */
 function toToolError(answer: DeviceAnswer, missing?: string): ToolError {
   const { status } = answer;
-  const refusal = refusalSchema.safeParse(jsonOf(answer));
+  const refusal = refusalSchema.safeParse(jsonIn(answer));
   const why = refusal.success ? `: ${refusal.data.message.slice(0, 300)}` : ".";
   switch (status) {
     case 401:
@@ -71,29 +66,8 @@ function toToolError(answer: DeviceAnswer, missing?: string): ToolError {
   }
 }
 
-const manifestSchema = z.object({ name: z.literal(LABEL) });
-
-/**
- * Makes sure that Home Assistant is what answers there, before anything gets a
- * token. Addresses are typed in, and a router may give one to another device.
- * This finds mistakes. It can't tell a machine that pretends.
- */
-async function checkIsHomeAssistant(
-  device: Device,
-  signal?: AbortSignal,
-): Promise<void> {
-  // The app's own description of itself, which needs no login.
-  const answer = await askDevice(device, {
-    path: "/manifest.json",
-    effect: "read",
-    ...(signal && { signal }),
-  });
-  if (manifestSchema.safeParse(jsonOf(answer)).success) return;
-  throw new ToolError(
-    "upstream",
-    `What answers at the ${LABEL} address isn't ${LABEL}, or it's still starting. Nothing was sent. Check the address on the Connectors page.`,
-  );
-}
+// The app's own description of itself, which needs no login.
+export const isHomeAssistant = hasManifest("/manifest.json", LABEL);
 
 const grantSchema = z.object({
   access_token: z.string(),
@@ -110,7 +84,7 @@ export async function askForTokens(
 ): Promise<Tokens> {
   const device = { ...settings, label: LABEL };
   const signal = signInDeadline();
-  await checkIsHomeAssistant(device, signal);
+  await makeSure(device, isHomeAssistant, signal);
   const answer = await askDevice(device, {
     path: "/auth/token",
     method: "POST",
@@ -120,7 +94,7 @@ export async function askForTokens(
   });
   const { status } = answer;
   if (status === 200) {
-    const grant = grantSchema.safeParse(jsonOf(answer));
+    const grant = grantSchema.safeParse(jsonIn(answer));
     if (!grant.success) {
       throw new ToolError("upstream", `${LABEL} sent an unexpected response.`);
     }
@@ -132,7 +106,7 @@ export async function askForTokens(
   }
   // Only its own refusals count. A proxy in front, or Home Assistant while it
   // starts, sends something else, and then the sign-in still works later.
-  const refusal = oauthErrorSchema.safeParse(jsonOf(answer)).data?.error;
+  const refusal = oauthErrorSchema.safeParse(jsonIn(answer)).data?.error;
   if (status === 403 && refusal === "access_denied") {
     throw new ToolError(
       "unauthorized",
@@ -150,7 +124,7 @@ export async function endSignIn(
 ): Promise<void> {
   const device = { ...settings, label: LABEL };
   const signal = signInDeadline();
-  await checkIsHomeAssistant(device, signal);
+  await makeSure(device, isHomeAssistant, signal);
   const { status } = await askDevice(device, {
     path: "/auth/revoke",
     method: "POST",
@@ -175,7 +149,7 @@ export function createAssistantClient(
     request: DeviceRequest,
     missing?: string,
   ): Promise<DeviceAnswer> {
-    checked ??= checkIsHomeAssistant(device);
+    checked ??= makeSure(device, isHomeAssistant);
     await checked;
     const answer = await askDevice(device, {
       ...request,
@@ -187,7 +161,7 @@ export function createAssistantClient(
 
   function parse<Data extends z.ZodType>(answer: DeviceAnswer, schema: Data) {
     // A camera's state holds a token that shows its picture without a login.
-    const parsed = schema.safeParse(hideSecrets(jsonOf(answer)));
+    const parsed = schema.safeParse(hideSecrets(jsonIn(answer)));
     if (parsed.success) return parsed.data;
     throw new ToolError("upstream", `${LABEL} sent an unexpected response.`, {
       cause: parsed.error,

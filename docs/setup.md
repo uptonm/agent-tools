@@ -274,20 +274,31 @@ If Cloudflare refuses the service token although it's right, look at **Security*
 - **To replace our token**, select **Replace** next to it. The box picks up the new one by itself.
 - **If the box is lost**, revoke its machine on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
 
+## Find a device at home
+
+Under Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect, the [Connectors](https://tools.uptonm.dev/connectors) page has a **Find … on my network** button. The home box then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
+
+- It finds a service only on the box's own network and on its usual port. Otherwise, type the address in.
+- If the page says that a certificate is self-signed, turn on **accept a self-signed certificate** for a device that you know is yours.
+- When you change an address, enter the password again too. The saved one never goes to a new address.
+- Before the box sends a key or password, it checks that the right service answers. If a tool says that something else answers at the address, nothing was sent.
+
 ## Home Assistant
 
 It runs on the home box, so set that up first, and update the box if the Home box page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-1. On [Connectors](https://tools.uptonm.dev/connectors), under **Home Assistant**, open **Settings** and enter the address. `home` has it: `url`, under `assistant`. Both the home box and the browser you're using have to be able to open it, so do this at home.
-2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself. Select **Save**.
+1. On [Connectors](https://tools.uptonm.dev/connectors), under **Home Assistant**, open **Settings**. Select **Find Home Assistant on my network**, then **Use** next to the address that is yours. Or enter the address yourself and select **Save**. `home` has it: `url`, under `assistant`. Both the home box and the browser you're using have to be able to open it, so do this at home.
+2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself.
 3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
-Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at.
+Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
 
 ## Beszel
 
 It runs on the home box, so set that up first.
+
+On [Connectors](https://tools.uptonm.dev/connectors), under **Beszel**, select **Find Beszel on my network**. Check that the address is yours, enter the email and password, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                              |
 | -------------------------------- | -------------------------------------------------------------------------------- |
@@ -303,6 +314,8 @@ It has to be a user with a password. One that signs in through another service c
 ## Uptime Kuma
 
 It runs on the home box, so set that up first.
+
+On [Connectors](https://tools.uptonm.dev/connectors), under **Uptime Kuma**, select **Find Uptime Kuma on my network**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
@@ -321,6 +334,8 @@ There are two ways in, and you can save both:
 ## UniFi
 
 It runs on the home box, so set that up first.
+
+On [Connectors](https://tools.uptonm.dev/connectors), under **UniFi**, select **Find UniFi on my network**. Check that the address is yours, enter the API key, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                       |
 | -------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -342,6 +357,8 @@ The key is for UniFi only. The Protect tools need a username and password.
 ## UniFi Protect
 
 It runs on the home box, so set that up first.
+
+On [Connectors](https://tools.uptonm.dev/connectors), under **UniFi Protect**, select **Find UniFi Protect on my network**. Check that the address is yours, enter the username and password, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                       |
 | -------------------------------- | ----------------------------------------------------------------------------------------- |

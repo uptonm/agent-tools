@@ -217,6 +217,8 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 const refused = (msg: string, status = 400) =>
   json({ meta: { rc: "error", msg }, data: [] }, status);
 
+const CONSOLE = { name: "Console", hardware: { shortname: "UDMPRO" } };
+
 interface Change {
   method: string;
   path: string;
@@ -312,10 +314,13 @@ export function startFakeUnifi() {
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
+      const { pathname, searchParams } = new URL(request.url);
+      // The console tells anyone what it is, and has no other apps.
+      if (pathname === "/api/system") return json(CONSOLE);
+      if (!pathname.startsWith("/proxy/network/")) return json({}, 404);
       if (request.headers.get("x-api-key") !== UNIFI_KEY) {
         return refused("api.err.LoginRequired", 401);
       }
-      const { pathname, searchParams } = new URL(request.url);
       const text = await request.text();
       const change = {
         method: request.method,

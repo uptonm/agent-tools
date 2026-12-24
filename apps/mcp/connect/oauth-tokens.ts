@@ -1,4 +1,5 @@
 import {
+  addressFields,
   type Connector,
   type Tokens,
   ToolError,
@@ -7,7 +8,7 @@ import {
 import { z } from "zod";
 import { changeConnection, readConnection } from "../db/connections";
 import { pick, settingsOf } from "./saved";
-import { type Origin, signInOf, stepsOf } from "./steps";
+import { type Origin, stepsOf } from "./steps";
 
 /** Access tokens are replaced this long before they expire, so one lasts through a call. */
 const MARGIN_MS = 5 * 60_000;
@@ -23,9 +24,9 @@ export const originOf = ({
   tied: tiedSchema.parse(JSON.parse(tied)),
 });
 
-/** The settings that a sign-in at this service is tied to. */
+/** The settings that a sign-in at this service is tied to: where its tokens go. */
 export const tiedSettings = (connector: Connector, settings: Values): Values =>
-  pick(settings, signInOf(connector).tiedTo ?? []);
+  pick(settings, addressFields(connector.fields));
 
 /** What to save. */
 export function withTokens(
@@ -52,10 +53,10 @@ async function checkTies(
   connector: Connector,
   { tied }: Origin,
 ): Promise<void> {
-  const { tiedTo = [] } = signInOf(connector);
-  if (tiedTo.length === 0) return;
+  const addresses = addressFields(connector.fields);
+  if (addresses.length === 0) return;
   const settings = await settingsOf(userId, connector);
-  const changed = tiedTo.find((name) => settings[name] !== tied[name]);
+  const changed = addresses.find((name) => settings[name] !== tied[name]);
   if (changed === undefined) return;
   const { label } = connector.fields[changed] ?? { label: changed };
   throw new ToolError(

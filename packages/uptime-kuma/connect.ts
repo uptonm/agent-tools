@@ -11,6 +11,7 @@ export const fields = {
     label: "address",
     kind: "setting",
     required: true,
+    isAddress: true,
     help: "On your home network, such as http://192.168.1.5:3001.",
   },
   username: {

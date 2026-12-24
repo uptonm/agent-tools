@@ -1,4 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
+import { isKuma } from "./client";
 import { connect, fields } from "./connect";
 import { checkStatus } from "./operations/status";
 import { getMonitorTool } from "./tools/get-monitor";
@@ -15,6 +16,7 @@ export const uptimeKuma: HomeBoxConnector = {
   label: "Uptime Kuma",
   runsOn: "home-box",
   fields,
+  find: { addressOn: (host) => `http://${host}:3001`, isAt: isKuma },
   tools: [
     getSummaryTool,
     listMonitorsTool,

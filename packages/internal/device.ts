@@ -83,6 +83,19 @@ export function deviceSocket(device: Device) {
   };
 }
 
+/** Whether a device's certificate passes the usual checks. False as well when it doesn't answer. */
+export async function hasTrustedCertificate(
+  address: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  try {
+    await fetch(address, { method: "HEAD", redirect: "manual", signal });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function isCertificateError(error: unknown): boolean {
   return /CERT|SIGNATURE|ISSUER/.test(String(Object(error).code));
 }

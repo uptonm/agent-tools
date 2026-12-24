@@ -20,6 +20,7 @@ const PATHS = {
   call: "/v1/ask",
   check: "/v1/ask",
   "sign-in": "/v1/sign-in",
+  find: "/v1/find",
 } as const;
 export const homeBoxPathOf = ({ kind }: Pick<HomeBoxAsk, "kind">) =>
   PATHS[kind];
@@ -77,8 +78,23 @@ const askSchema = z.discriminatedUnion("kind", [
     }),
     step: signInStepSchema,
   }),
+  /** Looks for the service on the box's own network. The box knows where and how, so nothing else is in here. */
+  z.object({ kind: z.literal("find"), service: z.string() }),
 ]);
 export type HomeBoxAsk = z.output<typeof askSchema>;
+
+export const MAX_FOUND = 10;
+/** What a search found. Only what the box worked out, never a text that a device sent. */
+export const foundSchema = z
+  .array(
+    z.object({
+      address: z.url(),
+      /** False for a certificate that nobody signed. */
+      isTrusted: z.boolean(),
+    }),
+  )
+  .max(MAX_FOUND);
+export type Found = z.output<typeof foundSchema>;
 
 const requestSchema = z.object({
   id: z.uuid(),

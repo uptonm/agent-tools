@@ -2,6 +2,9 @@ import {
   askDevice,
   type Device,
   deviceSocket,
+  hasManifest,
+  jsonIn,
+  makeSure,
   ToolError,
 } from "@agent-tools/internal";
 import { io, type Socket } from "socket.io-client";
@@ -34,29 +37,24 @@ export interface EventCollector {
   isComplete(): boolean;
 }
 
+export const isKuma = hasManifest("/manifest.json", LABEL);
+
 /** Reads a public JSON route. Gives undefined when Kuma answers 404. */
 export async function getPublic<Schema extends z.ZodType>(
   settings: KumaSettings,
   path: string,
   schema: Schema,
 ): Promise<z.output<Schema> | undefined> {
-  const { status, bytes } = await askDevice(
+  const answer = await askDevice(
     { ...settings, label: LABEL },
     { path: `/api/status-page/${path}`, effect: "read" },
   );
+  const { status } = answer;
   if (status === 404) return undefined;
   if (status !== 200) {
     throw new ToolError("upstream", `Uptime Kuma returned ${status}.`);
   }
-  return parseKuma(schema, jsonOf(bytes));
-}
-
-function jsonOf(bytes: Uint8Array): unknown {
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    return undefined;
-  }
+  return parseKuma(schema, jsonIn(answer));
 }
 
 /**
@@ -68,10 +66,9 @@ export async function collectSignedIn(
   settings: SignedInSettings,
   collector: EventCollector,
 ): Promise<void> {
-  const { url, rejectUnauthorized } = deviceSocket({
-    ...settings,
-    label: LABEL,
-  });
+  const device = { ...settings, label: LABEL };
+  await makeSure(device, isKuma);
+  const { url, rejectUnauthorized } = deviceSocket(device);
   const socket = io(url, {
     transports: ["websocket"],
     // Its own connection, instead of one kept and shared per address.
