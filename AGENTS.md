@@ -33,7 +33,7 @@ Three kinds of values are involved, and each has one place:
 
 Export a `connection` and put it on the `Connector`. Its types, in `packages/internal/connection.ts`, say what each part is for. The hosted app does the rest for every service alike, in `apps/mcp/connect`: both pages, the state, the callback at `/connectors/<service>/callback`, encryption, refreshing, and Disconnect. Nothing under `apps/mcp` should name your service.
 
-**`kind: "installed"`** is for an app that's installed on an account: GitHub, Discord, Vercel. Copy `packages/github/connection.ts`. `find` has to prove where the app is installed by asking the service, with the app's own credential or with the one-time code. An ID from the address can be made up. When the service names itself in `issuer`, check it. If anyone could have installed the app, refuse.
+**`kind: "installed"`** is for an app that's installed on an account: GitHub, Discord, Vercel. Copy `packages/github/connection.ts`. `find` has to prove where the app is installed by asking the service, with the app's own credential or with the one-time code. An ID from the address can be made up. When the service names itself in `issuer`, check it. If anyone could have installed the app, refuse. When the server's own credential reaches more than one user's data, as a bot does, check every ID that a tool takes against the connection, as `packages/discord/operations/check-channel.ts` does.
 
 **`kind: "oauth"`** is for signing in: Linear, Google, Spotify, Home Assistant. `tests/fake-oauth.ts` has two small ones.
 
@@ -48,7 +48,7 @@ For both kinds:
 1. **Name what the tools need** of the server's app in `app.forTools`. Only those fields reach your tools, through `readFields`. Leave out a client secret that only signing in uses.
 2. **Check the app** in `app.check`, with a call that fails for a wrong ID or key. Nothing is saved until it passes. If the service has no such call, check what you can and say so in the field's help.
 3. **Write the steps** for making the app in `app.steps`: a link, what to enter, and what to bring back. Give the callback address in `copy`. Link to a form that's already filled in where the service has one. Mark a step `hasSecret` when it shows or needs one, because the owner may hand the others to an agent. `docs/setup.md` points to these steps and doesn't repeat them.
-4. **Test the whole way,** as `tests/github-setup.test.ts` does: Server setup, Connect, a forged way back, a tool, Disconnect.
+4. **Test the whole way:** Server setup, Connect, a forged way back, every tool, Disconnect. Give the service's entry in `tests/connector-cases.ts` a `connect`, and that runs for it. Test the service's own refusals next to its tools, as `tests/discord.test.ts` does.
 
 A connector that asks for keys today has values saved. If they're the server's app, move them in the deploy, so nobody has to enter them again: `git show 2b7cd9c:apps/mcp/db/move-github-app.ts` is how GitHub's were moved. Keep the old rows until the new ones are proven live. A key can't become an OAuth sign-in, so name the old field in `connection.oldFields`. Tools get it until the user has pressed Connect. Take it out once the new connection is proven live.
 

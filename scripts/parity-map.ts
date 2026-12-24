@@ -136,8 +136,14 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "vercel_get_domain",
     note: "Vercel's docs no longer list nameservers and DNS records, so they're left out when missing. home showed empty lists.",
   },
-  "discord list-channels": { tool: "discord_list_channels" },
-  "discord get-messages": { tool: "discord_get_messages" },
+  "discord list-channels": {
+    tool: "discord_list_channels",
+    note: "Only for the connected server, so `guildId` is gone. To use another one, connect it.",
+  },
+  "discord get-messages": {
+    tool: "discord_get_messages",
+    note: "Only in the connected server.",
+  },
   "discord send-message": {
     tool: "discord_send_message",
     note: "Needs confirmation. @everyone, @here and roles notify nobody unless `allowMassMentions` is set.",

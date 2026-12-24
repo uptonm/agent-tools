@@ -72,19 +72,17 @@ To replace the key, make a new one the same way and save it under **Replace the 
 
 ## Discord
 
-| Field     | Where it comes from                                                                |
-| --------- | ---------------------------------------------------------------------------------- |
-| bot token | `home` has it, as a secret: `discord:botToken`. The same bot can keep serving both |
-| server ID | `home` has it: `guildId`, under `discord`                                          |
+The tools act as a bot, in the one server that you connect. They refuse every other server the bot is in, and its direct messages. To use another server, connect that one instead.
 
-If the token is lost, or for a new bot:
+**Connect:** open https://tools.uptonm.dev/connectors, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
 
-1. Open https://discord.com/developers/applications and pick the app, or select **New Application**.
-2. Under **Bot**, select **Reset Token** and copy it. The old token stops working at once, in `home` too.
-3. On the same page, turn on **Message Content Intent**. Without it, messages come back empty.
-4. For a new bot: under **OAuth2**, tick `bot`, then **View Channels**, **Send Messages** and **Read Message History**. Open the address it makes and add the bot to the server.
+**Disconnect Discord** only forgets the server here. To remove the bot, open the server's settings in Discord, then **Integrations**.
 
-Leave out the **Mention Everyone** permission unless the bot should be able to notify the whole server.
+### The server's Discord app
+
+The server needs one app with a bot, which only the owner sets up, by following the steps at https://tools.uptonm.dev/server-setup#discord. Nothing is saved unless Discord accepts it.
+
+`home` has a bot that can serve both. Its token is there as a secret: `discord:botToken`. Copy that one instead of selecting **Reset Token**, which would sign `home` out. The client ID and client secret are new: `home` doesn't have them.
 
 ## Vercel
 

@@ -1,5 +1,6 @@
 import type { Connector } from "@agent-tools/internal";
-import { connect, fields } from "./connect";
+import { connect } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
 import { getMessagesTool } from "./tools/get-messages";
 import { listChannelsTool } from "./tools/list-channels";
@@ -9,7 +10,8 @@ export const discord: Connector = {
   service: "discord",
   label: "Discord",
   runsOn: "hosted",
-  fields,
+  fields: {},
+  connection,
   tools: [listChannelsTool, getMessagesTool, sendMessageTool],
   status: async (context) => checkStatus(await connect(context)),
 };

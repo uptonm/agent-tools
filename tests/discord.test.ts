@@ -1,12 +1,19 @@
 import { expect, test } from "bun:test";
 import { discord } from "@agent-tools/discord";
-import type { ToolContext } from "@agent-tools/internal";
+import type { InstalledApp, ToolContext } from "@agent-tools/internal";
 import {
+  addBot,
   countMessages,
+  DIRECT_MESSAGES,
+  FAKE_BLIND_BOT_TOKEN,
   FAKE_BOT_TOKEN,
+  FAKE_DISCORD_APP,
   FAKE_GUILD,
   GENERAL,
   lastMessage,
+  OTHER_BOT_TOKEN,
+  OTHER_CHANNEL,
+  OTHER_GUILD,
   PRIVATE,
 } from "./fake-discord";
 
@@ -50,9 +57,7 @@ test("list_channels shows only text channels", async () => {
     { id: PRIVATE, name: "private", topic: null },
   ];
   expect(await call("list_channels")).toEqual({ channels });
-  const input = { guildId: FAKE_GUILD };
   const saved = { guildId: "100000000000000009" };
-  expect(await call("list_channels", input, saved)).toEqual({ channels });
   await expect(call("list_channels", {}, saved)).rejects.toMatchObject({
     code: "not_found",
     message: "Discord: Unknown Guild (10004).",
@@ -96,6 +101,37 @@ test("nothing is sent without confirmation, and the refusal leaves out the text"
   expect(countMessages()).toBe(before);
 });
 
+test("the tools only reach the connected server", async () => {
+  const before = countMessages();
+  await expect(
+    call("list_channels", { guildId: OTHER_GUILD }),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+
+  // One answer for them all, so it doesn't say which of these IDs are real.
+  const refusal = {
+    code: "not_found",
+    message:
+      "The connected Discord server has no such channel, or the bot can't see it.",
+  };
+  const UNKNOWN = "200000000000000099";
+  for (const id of [OTHER_CHANNEL, DIRECT_MESSAGES, PRIVATE, UNKNOWN]) {
+    const read = call("get_messages", { channelId: id });
+    await expect(read).rejects.toMatchObject(refusal);
+    await expect(send("Hello", { channelId: id })).rejects.toMatchObject(
+      refusal,
+    );
+  }
+  expect(countMessages()).toBe(before);
+
+  // The bot does reach the other server, for whoever connected that one.
+  const theirs = { guildId: OTHER_GUILD };
+  const input = { channelId: OTHER_CHANNEL };
+  expect(await call("get_messages", input, theirs)).toHaveProperty("messages");
+  await expect(
+    call("get_messages", { channelId: GENERAL }, theirs),
+  ).rejects.toMatchObject(refusal);
+});
+
 test("mass mentions notify nobody unless asked for", async () => {
   const text = "@everyone @here <@&500000000000000001> <@400000000000000001>";
   await send(text);
@@ -104,18 +140,12 @@ test("mass mentions notify nobody unless asked for", async () => {
   expect(lastMessage()?.notified).toEqual(["everyone", "roles", "users"]);
 });
 
-test("a refusal says what's wrong, and a channel's is not blamed on the token", async () => {
-  await expect(
-    call("get_messages", { channelId: PRIVATE }),
-  ).rejects.toMatchObject({
-    code: "upstream",
-    message: "Discord: Missing Access (50001).",
-  });
+test("a refusal says what's wrong", async () => {
   await expect(
     call("list_channels", {}, { botToken: "old" }),
   ).rejects.toMatchObject({
     code: "unauthorized",
-    message: "discord.com rejected the key.",
+    message: "Discord rejected the bot token.",
   });
   // An id goes into the address, so it can't be anything else.
   await expect(
@@ -124,8 +154,70 @@ test("a refusal says what's wrong, and a channel's is not blamed on the token", 
 });
 
 test("the status check names the bot and its server", async () => {
-  expect(await discord.status(context())).toEqual({
-    bot: "home-bot",
-    server: "Home",
+  const names = { bot: "home-bot", server: "Home" };
+  expect(await discord.status(context())).toEqual({ ...names, warning: null });
+  const blind = context({ botToken: FAKE_BLIND_BOT_TOKEN });
+  expect(await discord.status(blind)).toEqual({
+    ...names,
+    warning: expect.stringContaining("Message Content Intent"),
   });
+});
+
+const connection = discord.connection as InstalledApp;
+const redirectUri = "https://tools.example.com/connectors/discord/callback";
+
+/** Goes to Discord's page and says yes there. */
+async function answerOf(guildId = FAKE_GUILD) {
+  const page = await connection.installPage(FAKE_DISCORD_APP, {
+    state: "state",
+    redirectUri,
+  });
+  expect(page).not.toContain(FAKE_DISCORD_APP.clientSecret);
+  const { code, iss: issuer } = addBot(new URL(page), guildId);
+  return { code, issuer, verifier: "", redirectUri };
+}
+
+test("Connect takes the server from Discord's own answer", async () => {
+  expect(
+    await connection.find(FAKE_DISCORD_APP, await answerOf(OTHER_GUILD)),
+  ).toEqual({ guildId: OTHER_GUILD });
+
+  // The bot may be in servers that others added it to, so there is no looking for one.
+  expect(await connection.find(FAKE_DISCORD_APP)).toBeUndefined();
+  const denied = { ...(await answerOf()), code: undefined };
+  expect(await connection.find(FAKE_DISCORD_APP, denied)).toBeUndefined();
+});
+
+test("Connect refuses an answer that isn't Discord's, and a code that was used", async () => {
+  const answer = await answerOf();
+  for (const issuer of [undefined, "https://discord.com.example.com"]) {
+    await expect(
+      connection.find(FAKE_DISCORD_APP, { ...answer, issuer }),
+    ).rejects.toMatchObject({
+      code: "unauthorized",
+      message: expect.stringContaining("didn't come from Discord"),
+    });
+  }
+  // Those didn't use up the code.
+  await connection.find(FAKE_DISCORD_APP, answer);
+  await expect(connection.find(FAKE_DISCORD_APP, answer)).rejects.toMatchObject(
+    { code: "unauthorized", message: expect.stringContaining("Connect again") },
+  );
+});
+
+test("the server's app is checked before it's saved", async () => {
+  const check = (values: object) =>
+    connection.app.check({ ...FAKE_DISCORD_APP, ...values });
+  await check({});
+  for (const [values, message] of [
+    [{ clientId: "home-bot" }, "The client ID is a number."],
+    [{ clientSecret: "wrong" }, "Discord rejected the app's client ID or"],
+    [{ clientId: "600000000000000002" }, "Discord rejected the app's client"],
+    [{ botToken: "wrong" }, "Discord rejected the bot token."],
+    [{ botToken: OTHER_BOT_TOKEN }, "The bot token belongs to another app"],
+  ] as const) {
+    await expect(check(values)).rejects.toMatchObject({
+      message: expect.stringContaining(message),
+    });
+  }
 });

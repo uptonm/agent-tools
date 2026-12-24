@@ -259,8 +259,8 @@ What holds for all of them:
 
 | home                    | home's effect | Tool                    | Tool's effect | What's different                                                                                |
 | ----------------------- | ------------- | ----------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
-| `discord list-channels` | read          | `discord_list_channels` | read          |                                                                                                 |
-| `discord get-messages`  | read          | `discord_get_messages`  | read          |                                                                                                 |
+| `discord list-channels` | read          | `discord_list_channels` | read          | Only for the connected server, so `guildId` is gone. To use another one, connect it.            |
+| `discord get-messages`  | read          | `discord_get_messages`  | read          | Only in the connected server.                                                                   |
 | `discord send-message`  | write         | `discord_send_message`  | write         | Needs confirmation. @everyone, @here and roles notify nobody unless `allowMassMentions` is set. |
 
 ## vercel: 7 of 10

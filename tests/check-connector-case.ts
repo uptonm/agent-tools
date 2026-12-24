@@ -7,12 +7,68 @@ import type { createClients } from "./clients";
 import type { ConnectorCase } from "./connector-cases";
 import { OWNER } from "./fake-clerk";
 
+type Clients = Awaited<ReturnType<typeof createClients>>;
+
+/** From an empty server to a connected service. Returns every page that was shown. */
+async function connectService(
+  clients: Clients,
+  { service, connect }: ConnectorCase,
+): Promise<string[]> {
+  const { label = "" } =
+    connectors.find((each) => each.service === service) ?? {};
+  if (!connect) return [];
+  const { createBrowser, comeBack, pressConnect, saveServerApp } = clients;
+  const browser = createBrowser(OWNER);
+  const seen: string[] = [];
+  const show = (page: string) => {
+    seen.push(page);
+    return page;
+  };
+
+  // Every value is checked, so a wrong one is never saved.
+  for (const key of Object.keys(connect.app)) {
+    const wrong = { ...connect.app, [key]: "wrong" };
+    const page = show(await saveServerApp(browser, service, wrong));
+    expect({ key, page }).toEqual({
+      key,
+      page: expect.stringContaining("Not saved. "),
+    });
+  }
+  show(await saveServerApp(browser, service, connect.app));
+  expect(show(await comeBack(browser, service, {}))).toContain(
+    "This sign-in was not started here",
+  );
+
+  const notConnected = `${label} was not connected`;
+  const refused = await pressConnect(browser, label);
+  const no = {
+    error: "access_denied",
+    state: refused.searchParams.get("state") ?? "",
+  };
+  expect(show(await comeBack(browser, service, no))).toContain(notConnected);
+
+  // Somebody else's good answer doesn't connect this browser to their account.
+  const theirs = connect.approve(await pressConnect(browser, label));
+  const stranger = createBrowser(OWNER);
+  await pressConnect(stranger, label);
+  expect(show(await comeBack(stranger, service, theirs))).toContain(
+    "This sign-in was not started here",
+  );
+
+  const answer = connect.approve(await pressConnect(browser, label));
+  const done = show(await comeBack(browser, service, answer));
+  expect(done).toContain(`${label} is connected.`);
+  expect(done).toContain(`Disconnect ${label}`);
+  return seen;
+}
+
 /** Calls every tool of a connector through the compiled CLI and MCP, and looks for leaks. */
 export async function checkConnectorCase(
-  clients: Awaited<ReturnType<typeof createClients>>,
+  clients: Clients,
   database: Pool,
-  { service, fields, secrets, privateText = [], calls }: ConnectorCase,
+  connectorCase: ConnectorCase,
 ): Promise<void> {
+  const { service, fields, secrets, privateText = [], calls } = connectorCase;
   const { callMcp, createBrowser, createSignedInMachine } = clients;
   const connector = connectors.find((each) => each.service === service);
   const names = connector?.tools.map(({ name }) => name);
@@ -20,12 +76,11 @@ export async function checkConnectorCase(
 
   const machine = await createSignedInMachine();
   const token = await machine.token();
-  await createBrowser(OWNER).submit(
-    "/connectors",
-    `value="${service}"`,
-    fields,
-  );
-  const seen: string[] = [];
+  const seen = await connectService(clients, connectorCase);
+  if (fields) {
+    const form = `value="${service}"`;
+    await createBrowser(OWNER).submit("/connectors", form, fields);
+  }
 
   for (const [name, input] of Object.entries(calls)) {
     const [, ...action] = name.split("_");
@@ -76,10 +131,20 @@ export async function checkConnectorCase(
   const page = await createBrowser(OWNER).open("/connectors");
   seen.push(stdout, await page.text());
   const { rows } = await database.query(
-    "select activity::text as row from activity union all select connector_fields::text from connector_fields",
+    "select activity::text as row from activity union all select connector_fields::text from connector_fields union all select connections::text from connections union all select server_apps::text from server_apps",
   );
   const stored = rows.map(({ row }) => row).join("\n");
   for (const text of privateText) expect(stored).not.toContain(text);
   seen.push(stored);
   for (const secret of secrets) expect(seen.join("\n")).not.toContain(secret);
+
+  if (connectorCase.connect) {
+    const { label = "" } = connector ?? {};
+    await createBrowser(OWNER).submit("/connectors", `>Disconnect ${label}<`);
+    const [name = "", input = {}] = Object.entries(calls)[0] ?? [];
+    expect(await callMcp(token, name, input)).toMatchObject({
+      isError: true,
+      text: `missing_key: ${label} isn't connected. Connect it on the Connectors page.`,
+    });
+  }
 }
