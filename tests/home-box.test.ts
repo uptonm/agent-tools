@@ -22,7 +22,14 @@ import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
-import { createClients, findForm, pageOf, stateOn, visible } from "./clients";
+import {
+  createClients,
+  findForm,
+  OPEN_ITS_PAGE,
+  pageOf,
+  stateOn,
+  visible,
+} from "./clients";
 import { APP_HOST, OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
@@ -263,7 +270,7 @@ test("setup knows Cloudflare Access by its refusal too", async () => {
 
 test("a call goes to the device and back, over the CLI and MCP, and leaves no keys behind", async () => {
   await setUp();
-  expect(await connectAssistant()).toContain("Home Assistant is connected.");
+  expect(await connectAssistant()).toContain("Home Assistant is connected");
   // Its subnet is saved, so the page asks Sonos as well.
   const house = startFakeSonos();
   const page = await readPage();
@@ -592,25 +599,24 @@ test("a box that's offline can't end a sign-in, so it stays", async () => {
   // Its page leads to what has to be fixed first, and to no sign-in.
   const page = await readPage(pageOf("Home Assistant"));
   expect(page).toContain(">Fix Home Connection<");
-  expect(page).not.toMatch(
-    />(Connect Home Assistant|(Sign in|Connect) again)</,
-  );
+  expect(page).not.toMatch(/>(Open Home Assistant|(Sign in|Connect) again)</);
 
   // Nobody is sent to sign in for nothing, not even by a page that was opened before.
   cloudflare.state.tunnel = "up";
   await disconnectAssistant();
-  const path = pageOf("Home Assistant");
-  const form = findForm(await readPage(path), ">Connect Home Assistant<");
+  const browser = createBrowser(OWNER);
+  const start = pageOf("Home Assistant");
+  const path = await clients.chooseAddress(browser, start);
+  const form = findForm(await readPage(path), OPEN_ITS_PAGE);
   const body = new FormData();
   for (const [name, value] of form.untouched) body.append(name, value);
   cloudflare.state.tunnel = "down";
-  const browser = createBrowser(OWNER);
   const { headers } = await browser.open(path, { method: "POST", body });
   expect(await readPage(headers.get("location") ?? "")).toContain(
     "Home Connection offline",
   );
   cloudflare.state.tunnel = "up";
-  expect(await connectAssistant()).toContain("Home Assistant is connected.");
+  expect(await connectAssistant()).toContain("Home Assistant is connected");
   expect((await getConfig()).stderr).toBe("");
 });
 
@@ -930,7 +936,7 @@ test("a self-signed certificate works only once it's accepted", async () => {
     "Home Assistant's certificate isn't trusted. If it's self-signed, accept that on the Connectors page.",
   );
   await saveAssistant({ address: secure.address, acceptSelfSigned: "yes" });
-  expect(await connectAssistant(secure)).toContain("is connected.");
+  expect(await connectAssistant(secure)).toContain("is connected");
   expect((await getConfig()).stderr).toBe("");
   await secure.stop();
   await saveAssistant({});

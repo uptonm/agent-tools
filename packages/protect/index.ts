@@ -24,4 +24,16 @@ export const protect: HomeBoxConnector = {
   runsOn: "home-box",
   access: "off",
   fields,
+  keyPage: {
+    open: "/protect/integrations/",
+    steps: [
+      "Sign in as the console’s owner or as a Super Admin.",
+      "Name the key Agent Tools, and press Create API Key.",
+      "Copy the key. Protect shows it only once.",
+    ],
+    elsewhere:
+      "Not there? Older versions have it under Settings, Control Plane, Integrations.",
+    bringsBack: ["apiKey"],
+    sameAs: "unifi",
+  },
 };

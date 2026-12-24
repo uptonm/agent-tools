@@ -1,12 +1,15 @@
+import { addressFields, type Connector } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
 import { attempt } from "../../../../../attempt";
 import { requireOwner } from "../../../../../auth/clerk";
 import { findConnector } from "../../../../../check-connector";
 import { wayOf } from "../../../../../connect/connect";
+import { settingsOf } from "../../../../../connect/saved";
 import { offeredConnectors } from "../../../../../offered";
 import { goOnPath } from "../../../../connected/go-on-path";
-import { pathOf } from "../../draft";
+import { draftPath, pathOf } from "../../draft";
 import { noticePath } from "../../notice";
+import { nowConnectedPath } from "../../now-connected";
 
 /** Where a service sends the browser back to after its own sign-in page. */
 export async function GET(
@@ -22,6 +25,13 @@ export async function GET(
 
   const answer = new URL(request.url).searchParams;
   const result = await attempt(() => way.finish(userId, connector, answer));
+  if (connector.runsOn === "home-box") {
+    redirect(
+      result.ok
+        ? await nowConnectedPath(userId, connector)
+        : await backToSteps(userId, connector, result.error.message),
+    );
+  }
   // One that this server doesn't offer has no page of its own.
   const hasPage = (await offeredConnectors(userId)).includes(connector);
   const { service, label } = connector;
@@ -34,4 +44,18 @@ export async function GET(
   );
   const next = result.ok && result.output;
   redirect(next ? goOnPath(userId, { label, page, next: String(next) }) : page);
+}
+
+/** To the step before the service's page, at the address from before. */
+async function backToSteps(userId: string, connector: Connector, text: string) {
+  const { service, fields } = connector;
+  const tone = "danger";
+  const [name = ""] = addressFields(fields);
+  const { [name]: address, acceptSelfSigned } = await settingsOf(
+    userId,
+    connector,
+  );
+  if (!address) return noticePath(userId, pathOf(service), { text, tone });
+  const chosen = { address, isTrusted: acceptSelfSigned !== "yes" };
+  return draftPath(userId, { service, text, tone, chosen });
 }

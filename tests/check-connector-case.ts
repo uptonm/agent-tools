@@ -58,7 +58,7 @@ export async function connectService(
 
   const answer = connect.approve(await pressConnect(browser, label));
   const done = show(await comeBack(browser, service, answer));
-  expect(done).toContain(`${label} is connected.`);
+  expect(done).toContain(`${label} is connected`);
   expect(done).toContain(`Disconnect ${label}`);
   return seen;
 }
@@ -69,7 +69,7 @@ export async function checkConnectorCase(
   database: Pool,
   connectorCase: ConnectorCase,
 ): Promise<void> {
-  const { service, fields, privateText = [], calls } = connectorCase;
+  const { service, fields, later, privateText = [], calls } = connectorCase;
   const secrets = [...connectorCase.secrets];
   const { callMcp, createBrowser, createSignedInMachine, saveSettings } =
     clients;
@@ -80,6 +80,7 @@ export async function checkConnectorCase(
   const machine = await createSignedInMachine();
   const token = await machine.token();
   if (fields) await saveSettings(createBrowser(OWNER), service, fields);
+  if (later) await saveSettings(createBrowser(OWNER), service, later);
   const seen = await connectService(clients, connectorCase);
 
   for (const [name, input] of Object.entries(calls)) {

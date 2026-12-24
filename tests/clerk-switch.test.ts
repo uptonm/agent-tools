@@ -156,7 +156,12 @@ async function checkEverythingWorks() {
     ["linear", "Disconnect Linear"],
     ["assistant", "Disconnect Home Assistant"],
   ] as const) {
-    expect(await see(`/connectors/${service}`)).toContain(button);
+    const page = await see(`/connectors/${service}`);
+    expect(page).toContain(button);
+    // Home Assistant has no permissions to pick from.
+    expect(page.includes("New tools may need more permissions")).toBe(
+      service === "linear",
+    );
   }
   expect(await see("/machines")).toContain(">Revoke<");
   expect(stateOn(await see("/home-connection"))).toStartWith("Online");
