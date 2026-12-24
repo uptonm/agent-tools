@@ -51,7 +51,7 @@ function Question({ request, next }: { request: Asked; next: Next }) {
           <AppIconTile name="Agent Tools" src="/mark.svg" size={44} />
         </div>
       }
-      title="Connect this machine?"
+      title="Connect Agent Tools CLI?"
       description={
         <>
           Signed in as <AccountEmail />
@@ -108,7 +108,7 @@ function Outcome({ request, next }: { request: Asked; next: Next }) {
     <LonePage
       icon="check"
       tone="success"
-      title="Connected"
+      title="Agent Tools CLI is connected"
       description={
         next
           ? "The next step is on the Home Connection page."

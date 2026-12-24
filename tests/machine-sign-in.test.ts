@@ -103,7 +103,7 @@ Waiting for you to connect this machine...
 Signed in as ${hostname()}.
 `,
   });
-  expect(page).toContain("<h1>Connected</h1>");
+  expect(page).toContain("<h1>Agent Tools CLI is connected</h1>");
   expect((await machine.run("--help")).exitCode).toBe(0);
 
   const token = await machine.token();
@@ -151,7 +151,7 @@ test("a code from a link is only shown, until the owner says that it matches", a
   const question = matches.response.headers.get("location") ?? "";
   expect(question).toMatch(/^\/device\?request=[0-9a-f-]{36}$/);
   const asked = visible(await (await owner().open(question)).text());
-  expect(asked).toContain("<h1>Connect this machine?</h1>");
+  expect(asked).toContain("<h1>Connect Agent Tools CLI?</h1>");
   expect(asked).toContain("Somebody's laptop");
   expect(asked).toContain("Linux");
   expect(asked).toContain("Less than a minute ago");
@@ -201,7 +201,10 @@ test("a link for Home Connection leads on to it, with the new machine", async ()
     "&for=home-connection&for=home-connection",
   ]) {
     const page = await follow(query);
-    expect([query, page.includes("<h1>Connected</h1>")]).toEqual([query, true]);
+    expect([
+      query,
+      page.includes("<h1>Agent Tools CLI is connected</h1>"),
+    ]).toEqual([query, true]);
     expect([query, page.includes(LEADS_ON)]).toEqual([query, false]);
   }
   const denied = await follow("&for=home-connection", "denied");
@@ -278,7 +281,7 @@ test("each request is answered once, whoever presses, and however often", async 
   // The code still finds it, and only says what became of it.
   const again = await clients.enterCode(code);
   expect(await (await first.open(again)).text()).toContain(
-    "<h1>Connected</h1>",
+    "<h1>Agent Tools CLI is connected</h1>",
   );
 
   const other = await ask();
@@ -443,7 +446,7 @@ test("strangers who ask all the time can't push the owner's request out", async 
   await ask({ address: "192.0.2.1" });
   expect(await count("machine_requests")).toBe(10_000);
   expect(await answerFor(mine.token)).toBe("waiting");
-  expect(await clients.connectMachine(mine.code)).toContain("Connected");
+  expect(await clients.connectMachine(mine.code)).toContain("is connected");
   // It doesn't say where anybody is.
   expect(await saved()).not.toMatch(/198\.51|2001:db8/);
 });
