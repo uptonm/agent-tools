@@ -2,7 +2,7 @@ import { type ParseArgsConfig, parseArgs } from "node:util";
 import { type CatalogTool, ToolError } from "@agent-tools/internal";
 import { readFileFlag } from "./files";
 
-interface Flag {
+export interface Flag {
   /** The tool's input: `targetDate`. */
   name: string;
   /** What to type for it: `target-date`. */

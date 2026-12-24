@@ -10,16 +10,42 @@ export function commandOf(tool: CatalogTool): {
   return { service, action: action.join("-") };
 }
 
-/** The commands that aren't tools. */
-const COMMANDS = {
-  "login [--app <address>]": "Sign this machine in.",
-  "serve [--port <number>]":
-    "Run the local tools of the hosted app, as its Home Connection.",
-  skill: "Tell the coding agents on this machine that this CLI exists.",
-  status: "Check that each connector's saved keys work.",
-  upgrade: "Replace this CLI with the newest release.",
-  version: "Say which release this is, and whether there is a newer one.",
-};
+/** The commands that aren't tools, and the flag that some take. */
+export const COMMANDS: {
+  name: string;
+  /** What else to type. */
+  usage?: string;
+  flag?: string;
+  text: string;
+}[] = [
+  {
+    name: "login",
+    usage: "[--app <address>]",
+    flag: "app",
+    text: "Sign this machine in.",
+  },
+  {
+    name: "completion",
+    usage: "<bash|zsh|fish>",
+    text: "Print what makes the tab key complete commands in that shell.",
+  },
+  {
+    name: "serve",
+    usage: "[--port <number>]",
+    flag: "port",
+    text: "Run the local tools of the hosted app, as its Home Connection.",
+  },
+  {
+    name: "skill",
+    text: "Tell the coding agents on this machine that this CLI exists.",
+  },
+  { name: "status", text: "Check that each connector's saved keys work." },
+  { name: "upgrade", text: "Replace this CLI with the newest release." },
+  {
+    name: "version",
+    text: "Say which release this is, and whether there is a newer one.",
+  },
+];
 
 const rows = (entries: [string, string][]) =>
   entries.map(([name, text]) => `  ${name}\n      ${text}`);
@@ -34,7 +60,12 @@ export function overview(tools: CatalogTool[]): string {
   return [
     "Usage: agent-tools <command>, or agent-tools <service> <tool> [flags]\n",
     "Commands:",
-    ...rows(Object.entries(COMMANDS)),
+    ...rows(
+      COMMANDS.map(({ name, usage, text }) => [
+        usage ? `${name} ${usage}` : name,
+        text,
+      ]),
+    ),
     "\nServices:",
     ...[...counts].map(
       ([service, count]) =>
