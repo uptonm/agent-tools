@@ -310,7 +310,8 @@ test("UniFi in three steps: where it is, its key, and back with that", async () 
   // Copied from the browser, with the page they were on.
   const typed = { address: `${unifi.address}/network/default/dashboard?a=b` };
   const seen = await submit(CHECK_ADDRESS, typed, page);
-  expect(seen.text).toContain(`UniFi answers at ${unifi.address}`);
+  expect(seen.text).toContain("UniFi answers at ");
+  expect(seen.text).toContain(`>${unifi.address}</strong>`);
   expect(seen.text).toContain("Home Connection accepts it at this address.");
   expect(seen.html).not.toContain('name="apiKey"');
 
@@ -326,9 +327,9 @@ test("UniFi in three steps: where it is, its key, and back with that", async () 
   expect(link).toContain('rel="noreferrer"');
 
   const wrong = await submit(BRING_KEY, { apiKey: "wrong-key" }, chosen.path);
-  expect(wrong.text).toContain(
-    "Not connected yet UniFi rejected the API key. Copy it again, or make a new one.",
-  );
+  expect(wrong.text).toContain("Not connected yet");
+  expect(wrong.text).toContain("UniFi rejected the API key.");
+  expect(wrong.text).toContain("Copy it again, or make a new one.");
   expect(wrong.text).toContain("Press Create New API Key");
   expect(await savedFields()).toEqual([]);
 
