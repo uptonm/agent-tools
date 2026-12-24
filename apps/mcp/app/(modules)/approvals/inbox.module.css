@@ -66,6 +66,14 @@
   color: var(--text-muted);
 }
 
+.notice {
+  margin-bottom: var(--space-16);
+}
+
+.nothing > .notice {
+  margin: 0 var(--space-16) var(--space-32);
+}
+
 .nothing {
   flex: 1;
   display: grid;

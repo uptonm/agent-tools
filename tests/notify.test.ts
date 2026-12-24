@@ -1,5 +1,14 @@
-import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { createECDH, randomUUID } from "node:crypto";
+import { join } from "node:path";
 import type { Pool } from "pg";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { isPushAddress } from "../apps/mcp/notify/address";
@@ -27,16 +36,41 @@ let database: Pool;
 let stop: () => Promise<void>;
 let putBack: () => void;
 let app: Awaited<ReturnType<typeof loadApp>>;
+/** Who sends the page's forms. Undefined is anybody else. */
+let owner: string | undefined;
 
 /** After the settings are in place. */
 async function loadApp() {
+  const clerk = await import("../apps/mcp/auth/clerk");
+  await mock.module("../apps/mcp/auth/clerk", () => ({
+    ...clerk,
+    requireOwner: async () => {
+      if (!owner) throw new Error("Not the owner.");
+      return owner;
+    },
+  }));
+  const hostedApp = join(import.meta.dir, "../apps/mcp");
+  await mock.module(Bun.resolveSync("next/cache", hostedApp), () => ({
+    revalidatePath: () => {},
+  }));
+  const actions = await import(
+    "../apps/mcp/app/(modules)/notifications/actions"
+  );
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const devices = await import("../apps/mcp/db/devices");
   const agents = await import("../apps/mcp/db/agents");
   const { turnOn } = await import("../apps/mcp/notify/turn-on");
   const notify = await import("../apps/mcp/notify/notify");
-  return { callTool, changeFields, turnOn, ...agents, ...devices, ...notify };
+  return {
+    callTool,
+    changeFields,
+    turnOn,
+    actions,
+    ...agents,
+    ...devices,
+    ...notify,
+  };
 }
 
 beforeAll(async () => {
@@ -53,6 +87,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   Object.assign(process.env, keys);
+  owner = OWNER;
   push.deliveries.length = 0;
   for (const table of ["activity", "approvals", "devices"]) {
     await database.query(`delete from ${table}`);
@@ -433,4 +468,53 @@ test("without the two settings, or with two that don't fit, nothing is sent", as
     );
   }
   errors.mockRestore();
+});
+
+test("the page's buttons only work for the owner", async () => {
+  const { turnOnHere, switchTo, test: sendTest, findNews } = app.actions;
+  const { subscription } = push.addBrowser();
+  const browser = { name: "iPhone", ...subscription, replaces: undefined };
+  const id = app.deviceIdOf(subscription.address);
+  const press = () => [
+    turnOnHere(browser),
+    switchTo(id, false),
+    sendTest(),
+    findNews(id, 60),
+  ];
+
+  owner = undefined;
+  for (const pressed of press()) {
+    expect(pressed).rejects.toThrow("Not the owner.");
+  }
+  expect(await app.listDevices(OWNER)).toEqual([]);
+  expect(push.deliveries).toEqual([]);
+
+  owner = OWNER;
+  const elsewhere = { ...browser, address: "https://example.com/push" };
+  expect(await turnOnHere(elsewhere)).toBe(false);
+  expect(await turnOnHere(browser)).toBe(true);
+  expect(await readDevice()).toMatchObject({ id, isOn: true });
+  expect(await sendTest()).toBe("Sent to 1 device.");
+  await switchTo(id, false);
+  expect(await readDevice()).toMatchObject({ id, isOn: false });
+  await switchTo(id, true);
+  expect(await readDevice()).toMatchObject({ id, isOn: true });
+  expect(switchTo("' or true", true)).rejects.toThrow();
+});
+
+test("a device that comes back opens the one request, or the list", async () => {
+  const phone = await addDevice();
+  const id = app.deviceIdOf(phone.subscription.address);
+  const { findNews } = app.actions;
+  const agent = await addAgent();
+  expect(await findNews(id, 60)).toBeUndefined();
+  await ask(agent);
+  await until(() => phone.deliveries().length === 1);
+  const { rows } = await database.query("select id from approvals");
+  expect(await findNews(id, 60)).toBe(`/approvals/${rows[0].id}`);
+  await ask(agent, "two");
+  await until(() => phone.deliveries().length === 2);
+  expect(await findNews(id, 60)).toBe("/approvals");
+  await app.seen(OWNER);
+  expect(await findNews(id, 60)).toBeUndefined();
 });

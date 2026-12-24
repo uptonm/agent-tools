@@ -22,6 +22,7 @@ import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { Address, isFolded, Name, Untrusted } from "../../untrusted";
 import { approveRequest } from "./actions";
+import { Decision } from "./decision";
 import { Deny } from "./deny";
 import { actionOf, type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
@@ -162,7 +163,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
 
 /** Who asks for what, around the rest. */
 function Frame({
-  request: { service, tool, status, agentName, agentReturnsTo },
+  request: { id: requestId, service, tool, status, agentName, agentReturnsTo },
   action,
   isAlone,
   end,
@@ -199,11 +200,10 @@ function Frame({
         </div>
       )}
       <Stack>{children}</Stack>
-      {/* On a phone, that takes the place of the tabs. */}
       {decision && (
-        <div className={styles.decision} data-action-bar={isAlone || undefined}>
+        <Decision key={requestId} isAlone={isAlone}>
           {decision}
-        </div>
+        </Decision>
       )}
     </article>
   );

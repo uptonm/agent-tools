@@ -14,9 +14,20 @@ async function readIsPaused(): Promise<boolean> {
 }
 
 /** What stays around every page. The page doesn't wait for what it looks up. */
-export function Frame({ children }: { children: ReactNode }) {
+export function Frame({
+  hasNotifications,
+  children,
+}: {
+  /** Whether this site sends any. */
+  hasNotifications: boolean;
+  children: ReactNode;
+}) {
   return (
-    <Shell waiting={readWaiting()} isPaused={readIsPaused()}>
+    <Shell
+      waiting={readWaiting()}
+      isPaused={readIsPaused()}
+      hasNotifications={hasNotifications}
+    >
       {children}
     </Shell>
   );

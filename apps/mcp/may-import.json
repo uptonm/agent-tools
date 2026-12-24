@@ -63,6 +63,7 @@
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
+  "public": [],
   "server": [],
   "services": ["packages/catalog", "packages/design-kit"],
   "toolboxes": ["packages/catalog"]
