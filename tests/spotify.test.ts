@@ -1,24 +1,30 @@
 import { expect, test } from "bun:test";
-import type { ToolContext } from "@agent-tools/internal";
+import type { OAuthSignIn, ToolContext } from "@agent-tools/internal";
 import { spotify } from "@agent-tools/spotify";
-import { FAKE_CLIENT_ID, FAKE_CLIENT_SECRET, spotifyId } from "./fake-spotify";
+import {
+  approveSpotify,
+  FAKE_ACCESS_TOKEN,
+  FAKE_REFRESH_TOKEN,
+  FAKE_SPOTIFY_APP,
+  spotifyId,
+} from "./fake-spotify";
 
-const context = (fields: Record<string, string> = {}): ToolContext => ({
+const SIGNED_IN = { accessToken: FAKE_ACCESS_TOKEN };
+
+const context = (saved: Record<string, string> = SIGNED_IN): ToolContext => ({
   userId: "user_owner",
-  keys: {
-    read: async () => ({
-      clientId: FAKE_CLIENT_ID,
-      clientSecret: FAKE_CLIENT_SECRET,
-      ...fields,
-    }),
-  },
+  keys: { read: async () => saved },
 });
 
-function call(name: string, input: object = {}, fields = {}) {
+function call(
+  name: string,
+  input: object = {},
+  saved: Record<string, string> = SIGNED_IN,
+) {
   const tool = spotify.tools.find((each) => each.name === `spotify_${name}`);
   if (!tool) throw new Error(`No tool ${name}.`);
   // biome-ignore lint/suspicious/noExplicitAny: each test checks the shape it needs.
-  return tool.run(input, context(fields)) as Promise<any>;
+  return tool.run(input, context(saved)) as Promise<any>;
 }
 
 const uriOf = (kind: string, name: string) =>
@@ -156,11 +162,11 @@ test("a refusal says what's wrong", async () => {
   await expect(
     call("get_track", { track: spotifyId("Nope") }),
   ).rejects.toMatchObject({ code: "not_found" });
-  const wrong = { clientSecret: "wrong" };
-  await expect(call("search", { query: "radio" }, wrong)).rejects.toMatchObject(
+  const ended = { accessToken: "ended" };
+  await expect(call("search", { query: "radio" }, ended)).rejects.toMatchObject(
     {
       code: "unauthorized",
-      message: "Spotify rejected the client ID or secret.",
+      message: expect.stringContaining("Connect it again"),
     },
   );
   for (const input of [
@@ -174,9 +180,75 @@ test("a refusal says what's wrong", async () => {
   }
 });
 
-test("the status check signs in and searches", async () => {
-  expect(await spotify.status(context())).toEqual({ access: "public catalog" });
+test("the status check names the account", async () => {
+  expect(await spotify.status(context())).toEqual({ account: "Ada" });
+});
+
+test("a client ID and secret saved before the Connect button still work", async () => {
+  const old = context(FAKE_SPOTIFY_APP);
+  expect(await spotify.status(old)).toEqual({ access: "public catalog" });
+  const found = await call("search", { query: "radio" }, FAKE_SPOTIFY_APP);
+  expect(found.artists).toMatchObject([{ trackTitle: "Radio1" }]);
+  const wrong = { ...FAKE_SPOTIFY_APP, clientSecret: "wrong" };
+  await expect(spotify.status(context(wrong))).rejects.toMatchObject({
+    code: "unauthorized",
+    message: "Spotify rejected the app's client ID or client secret.",
+  });
+  // What signing in adds.
+  const playlist = { playlist: spotifyId("RadioMix") };
   await expect(
-    spotify.status(context({ clientId: "wrong" })),
+    call("list_playlist_tracks", playlist, FAKE_SPOTIFY_APP),
   ).rejects.toMatchObject({ code: "unauthorized" });
+});
+
+const connection = spotify.connection as OAuthSignIn;
+const client = {
+  app: FAKE_SPOTIFY_APP,
+  settings: {},
+  redirectUri: "https://tools.example.com/connectors/spotify/callback",
+};
+
+/** Goes to Spotify's page and approves there. Returns the code. */
+function approve(): string {
+  const ask = { state: "state", challenge: "challenge" };
+  const page = connection.signInPage(client, ask);
+  expect(page).not.toContain(FAKE_SPOTIFY_APP.clientSecret);
+  return approveSpotify(new URL(page)).code ?? "";
+}
+
+test("signing in, refreshing and ending it", async () => {
+  const code = approve();
+  const answer = { code, issuer: undefined, verifier: "" };
+  expect(await connection.exchange(client, answer)).toEqual({
+    accessToken: FAKE_ACCESS_TOKEN,
+    refreshToken: FAKE_REFRESH_TOKEN,
+    expiresIn: 3600,
+  });
+  // Without a new refresh token, the hosted app keeps the one it has.
+  expect(await connection.refresh(client, FAKE_REFRESH_TOKEN)).toEqual({
+    accessToken: FAKE_ACCESS_TOKEN,
+    refreshToken: undefined,
+    expiresIn: 3600,
+  });
+  await connection.revoke(client, { accessToken: FAKE_ACCESS_TOKEN });
+
+  const over = {
+    code: "unauthorized",
+    message: expect.stringContaining("Connect it again"),
+  };
+  await expect(connection.exchange(client, answer)).rejects.toMatchObject(over);
+  await expect(connection.refresh(client, "old")).rejects.toMatchObject(over);
+});
+
+test("another service's answer is refused, and its code not sent on", async () => {
+  const code = approve();
+  const issuer = "https://accounts.spotify.com.example.com";
+  await expect(
+    connection.exchange(client, { code, issuer, verifier: "" }),
+  ).rejects.toMatchObject({ code: "unauthorized" });
+  await connection.exchange(client, {
+    code,
+    issuer: "https://accounts.spotify.com",
+    verifier: "",
+  });
 });

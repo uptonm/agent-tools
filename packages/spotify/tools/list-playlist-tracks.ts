@@ -6,7 +6,7 @@ import { page, ref } from "./inputs";
 export const listPlaylistTracksTool = defineSpotifyTool({
   name: "spotify_list_playlist_tracks",
   description:
-    "List a Spotify playlist's tracks in order, each with its playable URI. Leaves out podcast episodes and local files. Spotify may refuse this for playlists it doesn't show to apps.",
+    "List a Spotify playlist's tracks in order, each with its playable URI. Leaves out podcast episodes and local files. Spotify doesn't show its own editorial playlists.",
   effect: "read",
   input: z.strictObject({ playlist: ref("playlist"), ...page }),
   run: ({ playlist, ...rest }, { client }) =>
