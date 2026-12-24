@@ -203,6 +203,17 @@ export function createAppClient(
       const { permissions } = await getInstallation(id);
       return createToken(id, { permissions: toLookWith(permissions) });
     },
+
+    /**
+     * One that sees the drafts of a repo, which GitHub only shows to who may
+     * write there. It's for that repo and its files alone. Undefined when the
+     * App may only read, or isn't installed there.
+     */
+    createTokenForDrafts: (id: string, repo: Repo) =>
+      askToken(id, {
+        repositories: [repo.name],
+        permissions: { contents: "write" },
+      }),
   };
 }
 
@@ -234,8 +245,9 @@ export function createGithubClient(
     path: string,
     what: string,
     init: RequestInit,
+    asked = installationToken(),
   ): Promise<Response> {
-    const { token, permissions } = await installationToken();
+    const { token, permissions } = await asked;
     const headers = { ...init.headers, authorization: `Bearer ${token}` };
     const ask = () => send(path, { ...init, headers, signal });
     let response = await ask();
@@ -248,9 +260,11 @@ export function createGithubClient(
 
   async function get<Schema extends z.ZodType>(
     request: Request<Schema>,
+    asked?: ReturnType<AppClient["createToken"]>,
   ): Promise<z.output<Schema>> {
     const { path, what, accept = JSON_TYPE } = request;
-    const response = await asInstallation(path, what, { headers: { accept } });
+    const init = { headers: { accept } };
+    const response = await asInstallation(path, what, init, asked);
     return readJson(response, request.response);
   }
 
@@ -262,7 +276,17 @@ export function createGithubClient(
   return {
     getInstallation: () => app.getInstallation(installationId),
 
-    get,
+    get: <Schema extends z.ZodType>(request: Request<Schema>) => get(request),
+
+    /** The same for the releases of a repo, with its drafts when the App may see them. Its token may write, so it stays in here and makes this one request. */
+    async getWithDrafts<Schema extends z.ZodType>(
+      repo: Repo,
+      request: Request<Schema>,
+    ) {
+      const token = await app.createTokenForDrafts(installationId, repo);
+      const answer = await get(request, token && Promise.resolve(token));
+      return { answer, hasDrafts: !!token };
+    },
 
     /** Undefined when it isn't there. Look at the repo first: one that the App can't see looks the same. */
     find: <Schema extends z.ZodType>(request: Request<Schema>) =>
