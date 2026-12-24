@@ -19,7 +19,7 @@
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
-10. **Say how to set it up** in `docs/setup.md`: the exact clicks, and which values `home` already has.
+10. **Say how to set it up** in `docs/setup.md`: the exact clicks, and which values `home` already has. Add it to the list at the top too.
 
 ## Add a connector that runs on the home box
 

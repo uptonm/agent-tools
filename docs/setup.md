@@ -1,8 +1,106 @@
-# Setting up the connectors
+# Setting up Agent Tools
 
-What each connector needs before its tools work. Save the values at https://tools.uptonm.dev/connectors, under the service's name. `agent-tools status` then says whether they work.
+Go through the list from top to bottom. You can stop after any step: what you've connected works without the rest. Only the devices at home depend on an earlier step, the home box.
 
-`home config export` shows the settings `home` already has, on the machine where it's set up. `home secrets export --out <file>` writes its secrets to a file in plain text, so delete that file afterwards.
+1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
+2. [Get the values `home` already has](#get-the-values-home-already-has)
+3. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify)
+4. [Set up the home box](#the-home-box)
+5. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
+6. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
+7. [Check and clean up](#check-and-clean-up)
+
+Save each service's values at https://tools.uptonm.dev/connectors, under its name. Saved keys are encrypted and never shown again.
+
+## Install the CLI and sign in
+
+The repo is private, so this needs GitHub's `gh`, signed in. Pick the file for your machine: `agent-tools-darwin-arm64` for a Mac, `agent-tools-linux-x64` or `agent-tools-linux-arm64` for Linux.
+
+```sh
+gh release download --repo uptonm/agent-tools --pattern agent-tools-darwin-arm64 --output agent-tools --clobber
+sudo install -m 755 agent-tools /usr/local/bin/agent-tools
+agent-tools login --app https://tools.uptonm.dev
+```
+
+Open the link that `login` prints, on any device, and approve. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, repeat the first two commands.
+
+## Get the values `home` already has
+
+Run these on a machine where `home` is set up:
+
+```sh
+home config export                              # settings, printed
+home secrets export --out ~/home-secrets.json   # keys and passwords, in plain text
+```
+
+The tables below say which value goes where. `spotify:clientSecret` means the entry for `spotify` with the key `clientSecret`. The last step deletes the file.
+
+## Linear
+
+| Field        | Where it comes from                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| API key      | `home` has it, as a secret: `linear:apiKey`. With a new one you can revoke this one alone    |
+| default team | Optional. `home` may have it: `defaultTeam`, under `linear`. Used when you don't name a team |
+
+To make a key: in Linear, open **Settings**, **Security & access**, **Personal API keys**.
+
+## GitHub
+
+The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
+
+| Field        | Where it comes from                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| App ID       | The App's settings page on GitHub                                                         |
+| private key  | New. A .pem file that GitHub makes for the App                                            |
+| default repo | Optional. `home` may have it: `defaultRepo`, under `github`. You can add it after the App |
+
+**With the App you already have,** which works from a phone:
+
+1. Open https://github.com/settings/apps/uptonm-agent-tools and note the App ID.
+2. Go to **Credentials**, then **Key pairs**, and select **New key**. GitHub downloads a `.pem` file, once.
+3. Open https://tools.uptonm.dev/connectors. Under GitHub, enter the App ID and choose the file, or paste all of its text.
+4. Select **Check and save**. GitHub is asked first, and nothing is saved unless it accepts them. The page then lists the repos the App can read.
+5. Delete the downloaded file.
+
+**With a new App:** select **Create the App on GitHub** on the same page, confirm on GitHub, and pick the repos. GitHub sends you back, and there's nothing to copy.
+
+The App needs these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. It needs no webhook, callback URL or setup URL. When a permission is missing, the tool that needs it names it.
+
+To replace the key, make a new one the same way, save it under **Replace the App or its key**, then delete the old one on GitHub.
+
+## Discord
+
+| Field     | Where it comes from                                                                |
+| --------- | ---------------------------------------------------------------------------------- |
+| bot token | `home` has it, as a secret: `discord:botToken`. The same bot can keep serving both |
+| server ID | `home` has it: `guildId`, under `discord`                                          |
+
+If the token is lost, or for a new bot:
+
+1. Open https://discord.com/developers/applications and pick the app, or select **New Application**.
+2. Under **Bot**, select **Reset Token** and copy it. The old token stops working at once, in `home` too.
+3. On the same page, turn on **Message Content Intent**. Without it, messages come back empty.
+4. For a new bot: under **OAuth2**, tick `bot`, then **View Channels**, **Send Messages** and **Read Message History**. Open the address it makes and add the bot to the server.
+
+Leave out the **Mention Everyone** permission unless the bot should be able to notify the whole server.
+
+## Vercel
+
+| Field           | Where it comes from                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| access token    | New. `home` used the login of the `vercel` command, which only works on that machine                    |
+| team            | `home` has it: `teamSlug`, under `vercel`. It's also the first part of the team's address on vercel.com |
+| default project | Optional. `home` may have it: `defaultProject`, under `vercel`                                          |
+
+To make the token:
+
+1. Open https://vercel.com/account/tokens.
+2. Enter `agent-tools` as the name.
+3. Open **Scope**, pick the team, then **All Projects**. **Full Account** would also work, but reaches more than it needs to.
+4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
+5. Copy the token now. Vercel shows it once.
+
+Vercel has no read-only tokens: this one can change the team's projects. The connector itself can only read.
 
 ## Google
 
@@ -49,65 +147,9 @@ What the boxes allow:
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use. To use another account, select **Disconnect Google** first.
 
-## GitHub
-
-The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
-
-| Field        | Where it comes from                                                                       |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| App ID       | The App's settings page on GitHub                                                         |
-| private key  | New. A .pem file that GitHub makes for the App                                            |
-| default repo | Optional. `home` may have it: `defaultRepo`, under `github`. You can add it after the App |
-
-**With the App you already have,** which works from a phone:
-
-1. Open https://github.com/settings/apps/uptonm-agent-tools and note the App ID.
-2. Go to **Credentials**, then **Key pairs**, and select **New key**. GitHub downloads a `.pem` file, once.
-3. Open https://tools.uptonm.dev/connectors. Under GitHub, enter the App ID and choose the file, or paste all of its text.
-4. Select **Check and save**. GitHub is asked first, and nothing is saved unless it accepts them. The page then lists the repos the App can read.
-5. Delete the downloaded file.
-
-**With a new App:** select **Create the App on GitHub** on the same page, confirm on GitHub, and pick the repos. GitHub sends you back, and there's nothing to copy.
-
-The App needs these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. It needs no webhook, callback URL or setup URL. When a permission is missing, the tool that needs it names it.
-
-To replace the key, make a new one the same way, save it under **Replace the App or its key**, then delete the old one on GitHub.
-
-## Vercel
-
-| Field           | Where it comes from                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------------- |
-| access token    | New. `home` used the login of the `vercel` command, which only works on that machine                    |
-| team            | `home` has it: `teamSlug`, under `vercel`. It's also the first part of the team's address on vercel.com |
-| default project | Optional. `home` may have it: `defaultProject`, under `vercel`                                          |
-
-To make the token:
-
-1. Open https://vercel.com/account/tokens.
-2. Enter `agent-tools` as the name.
-3. Open **Scope**, pick the team, then **All Projects**. **Full Account** would also work, but reaches more than it needs to.
-4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
-5. Copy the token now. Vercel shows it once.
-
-Vercel has no read-only tokens: this one can change the team's projects. The connector itself can only read.
-
-## Discord
-
-| Field     | Where it comes from                                                                |
-| --------- | ---------------------------------------------------------------------------------- |
-| bot token | `home` has it, as a secret: `discord:botToken`. The same bot can keep serving both |
-| server ID | `home` has it: `guildId`, under `discord`                                          |
-
-If the token is lost, or for a new bot:
-
-1. Open https://discord.com/developers/applications and pick the app, or select **New Application**.
-2. Under **Bot**, select **Reset Token** and copy it. The old token stops working at once, in `home` too.
-3. On the same page, turn on **Message Content Intent**. Without it, messages come back empty.
-4. For a new bot: under **OAuth2**, tick `bot`, then **View Channels**, **Send Messages** and **Read Message History**. Open the address it makes and add the bot to the server.
-
-Leave out the **Mention Everyone** permission unless the bot should be able to notify the whole server.
-
 ## Spotify
+
+**Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
 
 | Field         | Where it comes from                                |
 | ------------- | -------------------------------------------------- |
@@ -121,17 +163,6 @@ For a new app:
 1. Open https://developer.spotify.com/dashboard and select **Create app**.
 2. Enter a name and description, `http://127.0.0.1:3000` as the redirect URI (it's never used), and tick **Web API**.
 3. Under **Settings**, copy the client ID, then select **View client secret** and copy that.
-
-## Graphite and text to speech
-
-These run on the machine you call them from, not in the hosted app, so there's nothing to save. Each machine needs the programs behind them:
-
-| Command    | macOS               | Debian or Ubuntu             |
-| ---------- | ------------------- | ---------------------------- |
-| `tts`      | `brew install lame` | `apt install espeak-ng lame` |
-| `graphite` | Graphite's `gt`     | Graphite's `gt`              |
-
-For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
 
 ## The home box
 
@@ -273,12 +304,12 @@ There are two ways in, and you can save both:
 
 ## UniFi
 
-Runs on the home box, so set that up first.
+It runs on the home box, so set that up first.
 
 | Field                            | Where it comes from                                                                       |
 | -------------------------------- | ----------------------------------------------------------------------------------------- |
 | address                          | `home` has it: `url`, under `unifi`                                                       |
-| API key                          | `home` has it: `apiKey`, in its secrets. Or make a new one, so each can be revoked        |
+| API key                          | `home` has it, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone  |
 | site                             | `home` may have it: `site`, under `unifi`. Leave it empty for `default`                   |
 | accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
 
@@ -291,6 +322,26 @@ To make a new key:
 The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
 
 The key is for UniFi only. The Protect tools need a username and password.
+
+## UniFi Protect
+
+It runs on the home box, so set that up first.
+
+| Field                            | Where it comes from                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| address                          | `home` has it: `url`, under `protect`                                                     |
+| local username                   | `home` has it: `username`, under `protect`                                                |
+| password                         | `home` has it, as a secret: `protect:password`                                            |
+| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+
+A separate user can be removed without breaking `home`. To make one:
+
+1. Open the console by its own address, such as https://192.168.1.1. It can't be done from unifi.ui.com.
+2. Open **Admins & Users** and add an admin.
+3. Turn on **Restrict to local access only**, and enter `agent-tools` and a new password. A Ubiquiti account won't work here, because it asks for a second factor.
+4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch lights.
+
+The UniFi API key can't replace this. It does open Protect's official API, but that one has no event history, door locks or users.
 
 ## Sonos
 
@@ -314,22 +365,22 @@ agent-tools tts synthesize-speech --text "Dinner is ready" --out dinner.mp3
 agent-tools sonos notify --room Kitchen --file dinner.mp3 --confirm
 ```
 
-## UniFi Protect
+## Graphite and text to speech
 
-Runs on the home box, so set that up first.
+These run on the machine you call them from, not in the hosted app, so there's nothing to save. Each machine needs the programs behind them:
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `protect`                                                     |
-| local username                   | `home` has it: `username`, under `protect`                                                |
-| password                         | `home` has it: `password`, in its secrets                                                 |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+| Command    | macOS               | Debian or Ubuntu             |
+| ---------- | ------------------- | ---------------------------- |
+| `tts`      | `brew install lame` | `apt install espeak-ng lame` |
+| `graphite` | Graphite's `gt`     | Graphite's `gt`              |
 
-A separate user can be removed without breaking `home`. To make one:
+For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
 
-1. Open the console by its own address, such as https://192.168.1.1. It can't be done from unifi.ui.com.
-2. Open **Admins & Users** and add an admin.
-3. Turn on **Restrict to local access only**, and enter `agent-tools` and a new password. A Ubiquiti account won't work here, because it asks for a second factor.
-4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch lights.
+## Check and clean up
 
-The UniFi API key can't replace this. It does open Protect's official API, but that one has no event history, door locks or users.
+1. Run `agent-tools status`. Every connector you set up should say that it works. The command ends with an error while any connector isn't set up, which is fine if you left some out.
+2. Delete the file with `home`'s secrets: `rm ~/home-secrets.json`.
+3. Delete what's left of the deploy rehearsal in Vercel. It's free and holds only test data, but a person has to delete it:
+   - the project `agent-tools-rehearsal`, under its **Settings**. Don't confuse it with `agent-tools`, the real one.
+   - the Neon database `agent-tools-rehearsal-db`, under **Storage**.
+   - the trust rule `agent-tools-rehearsal`: run `vercel oidc-policies list`, then `vercel oidc-policies delete` with its ID.
