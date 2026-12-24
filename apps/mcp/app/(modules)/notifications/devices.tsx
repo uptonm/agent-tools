@@ -1,0 +1,258 @@
+"use client";
+
+import {
+  Button,
+  Icon,
+  InlineAlert,
+  Spinner,
+  Switch,
+} from "@agent-tools/design-kit";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { TitledCard } from "../../../design/titled-card";
+import { switchTo, test, turnOnHere } from "./actions";
+import styles from "./page.module.css";
+import { type Here, lookHere, subscribe } from "./this-browser";
+
+/** A device as the page shows it. */
+export interface Row {
+  readonly id: string;
+  readonly name: string;
+  readonly isOn: boolean;
+  /** How it's doing, in words. */
+  readonly about: string;
+  /** Whether nothing gets there any more. */
+  readonly isFailing: boolean;
+}
+
+/** Said when something broke on the way, here or on the server. */
+const DIDNT_WORK = "That didn't work. Try again in a moment.";
+
+/** Where notifications go: this device first, and then the others. */
+export function Devices({
+  publicKey,
+  rows,
+}: {
+  publicKey: string;
+  rows: readonly Row[];
+}) {
+  const [here, setHere] = useState<Here>();
+  const [message, setMessage] = useState<string>();
+  const [isBusy, start] = useTransition();
+  const look = useCallback(() => {
+    void lookHere().then(setHere);
+  }, []);
+  // The owner may allow it in the browser's settings, and come back.
+  useEffect(() => {
+    look();
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, [look]);
+
+  /** One change at a time. */
+  const change = (work: () => Promise<string | undefined>) =>
+    start(async () => {
+      setMessage(undefined);
+      try {
+        setMessage(await work());
+      } catch {
+        setMessage(DIDNT_WORK);
+      }
+      look();
+    });
+  const own =
+    here?.can === "yes" ? rows.find(({ id }) => id === here.id) : undefined;
+
+  const turnOn = () => {
+    // Before anything else: the browser only asks right after a press.
+    const subscribed = subscribe(publicKey);
+    change(async () => {
+      const subscription = await subscribed;
+      // The page then says how to allow it.
+      if (!subscription) return undefined;
+      return (await turnOnHere(subscription))
+        ? undefined
+        : "This browser gets its notifications from a service that Agent Tools doesn't send to. Use Safari, Chrome, Edge or Firefox.";
+    });
+  };
+  const switchOther = (id: string, isOn: boolean) =>
+    change(async () => {
+      await switchTo(id, isOn);
+      return undefined;
+    });
+
+  const others = rows.filter((row) => row !== own);
+  const isOnHomeScreen = here?.can !== "from the Home Screen";
+  if (!isOnHomeScreen && others.length === 0) {
+    return <AddToHomeScreen name={here.name} />;
+  }
+  return (
+    <>
+      {!isOnHomeScreen && <AddToHomeScreen name={here.name} />}
+      <TitledCard title="Where they go">
+        {!here && (
+          <div className={styles.device}>
+            <Spinner size={16} label="Looking at this browser" />
+          </div>
+        )}
+        {here && isOnHomeScreen && (
+          <OwnRow
+            {...{ here, own, isBusy }}
+            onSwitch={(isOn) =>
+              isOn || !own ? turnOn() : switchOther(own.id, false)
+            }
+          />
+        )}
+        {others.map(({ id, name, isOn, about, isFailing }) => (
+          <Line
+            key={id}
+            name={name}
+            title={name}
+            about={
+              isFailing
+                ? `${about} Turn it off and on again on that device.`
+                : about
+            }
+          >
+            <Switch
+              aria-label={name}
+              checked={isOn}
+              disabled={isBusy}
+              onChange={(isOn) => switchOther(id, isOn)}
+            />
+          </Line>
+        ))}
+        <div className={styles.test}>
+          {rows.some(({ isOn }) => isOn) && (
+            <Button size="lg" loading={isBusy} onClick={() => change(test)}>
+              Send a test
+            </Button>
+          )}
+          <p role="status" className="ls-help">
+            {message}
+          </p>
+        </div>
+      </TitledCard>
+    </>
+  );
+}
+
+/** The device that shows the page. */
+function OwnRow({
+  here,
+  own,
+  isBusy,
+  onSwitch,
+}: {
+  here: Here;
+  own: Row | undefined;
+  isBusy: boolean;
+  onSwitch: (isOn: boolean) => void;
+}) {
+  const { name, can } = here;
+  const title = /^iP/.test(name) ? `This ${name}` : `This browser, ${name}`;
+  if (can === "never") {
+    return (
+      <Line name={name} title={title} about="It can't show notifications." />
+    );
+  }
+  if (can === "not allowed") {
+    return (
+      <>
+        <Line name={name} title={title} about="Off" />
+        <InlineAlert
+          tone="warning"
+          title={
+            /^iP/.test(name)
+              ? "Notifications are turned off in Settings."
+              : "This browser doesn't allow notifications from Agent Tools."
+          }
+        >
+          {/^iP/.test(name)
+            ? "Open Settings, then Notifications, then Agent Tools, and allow them. Then come back here."
+            : "Allow them in its settings for this site. Then come back here."}
+        </InlineAlert>
+      </>
+    );
+  }
+  return (
+    <Line
+      name={name}
+      title={title}
+      about={
+        own?.isFailing
+          ? `${own.about} Turn it off and on again.`
+          : (own?.about ?? "Off")
+      }
+    >
+      <Switch
+        aria-label={title}
+        checked={own?.isOn ?? false}
+        disabled={isBusy}
+        onChange={onSwitch}
+      />
+    </Line>
+  );
+}
+
+function Line({
+  name,
+  title,
+  about,
+  children,
+}: {
+  name: string;
+  title: string;
+  about: string;
+  children?: React.ReactNode;
+}) {
+  const isPhone = /^iP|Android/.test(name);
+  return (
+    <div className={styles.device}>
+      <Icon name={isPhone ? "phone" : "laptop"} size={16} color="text-muted" />
+      <div className={styles.words}>
+        <span className={styles.name}>{title}</span>
+        <span className="ls-help">{about}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const STEPS = [
+  { icon: "upload", title: "Tap Share", detail: "In Safari, on this page." },
+  {
+    icon: "plus",
+    title: "Choose Add to Home Screen",
+    detail: "Leave Open as Web App on.",
+  },
+  {
+    icon: "bell",
+    title: "Open Agent Tools from there",
+    detail:
+      "Sign in if it asks. Then open Notifications, under More, and turn it on.",
+  },
+];
+
+/** What to do first on an iPhone or iPad. */
+function AddToHomeScreen({ name }: { name: string }) {
+  return (
+    <TitledCard title={`Get them on this ${name}`}>
+      <p className="ls-help">
+        An {name} only allows this for a site on its Home Screen. You do it
+        once, and it takes about a minute.
+      </p>
+      <ol className={styles.steps}>
+        {STEPS.map(({ icon, title, detail }, at) => (
+          <li key={title} className={styles.device}>
+            <span className={styles.number}>{at + 1}</span>
+            <div className={styles.words}>
+              <span className={styles.name}>{title}</span>
+              <span className="ls-help">{detail}</span>
+            </div>
+            <Icon name={icon} size={20} color="text-muted" />
+          </li>
+        ))}
+      </ol>
+    </TitledCard>
+  );
+}

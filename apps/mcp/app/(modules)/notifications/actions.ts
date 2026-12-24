@@ -1,0 +1,57 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireOwner } from "../../../auth/clerk";
+import { findUnseen, switchDevice } from "../../../db/devices";
+import { sendTest } from "../../../notify/notify";
+import { turnOn } from "../../../notify/turn-on";
+import type { Subscribed } from "./this-browser";
+
+const deviceIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** Approvals has a word about a device that gets none. */
+const showChange = () => revalidatePath("/", "layout");
+
+/** False when this browser's push service is one that we don't send to. */
+export async function turnOnHere(subscribed: Subscribed): Promise<boolean> {
+  const isSaved = await turnOn(await requireOwner(), subscribed);
+  showChange();
+  return isSaved;
+}
+
+/** One that was turned on in its own browser before. */
+export async function switchTo(id: string, isOn: boolean): Promise<void> {
+  const userId = await requireOwner();
+  await switchDevice(userId, deviceIdSchema.parse(id), z.boolean().parse(isOn));
+  showChange();
+}
+
+/** What became of the owner's test, in words. */
+export async function test(): Promise<string> {
+  const { sent, failed } = await sendTest(await requireOwner());
+  if (failed > 0) showChange();
+  const many = (count: number) =>
+    `${count} ${count === 1 ? "device" : "devices"}`;
+  if (failed === 0) return `Sent to ${many(sent)}.`;
+  return sent === 0
+    ? `It didn't get to ${many(failed)}. Turn notifications off and on again there.`
+    : `Sent to ${many(sent)}. It didn't get to ${many(failed)}.`;
+}
+
+/**
+ * The page for what came while this device was away: the request, if it's only
+ * one. Undefined when the owner has seen it, or nothing came.
+ */
+export async function findNews(
+  id: string,
+  secondsAway: number,
+): Promise<string | undefined> {
+  const userId = await requireOwner();
+  const news = await findUnseen(
+    userId,
+    deviceIdSchema.parse(id),
+    z.number().min(0).max(1e9).parse(secondsAway),
+  );
+  return news && (news.count === 1 ? news.lastPath : "/approvals");
+}

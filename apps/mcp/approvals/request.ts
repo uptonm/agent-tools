@@ -1,4 +1,5 @@
 import {
+  type Connector,
   readFields,
   ServiceAsks,
   type Tool,
@@ -19,6 +20,7 @@ import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
 import { isFileInput } from "./file-input";
 import { refuseUnreadable } from "./readable";
+import { tellOwner } from "./tell-owner";
 
 /** Files don't count: the page offers those as a download. */
 function checkLength({ inputSchema }: Tool, input: unknown): void {
@@ -47,13 +49,22 @@ function toAnswer({ id, status }: SavedCall): SavedAnswer {
   };
 }
 
-const orTooMany = (saved: SavedCall | undefined): SavedCall => {
-  if (saved) return saved;
-  throw new ToolError(
-    "rate_limited",
-    "The owner still has too many of your requests to decide about, so this one wasn't saved and didn't run. Wait until they have decided.",
-  );
-};
+/** The owner hears about it once it's saved, and the agent doesn't wait for that. */
+async function save(
+  call: AskedCall,
+  connector: Connector,
+  asks?: ServiceAsks,
+): Promise<SavedAnswer> {
+  const saved = await saveRequest(call, asks);
+  if (!saved) {
+    throw new ToolError(
+      "rate_limited",
+      "The owner still has too many of your requests to decide about, so this one wasn't saved and didn't run. Wait until they have decided.",
+    );
+  }
+  if (saved.isNew) tellOwner(call.userId, saved.id, connector);
+  return toAnswer(saved);
+}
 
 /** From here on, there's only what the tool makes of the input: that's saved, shown, compared and run. */
 function cleanInput(tool: Tool, rawInput: unknown) {
@@ -87,7 +98,7 @@ export async function requestApproval(
   if (same) return toAnswer(same);
   await readFields(service, fields, toolContext(userId, connector));
   await describeCall(userId, { connector, tool }, input);
-  return toAnswer(orTooMany(await saveRequest(call)));
+  return save(call, connector);
 }
 
 /**
@@ -133,6 +144,6 @@ export async function runUnlessAsked(
       input,
       connection,
     };
-    return { request: toAnswer(orTooMany(await saveRequest(call, error))) };
+    return { request: await save(call, connector, error) };
   }
 }

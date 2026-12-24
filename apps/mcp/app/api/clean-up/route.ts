@@ -1,7 +1,11 @@
 import { dailyJobs } from "../../../jobs";
 
-/** Vercel calls this once a day: see vercel.json. */
+/**
+ * Vercel called this once a day, until `/api/clock` came. It stays for as long
+ * as a version that still asks for it can be live.
+ */
 export async function GET(): Promise<Response> {
-  for (const run of dailyJobs) await run();
+  const now = new Date();
+  for (const job of dailyJobs) await job.run(now);
   return new Response(null, { status: 204 });
 }

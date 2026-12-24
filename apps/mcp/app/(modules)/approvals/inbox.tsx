@@ -19,12 +19,14 @@ import {
 } from "../../../db/approvals";
 import { readPause } from "../../../db/pause";
 import { PageHeader } from "../../../design/page-header";
+import { seen } from "../../../notify/notify";
 import { agoAfter } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { Address, Name, UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";
+import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
 import { Request, TimeLeft } from "./request";
 
@@ -39,7 +41,8 @@ export async function Inbox({
   chosen?: string;
   notRun?: NotRun | undefined;
 }) {
-  await tidyRequests();
+  // With that, the owner has looked: the next notification makes a sound again.
+  await Promise.all([seen(userId), tidyRequests()]);
   const waiting = await listWaiting(userId);
   const [unsure, ended, pausedSince] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
@@ -54,6 +57,7 @@ export async function Inbox({
       <>
         <PageHeader title="Approvals" />
         <div className={styles.nothing}>
+          <NoNotifications userId={userId} />
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
             Agents ask here before they change something.
           </EmptyState>
@@ -160,6 +164,7 @@ export async function Inbox({
         className={`ls-split ${styles.split} ${isAlone ? styles.alone : ""}`}
       >
         <div className={styles.list}>
+          <NoNotifications userId={userId} />
           <GroupedList groups={groups} />
         </div>
         <div className={styles.one}>

@@ -67,6 +67,16 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | `KEY_ENCRYPTION_KEY`                | Output of `openssl rand -base64 32`. Without it, saved keys can't be read         |
 | `DATABASE_URL`                      | Neon's pooled address                                                             |
 | `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                                   |
+| `WEB_PUSH_PUBLIC_KEY`               | Only for notifications: the public half of a key pair                             |
+| `WEB_PUSH_PRIVATE_KEY`              | Only for notifications: the private half                                          |
+
+The last two make the site send notifications when something waits for you. Without them, no page mentions notifications. This prints a pair that fits, each half as the setting takes it:
+
+```sh
+node -e 'const k = require("crypto").createECDH("prime256v1"); k.generateKeys(); console.log("WEB_PUSH_PUBLIC_KEY=" + k.getPublicKey("base64url")); console.log("WEB_PUSH_PRIVATE_KEY=" + k.getPrivateKey("base64url"))'
+```
+
+With another pair, every device has to be turned off and on again, because a browser only takes notifications from the pair it was turned on with.
 
 Leave **Enable access to System Environment Variables** on, and give the project only one domain of your own. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself, and to accept only sign-ins that were made for it. Without it, they change no records, and no page opens. With a second domain, Vercel only names the shorter one, and the other isn't protected.
 

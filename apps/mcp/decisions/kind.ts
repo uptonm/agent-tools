@@ -10,6 +10,8 @@ export interface Asked {
   readonly id: string;
   /** What it's about, by the ID that its module gave it. */
   readonly about: string;
+  /** `Shown.version` of what the owner answered. Left out until they did, and when it had none. */
+  readonly version?: string;
 }
 
 /** What the owner is shown, as things are now. An answer only counts for exactly this. */
@@ -25,6 +27,12 @@ export interface Shown<Details = unknown> {
     readonly value: string;
     readonly label: string;
   }[];
+  /**
+   * Says exactly what this is, for a kind that has to know it once the owner
+   * answered: such as the IDs of the suggestions that they were shown. More of
+   * them can come before the answer is carried out.
+   */
+  readonly version?: string;
   /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. */
   readonly details?: Details;
 }
@@ -38,9 +46,11 @@ export interface Shown<Details = unknown> {
  * and `no` each have to notice that it's done already, and then return.
  *
  * Any error counts as "try again later". `NotAgain` says that it won't help.
+ *
+ * Each of them may `ask` for the next decision, also about the same thing.
  */
 export interface DecisionKind<Details = unknown> {
-  /** Undefined once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. */
+  /** Undefined only once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. After an error it stays, and says what's wrong. */
   show(asked: Asked): Promise<Shown<Details> | undefined>;
   /** Left out when the owner can't just say yes. */
   yes?(asked: Asked): Promise<void>;
@@ -48,6 +58,8 @@ export interface DecisionKind<Details = unknown> {
   choose?(asked: Asked, choice: string): Promise<void>;
   /** With the owner's own sentence, if they wrote one. Left out when they can't say no. */
   no?(asked: Asked, why: string | undefined): Promise<void>;
+  /** When an answer can't be carried out and the owner drops it. Whatever still waits for it is free again. It can be repeated too. */
+  dropped?(asked: Asked): Promise<void>;
   /** When its time is over and nobody answered. It's not a yes, so it may never do what only the owner decides. */
   late?(asked: Asked): Promise<void>;
 }
@@ -65,7 +77,9 @@ export interface NewDecision {
   readonly notice: {
     /** In Agent Tools' own words. Starts with what it is: "Suggestion: Backups". */
     readonly title: string;
-    /** An agent's words are in quotes. */
+    /** Which agent asks. Its name is put in quotes, before the text: “Muse” suggests a change. */
+    readonly from?: string;
+    /** In Agent Tools' own words too, such as "suggests a change." */
     readonly text: string;
   };
   /** When its time is over. Without one, it waits for as long as it takes. */

@@ -127,6 +127,20 @@
       "when": 1798133917340,
       "tag": "0017_encrypted_question",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798138801861,
+      "tag": "0018_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798139907944,
+      "tag": "0019_devices_and_decisions",
+      "breakpoints": true
     }
   ]
 }

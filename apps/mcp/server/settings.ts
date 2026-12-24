@@ -45,8 +45,9 @@ export function signInPage(): URL | undefined {
 }
 
 /**
- * One value of a service's app, by the name that connect/saved.ts gives it. Not
- * in the schema above, so a wrong one can't take the other services down.
+ * One value of a service's app, by the name that connect/saved.ts gives it, or
+ * of the pair in notify/keys.ts. Not in the schema above, so a wrong one can't
+ * take everything else down.
  */
 export const appSetting = (name: string): string | undefined =>
   process.env[name]?.trim() || undefined;

@@ -10,7 +10,7 @@ import {
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, use } from "react";
 import { AccountMenu } from "./account-actions";
-import { AGENTS, COUNTED, MODULES, SECTIONS } from "./modules";
+import { AGENTS, COUNTED, MODULES, NOTIFICATIONS, SECTIONS } from "./modules";
 import styles from "./shell.module.css";
 import { TabBar } from "./tab-bar";
 import { useFastLinks } from "./use-fast-links";
@@ -21,17 +21,20 @@ const CONTENT = "content";
 export function Shell({
   waiting,
   isPaused,
+  hasNotifications,
   children,
 }: {
   /** How many requests wait. */
   waiting: Promise<number>;
   /** Whether the owner paused all agents. */
   isPaused: Promise<boolean>;
+  /** Without them, nothing leads to their page. */
+  hasNotifications: boolean;
   children: ReactNode;
 }) {
   useFastLinks();
   const path = usePathname();
-  const open = MODULES.find(
+  const open = [...MODULES, NOTIFICATIONS].find(
     (module) => path === module.path || path.startsWith(`${module.path}/`),
   );
   const count = (tone?: "accent") => (
@@ -48,7 +51,7 @@ export function Shell({
         height="100%"
         sidebar={
           <Sidebar
-            account={<AccountMenu />}
+            account={<AccountMenu hasNotifications={hasNotifications} />}
             active={open?.path}
             sections={SECTIONS.map(({ title, modules }) => ({
               title,
@@ -73,7 +76,11 @@ export function Shell({
           {children}
         </div>
       </AppShell>
-      <TabBar open={open} count={count("accent")} />
+      <TabBar
+        open={open}
+        count={count("accent")}
+        hasNotifications={hasNotifications}
+      />
     </div>
   );
 }
