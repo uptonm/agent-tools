@@ -48,7 +48,7 @@ The closest one wins: first what you say in the chat, then the project's `AGENTS
 
 - A note belongs to the connector it's about. **Only agents that may read that connector get it.** A note about no connector goes to every agent.
 - An agent can forget to say where a note comes from. If it looked at mail, calendar, files, cameras or who's home in the hour before, the note belongs there too.
-- The CLI gets all of them, because it counts as you.
+- Whatever uses the CLI as you gets all of them.
 - Each agent gets one more line, Memory, with the usual four levels. New agents start on Allow.
 
 ### What's never saved
