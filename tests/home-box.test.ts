@@ -464,13 +464,17 @@ test("the owner sees what is there now before a change at home, and approves onl
   );
 
   const asked = await agent.ask(SWITCH, input);
-  const page = visible(await readPage("/approvals"));
-  expect(page).toContain("Garden gate (switch.gate) is off now.");
+  const page = await readPage("/approvals");
+  expect(visible(page)).toContain("Garden gate (switch.gate) is off now.");
   expect(page).not.toContain("nobody looked up what is there now");
 
-  // Somebody else opened it in the meantime.
+  // Somebody else opened it while the owner was reading.
   setGate("on");
-  await owner.submit("/approvals", ">Approve<");
+  const body = new FormData();
+  for (const [name, value] of findForm(page, ">Approve<").hidden) {
+    body.append(name, value);
+  }
+  await owner.open("/approvals", { method: "POST", body });
   expect(changes()).toBe(0);
   expect(visible(await readPage("/approvals"))).toContain(
     "Garden gate (switch.gate) is on now. Nothing would change.",
