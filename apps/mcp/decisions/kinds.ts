@@ -20,8 +20,10 @@ export const askedOf = ({ userId, id, about, saved }: Decision): Asked => ({
   ...(saved?.version !== undefined && { version: saved.version }),
 });
 
-/** How long a kind may take. Nothing else may wait for a service that hangs. */
+/** How long a kind may take to do something. Nothing else may wait for a service that hangs. */
 const PATIENCE_MS = 30_000;
+/** And to show something. The whole page waits for that, with what agents wait for. */
+export const PATIENCE_TO_SHOW_MS = 5_000;
 
 export async function inTime<T>(
   work: Promise<T>,

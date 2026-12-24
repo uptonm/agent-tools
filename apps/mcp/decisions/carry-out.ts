@@ -3,12 +3,12 @@ import { somethingIsDue } from "../clock/tell";
 import {
   type Decision,
   endDecision,
+  endUnanswered,
   listDue,
   markStuck,
   nextDue,
   noteProblem,
   readDecision,
-  saveAnswer,
   startTry,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
@@ -37,7 +37,7 @@ function mustHave<Do>(what: Do | undefined): Do {
   throw new NotAgain("Agent Tools can't do this any more.");
 }
 
-function doIt(
+async function doIt(
   kind: DecisionKind,
   { saved }: Decision,
   asked: Asked,
@@ -45,7 +45,8 @@ function doIt(
   const { answer, words } = saved ?? {};
   if (answer === "yes") return mustHave(kind.yes?.bind(kind))(asked);
   if (answer === "no") return mustHave(kind.no?.bind(kind))(asked, words);
-  if (answer === "late") return mustHave(kind.late?.bind(kind))(asked);
+  // Most kinds have nothing to do then.
+  if (answer === "late") return void (await kind.late?.(asked));
   return mustHave(kind.choose?.bind(kind))(asked, mustHave(words));
 }
 
@@ -115,17 +116,6 @@ export async function carryOut(
   return status;
 }
 
-/** One that nobody answered in time. What was agreed for then has as many tries as an answer. */
-async function endLate(decision: Decision, now: Date): Promise<void> {
-  if (!kindOf(decision)?.late) {
-    await endDecision(decision, "waiting", "late");
-    return;
-  }
-  if (await saveAnswer(decision, { answer: "late" }, now)) {
-    await carryOut(decision, { now, isOwnerHere: false });
-  }
-}
-
 /**
  * For `clock`: does what's due, and the rest at its next look. All at the same
  * time, because a job has 60 seconds. One that fails doesn't stop the others.
@@ -135,8 +125,13 @@ export async function runDue(now: Date): Promise<void> {
   await Promise.all(
     due.map(async (decision) => {
       try {
-        if (decision.status === "waiting") await endLate(decision, now);
-        else await carryOut(decision, { now, isOwnerHere: false });
+        // Otherwise the owner answered at this moment, and that's carried out there.
+        if (
+          decision.status === "answered" ||
+          (await endUnanswered(decision, now))
+        ) {
+          await carryOut(decision, { now, isOwnerHere: false });
+        }
       } catch (error) {
         console.error(`A ${decision.kind} failed: ${traceOf(error)}`);
       }
