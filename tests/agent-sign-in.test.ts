@@ -157,7 +157,11 @@ test.each(["registers", "describes itself in a document"])(
     );
     if (!isMuse) expect(agent.clientId).toBe(`${site.url}claude.json`);
 
-    expect(await agent.toolNames()).toEqual(["find_tools", "call_tool"]);
+    expect(await agent.toolNames()).toEqual([
+      "get_approval_result",
+      "find_tools",
+      "call_tool",
+    ]);
     for (const [tool, input] of [
       ["linear_list_teams", {}],
       ["linear_create_issue", CHANGE],

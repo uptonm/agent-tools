@@ -46,7 +46,8 @@ type Transaction = Parameters<
 
 /**
  * The version before parts may have served since a level was saved, during a
- * deploy or after a rollback. What the owner took away there counts here too.
+ * deploy or after a rollback. Where a service has another level there now, the
+ * lowest counts. One that was changed there and changed back looks untouched.
  */
 async function readLevels(
   database: Pick<Transaction, "select">,

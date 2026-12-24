@@ -45,10 +45,11 @@ export function describeFewTools(
       description:
         "Call a tool that find_tools found, by its name and with the input it takes. When otherNames has a better one, ask find_tools for it by name first.",
       // It can only have one mark, so it's that of the least harmless tool
-      // behind it. What find_tools finds has each tool's own.
+      // behind it. What find_tools finds has each tool's own. With none there
+      // yet, it can be any: an agent may keep the list it got while it waited.
       effect:
-        (["destructive", "write"] as const).find((each) =>
-          effects.includes(each),
+        (["destructive", "write"] as const).find(
+          (each) => effects.length === 0 || effects.includes(each),
         ) ?? ("read" as const),
       inputSchema: z.toJSONSchema(callInput, { io: "input" }),
     },

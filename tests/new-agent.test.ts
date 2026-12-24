@@ -26,8 +26,19 @@ async function loadApp() {
   const { mayCall } = await import("../apps/mcp/may-call");
   const { callTool } = await import("../apps/mcp/call-tool");
   const { changeFields } = await import("../apps/mcp/db/key-store");
-  const { listRequests } = await import("../apps/mcp/db/approvals");
-  return { ...agents, mayCall, callTool, changeFields, listRequests };
+  const requests = await import("../apps/mcp/db/approvals");
+  const { approve, describeRequest } = await import(
+    "../apps/mcp/approvals/decide"
+  );
+  return {
+    ...agents,
+    ...requests,
+    approve,
+    describeRequest,
+    mayCall,
+    callTool,
+    changeFields,
+  };
 }
 
 beforeAll(async () => {
@@ -88,8 +99,12 @@ test("an agent that waits gets nothing, in every way it can call", async () => {
     "https://tools.example.com/agents",
   );
   const { tools } = await client.listTools();
-  expect(tools.map(({ name }) => name)).toEqual(["find_tools", "call_tool"]);
-  expect(tools[0]?.description).toContain("https://tools.example.com/agents");
+  expect(tools.map(({ name }) => name)).toEqual([
+    "get_approval_result",
+    "find_tools",
+    "call_tool",
+  ]);
+  expect(tools[1]?.description).toContain("https://tools.example.com/agents");
   expect(JSON.stringify(tools)).not.toContain("Linear");
 
   for (const [name, input] of [
@@ -103,16 +118,53 @@ test("an agent that waits gets nothing, in every way it can call", async () => {
     ["call_tool", { name: "no_such_tool" }],
     ["call_tool", { name: "linear_comment_on_issue", input: COMMENT }],
     ["call_tool", { name: "find_tools", input: { query: "teams" } }],
+    ["get_approval_result", { request: randomUUID() }],
   ] as const) {
     const { isError, text } = await callAs(caller, name, input);
     expect({ name, isError }).toEqual({ name, isError: true });
     expect(text).toStartWith(WAITS);
   }
-  const request = { request: randomUUID() };
-  expect(await callAs(caller, "get_approval_result", request)).toMatchObject({
-    isError: true,
-  });
   expect(await app.listRequests(OWNER, ["waiting"])).toEqual([]);
+});
+
+test("the list an agent got while it waited still fits after the press", async () => {
+  const id = await signIn();
+  const kept = new Map(
+    (await listFor(await callerFor(id))).map((tool) => [tool.name, tool]),
+  );
+  // Or a client that keeps this wouldn't ask its user before a change.
+  expect(kept.get("call_tool")?.annotations).toEqual({
+    readOnlyHint: false,
+    destructiveHint: true,
+  });
+  await app.allowAgent(OWNER, id);
+  const call = async (name: string, input: object) => {
+    expect([...kept.keys()]).toContain(name);
+    return callAs(await callerFor(id), name, input);
+  };
+
+  const found = await call("find_tools", { query: "comment on an issue" });
+  expect(found.text).toContain('"name":"linear_comment_on_issue"');
+  const changed = await call("call_tool", {
+    name: "linear_comment_on_issue",
+    input: COMMENT,
+  });
+  expect(changed.isError).toBe(false);
+
+  const asked = await call("call_tool", {
+    name: "discord_send_message",
+    input: { channelId: GENERAL, text: "Hello", confirm: true },
+  });
+  expect(asked.text).toStartWith("approval_required:");
+  const [request = ""] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.describeRequest(saved));
+  expect(await app.approve(OWNER, request, shown?.seen ?? "")).toHaveProperty(
+    "result.ok",
+    true,
+  );
+  const answer = await call("get_approval_result", { request });
+  expect(answer.isError).toBe(false);
 });
 
 test("levels can't be given to an agent that waits, only the defaults", async () => {

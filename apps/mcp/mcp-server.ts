@@ -49,8 +49,8 @@ async function listTools(caller: Caller) {
   const { toolList, isWaiting } = caller;
   const isSearch =
     toolList === "auto" ? all.length > MANY_TOOLS : toolList === "search";
-  // Many agents read their list only once. With these two, one that waits can
-  // start as soon as it's allowed.
+  // Many agents read their list only once. With these two and the one for
+  // answers, one that waits can start as soon as it's allowed.
   const tools =
     isWaiting || isSearch
       ? describeFewTools(connectors, refusalFor(caller, "any tool"))
@@ -58,7 +58,7 @@ async function listTools(caller: Caller) {
   const hasToAsk = connectors.some((connector) =>
     connector.tools.some((tool) => mayCall(caller, connector, tool) === "ask"),
   );
-  return hasToAsk ? [ANSWER_TOOL, ...tools] : tools;
+  return isWaiting || hasToAsk ? [ANSWER_TOOL, ...tools] : tools;
 }
 
 /**
