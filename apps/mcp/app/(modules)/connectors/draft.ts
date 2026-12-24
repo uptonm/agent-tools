@@ -4,6 +4,9 @@ import { open, seal } from "../../../sealed";
 
 const PURPOSE = "draft";
 
+/** Forms send the draft they are on in here. */
+export const DRAFT = "draft";
+
 /** Forms name the address in here that a search found with a certificate somebody vouches for. */
 export const TRUSTED = "trusted";
 
@@ -13,11 +16,13 @@ export const pathOf = (service: string) => `/connectors/${service}`;
 const draftSchema = z.object({
   service: z.string(),
   /** What just happened. */
-  text: z.string(),
+  text: z.string().default(""),
   /** `bad` when what the user wanted didn't happen. */
   tone: z.enum(["success", "info", "danger"]).default("success"),
   /** Where a search found it. Only suggestions: a chosen one is treated like one that was typed in. */
   found: foundSchema.default([]),
+  /** Where the service answered, once the user chose that address. Its steps go on from there. */
+  chosen: foundSchema.element.optional(),
   /** What the user had entered. */
   entered: z.record(z.string(), z.string()).default({}),
   /** Its form named this address as TRUSTED. */
@@ -36,8 +41,15 @@ export function draftPath(
   return `${pathOf(draft.service)}?${new URLSearchParams({ draft: sealed })}`;
 }
 
-export function readDraft(userId: string, draft: unknown): Draft | undefined {
+/** Undefined for one of another connector as well. */
+export function readDraft(
+  userId: string,
+  service: string,
+  draft: unknown,
+): Draft | undefined {
   if (typeof draft !== "string") return undefined;
   const text = open(userId, PURPOSE, draft);
-  return text === undefined ? undefined : draftSchema.parse(JSON.parse(text));
+  if (text === undefined) return undefined;
+  const read = draftSchema.parse(JSON.parse(text));
+  return read.service === service ? read : undefined;
 }

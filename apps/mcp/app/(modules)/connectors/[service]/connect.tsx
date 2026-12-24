@@ -10,6 +10,7 @@ import type { Draft } from "../draft";
 import { HomeProblem } from "../home";
 import styles from "./connect.module.css";
 import { FieldsForm } from "./fields-form";
+import { Guide } from "./guide";
 
 /** Goes to the service's own page. Nothing has to be entered first. */
 export function ConnectButton({ connector }: { connector: Connector }) {
@@ -55,9 +56,15 @@ interface Props {
   draft: Draft | undefined;
 }
 
+interface NewProps extends Props {
+  userId: string;
+  /** The draft as it came. */
+  sealed: string;
+}
+
 /** What has to be entered before it's connected. */
-export function Connect({ userId, ...props }: Props & { userId: string }) {
-  if (props.connector.runsOn === "hosted") return <ConnectForms {...props} />;
+export function Connect(props: NewProps) {
+  if (props.connector.runsOn === "hosted") return <Enter {...props} />;
   return (
     <Suspense
       fallback={
@@ -66,16 +73,32 @@ export function Connect({ userId, ...props }: Props & { userId: string }) {
         </TitledCard>
       }
     >
-      <AtHome userId={userId} {...props} />
+      <AtHome {...props} />
     </Suspense>
   );
 }
 
 /** Nothing can be connected before the Home Connection is there. */
-async function AtHome({ userId, ...props }: Props & { userId: string }) {
+async function AtHome(props: NewProps) {
+  const { userId } = props;
   const home = await readHomeBox(userId);
   if (!home?.isOnline) return <HomeProblem userId={userId} />;
-  return <ConnectForms {...props} />;
+  return <Enter {...props} />;
+}
+
+/** One step at a time, where the connector says how. */
+function Enter({ connector, settings, draft, sealed }: NewProps) {
+  const { keyPage } = connector;
+  return keyPage ? (
+    <Guide
+      connector={connector}
+      keyPage={keyPage}
+      draft={draft}
+      sealed={sealed}
+    />
+  ) : (
+    <ConnectForms connector={connector} settings={settings} draft={draft} />
+  );
 }
 
 /** A form, or one for each address that a search found. */

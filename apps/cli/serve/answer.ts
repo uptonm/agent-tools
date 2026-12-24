@@ -9,7 +9,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import type { Search } from "./search";
+import { lookAt, type Search } from "./search";
 
 /** The keys that came with a request, for its own user and service only. */
 const keysIn = (ask: Extract<HomeBoxAsk, { saved: unknown }>): KeyStore => ({
@@ -68,13 +68,12 @@ export async function answer(
       ),
     };
   }
-  if (ask.kind === "find") {
+  if (ask.kind === "find" || ask.kind === "look") {
     const find = connector?.find;
     if (!find) return { known: false, result: UNKNOWN };
-    return {
-      known: true,
-      result: await attempt(() => search(find), logUnexpected),
-    };
+    const run = () =>
+      ask.kind === "find" ? search(find) : lookAt(ask.address, find);
+    return { known: true, result: await attempt(run, logUnexpected) };
   }
   const context = { userId: ask.userId, keys: keysIn(ask) };
   if (ask.kind === "check") {

@@ -13,11 +13,11 @@ import {
   withoutSecrets,
 } from "../../../connect/new-settings";
 import { changeFields } from "../../../db/key-store";
-import { checkOnHomeBox } from "../../../home-box/call";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
 import { connectorIn } from "./connector-in";
 import { draftPath, pathOf, TRUSTED } from "./draft";
 import { noticePath } from "./notice";
+import { tryValues } from "./try-values";
 
 /** Connects with what was entered, if anything, and goes to the service's own page when it has one. */
 export async function connect(form: FormData) {
@@ -47,16 +47,9 @@ async function tryAndSave(
   connector: Connector,
   form: FormData,
 ) {
-  const { service, label, runsOn } = connector;
+  const { service, label } = connector;
   const entered = readForm(connector, form);
-  const values = Object.fromEntries(
-    Object.entries(entered).filter(([, value]) => value),
-  );
-  const tried = await attempt(() =>
-    runsOn === "home-box"
-      ? checkOnHomeBox(userId, connector, values)
-      : connector.status({ userId, keys: { read: async () => values } }),
-  );
+  const tried = await tryValues(userId, connector, entered);
   if (!tried.ok) {
     redirect(
       draftPath(userId, {

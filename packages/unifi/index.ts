@@ -1,5 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isSurelyNetwork } from "./client";
+import { isNetwork, isSurelyNetwork } from "./client";
 import { connect, fields } from "./connect";
 import { checkStatus } from "./operations/controller";
 import { parts } from "./parts";
@@ -25,7 +25,22 @@ export const unifi: HomeBoxConnector = {
   runsOn: "home-box",
   access: parts,
   fields,
-  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyNetwork },
+  keyPage: {
+    open: "/network/default/integrations/",
+    steps: [
+      "Sign in there as an admin.",
+      "Press Create New API Key and name it Agent Tools.",
+      "Copy the key. UniFi shows it only once.",
+    ],
+    elsewhere:
+      "On an older version, it's in Network under Settings, Control Plane, Integrations.",
+    bringsBack: ["apiKey"],
+  },
+  find: {
+    addressOn: (host) => `https://${host}`,
+    isAt: isNetwork,
+    isSurelyAt: isSurelyNetwork,
+  },
   tools: parts.flatMap(({ tools }) => tools),
   status: async (context) => checkStatus(await connect(context)),
 };

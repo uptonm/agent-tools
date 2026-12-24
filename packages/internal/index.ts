@@ -17,6 +17,7 @@ export {
   type ConnectorField,
   type ConnectorFields,
   type HomeBoxConnector,
+  type KeyPage,
   type RunsOn,
   readFields,
 } from "./connector";
@@ -56,6 +57,8 @@ export {
   type HomeBoxRequest,
   homeBoxPathOf,
   homeBoxRefusalSchema,
+  type Looked,
+  lookedSchema,
   MAX_FOUND,
   openRequest,
   type SignInStep,
@@ -93,6 +96,7 @@ export {
   isConsoleApp,
   jsonIn,
   makeSure,
+  type Recognise,
 } from "./recognise";
 export { seal, unseal } from "./seal";
 export { soundTypeOf } from "./sound-type";

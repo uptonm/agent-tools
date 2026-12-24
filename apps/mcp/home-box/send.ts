@@ -15,6 +15,7 @@ const TIMEOUT_MS = 40_000;
 const SHORTER_TIMEOUTS_MS: Partial<Record<HomeBoxAsk["kind"], number>> = {
   "sign-in": 20_000,
   find: 15_000,
+  look: 12_000,
 };
 /** How long the box may be silent before we ask whether it's there at all. */
 const PATIENCE_MS = 4_000;

@@ -38,6 +38,7 @@ import {
   SetUpHome,
 } from "./connect";
 import { FieldsForm } from "./fields-form";
+import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
 import { Again, Problem, State } from "./state";
 import { WhoMayUseIt } from "./who-may-use-it";
@@ -79,17 +80,28 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
 
   const { connector } = entry;
   const notice = readNotice(userId, search.notice);
-  const anyDraft = readDraft(userId, search.draft);
-  const draft = anyDraft?.service === service ? anyDraft : undefined;
+  const draft = readDraft(userId, service, search.draft);
   const props = {
     connector,
     userId,
     draft,
     settings: await readSettings(userId, connector),
+    sealed: String(search.draft ?? ""),
     news: (
       <>
-        {notice && <NoticeAlert notice={notice} />}
-        {draft && <InlineAlert tone={draft.tone}>{draft.text}</InlineAlert>}
+        {notice?.facts ? (
+          <JustConnected
+            connector={connector}
+            userId={userId}
+            notice={notice}
+          />
+        ) : (
+          notice && <NoticeAlert notice={notice} />
+        )}
+        {/* The steps say it themselves, where it belongs. */}
+        {draft?.text && (entry.isConnected || !connector.keyPage) && (
+          <InlineAlert tone={draft.tone}>{draft.text}</InlineAlert>
+        )}
       </>
     ),
   };
@@ -100,6 +112,8 @@ interface Shared {
   connector: Connector;
   userId: string;
   draft: Draft | undefined;
+  /** The same as it came. */
+  sealed: string;
   /** Saved values that may be shown, by field. */
   settings: Record<string, string>;
   /** What just happened. */
@@ -109,15 +123,25 @@ interface Shared {
 const LIST = { label: "Connectors", href: "/connectors", icon: "grid" };
 
 /** Before it's connected: what it's good for, and the one way to connect it. */
-async function New({ connector, userId, draft, settings, news }: Shared) {
-  const { service, label, cardText, fields, connection, runsOn } = connector;
+async function New({
+  connector,
+  userId,
+  draft,
+  sealed,
+  settings,
+  news,
+}: Shared) {
+  const { service, label, cardText, fields, connection, keyPage, runsOn } =
+    connector;
   const isLocal = runsOn === "home-box";
   const isLocked = isLocal && !(await homeBoxAddress(userId));
   const needsInput = Object.values(fields).some(({ required }) => required);
   const secret = Object.values(fields).find(isSecret);
   const legend = [
     isLocal && "Goes through your Home Connection.",
-    secret && `The ${secret.label} is saved encrypted and never shown again.`,
+    secret &&
+      !keyPage &&
+      `The ${secret.label} is saved encrypted and never shown again.`,
   ].filter(Boolean);
   return (
     <>
@@ -152,6 +176,7 @@ async function New({ connector, userId, draft, settings, news }: Shared) {
               userId={userId}
               settings={settings}
               draft={draft}
+              sealed={sealed}
             />
           )}
           <Abilities connector={connector} />

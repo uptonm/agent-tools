@@ -51,7 +51,7 @@ interface UnifiSettings {
 export type UnifiClient = ReturnType<typeof createUnifiClient>;
 
 const APP = `${NETWORK_APP}/api`;
-const isNetwork = isConsoleApp(APP);
+export const isNetwork = isConsoleApp(APP);
 /** For a search, which must not take just any device for a console. */
 export const isSurelyNetwork = isConsoleApp(APP, { mustSayConsole: true });
 
@@ -183,6 +183,13 @@ export function createUnifiClient({
           if (data.length === 0 || items.length >= totalCount) break;
         }
         return items;
+      },
+
+      /** How many there are, without fetching them. */
+      async count(path: string): Promise<number> {
+        const page = `${await officialPath(path)}?offset=0&limit=1`;
+        return parse(z.object({ totalCount: z.number() }), await get(page))
+          .totalCount;
       },
 
       async get<Body extends z.ZodType>(
