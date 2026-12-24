@@ -2,6 +2,8 @@ import type { Tool } from "@agent-tools/internal";
 import { addToQueueTool } from "./add-to-queue";
 import { browseLibraryTool } from "./browse-library";
 import { clearQueueTool } from "./clear-queue";
+import { createAlarmTool } from "./create-alarm";
+import { deleteAlarmTool } from "./delete-alarm";
 import { disableAlarmTool } from "./disable-alarm";
 import { enableAlarmTool } from "./enable-alarm";
 import { getAlarmTool } from "./get-alarm";
@@ -46,6 +48,7 @@ import { setPlayModeTool } from "./set-play-mode";
 import { setSleepTimerTool } from "./set-sleep-timer";
 import { setVolumeTool } from "./set-volume";
 import { ungroupAllRoomsTool } from "./ungroup-all-rooms";
+import { updateAlarmTool } from "./update-alarm";
 
 export const tools: readonly Tool[] = [
   listPlayersTool,
@@ -90,8 +93,11 @@ export const tools: readonly Tool[] = [
   listSpotifyAccountsTool,
   listAlarmsTool,
   getAlarmTool,
+  createAlarmTool,
+  updateAlarmTool,
   enableAlarmTool,
   disableAlarmTool,
+  deleteAlarmTool,
   playUriTool,
   addToQueueTool,
   notifyTool,

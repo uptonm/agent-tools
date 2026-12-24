@@ -34,22 +34,30 @@ const updatesSchema = z.object({
 
 export async function listProjectUpdates(
   client: LinearClient,
-  { project: ref, limit }: { project: string; limit: number },
+  {
+    project: ref,
+    limit,
+    pageToken,
+  }: { project: string; limit: number; pageToken?: string },
 ) {
   const project = await findProject(client, ref);
   const filter = { project: { id: { eq: project.id } } };
-  const { nodes, hasMore } = await collect(limit, async (page) => {
-    const variables = { filter, ...page };
-    return (await client.query(UPDATES, variables, updatesSchema))
-      .projectUpdates;
-  });
+  const { nodes, ...more } = await collect(
+    limit,
+    async (page) => {
+      const variables = { filter, ...page };
+      return (await client.query(UPDATES, variables, updatesSchema))
+        .projectUpdates;
+    },
+    pageToken,
+  );
   return {
     project: project.name,
     updates: nodes.map(({ user, ...update }) => ({
       ...update,
       author: user.displayName || user.name,
     })),
-    hasMore,
+    ...more,
   };
 }
 

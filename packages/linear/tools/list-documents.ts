@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineLinearTool } from "../linear-tool";
 import { listDocuments } from "../operations/documents";
-import { limit, projectRef, text } from "./inputs";
+import { limit, pageToken, projectRef, text } from "./inputs";
 
 export const listDocumentsTool = defineLinearTool({
   name: "linear_list_documents",
@@ -12,6 +12,7 @@ export const listDocumentsTool = defineLinearTool({
     query: text().optional().describe("Only with this in the title."),
     project: projectRef.optional(),
     limit: limit(30),
+    pageToken,
   }),
   run: (input, { client }) => listDocuments(client, input),
 });

@@ -272,7 +272,10 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   await setUp();
   expect(await connectAssistant()).toContain("Home Assistant is connected");
   const page = await readPage();
-  expect(stateOn(page)).toBe("Online, 1 connector uses it");
+  // The other one is Sonos, whose speakers aren't there yet.
+  expect(stateOn(page)).toBe(
+    "Online, 2 connectors use it, 1 doesn&#x27;t answer",
+  );
   expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");

@@ -102,6 +102,67 @@ test("list_issues filters by team, state, assignee and project", async () => {
   );
 });
 
+test("a list goes on where the page before stopped", async () => {
+  const all = identifiersIn(await call("list_issues", { limit: 100 }));
+  const seen: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await call("list_issues", { limit: 4, pageToken });
+    seen.push(...identifiersIn(page));
+    expect(page.hasMore).toBe(page.nextPageToken !== undefined);
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  expect(all.length).toBeGreaterThan(4);
+  expect(seen).toEqual(all);
+});
+
+test("list_issues can leave out what didn't change lately", async () => {
+  const issue = issues.find(({ identifier }) => identifier === "ENG-9");
+  if (!issue) throw new Error("No ENG-9.");
+  const before = issue.updatedAt;
+  issue.updatedAt = "2026-05-02T10:00:00.000Z";
+  const since = async (updatedSince: string) =>
+    identifiersIn(await call("list_issues", { updatedSince }));
+  expect(await since("2026-05-02")).toEqual(["ENG-9"]);
+  expect(await since("2026-05-02T05:59:00-04:00")).toEqual(["ENG-9"]);
+  expect(await since("2026-05-02T06:01:00-04:00")).toEqual([]);
+  issue.updatedAt = before;
+});
+
+test("an issue's history says who changed what", async () => {
+  const { issue, history } = await call("list_issue_history", {
+    issue: "ENG-12",
+  });
+  expect(issue).toMatchObject({ identifier: "ENG-12", createdBy: "Ada" });
+  expect(history).toEqual([
+    {
+      at: "2026-02-03T00:00:00.000Z",
+      by: "Ada",
+      changed: [
+        { field: "priority", from: "none", to: "high" },
+        { field: "assignee", from: "Sam", to: null },
+      ],
+      addedLabels: ["bug"],
+      descriptionChanged: true,
+    },
+    {
+      at: "2026-02-03T00:00:00.000Z",
+      by: "GitHub",
+      changed: [{ field: "state", from: "Todo", to: "In Progress" }],
+      relations: ["is now blocked by ENG-20"],
+    },
+    {
+      at: "2026-02-03T00:00:00.000Z",
+      by: "Ada",
+      changed: [],
+      note: "Something that this tool doesn't show.",
+    },
+  ]);
+  const last = await call("list_issue_history", { issue: "ENG-12", limit: 1 });
+  expect(last.history).toHaveLength(1);
+  expect(last.hasMore).toBe(true);
+});
+
 test("search_issues and get_issue find an issue", async () => {
   const found = await call("search_issues", { query: "clerk" });
   expect(found).toMatchObject({
@@ -582,6 +643,7 @@ test.each([
   ["list_issues", { assignee: "nobody" }, "not_found", "nobody"],
   ["list_issues", { project: "Nope" }, "not_found", "Nope"],
   ["list_issues", { limit: 101 }, "invalid_input", "100"],
+  ["list_issues", { updatedSince: "today" }, "invalid_input", "updatedSince"],
   // Linear says this in the body of a 400.
   ["search_issues", { query: "too much" }, "invalid_input", "too complex"],
   ["list_projects", { state: "nope" }, "invalid_input", "started"],

@@ -5,6 +5,7 @@ import {
   sampleOf,
   selectionFrom,
 } from "../../operations/gmail/select-messages";
+import { countThreads } from "../../operations/gmail/through-servers";
 import { untrusted } from "../../untrusted";
 import { ids, q } from "./inputs";
 import { MAX_RELABELLED } from "./limits";
@@ -33,5 +34,13 @@ export const countMessagesTool = defineGoogleTool("gmail", {
       hasMore: found.hasMore,
       sample,
     });
+  },
+  throughServers: {
+    description:
+      "Look what a Gmail search finds: how many conversations, with the first 10 messages.",
+    run: async ({ q, ids = [], inTrash }, servers) =>
+      untrusted(
+        await countThreads(servers, selectionFrom(q, ids, { inTrash })),
+      ),
   },
 });

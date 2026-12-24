@@ -26,6 +26,12 @@ export const limit = (byDefault: number) =>
     .default(byDefault)
     .describe("How many to return at most.");
 
+export const pageToken = text()
+  .optional()
+  .describe(
+    "nextPageToken from the page before, with everything else the same.",
+  );
+
 export const teamToRead = text()
   .optional()
   .describe(

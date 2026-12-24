@@ -9,6 +9,7 @@ import {
   PDF,
   toGmail,
 } from "./fake-google-data.ts";
+import { answerServer } from "./fake-google-servers.ts";
 import { answerSignIn, SCOPES, scopesOf } from "./fake-google-sign-in.ts";
 
 /**
@@ -232,7 +233,9 @@ async function calendar(
   const size = Number(query.get("maxResults") ?? 250);
   if (path[0] === "users") {
     if (path[3]) return Response.json(calendarOf(path[3]));
-    const { items, nextPageToken } = page(calendars, query, size);
+    const showsHidden = query.get("showHidden") === "true";
+    const listed = calendars.filter(({ hidden }) => showsHidden || !hidden);
+    const { items, nextPageToken } = page(listed, query, size);
     return Response.json({ items, nextPageToken });
   }
   const found = calendarOf(path[1] ?? "");
@@ -306,6 +309,9 @@ async function fakeFetch(
   const request = new Request(input, init);
   const url = new URL(request.url);
   if (url.host === "oauth2.googleapis.com") return answerSignIn(request);
+  if (url.host.endsWith("mcp.googleapis.com")) {
+    return (await answerServer(request)) ?? realFetch(input, init);
+  }
   if (!["gmail.googleapis.com", "www.googleapis.com"].includes(url.host)) {
     return realFetch(input, init);
   }

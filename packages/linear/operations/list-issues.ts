@@ -23,8 +23,10 @@ interface IssueQuery {
   state?: string;
   assignee?: string;
   project?: string;
+  updatedSince?: string;
   archived: boolean;
   limit: number;
+  pageToken?: string;
 }
 
 export async function listIssues(client: LinearClient, query: IssueQuery) {
@@ -39,12 +41,17 @@ export async function listIssues(client: LinearClient, query: IssueQuery) {
     ...(stateIds && { state: { id: { in: stateIds } } }),
     ...(assignee && { assignee: { id: { eq: assignee.id } } }),
     ...(project && { project: { id: { eq: project.id } } }),
+    ...(query.updatedSince && { updatedAt: { gte: query.updatedSince } }),
     ...(query.archived && { archivedAt: { null: false } }),
   };
   const { archived } = query;
-  const { nodes, hasMore } = await collect(query.limit, async (page) => {
-    const variables = { filter, archived, ...page };
-    return (await client.query(ISSUES, variables, issuesSchema)).issues;
-  });
-  return { issues: nodes.map(toIssueRow), hasMore };
+  const { nodes, ...more } = await collect(
+    query.limit,
+    async (page) => {
+      const variables = { filter, archived, ...page };
+      return (await client.query(ISSUES, variables, issuesSchema)).issues;
+    },
+    query.pageToken,
+  );
+  return { issues: nodes.map(toIssueRow), ...more };
 }

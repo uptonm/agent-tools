@@ -48,32 +48,48 @@ const DOCUMENTS = `
   }
 `;
 
-const readDocuments = (client: LinearClient, limit: number, filter: object) =>
-  collect(limit, async (page) => {
-    const schema = z.object({ documents: pageOf(rowSchema) });
-    const variables = { filter, ...page };
-    return (await client.query(DOCUMENTS, variables, schema)).documents;
-  });
+const readDocuments = (
+  client: LinearClient,
+  limit: number,
+  filter: object,
+  pageToken?: string,
+) =>
+  collect(
+    limit,
+    async (page) => {
+      const schema = z.object({ documents: pageOf(rowSchema) });
+      const variables = { filter, ...page };
+      return (await client.query(DOCUMENTS, variables, schema)).documents;
+    },
+    pageToken,
+  );
 
 interface Asked {
   query?: string;
   project?: string;
   limit: number;
+  pageToken?: string;
 }
 
 export async function listDocuments(
   client: LinearClient,
-  { query, project: projectRef, limit }: Asked,
+  { query, project: projectRef, limit, pageToken }: Asked,
 ) {
   const project =
     projectRef === undefined
       ? undefined
       : await findProject(client, projectRef);
-  const { nodes, hasMore } = await readDocuments(client, limit, {
+  const filter = {
     ...(project && { project: { id: { eq: project.id } } }),
     ...(query && { title: { containsIgnoreCase: query } }),
-  });
-  return { documents: nodes.map(toRow), hasMore };
+  };
+  const { nodes, ...more } = await readDocuments(
+    client,
+    limit,
+    filter,
+    pageToken,
+  );
+  return { documents: nodes.map(toRow), ...more };
 }
 
 const DOCUMENT = `

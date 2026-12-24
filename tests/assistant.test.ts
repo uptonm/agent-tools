@@ -34,10 +34,20 @@ const context = {
   },
 };
 
-/** The services called, with their data. */
+const previewOf = async (name: string, input: object) => {
+  const tool = assistant.tools.find(
+    (each) => each.name === `assistant_${name}`,
+  );
+  return (await tool?.describe?.(input, context))?.preview;
+};
+
+/** The services called to change something, with their data. */
 const services = () =>
   fake.calls
-    .filter(({ method }) => method === "POST")
+    .filter(
+      ({ method, path }) =>
+        method === "POST" && !path.includes("return_response"),
+    )
     .map(({ path, body }) => [path.replace("/api/services/", ""), body]);
 
 const refusal = async (promise: Promise<unknown>): Promise<string> =>
@@ -46,7 +56,7 @@ const refusal = async (promise: Promise<unknown>): Promise<string> =>
     ({ code, message }) => `${code}: ${message}`,
   );
 
-test("anything that changes something is destructive and asks first", async () => {
+test("anything that changes something says so and asks first", async () => {
   const changes = assistant.tools.filter(({ effect }) => effect !== "read");
   expect(changes.map(({ name, effect }) => `${name} ${effect}`)).toEqual([
     "assistant_control_light destructive",
@@ -57,6 +67,15 @@ test("anything that changes something is destructive and asks first", async () =
     "assistant_run_script destructive",
     "assistant_call_service destructive",
     "assistant_trigger_automation destructive",
+    "assistant_add_todo_item write",
+    "assistant_update_todo_item destructive",
+    "assistant_remove_todo_item destructive",
+    "assistant_set_helper destructive",
+    "assistant_switch_automation destructive",
+    "assistant_create_calendar_event write",
+    "assistant_send_notification write",
+    "assistant_control_cover destructive",
+    "assistant_control_lock destructive",
   ]);
   const unlock = { service: "lock.unlock", data: '{"code":"4711"}' };
   const tool = changes.find(({ name }) => name === "assistant_call_service");
@@ -70,7 +89,7 @@ test("anything that changes something is destructive and asks first", async () =
 });
 
 test("states are listed by domain and found by any part of a name", async () => {
-  expect(await call("list_states")).toHaveLength(11);
+  expect(await call("list_states")).toHaveLength(25);
   const lights = await call("list_states", { domain: "light" });
   expect(lights).toHaveLength(3);
   expect(await call("search_states", { query: "GATE" })).toEqual([
@@ -141,6 +160,19 @@ test.each([
   ["get_history", { entity: "sensor.x", since: "a while" }],
   ["list_calendar_events", { calendar: "calendar.home", start: "soon" }],
   ["list_calendar_events", { calendar: "light.kitchen" }],
+  ["add_todo_item", { list: "x", item: "x", due: "2026-02-31T25:00" }],
+  ["add_todo_item", { list: "x", item: "x", due: "tomorrow" }],
+  ["update_todo_item", { list: "x", item: "x" }],
+  ["control_cover", { cover: "x", action: "position" }],
+  ["control_cover", { cover: "x", action: "open", position: 5 }],
+  [
+    "create_calendar_event",
+    { calendar: "x", title: "x", start: "2026-12-31", end: "2026-12-31" },
+  ],
+  [
+    "create_calendar_event",
+    { calendar: "x", title: "x", start: "2026-12-31", end: "2027-01-01T10:00" },
+  ],
 ])("%s refuses %j before asking Home Assistant", async (name, input) => {
   expect(await refusal(call(name, input))).toStartWith("invalid_input: ");
   expect(fake.calls).toEqual([]);
@@ -302,4 +334,317 @@ test("a token without admin rights is told apart from a bad input", async () => 
   expect(await refusal(call("set_state", input))).toBe(
     "unauthorized: Home Assistant rejected the token, or its user isn't allowed to do this.",
   );
+});
+
+test("lists show their items, all of them or one", async () => {
+  const all = await call("list_todo_items");
+  expect(all.map(({ name }: { name: string }) => name)).toEqual([
+    "Shopping",
+    "Chores",
+  ]);
+  const [done] = await call("list_todo_items", {
+    list: "shop",
+    status: "done",
+  });
+  expect(done).toEqual({
+    list: "todo.shopping",
+    name: "Shopping",
+    items: [
+      {
+        id: "item-2",
+        item: "Milk",
+        isDone: true,
+        due: null,
+        description: null,
+      },
+    ],
+  });
+});
+
+test("an item is added, changed and removed by what it says", async () => {
+  await call("add_todo_item", {
+    list: "shopping",
+    item: "Butter",
+    due: "2026-12-31",
+  });
+  await call("add_todo_item", {
+    list: "todo.shopping",
+    item: "Cake",
+    due: "2026-12-31T18:30",
+    description: "With cream",
+  });
+  // One that's done has the same text, and isn't the one that's meant.
+  await call("update_todo_item", {
+    list: "Shopping",
+    item: "milk",
+    status: "done",
+  });
+  await call("remove_todo_item", { list: "Shopping", item: "Bread" });
+  const entity_id = "todo.shopping";
+  expect(services()).toEqual([
+    ["todo/add_item", { entity_id, item: "Butter", due_date: "2026-12-31" }],
+    [
+      "todo/add_item",
+      {
+        entity_id,
+        item: "Cake",
+        due_datetime: "2026-12-31T18:30",
+        description: "With cream",
+      },
+    ],
+    ["todo/update_item", { entity_id, item: "item-1", status: "completed" }],
+    ["todo/remove_item", { entity_id, item: "item-3" }],
+  ]);
+  expect(
+    await previewOf("update_todo_item", {
+      list: "Shopping",
+      item: "Bread",
+      rename: "White bread",
+      due: "2027-01-01",
+      status: "open",
+    }),
+  ).toBe(
+    '"Bread" in Shopping (todo.shopping)\nText: "Bread" becomes "White bread"\nDue: "2026-12-31" becomes "2027-01-01"',
+  );
+  expect(
+    await previewOf("remove_todo_item", { list: "Shopping", item: "Bread" }),
+  ).toBe(
+    "Would remove \"Bread\" from Shopping (todo.shopping). It can't be brought back.\nIt's open, due 2026-12-31.\nThe dark one",
+  );
+});
+
+test.each([
+  [
+    "add_todo_item",
+    { list: "Chores", item: "Dust", due: "2026-12-31" },
+    "invalid_input: The list Chores (todo.chores) doesn't let anyone set a due date.",
+  ],
+  [
+    "remove_todo_item",
+    { list: "Chores", item: "Dust" },
+    "invalid_input: The list Chores (todo.chores) doesn't let anyone delete its items.",
+  ],
+  [
+    "add_todo_item",
+    { list: "Shop", item: "Dust" },
+    'not_found: No todo entity "Shop". Did you mean todo.shopping (Shopping)?',
+  ],
+  [
+    "remove_todo_item",
+    { list: "Shopping", item: "eggs" },
+    'ambiguous: More than one item "eggs" in Shopping (todo.shopping). Use its ID, from assistant_list_todo_items.',
+  ],
+  [
+    "remove_todo_item",
+    { list: "Shopping", item: "Caviar" },
+    'not_found: No item "Caviar" in Shopping (todo.shopping). assistant_list_todo_items has them.',
+  ],
+  [
+    "set_helper",
+    { helper: "Guests", value: "maybe" },
+    "invalid_input: Guests (input_boolean.guests) takes on or off.",
+  ],
+  [
+    "set_helper",
+    { helper: "Target", value: "26" },
+    "invalid_input: Target (input_number.target) takes a number from 5 to 25.",
+  ],
+  [
+    "set_helper",
+    { helper: "Mode", value: "Gone" },
+    "invalid_input: Mode (input_select.mode) takes one of: Home, Away.",
+  ],
+  [
+    "set_helper",
+    { helper: "Note", value: "Far too long" },
+    "invalid_input: Note (input_text.note) takes a text of 0 to 10 letters.",
+  ],
+  [
+    "set_helper",
+    { helper: "Wake up", value: "2026-12-31" },
+    "invalid_input: Wake up (input_datetime.wake) takes a value like 18:30.",
+  ],
+  [
+    "set_helper",
+    { helper: "light.kitchen", value: "on" },
+    'not_found: No input_boolean or input_number or input_select or input_text or input_datetime entity "light.kitchen".',
+  ],
+  [
+    "control_cover",
+    { cover: "Blind", action: "stop" },
+    "invalid_input: Blind (cover.blind) can't do this: stop.",
+  ],
+  [
+    "control_lock",
+    { lock: "Front door", action: "open" },
+    "invalid_input: Front door (lock.front_door) can only lock and unlock.",
+  ],
+  [
+    "create_calendar_event",
+    {
+      calendar: "Holidays",
+      title: "Off",
+      start: "2026-12-31",
+      end: "2027-01-01",
+    },
+    "invalid_input: Holidays (calendar.holidays) doesn't take new events from Home Assistant.",
+  ],
+  [
+    "send_notification",
+    { target: "phone", message: "Hello" },
+    'not_found: Home Assistant can\'t send to "phone". assistant_list_notification_targets has what it can.',
+  ],
+])(
+  "%s with %j says what's wrong and changes nothing",
+  async (name, input, said) => {
+    expect(await refusal(call(name, input))).toBe(said);
+    expect(services()).toEqual([]);
+  },
+);
+
+test("a helper is set with its own service, and a password is never shown", async () => {
+  const set = (helper: string, value: string) =>
+    call("set_helper", { helper, value });
+  await set("Guests", "On");
+  await set("Target", "21.5");
+  await set("Mode", "Away");
+  await set("Note", "Bye");
+  await set("Wake up", "06:30");
+  expect(services()).toEqual([
+    ["input_boolean/turn_on", { entity_id: "input_boolean.guests" }],
+    [
+      "input_number/set_value",
+      { entity_id: "input_number.target", value: 21.5 },
+    ],
+    [
+      "input_select/select_option",
+      { entity_id: "input_select.mode", option: "Away" },
+    ],
+    ["input_text/set_value", { entity_id: "input_text.note", value: "Bye" }],
+    [
+      "input_datetime/set_datetime",
+      { entity_id: "input_datetime.wake", time: "06:30" },
+    ],
+  ]);
+  expect(await previewOf("set_helper", { helper: "Mode", value: "Away" })).toBe(
+    'Mode (input_select.mode): "Home" becomes "Away". Automations may react to it.',
+  );
+
+  const said = await previewOf("set_helper", { helper: "Pin", value: "4711" });
+  expect(said).toStartWith("Pin (input_text.pin): It's a password");
+  expect(said).not.toContain("4711");
+  const helpers = await call("list_helpers");
+  expect(helpers).toHaveLength(6);
+  const shown = [
+    helpers,
+    await call("get_state", { entity: "input_text.pin" }),
+  ];
+  expect(JSON.stringify([said, ...shown])).not.toContain(HIDE_ME);
+});
+
+test("what opens, unlocks or stops warning says how it is now", async () => {
+  expect(
+    await previewOf("control_cover", { cover: "Garage door", action: "open" }),
+  ).toBe(
+    "Garage door (cover.garage), a garage, is closed now, at 0%. It opens.",
+  );
+  expect(
+    await previewOf("control_lock", {
+      lock: "Front door",
+      action: "unlock",
+      code: "4711",
+    }),
+  ).toBe(
+    "Front door (lock.front_door) is locked now. It unlocks, and then anyone can open it.",
+  );
+  expect(
+    await previewOf("switch_automation", {
+      automation: "Leak warning",
+      action: "off",
+    }),
+  ).toBe(
+    "Leak warning (automation.leak) is on now. It last ran at 2026-12-01T08:00:00+00:00. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
+  );
+  expect(services()).toEqual([]);
+
+  await call("control_cover", {
+    cover: "Garage door",
+    action: "position",
+    position: 0,
+  });
+  await call("control_lock", {
+    lock: "Front door",
+    action: "unlock",
+    code: "4711",
+  });
+  await call("switch_automation", {
+    automation: "automation.leak",
+    action: "off",
+  });
+  expect(services()).toEqual([
+    ["cover/set_cover_position", { entity_id: "cover.garage", position: 0 }],
+    ["lock/unlock", { entity_id: "lock.front_door", code: "4711" }],
+    ["automation/turn_off", { entity_id: "automation.leak" }],
+  ]);
+});
+
+test("an event and a notification show all that others will read", async () => {
+  const event = {
+    calendar: "Home",
+    title: "Dinner",
+    start: "2026-12-31T18:30",
+    end: "2026-12-31T21:00",
+    location: "The kitchen",
+  };
+  expect(await previewOf("create_calendar_event", event)).toBe(
+    "A new event in Home (calendar.home), for everyone who sees that calendar:\nDinner\nFrom 2026-12-31T18:30 to 2026-12-31T21:00\nAt The kitchen",
+  );
+  await call("create_calendar_event", event);
+  await call("create_calendar_event", {
+    calendar: "Home",
+    title: "Off",
+    start: "2026-12-31",
+    end: "2027-01-02",
+  });
+
+  expect(await call("list_notification_targets")).toEqual([
+    {
+      id: "notify.mobile_app_phone",
+      name: "Send a notification via mobile_app_phone",
+      kind: "service",
+    },
+    { id: "notify.hall_speaker", name: "Hall speaker", kind: "entity" },
+  ]);
+  const text = { message: "Come down", title: "Dinner" };
+  expect(
+    await previewOf("send_notification", { target: "Hall speaker", ...text }),
+  ).toBe("To Hall speaker (notify.hall_speaker):\nDinner\nCome down");
+  await call("send_notification", { target: "Hall speaker", ...text });
+  await call("send_notification", {
+    target: "notify.mobile_app_phone",
+    message: "Hello",
+  });
+  expect(services()).toEqual([
+    [
+      "calendar/create_event",
+      {
+        entity_id: "calendar.home",
+        summary: "Dinner",
+        start_date_time: "2026-12-31T18:30",
+        end_date_time: "2026-12-31T21:00",
+        location: "The kitchen",
+      },
+    ],
+    [
+      "calendar/create_event",
+      {
+        entity_id: "calendar.home",
+        summary: "Off",
+        start_date: "2026-12-31",
+        end_date: "2027-01-02",
+      },
+    ],
+    ["notify/send_message", { entity_id: "notify.hall_speaker", ...text }],
+    ["notify/mobile_app_phone", { message: "Hello" }],
+  ]);
 });

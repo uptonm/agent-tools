@@ -20,6 +20,7 @@ import { linkIssuesTool } from "./tools/link-issues";
 import { listCommentsTool } from "./tools/list-comments";
 import { listCyclesTool } from "./tools/list-cycles";
 import { listDocumentsTool } from "./tools/list-documents";
+import { listIssueHistoryTool } from "./tools/list-issue-history";
 import { listIssuesTool } from "./tools/list-issues";
 import { listLabelsTool } from "./tools/list-labels";
 import { listMyIssuesTool } from "./tools/list-my-issues";
@@ -64,6 +65,7 @@ export const linear: Connector = {
     listIssuesTool,
     searchIssuesTool,
     getIssueTool,
+    listIssueHistoryTool,
     createIssueTool,
     updateIssueTool,
     archiveIssueTool,

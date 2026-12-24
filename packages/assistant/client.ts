@@ -28,6 +28,12 @@ export interface AssistantClient {
     body: unknown,
     schema: Data,
   ): Promise<z.output<Data>>;
+  /** The same for what only reads, although Home Assistant wants a POST. */
+  ask<Data extends z.ZodType>(
+    path: string,
+    body: unknown,
+    schema: Data,
+  ): Promise<z.output<Data>>;
   getText(path: string, missing?: string): Promise<string>;
   /** Has Home Assistant work something out. Changes nothing. */
   render(path: string, body: unknown): Promise<string>;
@@ -176,6 +182,8 @@ export function createAssistantClient(
         await send({ path, method: "POST", body, effect: "write" }),
         schema,
       ),
+    ask: async (path, body, schema) =>
+      parse(await send({ path, method: "POST", body, effect: "read" }), schema),
     getText: async (path, missing) =>
       hideUrlTokens(textOf(await send({ path, effect: "read" }, missing))),
     render: async (path, body) =>
