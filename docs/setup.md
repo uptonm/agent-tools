@@ -666,11 +666,11 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 1. In the [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments), note the address of the one marked **Current**. Note today's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` too. If Vercel doesn't show it, it's in the source of any page of the site. `CLERK_CLI_CLIENT_ID` is `tEqY3A70jVSaZy28` today.
 2. Set these three:
 
-   | Setting                             | Value                                                                     |
-   | ----------------------------------- | ------------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, copied from Clerk's API keys                               |
-   | `CLERK_CLI_CLIENT_ID`               | `ojlubvpA4yHXu636`, so that tokens of the old `Agent Tools CLI` stay out  |
-   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                                                 |
+   | Setting                             | Value                                                                    |
+   | ----------------------------------- | ------------------------------------------------------------------------ |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, copied from Clerk's API keys                              |
+   | `CLERK_CLI_CLIENT_ID`               | `ojlubvpA4yHXu636`, so that tokens of the old `Agent Tools CLI` stay out |
+   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                                                |
 
    Copy the key, and don't put it together yourself. With a `=` at the end it names the same app, but nobody could sign in. The deploy refuses that.
 

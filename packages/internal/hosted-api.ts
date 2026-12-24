@@ -13,7 +13,7 @@ const ownNameSchema = z
 
 /**
  * POST /api/machines: asks the owner to connect a machine. It makes its token
- * itself, and nobody else ever sees more of it than this hash.
+ * itself, and this hash is all that the app saves of it.
  */
 export const newMachineSchema = z.object({
   tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
