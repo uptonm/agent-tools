@@ -271,8 +271,11 @@ test("setup knows Cloudflare Access by its refusal too", async () => {
 test("a call goes to the device and back, over the CLI and MCP, and leaves no keys behind", async () => {
   await setUp();
   expect(await connectAssistant()).toContain("Home Assistant is connected");
+  // Its subnet is saved, so the page asks Sonos as well.
+  const house = startFakeSonos();
   const page = await readPage();
-  expect(stateOn(page)).toBe("Online, 1 connector uses it");
+  await house.stop();
+  expect(stateOn(page)).toBe("Online, 2 connectors use it");
   expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");
