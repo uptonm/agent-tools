@@ -11,6 +11,7 @@ import {
   and,
   desc,
   eq,
+  getTableColumns,
   gt,
   inArray,
   isNotNull,
@@ -161,11 +162,21 @@ export type Ending =
   /** Why it didn't work, as the tool said it. */
   | { readonly ok: false; readonly message: string };
 
-/** With the agent, and the line that the log has about the call once it ran. */
+/** Longer than any error is when it's sealed. What a tool returned can have megabytes, such as a picture. */
+const LONGEST_ERROR = 100_000;
+const isLongResult = sql<boolean>`coalesce(length(${approvals.encryptedResult}) > ${LONGEST_ERROR}, false)`;
+
+/** With the agent, and the line that the log has about the call once it ran. Only the agent gets a long result. */
 const withAgent = () =>
   db()
     .select({
-      row: approvals,
+      row: {
+        ...getTableColumns(approvals),
+        encryptedResult: sql<
+          string | null
+        >`case when not ${isLongResult} then ${approvals.encryptedResult} end`,
+      },
+      isLongResult,
       agentName: agents.name,
       agentReturnsTo: agents.returnsTo,
       logged: { id: activity.id, errorMessage: activity.errorMessage },
@@ -191,21 +202,27 @@ const openResult = (row: Row): ToolResult | undefined =>
 /** The answer is deleted long before the line in the log. An error in either counts. */
 function endingOf(
   result: ToolResult | undefined,
-  logged: RowWithAgent["logged"],
+  { logged, isLongResult }: Pick<RowWithAgent, "logged" | "isLongResult">,
 ): Ending | undefined {
+  if (isLongResult) return { ok: true };
   const message =
     result?.ok === false ? result.error.message : logged?.errorMessage;
   if (typeof message === "string") return { ok: false, message };
   return result || logged ? { ok: true } : undefined;
 }
 
-function openRequest({ row, logged, ...agent }: RowWithAgent): SavedRequest {
+function openRequest({
+  row,
+  logged,
+  isLongResult,
+  ...agent
+}: RowWithAgent): SavedRequest {
   const { encryptedInput } = row;
   return {
     ...row,
     ...agent,
     input: encryptedInput ? open(row, "input", encryptedInput) : undefined,
-    ending: endingOf(openResult(row), logged),
+    ending: endingOf(openResult(row), { logged, isLongResult }),
   };
 }
 

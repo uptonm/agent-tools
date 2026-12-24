@@ -3,7 +3,7 @@ import { isHomeAssistant } from "./client";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
 import { checkStatus } from "./operations/config";
-import { parts } from "./parts";
+import { tools } from "./tools";
 
 export const assistant: HomeBoxConnector = {
   service: "assistant",
@@ -23,10 +23,10 @@ export const assistant: HomeBoxConnector = {
     ],
   },
   runsOn: "home-box",
-  access: parts,
+  access: "allow",
   fields,
   find: { addressOn: (host) => `http://${host}:8123`, isAt: isHomeAssistant },
   connection,
-  tools: parts.flatMap(({ tools }) => tools),
+  tools,
   status: async (context) => checkStatus(await connect(context)),
 };

@@ -29,5 +29,5 @@ export function definePreviewedTool<Input extends z.ZodObject>(
       definition.preview(input, await connect(context)),
     run: async (input, context) =>
       definition.run(input, await connect(context)),
-  });
+  } satisfies PreviewedTool<Input>);
 }

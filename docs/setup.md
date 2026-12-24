@@ -484,14 +484,16 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
 
-With that one press it gets the defaults, which the page shows you first. Each service has its own: lights and music are on Allow, for example, most of what can change something is on Ask me, and mail and cameras are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+With that one press it gets the defaults, which the page shows you first. Each service has its own: Home Assistant, Sonos and Linear are on Allow, for example, most others on Ask me, and Gmail, Drive and Protect are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
 
-On the same page you can disconnect an agent, and choose a level for each service. Some services have parts with a level each: Google has Gmail, Calendar and Drive. All of it counts from the agent's next call.
+On the same page you can disconnect an agent, and choose a level for each service. Google has three, for Gmail, Calendar and Drive. All of it counts from the agent's next call. When a newer Agent Tools can do more with a service, the level you chose counts for that too.
 
 - **Off:** it can't use the service, and doesn't see its tools.
 - **Read:** it looks and changes nothing.
 - **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking. A few tools still ask you each time, such as sending a message or changing a DNS record. The page names them.
+- **Allow:** it looks and changes, without asking.
+
+Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Read too. The page names them all.
 
 **Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
 
