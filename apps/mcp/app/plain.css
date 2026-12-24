@@ -1,0 +1,191 @@
+/* A plain look for the pages that don't have their new design yet. Goes away with the last one. */
+.plain {
+  flex: 1;
+  width: 100%;
+  max-width: 1080px;
+  padding: var(--space-24) var(--space-16) var(--space-48);
+  /* A table that is too wide for a phone. */
+  overflow-x: auto;
+}
+
+@media (width >= 768px) {
+  .plain {
+    padding: var(--space-32) var(--space-32) var(--space-64);
+  }
+}
+
+.plain h1 {
+  margin: 0;
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+  color: var(--text-strong);
+}
+
+.plain h2 {
+  margin: var(--space-32) 0 var(--space-8);
+  font: var(--type-section);
+  color: var(--text-strong);
+}
+
+.plain > :first-child {
+  margin-top: 0;
+}
+
+.plain h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin: var(--space-24) 0 var(--space-8);
+  font: var(--type-section);
+  color: var(--text-strong);
+}
+
+.plain section {
+  margin-top: var(--space-24);
+  padding-top: var(--space-24);
+  border-top: var(--hairline) solid var(--border);
+}
+
+.plain section > :is(h2, h3) {
+  margin-top: 0;
+}
+
+.plain p {
+  margin: 0 0 var(--space-12);
+}
+
+.plain strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.plain a {
+  color: var(--link);
+}
+
+.plain small {
+  font: var(--type-caption);
+  color: var(--text-muted);
+}
+
+/* Addresses are too long for a phone. */
+.plain code {
+  font: var(--type-code);
+  overflow-wrap: anywhere;
+}
+
+.plain table {
+  width: 100%;
+  min-width: 640px;
+  margin-bottom: var(--space-16);
+  border-collapse: collapse;
+}
+
+.plain :is(th, td) {
+  padding: var(--space-10) var(--space-12) var(--space-10) 0;
+  border-bottom: var(--hairline) solid var(--border-panel);
+  text-align: left;
+  vertical-align: top;
+}
+
+.plain th {
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.plain thead th {
+  font: var(--type-control);
+  color: var(--text-muted);
+}
+
+.plain :is(button, select, input:not([type="checkbox"], [type="hidden"])) {
+  height: var(--control-lg);
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--bg-control);
+  box-shadow:
+    0 0 0 var(--hairline) var(--ring-control),
+    var(--shadow-control);
+}
+
+.plain button {
+  font: var(--type-ui-strong);
+  text-align: center;
+}
+
+.plain button:hover {
+  background: var(--bg-control-hover);
+}
+
+.plain button:disabled {
+  opacity: 0.5;
+}
+
+.plain :is(select, input:not([type="checkbox"], [type="hidden"])) {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  margin: var(--space-6) 0;
+  border-radius: var(--radius-8);
+  box-shadow: 0 0 0 var(--hairline) var(--border-control);
+}
+
+.plain input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.plain summary {
+  width: fit-content;
+  padding: var(--space-6) 0;
+  color: var(--text-muted);
+}
+
+.plain dd {
+  margin: 0 0 var(--space-8);
+}
+
+/* Clipped, so nothing in it can cover what's around it. */
+.untrusted {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-4);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  vertical-align: top;
+}
+
+/* Far enough apart, and large enough, for a thumb. */
+.decision {
+  display: flex;
+  gap: var(--space-32);
+}
+
+.plain .decision button {
+  min-width: 110px;
+  min-height: var(--touch);
+}
+
+@media (width < 768px) {
+  .plain
+    :is(
+      button,
+      select,
+      input:not([type="checkbox"], [type="hidden"]),
+      summary
+    ) {
+    min-height: var(--touch);
+  }
+
+  /* Below 16px, an iPhone zooms in on a field. */
+  .plain :is(select, input) {
+    font-size: 16px;
+  }
+
+  .plain summary {
+    padding: var(--space-12) 0;
+  }
+}

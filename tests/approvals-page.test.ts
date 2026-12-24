@@ -105,6 +105,8 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
     "|ENG-18|",
     "|Hello Ada|",
     "Asked 1 minute ago. Runs out in 23 hours.",
+    // In the navigation of every page.
+    "|1| waiting|",
   ]) {
     expect(text).toContain(shown);
   }
@@ -116,6 +118,7 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
   const after = await press(owner, page, "Approve", id);
   expect(after).toContain("Approved, and done.");
   expect(after).toContain("Nothing is waiting for you.");
+  expect(after).not.toContain("> waiting<");
   expect(await countComments("ENG-18")).toBe(1);
   expect(await agent.answer(id)).toMatchObject({
     ok: true,

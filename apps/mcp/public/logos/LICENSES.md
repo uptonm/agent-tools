@@ -1,0 +1,11 @@
+# Logos
+
+One file for each connector, named after its service. The site only uses the shape, and fills it with the text color. The empty space around a logo is part of the file: it makes every logo look equally large on its tile.
+
+| Logo                                                                                             | From                                                                                              | License                               |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Home Assistant, Cloudflare, Discord, GitHub, Google, Linear, Sonos, Spotify, Uptime Kuma, Vercel | [Simple Icons](https://github.com/simple-icons/simple-icons)                                      | CC0 1.0, in `simple-icons-LICENSE.md` |
+| Beszel                                                                                           | [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons), without its colors | Apache 2.0, in `beszel-LICENSE.txt`   |
+| UniFi, UniFi Protect                                                                             | Traced from the icons of Ubiquiti's own apps, which have no license                               | None: only a trademark                |
+
+The logos are trademarks of their owners. They're here to say which service is meant.

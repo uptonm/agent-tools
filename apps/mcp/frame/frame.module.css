@@ -1,0 +1,59 @@
+.frame {
+  display: flex;
+  height: 100dvh;
+}
+
+.page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-8) var(--space-8) var(--space-8) 0;
+  overflow-y: auto;
+  /* What the header would cover. */
+  scroll-padding-top: var(--bar);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--bg-base);
+  box-shadow: var(--shadow-control);
+}
+
+.page:focus {
+  outline: none;
+}
+
+.skip {
+  position: fixed;
+  top: var(--space-8);
+  left: var(--space-8);
+  z-index: calc(var(--layer-header) + 1);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--type-ui-strong);
+  text-decoration: none;
+}
+
+.skip:not(:focus-visible) {
+  transform: translateY(-200%);
+}
+
+/* A phone scrolls the document, so its browser can make room by hiding its bars. */
+@media (width < 768px) {
+  .frame {
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    background: var(--bg-base);
+  }
+
+  .page {
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

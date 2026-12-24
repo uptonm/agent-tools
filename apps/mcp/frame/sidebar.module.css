@@ -1,0 +1,183 @@
+.sidebar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-width);
+  padding: 0 var(--space-12) var(--space-12);
+}
+
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 52px;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding-top: var(--space-4);
+  overflow-y: auto;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-width: 100%;
+  height: var(--control);
+  padding: 0 9px 0 5px;
+  border-radius: var(--radius-10);
+  font: var(--type-ui-strong);
+}
+
+.account:hover,
+.account:has(+ .menu:popover-open) {
+  background: var(--bg-selected);
+}
+
+.account > svg {
+  color: var(--text-muted);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 25%;
+  background: var(--bg-control-raised);
+  box-shadow: inset 0 0 0 var(--hairline) var(--ring-control);
+  color: var(--text-strong);
+  font: 500 8px / 1 var(--font-sans);
+}
+
+.menu {
+  position: fixed;
+  inset: 46px auto auto var(--space-12);
+  min-width: 200px;
+  max-width: 320px;
+  padding: var(--space-6);
+  border: var(--hairline) solid var(--border-strong);
+  border-radius: var(--radius-12);
+  background: var(--bg-overlay);
+  box-shadow: var(--shadow-popover);
+}
+
+.email {
+  margin: 0;
+  padding: var(--space-6) var(--space-8);
+  overflow-wrap: anywhere;
+  font: var(--type-caption);
+  color: var(--text-muted);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-8);
+  white-space: nowrap;
+}
+
+.menuItem > svg {
+  color: var(--text-muted);
+}
+
+.menuItem:hover {
+  background: var(--bg-overlay-hover);
+  color: var(--text-strong);
+}
+
+.section {
+  margin-top: var(--space-20);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--control);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-8);
+  font: var(--type-control);
+  color: var(--text-muted);
+  list-style: none;
+}
+
+.title::-webkit-details-marker {
+  display: none;
+}
+
+.title:hover {
+  color: var(--text-strong);
+}
+
+.title > svg {
+  transition: transform var(--speed-quick) var(--ease-out);
+}
+
+.section:not([open]) .title > svg {
+  transform: rotate(-90deg);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--control);
+  margin-bottom: 1px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-8);
+  font: var(--type-ui-strong);
+  color: var(--text-muted);
+  text-decoration: none;
+  transition:
+    background-color var(--speed-fade) var(--ease-out),
+    color var(--speed-fade) var(--ease-out);
+}
+
+.item > span {
+  margin-left: auto;
+}
+
+.item:hover,
+.item[aria-current] {
+  background: var(--bg-selected);
+  color: var(--text-strong);
+}
+
+.item:hover {
+  transition-duration: 0s;
+}
+
+.item:focus-visible,
+.title:focus-visible,
+.menuItem:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Touched on a tablet, where the sidebar shows too. */
+@media (pointer: coarse) {
+  .item,
+  .title,
+  .account,
+  .menuItem {
+    min-height: var(--touch);
+  }
+}
+
+@media (width < 768px) {
+  .sidebar {
+    display: none;
+  }
+}

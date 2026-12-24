@@ -440,7 +440,11 @@ test.each(["jwt", "opaque"] as const)(
     const routes = [
       ...new Bun.Glob("**/route.ts").scanSync({ cwd: PAGES, dot: true }),
     ];
-    expect(routes.map(dirname).sort()).toEqual(
+    // A group in brackets, such as (modules), isn't part of the address.
+    const addresses = routes.map((path) =>
+      dirname(path).replace(/\(\w+\)\//g, ""),
+    );
+    expect(addresses.sort()).toEqual(
       [
         ...Object.keys(refused),
         ".well-known/oauth-protected-resource/api/mcp",
@@ -490,7 +494,7 @@ test.each(["jwt", "opaque"] as const)(
       const isOut = [307, 401, 404].includes(response.status);
       expect([path, isOut]).toEqual([path, true]);
       const text = await response.text();
-      expect(text).not.toContain("<h1>");
+      expect(text).not.toContain("<h1");
       expect(text).not.toContain("a sound");
     }
     await press("Save", id, { linear: "off" });

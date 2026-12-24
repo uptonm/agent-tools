@@ -1,0 +1,53 @@
+.bar {
+  display: none;
+}
+
+.tabs {
+  display: flex;
+  padding: var(--space-4) var(--space-8)
+    calc(var(--space-4) + env(safe-area-inset-bottom));
+  border-top: var(--hairline) solid var(--border-panel);
+  background: var(--bg-panel);
+}
+
+.tab {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: var(--radius-10);
+  font: var(--type-micro);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.tab[aria-current] {
+  color: var(--text-strong);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The count, on the icon's corner. */
+.tab > span {
+  --count: var(--accent);
+  --on-count: var(--on-accent);
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 6px);
+}
+
+@media (width < 768px) {
+  .bar {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: var(--layer-header);
+  }
+}

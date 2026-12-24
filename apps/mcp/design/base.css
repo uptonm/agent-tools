@@ -1,0 +1,60 @@
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* Phones enlarge text by themselves otherwise. */
+  text-size-adjust: 100%;
+  /* What a page's header would cover. */
+  scroll-padding-top: var(--bar);
+}
+
+body {
+  margin: 0;
+  background: var(--bg-sidebar);
+  color: var(--text);
+  font: var(--type-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* For screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[popover] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
