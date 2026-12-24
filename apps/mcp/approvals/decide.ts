@@ -13,6 +13,7 @@ import {
   startRequest,
   tidyRequests,
 } from "../db/approvals";
+import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema";
 import { logged } from "../log-call";
 import { mayCall } from "../may-call";
@@ -108,6 +109,14 @@ async function statusOf(userId: string, id: string): Promise<Decision> {
   throw new ToolError("not_found", "There is no such request.");
 }
 
+/** Looking the call up can take seconds, and the owner may pause or decide meanwhile. */
+async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+  const decision = await statusOf(userId, id);
+  const isPaused =
+    decision.status === "waiting" && (await readPause(userId)) !== undefined;
+  return isPaused ? { status: "paused" } : decision;
+}
+
 /**
  * Runs the call, if it's still what the owner saw. `seen` comes from the
  * description they were shown. However often and from wherever this is called,
@@ -129,7 +138,7 @@ export async function approve(
   if (allowed.caller.isPaused) return { status: "paused" };
   const { seen: now } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
-  if (!(await startRequest(userId, id))) return statusOf(userId, id);
+  if (!(await startRequest(userId, id))) return whyNotStarted(userId, id);
 
   const { tool, input } = request;
   // It still runs for the agent, and that has no other way in than MCP.

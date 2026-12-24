@@ -1,4 +1,11 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { startInProcess } from "./app-in-process";
@@ -10,6 +17,9 @@ import { callAs, connectAs } from "./mcp-caller";
 const PAUSED =
   "not_allowed: The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.";
 const COMMENT = { issue: "ENG-18", body: "Hello", confirm: true };
+
+/** The stand-in. */
+const linear = globalThis.fetch;
 
 let database: Pool;
 let stop: () => Promise<void>;
@@ -45,6 +55,9 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(() => stop());
+afterEach(() => {
+  globalThis.fetch = linear;
+});
 
 beforeEach(async () => {
   owner = `user_${randomUUID()}`;
@@ -74,11 +87,32 @@ async function callerFor(id: string) {
 const call = async (id: string, name: string, input: object = {}) =>
   callAs(await callerFor(id), name, input);
 
-async function askToComment(id: string, body = "Hello"): Promise<string> {
-  const input = { ...COMMENT, body };
-  const { text } = await call(id, "linear_comment_on_issue", input);
+async function askTo(id: string, tool: string, input: object): Promise<string> {
+  const { text } = await call(id, tool, input);
   expect(text).toStartWith("approval_required:");
   return text.match(/[0-9a-f-]{36}/)?.[0] ?? "";
+}
+
+const askToComment = (id: string, body = "Hello") =>
+  askTo(id, "linear_comment_on_issue", { ...COMMENT, body });
+
+/** Has `then` run before Linear answers the next look. Returns the changes that Linear gets from now on. */
+function onNextLook(then: () => Promise<void>): string[] {
+  const changes: string[] = [];
+  let isNext = true;
+  globalThis.fetch = Object.assign(
+    async (...request: Parameters<typeof fetch>) => {
+      const { query } = await new Request(...request).json();
+      if (query.trimStart().startsWith("mutation")) changes.push(query);
+      else if (isNext) {
+        isNext = false;
+        await then();
+      }
+      return linear(...request);
+    },
+    linear,
+  );
+  return changes;
 }
 
 /** What the owner's page sends when they press Approve. */
@@ -146,6 +180,24 @@ test("a request outlasts the pause: it can be denied meanwhile, and approved aft
     status: "done",
     result: { ok: true },
   });
+});
+
+test("a pause that comes while an approved call is still being looked up stops it", async () => {
+  const id = await letIn();
+  const input = { issue: "ENG-18", confirm: true };
+  const request = await askTo(id, "linear_archive_issue", input);
+  const seen = await seenIn(request);
+  const changes = onNextLook(() => app.pauseAgents(owner));
+  expect(await app.approve(owner, request, seen)).toEqual({ status: "paused" });
+  expect(await app.readPause(owner)).toBeInstanceOf(Date);
+  expect((await app.readRequest(owner, request))?.status).toBe("waiting");
+  expect(changes).toEqual([]);
+
+  await app.resumeAgents(owner);
+  const done = { status: "done", result: { ok: true } };
+  expect(await app.approve(owner, request, seen)).toMatchObject(done);
+  expect(await app.approve(owner, request, seen)).toEqual({ status: "done" });
+  expect(changes).toHaveLength(1);
 });
 
 test("an agent that's let in while they're paused starts once they resume", async () => {

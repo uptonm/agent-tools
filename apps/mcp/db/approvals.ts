@@ -16,12 +16,20 @@ import {
   inArray,
   isNotNull,
   isNull,
+  notExists,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { settings } from "../settings";
 import { db } from "./client";
-import { type ApprovalStatus, activity, agents, approvals } from "./schema";
+import {
+  type ApprovalStatus,
+  activity,
+  agents,
+  approvals,
+  pauses,
+} from "./schema";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -272,23 +280,39 @@ export async function listEnded(userId: string): Promise<SavedRequest[]> {
   return rows.map(openRequest);
 }
 
-/** Moves a request on, once. False when it was too late, or somebody else did it first. */
+/** Moves a request on, once. False when it was too late, somebody else did it first, or the condition doesn't hold. */
 async function move(
   userId: string,
   id: string,
   change: { status: ApprovalStatus; encryptedInput?: null },
+  condition?: SQL,
 ): Promise<boolean> {
   const moved = await db()
     .update(approvals)
     .set({ ...change, changedAt: now })
-    .where(and(eq(approvals.id, id), eq(approvals.userId, userId), isWaiting))
+    .where(
+      and(
+        eq(approvals.id, id),
+        eq(approvals.userId, userId),
+        isWaiting,
+        condition,
+      ),
+    )
     .returning({ id: approvals.id });
   return moved.length === 1;
 }
 
-/** Whoever gets true runs the call, and nobody else ever does. */
+/**
+ * Whoever gets true runs the call, and nobody else ever does. The same step
+ * looks for a pause, so none can come between that look and the start.
+ */
 export const startRequest = (userId: string, id: string) =>
-  move(userId, id, { status: "running" });
+  move(
+    userId,
+    id,
+    { status: "running" },
+    notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
+  );
 
 export const endRequest = (
   userId: string,

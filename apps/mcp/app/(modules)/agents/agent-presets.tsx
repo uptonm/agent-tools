@@ -154,7 +154,7 @@ export function StartOver({
                   Cancel
                 </Button>
                 <SubmitButton size="lg" variant="primary" working="Replacing…">
-                  {`Start over with ${preset.name}`}
+                  Start over
                 </SubmitButton>
               </>
             }
