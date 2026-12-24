@@ -1,11 +1,11 @@
-import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
+import { servedConnectors } from "@agent-tools/catalog/serve";
 import {
   attempt,
   type HomeBoxAsk,
   type KeyStore,
   type OAuthClient,
-  type OAuthSignIn,
   type SignInStep,
+  type SignInSteps,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
@@ -31,7 +31,7 @@ const UNKNOWN: ToolResult = {
 
 /** Asks the service for tokens, or ends a sign-in. Nothing else on this box sees them. */
 async function runStep(
-  signIn: OAuthSignIn,
+  signIn: SignInSteps,
   client: OAuthClient,
   step: SignInStep,
 ): Promise<unknown> {
@@ -54,12 +54,12 @@ export async function answer(
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
   }
-  const connector = homeBoxConnectors.find(
+  const connector = servedConnectors.find(
     ({ service }) => service === ask.service,
   );
   if (ask.kind === "sign-in") {
-    const signIn = connector?.connection;
-    if (signIn?.kind !== "oauth") return { known: false, result: UNKNOWN };
+    const signIn = connector?.signIn;
+    if (!signIn) return { known: false, result: UNKNOWN };
     return {
       known: true,
       result: await attempt(

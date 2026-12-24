@@ -1,25 +1,27 @@
 import { createHash } from "node:crypto";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 
 /**
- * Prints a short hash of every file in this repo that `serve` is built from.
- * The CLI's build and the hosted app's build both use it, so they agree as
- * long as they come from the same code.
+ * A short hash of the code that a file is built into, dependencies included.
+ * Comments, types and what is never called aren't in it, because they change
+ * nothing about what runs.
  */
-const repo = join(import.meta.dir, "../../..");
-const { metafile } = await Bun.build({
-  entrypoints: [join(import.meta.dir, "index.ts")],
-  target: "bun",
-  metafile: true,
-});
-if (!metafile) throw new Error("The build didn't list its files.");
-
-const files = Object.keys(metafile.inputs)
-  .map((path) => relative(repo, join(process.cwd(), path)))
-  .filter((path) => !path.includes("node_modules"))
-  .sort();
-const hash = createHash("sha256");
-for (const path of files) {
-  hash.update(`${path}\n`).update(await Bun.file(join(repo, path)).bytes());
+export async function codeIdOf(entrypoint: string): Promise<string> {
+  const { outputs } = await Bun.build({
+    entrypoints: [entrypoint],
+    target: "bun",
+    minify: { whitespace: true, syntax: true },
+  });
+  const hash = createHash("sha256");
+  for (const output of outputs) hash.update(await output.text());
+  return hash.digest("hex").slice(0, 12);
 }
-console.log(hash.digest("hex").slice(0, 12));
+
+/**
+ * Prints the one of `serve`. The CLI's build and the hosted app's build both
+ * use it, so they agree as long as they come from the same code. It's built
+ * into the CLI, so another one also means a new release.
+ */
+if (import.meta.main) {
+  console.log(await codeIdOf(join(import.meta.dir, "index.ts")));
+}

@@ -1,12 +1,10 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isHomeAssistant } from "./client";
-import { connect, fields } from "./connect";
+import { fields } from "./connect";
 import { connection } from "./connection";
-import { checkStatus } from "./operations/config";
-import { tools } from "./tools";
+import { served } from "./serve";
 
 export const assistant: HomeBoxConnector = {
-  service: "assistant",
+  ...served,
   label: "Home Assistant",
   about: "the home: lights, heating, switches, locks, sensors and to-do lists",
   cardText: "Lights, climate and automations.",
@@ -27,8 +25,5 @@ export const assistant: HomeBoxConnector = {
   runsOn: "home-box",
   access: "allow",
   fields,
-  find: { addressOn: (host) => `http://${host}:8123`, isAt: isHomeAssistant },
   connection,
-  tools,
-  status: async (context) => checkStatus(await connect(context)),
 };

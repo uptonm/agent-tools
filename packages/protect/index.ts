@@ -1,11 +1,9 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isSurelyProtect } from "./client";
-import { connect, fields } from "./connect";
-import { checkStatus } from "./operations/status";
-import { tools } from "./tools";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const protect: HomeBoxConnector = {
-  service: "protect",
+  ...served,
   label: "UniFi Protect",
   about: "cameras, doorbells, locks, motion and the alarm",
   cardText: "Cameras, events and the alarm.",
@@ -26,7 +24,4 @@ export const protect: HomeBoxConnector = {
   runsOn: "home-box",
   access: "off",
   fields,
-  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },
-  tools,
-  status: async (context) => checkStatus(await connect(context)),
 };
