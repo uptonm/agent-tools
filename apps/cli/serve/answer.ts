@@ -3,12 +3,15 @@ import {
   attempt,
   type HomeBoxAsk,
   type KeyStore,
+  type OAuthClient,
+  type OAuthSignIn,
+  type SignInStep,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
 
 /** The keys that came with a request, for its own user and service only. */
-const keysIn = (ask: Exclude<HomeBoxAsk, { kind: "hello" }>): KeyStore => ({
+const keysIn = (ask: Extract<HomeBoxAsk, { saved: unknown }>): KeyStore => ({
   async read(userId, service) {
     if (userId !== ask.userId || service !== ask.service) {
       throw new ToolError("missing_key", `No ${service} keys were sent.`);
@@ -22,6 +25,23 @@ const UNKNOWN: ToolResult = {
   error: { code: "home_box_outdated", message: "This home box can't do that." },
 };
 
+/** Asks the service for tokens, or ends a sign-in. Nothing else on this box sees them. */
+async function runStep(
+  signIn: OAuthSignIn,
+  client: OAuthClient,
+  step: SignInStep,
+): Promise<unknown> {
+  switch (step.name) {
+    case "exchange":
+      return signIn.exchange(client, { ...step, issuer: step.issuer });
+    case "refresh":
+      return signIn.refresh(client, step.refreshToken);
+    case "revoke":
+      await signIn.revoke(client, step);
+      return null;
+  }
+}
+
 /** Does what the hosted app asks, with the connectors marked for the home box and no others. */
 export async function answer(
   ask: HomeBoxAsk,
@@ -32,6 +52,17 @@ export async function answer(
   const connector = homeBoxConnectors.find(
     ({ service }) => service === ask.service,
   );
+  if (ask.kind === "sign-in") {
+    const signIn = connector?.connection;
+    if (signIn?.kind !== "oauth") return { known: false, result: UNKNOWN };
+    return {
+      known: true,
+      result: await attempt(
+        () => runStep(signIn, ask.client, ask.step),
+        logUnexpected,
+      ),
+    };
+  }
   const context = { userId: ask.userId, keys: keysIn(ask) };
   if (ask.kind === "check") {
     if (!connector) return { known: false, result: UNKNOWN };

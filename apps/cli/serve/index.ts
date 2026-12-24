@@ -1,5 +1,5 @@
 import {
-  HOME_BOX_PATH,
+  HOME_BOX_PATHS,
   type HomeBoxAsk,
   type HomeBoxRefusal,
   sealReply,
@@ -17,10 +17,22 @@ const DEFAULT_PORT = 8765;
 // A 3 MB file for a device grows when it is wrapped.
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 
+function nameOf(ask: HomeBoxAsk): string {
+  switch (ask.kind) {
+    case "hello":
+      return "hello";
+    case "call":
+      return ask.tool;
+    case "check":
+      return `check ${ask.service}`;
+    case "sign-in":
+      return `sign-in ${ask.service} ${ask.step.name}`;
+  }
+}
+
 /** One line per request: what was asked and how it went, never what was in it. */
 function log(ask: HomeBoxAsk, result: ToolResult, startedAt: number) {
-  const what = ask.kind === "call" ? ask.tool : ask.kind;
-  const name = ask.kind === "check" ? `${what} ${ask.service}` : what;
+  const name = nameOf(ask);
   const took = Math.round(performance.now() - startedAt);
   const outcome = result.ok ? "ok" : result.error.code;
   console.log(`${new Date().toISOString()} ${name} ${outcome} ${took} ms`);
@@ -53,7 +65,7 @@ export async function serve(argv: string[]): Promise<void> {
     maxRequestBodySize: MAX_REQUEST_BYTES,
     async fetch(request) {
       const { pathname } = new URL(request.url);
-      if (request.method !== "POST" || pathname !== HOME_BOX_PATH) {
+      if (request.method !== "POST" || !HOME_BOX_PATHS.has(pathname)) {
         return refuse("version", 404);
       }
       const opened = await lock.open(await request.text());

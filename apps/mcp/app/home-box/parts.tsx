@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { findHomeBox } from "../../db/home-box";
-import { isOutdated } from "../../home-box/call";
 import { EXPLANATIONS } from "../../home-box/problems";
+import { isOutdated } from "../../home-box/request";
 import type { Sent } from "../../home-box/send";
 import { ConnectorsAnswering } from "./connectors-answering";
 

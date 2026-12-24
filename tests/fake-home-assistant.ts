@@ -8,8 +8,10 @@ import {
   PICTURE,
   SERVICES,
 } from "./fake-home-assistant-data";
+import { createSignIn } from "./fake-home-assistant-sign-in";
 
 /** Stands in for Home Assistant's REST API, at the network's edge. Refuses what the real one refuses. */
+/** A long-lived one, which a user makes by hand. */
 export const ASSISTANT_TOKEN = "fake-assistant-token";
 
 interface Call {
@@ -32,6 +34,8 @@ export function startFakeHomeAssistant(
 ) {
   /** Every request with a good token, in order. */
   const calls: Call[] = [];
+  /** The address of every request at all. */
+  const seen: string[] = [];
   const state = {
     delayMs: 0,
     hasCalendars: true,
@@ -45,6 +49,7 @@ export function startFakeHomeAssistant(
     /** What a template turns into. */
     template: "It is 21.5 degrees",
   };
+  const signIn = createSignIn();
   const entities = createStates();
   const refuse = (status: number, message: string) =>
     Response.json({ message }, { status });
@@ -125,9 +130,12 @@ export function startFakeHomeAssistant(
     ...(tls && { tls: { key: Bun.file(tls.key), cert: Bun.file(tls.cert) } }),
     async fetch(request) {
       const { pathname, search } = new URL(request.url);
-      if (
-        request.headers.get("authorization") !== `Bearer ${ASSISTANT_TOKEN}`
-      ) {
+      seen.push(pathname);
+      const open = await signIn.answer(request);
+      if (open) return open;
+      const [, token = ""] =
+        request.headers.get("authorization")?.split("Bearer ") ?? [];
+      if (token !== ASSISTANT_TOKEN && !signIn.isValid(token)) {
         return new Response("401: Unauthorized", { status: 401 });
       }
       const text = await request.text();
@@ -158,7 +166,9 @@ export function startFakeHomeAssistant(
   return {
     address: server.url.origin,
     calls,
+    seen,
     state,
+    signIn,
     stop: () => server.stop(true),
   };
 }

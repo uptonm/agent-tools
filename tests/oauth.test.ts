@@ -3,8 +3,18 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Connector, ToolError } from "@agent-tools/internal";
+import { assistant } from "@agent-tools/assistant";
+import {
+  type Connector,
+  type HomeBoxAsk,
+  openRequest,
+  sealReply,
+  ToolError,
+} from "@agent-tools/internal";
 import { Client } from "pg";
+import { answer } from "../apps/cli/serve/answer";
+import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
+import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
 import {
   createCloudConnector,
   createOwnServerConnector,
@@ -46,7 +56,11 @@ async function loadApp() {
   const { saveServerApp } = await import("../apps/mcp/db/server-apps");
   const { saveField } = await import("../apps/mcp/db/key-store");
   const { db } = await import("../apps/mcp/db/client");
-  return { oauth, toolContext, saveServerApp, saveField, db };
+  const { saveHomeBox, findHomeBox } = await import("../apps/mcp/db/home-box");
+  return {
+    ...{ oauth, toolContext, saveServerApp, saveField, db },
+    ...{ saveHomeBox, findHomeBox },
+  };
 }
 
 beforeAll(async () => {
@@ -223,9 +237,9 @@ test("calls at once spend a refresh token once, and all get the new pair", async
 });
 
 /** As if the access token's time were up. */
-async function expire() {
+async function expire(service: "linear" | "assistant" = "linear") {
   const { changeConnection } = await import("../apps/mcp/db/connections");
-  await changeConnection(USER, "linear", async (saved) => ({
+  await changeConnection(USER, service, async (saved) => ({
     ...saved,
     expiresAt: new Date(0).toISOString(),
   }));
@@ -297,4 +311,157 @@ test("a user's own server needs its address first, and no app", async () => {
   expect(service.state.access).toContain(accessToken);
   expect(service.state.asked.refresh).toBe(1);
   expect(rest).toEqual({});
+});
+
+/** A box at home, with Home Assistant next to it. It answers with the code of `serve`. */
+async function startHome() {
+  const home = startFakeHomeAssistant();
+  const asks: HomeBoxAsk[] = [];
+  let token = "";
+  const box = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const opened = openRequest(token, await request.text());
+      if (!opened) return Response.json({ refused: "token" }, { status: 401 });
+      asks.push(opened.ask);
+      const reply = { code: "test", ...(await answer(opened.ask)) };
+      return new Response(sealReply(token, opened.id, reply));
+    },
+  });
+  await database.query("truncate machines cascade");
+  const { rows } = await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, 'box', 'linux', 'hash') returning id",
+    [USER],
+  );
+  await app.saveHomeBox(USER, {
+    machineId: rows[0].id,
+    address: box.url.origin,
+    ...{ accessId: "id", accessSecret: "secret", accessExpiresOn: null },
+  });
+  token = (await app.findHomeBox(USER))?.token ?? "";
+  await app.saveField(USER, "assistant", "address", home.address);
+  return {
+    ...home,
+    asks,
+    async connect() {
+      const { page } = await startAt(assistant);
+      const back = home.signIn.approve(page);
+      await app.oauth.finish(USER, assistant, back.searchParams);
+    },
+    async stop() {
+      await Promise.all([box.stop(true), home.stop()]);
+    },
+  };
+}
+
+test("25 calls at once refresh a sign-in at home once, and fail together when the box is gone", async () => {
+  const home = await startHome();
+  home.signIn.state.expiresIn = 60;
+  await home.connect();
+  home.signIn.state.expiresIn = 1800;
+  home.signIn.state.delayMs = 100;
+
+  const readAll = () =>
+    Promise.all(
+      Array.from({ length: 25 }, async () => {
+        const { accessToken, address } = await read(assistant);
+        expect(address).toBe(home.address);
+        return accessToken;
+      }),
+    );
+  // Hangs when a step uses the database under the lock.
+  const tokens = new Set(await readAll());
+  expect(tokens.size).toBe(1);
+  expect(home.signIn.asked.refresh).toBe(1);
+  expect(home.signIn.isValid([...tokens][0] ?? "")).toBe(true);
+  // Kept, although Home Assistant doesn't repeat it.
+  await expire("assistant");
+  await readAll();
+  expect(home.signIn.asked.refresh).toBe(2);
+  expect(home.signIn.refreshTokens.size).toBe(1);
+
+  await expire("assistant");
+  await home.stop();
+  const started = performance.now();
+  const failed = await Promise.all(
+    Array.from({ length: 25 }, () => errorOf(read(assistant))),
+  );
+  expect(new Set(failed)).toEqual(
+    new Set(["home_box_offline: Home box offline: it did not answer."]),
+  );
+  expect(performance.now() - started).toBeLessThan(9_000);
+}, 30_000);
+
+test("a refresh at home that fails says whether the sign-in is gone", async () => {
+  const home = await startHome();
+  await home.connect();
+  const { state, asked, refreshTokens } = home.signIn;
+  const failure = async () => {
+    await expire("assistant");
+    return errorOf(read(assistant));
+  };
+  state.isStarting = true;
+  expect(await failure()).toStartWith("upstream: ");
+  state.isStarting = false;
+  state.name = "Printer";
+  expect(await failure()).toStartWith(
+    "upstream: What answers at the Home Assistant address isn't Home Assistant",
+  );
+  expect(asked.refresh).toBe(0);
+  state.name = "Home Assistant";
+  state.isUserAllowed = false;
+  expect(await failure()).toStartWith(
+    "unauthorized: Home Assistant doesn't let this user in",
+  );
+  state.isUserAllowed = true;
+  expect(await read(assistant)).toHaveProperty("accessToken");
+
+  refreshTokens.clear();
+  expect(await failure()).toBe(
+    "unauthorized: The sign-in at Home Assistant has ended. Connect it again on the Connectors page. It may have been removed there, or not used for 90 days.",
+  );
+  await home.connect();
+  expect(await read(assistant)).toHaveProperty("accessToken");
+  await home.stop();
+});
+
+test("a code goes to the address where the user approved, and older versions work", async () => {
+  const home = await startHome();
+  const other = startFakeHomeAssistant();
+  home.signIn.state.knowsPkce = false;
+  const { page } = await startAt(assistant);
+  const back = home.signIn.approve(page);
+  await app.saveField(USER, "assistant", "address", other.address);
+  await app.oauth.finish(USER, assistant, back.searchParams);
+  expect(home.signIn.asked.exchange).toBe(1);
+  expect(other.seen).toEqual([]);
+  const CHANGED =
+    "unauthorized: The Home Assistant address changed since you connected. Connect it again on the Connectors page.";
+  expect(await errorOf(read(assistant))).toBe(CHANGED);
+  // Also when it's time to refresh.
+  await expire("assistant");
+  expect(await errorOf(read(assistant))).toBe(CHANGED);
+  expect(other.seen).toEqual([]);
+  expect(home.signIn.asked.refresh).toBe(0);
+  await Promise.all([home.stop(), other.stop()]);
+});
+
+test("a long-lived token from before works at home until the user connects", async () => {
+  const home = await startHome();
+  await app.saveField(USER, "assistant", "token", ASSISTANT_TOKEN);
+  const address = home.address;
+  expect(await read(assistant)).toEqual({ address, token: ASSISTANT_TOKEN });
+  await home.connect();
+  expect(await read(assistant)).toEqual({
+    address,
+    accessToken: expect.stringMatching(ACCESS),
+  });
+  const kinds = home.asks
+    .filter((ask) => JSON.stringify(ask).includes(REFRESH))
+    .map(({ kind }) => kind);
+  expect(kinds.filter((kind) => kind !== "sign-in")).toEqual([]);
+  await app.oauth.disconnect(USER, assistant);
+  expect(home.signIn.refreshTokens.size).toBe(0);
+  await home.stop();
 });

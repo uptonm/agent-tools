@@ -26,7 +26,7 @@ export async function connectService(
   };
 
   // Every value is checked, so a wrong one is never saved.
-  for (const key of Object.keys(connect.app)) {
+  for (const key of Object.keys(connect.app ?? {})) {
     const wrong = { ...connect.app, [key]: "wrong" };
     const page = show(await saveServerApp(browser, service, wrong));
     expect({ key, page }).toEqual({
@@ -34,7 +34,7 @@ export async function connectService(
       page: expect.stringContaining("Not saved. "),
     });
   }
-  show(await saveServerApp(browser, service, connect.app));
+  if (connect.app) show(await saveServerApp(browser, service, connect.app));
   expect(show(await comeBack(browser, service, {}))).toContain(
     "This sign-in was not started here",
   );
@@ -69,18 +69,16 @@ export async function checkConnectorCase(
   connectorCase: ConnectorCase,
 ): Promise<void> {
   const { service, fields, secrets, privateText = [], calls } = connectorCase;
-  const { callMcp, createBrowser, createSignedInMachine } = clients;
+  const { callMcp, createBrowser, createSignedInMachine, saveSettings } =
+    clients;
   const connector = connectors.find((each) => each.service === service);
   const names = connector?.tools.map(({ name }) => name);
   expect(Object.keys(calls).toSorted()).toEqual(names?.toSorted() ?? []);
 
   const machine = await createSignedInMachine();
   const token = await machine.token();
+  if (fields) await saveSettings(createBrowser(OWNER), service, fields);
   const seen = await connectService(clients, connectorCase);
-  if (fields) {
-    const form = `value="${service}"`;
-    await createBrowser(OWNER).submit("/connectors", form, fields);
-  }
 
   for (const [name, input] of Object.entries(calls)) {
     const [, ...action] = name.split("_");

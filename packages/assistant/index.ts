@@ -1,5 +1,6 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/config";
 import { activateSceneTool } from "./tools/activate-scene";
 import { callServiceTool } from "./tools/call-service";
@@ -28,6 +29,7 @@ export const assistant: HomeBoxConnector = {
   label: "Home Assistant",
   runsOn: "home-box",
   fields,
+  connection,
   tools: [
     listStatesTool,
     searchStatesTool,

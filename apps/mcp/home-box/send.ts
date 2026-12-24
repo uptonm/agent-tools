@@ -1,7 +1,7 @@
 import {
-  HOME_BOX_PATH,
   type HomeBoxAsk,
   type HomeBoxReply,
+  homeBoxPathOf,
   homeBoxRefusalSchema,
   sealRequest,
 } from "@agent-tools/internal";
@@ -10,6 +10,8 @@ import type { Problem } from "./problems";
 
 /** The longest a call may take. Longer than any timeout inside a tool. */
 const TIMEOUT_MS = 40_000;
+/** For a step of a sign-in, which holds up everyone who needs the same one. Longer than the box takes: see `signInDeadline`. */
+const SIGN_IN_TIMEOUT_MS = 20_000;
 /** How long the box may be silent before we ask whether it's there at all. */
 const PATIENCE_MS = 4_000;
 
@@ -25,7 +27,7 @@ async function send(
   let response: Response;
   let text: string;
   try {
-    response = await fetch(new URL(HOME_BOX_PATH, box.address), {
+    response = await fetch(new URL(homeBoxPathOf(ask), box.address), {
       method: "POST",
       headers: {
         "content-type": "text/plain",
@@ -77,10 +79,11 @@ const hello = (box: HomeBox) =>
 export async function ask(box: HomeBox, ask: HomeBoxAsk): Promise<Sent> {
   if (ask.kind === "hello") return hello(box);
   const giveUp = new AbortController();
+  const timeout = ask.kind === "sign-in" ? SIGN_IN_TIMEOUT_MS : TIMEOUT_MS;
   const sent = send(
     box,
     ask,
-    AbortSignal.any([giveUp.signal, AbortSignal.timeout(TIMEOUT_MS)]),
+    AbortSignal.any([giveUp.signal, AbortSignal.timeout(timeout)]),
   );
   const first = await Promise.race([
     sent,
@@ -122,11 +125,14 @@ export async function findGuard(
   address: string,
 ): Promise<"access" | "none" | "unknown" | "no-answer"> {
   try {
-    const response = await fetch(new URL(HOME_BOX_PATH, address), {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(PATIENCE_MS),
-    });
+    const response = await fetch(
+      new URL(homeBoxPathOf({ kind: "hello" }), address),
+      {
+        method: "POST",
+        redirect: "manual",
+        signal: AbortSignal.timeout(PATIENCE_MS),
+      },
+    );
     const text = await response.text();
     if (isFromAccess(response, text)) return "access";
     const { status } = response;

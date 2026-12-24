@@ -41,7 +41,9 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 - Your tools get `accessToken`, and nothing else of the sign-in.
 - Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
 - Leave out `app` when the service has no app to register. A setting the sign-in needs, such as an address, is a required field.
-- For a service on the home network, `exchange`, `refresh` and `revoke` have to run on the home box. They take and return plain data so that they can be sent there, but nothing sends them yet. Whoever adds the first one adds that.
+- Name the settings that say where tokens go in `tiedTo`, such as the address of the user's own server. A sign-in keeps the ones it was made with. If the user changes one, nothing is sent until they connect again.
+- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the home box, and `packages/assistant/connection.ts` is the one to copy. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on the box don't get it either.
+- Before a token goes to an address that somebody typed in, ask without it whether the right service answers there, and send nothing if it doesn't. `checkIsHomeAssistant` in `packages/assistant/client.ts` shows how.
 
 For both kinds:
 

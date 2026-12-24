@@ -13,6 +13,13 @@ export const selfSignedField = {
 
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 30_000;
+const SIGN_IN_TIMEOUT_MS = 15_000;
+
+/**
+ * For all the requests of one sign-in step together. The hosted app waits a
+ * little longer, so it never gives up on a step that then works.
+ */
+export const signInDeadline = () => AbortSignal.timeout(SIGN_IN_TIMEOUT_MS);
 
 export interface Device {
   /** What to call it in errors: "Home Assistant". */
@@ -30,6 +37,10 @@ export interface DeviceRequest {
   readonly headers?: Record<string, string>;
   /** Sent as JSON. */
   readonly body?: unknown;
+  /** Sent as a form, instead of `body`. */
+  readonly form?: Readonly<Record<string, string>>;
+  /** Ends it sooner than usual. */
+  readonly signal?: AbortSignal;
   /** Whether this changes anything, for what an error should say. */
   readonly effect: "read" | "write";
 }
@@ -41,7 +52,7 @@ export interface DeviceAnswer {
 }
 
 /** A base address without a slash at the end, which may have a path of its own. */
-function urlOf({ label, address }: Device, path: string): string {
+export function deviceAddress({ label, address }: Device, path = ""): string {
   const url = URL.parse(address);
   if (url?.protocol !== "http:" && url?.protocol !== "https:") {
     throw new ToolError(
@@ -67,7 +78,7 @@ function tlsOf({ acceptSelfSigned }: Device) {
  */
 export function deviceSocket(device: Device) {
   return {
-    url: urlOf(device, ""),
+    url: deviceAddress(device),
     rejectUnauthorized: !("tls" in tlsOf(device)),
   };
 }
@@ -83,10 +94,10 @@ function isCertificateError(error: unknown): boolean {
  */
 export async function askDevice(
   device: Device,
-  { path, method = "GET", headers, body, effect }: DeviceRequest,
+  { path, method = "GET", headers, body, form, signal, effect }: DeviceRequest,
 ): Promise<DeviceAnswer> {
   const { label } = device;
-  const url = urlOf(device, path);
+  const url = deviceAddress(device, path);
   const tls = tlsOf(device);
   const timeout = effect === "read" ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
   try {
@@ -96,9 +107,13 @@ export async function askDevice(
         ...(body !== undefined && { "content-type": "application/json" }),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: form
+        ? new URLSearchParams(form)
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
       redirect: "manual",
-      signal: AbortSignal.timeout(timeout),
+      signal: signal ?? AbortSignal.timeout(timeout),
       ...tls,
     });
     const { status } = response;

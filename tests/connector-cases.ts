@@ -23,8 +23,8 @@ export interface ConnectorCase {
   fields?: Record<string, string>;
   /** For a service with a Connect button. */
   connect?: {
-    /** What the owner saves on Server setup. */
-    app: Record<string, string>;
+    /** What the owner saves on Server setup, if the service needs an app. */
+    app?: Record<string, string>;
     /** The user says yes on the service's page. Returns what it sends back. */
     approve(page: URL): Record<string, string>;
   };
