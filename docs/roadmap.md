@@ -21,6 +21,7 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 | 6   | **Claude on Boris**        | Dispatch and messages can start it there too                          | Dispatch, Home Connection |
 | 7   | **Memory**                 | Rules that are always read, and notes that are looked up              | Approvals                 |
 | 8   | **Artifacts**              | Files that agents make and share                                      | Cloudflare R2             |
+| 9   | **Identities for the CLI** | Tells apart who uses the CLI, so an agent there gets its own limits   | Mike's word to start      |
 
 ### Specs
 
@@ -70,6 +71,13 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 
 - Files go to Cloudflare R2, which has a free amount and doesn't charge for downloads.
 - They're deleted after 30 days unless someone keeps them.
+
+### Identities for the CLI
+
+- Today everyone who can run the CLI on a signed-in machine may use every tool, without asking. Mike decided on December 24, 2026 to leave it that way for now.
+- Later, the CLI tells apart who calls it, agents from people. An agent on a machine then has permissions of its own, as one that connects over MCP has today: off, read, ask and allow.
+- Until then, Activity is where Mike sees what was done through the CLI, and from which machine. It can't say who did it there.
+- Nothing starts before Mike says so.
 
 ## Small things that fit in along the way
 

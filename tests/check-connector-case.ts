@@ -58,7 +58,8 @@ export async function checkConnectorCase(
   database: Pool,
   connectorCase: ConnectorCase,
 ): Promise<void> {
-  const { service, fields, secrets, privateText = [], calls } = connectorCase;
+  const { service, fields, privateText = [], calls } = connectorCase;
+  const secrets = [...connectorCase.secrets];
   const { callMcp, createBrowser, createSignedInMachine, saveSettings } =
     clients;
   const connector = connectors.find((each) => each.service === service);
@@ -80,11 +81,13 @@ export async function checkConnectorCase(
     const command = [service, action.join("-"), ...flags];
     const tool = connector?.tools.find((each) => each.name === name);
     const isRead = tool?.effect === "read";
+    for (const key of tool?.secretInputs ?? []) secrets.push(`${input[key]}`);
     if (!isRead) {
       const refused = await machine.run(...command);
       expect(refused.stderr).toStartWith("confirmation_required:");
       const { text } = await callMcp(token, name, input);
       expect(`${text}\n`).toBe(refused.stderr);
+      seen.push(text);
       command.push("--confirm");
     }
     if (tool?.returnsFile) command.push("--out", join(machine.home, name));

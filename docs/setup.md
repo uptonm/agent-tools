@@ -24,6 +24,14 @@ Save each service's values at https://tools.uptonm.dev/connectors/add, on its ow
 
 This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
 
+### Machines
+
+**Whoever can run the CLI on a signed-in machine can use every service you connected, without being asked.** That includes sending messages, merging, changing settings and deleting. It counts for you, and just as much for any coding agent or script that runs there as your user. The levels and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
+
+- Changing something needs `--confirm`. That stops a slip, and nobody who means it.
+- https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
+- So sign in only machines where you trust everything that runs as your user. To take a machine's access away, press **Revoke** at https://tools.uptonm.dev/machines. It counts right away.
+
 ## Get the values `home` already has
 
 Run these on a machine where `home` is set up:
@@ -486,7 +494,7 @@ On the same page you can disconnect an agent, and choose a level for each servic
 
 **Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
 
-None of this is about your own machines: the CLI may use every tool, without asking.
+None of this is about your own machines: the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines).
 
 ### Let agents sign in
 
