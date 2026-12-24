@@ -101,7 +101,7 @@ export async function findFile(
   const byId = await findById(google, idOrName);
   if (byId) return byId;
 
-  const { files } = await searchFiles(google, {
+  const { files, nextPageToken } = await searchFiles(google, {
     query: `title contains ${quote(idOrName)}${isFolder ? ` and mimeType = '${FOLDER}'` : ""}`,
     pageSize: 100,
   });
@@ -110,22 +110,29 @@ export async function findFile(
   const found = [...new Map(files.map((file) => [file.id, file])).values()];
   const exact = found.filter(({ title }) => title.toLowerCase() === wanted);
   const [file, ...others] = exact;
-  if (file && others.length === 0) return file;
+  if (file && others.length === 0 && !nextPageToken) return file;
 
   // Names stay out of errors, because errors are logged.
   const candidates = exact.length > 0 ? exact : found;
   const ids = candidates.slice(0, 10).map(({ id }) => id);
-  const hint = `Pass an ID. These come close: ${ids.join(", ")}.`;
+  const close = ids.length > 0 ? ` These come close: ${ids.join(", ")}.` : "";
+  const hint = `Pass an ID.${close}`;
   const what = isFolder ? "folder" : "file";
-  if (exact.length > 0) {
+  if (exact.length > 1) {
     throw new ToolError(
       "ambiguous",
       `Several ${what}s have that name. ${hint}`,
     );
   }
+  if (nextPageToken) {
+    throw new ToolError(
+      "ambiguous",
+      `Too many ${what}s have a name like that, so there may be another one. ${hint}`,
+    );
+  }
   throw new ToolError(
     "not_found",
-    `No ${what} has that ID or exact name.${ids.length > 0 ? ` ${hint}` : ""}`,
+    `No ${what} has that ID or exact name.${close && ` ${hint}`}`,
   );
 }
 

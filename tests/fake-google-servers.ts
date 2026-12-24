@@ -567,6 +567,9 @@ export const access: Record<string, Input[]> = {
   ],
 };
 
+/** The files that Google doesn't say anything about when it's asked who can open them. */
+export const unsaid = new Set<string>();
+
 export const paragraphs = ["Hello Ann.\n", "Ann says hello to Ann.\n"];
 
 export const sheet: (string | number)[][] = [
@@ -643,7 +646,9 @@ const drive: Record<string, (input: Input) => unknown> = {
       ? { id: "root", title: "My Drive", mimeType: FOLDER }
       : toFile(find(allFiles, fileId)),
   get_file_permissions: ({ fileId }) => ({
-    permissions: [OWNER, ...(access[find(allFiles, fileId).id] ?? [])],
+    permissions: unsaid.has(find(allFiles, fileId).id)
+      ? []
+      : [OWNER, ...(access[fileId] ?? [])],
   }),
   download_file_content({ fileId, exportMimeType }) {
     const { id, name, mimeType } = find(allFiles, fileId);
