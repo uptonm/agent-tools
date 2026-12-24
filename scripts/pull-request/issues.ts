@@ -23,8 +23,13 @@ export async function readIssue(id: string): Promise<Issue> {
   return { id: issue.identifier, title: issue.title };
 }
 
-/** Puts the pull request's link on an issue. The same link again changes nothing. */
+/** Puts the pull request's link on an issue. */
 export async function attachLink(id: string, url: string, title: string) {
   const link = ["--url", url, "--title", title];
-  await linear("attach-link", "--issue", id, ...link, "--confirm");
+  await linear("attach-link", "--issue", id, ...link, "--confirm").catch(
+    (error) => {
+      // Linear refuses the same one again, and then all is well.
+      if (!error.message.includes("already been linked")) throw error;
+    },
+  );
 }
