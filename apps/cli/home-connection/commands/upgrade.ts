@@ -1,7 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import { getNewestRelease } from "../../hosted-app";
 import { runAsRoot } from "../as-root/start";
-import { lookAtPresent } from "../look/present";
+import { checkMayReplace, lookAtPresent } from "../look/present";
 import { checkUser } from "../look/system";
 import { commandFor } from "../names";
 import type { Report } from "../report";
@@ -12,7 +12,7 @@ import { EXIT } from "./exit";
 export async function upgrade(report: Report): Promise<number> {
   await checkUser();
   const login = await getLogin();
-  const [{ cli, release }, newest] = await Promise.all([
+  const [{ cli, cliWriters, release }, newest] = await Promise.all([
     lookAtPresent(),
     getNewestRelease(login),
   ]);
@@ -22,6 +22,8 @@ export async function upgrade(report: Report): Promise<number> {
       `Home Connection isn't on this machine. Run: ${commandFor("install")}`,
     );
   }
+  // Then root says who can change it.
+  if (!cliWriters) checkMayReplace(cli, release);
   if (release && release >= newest) {
     const text = `Already up to date: v${release}.`;
     report({ event: "result", result: "nothing-changed", text });

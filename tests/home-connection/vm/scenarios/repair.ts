@@ -76,6 +76,22 @@ export async function repair(world: World) {
     twice.stdout + twice.stderr,
   );
 
+  await machine.root(`mv /usr/local/bin/agent-tools /root/kept
+    printf '#!/bin/sh\\necho mine\\n' > /usr/local/bin/agent-tools; chmod 755 /usr/local/bin/agent-tools`);
+  const refused = await mike(`${COMMAND} upgrade`);
+  const theirs = await machine.root(
+    "/usr/local/bin/agent-tools; mv /root/kept /usr/local/bin/agent-tools",
+  );
+  check(
+    "upgrade leaves a program alone that isn't this CLI",
+    refused.exitCode === 1 &&
+      refused.stderr.includes("isn't the one that install made") &&
+      theirs === "mine\n",
+    refused.stdout + refused.stderr + theirs,
+  );
+
+  // Signed out by now.
+  await machine.root("rm /home/mike/.config/agent-tools/login.json");
   await machine.root(
     "echo '# mine' >> /etc/systemd/system/agent-tools-serve.service; ln -sf /etc/hostname /etc/apt/sources.list.d/cloudflared.list",
   );
@@ -84,9 +100,10 @@ export async function repair(world: World) {
     "tail -1 /etc/systemd/system/agent-tools-serve.service; readlink /etc/apt/sources.list.d/cloudflared.list; cat /etc/hostname; systemctl is-active agent-tools-serve; systemctl is-enabled agent-tools-serve; ls -A /usr/local/bin; ls /usr/share/keyrings/cloudflare-main.gpg; true",
   );
   check(
-    "uninstall leaves a changed file and a link alone, and says so",
+    "signed out, uninstall works, leaves a changed file and a link alone, and says so",
     gone.exitCode === 0 &&
       gone.screen.includes("because somebody changed it") &&
+      gone.screen.includes("The Home Connection page") &&
       left ===
         "# mine\n/etc/hostname\nhome-server\ninactive\ndisabled\n/usr/share/keyrings/cloudflare-main.gpg\n",
     gone.screen + left,
