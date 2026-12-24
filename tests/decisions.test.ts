@@ -5,6 +5,7 @@ import {
   beforeEach,
   expect,
   mock,
+  setSystemTime,
   spyOn,
   test,
 } from "bun:test";
@@ -30,6 +31,9 @@ const PRIVATE = "Keep the last 7 backups, privately.";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const after = (ms: number, from = new Date()) => new Date(from.getTime() + ms);
+/** The time stands still at this one, somewhere within a minute, until a test moves it. */
+const MINUTE_NOW = new Date(Math.floor(Date.now() / MINUTE) * MINUTE);
+const NOW = after(20_000, MINUTE_NOW);
 
 /** What the site knows. Each test may change it. */
 const kinds: Record<string, DecisionKind> = {};
@@ -93,6 +97,7 @@ afterAll(async () => {
 let errors: ReturnType<typeof spyOn<Console, "error">>;
 
 beforeEach(async () => {
+  setSystemTime(NOW);
   errors = spyOn(console, "error").mockImplementation(() => {});
   for (const table of ["decisions", "devices", "invented"]) {
     await database.query(`delete from ${table}`);
@@ -118,6 +123,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  setSystemTime();
   // Whatever went wrong in a test, nothing private is in the log.
   const lines = JSON.stringify(errors.mock.calls);
   errors.mockRestore();
@@ -162,7 +168,7 @@ async function runNext(from: Date): Promise<number> {
   await app.runDue(after(-1, next));
   expect(done).toHaveLength(early);
   await app.runDue(next);
-  return Math.round((next.getTime() - from.getTime()) / MINUTE);
+  return (next.getTime() - from.getTime()) / MINUTE;
 }
 
 const fails = (error: Error) => async () => {
@@ -379,7 +385,8 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   const id = await ask();
   await until(() => phone.shown().length === 1);
   whileDoing = fails(LINEAR_IS_DOWN);
-  let last = new Date();
+  // From the start of the minute, or a look that comes early in its own misses it.
+  let last = MINUTE_NOW;
   expect(await press(id)).toBe("answered");
   expect(await open(id)).toMatchObject({
     status: "answered",
@@ -418,7 +425,7 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   expect(await app.tryAgain(OWNER, id)).toBe("answered");
   expect((await app.readDecision(OWNER, id))?.tries).toBe(1);
   whileDoing = async () => {};
-  expect(await runNext(new Date())).toBe(15);
+  expect(await runNext(MINUTE_NOW)).toBe(15);
   expect(await statusOf(id)).toBe("done");
   expect(done).toHaveLength(7);
   expect(done.every(([what]) => what === "yes")).toBe(true);
@@ -539,9 +546,9 @@ test("when its time is over, nobody can answer, and it's not a yes", async () =>
   expect(done).toEqual([]);
 
   // Also when `clock` hasn't noted it yet.
-  const over = await ask({ endsAt: after(300) });
+  const over = await ask({ endsAt: after(MINUTE) });
   const { seen } = await open(over);
-  await Bun.sleep(350);
+  setSystemTime(after(MINUTE));
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, over, seen ?? "", yes)).toBe("late");
   expect(done).toEqual([]);
@@ -561,7 +568,7 @@ test("a kind can do something when nobody answered", async () => {
   // Tried again as an answer is, and nobody can say yes meanwhile.
   expect(await press(id)).toBe("answered");
   whileDoing = async () => {};
-  expect(await runNext(after(HOUR, start))).toBe(15);
+  expect(await runNext(after(HOUR, MINUTE_NOW))).toBe(15);
   expect(await statusOf(id)).toBe("late");
   expect(done).toEqual([
     ["late", "backups"],

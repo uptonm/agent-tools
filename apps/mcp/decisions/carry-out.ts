@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { somethingIsDue } from "../clock/tell";
 import {
   type Decision,
@@ -78,8 +79,11 @@ export async function carryOut(
   const statusNow = async () =>
     (await readDecision(userId, id))?.status ?? "gone";
   if (!kind) return statusNow();
+  // From the start of this minute. The clock's looks come anywhere within
+  // theirs, and one mustn't miss a try by a few seconds.
+  const minute = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
   const nextTry = (tries: number) =>
-    new Date(now.getTime() + (WAITS_MS[tries - 1] ?? MINUTE_MS * 15));
+    new Date(minute + (WAITS_MS[tries - 1] ?? 15 * MINUTE_MS));
 
   // Counted, and the next one set, before anything happens.
   const decision = await startTry(before, now, nextTry);
@@ -97,7 +101,8 @@ export async function carryOut(
       return getStuck(decision, problem, isOwnerHere);
     }
     await noteProblem(decision, problem);
-    if (decision.nextTryAt) await somethingIsDue(decision.nextTryAt);
+    // Nobody waits for that: it can take 4 seconds, and never throws.
+    if (decision.nextTryAt) waitUntil(somethingIsDue(decision.nextTryAt));
     return "answered";
   }
   const status = decision.saved?.answer === "late" ? "late" : "done";
@@ -121,7 +126,10 @@ async function endLate(decision: Decision, now: Date): Promise<void> {
   }
 }
 
-/** For `clock`: does everything that's due. One that fails doesn't stop the others. */
+/**
+ * For `clock`: does what's due, and the rest at its next look. All at the same
+ * time, because a job has 60 seconds. One that fails doesn't stop the others.
+ */
 export async function runDue(now: Date): Promise<void> {
   const due = await listDue(kindNames(), now, MOST_AT_ONCE);
   await Promise.all(

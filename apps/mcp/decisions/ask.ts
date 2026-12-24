@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { somethingIsDue } from "../clock/tell";
 import {
   readDecision,
@@ -33,7 +34,8 @@ export async function ask(
     save,
   );
   if (!isNew) return id;
-  if (endsAt) await somethingIsDue(endsAt);
+  // Nobody waits for that: it can take 4 seconds, and never throws.
+  if (endsAt) waitUntil(somethingIsDue(endsAt));
   notify(userId, async () => {
     const decision = await readDecision(userId, id);
     if (decision?.status !== "waiting") return undefined;
