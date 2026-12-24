@@ -31,15 +31,17 @@ home config export                              # settings, printed
 home secrets export --out ~/home-secrets.json   # keys and passwords, in plain text
 ```
 
-The tables below say which value goes where. `spotify:clientSecret` means the entry for `spotify` with the key `clientSecret`. The last step deletes the file.
+The tables below say which value goes where. `beszel:password` means the entry for `beszel` with the key `password`. The last step deletes the file.
 
 ## Register the server's apps
 
-Linear, GitHub, Discord, Google, Spotify and Cloudflare each have to know agent-tools before anyone can connect them. The owner registers it once for each, and saves what comes out as settings of the Vercel project, next to Clerk's keys. A service without its settings isn't on the site, and its tools aren't offered.
+Linear, GitHub, Discord, Google, Spotify and Cloudflare each have to know agent-tools before anyone can connect them. The owner registers it once for each, as an app of its own that nothing else uses, and saves what comes out as settings of the Vercel project, next to Clerk's keys. A service without its settings isn't on the site, and its tools aren't offered.
 
 Do as many at a time as you like. An agent can do the steps marked _no secret_ for you in a browser. Do the ones marked **secret** yourself.
 
-1. Register agent-tools with the services you want, in any order: [Spotify](#register-spotify), [Discord](#register-discord), [Linear](#register-linear), [Cloudflare](#register-cloudflare), [Google](#register-google). [GitHub](#register-github) is done.
+All six have been registered. You only need the rest of this section to replace something, or to start over.
+
+1. Register agent-tools with the services you want, in any order: [Spotify](#register-spotify), [Discord](#register-discord), [Linear](#register-linear), [Cloudflare](#register-cloudflare), [Google](#register-google), [GitHub](#register-github).
 2. **Secret.** Fill in this block. Leave out the lines of the services you skip, and never save only a part of one service's.
 
    ```sh
@@ -56,7 +58,7 @@ Do as many at a time as you like. An agent can do the steps marked _no secret_ f
    GOOGLE_CLIENT_SECRET=
    ```
 
-3. **Secret.** Open the project's [environment variables](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), add a new one, and paste the whole block into the name field. Vercel splits it up. Pick **Production** only, mark them as secret, and save.
+3. **Secret.** Open the project's [environment variables](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), add a new one, and paste the whole block into the name field. Vercel splits it up. Pick all three environments, mark them as secret, and save. Clerk's keys are different: they're for **Production** only.
 4. _No secret._ If a deploy is running, wait until it's done, or its older settings could end up live. Then open the project's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments). In the menu of the one marked **Current**, select **Redeploy**. New settings only count after this. Another deployment would bring back older code.
 
 The deploy first asks each service whether its values are right. If one is wrong, the deploy stops, its log names the service and the settings, and the site keeps running as it was. Correct them, or remove all of that service's settings, and redeploy. Remove settings yourself, in Vercel's dashboard: Vercel doesn't let an agent do that without a person's approval. The check finds a wrong ID, secret, token or key for all six services. It can't see a wrong redirect address or a missing permission: those show up when you select Connect.
@@ -65,42 +67,40 @@ To replace a secret, change its setting and redeploy. Delete the old one at the 
 
 ### Register Spotify
 
-Spotify only offers this in the browser. `home` has an app that can serve both, and its owner needs Premium.
+Spotify only offers this in the browser. The app's owner needs Premium.
 
-1. _No secret._ Open https://developer.spotify.com/dashboard, pick `home`'s app, and open its settings. Select **Edit**, add this under **Redirect URIs**, and save:
+1. _No secret._ Open https://developer.spotify.com/dashboard and select **Create app**. Name it `agent-tools`, pick **Web API**, and add this under **Redirect URIs**:
 
    ```text
    https://tools.uptonm.dev/connectors/spotify/callback
    ```
 
-2. **Secret.** Copy both values from `home`:
-
-   | Setting                 | Value                             |
-   | ----------------------- | --------------------------------- |
-   | `SPOTIFY_CLIENT_ID`     | `clientId`, under `spotify`       |
-   | `SPOTIFY_CLIENT_SECRET` | the secret `spotify:clientSecret` |
+2. **Secret.** In the app's settings, copy the client ID to `SPOTIFY_CLIENT_ID` and the client secret to `SPOTIFY_CLIENT_SECRET`.
 
 Five more people can use the app once you list them under **User Management**.
 
 ### Register Discord
 
-`home` has a bot that can serve both. **Never select Reset Token**: that signs `home` out. The redirect and the client secret can only be set in the browser.
+The bot can only be set up in the browser. It isn't `home`'s: Connect brings this one into your server.
 
-1. _No secret._ Open https://discord.com/developers/applications and pick `home`'s app. Open **OAuth2**, copy the client ID, add this under **Redirects**, and save:
+1. _No secret._ Open https://discord.com/developers/applications and select **New Application**. Name it `agent-tools`.
+2. _No secret._ Under **Installation**, set the install link to **None**. Under **Bot**, turn off **Public Bot**, so that only you can add it to a server.
+3. _No secret._ Also under **Bot**, turn on **Message Content Intent**, and leave the other two intents off. Without it, messages come back empty.
+4. _No secret._ Under **OAuth2**, add this under **Redirects**, and save:
 
    ```text
    https://tools.uptonm.dev/connectors/discord/callback
    ```
 
-2. _No secret._ Open **Bot**, turn on **Message Content Intent**, and save. Without it, messages come back empty.
-3. **Secret.** Under **OAuth2**, select **Reset Secret** and copy the client secret. An old one stops working. `home` doesn't use it.
-4. **Secret.** Copy the bot token from `home`.
+5. **Secret.** Copy three values:
 
-   | Setting                 | Value                         |
-   | ----------------------- | ----------------------------- |
-   | `DISCORD_CLIENT_ID`     | from step 1                   |
-   | `DISCORD_CLIENT_SECRET` | from step 3                   |
-   | `DISCORD_BOT_TOKEN`     | the secret `discord:botToken` |
+   | Setting                 | Value                                           |
+   | ----------------------- | ----------------------------------------------- |
+   | `DISCORD_CLIENT_ID`     | the client ID, under **OAuth2**                 |
+   | `DISCORD_CLIENT_SECRET` | the client secret there, after **Reset Secret** |
+   | `DISCORD_BOT_TOKEN`     | the token under **Bot**, after **Reset Token**  |
+
+   Discord shows the secret and the token once. A reset ends the old one.
 
 ### Register Linear
 
@@ -129,30 +129,31 @@ You need the role Super Administrator, Administrator or OAuth Client Write in th
    ```
 
 3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up Home Connection: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write.
-4. _No secret._ Under **Choose optional scopes**, turn off **Required** for those four. Cloudflare asks for a required one in every sign-in, so the Connect button would get them too.
+4. _No secret._ Under **Choose optional scopes**, turn off **Required** for those four, and for any other permission that you add. Nobody can leave out a required one when they sign in, so the Connect button would get it too.
 5. **Secret.** Select **Create client**. Copy the client ID to `CLOUDFLARE_CLIENT_ID` and the client secret to `CLOUDFLARE_CLIENT_SECRET`. Cloudflare shows the secret once. Leave the client private: then only members of your account can sign in with it.
 
 ### Register Google
 
-It needs a new client in a new project, and Google only makes such clients in the browser. It's free and needs no billing account.
+It's an ordinary client in the Google Cloud project `uptonm-dev`. Google only makes such clients in the browser. It's free and needs no billing account. In each step, check that this project is selected at the top of the page.
 
-1. _No secret._ [Create a project](https://console.cloud.google.com/projectcreate) named `agent-tools`. In each step after this, check that it's the one selected at the top of the page.
-2. _No secret._ Select **Enable** for each of the three APIs: [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com), [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com).
-3. _No secret, but do it yourself_: at the end, Google asks you to agree to its User Data Policy. On the [overview](https://console.cloud.google.com/auth/overview), select **Get started**. Enter `agent-tools` as the app name, and your own address as the support and the contact address. Pick **External** as the audience.
-4. _No secret._ Under [Audience](https://console.cloud.google.com/auth/audience), select **Publish app**, then **Confirm**. The status must say **In production**. Don't start Google's verification.
-5. **Secret.** Under [Clients](https://console.cloud.google.com/auth/clients), select **Create client**. Pick **Web application** as the type and enter `agent-tools` as the name. Add this under **Authorized redirect URIs**, then select **Create**:
+**Change nothing else in this project.** Signing in to every uptonm.dev site goes through another client in it, and both share the pages **Branding**, **Audience** and **Data Access**.
+
+1. _No secret._ Select **Enable** for each of the three APIs: [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com), [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+2. _No secret._ Look at [Audience](https://console.cloud.google.com/auth/audience). It has to say **External** and **In production**.
+3. **Secret.** Under [Clients](https://console.cloud.google.com/auth/clients), select **Create client**. Pick **Web application** as the type and enter `agent-tools` as the name. Tick **Use this client for an AI-powered agent**, which only says what it's for. Add this under **Authorized redirect URIs**, then select **Create**:
 
    ```text
    https://tools.uptonm.dev/connectors/google/callback
    ```
 
-6. **Secret.** Copy the client ID to `GOOGLE_CLIENT_ID` and the client secret to `GOOGLE_CLIENT_SECRET`. Google shows the secret once.
+4. **Secret.** Copy the client ID to `GOOGLE_CLIENT_ID` and the client secret to `GOOGLE_CLIENT_SECRET`. Google shows the secret once.
 
 Why it's done this way:
 
 - **A new client, not `home`'s.** That one is for a **Desktop app**. Google only sends a website's sign-ins to a **Web application** client.
-- **A new Google Cloud project too.** Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). In `home`'s project, that would sign `home` out as well.
-- **In production, not testing.** While the app's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). If you connected before you published it, disconnect and connect again. An app with fewer than 100 users doesn't need Google's verification.
+- **In production, not testing.** While a project's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). An app with fewer than 100 users doesn't need Google's verification.
+- **A shared project.** One for Agent Tools alone would be better, but Google limits how many an account can have. What it means: Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). So the next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
+- **Not Google's [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).** It would show no warning, but it only works in a new project.
 
 ### Register GitHub
 
@@ -213,7 +214,7 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 
 **Connect:** open https://tools.uptonm.dev/connectors, select **Connect Google** and pick your account. `home` has nothing to copy: its sign-ins can't be used here.
 
-1. Google says it hasn't verified this app, because it's your own. Select **Advanced**, then **Go to agent-tools (unsafe)**.
+1. Google says it hasn't verified this app, because it's your own. Select **Advanced**, then **Go to … (unsafe)**. The name there is the project's, and not agent-tools.
 2. Tick every box, then select **Continue**. A box you leave empty only turns off the tools that need it, and the Connectors page says which. To add it later, disconnect Google and connect it again.
 
 What the boxes allow:
@@ -227,7 +228,7 @@ What the boxes allow:
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 
-**Disconnect Google** ends the sign-in at Google. Do that first to use another account.
+**Disconnect Google** ends the sign-in at Google. Do that first to use another account. The next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
 
 ## Spotify
 
