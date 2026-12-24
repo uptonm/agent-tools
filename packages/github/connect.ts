@@ -17,14 +17,14 @@ export const appFields = {
     label: "App ID",
     kind: "setting",
     required: true,
-    help: "A number on the App's settings page: https://github.com/settings/apps, then Edit.",
+    help: "A number.",
   },
   privateKey: {
     label: "private key",
     kind: "secret",
     required: true,
     isFile: true,
-    help: "On the same page: Credentials, Key pairs, New key. GitHub downloads a .pem file.",
+    help: "The whole .pem file.",
   },
 } as const;
 

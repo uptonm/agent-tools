@@ -152,14 +152,18 @@ function createConnection(
         state,
         code_challenge: challenge,
       })}`,
-    exchange: (client, { code, verifier }) =>
-      ask(where(client), {
+    async exchange(client, { code, issuer, verifier }) {
+      if (issuer !== undefined && issuer !== where(client)) {
+        throw new ToolError("unauthorized", "Someone else sent this code.");
+      }
+      return ask(where(client), {
         ...who(client),
         grant_type: "authorization_code",
         code,
         code_verifier: verifier,
         redirect_uri: client.redirectUri,
-      }),
+      });
+    },
     refresh: (client, refreshToken) =>
       ask(where(client), {
         ...who(client),
@@ -186,12 +190,16 @@ export const createCloudConnector = (url: string): Connector => ({
         client_secret: app.clientSecret ?? "",
       }),
     ),
+    oldFields: ["apiKey"],
     app: {
       fields: {
         clientId: { ...field, label: "client ID" },
         clientSecret: { ...field, label: "client secret", kind: "secret" },
       },
       forTools: ["clientId"],
+      steps: ({ connected }) => [
+        { text: "Make the app.", copy: connected, hasSecret: false },
+      ],
       check: async () => {},
     },
   },

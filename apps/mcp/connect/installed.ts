@@ -13,6 +13,7 @@ import {
 import {
   createPending,
   forgetPending,
+  issuerIn,
   keepPending,
   readPending,
   takePending,
@@ -60,7 +61,8 @@ export const installed: Way = {
     const state = sent.get("state") ?? "";
     const { verifier, redirectUri } = await takePending(userId, service, state);
     const code = sent.get("code") ?? undefined;
-    const answer = { code, verifier, redirectUri };
+    const issuer = issuerIn(sent);
+    const answer = { code, issuer, verifier, redirectUri };
     if (!(await findAndSave(userId, connector, answer))) {
       throw new ToolError(
         "missing_key",

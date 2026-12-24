@@ -147,6 +147,17 @@ test("signing in needs the state this browser got, and gives tools only an acces
   );
   expect(service.state.asked.token).toBe(0);
 
+  const mixedUp = await startAt(cloud);
+  const elsewhere = new URLSearchParams({
+    code: service.approve(mixedUp.page),
+    iss: "https://other.example.com",
+    state: mixedUp.state,
+  });
+  expect(await errorOf(app.oauth.finish(USER, cloud, elsewhere))).toBe(
+    "unauthorized: Someone else sent this code.",
+  );
+  expect(service.state.asked.token).toBe(0);
+
   const denied = await startAt(cloud);
   const no = new URLSearchParams({
     error: "access_denied",
@@ -159,7 +170,7 @@ test("signing in needs the state this browser got, and gives tools only an acces
 
   await connect(cloud);
   await app.saveField(USER, "linear", "team", "ENG");
-  // What an older version saved and the connector no longer declares.
+  // Saved before there was a button. It isn't needed any more.
   await app.saveField(USER, "linear", "apiKey", "old-key");
   const values = await read(cloud);
   expect(values).toEqual({
@@ -170,6 +181,21 @@ test("signing in needs the state this browser got, and gives tools only an acces
   const { rows } = await database.query("select * from connections");
   expect(JSON.stringify(rows)).not.toContain(values.accessToken ?? "");
   expect(service.state.asked).toEqual({ token: 1, refresh: 0, revoke: 0 });
+});
+
+test("a key from before the button works until the user connects", async () => {
+  await app.saveField(USER, "linear", "apiKey", "old-key");
+  await app.saveField(USER, "linear", "team", "ENG");
+  const old = { apiKey: "old-key", team: "ENG" };
+  expect(await read(cloud)).toEqual(old);
+  await app.saveServerApp("linear", service.app);
+  expect(await read(cloud)).toEqual(old);
+  await connect(cloud);
+  expect(await read(cloud)).not.toHaveProperty("apiKey");
+  // It isn't used in place of a sign-in that has stopped working.
+  await expire();
+  service.state.refresh.clear();
+  expect(await errorOf(read(cloud))).toStartWith("unauthorized:");
 });
 
 test("calls at once spend a refresh token once, and all get the new pair", async () => {

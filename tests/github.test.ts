@@ -396,8 +396,8 @@ test("only a private App's installation on its owner's account is taken", async 
   });
   // When GitHub doesn't say, it isn't taken for a private one.
   fake.goDown(1);
-  expect(await errorOf(connection.find(credential))).toStartWith(
-    "rate_limited:",
+  expect(await errorOf(connection.find(credential))).toBe(
+    "rate_limited: GitHub is getting too many requests from this server's address, so it didn't say whether the App is private. Nothing is wrong with the App. Try again later.",
   );
   app.isPublic = true;
   expect(await errorOf(connection.find(credential))).toStartWith(

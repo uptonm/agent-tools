@@ -11,7 +11,13 @@ import {
 } from "../db/connections";
 import { neonKeyStore } from "../db/key-store";
 import { clientOf, withTokens } from "./oauth-tokens";
-import { createPending, keepPending, takeCode, takePending } from "./pending";
+import {
+  createPending,
+  issuerIn,
+  keepPending,
+  takeCode,
+  takePending,
+} from "./pending";
 import type { Way } from "./way";
 
 /** Connecting a service by signing in on its page, with OAuth. */
@@ -48,7 +54,7 @@ export const oauth: Way = {
     const code = takeCode(sent, label);
     const tokens = await signInOf(connector).exchange(
       await clientOf(userId, connector, redirectUri),
-      { code, verifier },
+      { code, issuer: issuerIn(sent), verifier },
     );
     await saveConnection(userId, service, withTokens({ redirectUri }, tokens));
   },

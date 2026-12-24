@@ -40,6 +40,27 @@ export const connection: InstalledApp = {
     fields: appFields,
     forTools: ["appId", "privateKey"],
 
+    steps: ({ connected }) => [
+      {
+        text: "Select Edit next to the App, and copy its App ID.",
+        link: "https://github.com/settings/apps",
+        hasSecret: false,
+      },
+      {
+        text: "Optional: on the same page, enter this as the Setup URL. GitHub then sends people back here after they install the App.",
+        copy: connected,
+        hasSecret: false,
+      },
+      {
+        text: "On the same page, open Credentials, then Key pairs, and select New key. GitHub downloads a .pem file, once.",
+        hasSecret: true,
+      },
+      {
+        text: "Enter both here. Then delete the downloaded file.",
+        hasSecret: true,
+      },
+    ],
+
     async check(app) {
       if (!/^\d+$/.test(app.appId ?? "")) {
         throw new ToolError("invalid_input", "The App ID is a number.");

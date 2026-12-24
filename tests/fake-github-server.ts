@@ -323,7 +323,8 @@ export function startFakeGithub() {
       if (slug) {
         if (failures > 0) {
           failures--;
-          return json({ message: "SECRET-DETAIL" }, 429);
+          // Too many requests from this address, without the headers that say so.
+          return json({ message: "SECRET-DETAIL" }, 403);
         }
         const app = [...apps.values()].find((each) => each.slug === slug);
         return app?.isPublic ? json({ slug }) : notFound();

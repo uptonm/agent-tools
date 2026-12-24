@@ -122,6 +122,14 @@ export function createAppClient(
       const response = await send(`/apps/${slug}`, { signal });
       if (response.ok) return true;
       if (response.status === 404) return false;
+      // Nobody is signed in here, so this is never about the App. GitHub allows
+      // 60 of these an hour for each address, and others share the server's.
+      if (response.status === 403 || response.status === 429) {
+        throw new ToolError(
+          "rate_limited",
+          "GitHub is getting too many requests from this server's address, so it didn't say whether the App is private. Nothing is wrong with the App. Try again later.",
+        );
+      }
       throw refusedError(response, "App", {});
     },
 
