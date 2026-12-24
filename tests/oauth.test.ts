@@ -338,7 +338,10 @@ async function startHome() {
       const opened = openRequest(token, await request.text());
       if (!opened) return Response.json({ refused: "token" }, { status: 401 });
       asks.push(opened.ask);
-      const reply = { code: "test", ...(await answer(opened.ask, noSearch, [])) };
+      const reply = {
+        code: "test",
+        ...(await answer(opened.ask, noSearch, [])),
+      };
       return new Response(sealReply(token, opened.id, reply));
     },
   });

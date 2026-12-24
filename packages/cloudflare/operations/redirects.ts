@@ -206,12 +206,17 @@ async function findRedirect(
   const zone = await findZone(client, zoneRef);
   const { rulesetId, rule } = await findRule(client, zone, REDIRECTS, id);
   const values = valuesOf(rule);
-  const [own] = await ownHostsIn(context, zone);
+  const ownHosts = await ownHostsIn(context, zone);
+  const [own] = ownHosts;
   if (!values && own) {
     throw refuseOwn(
       own,
       "this redirect was written by hand, so nobody can tell whether it's about that address",
     );
+  }
+  const host = values && hostOf(values.from);
+  if (host && ownHosts.includes(host)) {
+    throw refuseOwn(host, "this redirect is about its visitors");
   }
   return { zone, rulesetId, rule, values };
 }

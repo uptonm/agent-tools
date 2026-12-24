@@ -12,8 +12,11 @@ export const clientRef = text().describe(
   "The client's MAC address, exact name or hostname, or its IP address while it's connected. Refused when several match.",
 );
 
-/** For something the user sets a name for. */
-export const newName = text().max(128).describe("Its new name.");
+/** For something the user sets a name for. On one line, so that it can't pass for more of what the owner is shown. */
+export const newName = text()
+  .max(128)
+  .regex(/^[^\p{Cc}\u2028\u2029]+$/u, "Must be on one line.")
+  .describe("Its new name.");
 
 export const portNumber = z
   .int()

@@ -44,7 +44,7 @@ export interface FirewallValues {
 
 function conditionsOf(
   { address, countries, exceptCountries, ips, exceptIps }: FirewallValues,
-  ownHosts: readonly string[],
+  spared: readonly string[],
 ): Conditions {
   const host = address ? hostOf(address) : undefined;
   return {
@@ -52,7 +52,7 @@ function conditionsOf(
     pathStart: address?.slice(host?.length) || undefined,
     ...{ countries, exceptCountries, ips, exceptIps },
     // Agent Tools itself has to stay reachable, whatever else is blocked.
-    exceptHosts: host ? undefined : [...ownHosts],
+    exceptHosts: host ? undefined : [...spared],
   };
 }
 
@@ -94,7 +94,7 @@ const show = (rule: ZoneRule) => {
   };
 };
 
-function describe(values: FirewallValues, ownHosts: readonly string[]): string {
+function describe(values: FirewallValues, spared: readonly string[]): string {
   const { address, countries, exceptCountries, ips, exceptIps } = values;
   const who = [
     ips?.length && `the addresses ${ips.join(", ")}`,
@@ -106,8 +106,8 @@ function describe(values: FirewallValues, ownHosts: readonly string[]): string {
   return [
     `"${values.name}": ${MEANING[values.action] ?? `does ${values.action} for`} ${who.join(" and ") || "everybody"}`,
     `at ${address ?? "every address in the zone"}`,
-    ...(!address && ownHosts.length > 0
-      ? [`but never at ${ownHosts.join(", ")}, which Agent Tools needs`]
+    ...(!address && spared.length > 0
+      ? [`but never at ${spared.join(", ")}`]
       : []),
     ...(values.isOn ? [] : ["turned off"]),
   ].join(", ");
@@ -115,11 +115,11 @@ function describe(values: FirewallValues, ownHosts: readonly string[]): string {
 
 const ruleOf = (
   values: FirewallValues,
-  ownHosts: readonly string[],
+  spared: readonly string[],
 ): RuleValues => ({
   action: values.action,
   description: values.name,
-  expression: writeExpression(conditionsOf(values, ownHosts)),
+  expression: writeExpression(conditionsOf(values, spared)),
   enabled: values.isOn,
 });
 
@@ -170,7 +170,13 @@ export async function planFirewallRule(
   check(zone, values, ownHosts);
   const there = await readRules(client, zone, FIREWALL);
   return {
-    description: lines(`Would create: ${describe(values, ownHosts)}`, CAREFUL),
+    description: lines(
+      `Would create: ${describe(values, ownHosts)}`,
+      !values.address && ownHosts.length > 0
+        ? "Agent Tools needs the addresses that it leaves out."
+        : undefined,
+      CAREFUL,
+    ),
     apply: async () => ({
       zone: zone.name,
       created: show(
@@ -202,6 +208,10 @@ async function findFirewallRule(
       "this rule was written by hand, so nobody can tell whether it's about that address",
     );
   }
+  const host = values?.address && hostOf(values.address);
+  if (host && ownHosts.includes(host)) {
+    throw refuseOwn(host, "this rule is about its visitors");
+  }
   return { zone, rulesetId, rule, ownHosts, values: isPlain && values };
 }
 
@@ -224,9 +234,10 @@ export async function planFirewallRuleChange(
   }
   const changed = { ...values, ...asked };
   const nowSpared = readExpression(rule.expression)?.exceptHosts ?? [];
+  const spared = [...new Set([...nowSpared, ...ownHosts])];
   const [before, after] = [
     describe(values, nowSpared),
-    describe(changed, ownHosts),
+    describe(changed, spared),
   ];
   if (before === after) throw refuse(ALREADY);
   check(zone, changed, ownHosts);
@@ -238,7 +249,7 @@ export async function planFirewallRuleChange(
       after: show(
         await changeRule(context.client, zone, FIREWALL, rulesetId, {
           ...rule,
-          ...ruleOf(changed, ownHosts),
+          ...ruleOf(changed, spared),
         }),
       ),
     }),

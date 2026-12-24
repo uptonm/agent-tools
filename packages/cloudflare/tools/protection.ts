@@ -34,6 +34,7 @@ import {
   isOn,
   limit,
   list,
+  newName,
   onOff,
   ruleId,
   text,
@@ -45,7 +46,7 @@ import {
 const firewallRuleId = ruleId("cloudflare_list_firewall_rules");
 const TWO_LETTERS = "two letters each, with commas between them, such as NL,BE";
 const firewallInput = {
-  name: text().max(200).describe("A name to recognize it by."),
+  name: newName("A name to recognize it by."),
   action: z
     .enum(FIREWALL_ACTIONS)
     .describe("managed_challenge lets people through, and stops programs."),
@@ -151,7 +152,7 @@ const applicationRef = text().describe(
   "The application's exact name or its ID. cloudflare_list_access_applications has them.",
 );
 const applicationInput = {
-  name: text().max(200).describe("Its name."),
+  name: newName("Its name."),
   address: address().describe(
     "What it guards: wiki.example.com, *.example.com, or a path such as example.com/admin.",
   ),
@@ -223,7 +224,7 @@ const policyRef = {
     ),
 };
 const policyInput = {
-  name: text().max(200).describe("Its name."),
+  name: newName("Its name."),
   decision: z
     .enum(DECISIONS)
     .describe(

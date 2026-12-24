@@ -20,6 +20,7 @@ import {
   given,
   isOn,
   limit,
+  newName,
   onOff,
   redirectedAddress,
   ruleId,
@@ -31,7 +32,7 @@ import {
 /** Sites: where visitors are sent, what runs, and how many come. */
 
 const redirectId = ruleId("cloudflare_list_redirects");
-const redirectName = text().max(200).describe("A name to recognize it by.");
+const redirectName = newName("A name to recognize it by.");
 const from = redirectedAddress().describe(
   "What's redirected: old.example.com for all of it, old.example.com/page for one page, or old.example.com/blog/* for everything below.",
 );

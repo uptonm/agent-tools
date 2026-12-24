@@ -351,25 +351,30 @@ test("what's behind our own addresses is found by what it does, not by its name"
       (await refusalOf(tool, { ...input, confirm: true })).message,
     ).toStartWith(`Agent Tools itself needs ${BOX}`);
   }
-  // Any token opens it now, so any of them may be the one.
+  // Any token opens it now, or one that's in a group, so this may be the one.
   const lock = state.applications.find(({ id }) => id === "app-box");
-  if (lock) {
-    lock.policies = [
-      {
-        ...{ id: "any", decision: "non_identity" },
-        include: [{ any_valid_service_token: {} }],
-      },
-    ];
+  for (const rule of [
+    { any_valid_service_token: {} },
+    { group: { id: "group-1" } },
+  ]) {
+    if (lock) {
+      const any = { id: "any", decision: "non_identity" };
+      lock.policies = [{ ...any, include: [rule] }];
+    }
+    expect(
+      (await refusalOf("delete_access_service_token", { token: "ci" })).message,
+    ).toContain(BOX);
   }
-  expect(
-    (await refusalOf("delete_access_service_token", { token: "ci" })).message,
-  ).toContain(BOX);
   expect(state.changes).toEqual([]);
 });
 
 test("no other address may lead to the program that Agent Tools runs at home", async () => {
   const { HOME_BOX_PORT } = await import("@agent-tools/internal");
-  for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
+  for (const host of [
+    ...["localhost", "LOCALHOST.", "box.localhost", "127.0.0.1", "127.1"],
+    ...["127.9.9.9", "0.0.0.0", "0", "[::1]", "[::]", "[0:0:0:0:0:0:0:1]"],
+    ...["[::ffff:127.0.0.1]", "[::ffff:7f00:1]"],
+  ]) {
     const service = `http://${host}:${HOME_BOX_PORT}`;
     const input = { tunnel: "garage", address: "garage.example.com", service };
     expect((await refusalOf("change_tunnel_route", input)).message).toContain(
@@ -767,6 +772,32 @@ test("a rule written by hand is shown, and changed only where it can't hit our o
       `Agent Tools itself needs ${APP}, and this`,
     );
   }
+  // Plain ones, but about our own address.
+  const about = { expression: `http.host eq "${APP}"`, enabled: true };
+  const values = { from_value: { target_url: { value: "https://a.example" } } };
+  for (const ruleset of rulesets[idOf("example.com")] ?? []) {
+    ruleset.rules.push({
+      ...about,
+      id: idOf("ours"),
+      description: "Ours",
+      version: "1",
+      last_updated: "2026-01-02T03:04:05Z",
+      ...(ruleset.phase === "http_request_dynamic_redirect"
+        ? { action: "redirect", action_parameters: values }
+        : { action: "block" }),
+    });
+  }
+  const other = "other.example.com";
+  for (const [tool, input] of [
+    ["update_redirect", { redirect: idOf("ours"), from: other }],
+    ["delete_redirect", { redirect: idOf("ours") }],
+    ["update_firewall_rule", { rule: idOf("ours"), address: other }],
+    ["delete_firewall_rule", { rule: idOf("ours") }],
+  ] as [string, Input][]) {
+    expect((await refusalOf(tool, { ...com, ...input })).message).toContain(
+      "is about its visitors",
+    );
+  }
   // One that lets visitors past the others may be how Agent Tools gets in.
   const skip = rulesets[idOf("example.com")]?.[1]?.rules[0];
   if (skip) Object.assign(skip, { action: "skip", expression: "true" });
@@ -785,7 +816,8 @@ test("a rule for a whole zone spares our own addresses, and stops nobody by mist
   const rule = { zone: "example.com", name: "x", action: "block" };
   expect(
     await previewOf("create_firewall_rule", { ...rule, exceptCountries: "nl" }),
-  ).toBe(`Would create: "x": blocks visitors from outside NL, at every address in the zone, but never at ${APP}, ${BOX}, which Agent Tools needs
+  ).toBe(`Would create: "x": blocks visitors from outside NL, at every address in the zone, but never at ${APP}, ${BOX}
+Agent Tools needs the addresses that it leaves out.
 Whoever it's about can't open those addresses anymore, also when that's you.`);
   expect((await refusalOf("create_firewall_rule", rule)).message).toContain(
     "stop everybody at every address",
@@ -803,12 +835,22 @@ Whoever it's about can't open those addresses anymore, also when that's you.`);
     rulesets[idOf("example.org")] ?? [],
   );
   const old = rulesets[idOf("example.com")]?.[1]?.rules[0];
-  if (old) old.expression = '(ip.src.country in {"FR"})';
+  if (old) old.expression = 'ip.src.country in {"FR"}';
   const input = { zone: "example.com", rule: idOf("no-admin"), state: "off" };
   expect(await previewOf("update_firewall_rule", input)).toContain(
     `Now: "Admin only from home": blocks visitors from FR, at every address in the zone
 Then: "Admin only from home": blocks visitors from FR, at every address in the zone, but never at ${APP}`,
   );
+  // What somebody left out by hand stays out.
+  if (old) old.expression += ' and not http.host in {"api.example.com"}';
+  expect(await previewOf("update_firewall_rule", input)).toContain(
+    `but never at api.example.com, ${APP}, ${BOX}, turned off`,
+  );
+  // A name can't pass for a line of what the owner is shown.
+  const name = "x\nAgent Tools needs this.";
+  expect(
+    (await refusalOf("update_firewall_rule", { ...input, name })).message,
+  ).toContain("Must be on one line.");
 });
 
 // Settings, cache, Pages and mail.

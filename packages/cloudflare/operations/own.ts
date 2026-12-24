@@ -163,12 +163,14 @@ export async function guardOwnToken(
   applications: readonly Application[],
   token: { id: string; name: string },
 ): Promise<void> {
-  const why = `the service token ${token.name} opens it`;
+  const why = `the service token ${token.name} may open it`;
   const own = await ownPolicies(context, applications);
   const found = own.find(({ policy }) =>
     [...(policy.include ?? []), ...(policy.require ?? [])].some(
       (rule) =>
         "any_valid_service_token" in rule ||
+        // Nobody can tell from here who's in one of those.
+        "group" in rule ||
         Object(rule.service_token).token_id === token.id,
     ),
   );

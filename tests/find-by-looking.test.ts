@@ -36,7 +36,7 @@ beforeEach(() => {
     userId: "user_owner",
     // Each takes only what's its own.
     keys: {
-      read: async (_user, service) =>
+      read: async (_user, service): Promise<Record<string, string>> =>
         service === "unifi"
           ? { address: box.address, apiKey: UNIFI_KEY }
           : { accessToken },

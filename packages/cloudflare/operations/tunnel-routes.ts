@@ -38,16 +38,14 @@ const settingsSchema = z
 /** What a tunnel answers when no route fits. Cloudflare wants one of these at the end. */
 const NOWHERE = { service: "http_status:404" };
 
-const SELF = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"];
+/** Every way to write the machine that the tunnel is on. */
+const SELF =
+  /^((.+\.)?localhost\.?|127\.[\d.]+|0(\.0){0,3}|\[(::1?|(0+:)+0*[01]|::ffff:(127\.|7f)[\da-f:.]+)\])$/i;
 
 /** `agent-tools serve` listens there, and only our own address may lead to it. */
 function guardOwnService(service: string): void {
   const url = URL.parse(service);
-  if (
-    url &&
-    SELF.includes(url.hostname) &&
-    Number(url.port) === HOME_BOX_PORT
-  ) {
+  if (url && SELF.test(url.hostname) && Number(url.port) === HOME_BOX_PORT) {
     throw refuseOwn(
       "Home Connection",
       "this would be a second way in to it, without its lock",
