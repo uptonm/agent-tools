@@ -93,8 +93,8 @@ const Who = () => <Frame active="agents" header={<PageHeader title="Agents" />} 
   <div className="ls-page">
     <SectionHeader title="Who does what" description="Start uses this. You can pick another one each time." />
     <Card flush>
-      <Row lead={<Mark icon="code" />} title="Code" sub="With a repo"><Pick>Opus in T3 Code</Pick></Row>
-      <Row lead={<Mark icon="home" />} title="Home" sub="At home"><Pick>Claude on Boris</Pick></Row>
+      <Row lead={<Mark icon="code" />} title="Code" sub="Needs GitHub"><Pick>Opus in T3 Code</Pick></Row>
+      <Row lead={<Mark icon="home" />} title="Home" sub="Needs something at home"><Pick>Claude on Boris</Pick></Row>
       <Row lead={<Mark icon="inbox" />} title="Everything else" sub="Mail, plans, research"><Pick>Muse</Pick></Row>
     </Card>
     <div className="sw-section"><SectionHeader title="What starts by itself" description="By a schedule, by a trigger, or because an agent took the task. What you start yourself doesn’t count." />
