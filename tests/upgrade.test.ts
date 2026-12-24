@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  setDefaultTimeout,
   test,
 } from "bun:test";
 import {
@@ -25,6 +26,9 @@ import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
+
+// Starts a compiled CLI many times, which takes a busy CI machine over 5 seconds.
+setDefaultTimeout(30_000);
 
 let stack: LocalStack;
 let clients: Awaited<ReturnType<typeof createClients>>;
