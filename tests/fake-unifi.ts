@@ -7,8 +7,13 @@ type Data = Record<string, unknown>;
 
 const AP_MAC = "78:8a:20:00:00:01";
 const SWITCH_MAC = "78:8a:20:00:00:02";
+const GATEWAY_MAC = "78:8a:20:00:00:03";
 const PHONE_MAC = "aa:bb:cc:00:00:01";
 const BLOCKED_MAC = "aa:bb:cc:00:00:02";
+
+/** The machine at home, on a cable to port 2 of the switch, for tests that say so. */
+export const OWN_MAC = "aa:bb:cc:00:00:06";
+export const OWN_IP = "10.0.20.4";
 
 /** What `api/s/default/<path>` lists. */
 const LISTS: Record<string, Data[]> = {
@@ -21,7 +26,15 @@ const LISTS: Record<string, Data[]> = {
       model: "U7PRO",
       ip: "10.0.0.2",
       state: 1,
-      upgradable: false,
+      version: "8.0.1",
+      upgradable: true,
+      upgrade_to_firmware: "8.0.7",
+      led_override: "off",
+      uplink: {
+        type: "wire",
+        uplink_mac: SWITCH_MAC,
+        uplink_remote_port: 4,
+      },
       uptime: 600,
       num_sta: 4,
       x_authkey: HIDE_ME,
@@ -33,7 +46,32 @@ const LISTS: Record<string, Data[]> = {
       name: "Rack Switch",
       type: "usw",
       state: 0,
-      port_table: [{ port_idx: 4, poe_enable: true }],
+      uplink: { type: "wire", uplink_mac: GATEWAY_MAC, uplink_remote_port: 1 },
+      port_table: [
+        { port_idx: 1, name: "To the gateway", up: true, is_uplink: true },
+        {
+          ...{ port_idx: 2, name: "Port 2", up: true, port_poe: true },
+          ...{ poe_enable: true, poe_mode: "auto", poe_power: "5.50" },
+        },
+        { port_idx: 3, up: false, port_poe: true, poe_mode: "off" },
+        {
+          ...{ port_idx: 4, name: "Hall", up: true, port_poe: true },
+          ...{ poe_mode: "auto", poe_power: "9.10", portconf_id: "pc1" },
+        },
+      ],
+      port_overrides: [
+        { port_idx: 2, name: "Port 2", port_security_enabled: true },
+        { port_idx: 3, poe_mode: "off" },
+      ],
+    },
+    {
+      _id: "d3",
+      mac: GATEWAY_MAC,
+      name: "Console",
+      type: "udm",
+      ip: "10.0.0.1",
+      state: 1,
+      port_table: [{ port_idx: 1, name: "Port 1", up: true }],
     },
   ],
   "stat/sta": [
@@ -42,13 +80,25 @@ const LISTS: Record<string, Data[]> = {
       hostname: "phone",
       ip: "10.0.20.9",
       essid: "Home",
+      network: "IoT",
       is_wired: false,
+      ap_mac: AP_MAC,
       signal: -50,
     },
     { mac: "aa:bb:cc:00:00:03", name: "Tablet", ip: "10.0.20.10" },
     { mac: "aa:bb:cc:00:00:04", name: "Tablet", ip: "10.0.20.11" },
+    {
+      mac: OWN_MAC,
+      hostname: "nas",
+      ip: OWN_IP,
+      network: "IoT",
+      is_wired: true,
+      sw_mac: SWITCH_MAC,
+      sw_port: 2,
+    },
   ],
   "stat/alluser": [
+    { mac: "aa:bb:cc:00:00:05", name: "Printer" },
     { mac: PHONE_MAC, hostname: "phone", last_seen: 1_700_000_000 },
     { mac: BLOCKED_MAC, name: "Old Laptop", blocked: true },
   ],
@@ -77,9 +127,12 @@ const LISTS: Record<string, Data[]> = {
   "stat/rogueap": [{ essid: "Neighbor", bssid: "00:00:00:00:00:09" }],
   "stat/authorization": [{ mac: PHONE_MAC, authorized_by: "voucher" }],
   "stat/sitedpi": [{ by_app: [{ app: 1, rx_bytes: 10 }] }],
-  [`stat/stadpi/${encodeURIComponent(PHONE_MAC)}`]: [
-    { by_app: [{ app: 5, rx_bytes: 7 }] },
-  ],
+  ...Object.fromEntries(
+    [PHONE_MAC, "aa:bb:cc:00:00:02", "aa:bb:cc:00:00:05"].map((mac) => [
+      `stat/stadpi/${encodeURIComponent(mac)}`,
+      [{ by_app: [{ app: 5, rx_bytes: 7 }] }],
+    ]),
+  ),
   "rest/networkconf": [
     { _id: "n3", name: "WAN", purpose: "wan", x_wan_password: HIDE_ME },
     {
@@ -123,6 +176,7 @@ const LISTS: Record<string, Data[]> = {
       private_preshared_keys: [{ password: HIDE_ME, networkconf_id: "n2" }],
       sae_psk: [{ psk: HIDE_ME }],
     },
+    { _id: "w2", name: "Cafe", security: "open", enabled: false },
   ],
   "rest/user": [
     {
@@ -135,10 +189,18 @@ const LISTS: Record<string, Data[]> = {
     {
       _id: "u2",
       hostname: "nas",
-      mac: "aa:bb:cc:00:00:06",
-      fixed_ip: "10.0.20.4",
+      mac: OWN_MAC,
+      fixed_ip: OWN_IP,
     },
     { _id: "u3", name: "Visitor", mac: "aa:bb:cc:00:00:07" },
+    // Somebody turned its fixed address off.
+    {
+      _id: "u4",
+      hostname: "phone",
+      mac: PHONE_MAC,
+      use_fixedip: false,
+      fixed_ip: "10.0.20.77",
+    },
   ],
   "rest/portforward": [
     {
@@ -148,9 +210,21 @@ const LISTS: Record<string, Data[]> = {
       proto: "tcp",
       pfwd_interface: "wan",
       dst_port: "25565",
-      fwd: "10.0.20.4",
+      fwd: OWN_IP,
     },
     { _id: "p2", name: "Game voice", enabled: false },
+    {
+      _id: "p3",
+      name: "Print",
+      enabled: true,
+      pfwd_interface: "wan",
+      src: "any",
+      proto: "tcp_udp",
+      dst_port: "631",
+      fwd: "10.0.20.30",
+      fwd_port: "631",
+      log: true,
+    },
   ],
   "rest/firewallrule": [
     { _id: "f2", name: "Allow DNS", ruleset: "LAN_IN", rule_index: 2001 },
@@ -170,7 +244,10 @@ const LISTS: Record<string, Data[]> = {
       group_members: ["10.0.0.0/8"],
     },
   ],
-  "rest/portconf": [{ _id: "pc1", name: "All", poe_mode: "auto" }],
+  "rest/portconf": [
+    { _id: "pc1", name: "All", poe_mode: "auto" },
+    { _id: "pc2", name: "Cameras", poe_mode: "auto" },
+  ],
   "rest/wlangroup": [{ _id: "wg1", name: "Default" }],
   "rest/usergroup": [
     {
@@ -201,16 +278,155 @@ const LISTS: Record<string, Data[]> = {
 };
 
 const OFFICIAL_SITE = "9a1b";
+
+const WIFI = {
+  id: "wifi-home",
+  name: "Home",
+  type: "STANDARD",
+  enabled: true,
+  hideName: false,
+  network: { type: "SPECIFIC", networkId: "net-iot" },
+  securityConfiguration: { type: "WPA2_PERSONAL", passphrase: HIDE_ME },
+  metadata: { origin: "USER_DEFINED" },
+};
+const OPEN_WIFI = {
+  ...{ ...WIFI, id: "wifi-cafe", name: "Cafe", enabled: false },
+  securityConfiguration: { type: "OPEN" },
+};
+
+const userDefined = { metadata: { origin: "USER_DEFINED" } };
+const between = (
+  source: string,
+  destination: string,
+  filters: { source?: Data; destination?: Data } = {},
+) => ({
+  source: { zoneId: source, trafficFilter: filters.source },
+  destination: { zoneId: destination, trafficFilter: filters.destination },
+});
+const newOnly = { connectionStateFilter: ["NEW", "INVALID"] };
+const IPV4 = { ipProtocolScope: { ipVersion: "IPV4" } };
+
+/** The network IoT is in the zone Devices, with the machine at home. */
+const POLICIES: Data[] = [
+  {
+    ...{ id: "fp-dns", name: "Devices to DNS", enabled: true, index: 10000 },
+    ...between("zone-devices", "zone-gateway", {
+      destination: {
+        type: "PORT",
+        portFilter: {
+          type: "PORTS",
+          matchOpposite: false,
+          items: [{ type: "PORT_NUMBER", value: 53 }],
+        },
+      },
+    }),
+    ipProtocolScope: {
+      ipVersion: "IPV4",
+      protocolFilter: { type: "PRESET", preset: { name: "TCP_UDP" } },
+    },
+    action: { type: "ALLOW", allowReturnTraffic: true },
+    loggingEnabled: false,
+    ...userDefined,
+  },
+  {
+    ...{ id: "fp-tv", name: "No internet for the TV", enabled: false },
+    ...between("zone-devices", "zone-external", {
+      source: {
+        type: "IP_ADDRESS",
+        ipAddressFilter: {
+          type: "IP_ADDRESSES",
+          matchOpposite: false,
+          items: [
+            { type: "IP_ADDRESS", value: "10.0.20.40" },
+            {
+              type: "IP_ADDRESS_RANGE",
+              start: "10.0.20.50",
+              stop: "10.0.20.59",
+            },
+          ],
+        },
+      },
+    }),
+    ...IPV4,
+    index: 10001,
+    action: { type: "BLOCK" },
+    loggingEnabled: false,
+    ...userDefined,
+  },
+  {
+    ...{ id: "fp-all", name: "No internet for devices", enabled: false },
+    ...between("zone-devices", "zone-external"),
+    ...IPV4,
+    index: 10002,
+    action: { type: "BLOCK" },
+    loggingEnabled: false,
+    ...userDefined,
+  },
+  {
+    ...{ id: "fp-in", name: "Internal can't start", enabled: false },
+    ...between("zone-internal", "zone-devices"),
+    ...{ ...IPV4, ...newOnly },
+    index: 10003,
+    action: { type: "BLOCK" },
+    loggingEnabled: false,
+    ...userDefined,
+  },
+  // Older than the zones, so it has no ID.
+  {
+    ...{ name: "Old rule", enabled: true, index: 10004 },
+    ...between("zone-internal", "zone-external"),
+    ...IPV4,
+    action: { type: "REJECT" },
+  },
+  {
+    ...{ id: "fp-system", name: "Allow Return Traffic", enabled: true },
+    ...between("zone-external", "zone-internal"),
+    ...IPV4,
+    index: 20000,
+    action: { type: "ALLOW", allowReturnTraffic: false },
+    connectionStateFilter: ["ESTABLISHED", "RELATED"],
+    metadata: { origin: "SYSTEM_DEFINED" },
+  },
+];
+
+const zone = (name: string, ...networkIds: string[]) => ({
+  id: `zone-${name.toLowerCase()}`,
+  name,
+  networkIds,
+});
 const OFFICIAL_LISTS: Record<string, Data[]> = {
   devices: [
     { id: "dev-ap", macAddress: AP_MAC.toUpperCase(), name: "Hall AP" },
     { id: "dev-switch", macAddress: SWITCH_MAC, name: "Rack Switch" },
+    { id: "dev-gateway", macAddress: GATEWAY_MAC, name: "Console" },
   ],
   clients: [
     // More than one page, with the one that counts at the end.
     ...Array.from({ length: 120 }, (_, n) => ({ id: `other-${n}` })),
     { id: "client-phone", macAddress: PHONE_MAC },
   ],
+  "wifi/broadcasts": [WIFI, OPEN_WIFI],
+  "dns/policies": [
+    {
+      ...{ id: "dns-nas", type: "A_RECORD", domain: "nas.home.arpa" },
+      ...{ enabled: true, ipv4Address: "10.0.20.4", ttlSeconds: 300 },
+    },
+    {
+      ...{ id: "dns-own", type: "FORWARD_DOMAIN", domain: "example.com" },
+      ...{ enabled: true, ipAddress: "10.0.20.4" },
+    },
+  ],
+  networks: [
+    { id: "net-default", name: "Default", vlanId: 1 },
+    { id: "net-iot", name: "IoT", vlanId: 20 },
+  ],
+  "firewall/zones": [
+    zone("Internal", "net-default"),
+    zone("Devices", "net-iot"),
+    zone("External"),
+    zone("Gateway"),
+  ],
+  "firewall/policies": POLICIES,
 };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -225,6 +441,38 @@ interface Change {
   body: unknown;
 }
 
+const listsOf = (path: string) => LISTS[path] ?? [];
+const GUESTS = ["aa:bb:cc:00:00:08", "aa:bb:cc:00:00:09"];
+
+/** The same home a minute later. Only what moves by itself is different. */
+export const aMinuteLater = ({ phoneLeft = false } = {}) => ({
+  "stat/device": listsOf("stat/device").map(({ port_table, ...device }) => ({
+    ...{ ...device, num_sta: 9, uptime: 660 },
+    // Connected becomes provisioning. Offline stays offline.
+    state: device.state === 1 ? 5 : device.state,
+    ...(Array.isArray(port_table) && {
+      port_table: port_table.map((port: Data) => ({
+        ...{ ...port, up: port.up !== true },
+        ...(port.poe_power !== undefined && { poe_power: "7.77" }),
+      })),
+    }),
+  })),
+  "stat/sta": [
+    ...listsOf("stat/sta")
+      .filter(({ mac }) => !(phoneLeft && mac === PHONE_MAC))
+      .map((client) =>
+        client.mac === PHONE_MAC
+          ? { ...client, ip: "10.0.0.77", network: "Default", signal: -80 }
+          : client,
+      ),
+    ...GUESTS.map((mac) => ({ mac, essid: "Home", is_wired: false })),
+  ],
+  "stat/alluser": listsOf("stat/alluser").map((client) => ({
+    ...client,
+    last_seen: 1_800_000_000,
+  })),
+});
+
 /** `server` is where it listens, and its certificate if it has one. */
 export function startFakeUnifi(
   server: { hostname?: string; port?: number; tls?: Bun.TLSOptions } = {},
@@ -232,10 +480,18 @@ export function startFakeUnifi(
   const vouchers: Data[] = [{ id: "v1", code: "1234512345", name: "Party" }];
   /** Every request that would have changed something, in order. Nothing really changes. */
   const changes: Change[] = [];
-  const controls = {
+  const usual = {
     /** Some keys only work on the official API. */
     refuseCommands: false,
+    refuseQuietly: false,
+    /** The key of an account that may only look. */
+    isReadOnly: false,
+    /** Some versions may not send a password in full. */
+    hidePasswords: false,
+    /** In place of what's usually there. */
+    lists: {} as Record<string, Data[]>,
   };
+  const controls = { ...usual };
 
   function official(path: string, query: URLSearchParams, change: Change) {
     if (path === "info") return json({ applicationVersion: "10.4.57" });
@@ -253,7 +509,7 @@ export function startFakeUnifi(
       const data = items.slice(offset, offset + Number(query.get("limit")));
       return json({ data, totalCount: items.length });
     }
-    if (within === "devices/dev-ap/statistics/latest") {
+    if (/^devices\/dev-\w+\/statistics\/latest$/.test(within)) {
       return json({ uptimeSec: 600, cpuUtilizationPct: 3 });
     }
     const voucherId = within.split("hotspot/vouchers/")[1];
@@ -264,8 +520,27 @@ export function startFakeUnifi(
       changes.push(change);
       return json({ vouchersDeleted: 1 });
     }
+    const [, list = "", id = ""] = within.match(/^(.+)\/([^/]+)$/) ?? [];
+    const one = OFFICIAL_LISTS[list]?.find((each) => each.id === id);
+    if (one && change.method !== "POST") {
+      if (change.method === "GET") {
+        return json(
+          controls.hidePasswords
+            ? JSON.parse(JSON.stringify(one).replaceAll(HIDE_ME, "********"))
+            : one,
+        );
+      }
+      changes.push(change);
+      return change.method === "PUT"
+        ? json({ ...one, ...(change.body as Data) })
+        : new Response(null, { status: 200 });
+    }
     if (change.method !== "POST") return json({ statusCode: 404 }, 404);
     changes.push(change);
+    if (OFFICIAL_LISTS[within]) {
+      const { metadata } = userDefined;
+      return json({ id: "new-0", metadata, ...(change.body as Data) }, 201);
+    }
     if (within === "hotspot/vouchers") {
       const { count, ...rest } = change.body as { count: number };
       const made = Array.from({ length: count }, (_, n) => ({
@@ -299,15 +574,14 @@ export function startFakeUnifi(
     }
     const within = path.split("api/s/default/")[1];
     if (within === undefined) return refused("api.err.NoSiteContext", 401);
-    if (within.startsWith("cmd/")) {
+    if (change.method !== "GET") {
       if (controls.refuseCommands) return refused("api.err.NoPermission", 403);
-      const { port_idx } = change.body as { port_idx?: number };
       // The real one can refuse with status 200.
-      if (port_idx === 99) return refused("api.err.InvalidPort", 200);
+      if (controls.refuseQuietly) return refused("api.err.InvalidPort", 200);
       changes.push(change);
       return json({ meta: { rc: "ok" }, data: [] });
     }
-    const data = LISTS[within];
+    const data = controls.lists[within] ?? LISTS[within];
     return data
       ? json({ meta: { rc: "ok" }, data })
       : refused("api.err.NotFound", 404);
@@ -331,6 +605,9 @@ export function startFakeUnifi(
         path: pathname,
         body: text ? JSON.parse(text) : null,
       };
+      // The log is read with a POST.
+      const isLook = change.method === "GET" || pathname.includes("/v2/");
+      if (controls.isReadOnly && !isLook) return json({ statusCode: 403 }, 403);
       const path = pathname.replace("/proxy/network/", "");
       const officialPath = path.split("integration/v1/")[1];
       return officialPath === undefined
@@ -345,7 +622,7 @@ export function startFakeUnifi(
     controls,
     reset() {
       changes.length = 0;
-      controls.refuseCommands = false;
+      Object.assign(controls, usual);
     },
     stop: () => listener.stop(true),
   };

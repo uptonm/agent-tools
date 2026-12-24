@@ -43,6 +43,10 @@ export const gmailTools: readonly Tool[] = [
   ...createFilterTool,
   ...deleteFilterTool,
   ...getProfileTool,
+];
+
+/** Through Google's servers. Offered once `packages/google/parts.ts` says so. */
+export const gmailChanges: readonly Tool[] = [
   createDraftTool,
   updateDraftTool,
   sendDraftTool,

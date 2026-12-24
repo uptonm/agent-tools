@@ -1,6 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import { catalog } from "@agent-tools/catalog";
 import { google } from "@agent-tools/google";
-import type { ToolContext } from "@agent-tools/internal";
+import { partsOf, type ToolContext } from "@agent-tools/internal";
+import { OFFERS_CHANGES } from "../packages/google/parts";
 import { paging } from "./fake-google";
 import { files, INJECTION, messages } from "./fake-google-data";
 import {
@@ -10,6 +12,7 @@ import {
   OLD_SCOPES,
   SCOPES,
 } from "./fake-google-sign-in";
+import { changesThroughServers, googleTools } from "./google-tools";
 
 const { connection, tools, status } = google;
 
@@ -76,8 +79,8 @@ const refusal = (status: number, reason: string) =>
 
 test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
-    tools.filter((tool) => tool.effect === effect).map((t) => t.name);
-  expect(tools).toHaveLength(55);
+    googleTools.filter((tool) => tool.effect === effect).map((t) => t.name);
+  expect(googleTools).toHaveLength(55);
   expect(namesWith("write")).toEqual([
     "google_gmail_create_label",
     "google_gmail_create_draft",
@@ -113,6 +116,43 @@ test("each tool says what it does to the world", () => {
     "google_drive_replace_in_doc",
     "google_drive_write_cells",
   ]);
+});
+
+test("the tools that change something through Google's servers wait for the switch", async () => {
+  const changing = tools.filter(({ effect }) => effect !== "read");
+  const earlier = [
+    "google_gmail_modify_messages",
+    "google_gmail_trash_messages",
+    "google_gmail_untrash_messages",
+    "google_gmail_create_label",
+    "google_gmail_delete_label",
+    "google_gmail_create_filter",
+    "google_gmail_delete_filter",
+  ];
+  const later = OFFERS_CHANGES
+    ? changesThroughServers.map(({ name }) => name)
+    : [];
+  expect(changing.map(({ name }) => name).sort()).toEqual(
+    [...earlier, ...later].sort(),
+  );
+  // What looks is all there, whichever way it goes.
+  expect(tools.length - changing.length).toBe(24);
+  // Every list of tools comes from here: the site's, MCP's, the CLI's and the levels'.
+  expect(catalog.filter(({ name }) => name.startsWith("google_"))).toEqual([
+    ...tools,
+  ]);
+  expect(partsOf(google).flatMap((part) => part.tools)).toEqual([...tools]);
+  // Nothing sends an agent to a tool that isn't there.
+  const offered = new Set(tools.map(({ name }) => name));
+  const named = tools.flatMap(
+    ({ description }) => description.match(/google_\w+/g) ?? [],
+  );
+  expect(named.filter((name) => !offered.has(name))).toEqual([]);
+
+  const guide = await Bun.file("docs/setup.md").text();
+  const [, section = ""] = guide.split("\n## Google\n");
+  const [ours = ""] = section.split("\n## ");
+  expect(ours.includes("come later")).toBe(!OFFERS_CHANGES);
 });
 
 test("mail comes decoded", async () => {

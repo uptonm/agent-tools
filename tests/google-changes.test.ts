@@ -1,5 +1,4 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { google } from "@agent-tools/google";
 import {
   AnswerOutdated,
   ServiceAsks,
@@ -18,6 +17,7 @@ import {
   unsaid,
 } from "./fake-google-servers";
 import { accessTo, OLD_SCOPES } from "./fake-google-sign-in";
+import { googleTools } from "./google-tools";
 
 /** The tools that write, send, plan and share. They all go through Google's own servers for agents. */
 
@@ -32,7 +32,7 @@ const contextWith = (
 const everything = contextWith(accessTo());
 
 function find(name: string) {
-  const tool = google.tools.find((each) => each.name === `google_${name}`);
+  const tool = googleTools.find((each) => each.name === `google_${name}`);
   if (!tool) throw new Error(`No tool ${name}.`);
   return tool;
 }
@@ -72,7 +72,7 @@ afterEach(() => {
   expect(faults).toEqual([]);
 });
 
-const CHANGING = google.tools.filter(({ effect }) => effect !== "read");
+const CHANGING = googleTools.filter(({ effect }) => effect !== "read");
 
 test("whatever others get to see, or can't be undone, always asks", () => {
   const free = CHANGING.filter(({ alwaysAsks }) => !alwaysAsks);

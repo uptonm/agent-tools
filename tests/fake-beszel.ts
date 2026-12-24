@@ -9,6 +9,14 @@ export const BESZEL_CODE = "482913";
 /** The end of every token. */
 export const BESZEL_TOKEN = "fake-beszel-token";
 const USER_ID = "user1";
+/** These take any change and stay as they are, for the test that makes each change twice. */
+export const STEADY = {
+  system: "sys4",
+  alert: "alert2",
+  quietHours: "quiet1",
+  newSystem: "spare",
+};
+export const BESZEL_LOG = "a customer signed in";
 
 type Row = Record<string, unknown> & { id: string };
 
@@ -131,6 +139,34 @@ function createRecords(): Record<string, Row[]> {
         updated: "2026-07-10 08:00:00.000Z",
       },
     ],
+    alerts_history: [
+      {
+        id: "past1",
+        name: "CPU",
+        system: "sys1",
+        value: 91.5,
+        created: "2026-07-17 08:00:00.000Z",
+        resolved: "",
+      },
+      {
+        id: "past2",
+        name: "Status",
+        system: "sys2",
+        value: 0,
+        created: "2026-07-10 08:00:00.000Z",
+        resolved: "2026-07-10 08:05:00.000Z",
+      },
+    ],
+    quiet_hours: [
+      {
+        id: "quiet1",
+        user: USER_ID,
+        system: "",
+        type: "daily",
+        start: "2026-01-01 03:00:00.000Z",
+        end: "2026-01-01 11:00:00.000Z",
+      },
+    ],
   };
 }
 
@@ -157,6 +193,11 @@ function sorted(rows: Row[], sort: string): Row[] {
   );
 }
 
+const COLLECTION_RULES: Record<string, string[]> = {
+  systems: ["name", "host", "port", "users"],
+  quiet_hours: ["user", "type", "start", "end"],
+};
+
 export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
   const records = createRecords();
   const tokens = new Set<string>();
@@ -165,6 +206,7 @@ export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
     twoFactor: false,
     signIns: 0,
     renewals: 0,
+    readOnly: false,
     /** A week, as a hub has it. */
     tokenSeconds: 7 * 24 * 3600,
   };
@@ -182,6 +224,75 @@ export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
 
   const refuse = (status: number, message: string) =>
     Response.json({ status, message, data: {} }, { status });
+
+  let lastId = 0;
+  const isSteady = (id: unknown) =>
+    Object.values(STEADY).some((steady) => steady === id);
+
+  /** Like `UpsertUserAlerts` and `DeleteUserAlerts` in the hub: it skips what it can't do, and says it worked. */
+  async function changeAlerts(request: Request, isDeletion: boolean) {
+    if (!isSignedIn(request)) return refuse(401, "Missing token.");
+    const { name, value, min, systems, overwrite } = await request.json();
+    if (!name || !systems?.length) return refuse(400, "Bad data.");
+    const alerts = records.alerts ?? [];
+    for (const system of systems) {
+      if (system === STEADY.system) continue;
+      const found = alerts.find(
+        (alert) => alert.system === system && alert.name === name,
+      );
+      if (isDeletion) {
+        if (found && !isSteady(found.id))
+          alerts.splice(alerts.indexOf(found), 1);
+      } else if (!found) {
+        const id = `new${++lastId}`;
+        alerts.push({ id, name, system, value, min, triggered: false });
+      } else if (overwrite) {
+        Object.assign(found, { value, min });
+      }
+    }
+    return Response.json({ success: true });
+  }
+
+  /** PocketBase says 404 when a rule forbids it. */
+  async function changeRecord(
+    request: Request,
+    { collection, id }: { collection: string; id: string },
+  ) {
+    const all = records[collection] ?? [];
+    const row = all.find((each) => each.id === id);
+    const isAllowed = isSignedIn(request) && collection in COLLECTION_RULES;
+    if (!row || !isAllowed || state.readOnly) {
+      return refuse(404, "The requested resource wasn't found.");
+    }
+    if (request.method === "DELETE") {
+      if (!isSteady(id)) all.splice(all.indexOf(row), 1);
+      return new Response(null, { status: 204 });
+    }
+    const changed = { ...row, ...(await request.json()) };
+    if (!isSteady(id)) Object.assign(row, changed);
+    return Response.json(changed);
+  }
+
+  async function addRecord(request: Request, collection: string) {
+    const needed = COLLECTION_RULES[collection];
+    const body = await request.json();
+    if (!needed || !isSignedIn(request) || state.readOnly) {
+      return refuse(400, "Failed to create record.");
+    }
+    const missing = needed.filter((field) => !body[field]?.length);
+    if (missing.length > 0) {
+      const data = Object.fromEntries(
+        missing.map((field) => [field, { message: "Cannot be blank." }]),
+      );
+      const message = "Failed to create record.";
+      return Response.json({ status: 400, message, data }, { status: 400 });
+    }
+    const row = { id: `new${++lastId}`, ...body };
+    if (collection === "systems")
+      Object.assign(row, { status: "pending", info: {} });
+    if (!isSteady(body.name)) records[collection]?.push(row);
+    return Response.json(row);
+  }
 
   const server = Bun.serve({
     ...at,
@@ -234,7 +345,27 @@ export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
           return grant();
         },
       },
+      "/api/beszel/user-alerts": {
+        POST: (request) => changeAlerts(request, false),
+        DELETE: (request) => changeAlerts(request, true),
+      },
+      "/api/beszel/containers/logs": (request) => {
+        const { searchParams } = new URL(request.url);
+        const isKnown = records.containers?.some(
+          ({ id, system }) =>
+            id === searchParams.get("container") &&
+            system === searchParams.get("system"),
+        );
+        if (!isKnown || !isSignedIn(request)) return refuse(404, "");
+        const logs = `first line\n\u001b[32m${BESZEL_LOG}\u001b[0m\nlast line\n`;
+        return Response.json({ logs });
+      },
+      "/api/collections/:collection/records/:id": (request) =>
+        changeRecord(request, request.params),
       "/api/collections/:collection/records": (request) => {
+        if (request.method === "POST") {
+          return addRecord(request, request.params.collection);
+        }
         const { searchParams } = new URL(request.url);
         const all = records[request.params.collection];
         if (!all) return refuse(404, "Missing collection context.");

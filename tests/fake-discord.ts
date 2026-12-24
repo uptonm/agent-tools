@@ -296,6 +296,13 @@ function answerGuild(
     );
     return Response.json({ threads: threads.toSorted(byNewest), members: [] });
   }
+  if (what === "emojis") {
+    return Response.json([
+      { id: "77", name: "party", animated: true, available: true },
+      { id: "78", name: "gone", animated: false, available: false },
+      { id: "79", name: "cat", animated: false, available: true },
+    ]);
+  }
   if (what !== "channels") {
     return Response.json({ id, name: "Home", owner_id: "1" });
   }

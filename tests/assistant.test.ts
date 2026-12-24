@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { assistant } from "@agent-tools/assistant";
+import { ROOMS_TEMPLATE } from "../packages/assistant/operations/rooms";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
-import { PICTURE } from "./fake-home-assistant-data";
+import { PICTURE, ROOMS } from "./fake-home-assistant-data";
 import { HIDE_ME } from "./hide-me";
 
 let fake: ReturnType<typeof startFakeHomeAssistant>;
@@ -89,7 +90,7 @@ test("anything that changes something says so and asks first", async () => {
 });
 
 test("states are listed by domain and found by any part of a name", async () => {
-  expect(await call("list_states")).toHaveLength(25);
+  expect(await call("list_states")).toHaveLength(26);
   const lights = await call("list_states", { domain: "light" });
   expect(lights).toHaveLength(3);
   expect(await call("search_states", { query: "GATE" })).toEqual([
@@ -260,7 +261,7 @@ test("a service call says when it's unknown, failed, or broke something", async 
 test("history and the logbook reach from then until now", async () => {
   const input = { entity: "sensor.outside", since: "7d" };
   expect(await call("get_history", input)).toHaveLength(2);
-  expect(await call("list_logbook", { since: "2026-12-20" })).toHaveLength(1);
+  expect(await call("list_logbook", { since: "2026-12-20" })).toHaveLength(4);
   const [history, logbook] = fake.calls.map(({ path }) => path);
   const start = decodeURIComponent(
     history?.match(/period\/([^?]+)/)?.[1] ?? "",
@@ -269,6 +270,28 @@ test("history and the logbook reach from then until now", async () => {
   expect(Math.abs(Date.parse(start) + week - Date.now())).toBeLessThan(5_000);
   expect(logbook).toStartWith("/api/logbook/2026-12-20T00%3A00%3A00.000Z?end");
   expect(logbook).not.toContain("entity=");
+});
+
+test("a password stays hidden in history and in the logbook", async () => {
+  const statesOf = async (entity: string) =>
+    (await call("get_history", { entity })).map(
+      ({ state }: { state: string }) => state,
+    );
+  expect(await statesOf("input_text.pin")).toEqual(["[hidden]"]);
+  expect(await statesOf("text.wifi")).toEqual(["[hidden]"]);
+  // Nobody can say any more what this one was.
+  expect(await statesOf("input_text.gone")).toEqual(["[hidden]"]);
+  // This one was a password only at first.
+  expect(await statesOf("input_text.note")).toEqual(["[hidden]", "Hello"]);
+
+  const logbook = await call("list_logbook");
+  expect(logbook).toMatchObject([
+    { message: "was locked" },
+    { name: "Pin", state: "[hidden]" },
+    { name: "Hall ceiling", state: "on", context_state: "[hidden]" },
+    { name: "Note", state: "Hello" },
+  ]);
+  expect(JSON.stringify(logbook)).not.toContain(HIDE_ME);
 });
 
 test("calendars show the coming week, and none is an empty list", async () => {
@@ -284,6 +307,15 @@ test("calendars show the coming week, and none is an empty list", async () => {
   ).toBe("not_found: Home Assistant has no calendar calendar.no.");
   fake.state.hasCalendars = false;
   expect(await call("list_calendars")).toEqual([]);
+});
+
+test("the rooms come with their floor and what's in them", async () => {
+  expect(await call("list_rooms")).toEqual(ROOMS);
+  expect(await call("list_rooms", { domain: "light" })).toEqual([
+    { ...ROOMS[0], entities: ["light.kitchen"] },
+    ROOMS[1],
+  ]);
+  expect(fake.calls.at(-1)?.body).toEqual({ template: ROOMS_TEMPLATE });
 });
 
 test("a template gives text, or says what's wrong with it", async () => {

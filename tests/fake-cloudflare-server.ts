@@ -11,6 +11,8 @@ import {
   type FakeRecord,
 } from "./fake-cloudflare-data";
 import { createSetup } from "./fake-cloudflare-setup";
+import { answerAnalytics, createSiteRoutes } from "./fake-cloudflare-sites";
+import { createSites } from "./fake-cloudflare-sites-data";
 
 /**
  * Stands in for Cloudflare's sign-in and its API. Refusals are what the real
@@ -51,10 +53,13 @@ export interface Route {
 }
 
 /** What a list returns: the wrapper pages it. */
-class List {
+export class List {
   readonly items: readonly unknown[];
-  constructor(items: readonly unknown[]) {
+  /** For a list that has its own way to say what's next. */
+  readonly info: object | undefined;
+  constructor(items: readonly unknown[], info?: object) {
     this.items = items;
+    this.info = info;
   }
 }
 
@@ -86,6 +91,9 @@ export function startFakeCloudflareApi() {
     applications: createApplications(),
     policies: createPolicies(),
     serviceTokens: createServiceTokens(),
+    /** What else is in a tunnel's settings, next to its routes. */
+    tunnelSettings: new Map<string, object>(),
+    ...createSites(),
   });
   const state = {
     ...createData(),
@@ -247,6 +255,7 @@ export function startFakeCloudflareApi() {
   };
 
   const setup = createSetup(state, accountOnly);
+  const siteRoutes = createSiteRoutes(state, accountOnly);
 
   const V4 = "^/client/v4";
   const ACCOUNTS = `${V4}/accounts/([^/]+)`;
@@ -351,7 +360,9 @@ export function startFakeCloudflareApi() {
         return {
           tunnel_id: id,
           source: config_src,
-          config: ingress ? { ingress } : null,
+          config: ingress
+            ? { ...state.tunnelSettings.get(id ?? ""), ingress }
+            : null,
         };
       }),
     },
@@ -385,7 +396,8 @@ export function startFakeCloudflareApi() {
     },
   ];
 
-  function pageOf({ items }: List, query: URLSearchParams) {
+  function pageOf({ items, info }: List, query: URLSearchParams) {
+    if (info) return { result: items, result_info: info };
     const page = Number(query.get("page") ?? 1);
     const perPage = Number(query.get("per_page") ?? 20);
     const result = items.slice((page - 1) * perPage, page * perPage);
@@ -413,9 +425,19 @@ export function startFakeCloudflareApi() {
     const token = request.headers.get("authorization")?.slice("Bearer ".length);
     const grant = access.get(token ?? "");
     if (!isActive(grant)) throw new Refusal(403, 9109, "Invalid access token");
-    const text = await request.text();
-    const body = text ? JSON.parse(text) : {};
+    const isForm = request.headers
+      .get("content-type")
+      ?.startsWith("multipart/form-data");
+    const text = isForm ? "" : await request.text();
+    const body = isForm
+      ? Object.fromEntries(await request.formData())
+      : text
+        ? JSON.parse(text)
+        : {};
     const path = url.pathname;
+    if (path === "/client/v4/graphql") {
+      return Response.json(answerAnalytics(state, grant.scopes, body));
+    }
     if (method !== "GET") {
       const { refusal } = state;
       state.refusal = undefined;
@@ -428,7 +450,7 @@ export function startFakeCloudflareApi() {
         ? state.fault.kind
         : undefined;
     if (fault === "refused") throw new Refusal(400, 1000, "Made to fail");
-    for (const route of [...ROUTES, ...setup.routes]) {
+    for (const route of [...ROUTES, ...setup.routes, ...siteRoutes]) {
       const parts = route.method === method && path.match(route.path)?.slice(1);
       if (!parts) continue;
       if (!route.scopes.some((scope) => grant.scopes.includes(scope))) {
@@ -525,6 +547,8 @@ export function startFakeCloudflareApi() {
       access.clear();
       refresh.clear();
     },
+    /** Brings back what's in the account. Sign-ins stay. */
+    restore: () => void Object.assign(state, createData()),
     /** Sign-ins that nobody ended. */
     activeGrants: () =>
       [...new Set([...access.values(), ...refresh.values()])].filter(isActive),

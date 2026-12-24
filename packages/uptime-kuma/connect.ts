@@ -25,7 +25,7 @@ export const fields = {
     label: "allow an untested version",
     kind: "switch",
     required: false,
-    help: "Signs in to versions other than 1.23 too, which may give wrong answers.",
+    help: "Reads versions other than 1.23 and 2.x too, which may give wrong answers. It never changes anything on those.",
   },
   acceptSelfSigned: selfSignedField,
 } as const;

@@ -18,14 +18,19 @@ export const voucherTools = [
     description:
       "List UniFi guest Wi-Fi vouchers. Each code lets someone on the guest network.",
     effect: "read",
+    // Whoever has a code gets on the guest network.
+    alwaysAsks: true,
     input: z.strictObject({}),
+    action: () => "list the guest vouchers, with their codes",
     run: (_input, client) => listVouchers(client),
   }),
   defineUnifiTool({
     name: "unifi_get_voucher",
     description: "Get one UniFi guest Wi-Fi voucher, with its code.",
     effect: "read",
+    alwaysAsks: true,
     input: z.strictObject({ id: voucherId }),
+    action: ({ id }) => `get voucher ${id}, with its code`,
     run: ({ id }, client) => getVoucher(client, id),
   }),
   defineUnifiTool({

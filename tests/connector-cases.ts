@@ -82,6 +82,7 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
       discord_list_threads: { channelId: GENERAL, archived: true },
       discord_get_messages: { channelId: THREAD, limit: 2 },
       discord_list_pins: { channelId: THREAD },
+      discord_list_emojis: {},
       discord_send_message: {
         channelId: GENERAL,
         text: "Hello @everyone, privately",

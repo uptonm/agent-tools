@@ -1,5 +1,6 @@
 import { requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { OPTIONAL_SCOPES, type OptionalScope } from "./scopes";
 
 const API = "https://api.cloudflare.com/client/v4";
 /** Stops a list that never ends. */
@@ -37,7 +38,18 @@ function isLastPage(
   return found < perPage;
 }
 
+const cursorSchema = z.object({ cursor: z.string().optional() });
+
+/** GraphQL answers with status 200 when it refuses, too. */
+const graphSchema = z.object({
+  data: z.unknown(),
+  errors: z.array(z.object({ message: z.string() })).nullish(),
+});
+const NOT_ALLOWED = /not authorized|^unauthorized$/i;
+
 export interface CloudflareClient {
+  /** The same client, for calls that take a permission the user may have left out. A refusal then names it. */
+  needing(scope: OptionalScope): CloudflareClient;
   get<Schema extends z.ZodType>(
     path: string,
     result: Schema,
@@ -49,6 +61,17 @@ export interface CloudflareClient {
     item: Schema,
     perPage?: number,
   ): AsyncGenerator<z.output<Schema>>;
+  /** The same for a list whose pages have no numbers, only a pointer to the next one. */
+  eachByCursor<Schema extends z.ZodType>(
+    path: string,
+    item: Schema,
+  ): AsyncGenerator<z.output<Schema>>;
+  /** Asks Cloudflare's analytics, which only take GraphQL. Never changes anything. */
+  analyze<Schema extends z.ZodType>(
+    query: string,
+    variables: Record<string, unknown>,
+    data: Schema,
+  ): Promise<z.output<Schema>>;
   change<Schema extends z.ZodType>(
     method: "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
@@ -69,7 +92,15 @@ interface Options {
   startAgain?: string;
   /** The time limit for everything this client does. */
   signal?: AbortSignal;
+  /** The permission that its calls take. */
+  needed?: OptionalScope;
 }
+
+/** Such as a time that the plan doesn't keep. */
+const analyticsRefused = ({ message }: { message: string }) =>
+  new ToolError("invalid_input", "Cloudflare's analytics refused this.", {
+    preview: `Cloudflare says: ${message}`,
+  });
 
 /** The only file that talks to Cloudflare's API. Build a path from anything that isn't ours with `pathPart`. */
 export function createCloudflareClient(
@@ -77,9 +108,32 @@ export function createCloudflareClient(
   {
     startAgain = "Connect Cloudflare again on the Connectors page",
     signal,
+    needed,
   }: Options = {},
 ): CloudflareClient {
   const headers = { authorization: `Bearer ${token}` };
+  const missing =
+    needed &&
+    `This takes the permission "${OPTIONAL_SCOPES[needed]}". ${startAgain}, and leave that one on.`;
+
+  const notAllowed = (path: string, itsCode?: string, preview?: string) => {
+    const isAccess = ACCESS.test(path);
+    const noZeroTrust = `Zero Trust isn't set up in the account yet. Open ${ZERO_TRUST} once and choose a plan: the free one is enough.`;
+    const why = isAccess
+      ? missing
+        ? `${missing} Or ${noZeroTrust}`
+        : `Most likely, ${noZeroTrust}`
+      : (missing ?? `${startAgain}.`);
+    const role = isAccess
+      ? "Otherwise, your own role in the account may not allow it."
+      : "If that doesn't help, your own role in the account may not allow it.";
+    const refused = `Cloudflare doesn't allow this sign-in to ${isAccess ? "use Access" : "do that"}`;
+    return new ToolError(
+      "unauthorized",
+      `${[refused, itsCode].filter(Boolean).join(" ")}. ${why} ${role}`,
+      { preview },
+    );
+  };
 
   const explainAt = (path: string) => (body: unknown, status: number) => {
     const [error] = refusalSchema.safeParse(body).data?.errors ?? [];
@@ -93,23 +147,7 @@ export function createCloudflareClient(
         `Cloudflare didn't accept the sign-in. ${startAgain}.`,
       );
     }
-    if (status === 403) {
-      const [what, why] = ACCESS.test(path)
-        ? [
-            "use Access",
-            `Most likely, Zero Trust isn't set up in the account yet. Open ${ZERO_TRUST} once and choose a plan: the free one is enough. Otherwise, your own role in the account may not allow it.`,
-          ]
-        : [
-            "do that",
-            `${startAgain}. If that doesn't help, your own role in the account may not allow it.`,
-          ];
-      const refused = `Cloudflare doesn't allow this sign-in to ${what}`;
-      return new ToolError(
-        "unauthorized",
-        `${[refused, itsCode].filter(Boolean).join(" ")}. ${why}`,
-        { preview },
-      );
-    }
+    if (status === 403) return notAllowed(path, itsCode, preview);
     if (!error || status === 429 || status >= 500) return undefined;
     const isUnknown = status === 404 || NO_SUCH_ADDRESS.includes(error.code);
     return isUnknown
@@ -121,7 +159,13 @@ export function createCloudflareClient(
         });
   };
 
+  const tooManyPages = () =>
+    new ToolError("upstream", `Cloudflare sent over ${MAX_PAGES} pages.`);
+
   return {
+    needing: (scope) =>
+      createCloudflareClient(token, { startAgain, signal, needed: scope }),
+
     get: (path, result) =>
       requestJson({
         url: `${API}${path}`,
@@ -158,9 +202,57 @@ export function createCloudflareClient(
         yield* items;
         if (isLastPage(result_info ?? {}, page, perPage, items.length)) return;
       }
+      throw tooManyPages();
+    },
+
+    async *eachByCursor(path, item) {
+      const pageSchema = z.object({
+        result: z.array(item).nullish(),
+        result_info: cursorSchema.nullish(),
+      });
+      let cursor = "";
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const { result, result_info } = await requestJson({
+          url: `${API}${path}${cursor && `?${new URLSearchParams({ cursor })}`}`,
+          headers,
+          response: pageSchema,
+          effect: "read",
+          signal,
+          explain: explainAt(path),
+        });
+        yield* result ?? [];
+        cursor = result_info?.cursor ?? "";
+        if (!cursor) return;
+      }
+      throw tooManyPages();
+    },
+
+    async analyze(query, variables, data) {
+      const answer = await requestJson({
+        url: `${API}/graphql`,
+        headers,
+        body: { query, variables },
+        response: graphSchema,
+        effect: "read",
+        signal,
+        explain: (body, status) => {
+          if (status === 403) return notAllowed("/graphql");
+          const [error] = graphSchema.safeParse(body).data?.errors ?? [];
+          return error && status === 400
+            ? analyticsRefused(error)
+            : explainAt("/graphql")(body, status);
+        },
+      });
+      const [error] = answer.errors ?? [];
+      if (error && NOT_ALLOWED.test(error.message))
+        throw notAllowed("/graphql");
+      if (error) throw analyticsRefused(error);
+      const parsed = data.safeParse(answer.data);
+      if (parsed.success) return parsed.data;
       throw new ToolError(
         "upstream",
-        `Cloudflare sent over ${MAX_PAGES} pages.`,
+        "Cloudflare's analytics sent an unexpected response.",
+        { cause: parsed.error },
       );
     },
 

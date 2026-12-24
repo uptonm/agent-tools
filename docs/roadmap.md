@@ -85,6 +85,9 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 - Undo, where the service can.
 - Finer rules, such as "may write, but only in this repo".
 - Hand a secret to an agent's machine without showing it to the agent.
+- Let an agent make a Cloudflare service token, whose secret Cloudflare shows only once:
+  - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
+  - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
 - Skills that every agent shares.
 
 ## Later

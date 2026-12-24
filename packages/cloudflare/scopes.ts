@@ -14,12 +14,13 @@ export const TOOL_SCOPES: Scopes = {
 };
 
 /**
- * What the Connect button asks for besides, so that a tool that comes later
- * needs no new sign-in. No tool uses these yet, and the user may leave out any
- * of them. Cloudflare refuses the whole sign-in when the server's client
- * doesn't have one of them.
+ * What the Connect button asks for besides. The user may leave out any of
+ * them, and then the tools that need it say so: see `needing` in client.ts.
+ * Not every one has a tool, so that one that comes later needs no new sign-in.
+ * Cloudflare refuses the whole sign-in when the server's client doesn't have
+ * one of them.
  */
-export const OPTIONAL_SCOPES: Scopes = {
+export const OPTIONAL_SCOPES = {
   "access-app.write": "Access: Apps Write",
   "access-audit-log.read": "Access: Audit Logs Read",
   "access-group.read": "Access: Groups Read",
@@ -98,7 +99,8 @@ export const OPTIONAL_SCOPES: Scopes = {
   "zone-transform-rules.write": "Zone Transform Rules Write",
   "zone-waf.read": "Zone WAF Read",
   "zone-waf.write": "Zone WAF Write",
-};
+} as const satisfies Scopes;
+export type OptionalScope = keyof typeof OPTIONAL_SCOPES;
 
 /** What setting up the home box needs. */
 export const SETUP_SCOPES: Scopes = {
