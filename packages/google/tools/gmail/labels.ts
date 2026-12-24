@@ -50,7 +50,7 @@ export const createLabelTool = defineGoogleTool("gmail", {
   description:
     "Create a Gmail label. Returns its ID, which adding it to messages takes. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name: text().describe("A / nests it: Triage/Receipts."),
   }),
@@ -66,7 +66,7 @@ export const deleteLabelTool = defineGoogleTool("gmail", {
   description:
     "Delete one of my Gmail labels for good, and take it off every message. The messages stay. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can't be undone",
   input: z.strictObject({ id }),
   action: ({ id }) => `delete label ${id}`,
   async run({ id }, client) {

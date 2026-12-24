@@ -14,7 +14,7 @@ export const doorbellTools = [
     description:
       "Show a message on the screen of a UniFi Protect doorbell, for everyone at the door. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Others see it",
     input: z
       .strictObject({
         camera: exactRefTo("doorbell"),
@@ -48,7 +48,7 @@ export const doorbellTools = [
     description:
       "Set how loud a UniFi Protect chime rings for a doorbell. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can mute the doorbell",
     input: z.strictObject({
       chime: exactRefTo("chime"),
       volume: z.int().min(0).max(100).describe("Percent. 0 is silent."),

@@ -24,9 +24,9 @@ import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
 import { disconnect, pause } from "./actions";
 import { addToClaude } from "./add-to-claude";
-import { type Agent, isIn, isWaiting, itemsOf } from "./levels";
 import styles from "./page.module.css";
 import { Paused } from "./paused";
+import { type Agent, isIn, isWaiting, itemsOf } from "./permissions";
 import { PresetList } from "./presets/preset-list";
 import { ReturnsTo } from "./returns-to";
 import { Section, Sections } from "./sections";
@@ -129,7 +129,7 @@ export default async function Agents() {
   );
 }
 
-/** One that signed in and has no levels yet. They're chosen on its own page. */
+/** One that signed in and may do nothing yet. The owner chooses on its own page. */
 const Waiting = ({
   agent: { id, name, returnsTo, approvedAt },
 }: {
@@ -154,7 +154,7 @@ const Waiting = ({
         </SubmitButton>
       </form>
       <Button size="lg" variant="primary" href={`/agents/${id}`}>
-        Choose levels
+        Choose what it may do
       </Button>
     </div>
   </Card>

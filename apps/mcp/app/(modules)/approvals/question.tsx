@@ -25,7 +25,7 @@ export const QuestionCard = ({
     <p>
       {isApproved
         ? `You approved this. ${from} wants your answer as well before it does it.`
-        : `This agent may do this without asking, but ${from} wants your answer first.`}{" "}
+        : `This is on Allow for this agent, but ${from} wants your answer first.`}{" "}
       It asked {agoAfter(askedAt)}. Nothing was changed yet.
     </p>
     {message && (

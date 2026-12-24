@@ -8,7 +8,7 @@ export const rollBackTool = defineVercelChange({
   description:
     "Take an earlier production deployment live again on Vercel. New builds then don't go live by themselves until one is promoted. Without confirm: true, it shows what's live now.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Goes live",
   input: z.strictObject({
     deployment: deploymentRef.describe(
       "The deployment to go back to: its id (dpl_...) or its address.",

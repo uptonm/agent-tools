@@ -21,7 +21,7 @@ export const updateDraftTool = defineServerTool("gmail", {
   description:
     "Change a Gmail draft. What you leave out stays, except attachments: Google drops those, so send the file again. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Replaces what's there",
   input: z
     .strictObject({
       id: text().describe("The draft's ID, which is not its message's ID."),

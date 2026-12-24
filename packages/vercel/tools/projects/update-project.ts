@@ -14,7 +14,7 @@ export const updateProjectTool = defineVercelChange({
   description:
     "Change a Vercel project's name or how it's built. Leaves alone what you don't send. Send an empty text to go back to Vercel's own choice. Without confirm: true, it shows what is there now.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can break a site",
   input: z
     .strictObject({
       project: projectRef,

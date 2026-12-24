@@ -18,7 +18,7 @@ export const respondToInvitationTool = defineServerTool("calendarEvents", {
   description:
     "Say yes, no or maybe to an invitation in Google Calendar. Who invited me sees the answer. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     eventId,
     answer: z.enum(["yes", "no", "maybe"]).describe("The answer."),

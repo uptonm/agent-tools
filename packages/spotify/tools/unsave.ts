@@ -9,7 +9,7 @@ export const unsaveTool = defineSpotifyTool({
   description:
     "Take songs out of my Liked Songs, take albums out of my library, and unfollow artists on Spotify. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Takes songs out",
   input: z.strictObject({ items: savable }),
   action: ({ items }) => `unsave ${items.join(", ")} on Spotify`,
   async preview({ items }, { client }) {

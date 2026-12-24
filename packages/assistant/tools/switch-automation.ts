@@ -9,7 +9,7 @@ export const switchAutomationTool = definePreviewedTool({
   description:
     "Switch a Home Assistant automation on or off, so it does or doesn't run by itself. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can stop automations",
   input: z.strictObject({
     automation: exactRef("automation"),
     action: z.enum(["on", "off"]).describe("What to do."),

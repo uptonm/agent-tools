@@ -8,7 +8,7 @@ export const addDomainTool = defineVercelChange({
   description:
     "Add a domain to a Vercel project. If the answer says that it isn't verified, add the DNS record from the answer, then use vercel_verify_domain. vercel_get_domain says whether its DNS is right. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Changes a live address",
   input: z.strictObject({
     project: projectRef,
     domain: domain.describe("The domain, such as www.example.com."),

@@ -3,8 +3,8 @@ import type { Connector } from "@agent-tools/internal";
 import { listAgents } from "../../../../db/agents";
 import { TitledCard } from "../../../../design/titled-card";
 import { Address, Name } from "../../../untrusted";
-import { Access } from "../../agents/access";
-import { isIn } from "../../agents/levels";
+import { ConnectorPermissions } from "../../agents/agent-permissions";
+import { isIn, itemsFor } from "../../agents/permissions";
 import styles from "./who-may-use-it.module.css";
 
 /** Every agent that's in, and what it may do with this connector. Nothing without one. */
@@ -19,23 +19,21 @@ export async function WhoMayUseIt({
   if (agents.length === 0) return null;
   return (
     <TitledCard title="Who may use it" flush>
-      <div className={styles.rows}>
-        {agents.map((agent) => (
-          <Access
-            key={agent.id}
-            agent={agent}
-            connector={connector}
-            lead={<Avatar name="Agent" bot size={32} />}
-            title={
-              <span className={styles.who}>
-                <Name text={agent.name} />
-                <span className="ls-sr">at</span>
-                <Address text={agent.returnsTo} />
-              </span>
-            }
-          />
-        ))}
-      </div>
+      <ConnectorPermissions
+        items={itemsFor({ connector, isConnected: true })}
+        agents={agents.map(({ id, name, returnsTo, permissions }) => ({
+          id,
+          permissions,
+          lead: <Avatar name="Agent" bot size={24} />,
+          title: (
+            <span className={styles.who}>
+              <Name text={name} />
+              <span className="ls-sr">at</span>
+              <Address text={returnsTo} />
+            </span>
+          ),
+        }))}
+      />
     </TitledCard>
   );
 }

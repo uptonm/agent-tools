@@ -8,7 +8,7 @@ export const commentOnIssueTool = defineLinearTool({
   description:
     "Add a comment to a Linear issue, or answer one that's there. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     issue: issueRef,
     body: text().describe("The comment, in Markdown."),

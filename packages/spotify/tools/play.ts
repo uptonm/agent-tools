@@ -9,7 +9,7 @@ export const playTool = defineSpotifyTool({
   description:
     "Play tracks, an album, an artist or a playlist on my Spotify, instead of what's on. Without items, it goes on with what was paused. Needs Premium and confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ items: toPlay.optional(), device: anyDevice }),
   action: ({ items = [], device }) =>
     `${items.length > 0 ? `play ${items.join(", ")}` : "go on playing"} on Spotify${onDevice(device)}`,

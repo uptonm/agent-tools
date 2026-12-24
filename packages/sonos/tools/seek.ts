@@ -9,7 +9,7 @@ export const seekTool = defineSonosTool({
   description:
     "Jump to a place in the track a Sonos group is playing. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     room: groupRoom,
     position: text()

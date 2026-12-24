@@ -57,17 +57,6 @@ export class AppBlocked extends ToolError {
   }
 }
 
-/**
- * A change that the owner has to approve each time, whatever an agent may do
- * otherwise. Thrown before anything is changed, and only where
- * `ToolContext.isApproved` isn't set.
- */
-export class NeedsApproval extends ToolError {
-  constructor(why: string) {
-    super("approval_required", `${why} Nothing was changed.`);
-  }
-}
-
 /** One answer to a service's own question, in the service's own words. */
 export interface QuestionChoice {
   readonly value: string;

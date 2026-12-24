@@ -31,7 +31,7 @@ export const modifyMessagesTool = defineGoogleTool("gmail", {
   description:
     "Archive, mark as read or relabel every Gmail message that a search or a list of IDs picks. Check with google_gmail_count_messages first. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Many mails at once",
   input: z
     .strictObject({
       q,

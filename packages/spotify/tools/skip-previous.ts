@@ -8,7 +8,7 @@ export const skipPreviousTool = defineSpotifyTool({
   description:
     "Go back to the previous track on my Spotify. Needs Premium and confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ device: anyDevice }),
   action: ({ device }) =>
     `go back to the previous track on Spotify${onDevice(device)}`,

@@ -8,7 +8,7 @@ export const skipNextTool = defineSpotifyTool({
   description:
     "Skip to the next track on my Spotify. Needs Premium and confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ device: anyDevice }),
   action: ({ device }) =>
     `skip to the next track on Spotify${onDevice(device)}`,

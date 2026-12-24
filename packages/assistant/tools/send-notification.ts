@@ -9,7 +9,7 @@ export const sendNotificationTool = definePreviewedTool({
   description:
     "Send a notification through Home Assistant, such as to a phone. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     target: text().describe(
       "The target's ID or full name, from assistant_list_notification_targets.",

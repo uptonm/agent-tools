@@ -1,4 +1,4 @@
-import type { Level, Part } from "./access";
+import type { Part, Setting } from "./access";
 import type { Connection, SignInSteps } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
@@ -77,14 +77,17 @@ export interface Connector {
   readonly group: "work" | "infrastructure" | "home";
   /** What agents can do with it, for a person who thinks about connecting it. */
   readonly abilities: Abilities;
-  /** The most private of what an agent on Look sees, such as "who's at home". Shown where its level is chosen. */
-  readonly lookShows?: string;
+  /** The most private of what its reads show, such as "who's at home". Said where they're set. */
+  readonly readsShow?: string;
   readonly runsOn: RunsOn;
   /**
-   * What a new agent may do with it. Where one level for all tools makes no
-   * sense, the parts that get their own. A tool that's in none of them is off.
+   * What Writes are set to in the preset Standard. Reads are on Allow, unless
+   * this is off. Where two columns for all tools make no sense, the parts that
+   * get their own. A tool that's in none of them is off.
    */
-  readonly access: Level | readonly [Part, ...Part[]];
+  readonly access: Setting | readonly [Part, ...Part[]];
+  /** The names of tools that a preset sets to Ask by themselves, when it has Writes on Allow. */
+  readonly startOnAsk?: readonly string[];
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;
   /** Only without a `connection`. */

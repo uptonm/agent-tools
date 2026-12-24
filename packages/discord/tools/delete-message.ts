@@ -9,7 +9,7 @@ export const deleteMessageTool = definePreviewedTool({
   description:
     "Delete a Discord message that the bot itself sent. It can't be brought back. Without confirm: true, it shows the message.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can't be undone",
   input: z.strictObject({ channelId, messageId }),
   action: ({ channelId, messageId }) =>
     `delete message ${messageId} in channel ${channelId}`,

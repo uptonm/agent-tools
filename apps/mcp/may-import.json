@@ -6,6 +6,7 @@
     "calls",
     "db",
     "home-box/call",
+    "packages/catalog",
     "server"
   ],
   "auth": ["access", "db/agents", "db/machines", "server"],

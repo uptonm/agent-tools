@@ -9,7 +9,7 @@ export const commentOnIssueTool = defineGithubChange({
   description:
     "Comment on an issue on GitHub, as the Agent Tools App. Everyone who follows it gets a mail. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: "Sends to other people",
   input: z.strictObject({
     issue,
     body: markdown().describe("The comment, in Markdown."),

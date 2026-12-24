@@ -8,7 +8,7 @@ export const playPreviousTool = defineSonosTool({
   description:
     "Go back to the previous track in a Sonos group. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room: optionalRoom }),
   action: ({ room = "the only group" }) =>
     `go back to the previous track in ${room}`,

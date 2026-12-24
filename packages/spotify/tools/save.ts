@@ -9,7 +9,7 @@ export const saveTool = defineSpotifyTool({
   description:
     "Like songs, save albums and follow artists on my Spotify. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ items: savable }),
   action: ({ items }) => `save ${items.join(", ")} on Spotify`,
   preview: async ({ items }, { client }) =>

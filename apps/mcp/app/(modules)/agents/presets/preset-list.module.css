@@ -1,8 +1,6 @@
-/* Two lines on a phone, so that the name keeps its room. */
-@media (width <= 768px) {
-  .gives {
-    max-width: 96px;
-    white-space: normal;
-    text-align: right;
-  }
+/* Reads above Writes. */
+.gives {
+  display: grid;
+  text-align: right;
+  white-space: nowrap;
 }

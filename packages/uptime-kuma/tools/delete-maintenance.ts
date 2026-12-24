@@ -7,7 +7,7 @@ export const deleteMaintenanceTool = defineKumaChange({
   description:
     "Delete maintenance from Uptime Kuma, also while it goes on. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes",
   input: z.strictObject({
     id: z.int().describe("Its id, from uptime-kuma_list_maintenances."),
   }),

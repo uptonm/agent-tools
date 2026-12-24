@@ -55,7 +55,7 @@ export const renameFileTool = defineServerTool("driveFiles", {
   name: "google_drive_rename_file",
   description: "Rename a file or folder in Google Drive. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others may see it",
   input: z.strictObject({ file, name: name.describe("The new name.") }),
   action: ({ file, name }) => `rename ${file} to ${name} in Drive`,
   preview: async ({ file }, google) =>
@@ -71,7 +71,7 @@ export const copyFileTool = defineServerTool("driveFiles", {
   description:
     "Copy a file in Google Drive. Only I can open the copy. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     file,
     name: name
@@ -92,7 +92,7 @@ export const moveFileTool = defineServerTool("driveFiles", {
   description:
     "Move a file or folder to another folder in Google Drive. Who can open that folder can open it then. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Changes who sees it",
   input: z.strictObject({
     file,
     folder: text().describe(
@@ -136,7 +136,7 @@ export const trashFileTool = defineServerTool("driveFiles", {
   description:
     "Move a file or folder in Google Drive to the trash, with everything in it. Drive deletes it after 30 days. I can take it out before that, in Drive. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes after 30 days",
   input: z.strictObject({ file }),
   action: ({ file }) => `move ${file} to the trash in Drive`,
   preview: async ({ file }, google) =>
@@ -153,7 +153,7 @@ export const shareFileTool = defineServerTool("driveFiles", {
   description:
     "Share a file or folder in Google Drive with one person. Only I can end that, in Drive. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Shares with other people",
   input: z.strictObject({
     file,
     email: z.email().describe("Who gets it."),

@@ -8,7 +8,7 @@ export const deleteBranchTool = defineGithubChange({
   description:
     "Delete a branch from a GitHub repo. Refuses the default branch and protected ones. Without confirm: true, it shows the last commit, and how many aren't in the default branch.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes",
   input: z.strictObject({
     branch: branch().describe("The branch."),
     repo,

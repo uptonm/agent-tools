@@ -7,7 +7,7 @@ export const triggerAutomationTool = defineAssistantTool({
   description:
     "Run a Home Assistant automation now. It can do anything it was made to, unlocking a door included. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can open a lock",
   input: z.strictObject({
     entity: z
       .string()

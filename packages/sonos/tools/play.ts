@@ -7,7 +7,7 @@ export const playTool = defineSonosTool({
   name: "sonos_play",
   description: "Resume playing in a Sonos group. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room: optionalRoom }),
   action: ({ room = "the only group" }) => `resume playing in ${room}`,
   run: ({ room }, client) => press(client, "Play", room),

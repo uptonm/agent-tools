@@ -1,15 +1,15 @@
 import {
-  NeedsApproval,
   ServiceAsks,
   type TerminalQuestion,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import { isStopped, mayCall, refusalFor } from "../access/may-call";
+import { isStopped, mayCall, mayHear, refusalFor } from "../access/may-call";
 import { requestApproval, runUnlessAsked } from "../approvals/request";
-import type { Caller, MachineCaller } from "../auth/caller";
+import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
 import type { Via } from "../db/schema/activity";
 import { attempt } from "../server/attempt";
+import { heardBy } from "./heard";
 import { knownName, logged } from "./log-call";
 import { type FoundTool, findTool, runTool } from "./run-tool";
 import {
@@ -29,14 +29,17 @@ const notAllowed = (caller: Caller, name: string) =>
  * call is logged. `answered` is what somebody said at their terminal, after
  * the same call came back with a question.
  */
-export function callTool(
+export async function callTool(
   caller: Caller,
   via: Via,
   name: string,
   input: unknown,
   answered?: Answered,
 ): Promise<ToolResult> {
-  return logged(caller, via, name, input, async () => {
+  /** From here on, an agent only hears what it may read. The log has all of it. */
+  let hear = (result: ToolResult) => result;
+
+  const result = await logged(caller, via, name, input, async () => {
     let approvalId: string | undefined;
     let question: TerminalQuestion | undefined;
 
@@ -54,10 +57,7 @@ export function callTool(
           ? await openAnswer(machine, found, input, answered)
           : undefined;
       try {
-        return await runTool(userId, found, input, {
-          isApproved: true,
-          answer,
-        });
+        return await runTool(userId, found, input, answer);
       } catch (error) {
         if (error instanceof ServiceAsks && via === "cli") {
           question = await toTerminalQuestion(machine, found, input, error);
@@ -66,36 +66,42 @@ export function callTool(
       }
     }
 
-    const result = await attempt(async () => {
-      const { userId } = caller;
-      // The same for every name, or it could tell which services are set up here.
-      if (isStopped(caller)) throw notAllowed(caller, name);
-      const found = await findTool(userId, name);
-      if (!found) throw new ToolError("invalid_input", "No such tool.");
-      const verdict = mayCall(caller, found.connector, found.tool);
-      if (verdict === "refuse") throw notAllowed(caller, name);
-      if (caller.kind !== "agent") return runForMachine(caller, found);
-      if (verdict === "run") {
-        try {
-          if (!isConfirmed(input)) {
-            return await runTool(userId, found, input, { isApproved: false });
-          }
-          const ran = await runUnlessAsked(caller, found, input);
-          return "output" in ran ? ran.output : waitFor(ran.request);
-        } catch (error) {
-          // Nothing was changed yet, and this one call is for the owner to decide after all.
-          if (!(error instanceof NeedsApproval)) throw error;
-        }
+    async function runForAgent(agent: AgentCaller, found: FoundTool) {
+      const { connector, tool } = found;
+      const { userId } = agent;
+      if (!mayHear(agent, connector, tool)) {
+        // Its own refusal only knows the input. Everything after it may have looked something up.
+        tool.check(input);
+        hear = (result) => heardBy(agent, found, result);
       }
-      if (!isConfirmed(input)) {
+      if (tool.effect !== "read" && !isConfirmed(input)) {
         // Set again, so that this can only ever be the tool's own refusal.
         const refused = { ...Object(input), confirm: false };
-        return runTool(userId, found, refused, { isApproved: false });
+        return runTool(userId, found, refused);
       }
-      return waitFor(await requestApproval(caller, found, input));
+      if (mayCall(agent, connector, tool) === "ask") {
+        return waitFor(await requestApproval(agent, found, input));
+      }
+      if (tool.effect === "read") return runTool(userId, found, input);
+      const ran = await runUnlessAsked(agent, found, input);
+      return "output" in ran ? ran.output : waitFor(ran.request);
+    }
+
+    const result = await attempt(async () => {
+      // The same for every name, or it could tell which services are set up here.
+      if (isStopped(caller)) throw notAllowed(caller, name);
+      const found = await findTool(caller.userId, name);
+      if (!found) throw new ToolError("invalid_input", "No such tool.");
+      if (mayCall(caller, found.connector, found.tool) === "refuse") {
+        throw notAllowed(caller, name);
+      }
+      return caller.kind === "agent"
+        ? runForAgent(caller, found)
+        : runForMachine(caller, found);
     }, knownName(name));
     if (result.ok || !question) return { result, approvalId };
     const error = { ...result.error, question };
     return { result: { ...result, error }, approvalId };
   });
+  return hear(result);
 }

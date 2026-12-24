@@ -1,49 +1,69 @@
 import {
-  type Level,
-  type PartId,
+  columnOf,
   partsOf,
+  type Setting,
   type Tool,
 } from "@agent-tools/internal";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
 import { agentsPage } from "../auth/mcp-address";
 import type { Toolbox } from "../toolboxes";
-
-/** One for each connector, and three for Google. One that's missing, such as a connector added later, is off. */
-export type Levels = ReadonlyMap<PartId, Level>;
+import { settingOf } from "./permissions";
 
 /** What decides about an agent's calls. */
-export type AgentAccess = Pick<AgentCaller, "kind" | "isWaiting" | "levels">;
+export type AgentAccess = Pick<
+  AgentCaller,
+  "kind" | "isWaiting" | "permissions"
+>;
 
-/** Whether it's an agent that can't use anything now, whatever its levels: the owner hasn't allowed it yet, or paused all of them. */
+const VERDICTS = {
+  off: "refuse",
+  ask: "ask",
+  allow: "run",
+} as const satisfies Record<Setting, string>;
+
+/** Whether it's an agent that can't use anything now, whatever it may do: the owner hasn't allowed it yet, or paused all of them. */
 export const isStopped = (caller: Caller): boolean =>
   caller.kind === "agent" && (caller.isWaiting || caller.isPaused);
 
+const partWith = (toolbox: Toolbox, name: string) =>
+  partsOf(toolbox).find(({ tools }) =>
+    tools.some((tool) => tool.name === name),
+  );
+
 /**
- * The one place that decides whether a caller may use a tool. It says nothing
- * about a pause, because what an agent asked for has to outlast that: see `isStopped`.
+ * The one place that decides whether a caller may use a tool: by the tool's own
+ * setting for this agent, otherwise by its column's. It says nothing about a
+ * pause, because what an agent asked for has to outlast that: see `isStopped`.
  */
 export function mayCall(
   caller: MachineCaller | AgentAccess,
   toolbox: Toolbox,
-  { name, effect, alwaysAsks }: Pick<Tool, "name" | "effect" | "alwaysAsks">,
-): "run" | "ask" | "refuse" {
+  tool: Pick<Tool, "name" | "effect">,
+): (typeof VERDICTS)[Setting] {
   if (caller.kind === "machine") return "run";
   if (caller.isWaiting) return "refuse";
-  const part = partsOf(toolbox).find(({ tools }) =>
-    tools.some((tool) => tool.name === name),
-  );
-  // Looking never asks. What an agent mustn't see is off.
-  const isRead = effect === "read";
-  switch (part && caller.levels.get(part.id)) {
-    case "allow":
-      return isRead || !alwaysAsks ? "run" : "ask";
-    case "ask":
-      return isRead ? "run" : "ask";
-    case "read":
-      return isRead ? "run" : "refuse";
-    default:
-      return "refuse";
-  }
+  const part = partWith(toolbox, tool.name);
+  if (!part) return "refuse";
+  return VERDICTS[
+    settingOf(caller.permissions, part.id, columnOf(tool), tool.name)
+  ];
+}
+
+/**
+ * Whether a caller may hear what a tool found out on the way, such as what is
+ * there now. A write tells an agent nothing that it can't read by itself, so
+ * all the reads next to it have to be on Allow.
+ */
+export function mayHear(
+  caller: MachineCaller | AgentAccess,
+  toolbox: Toolbox,
+  { name, effect }: Pick<Tool, "name" | "effect">,
+): boolean {
+  if (effect === "read") return true;
+  const tools = partWith(toolbox, name)?.tools ?? [];
+  return tools
+    .filter((tool) => tool.effect === "read")
+    .every((read) => mayCall(caller, toolbox, read) === "run");
 }
 
 /** What every agent hears while the owner has paused them. */

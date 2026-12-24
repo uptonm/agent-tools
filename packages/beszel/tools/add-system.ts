@@ -9,7 +9,7 @@ export const addSystemTool = definePreviewedTool({
   description:
     "Have Beszel watch another machine. Beszel's agent has to run on it. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Changes who gets in",
   input: z.strictObject({
     name: systemName,
     host: text()

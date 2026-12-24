@@ -9,7 +9,7 @@ export const controlCoverTool = definePreviewedTool({
   description:
     "Open, close or stop a cover in Home Assistant: a blind, a garage door or a gate. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Opens a door",
   input: z
     .strictObject({
       cover: exactRef("cover"),

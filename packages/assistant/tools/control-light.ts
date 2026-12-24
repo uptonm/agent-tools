@@ -16,7 +16,7 @@ export const controlLightTool = defineAssistantTool({
   description:
     "Turn a Home Assistant light on or off, or set its brightness and color. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       light: looseRef("light"),

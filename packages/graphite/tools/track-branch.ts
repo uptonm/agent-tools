@@ -8,7 +8,7 @@ export const trackBranchTool = defineTool({
   description:
     "Start tracking an existing branch with Graphite. A branch that is tracked already moves to the new parent.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     branch: branch.describe("The branch to track."),
     parent: branch.describe("The branch it's based on. Must be tracked."),

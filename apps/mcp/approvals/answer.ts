@@ -1,7 +1,10 @@
+import { connectors } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { z } from "zod";
 import { isStopped, refusalFor } from "../access/may-call";
 import type { Caller } from "../auth/caller";
+import { heardBy } from "../calls/heard";
+import { findToolIn } from "../calls/run-tool";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { attempt } from "../server/attempt";
@@ -51,7 +54,11 @@ export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
     if (!answer) {
       throw new ToolError("not_found", "You have no request with this ID.");
     }
-    const { status, result } = answer;
+    const { status, tool } = answer;
+    const found = findToolIn(connectors, tool);
+    // What it may read can have changed since it asked.
+    const result =
+      found && answer.result && heardBy(caller, found, answer.result);
     if (!result) return { status, message: EXPLANATIONS[status] };
     if (result.ok) return result.output;
     const { code, message, preview } = result.error;

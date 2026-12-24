@@ -8,7 +8,7 @@ export const joinGroupTool = defineSonosTool({
   description:
     "Move a Sonos room into another room's group, to play the same. It stops what the room played. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     room,
     target: text().describe("The exact name of any room in the group to join."),

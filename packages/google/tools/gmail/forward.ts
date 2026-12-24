@@ -19,7 +19,7 @@ export const forwardTool = defineServerTool("gmail", {
   description:
     "Forward an email with its attachments. Can't be undone. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z
     .strictObject({
       id: text().describe("The ID of the message to forward."),

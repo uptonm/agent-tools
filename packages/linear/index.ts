@@ -57,6 +57,11 @@ export const linear: Connector = {
   },
   runsOn: "hosted",
   access: "allow",
+  startOnAsk: [
+    "linear_delete_issue",
+    "linear_create_project_update",
+    "linear_delete_document",
+  ],
   fields,
   connection,
   tools: [

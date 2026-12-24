@@ -9,7 +9,7 @@ export const archiveIssueTool = definePreviewedTool({
   description:
     "Archive a Linear issue with its sub-issues: they leave the normal lists, and linear_restore_issue brings them back. Without confirm: true, it shows them.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ issue: issueRef }),
   action: ({ issue }) => `archive issue ${issue} and its sub-issues`,
   ...planned(planArchive),

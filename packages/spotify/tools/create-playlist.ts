@@ -9,7 +9,7 @@ export const createPlaylistTool = defineSpotifyTool({
   description:
     "Make a playlist on my Spotify, empty or with its first tracks. It's private, so it isn't on my profile. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name: playlistName,
     description: playlistDescription.optional(),

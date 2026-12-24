@@ -8,7 +8,7 @@ export const rerunWorkflowTool = defineGithubChange({
   description:
     "Start a finished GitHub Actions run again, all of it or only the jobs that failed. It may deploy an older commit again. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: "May go live",
   input: z.strictObject({
     run,
     onlyFailed: z
