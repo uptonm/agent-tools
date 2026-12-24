@@ -6,6 +6,9 @@ import { ToolError } from "@agent-tools/internal";
 
 const TRIAL_MS = 30_000;
 
+/** What the name of a file starts with that isn't done yet. */
+export const COPY_PREFIX = ".agent-tools-";
+
 /** For a file that isn't there yet, as root makes one. */
 const NEW_FILE = { uid: 0, gid: 0, mode: 0o755 };
 
@@ -20,19 +23,23 @@ export async function replaceFile(
     release,
     sha256,
     read,
+    prepare,
   }: {
     release: number;
     sha256: string;
     read: () => AsyncIterable<Uint8Array>;
+    /** Hears the path of the new file before it's there: a power cut could leave it behind. */
+    prepare: (next: string) => Promise<void>;
   },
 ): Promise<void> {
-  const next = join(dirname(file), `.agent-tools-${randomUUID()}`);
+  const next = join(dirname(file), `${COPY_PREFIX}${randomUUID()}`);
   const clean = () => rmSync(next, { force: true });
   const stop = () => process.exit(1);
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   process.once("exit", clean);
   for (const signal of signals) process.once(signal, stop);
   try {
+    await prepare(next);
     if ((await save(read(), next)) !== sha256) {
       throw new ToolError(
         "upstream",

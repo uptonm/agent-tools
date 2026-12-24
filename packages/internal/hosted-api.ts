@@ -13,7 +13,7 @@ const ownNameSchema = z
 
 /**
  * POST /api/machines: asks the owner to connect a machine. It makes its token
- * itself, and nobody else ever sees more of it than this hash.
+ * itself, and this hash is all that the app saves of it.
  */
 export const newMachineSchema = z.object({
   tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
@@ -111,6 +111,30 @@ const catalogToolSchema = z.object({
 export const catalogSchema = z.object({ tools: z.array(catalogToolSchema) });
 export type CatalogTool = z.output<typeof catalogToolSchema>;
 
+/**
+ * What a service asks the owner itself, for whoever sits at the terminal. All
+ * of its text comes from the service, and can quote anybody.
+ */
+const terminalQuestionSchema = z.object({
+  from: z.string(),
+  title: z.string(),
+  message: z.string(),
+  choices: z.array(
+    z.object({ value: z.string(), label: z.string(), isNo: z.boolean() }),
+  ),
+  /** Goes back with the answer. It's for one exact call, and runs out after minutes. */
+  ticket: z.string(),
+});
+export type TerminalQuestion = z.output<typeof terminalQuestionSchema>;
+
+/** POST /api/tools/:name/answer: the same call again, now with a person's answer. */
+export const answeredCallSchema = z.object({
+  input: z.unknown(),
+  ticket: z.string(),
+  choice: z.string(),
+});
+export type AnsweredCall = z.input<typeof answeredCallSchema>;
+
 /** POST /api/tools/:name. A tool that fails still answers 200: 401 only ever means signed out. */
 export const toolResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), output: z.unknown() }),
@@ -121,6 +145,8 @@ export const toolResultSchema = z.discriminatedUnion("ok", [
       message: z.string(),
       /** For the caller only. The activity log keeps the message. */
       preview: z.string().optional(),
+      /** Only for a CLI, which can ask the person who runs it. */
+      question: terminalQuestionSchema.optional(),
     }),
   }),
 ]);

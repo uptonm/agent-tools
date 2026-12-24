@@ -1,38 +1,40 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isSurelyProtect } from "./client";
-import { connect, fields } from "./connect";
-import { parts } from "./parts";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const protect: HomeBoxConnector = {
-  service: "protect",
+  ...served,
   label: "UniFi Protect",
-  about: "cameras, doorbells, locks and motion",
-  cardText: "Cameras, events and lights.",
+  about: "cameras, doorbells, locks, motion and the alarm",
+  cardText: "Cameras, events and the alarm.",
   group: "home",
   abilities: {
     look: [
       "See cameras and take pictures",
       "Look through events",
-      "See lights, sensors and locks",
+      "See lights, sensors, locks and the alarm",
     ],
     change: [
       "Move cameras and set night vision",
       "Turn lights on and off",
-      "Talk through a camera",
+      "Talk through a camera, write on a doorbell",
+      "Turn the alarm on and off",
     ],
   },
+  lookShows: "the cameras",
   runsOn: "home-box",
-  access: parts,
+  access: "off",
   fields,
-  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },
-  tools: parts.flatMap(({ tools }) => tools),
-  async status(context) {
-    const client = await connect(context);
-    const { nvr, cameras } = await client.everything();
-    return {
-      console: nvr.name ?? null,
-      version: typeof nvr.version === "string" ? nvr.version : null,
-      cameras: String(cameras.length),
-    };
+  keyPage: {
+    open: "/protect/integrations/",
+    steps: [
+      "Sign in as the console’s owner or as a Super Admin.",
+      "Name the key Agent Tools, and press Create API Key.",
+      "Copy the key. Protect shows it only once.",
+    ],
+    elsewhere:
+      "Not there? Older versions have it under Settings, Control Plane, Integrations.",
+    bringsBack: ["apiKey"],
+    sameAs: "unifi",
   },
 };

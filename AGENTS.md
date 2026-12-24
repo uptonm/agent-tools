@@ -2,6 +2,23 @@
 
 `bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
 
+## What it's for
+
+Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do, with `off`, `read`, `ask` and `allow`.
+
+So a connector that can only look isn't finished. Ask the service for every permission that a useful tool needs, to change things as well as to read them, and leave the limits to Agent Tools. Cover what somebody really does with the service, not its whole API.
+
+A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`.
+
+## Track the work
+
+Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, project **Agent Tools**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
+
+- **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
+- **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in what they hand over.
+- **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
+
 ## Add a connector
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
@@ -12,13 +29,16 @@
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
    - The connector's own page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
    - Ask for a key only when the service has no page where a user can approve access. Otherwise, connect it with a button: see below.
+   - When it needs a key, put a `keyPage` on the `Connector`: the address of the page that makes one, what to do there in two or three short lines, and which fields come back. For a service at home, `open` is only a path, and the app puts the address in front once the user has chosen it. The connector's page then leads through it one step at a time, as UniFi's does. Fields that aren't in `bringsBack` can be filled in once it's connected. If another service on the same device takes the same key, name it in `sameAs`: the page then offers that key, and tries it only after a press.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
-5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
+5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`. One tool does one thing: none of them sends whatever request the caller makes up.
 6. **Export a `Connector`** from `index.ts`, with its `tools`, what it's `about` in the words somebody would look for it with, and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. For the page where people add it: a `cardText`, where about 32 letters fit, its `group`, and `abilities`, which say what agents can do with it. `runsOn` is `"hosted"`, or `"home-box"` for something on the home network: see below.
-   - `access` is what a new agent may do with it: `off`, `read`, `ask` or `allow`. It doesn't build without one. Take `ask`, or `read` if it has nothing to change: a new agent that may look can always ask for the rest. Take `off` for what's private, such as mail, cameras, and who is home. `allow` is only for what's harmless and easy to undo, such as music, or issues in a workspace that's the owner's alone.
-   - Where one level for all tools makes no sense, `access` is a list of parts with a level each, as in `packages/google/parts.ts`, and the connector's `tools` come from it. Keep one part wherever that's enough.
-   - What the owner chose is saved under a part's ID. A new or renamed one is off for every agent that's already in, and that's the safe way around. A test sees to it that every tool is in exactly one part. If you split a service later, a migration has to give each part the level that the service had, as `_agent_parts` did.
+   - `access` is what a new agent may do with it: `off`, `read`, `ask` or `allow`. It doesn't build without one. Take `ask`: the agent looks, and every change waits for the owner. Don't take `read`, because an agent couldn't even ask for a change. Take `off` for what's private as a whole, such as mail and cameras. `allow` is only for what's harmless and easy to undo, such as music, or issues in a workspace that's the owner's alone.
+   - **One level counts for the whole connector.** There are no parts, and no exceptions for a repo or a project: [the spec](docs/specs/agent-identities.md) says why. Google alone has three, Gmail, Calendar and Drive, in `packages/google/parts.ts`. What a level doesn't cover asks every time: see `alwaysAsks` below.
+   - **When a connector gets a new tool, the level that the owner chose counts for it,** also for agents that are already in. At `allow`, it runs without asking from its first day. So it always asks, unless it's harmless and easy to undo. A test has the list of what a new agent changes without asking.
+   - `apps/mcp/presets.ts` has the presets that an owner starts with. Standard follows `access`. Name the connector in one of the others only if that one is for it. In presets that are saved already, it's off.
+   - A new connector is off for every agent that's already in. If you rename a service, it's off for them too, and that's the safe way around.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
@@ -41,14 +61,25 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 **`kind: "oauth"`** is for signing in: Linear, Google, Spotify, Home Assistant. `tests/fake-oauth.ts` has two small ones.
 
 - You write four steps: the page to open, `exchange`, `refresh` and `revoke`. The hosted app calls `refresh` before an access token runs out, one call at a time for each user, and saves the new pair. Never refresh in your client.
+- **Ask for everything the tools need at once**, to read and to change. The user approves it one time, and the levels say what each agent does with it. Leave out what no tool should ever do, and say so in `docs/setup.md`.
+- **A connection from before has fewer permissions.** What it could do goes on working. A tool that needs more fails with `unauthorized`, and says to connect again on the Connectors page.
 - Your tools get `accessToken`, and nothing else of the sign-in.
 - Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
 - Leave out `app` when the service has no app to register. A setting the sign-in needs, such as an address, is a required field.
 - Mark a setting that says where tokens go, such as the address of the user's own server, with `isAddress`. A sign-in keeps the ones it was made with. If the user changes one, nothing is sent until they connect again.
-- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the machine at home, and `packages/assistant/connection.ts` is the one to copy. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on that machine don't get it either.
+- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the machine at home, and `packages/assistant` is the one to copy: those three are in `sign-in.ts`, which runs there, and the rest is in `connection.ts`. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on that machine don't get it either.
 - Before a token goes to an address that somebody typed in, call `makeSure`: see the next section.
 
-For both kinds:
+**`kind: "password"`** is for a service at home that only knows passwords, and has no page to approve access on: Beszel, Uptime Kuma. Copy `packages/beszel`: what runs at home is in `sign-in.ts`, and the rest is in `connection.ts`.
+
+- `asks` names what the user types in. It goes to the service once, through the machine at home, and is never saved, shown or logged. `logIn` returns the token that the service gives for it, and the app keeps that one as it keeps an OAuth sign-in's, tied to the address. Your tools get it as `accessToken`.
+- If the service sends the user a code first, return `goesOn` with what the second request needs, and declare `code`. A code that an app shows is one more of the `asks`.
+- Say in `ends` when the token stops working. If it runs out by itself, give it an `expiresIn` and a `refresh`: a daily job renews it for whoever doesn't use it.
+- Some services answer an ended token with nothing instead of an error. Find that out before a tool says that there's nothing.
+- If agents can see something without a sign-in, such as a public page, name it and the settings it takes in `without`.
+- Throw `unauthorized` when the token has ended. The page then asks to sign in again.
+
+For the first two kinds:
 
 1. **Name the app's fields** in `app.fields`. Each is a setting named after the service and the field: `clientId` of `linear` is `LINEAR_CLIENT_ID`. Nothing else has to know that name. The site never asks for these values or mentions them. While a service has none, it isn't on Connectors, and its tools aren't offered: `apps/mcp/offered.ts` decides that for the page, the CLI and MCP alike. If a user can also connect it with a key of their own, declare those fields as `byHand` on the connection, as `packages/vercel/connection.ts` does. Then the page asks for them while the app isn't set.
 2. **Name what the tools need** of them in `app.forTools`. Only those reach your tools, through `readFields`. Leave out a client secret that only signing in uses.
@@ -64,14 +95,27 @@ In everything a person reads, this way home is called Home Connection, its conne
 
 For a device at home, which the hosted app can't reach. The hosted app sends the call and the saved values through a Cloudflare Tunnel to `agent-tools serve`, which runs the same tool there. `packages/assistant` is the one to copy. Follow the steps above, except:
 
-1. **Export a `HomeBoxConnector`**, with `runsOn: "home-box"`, and list it in `packages/catalog/home-box.ts` instead of `index.ts`. `serve` is built from that list alone.
+1. **Split the connector in two.**
+   - `serve.ts` exports `served`, a `ServedConnector`: the tools, `status` and `find`. List it in `packages/catalog/serve.ts`. `serve` is built from that list alone.
+   - `index.ts` exports a `HomeBoxConnector`: `...served`, `runsOn: "home-box"`, and everything that only the site shows or decides, such as `cardText`, `abilities` and `access`. List it in `packages/catalog/home-box.ts`, instead of `packages/catalog/index.ts`.
+   - The CLI has the first in it and never the second: see "When the CLI gets a new release".
 2. **Ask for an `address`**, as a setting with `isAddress: true`. When the user changes it, Save refuses to take a saved password along to the new one. If the device can have a self-signed certificate, add `acceptSelfSigned: selfSignedField`.
 3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and only it and `deviceSocket` may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself. For a device that needs a socket, `deviceSocket` gives the address and the certificate rule to connect with.
 4. **Make sure it's the right device** before the first request with a key or password: `makeSure(device, isAcme)`. `isAcme` looks at a page that anyone may see, without a key. `packages/internal/recognise.ts` has the usual ones: a web app's manifest, its title, and an app on a UniFi console. This catches a wrong address, not a device that pretends.
-5. **Let the user find it** with `find` on the connector: the usual address on one machine, and the same check. The Connectors page then gets a button, and the machine at home looks on its own network when the user presses it. `apps/cli/serve/search.ts` has the limits. Tests must never search a real network, so give `createSearch` the addresses to try.
+5. **Let the user find it** with `find` in `serve.ts`: the usual address on one machine, and the same check. If a stricter check can tell it from every other device, that's `isSurelyAt`. The Connectors page then gets a button, and the machine at home looks on its own network when the user presses it. `apps/cli/serve/search.ts` has the limits. Tests must never search a real network, so give `createSearch` the addresses to try. Sonos searches as soon as a page or `agent-tools status` shows how it's doing, so a test with the real `serve` saves a subnet for it first, with `tests/save-field.ts`. On Linux, `bwrap --dev-bind / / --unshare-net bun test ...` runs a test without any network but this machine's own.
 6. **Test it** by adding a fake device to `tests/home-lab-cases.ts`, instead of `connector-cases.ts` and `FAKES`. Its calls go through the compiled CLI, MCP and the real `serve`.
 
 Nothing in a tool should depend on that machine remembering something from an earlier call: `serve` keeps nothing, and may restart. Never print anything in a tool, because `serve`'s output goes to its log. A call may take 40 seconds in all.
+
+## When the CLI gets a new release
+
+A merge publishes one when the CLI's files differ from the last release's, byte for byte. People then have to upgrade, and so does the machine at home, so keep what only the site needs out of it:
+
+- **In the CLI:** `apps/cli`, the tools that run on the calling machine, `packages/catalog/serve.ts` with everything it imports, the dependencies of those, and Bun.
+- **Not in it:** connectors that run in the hosted app, and `index.ts` and `connection.ts` of the local ones. `tests/cli-files.test.ts` fails when one of them gets in. Comments, types and code that nothing calls don't count either.
+- **In it, though the machine at home doesn't use it:** a local tool's description and `alwaysAsks`, and the texts of `fields`. They stay next to what they describe, so that nobody can add a tool and forget to say whether it always asks. The hosted app decides with its own copy at once, so nobody has to wait for that release.
+
+The Home Connection page says that the machine at home is outdated when the code of its `serve` differs from the hosted app's. `apps/cli/serve/print-code-id.ts` gives that code its name.
 
 ## Add a tool that runs on the calling machine
 
@@ -83,17 +127,23 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 
 Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, and its tokens for the little CSS that a page needs of its own. `packages/design-kit/export/README.md` has the rules for color, type, space and words. Don't build a second button, row or field next to it, and don't change it here. If a component can't do what a page needs, say which one and why, so it can change in the kit.
 
+What an agent or a machine calls itself is plain text, with `Name`, and an agent's address always stands next to it as quiet plain text, with `Address`. Both are in `app/untrusted.tsx`, and mark what could fool a reader. The gray box, `Untrusted`, is for what an agent wants to do and for longer text that somebody else wrote, such as a mail, an error or a request's inputs. The typewriter font is for a tool's name, and for what the owner copies or types.
+
 ## Rules for tools
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
 - **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first. An agent that may only look can call every `read`, so a tool that changes anything must never be one.
-- **Always asks:** every tool that isn't a `read` says with `alwaysAsks` whether the owner approves each of an agent's calls, also on Allow. Say `true` for what other people see, such as a message, for what can lock the owner out or let somebody in, and for what's hard to undo. It's not for the CLI, which never asks. In doubt, `true`: the owner can't turn it on, and an agent only has to wait.
-- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a local tool. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
+- **Always asks:** every tool that isn't a `read` says with `alwaysAsks` whether the owner approves each of an agent's calls, also on Allow. Say `true` for what deletes something, sends something to others or shows it to them, costs money, goes live, opens a door or a network, lets somebody in or locks the owner out, takes something offline, and for whatever can't be undone. It's not for the CLI, which never asks. In doubt, `true`: the owner can't turn it on, and an agent only has to wait. GitHub is the exception that the owner made: work on code runs on Allow, up to a merge.
+- **Asks for some of its calls:** when it depends on what a call is about, say `alwaysAsks: false`, and give the plan of such a call an `asks` that says why. `github_write_file` does, for a file that goes straight onto the default branch. It works for hosted tools with a plan, and not for local ones.
+- **Looking never asks,** whatever it shows, so a `read` has no `alwaysAsks`. The owner turns off what an agent shouldn't see. What nobody may see, such as a password, a key or the value of a variable, a tool leaves out of its answer at every level, and says so.
+- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. A local tool's comes from the machine at home, so it only shows once that runs a CLI that has it. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
+- **When the service asks the owner itself**, as Google's servers do: throw `ServiceAsks` with its question, and send the same call again with `context.answer` once there is one. Approvals and the CLI do the asking. Only do this before the first change, because the whole call runs again. Never answer for the owner.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
 - **Text from others**, such as mail, is marked as data and not instructions. `apps/mcp/run-tool.ts` does that to every answer, so a connector has nothing to do.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.
 - **Files:** a tool that returns one sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
 - **Private text**, such as a message to someone, goes in `privateInputs`. The activity log then keeps only its length, and nothing of what a tool didn't ask for.
+- **Secrets** never come back. A tool that reads says that there's a password, a key or the value of an environment variable, and never what it is. One that the caller sets goes in `secretInputs`: the activity log and the owner who approves it get only its length, and `defineTool` takes it out of the `action`, the `preview` and every error. A new one that the service makes up and shows once needs the owner's yes before you build it.
 - **Errors** are shown as they are and kept in the activity log, so never put a key in one.
 - **Paths:** `pathPart` puts a value into an address, because escaping alone lets `..` through. Queries use `URLSearchParams`. Lint refuses `encodeURIComponent` in a connector.
 - **Our own hosts:** a tool that could break an address that Agent Tools itself needs asks `context.ownHosts()`, and refuses when that's missing or fails.

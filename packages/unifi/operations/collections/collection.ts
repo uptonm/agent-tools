@@ -39,6 +39,14 @@ export const hasInName: Match<UnifiRecord> = (record, ref) =>
 /** Reading may go by a part of a name, when only one thing has it. */
 export const byIdOrName = [hasId, hasName, hasInName];
 
+/** For a change, a part of a name isn't enough. */
+export const findExactly = (
+  client: UnifiClient,
+  collection: Collection,
+  ref: string,
+) =>
+  getFromCollection(client, { ...collection, matches: [hasId, hasName] }, ref);
+
 const readAll = async (
   client: UnifiClient,
   { path, includes = () => true }: Collection,

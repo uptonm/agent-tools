@@ -18,6 +18,19 @@ export interface ToolContext {
    * tool that could break one has to refuse.
    */
   ownHosts?(): Promise<readonly string[]>;
+  /**
+   * The MAC and IP addresses of the machine at home, while the tool runs there.
+   * Left out elsewhere. A tool that could cut that machine off refuses when it
+   * recognizes it, and otherwise says in its preview that it can't tell.
+   */
+  readonly ownAddresses?: readonly string[];
+  /**
+   * Whether the owner makes this call themselves, or approved it. Left out, a
+   * plan with `asks` isn't carried out.
+   */
+  readonly isApproved?: boolean;
+  /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
+  readonly answer?: { readonly choice: string; readonly state: string };
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
@@ -31,9 +44,15 @@ interface ToolBasics<Input extends z.ZodObject, Context> {
   run(input: z.output<Input>, context: Context): Promise<unknown>;
 }
 
+/**
+ * Looking never asks the owner, whatever it shows. An agent that mustn't see
+ * something has that connector set to Off. What nobody may see, such as a key or
+ * a password, a tool leaves out of its answer.
+ */
 interface ReadTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "read";
+  readonly alwaysAsks?: never;
 }
 
 /** Gets a `confirm` input, and doesn't run without it. */
@@ -43,17 +62,24 @@ interface ChangingTool<Input extends z.ZodObject, Context>
   /**
    * Whether the owner approves each of an agent's calls, whatever else it may
    * do: for what other people see, what can lock the owner out or let somebody
-   * in, and what's hard to undo.
+   * in, and what's hard to undo. When that depends on what the call is about,
+   * say `false` here and give that call's plan an `asks`.
    */
   readonly alwaysAsks: boolean;
+  /**
+   * Inputs that nobody gets to see again, such as a password that it sets. The
+   * activity log and the owner who approves the call only get their length.
+   * Unlike with a message, the owner decides without having read them, so
+   * `action` has to say what it's for.
+   */
+  readonly secretInputs?: readonly Extract<keyof z.input<Input>, string>[];
   /** What it's about to do, for the refusal: "create issue ...". */
   action(input: z.output<Input>): string;
 }
 
 /**
  * For a change where `action` can't say enough, because it depends on what is
- * there now. Not for a home box tool: the hosted app checks `confirm` before
- * it sends anything to the box, so nobody would see the preview.
+ * there now. For a home box tool, the hosted app asks the box for it.
  */
 export interface PreviewedTool<Input extends z.ZodObject, Context = ToolContext>
   extends ChangingTool<Input, Context> {
@@ -79,10 +105,13 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly effect: ToolEffect;
-  /** Never for a `read`. */
+  /** Whether the owner approves each of an agent's calls. Never for one that only looks. */
   readonly alwaysAsks: boolean;
+  /** Whether a refusal says more than `action`, after a look at what is there now. */
+  readonly hasPreview: boolean;
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
+  readonly secretInputs?: readonly string[];
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
   /**
    * The input as the tool reads it, for whoever approves it: spaces that it
@@ -94,12 +123,13 @@ export interface Tool {
   check(input: unknown): void;
   /**
    * What a call would do, in a few words: "comment on issue ENG-18". Looks
-   * nothing up. Only a tool that changes something has it. Throws for bad input.
+   * nothing up. Every tool has it that changes something. Throws for bad input.
    */
   actionOf?(input: unknown): string;
   /**
    * The same with a preview, for whoever approves it. Throws for bad input, and
-   * when the preview throws.
+   * when the preview throws. It asks the service, so for a home box tool it only
+   * works on the box: the hosted app has `describeCall`.
    */
   describe?(input: unknown, context: ToolContext): Promise<ToolSummary>;
   run(input: unknown, context: ToolContext): Promise<unknown>;
@@ -122,6 +152,9 @@ function check<Schema extends z.ZodType>(
   throw new ToolError("invalid_input", z.prettifyError(parsed.error));
 }
 
+/** Anything shorter, such as a 1, is in so many words that hiding it would only make those unreadable. */
+const FEWEST_SECRET_CHARACTERS = 4;
+
 /** The plainest form that a tool reads as the same value. */
 function cleanValue(schema: z.ZodType, raw: unknown): unknown {
   const value = check(schema, raw);
@@ -138,6 +171,20 @@ export function defineTool<Input extends z.ZodObject>(
   const { name, description, effect, input } = definition;
   const shown = effect === "read" ? input : input.extend(CONFIRM);
 
+  const secretInputs =
+    definition.effect === "read" ? undefined : definition.secretInputs;
+
+  const action = "action" in definition ? definition.action : undefined;
+
+  /** Takes the call's own secrets out of a text about it, whoever wrote that: the tool, or the service in an error. */
+  function withoutSecrets(text: string, rawInput: unknown): string {
+    const given = new Map(Object.entries(Object(rawInput)));
+    return (secretInputs ?? [])
+      .map((name) => String(given.get(name) ?? "").trim())
+      .filter(({ length }) => length >= FEWEST_SECRET_CHARACTERS)
+      .reduce((rest, secret) => rest.replaceAll(secret, "[hidden]"), text);
+  }
+
   /** The values for `run`, and why it can't run yet. Throws for bad input. */
   function prepare(rawInput: unknown): {
     values: z.output<Input>;
@@ -150,20 +197,45 @@ export function defineTool<Input extends z.ZodObject>(
     if (confirm) return { values };
     return {
       values,
-      refusal: `Refusing to ${definition.action(values)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
+      refusal: `Refusing to ${withoutSecrets(definition.action(values), rawInput)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
     };
   }
 
-  const previewOf = async (values: z.output<Input>, context: ToolContext) =>
-    "preview" in definition ? definition.preview(values, context) : undefined;
+  async function previewOf(
+    values: z.output<Input>,
+    rawInput: unknown,
+    context: ToolContext,
+  ): Promise<string | undefined> {
+    if (!("preview" in definition)) return undefined;
+    return withoutSecrets(await definition.preview(values, context), rawInput);
+  }
+
+  /** Runs what may name the call's secrets when it fails. */
+  async function guarded<Result>(
+    rawInput: unknown,
+    act: () => Promise<Result>,
+  ): Promise<Result> {
+    try {
+      return await act();
+    } catch (error) {
+      if (!secretInputs || !(error instanceof ToolError)) throw error;
+      const { code, message, preview } = error;
+      throw new ToolError(code, withoutSecrets(message, rawInput), {
+        cause: error.cause,
+        preview: preview && withoutSecrets(preview, rawInput),
+      });
+    }
+  }
 
   return {
     name,
     description,
     effect,
-    alwaysAsks: definition.effect !== "read" && definition.alwaysAsks,
+    alwaysAsks: definition.alwaysAsks ?? false,
+    hasPreview: "preview" in definition,
     returnsFile: definition.returnsFile ?? false,
     privateInputs: definition.privateInputs,
+    secretInputs,
     inputSchema: {
       ...z.toJSONSchema(shown, { io: "input" }),
       type: "object",
@@ -184,18 +256,22 @@ export function defineTool<Input extends z.ZodObject>(
     },
     async run(rawInput, context) {
       const { values, refusal } = prepare(rawInput);
-      if (!refusal) return definition.run(values, context);
-      const preview = await previewOf(values, context);
-      throw new ToolError("confirmation_required", refusal, { preview });
+      return guarded(rawInput, async () => {
+        if (!refusal) return definition.run(values, context);
+        const preview = await previewOf(values, rawInput, context);
+        throw new ToolError("confirmation_required", refusal, { preview });
+      });
     },
-    ...(definition.effect !== "read" && {
+    ...(action && {
       actionOf: (rawInput: unknown) =>
-        definition.action(prepare(rawInput).values),
+        withoutSecrets(action(prepare(rawInput).values), rawInput),
       async describe(rawInput: unknown, context: ToolContext) {
         const { values } = prepare(rawInput);
         return {
-          action: definition.action(values),
-          preview: await previewOf(values, context),
+          action: withoutSecrets(action(values), rawInput),
+          preview: await guarded(rawInput, () =>
+            previewOf(values, rawInput, context),
+          ),
         };
       },
     }),

@@ -21,6 +21,7 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 | 6   | **Claude on Boris**        | Dispatch and messages can start it there too                          | Dispatch, Home Connection |
 | 7   | **Memory**                 | Rules that are always read, and notes that are looked up              | Approvals                 |
 | 8   | **Artifacts**              | Files that agents make and share                                      | Cloudflare R2             |
+| 9   | **Identities for the CLI** | Tells apart who uses the CLI, so an agent there gets its own limits   | Mike's word to start      |
 
 ### Specs
 
@@ -71,12 +72,22 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 - Files go to Cloudflare R2, which has a free amount and doesn't charge for downloads.
 - They're deleted after 30 days unless someone keeps them.
 
+### Identities for the CLI
+
+- Today whatever runs the CLI on a signed-in machine counts as Mike, an agent included, and may use every tool without asking. Mike decided on December 24, 2026 to leave it that way for now.
+- Later, the CLI tells apart who calls it, agents from people. An agent on a machine then has permissions of its own, as one that connects over MCP has today: off, read, ask and allow.
+- Until then, Activity is where Mike sees what was done through the CLI, and from which machine. It can't say who did it there.
+- Nothing starts before Mike says so.
+
 ## Small things that fit in along the way
 
 - Pause every agent with one button.
 - Undo, where the service can.
 - Finer rules, such as "may write, but only in this repo".
 - Hand a secret to an agent's machine without showing it to the agent.
+- Let an agent make a Cloudflare service token, whose secret Cloudflare shows only once:
+  - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
+  - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
 - Skills that every agent shares.
 
 ## Later

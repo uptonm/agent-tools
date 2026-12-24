@@ -1,23 +1,31 @@
+import { catalog } from "@agent-tools/catalog";
 import { EmptyState, GroupedList } from "@agent-tools/design-kit";
 import { headers } from "next/headers";
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
-import { listSharedNames } from "../../../db/agents";
-import type { Via } from "../../../db/schema";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { dayOf, shortDayOf } from "../../../time";
 import { type Call, CallRow } from "./call-row";
-import { Filter } from "./filter";
+import { type Chosen, Filter } from "./filter";
 import styles from "./page.module.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const NOTHING: Record<Via | "any", string> = {
-  any: "No calls yet",
-  mcp: "No calls over MCP",
-  cli: "No calls over the CLI",
-};
+/** Whatever isn't in here may have changed something. */
+const READS = catalog
+  .filter(({ effect }) => effect === "read")
+  .map(({ name }) => name);
+
+const WAYS = { mcp: "over MCP", cli: "over the CLI" };
+const titleOfNothing = ({ via, show }: Chosen) =>
+  `No ${show ?? "calls"} ${via ? WAYS[via] : "yet"}`;
+
+/** Anyone can put anything in an address. */
+const readChosen = ({ via, show }: Record<string, unknown>): Chosen => ({
+  via: via === "mcp" || via === "cli" ? via : undefined,
+  show: show === "changes" ? show : undefined,
+});
 
 export const metadata = { title: "Activity" };
 
@@ -40,15 +48,13 @@ export default async function Activity({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const { via: wanted } = await searchParams;
-  const via = wanted === "mcp" || wanted === "cli" ? wanted : undefined;
-  const [calls, sharedNames] = await Promise.all([
-    listCalls(userId, { via }),
-    listSharedNames(userId),
-  ]);
+  const { via, show } = readChosen(await searchParams);
+  const calls = await listCalls(userId, { via, notOf: show && READS });
   // The host adds it. Without one, a day is one in UTC.
   const timeZone = (await headers()).get("x-vercel-ip-timezone") ?? "UTC";
-  const filter = (via || calls.length > 0) && <Filter chosen={via} />;
+  const filter = (via || show || calls.length > 0) && (
+    <Filter chosen={{ via, show }} />
+  );
   return (
     <>
       <PageHeader title="Activity">
@@ -57,7 +63,7 @@ export default async function Activity({
       <Page>
         {filter && <div className={styles.below}>{filter}</div>}
         {calls.length === 0 ? (
-          <EmptyState icon="activity" title={NOTHING[via ?? "any"]}>
+          <EmptyState icon="activity" title={titleOfNothing({ via, show })}>
             What agents and machines do with your tools is listed here.
           </EmptyState>
         ) : (
@@ -68,17 +74,13 @@ export default async function Activity({
                   title,
                   count: group.length,
                   children: group.map((call) => (
-                    <CallRow
-                      key={call.id}
-                      call={call}
-                      hasTwin={sharedNames.has(call.agent ?? "")}
-                    />
+                    <CallRow key={call.id} call={call} />
                   )),
                 }))}
               />
             </div>
             <p className={`ls-help ${styles.note}`}>
-              The last 100 calls. Calls are kept for 30 days.
+              The last 100 {show ?? "calls"}. Calls are kept for 30 days.
             </p>
           </>
         )}

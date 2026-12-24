@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import type { ToolContext } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
 import { FAKE_KEY } from "./fake-linear";
-import { issues, projects } from "./fake-linear-data";
+import {
+  ANSWER_ON_SPARE,
+  COMMENT_BY_SAM,
+  COMMENT_ON_SPARE,
+  documents,
+  issues,
+  projects,
+} from "./fake-linear-data";
 
 const context = (fields: Record<string, string> = {}): ToolContext => ({
   userId: "user_owner",
@@ -27,19 +34,52 @@ async function errorOf(running: Promise<unknown>) {
   return { code: error?.code, message: error?.message };
 }
 
+const change = (name: string, input: object) =>
+  call(name, { ...input, confirm: true });
+
+/** What whoever has to confirm it gets to read. */
+async function previewOf(name: string, input: object): Promise<string> {
+  const error = await call(name, input).then(
+    () => undefined,
+    (reason) => reason,
+  );
+  expect(error).toMatchObject({ code: "confirmation_required" });
+  return error.preview;
+}
+
 test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
     linear.tools
       .filter((tool) => tool.effect === effect)
-      .map(({ name }) => name);
-  expect(linear.tools).toHaveLength(13);
+      .map(({ name }) => name.replace("linear_", ""));
   expect(namesWith("write")).toEqual([
-    "linear_create_issue",
-    "linear_comment_on_issue",
+    "create_issue",
+    "attach_link",
+    "comment_on_issue",
+    "create_project",
+    "create_project_update",
+    "create_document",
+    "create_label",
   ]);
   expect(namesWith("destructive")).toEqual([
-    "linear_update_issue",
-    "linear_update_project",
+    "update_issue",
+    "archive_issue",
+    "restore_issue",
+    "delete_issue",
+    "link_issues",
+    "unlink_issues",
+    "update_comment",
+    "update_project",
+    "update_document",
+    "delete_document",
+  ]);
+  const asks = linear.tools.filter(({ alwaysAsks }) => alwaysAsks);
+  expect(asks.map(({ name }) => name)).toEqual([
+    "linear_delete_issue",
+    "linear_unlink_issues",
+    "linear_update_comment",
+    "linear_create_project_update",
+    "linear_delete_document",
   ]);
 });
 
@@ -61,6 +101,67 @@ test("list_issues filters by team, state, assignee and project", async () => {
   expect(await list({ team: "ENG", limit: 1 }, { defaultTeam: "OPS" })).toEqual(
     ["ENG-18"],
   );
+});
+
+test("a list goes on where the page before stopped", async () => {
+  const all = identifiersIn(await call("list_issues", { limit: 100 }));
+  const seen: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await call("list_issues", { limit: 4, pageToken });
+    seen.push(...identifiersIn(page));
+    expect(page.hasMore).toBe(page.nextPageToken !== undefined);
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  expect(all.length).toBeGreaterThan(4);
+  expect(seen).toEqual(all);
+});
+
+test("list_issues can leave out what didn't change lately", async () => {
+  const issue = issues.find(({ identifier }) => identifier === "ENG-9");
+  if (!issue) throw new Error("No ENG-9.");
+  const before = issue.updatedAt;
+  issue.updatedAt = "2026-05-02T10:00:00.000Z";
+  const since = async (updatedSince: string) =>
+    identifiersIn(await call("list_issues", { updatedSince }));
+  expect(await since("2026-05-02")).toEqual(["ENG-9"]);
+  expect(await since("2026-05-02T05:59:00-04:00")).toEqual(["ENG-9"]);
+  expect(await since("2026-05-02T06:01:00-04:00")).toEqual([]);
+  issue.updatedAt = before;
+});
+
+test("an issue's history says who changed what", async () => {
+  const { issue, history } = await call("list_issue_history", {
+    issue: "ENG-12",
+  });
+  expect(issue).toMatchObject({ identifier: "ENG-12", createdBy: "Ada" });
+  expect(history).toEqual([
+    {
+      at: "2026-02-03T00:00:00.000Z",
+      by: "Ada",
+      changed: [
+        { field: "priority", from: "none", to: "high" },
+        { field: "assignee", from: "Sam", to: null },
+      ],
+      addedLabels: ["bug"],
+      descriptionChanged: true,
+    },
+    {
+      at: "2026-02-03T00:00:00.000Z",
+      by: "GitHub",
+      changed: [{ field: "state", from: "Todo", to: "In Progress" }],
+      relations: ["is now blocked by ENG-20"],
+    },
+    {
+      at: "2026-02-03T00:00:00.000Z",
+      by: "Ada",
+      changed: [],
+      note: "Something that this tool doesn't show.",
+    },
+  ]);
+  const last = await call("list_issue_history", { issue: "ENG-12", limit: 1 });
+  expect(last.history).toHaveLength(1);
+  expect(last.hasMore).toBe(true);
 });
 
 test("search_issues and get_issue find an issue", async () => {
@@ -233,6 +334,303 @@ test("update a project", async () => {
   });
 });
 
+const readIssue = async (issue: string) =>
+  (await call("get_issue", { issue })).issue;
+
+test("an update changes and clears what was asked, and shows it first", async () => {
+  const changes = {
+    issue: "ENG-32",
+    title: "Spare too",
+    state: "Todo",
+    priority: "high",
+    addLabels: "feature, api",
+    removeLabels: "BUG",
+    estimate: 3,
+    project: "Launch",
+    cycle: "active",
+    parent: "ENG-31",
+    dueDate: "2027-01-31",
+    assignee: "me",
+  };
+  expect(await previewOf("update_issue", changes)).toBe(
+    [
+      'ENG-32 "Spare two" (Backlog)',
+      'Title: "Spare two" becomes "Spare too"',
+      'State: "Backlog" becomes "Todo"',
+      'Priority: "none" becomes "high"',
+      'Assignee: none becomes "Ada"',
+      'Labels: "bug" becomes "feature, api"',
+      "Estimate: none becomes 3",
+      'Project: none becomes "Launch"',
+      'Cycle: none becomes "2"',
+      'Parent: none becomes "ENG-31 Spare one"',
+      'Due date: none becomes "2027-01-31"',
+    ].join("\n"),
+  );
+  await change("update_issue", changes);
+  expect(await readIssue("ENG-32")).toMatchObject({
+    title: "Spare too",
+    labels: ["feature", "api"],
+    estimate: 3,
+    project: "Launch",
+    cycle: { number: 2 },
+    parent: { identifier: "ENG-31" },
+    dueDate: "2027-01-31",
+    assignee: "Ada",
+  });
+
+  const clear = "assignee,estimate, project,cycle,parent,dueDate";
+  await change("update_issue", { issue: "ENG-32", clear });
+  const cleared = await readIssue("ENG-32");
+  expect(cleared).toMatchObject({
+    title: "Spare too",
+    labels: ["feature", "api"],
+    estimate: null,
+    cycle: null,
+    parent: null,
+    dueDate: null,
+    assignee: null,
+  });
+  expect(cleared.project).toBeUndefined();
+
+  const same = { issue: "ENG-32", title: "Spare too" };
+  expect(await previewOf("update_issue", same)).toContain("already like that");
+  const words = { issue: "ENG-31", description: "New words\nin two lines" };
+  expect(await previewOf("update_issue", words)).toContain(
+    "Description now:\nOld words\nDescription then:\nNew words\nin two lines",
+  );
+});
+
+test("a new issue can start with everything", async () => {
+  const { issue } = await change("create_issue", {
+    title: "Everything",
+    team: "ENG",
+    labels: "bug,feature",
+    estimate: 0,
+    cycle: "2",
+    parent: "eng-31",
+    dueDate: "2027-02-01",
+  });
+  expect(await readIssue(issue.identifier)).toMatchObject({
+    labels: ["bug", "feature"],
+    estimate: 0,
+    cycle: { number: 2 },
+    parent: { identifier: "ENG-31" },
+    dueDate: "2027-02-01",
+  });
+});
+
+test("comments can be read, answered and changed", async () => {
+  const issue = "ENG-31";
+  const { comments } = await call("list_comments", { issue });
+  expect(comments.map(({ author }: { author: string }) => author)).toEqual([
+    "Sam",
+    "Ada",
+    "Ada",
+  ]);
+  expect(comments[1]).toMatchObject({
+    id: ANSWER_ON_SPARE,
+    body: "Yes",
+    replyTo: COMMENT_ON_SPARE,
+  });
+
+  // An answer to an answer goes under the comment at the top.
+  const answer = { issue, body: "Really", replyTo: ANSWER_ON_SPARE };
+  const { comment } = await change("comment_on_issue", answer);
+  const latest = await call("list_comments", { issue, limit: 1 });
+  expect(latest).toMatchObject({
+    comments: [{ id: comment.id, replyTo: COMMENT_ON_SPARE }],
+    hasMore: true,
+  });
+  expect(
+    await errorOf(change("comment_on_issue", { ...answer, issue: "ENG-32" })),
+  ).toEqual({ code: "not_found", message: "ENG-32 has no such comment." });
+
+  const edit = { comment: comment.id, body: "Not really" };
+  expect(await previewOf("update_comment", edit)).toBe(
+    'A comment on ENG-31 "Spare one".\nText: "Really" becomes "Not really"',
+  );
+  await change("update_comment", edit);
+  expect(await call("list_comments", { issue, limit: 1 })).toMatchObject({
+    comments: [{ body: "Not really" }],
+  });
+  const theirs = { comment: COMMENT_BY_SAM, body: "Never" };
+  expect(await errorOf(change("update_comment", theirs))).toEqual({
+    code: "invalid_input",
+    message: "Sam wrote that comment. Only its author can change it.",
+  });
+});
+
+test("archiving, restoring and deleting take the sub-issues along, and say so", async () => {
+  const issue = "ENG-31";
+  const listed = async (input = {}) =>
+    identifiersIn(await call("list_issues", { limit: 100, ...input })).filter(
+      (each) => ["ENG-31", "ENG-33"].includes(each),
+    );
+  expect(await listed()).toEqual(["ENG-31", "ENG-33"]);
+  expect(await previewOf("archive_issue", { issue })).toStartWith(
+    'Would archive ENG-31 "Spare one" (Backlog), with its sub-issues: ENG-33 Spare child.',
+  );
+  await change("archive_issue", { issue });
+  expect(await listed()).toEqual([]);
+  expect(await listed({ archived: true })).toEqual(["ENG-31", "ENG-33"]);
+  expect(await previewOf("restore_issue", { issue })).toContain(
+    "It's archived now.",
+  );
+  await change("restore_issue", { issue });
+  expect(await listed()).toEqual(["ENG-31", "ENG-33"]);
+
+  expect(await previewOf("delete_issue", { issue })).toContain("for 30 days");
+  await change("delete_issue", { issue });
+  expect(await listed({ archived: true })).toEqual([]);
+  expect(await previewOf("restore_issue", { issue })).toContain(
+    "It's in the trash now.",
+  );
+  await change("restore_issue", { issue });
+  expect(await listed()).toEqual(["ENG-31", "ENG-33"]);
+});
+
+test("links between issues, in both directions", async () => {
+  const pair = { issue: "ENG-32", relatedIssue: "ENG-33" };
+  await change("link_issues", { ...pair, relation: "is-blocked-by" });
+  expect((await readIssue("ENG-33")).relations).toMatchObject([
+    { type: "blocks", issue: { identifier: "ENG-32" } },
+  ]);
+
+  const duplicate = { ...pair, relation: "duplicates" };
+  const preview = await previewOf("link_issues", duplicate);
+  expect(preview).toStartWith("Would say that ENG-32 is a duplicate of ENG-33");
+  expect(preview).toContain("Now: ENG-33 blocks ENG-32.");
+  expect(preview).toContain("Linear closes ENG-32 as a duplicate.");
+
+  expect(await previewOf("unlink_issues", pair)).toStartWith(
+    "Would no longer say that ENG-33 blocks ENG-32:",
+  );
+  expect(await change("unlink_issues", pair)).toEqual({
+    removed: ["ENG-33 blocks ENG-32"],
+  });
+  expect((await readIssue("ENG-33")).relations).toEqual([]);
+  expect((await errorOf(change("unlink_issues", pair))).message).toBe(
+    "ENG-32 and ENG-33 aren't linked.",
+  );
+  const itself = { issue: "ENG-32", relatedIssue: "ENG-32" };
+  expect(
+    (await errorOf(change("link_issues", { ...itself, relation: "blocks" })))
+      .message,
+  ).toBe("Those are the same issue.");
+});
+
+test("a link on an issue", async () => {
+  const link = { issue: "ENG-32", url: "https://example.com/plan" };
+  expect(await previewOf("attach_link", link)).toContain(link.url);
+  expect(await change("attach_link", { ...link, title: "Plan" })).toMatchObject(
+    {
+      issue: { identifier: "ENG-32" },
+      link: { title: "Plan", url: link.url },
+    },
+  );
+  const wrong = { ...link, url: "file:///etc/passwd" };
+  expect((await errorOf(change("attach_link", wrong))).code).toBe(
+    "invalid_input",
+  );
+});
+
+test("labels, states and people can be found without knowing a name", async () => {
+  const labelsOf = async (input: object) =>
+    (await call("list_labels", input)).labels.map(
+      ({ name, team }: { name: string; team: string | null }) =>
+        team ? `${name} (${team})` : name,
+    );
+  expect(await labelsOf({ team: "OPS" })).toEqual([
+    "bug",
+    "on-call (OPS)",
+    "docs",
+    "Area",
+    "api",
+  ]);
+  const { label } = await change("create_label", { name: "new", team: "OPS" });
+  expect(label.name).toBe("new");
+  expect(await labelsOf({ team: "OPS" })).toContain("new (OPS)");
+
+  const { issueStates, projectStates } = await call("list_states", {
+    team: "OPS",
+  });
+  expect(issueStates).toHaveLength(3);
+  expect(issueStates[0]).toMatchObject({ name: "In Progress", team: "OPS" });
+  expect(projectStates[0]).toMatchObject({ name: "In Progress" });
+
+  const { people } = await call("list_people");
+  expect(people[0]).toMatchObject({ email: "ada@example.com", isMe: true });
+});
+
+test("a project is made, changed and reported on", async () => {
+  const { project } = await change("create_project", {
+    name: "Garden",
+    team: "OPS",
+    description: "Green",
+    overview: "Much more",
+    lead: "me",
+    state: "on hold",
+    startDate: "2027-01-01",
+  });
+  expect(project.name).toBe("Garden");
+  const read = async () =>
+    (await call("get_project", { project: "Garden" })).project;
+  expect(await read()).toMatchObject({
+    lead: "Ada",
+    status: "On Hold",
+    overview: "Much more",
+    teams: [{ key: "OPS" }],
+  });
+  const changes = { project: "Garden", clear: "lead,startDate" };
+  expect(await previewOf("update_project", changes)).toBe(
+    'The project "Garden" (On Hold)\nLead: "Ada" becomes none\nStart date: "2027-01-01" becomes none',
+  );
+  await change("update_project", changes);
+  expect(await read()).toMatchObject({ lead: null, startDate: null });
+
+  const report = { project: "Garden", body: "Slow", health: "atRisk" };
+  expect(await previewOf("create_project_update", report)).toContain(
+    "Its health is not set now, and atRisk then.",
+  );
+  await change("create_project_update", report);
+  expect(await read()).toMatchObject({ health: "atRisk" });
+  expect(
+    await call("list_project_updates", { project: "Garden" }),
+  ).toMatchObject({ updates: [{ body: "Slow", author: "Ada" }] });
+});
+
+test("documents are found, written, changed and deleted", async () => {
+  const listed = async (input = {}) =>
+    (await call("list_documents", input)).documents.map(
+      ({ title }: { title: string }) => title,
+    );
+  expect(await listed()).toEqual(["Runbook", "Notes", "notes", "Steady"]);
+  expect(await listed({ project: "Launch" })).toEqual(["Runbook"]);
+  expect(await listed({ query: "NOTE" })).toEqual(["Notes", "notes"]);
+  const { document } = await call("get_document", { document: "runbook" });
+  expect(document).toMatchObject({
+    content: "First, breathe.",
+    project: "Launch",
+  });
+
+  await change("create_document", {
+    title: "Checklist",
+    content: "One",
+    issue: "ENG-32",
+  });
+  const edit = { document: "Checklist", content: "One\nTwo" };
+  expect(await previewOf("update_document", edit)).toBe(
+    'The document "Checklist" of ENG-32\nText now:\nOne\nText then:\nOne\nTwo',
+  );
+  await change("update_document", edit);
+  expect(
+    await previewOf("delete_document", { document: "Checklist" }),
+  ).toEndWith('The document "Checklist" of ENG-32\nOne\nTwo');
+  await change("delete_document", { document: "Checklist" });
+  expect(await listed()).toEqual(["Runbook", "Notes", "notes", "Steady"]);
+});
+
 const NEW_ISSUE = { title: "Never", team: "ENG", confirm: true };
 
 test.each([
@@ -246,6 +644,7 @@ test.each([
   ["list_issues", { assignee: "nobody" }, "not_found", "nobody"],
   ["list_issues", { project: "Nope" }, "not_found", "Nope"],
   ["list_issues", { limit: 101 }, "invalid_input", "100"],
+  ["list_issues", { updatedSince: "today" }, "invalid_input", "updatedSince"],
   // Linear says this in the body of a 400.
   ["search_issues", { query: "too much" }, "invalid_input", "too complex"],
   ["list_projects", { state: "nope" }, "invalid_input", "started"],
@@ -284,6 +683,56 @@ test.each([
     "Todo",
   ],
   [
+    "update_issue",
+    { issue: "ENG-12", dueDate: "2027-01-01", clear: "dueDate", confirm: true },
+    "invalid_input",
+    "not both",
+  ],
+  [
+    "update_issue",
+    { issue: "ENG-12", clear: "title", confirm: true },
+    "invalid_input",
+    "dueDate",
+  ],
+  [
+    "update_issue",
+    { issue: "ENG-12", addLabels: "docs", confirm: true },
+    "ambiguous",
+    "docs (whole workspace",
+  ],
+  // Another team's, and a group.
+  [
+    "update_issue",
+    { issue: "ENG-12", addLabels: "on-call", confirm: true },
+    "not_found",
+    "on-call",
+  ],
+  [
+    "update_issue",
+    { issue: "ENG-12", addLabels: "Area", confirm: true },
+    "not_found",
+    "Area",
+  ],
+  [
+    "update_issue",
+    { issue: "ENG-12", cycle: "7", confirm: true },
+    "not_found",
+    "cycle in the issue's team",
+  ],
+  [
+    "create_issue",
+    { ...NEW_ISSUE, team: "OPS", cycle: "active" },
+    "not_found",
+    "no active cycle",
+  ],
+  ["get_document", { document: "NOTES" }, "ambiguous", "Notes ("],
+  [
+    "create_document",
+    { title: "Never", project: "Launch", team: "ENG", confirm: true },
+    "invalid_input",
+    "one of project, issue or team",
+  ],
+  [
     "comment_on_issue",
     { issue: "ENG-12", body: "Never" },
     "confirmation_required",
@@ -320,10 +769,10 @@ test.each([
     "targetDate",
   ],
 ] as const)("%s %j is refused as %s", async (name, input, code, message) => {
-  const before = JSON.stringify([issues, projects]);
+  const before = JSON.stringify([issues, projects, documents]);
   const error = await errorOf(call(name, input));
   expect(error).toEqual({ code, message: expect.stringContaining(message) });
-  expect(JSON.stringify([issues, projects])).toBe(before);
+  expect(JSON.stringify([issues, projects, documents])).toBe(before);
 });
 
 test("the default team never decides where an issue is created", async () => {

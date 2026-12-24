@@ -6,7 +6,11 @@ export {
   type InstalledApp,
   type OAuthClient,
   type OAuthSignIn,
+  type PasswordSignIn,
   type ServerApp,
+  type SignedIn,
+  type SignInSteps,
+  signedInSchema,
   type Tokens,
   tokensSchema,
   type Values,
@@ -17,8 +21,10 @@ export {
   type ConnectorField,
   type ConnectorFields,
   type HomeBoxConnector,
+  type KeyPage,
   type RunsOn,
   readFields,
+  type ServedConnector,
 } from "./connector";
 export {
   askDevice,
@@ -32,8 +38,14 @@ export {
   signInDeadline,
 } from "./device";
 export {
+  AnswerOutdated,
+  AppBlocked,
   AppRefused,
   describeError,
+  NeedsApproval,
+  type Question,
+  type QuestionChoice,
+  ServiceAsks,
   TOOL_ERROR_CODES,
   ToolError,
   type ToolErrorCode,
@@ -56,6 +68,8 @@ export {
   type HomeBoxRequest,
   homeBoxPathOf,
   homeBoxRefusalSchema,
+  type Looked,
+  lookedSchema,
   MAX_FOUND,
   openRequest,
   type SignInStep,
@@ -63,6 +77,8 @@ export {
   sealRequest,
 } from "./home-box";
 export {
+  type AnsweredCall,
+  answeredCallSchema,
   type CatalogTool,
   type CliPlatform,
   type ConnectorStatus,
@@ -80,12 +96,21 @@ export {
   machineCodeSchema,
   type NewMachine,
   newMachineSchema,
+  type TerminalQuestion,
   type ToolResult,
   toolResultSchema,
 } from "./hosted-api";
 export { requestJson } from "./http";
+export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
+export {
+  describeChanges,
+  type FieldChange,
+  type Plan,
+  planned,
+} from "./plan";
+export { definePlannedTool, type PlannedTool } from "./planned";
 export {
   type DeviceSearch,
   hasManifest,
@@ -93,6 +118,7 @@ export {
   isConsoleApp,
   jsonIn,
   makeSure,
+  type Recognise,
 } from "./recognise";
 export { seal, unseal } from "./seal";
 export { soundTypeOf } from "./sound-type";
@@ -105,3 +131,4 @@ export {
   type ToolEffect,
   type ToolSummary,
 } from "./tool";
+export { withWhatStays } from "./what-stays";

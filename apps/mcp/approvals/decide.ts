@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { type Tool, ToolError, type ToolResult } from "@agent-tools/internal";
+import {
+  AnswerOutdated,
+  type QuestionChoice,
+  ServiceAsks,
+  type Tool,
+  type ToolContext,
+  ToolError,
+  type ToolResult,
+} from "@agent-tools/internal";
 import { attempt } from "../attempt";
 import type { AgentCaller } from "../auth/caller";
 import { findAgent } from "../db/agents";
@@ -13,13 +21,15 @@ import {
   startRequest,
   tidyRequests,
 } from "../db/approvals";
+import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema";
+import { sendBack } from "../db/send-back";
 import { logged } from "../log-call";
 import { mayCall } from "../may-call";
 import { note } from "../note";
 import { type FoundTool, findTool, runTool } from "../run-tool";
-import { toolContext } from "../tool-context";
 import { connectionVersion } from "./connection-version";
+import { describeCall } from "./describe-call";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
 
@@ -32,6 +42,8 @@ export interface Description {
   readonly preview: string | undefined;
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
+  /** Whether the agent's level or the tool makes it ask, whatever this call is about. */
+  readonly wouldAskAnyway: boolean;
 }
 
 /** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
@@ -43,10 +55,12 @@ function isAsShown({ clean }: Tool, input: unknown): boolean {
   }
 }
 
+type Allowed = FoundTool & { caller: AgentCaller };
+
 /** What still allows a request to run, or undefined when something changed since it was asked. */
 async function findAllowed(
   request: SavedRequest,
-): Promise<(FoundTool & { caller: AgentCaller }) | undefined> {
+): Promise<Allowed | undefined> {
   const { userId, agentId, service, connection } = request;
   const found = await findTool(userId, request.tool);
   const caller = await findAgent(userId, agentId);
@@ -60,15 +74,16 @@ async function findAllowed(
 }
 
 async function describe(
-  { userId, input }: SavedRequest,
-  { connector, tool }: FoundTool,
+  { userId, input, question }: SavedRequest,
+  found: Allowed,
 ): Promise<Description> {
-  const summary = await tool.describe?.(input, toolContext(userId, connector));
-  if (!summary) throw new Error(`${tool.name} changes nothing.`);
+  const summary = await describeCall(userId, found, input);
   const seen = createHash("sha256")
-    .update(JSON.stringify([tool.name, input, summary]))
+    .update(JSON.stringify([found.tool.name, input, summary, question]))
     .digest("hex");
-  return { ...summary, seen };
+  const { caller, connector, tool } = found;
+  const wouldAskAnyway = mayCall(caller, connector, tool) === "ask";
+  return { ...summary, seen, wouldAskAnyway };
 }
 
 /**
@@ -100,8 +115,8 @@ export async function listWaiting(userId: string): Promise<SavedRequest[]> {
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown. */
-  | { readonly status: "changed" };
+  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
   const request = await readRequest(userId, id);
@@ -110,14 +125,66 @@ async function statusOf(userId: string, id: string): Promise<Decision> {
 }
 
 /**
- * Runs the call, if it's still what the owner saw. `seen` comes from the
- * description they were shown. However often and from wherever this is called,
- * the call runs at most once.
+ * Looking the call up can take seconds, and the owner may pause or decide
+ * meanwhile. Or the service asked something on another device.
  */
-export async function approve(
+async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+  const decision = await statusOf(userId, id);
+  if (decision.status !== "waiting") return decision;
+  const isPaused = (await readPause(userId)) !== undefined;
+  return { status: isPaused ? "paused" : "changed" };
+}
+
+/** Runs what was just started, and saves what came of it. */
+async function run(
+  request: SavedRequest,
+  allowed: Allowed,
+  startedAt: string,
+  answer: ToolContext["answer"],
+): Promise<Decision> {
+  const { userId, id, tool, input } = request;
+  /** Both say for certain that nothing was changed. Any other failure is the end of the request. */
+  let undone: ServiceAsks | AnswerOutdated | undefined;
+  // It still runs for the agent, and that has no other way in than MCP.
+  const result = await logged(allowed.caller, "mcp", tool, input, async () => {
+    const result = await attempt(async () => {
+      try {
+        return await runTool(userId, allowed, input, {
+          isApproved: true,
+          answer,
+        });
+      } catch (error) {
+        if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
+          undone = error;
+        }
+        throw error;
+      }
+    }, tool);
+    const asks = undone instanceof ServiceAsks ? undone : undefined;
+    await note(
+      `the end of an approved call of ${tool}`,
+      () =>
+        undone
+          ? sendBack(request, allowed, startedAt, asks)
+          : finishRequest(request, result),
+      { tries: TRIES_TO_FINISH },
+    );
+    return { result, approvalId: id };
+  });
+  if (!undone) return { status: "done", result };
+  const decision = await statusOf(userId, id);
+  const isFromStart =
+    undone instanceof AnswerOutdated && decision.status === "waiting";
+  return isFromStart ? { status: "changed" } : decision;
+}
+
+/** Starts a request, if it's still what the owner saw and nothing forbids it. */
+async function decide(
   userId: string,
   id: string,
   seen: string,
+  /** What to send along, once it's certain that the owner saw this request with this question. */
+  answerTo: (request: SavedRequest) => ToolContext["answer"] | "changed",
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
@@ -127,24 +194,60 @@ export async function approve(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
+  if (allowed.caller.isPaused) return { status: "paused" };
   const { seen: now } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
-  if (!(await startRequest(userId, id))) return statusOf(userId, id);
-
-  const { tool, input } = request;
-  // It still runs for the agent, and that has no other way in than MCP.
-  const result = await logged(allowed.caller, "mcp", tool, input, async () => {
-    const result = await attempt(() => runTool(userId, allowed, input), tool);
-    await note(
-      `the end of an approved call of ${tool}`,
-      () => finishRequest(request, result),
-      { tries: TRIES_TO_FINISH },
-    );
-    return { result, approvalId: id };
-  });
-  return { status: "done", result };
+  const answer = answerTo(request);
+  if (answer === "changed") return { status: "changed" };
+  const startedAt = await startRequest(request);
+  if (!startedAt) return whyNotStarted(userId, id);
+  return run(request, allowed, startedAt, answer);
 }
 
+/**
+ * Runs the call, if it's still what the owner saw. `seen` comes from the
+ * description they were shown. However often and from wherever this is called,
+ * the call runs at most once.
+ *
+ * It can come back as `waiting`: then the service asks the owner something
+ * itself, and nothing was changed. Such a request needs `answerQuestion`.
+ */
+export const approve = (
+  userId: string,
+  id: string,
+  seen: string,
+): Promise<Decision> =>
+  decide(userId, id, seen, ({ question }) =>
+    question ? "changed" : undefined,
+  );
+
+/**
+ * Answers the service's own question about a request, with one of its choices.
+ * A yes approves the request too and runs it, like `approve`. A no is the same
+ * as `deny`, and the service never hears of it. The service can ask again.
+ */
+export async function answerQuestion(
+  userId: string,
+  id: string,
+  seen: string,
+  choice: string,
+): Promise<Decision> {
+  const isChosen = ({ value }: QuestionChoice) => value === choice;
+  const request = await readRequest(userId, id);
+  if (request?.question?.choices.find(isChosen)?.isNo) return deny(userId, id);
+  return decide(userId, id, seen, ({ question, questionState }) => {
+    if (!question || questionState === undefined) return "changed";
+    if (question.choices.some((each) => isChosen(each) && !each.isNo)) {
+      return { choice, state: questionState };
+    }
+    throw new ToolError(
+      "invalid_input",
+      `${question.from} didn't offer that answer. It didn't run.`,
+    );
+  });
+}
+
+/** Always works while a request waits, also with a question or during a pause. */
 export async function deny(userId: string, id: string): Promise<Decision> {
   await tidyRequests();
   await endRequest(userId, id, "denied");

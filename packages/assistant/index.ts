@@ -1,32 +1,30 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isHomeAssistant } from "./client";
-import { connect, fields } from "./connect";
+import { fields } from "./connect";
 import { connection } from "./connection";
-import { checkStatus } from "./operations/config";
-import { parts } from "./parts";
+import { served } from "./serve";
 
 export const assistant: HomeBoxConnector = {
-  service: "assistant",
+  ...served,
   label: "Home Assistant",
-  about: "the home: lights, heating, switches and sensors",
+  about: "the home: lights, heating, switches, locks, sensors and to-do lists",
   cardText: "Lights, climate and automations.",
   group: "home",
   abilities: {
     look: [
       "See lights, sensors and history",
-      "See calendars and camera pictures",
+      "See calendars, lists and camera pictures",
     ],
     change: [
       "Control lights, switches and climate",
+      "Keep to-do lists and calendars",
       "Run scenes, scripts and automations",
-      "Do anything else it can, such as unlock a door",
+      "Open covers and unlock doors",
+      "Send notifications, and all else it can do",
     ],
   },
+  lookShows: "the cameras and who's at home",
   runsOn: "home-box",
-  access: parts,
+  access: "allow",
   fields,
-  find: { addressOn: (host) => `http://${host}:8123`, isAt: isHomeAssistant },
   connection,
-  tools: parts.flatMap(({ tools }) => tools),
-  status: async (context) => checkStatus(await connect(context)),
 };

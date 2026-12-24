@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { type CloudflareClient, takeItems } from "../client";
-import { plainName } from "./names";
+import { isAtOrUnder, plainName } from "./names";
 import { pickOne } from "./pick-one";
+import { refuse } from "./plan";
 
 const zoneSchema = z.object({
   id: z.string(),
@@ -40,6 +41,22 @@ export async function findZone(
   const name = isId ? undefined : plainName(ref);
   const zones = await Array.fromAsync(eachZone(client, name));
   return pickOne("zone", name ?? ref, zones);
+}
+
+/** The one that a host name belongs to. The host may start with a star. */
+export async function zoneAround(
+  client: CloudflareClient,
+  host: string,
+): Promise<Zone> {
+  const zones = await Array.fromAsync(eachZone(client));
+  const [zone] = zones
+    .filter(({ name }) => isAtOrUnder(host, name))
+    .sort((a, b) => b.name.length - a.name.length);
+  if (zone) return zone;
+  const names = zones.map(({ name }) => name).join(", ") || "none";
+  throw refuse(
+    `${host} isn't in a zone that this sign-in reaches. Those are: ${names}.`,
+  );
 }
 
 export async function getZone(client: CloudflareClient, ref: string) {

@@ -114,6 +114,13 @@ export const factsOn = (page: string): Record<string, string> =>
   );
 
 /** Everything that talks to the hosted app: machines, browsers and agents. */
+/** What tells apart the forms of a service that's connected in steps. */
+export const CHECK_ADDRESS = ">Check<";
+export const ACCEPT_ADDRESS = ">Yes, that’s mine<";
+export const BRING_KEY = ">Paste and connect<";
+export const SIGN_IN = ">Sign in to ";
+export const OPEN_ITS_PAGE = ">Open Home Assistant<";
+
 export async function createClients(stack: LocalStack) {
   // The CLI as people get it: one compiled file.
   const cli = join(stack.folder, "agent-tools");
@@ -156,9 +163,9 @@ export async function createClients(stack: LocalStack) {
       /** Runs `login`, and `answer` once the code appears. Unless it says otherwise, the owner connects the machine. */
       async login(
         answer: (code: string) => unknown = connectMachine,
-        app = stack.app,
+        flags = ["--app", stack.app],
       ) {
-        const child = start(["login", "--app", app]);
+        const child = start(["login", ...flags]);
         let stdout = "";
         let isAnswered = false;
         for await (const chunk of child.stdout) {
@@ -290,17 +297,59 @@ export async function createClients(stack: LocalStack) {
     path = `/connectors/${service}`,
   ) {
     const page = await (await browser.open(path)).text();
+    if (page.includes(CHECK_ADDRESS)) {
+      return connectInSteps(browser, path, fields);
+    }
     const button = page.includes(">Save<") ? ">Save<" : ">Connect ";
     return browser.submit(path, button, fields);
   }
 
-  /** Presses Connect and returns where the browser is sent. */
+  /** Goes through the step about its address. Returns where the next one is, or a problem. */
+  async function chooseAddress(
+    browser: Browser,
+    path: string,
+    /** Without one, what's filled in already. */
+    address: Fields = {},
+  ) {
+    const checked = await browser.submit(path, CHECK_ADDRESS, address);
+    const next = checked.response.headers.get("location") ?? "";
+    const page = await (await browser.open(next)).text();
+    if (!page.includes(ACCEPT_ADDRESS)) return next;
+    const { response } = await browser.submit(next, ACCEPT_ADDRESS);
+    return response.headers.get("location") ?? "";
+  }
+
+  /** Goes through the steps of a service at home, as somebody does whose browser runs no script. */
+  async function connectInSteps(
+    browser: Browser,
+    path: string,
+    { address, ...rest }: Fields,
+  ) {
+    const next = await chooseAddress(browser, path, { address });
+    const page = await (await browser.open(next)).text();
+    const buttons = [BRING_KEY, SIGN_IN, OPEN_ITS_PAGE];
+    const button = buttons.find((each) => page.includes(each));
+    if (!button) throw new Error(`Nothing to press: ${visible(page)}`);
+    return browser.submit(next, button, rest);
+  }
+
+  /** Presses Connect and returns where the browser is sent. At home, that's after the step about its address. */
   async function pressConnect(
     browser: Browser,
     label: string,
-    button = `Connect ${label}`,
+    button = `>Connect ${label}<`,
   ): Promise<URL> {
-    const { response } = await browser.submit(pageOf(label), `>${button}<`);
+    let path = pageOf(label);
+    let press = button;
+    const page = await (await browser.open(path)).text();
+    if (page.includes(CHECK_ADDRESS)) {
+      // The address from before is filled in.
+      path = await chooseAddress(browser, path);
+      press = OPEN_ITS_PAGE;
+      const next = await (await browser.open(path)).text();
+      if (!next.includes(press)) return new URL(path, stack.app);
+    }
+    const { response } = await browser.submit(path, press);
     return new URL(response.headers.get("location") ?? "", stack.app);
   }
 
@@ -339,7 +388,7 @@ export async function createClients(stack: LocalStack) {
     approve: (page: URL) => URL,
   ): Promise<string> {
     const before = await (await browser.open(pageOf(label))).text();
-    const [, again] = before.match(/>((?:Sign in|Connect) again)</) ?? [];
+    const [again] = before.match(/>(?:Sign in|Connect) again</) ?? [];
     let next = await pressConnect(browser, label, again);
     // It stays here when something is wrong before the service's page.
     if (next.origin !== stack.app) {
@@ -377,6 +426,7 @@ export async function createClients(stack: LocalStack) {
     comeBack,
     goOnFrom,
     saveSettings,
+    chooseAddress,
     pressConnect,
     connect,
     connectLinear,

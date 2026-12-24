@@ -3,7 +3,7 @@ import { type Connector, type Part, partsOf } from "@agent-tools/internal";
 import { type ReactNode, useId } from "react";
 import { Choice } from "../../../design/choice";
 import { ServiceTile } from "../../../services/service-tile";
-import { Untrusted } from "../../untrusted";
+import { Address, Name } from "../../untrusted";
 import styles from "./access.module.css";
 import { choose } from "./actions";
 import { type Agent, levelOf, levelsFor } from "./levels";
@@ -12,24 +12,17 @@ import { type Agent, levelOf, levelsFor } from "./levels";
 export const aboutLevel = (agent: Agent, part: Part) =>
   levelsFor(part).find(({ value }) => value === levelOf(agent, part))?.about;
 
-/**
- * What one agent may do with one connector: a level, or one for each of its
- * parts. On the agent's page that's about the connector, and on the connector's
- * page about the agent.
- */
+/** What one agent may do with one connector, on the connector's page. Google has three levels, below the agent's name. */
 export function Access({
   agent,
   connector,
   lead,
   title,
-  about,
 }: {
   agent: Agent;
   connector: Connector;
   lead: ReactNode;
   title: ReactNode;
-  /** What to say below a level, and without a part, below the title above several. */
-  about(part?: Part): ReactNode;
 }) {
   const parts = partsOf(connector);
   const [only] = parts;
@@ -38,28 +31,29 @@ export function Access({
       <LevelRow
         {...{ agent, connector, lead, title }}
         part={only}
-        about={about(only)}
+        about={aboutLevel(agent, only)}
       />
     );
   }
   return (
     <div className={styles.parts}>
-      <ListRow two lead={lead} title={title} subtitle={about()} />
+      <ListRow two lead={lead} title={title} />
       {parts.map((part) => (
         <LevelRow
           key={part.id}
           {...{ agent, connector, part }}
           title={part.label}
-          about={about(part)}
+          about={aboutLevel(agent, part)}
         />
       ))}
     </div>
   );
 }
 
-function LevelRow({
+/** One level, and the choice of another. */
+export function LevelRow({
   agent,
-  connector: { service, label },
+  connector: { service },
   part,
   lead,
   title,
@@ -87,10 +81,11 @@ function LevelRow({
             options={levelsFor(part)}
             chosen={levelOf(agent, part)}
             sheet={{
-              title: part.id === service ? label : `${label}: ${part.label}`,
+              title: part.label,
               description: (
                 <>
-                  What <Untrusted text={agent.name} /> may do with it
+                  What <Name text={agent.name} /> at{" "}
+                  <Address text={agent.returnsTo} /> may do with it
                 </>
               ),
               lead: <ServiceTile service={service} size={40} />,

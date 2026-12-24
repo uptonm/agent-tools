@@ -7,25 +7,26 @@ const SCOPE = "https://www.googleapis.com/auth/";
  * who connected earlier was asked for.
  */
 export const ACCESS = {
-  gmail: {
-    label: "Gmail",
-    scopes: [`${SCOPE}gmail.modify`],
-    base: "https://gmail.googleapis.com/gmail/v1/users/me",
-  },
+  gmail: { label: "Gmail", scopes: [`${SCOPE}gmail.modify`] },
   gmailSettings: {
     label: "Gmail settings and filters",
     scopes: [`${SCOPE}gmail.settings.basic`],
-    base: "https://gmail.googleapis.com/gmail/v1/users/me",
   },
   calendar: {
     label: "Google Calendar",
     scopes: [`${SCOPE}calendar.readonly`],
-    base: "https://www.googleapis.com/calendar/v3",
+  },
+  calendarEvents: {
+    label: "changing calendar events",
+    scopes: [`${SCOPE}calendar.events`],
   },
   drive: {
     label: "Google Drive",
     scopes: [`${SCOPE}drive`, `${SCOPE}drive.readonly`],
-    base: "https://www.googleapis.com/drive/v3",
+  },
+  driveFiles: {
+    label: "changing files in Drive",
+    scopes: [`${SCOPE}drive`],
   },
 } as const;
 
@@ -33,15 +34,9 @@ export type Access = keyof typeof ACCESS;
 
 export const ALL_ACCESS = Object.keys(ACCESS) as Access[];
 
-/**
- * Everything to ask for, so that nobody has to connect again when the tools
- * that change events and files come. No tool uses `calendar.events` yet, so
- * a sign-in without it isn't missing anything. It can't list the calendars,
- * which is why it doesn't replace `calendar.readonly`.
- */
+/** Everything to ask for, once each. */
 export const ALL_SCOPES = [
-  ...ALL_ACCESS.map((access) => ACCESS[access].scopes[0]),
-  `${SCOPE}calendar.events`,
+  ...new Set(ALL_ACCESS.map((access) => ACCESS[access].scopes[0])),
 ];
 
 /** Which kinds of access a space-separated list of scopes covers. */

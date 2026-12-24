@@ -44,11 +44,14 @@ export async function saveConnection(
  *
  * `change` must not use the database. Everyone who waits holds one of the
  * pool's few connections, so it could wait forever for one of its own.
+ *
+ * With `skipLocked`, it leaves one alone that somebody else is changing.
  */
 export async function changeConnection(
   userId: string,
   service: Service,
   change: (current: Values) => Promise<Values | undefined>,
+  options?: { skipLocked: true },
 ): Promise<Values | undefined> {
   const label = labelOf(userId, service);
   return db().transaction(async (transaction) => {
@@ -56,7 +59,7 @@ export async function changeConnection(
       .select({ encryptedValues: connections.encryptedValues })
       .from(connections)
       .where(rowOf(userId, service))
-      .for("update");
+      .for("update", options);
     if (!row) return undefined;
     const current = openValues(label, row.encryptedValues);
     const changed = await change(current);
@@ -77,6 +80,15 @@ export async function removeConnection(
   service: Service,
 ): Promise<void> {
   await db().delete(connections).where(rowOf(userId, service));
+}
+
+/** Everyone who connected the service. */
+export async function listConnectedTo(service: Service): Promise<string[]> {
+  const rows = await db()
+    .select({ userId: connections.userId })
+    .from(connections)
+    .where(eq(connections.service, service));
+  return rows.map(({ userId }) => userId);
 }
 
 /** When this user connected each service. */

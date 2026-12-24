@@ -13,6 +13,7 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
+import { type Rendered, renderOnSocket } from "./template-socket";
 
 const LABEL = "Home Assistant";
 
@@ -28,9 +29,17 @@ export interface AssistantClient {
     body: unknown,
     schema: Data,
   ): Promise<z.output<Data>>;
+  /** The same for what only reads, although Home Assistant wants a POST. */
+  ask<Data extends z.ZodType>(
+    path: string,
+    body: unknown,
+    schema: Data,
+  ): Promise<z.output<Data>>;
   getText(path: string, missing?: string): Promise<string>;
   /** Has Home Assistant work something out. Changes nothing. */
   render(path: string, body: unknown): Promise<string>;
+  /** The same for a template, with what it looked at. */
+  renderOpenly(template: string): Promise<Rendered>;
   getImage(
     path: string,
   ): Promise<{ mimeType: string; bytes: DeviceAnswer["bytes"] }>;
@@ -137,7 +146,7 @@ export async function endSignIn(
   }
 }
 
-/** The only file that talks to Home Assistant. */
+/** Together with `template-socket.ts`, the only file that talks to Home Assistant. */
 export function createAssistantClient(
   options: Omit<Device, "label"> & { token: string },
 ): AssistantClient {
@@ -176,12 +185,20 @@ export function createAssistantClient(
         await send({ path, method: "POST", body, effect: "write" }),
         schema,
       ),
+    ask: async (path, body, schema) =>
+      parse(await send({ path, method: "POST", body, effect: "read" }), schema),
     getText: async (path, missing) =>
       hideUrlTokens(textOf(await send({ path, effect: "read" }, missing))),
     render: async (path, body) =>
       hideUrlTokens(
         textOf(await send({ path, method: "POST", body, effect: "read" })),
       ),
+    async renderOpenly(template) {
+      checked ??= makeSure(device, isHomeAssistant);
+      await checked;
+      const { text, hasRead } = await renderOnSocket(device, token, template);
+      return { text: hideUrlTokens(text), hasRead };
+    },
     async getImage(path) {
       const { headers, bytes } = await send({ path, effect: "read" });
       const [mimeType = ""] = (headers.get("content-type") ?? "").split(";");

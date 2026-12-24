@@ -2,22 +2,23 @@ import {
   askDevice,
   type Device,
   type DeviceAnswer,
-  type DeviceRequest,
-  hasTitle,
   jsonIn,
-  makeSure,
+  pathPart,
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
+import { logIn, renew, userOf } from "./session";
 
 const PAGE_SIZE = 500;
 /** Stops a hub that never reaches its last page. */
 const MAX_PAGES = 20;
 
-export interface BeszelSettings extends Omit<Device, "label"> {
-  readonly email: string;
-  readonly password: string;
-}
+export type BeszelSettings = Omit<Device, "label"> &
+  (
+    | { readonly token: string }
+    /** Saved before only the token was. */
+    | { readonly email: string; readonly password: string }
+  );
 
 interface Query {
   readonly limit: number;
@@ -35,6 +36,27 @@ export interface BeszelClient {
     query: Query,
   ): Promise<z.output<Record>[]>;
   count(collection: string, filter: string): Promise<number>;
+  /** Reads one of the hub's own addresses. */
+  read<Schema extends z.ZodType>(
+    path: string,
+    params: Record<string, string>,
+    schema: Schema,
+  ): Promise<z.output<Schema>>;
+  /** Asks the hub for a change at one of its addresses. */
+  send(
+    method: "POST" | "DELETE",
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<void>;
+  /** Changes or deletes one record. */
+  sendTo(
+    method: "PATCH" | "DELETE",
+    collection: string,
+    id: string,
+    body?: Record<string, unknown>,
+  ): Promise<void>;
+  /** The ID of the user it's signed in as. */
+  userId(): Promise<string>;
 }
 
 export class MissingCollection extends ToolError {
@@ -43,68 +65,80 @@ export class MissingCollection extends ToolError {
   }
 }
 
-const loginSchema = z.object({ token: z.string().min(1) });
-const refusalSchema = z.object({ message: z.string() });
-
 const pageSchema = z.object({
   totalItems: z.int(),
   totalPages: z.int(),
   items: z.array(z.unknown()),
 });
 
+const refusalSchema = z.object({
+  message: z.string().catch(""),
+  data: z.record(z.string(), z.object({ message: z.string() })).catch({}),
+});
+
+/** PocketBase says 404 for a record that this user may see and not change, too. */
+function refusalOf(answer: DeviceAnswer): ToolError {
+  const { status } = answer;
+  if ([401, 403, 404].includes(status)) {
+    return new ToolError(
+      "unauthorized",
+      "Beszel didn't let this user change that. Either its role there is read-only, or the hub is older than 0.18.",
+    );
+  }
+  const { data } = refusalSchema.safeParse(jsonIn(answer));
+  const reasons = Object.entries(data?.data ?? {}).map(
+    ([field, { message }]) => `${field}: ${message}`,
+  );
+  const why = [
+    data?.message,
+    ...reasons,
+    // Then it broke halfway, and didn't refuse.
+    ...(status >= 500
+      ? ["The change may have been made, so check before trying again."]
+      : []),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return new ToolError(
+    status === 400 ? "invalid_input" : "upstream",
+    `Beszel refused the change (${status}). ${why}`.trim(),
+  );
+}
+
 /** Quotes a value for a PocketBase filter. */
 export function quote(value: string): string {
   return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-/** Every version has this title. */
-export const isBeszel = hasTitle("Beszel");
-
-/** The only file that talks to Beszel, whose hub is a PocketBase server. */
+/** The only file that talks to Beszel besides `session.ts`, which signs in. */
 export function createBeszelClient(settings: BeszelSettings): BeszelClient {
-  const { email, password, ...rest } = settings;
-  const device = { ...rest, label: "Beszel" };
-  let token: string | undefined;
+  const { address, acceptSelfSigned } = settings;
+  const device = { address, acceptSelfSigned, label: "Beszel" };
+  let token: Promise<string> | undefined;
 
-  const send = (request: Omit<DeviceRequest, "effect">) =>
-    askDevice(device, { ...request, effect: "read" });
-
-  async function logIn(): Promise<string> {
-    await makeSure(device, isBeszel);
-    const answer = await send({
-      path: "/api/collections/users/auth-with-password",
-      method: "POST",
-      body: { identity: email, password },
-    });
-    const body = jsonIn(answer);
-    if ([400, 401, 403].includes(answer.status)) {
-      const { data: refusal } = refusalSchema.safeParse(body);
-      throw new ToolError(
-        "unauthorized",
-        /password authentication/i.test(refusal?.message ?? "")
-          ? "This Beszel hub has password sign-in turned off, and there is no other way in."
-          : "Beszel rejected the email and password.",
-      );
-    }
-    const login = loginSchema.safeParse(body);
-    if (answer.status !== 200 || !login.success) {
-      throw new ToolError(
-        "upstream",
-        `Beszel's sign-in returned ${answer.status} without a token.`,
-      );
-    }
-    return login.data.token;
-  }
+  /** Once for each client, and it lasts for days. A hub shows whoever isn't signed in empty lists, so this also finds that out. */
+  const signIn = () => {
+    token ??=
+      "token" in settings
+        ? renew(device, settings.token).then(({ accessToken }) => accessToken)
+        : logIn(device, settings);
+    return token;
+  };
 
   async function get(path: string): Promise<DeviceAnswer> {
-    const attempt = async () => {
-      token ??= await logIn();
-      return send({ path, headers: { authorization: token } });
-    };
-    const answer = await attempt();
-    if (answer.status !== 401) return answer;
-    token = undefined;
-    return attempt();
+    const headers = { authorization: await signIn() };
+    return askDevice(device, { path, headers, effect: "read" });
+  }
+
+  async function change(
+    method: "POST" | "PATCH" | "DELETE",
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<void> {
+    const headers = { authorization: await signIn() };
+    const request = { path, method, headers, body, effect: "write" } as const;
+    const answer = await askDevice(device, request);
+    if (answer.status < 200 || answer.status > 299) throw refusalOf(answer);
   }
 
   async function getPage(
@@ -161,6 +195,30 @@ export function createBeszelClient(settings: BeszelSettings): BeszelClient {
         filter,
       });
       return totalItems;
+    },
+    async read(path, params, schema) {
+      const answer = await get(`${path}?${new URLSearchParams(params)}`);
+      if (answer.status !== 200) {
+        throw new ToolError(
+          answer.status === 404 ? "not_found" : "upstream",
+          `Beszel returned ${answer.status}. Its agent may not answer, or the hub has this turned off.`,
+        );
+      }
+      const parsed = schema.safeParse(jsonIn(answer));
+      if (!parsed.success) throw unexpected("answer", parsed.error);
+      return parsed.data;
+    },
+    send: change,
+    sendTo: (method, collection, id, body) =>
+      change(
+        method,
+        `/api/collections/${collection}/records/${pathPart(id)}`,
+        body,
+      ),
+    async userId() {
+      const id = userOf(await signIn());
+      if (id) return id;
+      throw new ToolError("upstream", "Beszel didn't say who is signed in.");
     },
   };
 }

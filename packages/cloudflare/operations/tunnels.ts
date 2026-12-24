@@ -44,11 +44,20 @@ const configurationSchema = z
   })
   .nullish();
 
-const pathOf = (account: Account) =>
+export const tunnelsPath = (account: Account) =>
   `/accounts/${pathPart(account.id)}/cfd_tunnel`;
 
 const eachTunnel = (client: CloudflareClient, account: Account) =>
-  client.each(pathOf(account), { is_deleted: "false" }, tunnelSchema);
+  client.each(tunnelsPath(account), { is_deleted: "false" }, tunnelSchema);
+
+export async function findTunnel(
+  client: CloudflareClient,
+  account: Account,
+  ref: string,
+): Promise<Tunnel> {
+  const tunnels = await Array.fromAsync(eachTunnel(client, account));
+  return pickOne("tunnel", ref, tunnels);
+}
 
 const summarize = (tunnel: Tunnel) => ({
   id: tunnel.id,
@@ -78,7 +87,7 @@ async function readRoutes(
 ) {
   if (config_src === "local") return null;
   const saved = await client.get(
-    `${pathOf(account)}/${pathPart(id)}/configurations`,
+    `${tunnelsPath(account)}/${pathPart(id)}/configurations`,
     configurationSchema,
   );
   // A route without a host name takes whatever the others don't.
@@ -94,8 +103,7 @@ export async function getTunnel(
   account: Account,
   ref: string,
 ) {
-  const tunnels = await Array.fromAsync(eachTunnel(client, account));
-  const tunnel = pickOne("tunnel", ref, tunnels);
+  const tunnel = await findTunnel(client, account, ref);
   const connections = tunnel.connections ?? [];
   return {
     ...summarize(tunnel),

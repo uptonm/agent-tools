@@ -6,6 +6,7 @@ import { commandOf, overview, serviceHelp, toolHelp } from "./help";
 import { callTool, getConnectorStatuses } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
+import { askPerson } from "./question";
 import { fetchCatalog } from "./saved-catalog";
 import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
 import { skill } from "./skill";
@@ -120,5 +121,7 @@ export async function run(argv: string[]): Promise<void> {
     );
   }
   if (wantsHelp) return console.log(toolHelp(tool));
-  return runTool(tool, flags, (input) => callTool(saved, tool.name, input));
+  return runTool(tool, flags, (input) =>
+    callTool(saved, tool.name, input, askPerson),
+  );
 }

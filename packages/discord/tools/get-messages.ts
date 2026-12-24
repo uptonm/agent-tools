@@ -1,20 +1,17 @@
 import { z } from "zod";
 import { defineDiscordTool } from "../discord-tool";
 import { getMessages } from "../operations/get-messages";
-import { channelId } from "./inputs";
+import { beforeMessage, channelId, limit } from "./inputs";
 
 export const getMessagesTool = defineDiscordTool({
   name: "discord_get_messages",
-  description: "Read a Discord text channel's latest messages, newest first.",
+  description:
+    "Read the latest messages of a Discord channel or thread, newest first, with their IDs, files and reactions. isOwn marks what the bot itself sent.",
   effect: "read",
   input: z.strictObject({
     channelId,
-    limit: z
-      .int()
-      .min(1)
-      .max(100)
-      .default(25)
-      .describe("How many to return at most."),
+    limit: limit(100, 25),
+    before: beforeMessage,
   }),
-  run: (input, context) => getMessages(context, input.channelId, input.limit),
+  run: (input, context) => getMessages(context, input),
 });

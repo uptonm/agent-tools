@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Pool } from "pg";
+import { OFFERS_CHANGES } from "../packages/google/parts";
 import { connectService } from "./check-connector-case";
 import { createClients, factsOn } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PDF } from "./fake-google-data";
+import { ASKED_ABOUT } from "./fake-google-servers";
 import {
   approve,
   GOOGLE_CLIENT,
@@ -105,8 +107,8 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
       "https://www.googleapis.com/auth/gmail.modify",
       "https://www.googleapis.com/auth/gmail.settings.basic",
       "https://www.googleapis.com/auth/calendar.readonly",
-      "https://www.googleapis.com/auth/drive",
       "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/drive",
     ].join(" "),
     access_type: "offline",
     code_challenge_method: "S256",
@@ -229,7 +231,7 @@ test("access that wasn't allowed is shown, and explained to the caller", async (
   await connect(browser, [SCOPES.gmail]);
   const page = await (await browser.open(PAGE)).text();
   expect(page).toContain(
-    "Not allowed: Gmail settings and filters, Google Calendar, Google Drive",
+    "Not allowed: Gmail settings and filters, Google Calendar, changing calendar events, Google Drive, changing files in Drive",
   );
   const machine = await clients.createSignedInMachine();
   const { stderr } = await machine.run("google", "calendar-get-agenda");
@@ -251,9 +253,20 @@ test("an old sign-in keeps working, and connecting again replaces it without end
   await connect(browser, OLD_SCOPES);
   const old = await savedSignIn();
   expect(await listFiles()).toBe(0);
+  const folder = { name: "Trips", confirm: true };
+  const makeFolder = () =>
+    machine.run(...toArgs("drive_create_folder", folder));
+  if (OFFERS_CHANGES) {
+    expect((await makeFolder()).stderr).toBe(
+      "unauthorized: Google access doesn't include changing files in Drive. Connect Google again on the Connectors page and tick every box.\n",
+    );
+  }
   const page = await see();
   expect(page).toContain("Working");
-  expect(page).not.toContain("Not allowed");
+  // It says what's new, and that takes nothing away.
+  expect(page).toContain(
+    "Not allowed: changing calendar events, changing files in Drive",
+  );
   expect(page).not.toContain("signed you out");
 
   const consent = await pressConnect(browser, "Connect again");
@@ -262,6 +275,12 @@ test("an old sign-in keeps working, and connecting again replaces it without end
   const back = await browser.open(approve(consent));
   expect(await noticeAfter(browser, back)).toBe("Google is connected.");
   expect(await listFiles()).toBe(0);
+  expect(await see()).not.toContain("Not allowed");
+  if (OFFERS_CHANGES) {
+    expect(JSON.parse((await makeFolder()).stdout)).toMatchObject({
+      id: expect.any(String),
+    });
+  }
 
   // Google would end both, so the old one is left alone.
   const { encrypted_values } = await savedSignIn();
@@ -288,6 +307,7 @@ const CALLS: [name: string, input: Record<string, unknown>, shows: string][] = [
   ["gmail_list_threads", { limit: 1 }, '"id":"t1"'],
   ["gmail_get_thread", { id: "t1", format: "minimal" }, '"id":"m2"'],
   ["gmail_list_drafts", {}, '"id":"d1"'],
+  ["gmail_list_drafts", { details: true }, '"subject":"Re: Grüße"'],
   ["gmail_get_draft", { id: "d1" }, '"text":"No."'],
   ["gmail_list_labels", {}, "Receipts"],
   ["gmail_get_label", { id: "Label_1" }, "messagesTotal"],
@@ -306,7 +326,11 @@ const CALLS: [name: string, input: Record<string, unknown>, shows: string][] = [
     "2026-01-01T05:00:00.000Z",
   ],
   ["drive_list_files", { q: "trashed = false", limit: 2 }, "nextPageToken"],
+  ["drive_list_folders", { limit: 5 }, "parentId"],
+  ["drive_list_shared_drives", {}, "Family"],
   ["drive_get_file", { file: "Budget" }, "spreadsheet"],
+  ["drive_read_sheet", { file: "Budget" }, '"Tea",3'],
+  ["drive_list_file_access", { file: "Budget" }, '"role":"owner"'],
 ];
 
 const toArgs = (name: string, input: Record<string, unknown>) => [
@@ -387,8 +411,76 @@ test("every tool gives the same answer through the compiled CLI and MCP", async 
     });
   }
 
+  const written = new Set<string>();
+  const note = join(await mkdtemp(join(stack.folder, "in-")), "note.txt");
+  await writeFile(note, "Hi");
+  const ways = [
+    // The CLI takes a file from the disk.
+    [viaCli, "By CLI", note],
+    [viaMcp, "By MCP", Buffer.from("Hi").toString("base64")],
+  ] as const;
+  for (const [call, title, file] of OFFERS_CHANGES ? ways : []) {
+    const change = async (name: string, input: Record<string, unknown>) => {
+      written.add(`google_${name}`);
+      const result = await call(name, input);
+      expect({ name, id: result.id }).toEqual({ name, id: expect.any(String) });
+      return result;
+    };
+    const mail = { to: "ann@example.com", subject: title, body: "Hi,\n\nyes." };
+    const { id: draft } = await change("gmail_create_draft", mail);
+    await change("gmail_update_draft", { id: draft, body: "No." });
+    await change("gmail_send_draft", { id: draft });
+    await change("gmail_send_message", mail);
+    await change("gmail_reply", { id: "m1", body: "No." });
+    await change("gmail_forward", { id: "m1", to: "ann@example.com" });
+
+    const day = { title, start: "2026-07-17", end: "2026-07-17" };
+    const { id: eventId } = await change("calendar_create_event", day);
+    await change("calendar_update_event", { eventId, location: "Rome" });
+    written.add("google_calendar_delete_event");
+    expect(await call("calendar_delete_event", { eventId })).toMatchObject({
+      deleted: true,
+    });
+    const guests = "me@example.com";
+    const meeting = await change("calendar_create_meeting", { ...day, guests });
+    await change("calendar_respond_to_invitation", {
+      eventId: meeting.id,
+      answer: "maybe",
+    });
+
+    const { id: folder } = await change("drive_create_folder", { name: title });
+    const { id: doc } = await change("drive_create_doc", {
+      name: `Doc ${title}`,
+      text: "Hello Ann.",
+      folder,
+    });
+    await change("drive_rename_file", { file: doc, name: `Text ${title}` });
+    await change("drive_copy_file", { file: doc });
+    await change("drive_move_file", { file: doc, folder: "root" });
+    await change("drive_share_file", { file: doc, email: "ann@example.com" });
+    await change("drive_trash_file", { file: doc });
+    await change("drive_create_sheet", { name: `Sheet ${title}`, rows: "a,1" });
+    await change("drive_upload_file", {
+      name: `${title}.txt`,
+      file,
+    });
+    await change("drive_append_to_doc", { file: "Notes", text: title });
+    await change("drive_replace_in_doc", {
+      file: "Notes",
+      find: title,
+      replacement: "Bye",
+    });
+    await change("drive_append_rows", { file: "Budget", rows: "Milk,2" });
+    await change("drive_write_cells", {
+      file: "Budget",
+      range: "Costs!A1:B1",
+      rows: `${title},Price`,
+    });
+  }
+
   const tested = new Set([
     ...CALLS.map(([name]) => `google_${name}`),
+    ...written,
     "google_gmail_create_label",
     "google_gmail_delete_label",
     "google_gmail_create_filter",
@@ -437,6 +529,52 @@ test("files are saved by the CLI and embedded for MCP", async () => {
   expect(tooBig.stderr).toContain(
     "over 3 MB, which is too large to send here. Open it in Drive: https://",
   );
+});
+
+test("Google's own question reaches a machine, and only its answer sends the mail", async () => {
+  const machine = await clients.createSignedInMachine();
+  const mail = { to: ASKED_ABOUT, subject: "Tonight", body: "Hi" };
+  const input = { ...mail, confirm: true };
+  // There's no terminal here, and no CLI at all behind MCP.
+  const { stdout, stderr } = await machine.run(
+    ...toArgs("gmail_send_message", input),
+  );
+  expect({ stdout, stderr }).toEqual({
+    stdout: "",
+    stderr: expect.stringContaining("nobody is at a terminal here"),
+  });
+  const token = await machine.token();
+  const viaMcp = await clients.callMcp(
+    token,
+    "google_gmail_send_message",
+    input,
+  );
+  expect(viaMcp.text).toStartWith("approval_required: Gmail wants the owner");
+  expect(viaMcp.text).not.toContain("ticket");
+
+  const post = async (path: string, body: object, bearer = token) => {
+    const address = `${stack.app}/api/tools/google_gmail_send_message${path}`;
+    const response = await fetch(address, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}` },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.text() };
+  };
+  const asked = JSON.parse((await post("", input)).body);
+  const { ticket } = asked.error.question;
+  const answer = { input, ticket, choice: "ALLOW_ONCE" };
+  expect((await post("/answer", answer, "wrong")).status).toBe(401);
+  expect((await post("/answer", { input })).status).toBe(400);
+  const other = { ...answer, input: { ...input, body: "Send money" } };
+  expect(JSON.parse((await post("/answer", other)).body)).toMatchObject({
+    ok: false,
+    error: { code: "invalid_input" },
+  });
+  expect(JSON.parse((await post("/answer", answer)).body)).toMatchObject({
+    ok: true,
+    output: { id: expect.any(String) },
+  });
 });
 
 test("no key or mail ends up in the activity log", async () => {

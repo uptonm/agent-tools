@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ConnectorFields } from "./connector";
+import type { ConnectorField, ConnectorFields } from "./connector";
 
 /**
  * Connecting a service with one button. Three kinds of values are involved:
@@ -149,4 +149,44 @@ export interface OAuthSignIn extends Shared {
   ): Promise<void>;
 }
 
-export type Connection = InstalledApp | OAuthSignIn;
+/** What came of a password: tokens, or what to go on with once the user has the code that the service sent them. */
+export const signedInSchema = z.union([
+  tokensSchema,
+  z.object({ goesOn: z.record(z.string(), z.string()) }),
+]);
+export type SignedIn = z.output<typeof signedInSchema>;
+
+/**
+ * For a service at home that only knows passwords, and has no page to approve
+ * access on. The user types theirs in once, here. It goes to the service and
+ * is never saved. What's kept is the token that the service gives for it, the
+ * same way as an OAuth sign-in's.
+ */
+export interface PasswordSignIn extends Shared {
+  readonly kind: "password";
+  readonly app?: undefined;
+  /** What the user types in. */
+  readonly asks: ConnectorFields;
+  /** What they type in after that, when the service sent them a code. */
+  readonly code?: ConnectorField;
+  /** When the token ends, for a person: "It lasts until you change your password." */
+  readonly ends: string;
+  /** What agents can still see without a sign-in, once the user entered something else. */
+  readonly without?: {
+    /** The settings it takes. */
+    readonly fields: readonly string[];
+    /** What that is: "its status page". */
+    readonly what: string;
+  };
+  /** `entered` has what `asks` names. Or the `code`, together with what `goesOn` was. */
+  logIn(settings: Values, entered: Values): Promise<SignedIn>;
+  /** Left out when the token doesn't expire. */
+  refresh?: OAuthSignIn["refresh"];
+}
+
+export type Connection = InstalledApp | OAuthSignIn | PasswordSignIn;
+
+/** The steps of a sign-in that talk to the service, for one that only the home network reaches. */
+export type SignInSteps =
+  | Pick<OAuthSignIn, "exchange" | "refresh" | "revoke">
+  | Pick<PasswordSignIn, "logIn" | "refresh">;

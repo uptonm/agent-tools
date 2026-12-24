@@ -5,7 +5,14 @@ import {
   verify,
 } from "node:crypto";
 import { z } from "zod";
+import { answerChange, answerLook, type Change } from "./fake-github-changes";
 import * as data from "./fake-github-data";
+import {
+  answerLog,
+  EMPTY_REPO,
+  LOOK_QUERIES,
+  LOOKS_AROUND,
+} from "./fake-github-looks";
 
 /**
  * Stands in for GitHub, both the website and the API, from the App's point of
@@ -29,10 +36,11 @@ interface App {
 /** What the tools need. Written out here, so a change to what the App asks for shows up. */
 export const PERMISSIONS = {
   metadata: "read",
-  contents: "read",
-  pull_requests: "read",
-  issues: "read",
-  actions: "read",
+  contents: "write",
+  pull_requests: "write",
+  issues: "write",
+  actions: "write",
+  workflows: "write",
   checks: "read",
   statuses: "read",
 };
@@ -149,6 +157,7 @@ const QUERIES: Record<
       toReview: take(searchPrs(String(toReview)), 20),
     }),
   },
+  ...LOOK_QUERIES,
 };
 
 function answerQuery(body: unknown, granted: Permissions): Response {
@@ -165,7 +174,11 @@ function answerQuery(body: unknown, granted: Permissions): Response {
   return answer ? json({ data: answer }) : fail("NOT_FOUND");
 }
 
-function answerRest(request: Request, granted: Permissions): Response {
+function answerRest(
+  request: Request,
+  granted: Permissions,
+  made: Change[],
+): Response | Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   const limit = Number(searchParams.get("per_page"));
   const pageNumber = Number(searchParams.get("page") ?? 1);
@@ -208,10 +221,16 @@ function answerRest(request: Request, granted: Permissions): Response {
     });
   }
 
+  if (pathname.startsWith(`/repos/${EMPTY_REPO}/commits`)) {
+    return json({ message: "SECRET-DETAIL" }, 409);
+  }
   const root = `/repos/${data.REPO}`;
   if (pathname === root) return json(data.repo);
   if (!pathname.startsWith(`${root}/`)) return notFound();
   const rest = pathname.slice(root.length + 1);
+  if (request.method !== "GET") {
+    return answerChange(request, rest, granted, made);
+  }
 
   if (rest === "actions/runs") {
     return answers("actions", () => {
@@ -226,29 +245,29 @@ function answerRest(request: Request, granted: Permissions): Response {
       return json({ total_count: found.length, workflow_runs });
     });
   }
-  if (rest === "actions/runs/900") {
-    return answers("actions", () => json(data.runs[0]));
-  }
-  if (rest === "actions/runs/900/jobs") {
-    return answers("actions", () => json({ total_count: 1, jobs: data.jobs }));
-  }
   if (rest === "releases") {
     return answers("contents", () => json(data.releases.slice(0, limit)));
   }
-  if (rest === "pulls/3" || rest === "pulls/4") {
-    return answers("pull_requests", () => {
-      const isDiff = request.headers.get("accept")?.endsWith(".diff");
-      if (!isDiff) throw new Error("Only diffs are read from here.");
-      return new Response(rest === "pulls/3" ? data.PATCH : data.LONG_PATCH);
-    });
+  const isDiff = request.headers.get("accept")?.endsWith(".diff");
+  if (isDiff && (rest === "pulls/3" || rest === "pulls/4")) {
+    return answers(
+      "pull_requests",
+      () => new Response(rest === "pulls/3" ? data.PATCH : data.LONG_PATCH),
+    );
   }
-  if (rest === "pulls/2") return json({ message: "SECRET-DETAIL" }, 406);
+  if (isDiff && rest === "pulls/2") {
+    return json({ message: "SECRET-DETAIL" }, 406);
+  }
   if (rest === "pulls/3/files") {
     return answers("pull_requests", () =>
       json(data.files.slice((pageNumber - 1) * limit, pageNumber * limit)),
     );
   }
-  return notFound();
+  return (
+    answerLook(request, rest, granted, LOOKS_AROUND) ??
+    answerLook(request, rest, granted) ??
+    notFound()
+  );
 }
 
 export function startFakeGithub() {
@@ -260,6 +279,10 @@ export function startFakeGithub() {
   let failures = 0;
   /** The path of every request. */
   const asked: string[] = [];
+  /** Whether to fail the next change, after it was sent. */
+  let failsChange = false;
+  /** Every change that was made in the repo. */
+  const made: Change[] = [];
 
   function register(fields: Pick<App, "permissions" | "setupUrl">) {
     const { publicKey, privateKey } = generateKeyPairSync("rsa", {
@@ -317,6 +340,7 @@ export function startFakeGithub() {
     async fetch(request) {
       const { pathname } = new URL(request.url);
       asked.push(pathname);
+      if (pathname.startsWith("/log-storage/")) return answerLog(request);
 
       const slug = pathname.match(/^\/apps\/([\w-]+)$/)?.[1];
       if (slug) {
@@ -376,6 +400,11 @@ export function startFakeGithub() {
         failures--;
         return new Response("Unicorn!", { status: 502 });
       }
+      const isChange = request.method !== "GET" && pathname !== "/graphql";
+      if (isChange && failsChange) {
+        failsChange = false;
+        return new Response("Unicorn!", { status: 502 });
+      }
       if (limits) {
         // The app never needs more than this to hand out the CLI.
         const isLeast =
@@ -404,15 +433,19 @@ export function startFakeGithub() {
       }
       return pathname === "/graphql"
         ? answerQuery(await request.json(), app.permissions)
-        : answerRest(request, app.permissions);
+        : answerRest(request, app.permissions, made);
     },
   });
 
   return {
     url: server.url.origin,
     asked,
+    made,
     goDown(requests: number) {
       failures = requests;
+    },
+    failChange() {
+      failsChange = true;
     },
     /** Publishes a release of the CLI. */
     publishCli(release: CliRelease | undefined) {

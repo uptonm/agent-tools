@@ -9,7 +9,14 @@ const fake = startFakeUnifi();
 beforeEach(() => fake.reset());
 afterAll(() => fake.stop());
 
+/** Set by the tests about the machine at home. */
+let known: Pick<ToolContext, "ownAddresses" | "ownHosts">;
+beforeEach(() => {
+  known = { ownHosts: async () => ["tools.example.com"] };
+});
+
 const context = (fields: Record<string, string> = {}): ToolContext => ({
+  ...known,
   userId: "user_owner",
   keys: {
     read: async () => ({ address: fake.address, apiKey: UNIFI_KEY, ...fields }),
@@ -107,9 +114,16 @@ test("a port is power-cycled through the official API when the key can't use the
   ]);
   fake.reset();
 
-  expect(
-    await refusalOf(call("power_cycle_port", { ...input, port: 99 })),
-  ).toBe("upstream: UniFi refused (api.err.InvalidPort).");
+  fake.controls.refuseQuietly = true;
+  expect(await refusalOf(call("power_cycle_port", input))).toBe(
+    "upstream: UniFi refused (api.err.InvalidPort).",
+  );
+  expect(await refusalOf(call("power_cycle_port", { ...input, port: 9 }))).toBe(
+    "invalid_input: Rack Switch has no port 9, only 4.",
+  );
+  expect(await refusalOf(call("power_cycle_port", { ...input, port: 3 }))).toBe(
+    "invalid_input: Port 3 of Rack Switch gives no power.",
+  );
   expect(
     await refusalOf(call("power_cycle_port", { ...input, device: "Hall AP" })),
   ).toBe("invalid_input: Hall AP is not a switch.");
@@ -139,6 +153,7 @@ test("a wrong key, site or voucher is explained", async () => {
   );
   expect(await unifi.status(context())).toEqual({
     site: "My home",
+    connectedDevices: "121",
     networkVersion: "10.4.57",
   });
 });

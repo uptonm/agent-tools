@@ -7,11 +7,12 @@ import {
   optionalDate,
   optionalNumber,
   optionalText,
+  optionalUrl,
   toPercent,
 } from "./fields";
 import { maintenanceSchema } from "./maintenance";
 
-const incidentSchema = z
+export const incidentSchema = z
   .object({
     id: optionalNumber,
     style: optionalText,
@@ -36,7 +37,7 @@ const groupSchema = z.object({
       id: z.number(),
       name: z.string().min(1),
       type: optionalText,
-      url: optionalText,
+      url: optionalUrl,
       // Kuma sends "" when it has no valid certificate.
       certExpiryDaysRemaining: optionalNumber,
       validCert: z.boolean().nullable().catch(null),
@@ -53,6 +54,8 @@ const pageSchema = z.object({
     showCertificateExpiry: z.boolean().catch(false),
   }),
   incident: incidentSchema.nullish(),
+  /** Since 2.1, instead of the one above. */
+  incidents: z.array(incidentSchema).nullish(),
   publicGroupList: z.array(groupSchema),
   maintenanceList: z.array(maintenanceSchema),
 });
@@ -82,6 +85,7 @@ export async function readStatusPage(
   ]);
   if (!page) throw missing;
   const { config, incident, publicGroupList, maintenanceList } = page;
+  const incidents = page.incidents ?? (incident ? [incident] : []);
   return {
     ...config,
     slug: config.slug ?? slug,
@@ -96,9 +100,10 @@ export async function readStatusPage(
         url: monitor.url,
         certExpiryDays: monitor.certExpiryDaysRemaining,
         validCert: monitor.validCert,
+        paused: null,
       })),
     })),
-    incident: incident ?? null,
+    incidents,
     maintenances: maintenanceList,
     beats: new Map(Object.entries(heartbeats?.heartbeatList ?? {})),
     uptime: new Map(

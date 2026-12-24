@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
 import type { DeviceSearch, HomeBoxConnector } from "@agent-tools/internal";
-import { neighboursOf } from "../apps/cli/serve/own-network";
-import { createSearch } from "../apps/cli/serve/search";
+import { addressesIn, neighboursOf } from "../apps/cli/serve/own-network";
+import { createSearch, lookAt } from "../apps/cli/serve/search";
 import { startFakeBeszel } from "./fake-beszel";
 import { createCertificate } from "./fake-clerk";
 import { startFakeHomeAssistant } from "./fake-home-assistant";
@@ -155,6 +155,20 @@ test("a search only gets public pages, and follows no redirect", async () => {
   await Promise.all([other.stop(), stranger.stop()]);
 });
 
+test("a look at a typed address says what answers there", async () => {
+  const unifi = findable.find(({ service }) => service === "unifi");
+  if (!unifi) throw new Error("No UniFi.");
+  const { key, cert } = createCertificate(folder);
+  const tls = { key: Bun.file(key), cert: Bun.file(cert) };
+  const console = startFakeUnifi({ tls });
+  const other = startFakeBeszel();
+  const look = (address: string) => lookAt(address, at(unifi));
+  expect(await look(console.address)).toEqual({ is: "it", isTrusted: false });
+  expect((await look(other.address)).is).toBe("something-else");
+  await Promise.all([console.stop(), other.stop()]);
+  expect((await look(console.address)).is).toBe("nothing");
+});
+
 test("a search says when nobody signed the certificate", async () => {
   const secure = startFakeHomeAssistant(createCertificate(folder));
   const [assistant] = findable;
@@ -290,3 +304,26 @@ function entry(address: string, prefix: number) {
     ...{ netmask: "", mac: "", internal: false },
   };
 }
+
+test("the machine at home knows itself by its own addresses, and not by those of a VPN or a container", () => {
+  const cable = { ...entry("192.168.1.20", 24), mac: "AA:BB:CC:00:00:01" };
+  const wifi = { ...entry("192.168.1.21", 24), mac: "AA:BB:CC:00:00:02" };
+  const noMac = "00:00:00:00:00:00";
+  expect(
+    addressesIn({
+      lo: [{ ...entry("127.0.0.1", 8), internal: true, mac: noMac }],
+      eth0: [cable, { ...cable, address: "192.168.1.9" }],
+      wlan0: [wifi],
+      docker0: [{ ...entry("172.17.0.1", 16), mac: "02:42:00:00:00:01" }],
+      tailscale0: [{ ...entry("100.64.0.9", 10), mac: noMac }],
+      eth1: [{ ...entry("192.168.2.1", 24), mac: noMac }],
+    }),
+  ).toEqual([
+    cable.mac,
+    "192.168.1.20",
+    "192.168.1.9",
+    wifi.mac,
+    "192.168.1.21",
+    "192.168.2.1",
+  ]);
+});

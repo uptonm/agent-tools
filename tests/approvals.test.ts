@@ -119,6 +119,10 @@ async function see(id: string) {
 const approve = async (id: string) =>
   app.approve(OWNER, id, (await see(id)).seen);
 
+/** For a request without a question from the service. */
+const start = (id: string) =>
+  app.startRequest({ userId: OWNER, id, encryptedQuestion: null });
+
 async function rowOf(id: string) {
   const { rows } = await database.query(
     "select * from approvals where id = $1",
@@ -189,13 +193,13 @@ test("an approved call runs, and the agent gets the tool's own answer", async ()
   const decision = await approve(id);
   expect(decision).toMatchObject({ status: "done", result: { ok: true } });
   expect(sent).toEqual([COMMENT.body]);
+  const answer = await answerFor(agent, id);
   const direct = await app.callTool(
     { ...agent, levels: new Map([["linear", "allow"]]) },
     "mcp",
     "linear_comment_on_issue",
     COMMENT,
   );
-  const answer = await answerFor(agent, id);
   if (!answer.ok || !direct.ok) throw new Error("It failed.");
   expect(Object.keys(Object(answer.output))).toEqual(
     Object.keys(Object(direct.output)),
@@ -257,6 +261,7 @@ test("the tool's own failure is the answer too", async () => {
   const agent = await addAgent();
   const id = await ask(agent, { issue: "ENG-999" });
   await approve(id);
+  const answer = await answerFor(agent, id);
   const direct = await app.callTool(
     { ...agent, levels: new Map([["linear", "allow"]]) },
     "mcp",
@@ -264,7 +269,7 @@ test("the tool's own failure is the answer too", async () => {
     { ...COMMENT, issue: "ENG-999" },
   );
   expect(direct.ok).toBe(false);
-  expect(await answerFor(agent, id)).toEqual(direct);
+  expect(answer).toEqual(direct);
 });
 
 test("a denied call never runs, and the agent hears no", async () => {
@@ -290,7 +295,7 @@ test("a request runs out after a day", async () => {
   });
   await wait(id, "2 minutes");
   // Even before anything tidied up.
-  expect(await app.startRequest(OWNER, id)).toBe(false);
+  expect(await start(id)).toBeUndefined();
   expect(await app.approve(OWNER, id, seen)).toEqual({ status: "expired" });
   expect(await answerFor(agent, id)).toMatchObject({
     output: { status: "expired" },
@@ -337,8 +342,8 @@ test("a server that stops halfway leaves a call that may have run, and nothing r
   const id = await ask(agent);
   const { seen } = await see(id);
   // What is left when the server stops right after it started.
-  expect(await app.startRequest(OWNER, id)).toBe(true);
-  expect(await app.startRequest(OWNER, id)).toBe(false);
+  expect(await start(id)).toBeString();
+  expect(await start(id)).toBeUndefined();
   expect(await app.approve(OWNER, id, seen)).toEqual({ status: "running" });
   expect(await ask(agent)).toBe(id);
   expect(await answerFor(agent, id)).toMatchObject({
@@ -354,7 +359,7 @@ test("a server that stops halfway leaves a call that may have run, and nothing r
   expect(await answerFor(agent, id)).toMatchObject({
     output: {
       status: "unknown",
-      message: expect.stringContaining("The change may have been made"),
+      message: expect.stringContaining("It may have run"),
     },
   });
   expect(sent).toEqual([]);
@@ -367,7 +372,7 @@ test("a server that stops halfway leaves a call that may have run, and nothing r
 test("an answer that comes after all still counts", async () => {
   const agent = await addAgent();
   const id = await ask(agent);
-  await app.startRequest(OWNER, id);
+  await start(id);
   await wait(id, "11 minutes");
   await app.tidyRequests();
   const request = await app.readRequest(OWNER, id);
@@ -502,6 +507,27 @@ test("another level that still allows it, or another service, changes nothing", 
   expect(await approve(id)).toMatchObject({ status: "done" });
 });
 
+test("a call that already asked isn't made again on Allow until the agent has the answer", async () => {
+  const agent = await addAgent();
+  const now = { ...agent, levels: new Map([["linear", "allow"]] as const) };
+  // Otherwise it would run now, and once more with the owner's yes.
+  const id = await ask(agent);
+  expect(await ask(now)).toBe(id);
+  expect(sent).toEqual([]);
+  expect(await approve(id)).toMatchObject({ status: "done" });
+  expect(await ask(now)).toBe(id);
+  expect(sent).toHaveLength(1);
+  expect((await answerFor(now, id)).ok).toBe(true);
+  expect((await comment(now)).ok).toBe(true);
+  expect(sent).toHaveLength(2);
+
+  // Their no holds just as long.
+  const other = await ask(agent, { body: "Another" });
+  await app.deny(OWNER, other);
+  expect(await ask(now, { body: "Another" })).toBe(other);
+  expect(sent).toHaveLength(2);
+});
+
 test.each([
   [
     "connected again",
@@ -623,9 +649,7 @@ test("the owner is never asked about more than they can read", async () => {
   expect(await comment(agent, { body: "x".repeat(20_001) })).toMatchObject({
     error: {
       code: "invalid_input",
-      message: expect.stringContaining(
-        "The limit is 20000. Nothing was changed.",
-      ),
+      message: expect.stringContaining("The limit is 20000. It didn't run."),
     },
   });
   expect(await countRequests()).toBe(1);
@@ -722,6 +746,40 @@ test("what a call came to gets back when the log can't be written", async () => 
   for (const text of ["ENG-", "privately", "private words", OWNER]) {
     expect(lines).not.toContain(text);
   }
+});
+
+test("a change is in the log before it runs, and only once after it", async () => {
+  const agent = allowed(await addAgent());
+  const { fetch } = globalThis;
+  const during: unknown[] = [];
+  const look = async (...asked: Parameters<typeof fetch>) => {
+    during.push(...(await app.listCalls(OWNER)));
+    return fetch(...asked);
+  };
+  globalThis.fetch = Object.assign(look, fetch);
+  const result = await comment(agent).finally(() => {
+    globalThis.fetch = fetch;
+  });
+  expect(result.ok).toBe(true);
+  expect(during[0]).toMatchObject({
+    tool: "linear_comment_on_issue",
+    agent: "Muse",
+    errorCode: "unfinished",
+    errorMessage: expect.stringContaining("may have changed something"),
+  });
+  const calls = await app.listCalls(OWNER);
+  expect(calls).toMatchObject([{ errorCode: null, errorMessage: null }]);
+
+  // The server stops before the end, or the database does.
+  await whileRefusing(
+    { table: "activity", when: "new.error_code is null" },
+    async () => {
+      expect((await comment(agent)).ok).toBe(true);
+    },
+  );
+  expect((await app.listCalls(OWNER))[0]).toMatchObject({
+    errorCode: "unfinished",
+  });
 });
 
 test("a log that hangs holds nobody up for long", async () => {
@@ -844,7 +902,7 @@ test("an approved call whose end can't be saved never runs again", async () => {
   await wait(id, "11 minutes");
   expect(await app.approve(OWNER, id, seen)).toEqual({ status: "unknown" });
   expect(await answerFor(agent, id)).toMatchObject({
-    output: { message: expect.stringContaining("may have been made") },
+    output: { message: expect.stringContaining("may have run") },
   });
   expect(sent).toEqual([COMMENT.body]);
 }, 20_000);

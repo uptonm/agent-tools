@@ -13,7 +13,7 @@ import { LonePage } from "../../design/lone-page";
 import { AccountEmail } from "../../frame/account-actions";
 import { readCode } from "../../machine-code";
 import { systemName } from "../../system-name";
-import { Untrusted } from "../untrusted";
+import { Name } from "../untrusted";
 import { answerRequest } from "./actions";
 import { AnswerButton, ConnectButton } from "./answer-button";
 import { CodeStep } from "./code-step";
@@ -73,8 +73,8 @@ function Question({ request, next }: { request: Asked; next: Next }) {
     >
       <DescriptionList
         items={[
-          { label: "It calls itself", value: <Untrusted text={name} /> },
-          { label: "System", value: <Untrusted text={systemName(system)} /> },
+          { label: "It calls itself", value: <Name text={name} /> },
+          { label: "System", value: <Name text={systemName(system)} /> },
           { label: "Code", value: code },
           {
             label: "Asked",

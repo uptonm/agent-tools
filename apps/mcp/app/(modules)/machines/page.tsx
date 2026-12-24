@@ -16,6 +16,7 @@ import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { systemName } from "../../../system-name";
 import { ago, dayOf } from "../../../time";
+import { Name } from "../../untrusted";
 import { InstallCommand } from "./install-command";
 import styles from "./page.module.css";
 
@@ -45,31 +46,8 @@ export default async function Machines() {
                 description="Revoke what you don't recognize. It loses access right away."
               />
               <Card flush>
-                {signedIn.map(({ id, name, system, createdAt, lastSeenAt }) => (
-                  <ListRow
-                    key={id}
-                    lead={<AppIconTile name={name} icon="laptop" size={28} />}
-                    title={name}
-                    subtitle={`${systemName(system)}, since ${dayOf(createdAt)}`}
-                    trail={
-                      <span className="ls-time">
-                        {lastSeenAt ? ago(lastSeenAt) : "Never used"}
-                      </span>
-                    }
-                    actions={
-                      <form action={revoke}>
-                        <input type="hidden" name="id" value={id} />
-                        <SubmitButton
-                          size="sm"
-                          variant="danger"
-                          working="Revoking…"
-                          aria-label={`Revoke ${name}`}
-                        >
-                          Revoke
-                        </SubmitButton>
-                      </form>
-                    }
-                  />
+                {signedIn.map((machine) => (
+                  <SignedIn key={machine.id} machine={machine} />
                 ))}
               </Card>
             </section>
@@ -94,7 +72,7 @@ export default async function Machines() {
                   <ListRow
                     key={id}
                     lead={<AppIconTile name={name} icon="laptop" size={28} />}
-                    title={name}
+                    title={<Name text={name} />}
                     subtitle={systemName(system)}
                     trail={
                       <span className="ls-time">
@@ -109,5 +87,38 @@ export default async function Machines() {
         </div>
       </Page>
     </>
+  );
+}
+
+function SignedIn({
+  machine: { id, name, system, createdAt, lastSeenAt, isHomeConnection },
+}: {
+  machine: Awaited<ReturnType<typeof listMachines>>[number];
+}) {
+  const about = `${systemName(system)}, since ${dayOf(createdAt)}`;
+  return (
+    <ListRow
+      lead={<AppIconTile name={name} icon="laptop" size={28} />}
+      title={<Name text={name} />}
+      subtitle={isHomeConnection ? `Only for Home Connection. ${about}` : about}
+      trail={
+        <span className="ls-time">
+          {lastSeenAt ? ago(lastSeenAt) : "Never used"}
+        </span>
+      }
+      actions={
+        <form action={revoke}>
+          <input type="hidden" name="id" value={id} />
+          <SubmitButton
+            size="sm"
+            variant="danger"
+            working="Revoking…"
+            aria-label={`Revoke ${name}`}
+          >
+            Revoke
+          </SubmitButton>
+        </form>
+      }
+    />
   );
 }

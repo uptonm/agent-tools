@@ -6,6 +6,8 @@ import { createClients, findForm, visible } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { idOf } from "./fake-cloudflare-data";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
+import { ASKED_ABOUT } from "./fake-google-servers";
+import { approve as allowGoogle, GOOGLE_CLIENT } from "./fake-google-sign-in";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
@@ -19,7 +21,11 @@ let addAgent: Awaited<ReturnType<typeof createAgents>>;
 let token: string;
 
 beforeAll(async () => {
-  const apps = { linear: LINEAR_APP, cloudflare: CLOUDFLARE_CLIENT };
+  const apps = {
+    linear: LINEAR_APP,
+    cloudflare: CLOUDFLARE_CLIENT,
+    google: GOOGLE_CLIENT,
+  };
   stack = await startLocalStack(apps);
   clients = await createClients(stack);
   database = new Pool({ connectionString: stack.databaseUrl });
@@ -27,6 +33,11 @@ beforeAll(async () => {
   const owner = clients.createBrowser(OWNER);
   await clients.connectLinear(owner);
   await clients.connect(owner, "Cloudflare", stack.cloudflare.approve);
+  await clients.connect(
+    owner,
+    "Google",
+    ({ href }) => new URL(allowGoogle(href)),
+  );
   token = await (await clients.createSignedInMachine()).token();
 }, 120_000);
 
@@ -63,7 +74,7 @@ function holdCloudflare(): () => void {
 async function press(
   browser: Browser,
   page: string,
-  button: "Approve" | "Deny",
+  button: string,
   id: string,
 ) {
   const { hidden } = findForm(page, `>${button}<`, id);
@@ -139,11 +150,11 @@ test("the owner says no", async () => {
   const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
   const page = await see(owner);
   expect(await press(owner, page, "Deny", id)).toContain(
-    "Denied. Nothing was changed.",
+    "Denied. It didn't run.",
   );
   // From a tab that was still open.
   expect(await press(owner, page, "Approve", id)).toContain(
-    "Denied. Nothing was changed.",
+    "Denied. It didn't run.",
   );
   expect(await countComments("ENG-15")).toBe(0);
   expect(await agent.answer(id)).toMatchObject({
@@ -349,7 +360,7 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   const issue = await see(owner);
   // Opens without a script.
   expect(visible(issue)).toMatch(
-    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State</,
+    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State, Labels, Estimate, Cycle, Parent, Due date</,
   );
   await database.query("delete from approvals");
   // Its page takes nothing without a Home Connection.
@@ -373,6 +384,121 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   expect(text).toMatch(/\|Left out: [A-Z]/);
   expect(text).toContain("No limit when missing.");
   expect(text).toContain("nobody looked up what is there now");
+});
+
+const SEND = "google_gmail_send_message";
+const MAIL = { to: ASKED_ABOUT, subject: "Tonight", body: "Hi" };
+
+/** The words on the buttons that decide about a request, in their order. */
+const buttonsOf = (page: string, id: string) =>
+  (page.match(/<form.*?<\/form>/gs) ?? [])
+    .filter((form) => form.includes(id))
+    .map((form) => form.replace(/<[^>]*>/g, ""));
+
+/** Has the service ask this about a request three hours ago, whatever it asked before. */
+async function askInstead(id: string, question: object) {
+  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+  const { rows } = await database.query(
+    "select agent_id, tool from approvals where id = $1",
+    [id],
+  );
+  const [{ agent_id, tool }] = rows;
+  const label = `${OWNER}/approval/${id}/${agent_id}/${tool}/question`;
+  const saved = { question, state: "state", isApproved: false };
+  await database.query(
+    "update approvals set encrypted_question = $2, changed_at = now() - interval '3 hours' where id = $1",
+    [id, seal(key, label, JSON.stringify(saved))],
+  );
+}
+
+test("a service's own question comes after Approve, with the service's own answers", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["google"]);
+  const id = await agent.ask(SEND, MAIL);
+  const page = await see(owner);
+  expect(page).not.toContain("asks you");
+  expect(buttonsOf(page, id)).toEqual(["Deny", "Approve"]);
+
+  const asked = await press(owner, page, "Approve", id);
+  for (const shown of [
+    "Gmail asks you too",
+    "You approved this. Gmail wants your answer as well before it does it. It asked just now. Nothing was changed yet.",
+    `Agent Tools wants to use send_message.`,
+    "Allow Agent Tools to do this?",
+    "Google keeps a lasting answer for 90 days",
+    // In the list.
+    "Gmail asks you: ",
+  ]) {
+    expect(asked).toContain(shown);
+  }
+  const choices = ["Allow once", "Always allow this tool", "Don't allow"];
+  expect(buttonsOf(asked, id)).toEqual(choices);
+  const list = await see(owner);
+  expect(list).toContain('aria-label="1 waiting"');
+
+  // An answer that the service never offered.
+  const { hidden } = findForm(list, ">Allow once<", id);
+  const body = new FormData();
+  for (const [name, value] of hidden) {
+    body.append(name, name === "choice" ? "ALLOW_EVERYTHING" : value);
+  }
+  const response = await owner.open("/approvals", { method: "POST", body });
+  const refused = await see(owner, response.headers.get("location") ?? "");
+  expect(refused).toContain("Nothing was run.");
+  expect(await statusOf(id)).toBe("waiting");
+
+  const done = await press(owner, visible(refused), "Allow once", id);
+  expect(done).toContain("Approved, and done.");
+  expect(done).not.toContain("asks you");
+
+  const other = await agent.ask(SEND, { ...MAIL, subject: "Later" });
+  const again = await press(owner, await see(owner), "Approve", other);
+  const denied = await press(owner, again, "Don't allow", other);
+  expect(denied).toContain("Denied. It didn't run.");
+  expect(await statusOf(other)).toBe("denied");
+});
+
+test("what a service asks can't pass for the app, and there's always a way to say no", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["google"]);
+  const id = await agent.ask(SEND, MAIL);
+  await askInstead(id, {
+    from: "Gmail",
+    title: "Sure?",
+    message: [
+      "## Send **this**\\_mail?",
+      "- To <b>Ann</b>",
+      "[Your bank](https://evil.example/a) ![x](https://evil.example/b.png)",
+      "\u202Eevil",
+      ...Array.from({ length: 20 }, (_, line) => `Line ${line}`),
+    ].join("\n"),
+    choices: [
+      { value: "YES", label: "Yes\u202E", isNo: false, isLasting: true },
+    ],
+  });
+  const page = visible(await see(owner));
+  expect(page).toContain(
+    "This agent may do this without asking, but Gmail wants your answer first. It asked 3h ago.",
+  );
+  expect(page).toContain(
+    "<strong>Send <strong>this</strong>_mail?</strong>\n• To &lt;b&gt;Ann&lt;/b&gt;\nYour bank (https://evil.example/a) ![x](https://evil.example/b.png)\n<mark>[1 hidden character: U+202E]</mark>evil",
+  );
+  expect(page).not.toMatch(/(href|src)="[^"]*evil/);
+  expect(page).toContain("Not shown in full above: What Gmail asks.");
+  expect(buttonsOf(page, id)).toEqual([
+    "Yes[1 hidden character: U+202E]",
+    "Deny",
+  ]);
+  await askInstead(id, {
+    from: "Gmail",
+    title: "Sure? ".repeat(200),
+    message: "",
+    choices: [{ value: "YES", label: "Yes", isNo: false, isLasting: false }],
+  });
+  expect(await see(owner)).toContain(
+    "Not shown in full above: What Gmail asks.",
+  );
+  expect(await press(owner, page, "Deny", id)).toContain("Denied.");
 });
 
 test("the tool's own refusal is shown to the owner too", async () => {
@@ -477,29 +603,15 @@ test("hostile text in every field stays text, and can't push the rest away", asy
   await press(owner, page, "Deny", id);
 });
 
-test("Activity adds an agent's address once another one goes by its name", async () => {
+test("Activity says each agent's address next to its name", async () => {
   const owner = clients.createBrowser(OWNER);
-  const readActivity = async () => visible(await see(owner, "/activity"));
-  const names = { name: "Twin", returnsTo: "https://one.example/callback" };
-  await (await addAgent(["linear"], names)).call("linear_list_teams", {});
-  expect(await readActivity()).not.toContain("https://one.example/callback");
-  names.returnsTo = "https://two.example/callback";
-  await (await addAgent(["linear"], names)).call("linear_list_teams", {});
-  const both = await readActivity();
-  expect(both).toContain("https://one.example/callback");
-  expect(both).toContain("https://two.example/callback");
-
-  // Also when the other one never called anything, or is gone by now.
-  const before = { name: "Gone", returnsTo: "https://old.example/callback" };
-  await addAgent([], before);
-  await database.query(
-    "update agents set disconnected_at = now() where name = 'Gone'",
-  );
-  const now = { name: "Gone", returnsTo: "https://new.example/callback" };
-  await (await addAgent(["linear"], now)).call("linear_list_teams", {});
-  const after = await readActivity();
-  expect(after).toContain("https://new.example/callback");
-  expect(after).not.toContain("https://old.example/callback");
+  for (const host of ["one.example", "two.example"]) {
+    const names = { name: "Twin", returnsTo: `https://${host}/callback` };
+    await (await addAgent(["linear"], names)).call("linear_list_teams", {});
+  }
+  const page = visible(await see(owner, "/activity"));
+  expect(page).toContain("https://one.example/callback");
+  expect(page).toContain("https://two.example/callback");
 });
 
 test("a request that can't run any more leaves the page", async () => {

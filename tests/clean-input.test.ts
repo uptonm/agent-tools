@@ -1,13 +1,17 @@
 import { expect, test } from "bun:test";
-import { catalog } from "@agent-tools/catalog";
+import { catalog as offered } from "@agent-tools/catalog";
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { json } from "../packages/assistant/tools/inputs";
 import { proxied } from "../packages/cloudflare/tools/inputs";
 import { list } from "../packages/google/tools/inputs";
 import { issueRef, text } from "../packages/linear/tools/inputs";
+import { CLOUDFLARE_CASES } from "./cloudflare-cases";
 import { CONNECTOR_CASES } from "./connector-cases";
+import { GITHUB_CHANGES } from "./github-cases";
+import { changesThroughServers } from "./google-tools";
 import { HOME_LAB_CASES } from "./home-lab-cases";
+import { callsOf } from "./tool-case";
 
 // What the owner is shown has to be what runs, not what the agent typed.
 
@@ -63,6 +67,8 @@ test("bad input is refused as it is by the tool itself", () => {
   expect(() => tool.clean({ boddy: "a" })).toThrow("Unrecognized key");
 });
 
+const catalog = [...new Set([...offered, ...changesThroughServers])];
+
 const ID = "0123456789abcdef0123456789abcdef";
 const ZONE = { zone: "example.com", record: ID };
 /** For the tools whose calls aren't in the lists of cases. */
@@ -82,6 +88,43 @@ const MORE_CALLS: Record<string, object> = {
   google_gmail_delete_label: { id: "Label_1" },
   google_gmail_create_filter: { from: "shop@example.com", add: "a,b" },
   google_gmail_delete_filter: { id: "f1" },
+  google_gmail_create_draft: { to: "a@example.com", body: "Hi,\n\nyes." },
+  google_gmail_update_draft: { id: "d1", subject: "Lunch" },
+  google_gmail_send_draft: { id: "d1" },
+  google_gmail_send_message: {
+    to: "a@example.com, b@example.com",
+    subject: "Lunch",
+    body: "At noon?",
+  },
+  google_gmail_reply: { id: "m1", body: "Yes.", all: true },
+  google_gmail_forward: { id: "m1", to: "a@example.com" },
+  google_calendar_create_event: {
+    title: "Dentist",
+    start: "2026-07-17T09:00:00",
+    end: "2026-07-17T10:00:00",
+  },
+  google_calendar_create_meeting: {
+    title: "Plan",
+    start: "2026-07-17",
+    end: "2026-07-18",
+    guests: "a@example.com,b@example.com",
+  },
+  google_calendar_update_event: { eventId: "e1", addGuests: "a@example.com" },
+  google_calendar_delete_event: { eventId: "e1", notify: false },
+  google_calendar_respond_to_invitation: { eventId: "e1", answer: "maybe" },
+  google_drive_upload_file: { name: "a.txt", file: "SGk=" },
+  google_drive_create_folder: { name: "Trips" },
+  google_drive_create_doc: { name: "Rome", text: "Go.\n\nSoon." },
+  google_drive_create_sheet: { name: "Money", rows: "a,1\nb,2" },
+  google_drive_rename_file: { file: "Rome", name: "Roma" },
+  google_drive_copy_file: { file: "Rome" },
+  google_drive_move_file: { file: "Rome", folder: "Trips" },
+  google_drive_trash_file: { file: "Rome" },
+  google_drive_share_file: { file: "Rome", email: "a@example.com" },
+  google_drive_append_to_doc: { file: "Rome", text: "Bye." },
+  google_drive_replace_in_doc: { file: "Rome", find: "a", replacement: "b" },
+  google_drive_append_rows: { file: "Money", rows: "c,3" },
+  google_drive_write_cells: { file: "Money", range: "A1:B1", rows: "a,1" },
   cloudflare_create_dns_record: {
     zone: "example.com",
     type: "A",
@@ -92,6 +135,10 @@ const MORE_CALLS: Record<string, object> = {
   },
   cloudflare_update_dns_record: { ...ZONE, proxied: "on", comment: "a" },
   cloudflare_delete_dns_record: ZONE,
+  ...callsOf(CLOUDFLARE_CASES),
+  ...Object.fromEntries(
+    GITHUB_CHANGES.map(([name, input]) => [`github_${name}`, input]),
+  ),
 };
 const CALLS: Record<string, object> = Object.assign(
   {},
@@ -112,7 +159,7 @@ test("cleaning twice gives the same as once, for every tool that changes somethi
   const changing = catalog.filter(({ effect }) => effect !== "read");
   expect(changing.filter(({ name }) => !CALLS[name])).toEqual([]);
   const tried = catalog.filter(({ name }) => CALLS[name]);
-  expect(tried.length).toBeGreaterThan(190);
+  expect(tried.length).toBeGreaterThan(210);
   for (const { name, clean, check, effect } of tried) {
     const input = {
       ...CALLS[name],

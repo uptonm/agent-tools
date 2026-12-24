@@ -89,24 +89,26 @@ Commands that change something need `--confirm`. A flag set to `-` takes its tex
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner allows it on `/agents`, which gives it the defaults that each connector comes with. Each agent has a page of its own there, which changes what it may do. `docs/setup.md` has the steps. A machine's token works there too, as the bearer, and has no limits.
+Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the levels of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
 
 ## What happens on a merge
 
 [`ci.yml`](.github/workflows/ci.yml) runs everything that `bun run check` does, in four parts at the same time, and builds the CLI on every pull request. On `main` it goes on, one step after the other:
 
 1. **Deploy**, only if the checks passed. Vercel builds the app, runs new migrations and then goes live. If the build or a migration fails, the old version stays up.
-2. **Release**, only if the CLI changed: CI builds the last release's number again and compares the bytes. It's numbered `v1`, `v2` and so on, and holds the three binaries and `SHA256SUMS`. Each binary knows its number.
+2. **Release**, only if the CLI changed: CI builds the last release's number again and compares the bytes. It's numbered `v1`, `v2` and so on, and holds the three binaries and `SHA256SUMS`. Each binary knows its number. [AGENTS.md](AGENTS.md) says what counts as a change.
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.
+
+To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`. An older version also doesn't know what came after it: one from before all agents could be paused lets them go on, and gives Home Connection's own sign-in every tool. Revoke that one on the Machines page first if that matters.
 
 `agent-tools upgrade` replaces the CLI with the newest release, without a GitHub login, and `agent-tools version` says whether there is one. The hosted app gives a signed-in machine an address on GitHub's own storage that works for a few minutes. It finds it with its GitHub App, which has to be installed on this repo.
 
 `upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
 
-To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v28 or older that is signed out: those signed in at Clerk, and now say that they're too old.
+To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v29 or older that is signed out: those signed in at Clerk, and now say that they're too old.
 
-A machine signs in without Clerk. It makes its own token and sends only a hash of it. The app answers with a code, and the owner compares it on the page `/device` and presses **Connect**. So a page on another site that shares the Clerk app can't let a machine in, and whoever sees the link or the code gets nothing from it.
+A machine signs in without Clerk. It makes its own token, and the app only saves a hash of it. The token opens nothing until the owner says yes. The app answers with a code, and the owner compares it on the page `/device` and presses **Connect**. So a page on another site that shares the Clerk app can't let a machine in, and whoever sees the link or the code gets nothing from it.
 
 Coding agents find it through a short [skill file](apps/cli/skill/SKILL.md) that names the services and points to `--help`. `login` writes it for Claude Code and Codex, if they're on the machine, and `upgrade` keeps it current. `agent-tools skill` writes it again, for an agent you installed later. To opt out, delete the file: `upgrade` doesn't bring it back.
 

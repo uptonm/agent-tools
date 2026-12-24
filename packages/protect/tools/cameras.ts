@@ -7,7 +7,7 @@ import {
   setInfrared,
   setSpotlight,
 } from "../operations/camera-controls";
-import { takeSnapshot } from "../operations/snapshot";
+import { LARGE_WIDTH, takeSnapshot } from "../operations/snapshot";
 import { defineProtectTool } from "../protect-tool";
 import { exactRefTo, refTo } from "./inputs";
 
@@ -27,7 +27,7 @@ export const cameraTools = [
         .max(7680)
         .optional()
         .describe(
-          "Width in pixels, for a smaller picture. Full size when missing.",
+          `Width in pixels, for a smaller picture. Full size when missing. With only an API key there are two sizes, and this picks the small one below ${LARGE_WIDTH}.`,
         ),
     }),
     run: (input, client) => takeSnapshot(client, input.camera, input.width),

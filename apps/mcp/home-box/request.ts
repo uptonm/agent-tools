@@ -45,10 +45,15 @@ export async function askHomeBox(
         );
       }
       if (result.ok) return result.output;
-      const hint = isOutdated(code)
-        ? " The machine at home runs an older agent-tools CLI than this app, which may be why."
-        : "";
-      throw new ToolError(result.error.code, result.error.message + hint);
+      const { error } = result;
+      const isFailure = error.code !== "confirmation_required";
+      const hint =
+        isFailure && isOutdated(code)
+          ? " The machine at home runs an older agent-tools CLI than this app, which may be why."
+          : "";
+      throw new ToolError(error.code, error.message + hint, {
+        preview: error.preview,
+      });
     },
   };
 }

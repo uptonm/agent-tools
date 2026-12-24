@@ -1,5 +1,5 @@
 import type { Level, Part } from "./access";
-import type { Connection } from "./connection";
+import type { Connection, SignInSteps } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
 import type { DeviceSearch } from "./recognise";
@@ -21,6 +21,24 @@ export interface ConnectorField {
 }
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;
+
+/** Where the user gets what they enter. Its page then leads there, one step at a time. */
+export interface KeyPage {
+  /** Where it's made: a path on the service at home, or the whole address of a page on the web. */
+  readonly open: string;
+  /** What to do there, in two or three short lines. */
+  readonly steps: readonly string[];
+  /** Where else it may be, for versions without that page. */
+  readonly elsewhere?: string;
+  /** The names of the fields that come back from there. Those that are neither these nor the address can wait. */
+  readonly bringsBack: readonly string[];
+  /**
+   * A service that may take the same key, when it runs on the same device. The
+   * page then offers the key saved for that one, and tries it only after a
+   * press. Both have to give these fields the same names.
+   */
+  readonly sameAs?: Service;
+}
 
 /** The names of the fields that say where keys and passwords go. */
 export const addressFields = (fields: ConnectorFields): string[] =>
@@ -59,6 +77,8 @@ export interface Connector {
   readonly group: "work" | "infrastructure" | "home";
   /** What agents can do with it, for a person who thinks about connecting it. */
   readonly abilities: Abilities;
+  /** The most private of what an agent on Look sees, such as "who's at home". Shown where its level is chosen. */
+  readonly lookShows?: string;
   readonly runsOn: RunsOn;
   /**
    * What a new agent may do with it. Where one level for all tools makes no
@@ -67,6 +87,8 @@ export interface Connector {
   readonly access: Level | readonly [Part, ...Part[]];
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;
+  /** Only without a `connection`. */
+  readonly keyPage?: KeyPage;
   /** Set when the Connect button does the rest. */
   readonly connection?: Connection;
   readonly tools: readonly Tool[];
@@ -78,11 +100,25 @@ export interface Connector {
   status(context: ToolContext): Promise<Record<string, string | null>>;
 }
 
-/** Its calls go through the home box. List it in packages/catalog/home-box.ts. */
-export interface HomeBoxConnector extends Connector {
-  readonly runsOn: "home-box";
+/**
+ * What `agent-tools serve` runs of a connector for the home network, in the
+ * connector's serve.ts. List it in packages/catalog/serve.ts. All of it is built
+ * into the CLI, so a change here needs a new release.
+ */
+export interface ServedConnector
+  extends Pick<Connector, "service" | "tools" | "status"> {
   /** Lets the user find the service instead of typing in its address. */
   readonly find?: DeviceSearch;
+  /** The part of its `connection` that runs at home. */
+  readonly signIn?: SignInSteps;
+}
+
+/**
+ * Its calls go through the home box. List it in packages/catalog/home-box.ts.
+ * What the site shows or decides is only here, and never in the CLI.
+ */
+export interface HomeBoxConnector extends Connector, ServedConnector {
+  readonly runsOn: "home-box";
 }
 
 /** Throws a `missing_key` ToolError when a required field isn't saved. */

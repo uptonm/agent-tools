@@ -6,6 +6,9 @@ export const PROTECT_LOGIN = {
   password: "fake-protect-password",
 };
 
+/** For the official API, which takes no user. */
+export const PROTECT_KEY = "fake-protect-key";
+
 /** The start and end of a JPEG, with nothing in between. */
 export const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 
@@ -59,6 +62,63 @@ const everything = () => ({
   groups: [{ id: "group1", name: "Viewers", type: "preset" }],
 });
 
+const device = (id: string, name: string) => ({
+  id,
+  name,
+  state: "CONNECTED",
+  mac: "AABBCCDDEEFF",
+});
+
+const ring = (cameraId: string, volume: number) => ({
+  cameraId,
+  repeatTimes: 1,
+  ringtoneId: "ring1",
+  volume,
+});
+
+/** What the official API has: the same things, with other fields. */
+const official = (): Record<string, Data[]> => ({
+  cameras: [
+    {
+      ...device("cam1", "Front Door"),
+      lcdMessage: { type: "CUSTOM_MESSAGE", text: "Back at five" },
+      ledSettings: { isEnabled: true, welcomeLed: false, floodLed: false },
+      featureFlags: { supportFullHdSnapshot: true, hasSpeaker: true },
+    },
+    {
+      ...device("cam2", "Back Door"),
+      lcdMessage: {},
+      ledSettings: { isEnabled: true, welcomeLed: false, floodLed: false },
+      featureFlags: { supportFullHdSnapshot: false, hasSpeaker: false },
+    },
+  ],
+  lights: [{ ...device("light1", "Porch"), isLightOn: false }],
+  sensors: [{ ...device("sensor1", "Window"), isOpened: true }],
+  chimes: [
+    {
+      ...device("chime1", "Kitchen"),
+      cameraIds: ["cam1", "cam2"],
+      ringSettings: [ring("cam1", 80), ring("cam2", 50)],
+    },
+    { ...device("chime2", "Attic"), cameraIds: [], ringSettings: [] },
+  ],
+  viewers: [{ ...device("viewer1", "Office"), liveview: "view1" }],
+  bridges: [{ ...device("bridge1", "Attic"), platform: "mt7621" }],
+  liveviews: [{ id: "view1", name: "Everything", layout: 4, slots: [] }],
+  users: [{ id: "user1", name: "Ada", email: null }],
+  "arm-profiles": [
+    { id: "arm1", name: "Away", activationDelay: 60_000 },
+    { id: "arm2", name: "Night", activationDelay: 0 },
+  ],
+});
+
+/** For a console where another app keeps the alarm. Two can be armed at once. */
+const externalProfiles = [
+  { id: "ext1", title: "Away", state: "armed", state_set_at: "2026-01-01" },
+  { id: "ext2", title: "Garage", state: "breached" },
+  { id: "ext3", title: "Night", state: "disarmed", activation_delay: 30 },
+];
+
 const minutesAgo = (minutes: number) => Date.now() - minutes * 60_000;
 
 /** From before the tests started, so the CLI and MCP get the same ones. */
@@ -93,7 +153,64 @@ export function startFakeProtect() {
     signInStatus: 200,
     isReadOnly: false,
     picture: PICTURE as Uint8Array<ArrayBuffer>,
+    /** What the official API answers instead of anything else. */
+    officialStatus: 200,
+    armMode: { status: "disabled", armProfileId: "arm2" } as Data,
+    hasExternalAlarm: false,
+    refusesToArm: false,
+    /** Whether the last picture from the official API was the larger one. */
+    wasLarge: false,
   };
+
+  function answerOfficial(
+    { method }: Request,
+    path: string,
+    query: URLSearchParams,
+    text: string,
+  ): Response {
+    if (state.officialStatus !== 200) {
+      return new Response(null, { status: state.officialStatus });
+    }
+    if (method !== "GET") {
+      const body = text ? JSON.parse(text) : null;
+      changes.push({ method, path: `integration/v1/${path}`, body });
+      if (path.endsWith("/talkback-session")) {
+        const url = "rtp://192.0.2.20:7004";
+        return Response.json({ url, codec: "opus", samplingRate: 24_000 });
+      }
+      if (path === "arm-profiles/enable" && state.refusesToArm) {
+        return new Response(null, { status: 403 });
+      }
+      if (path === "arm-profiles/settings") Object.assign(state.armMode, body);
+      if (path === "arm-profiles/enable") state.armMode.status = "armed";
+      if (path === "arm-profiles/disable") state.armMode.status = "disabled";
+      return new Response(null, { status: 204 });
+    }
+    if (path === "meta/info") {
+      return Response.json({ applicationVersion: "7.4.119" });
+    }
+    if (path === "nvrs") {
+      const { armMode, hasExternalAlarm } = state;
+      const featureFlags = { useExternalAlarmManager: hasExternalAlarm };
+      return Response.json({
+        id: "nvr1",
+        name: "House",
+        featureFlags,
+        armMode,
+      });
+    }
+    if (path === "external/arm-profiles" && state.hasExternalAlarm) {
+      return Response.json(externalProfiles);
+    }
+    if (path === "cameras/cam1/snapshot") {
+      state.wasLarge = query.get("highQuality") === "true";
+      return new Response(state.picture);
+    }
+    const found = official()[path];
+    return found
+      ? Response.json(found)
+      : new Response(null, { status: path.endsWith("snapshot") ? 503 : 404 });
+  }
 
   function signIn(request: Request, text: string): Response {
     state.signIns++;
@@ -162,6 +279,12 @@ export function startFakeProtect() {
         return new Response("Not Found", { status: 404 });
       }
       const { headers, method } = request;
+      const officialPath = pathname.split("/proxy/protect/integration/v1/")[1];
+      if (officialPath !== undefined) {
+        return headers.get("x-api-key") === PROTECT_KEY
+          ? answerOfficial(request, officialPath, searchParams, text)
+          : new Response("Unauthorized", { status: 401 });
+      }
       if (
         !state.session ||
         headers.get("cookie") !== `TOKEN=${state.session}`
@@ -191,6 +314,10 @@ export function startFakeProtect() {
         signInStatus: 200,
         isReadOnly: false,
         picture: PICTURE,
+        officialStatus: 200,
+        armMode: { status: "disabled", armProfileId: "arm2" },
+        hasExternalAlarm: false,
+        refusesToArm: false,
       });
     },
     stop: () => server.stop(true),

@@ -32,8 +32,11 @@ export async function upgrade(): Promise<void> {
   // A second answer, so it's checked too: never go back.
   if (newest.release <= release) return sayUpToDate();
   console.log(`Downloading v${newest.release}...`);
-  await noteUpgrade(file, newest.sha256);
-  await replaceFile(file, { ...newest, read: () => download(newest.url) });
+  await replaceFile(file, {
+    ...newest,
+    read: () => download(newest.url),
+    prepare: (next) => noteUpgrade(file, newest.sha256, next),
+  });
   console.log(`Upgraded from v${release} to v${newest.release}.`);
   await renewSkill(file);
 }

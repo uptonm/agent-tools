@@ -10,7 +10,7 @@ import {
   takeCode,
   takePending,
 } from "./pending";
-import { stepsOf } from "./steps";
+import { signInOf, stepsOf } from "./steps";
 import type { Way } from "./way";
 
 /** Connecting a service by signing in on its page, with OAuth. */
@@ -24,12 +24,15 @@ export const oauth: Way = {
     await readFields(service, fields, { userId, keys: neonKeyStore });
     const pending = await createPending(service);
     const { state, verifier, redirectUri } = pending;
-    const { signIn, settings, clientFor } = await stepsOf(userId, connector);
+    const { settings, clientFor } = await stepsOf(userId, connector);
     const tied = tiedSettings(connector, settings);
-    const page = signIn.signInPage(clientFor({ redirectUri, tied }), {
-      state,
-      challenge: challengeOf(verifier),
-    });
+    const page = signInOf(connector).signInPage(
+      clientFor({ redirectUri, tied }),
+      {
+        state,
+        challenge: challengeOf(verifier),
+      },
+    );
     await keepPending(
       userId,
       service,

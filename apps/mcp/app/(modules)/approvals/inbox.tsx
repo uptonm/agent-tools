@@ -16,12 +16,13 @@ import {
   type SavedRequest,
   tidyRequests,
 } from "../../../db/approvals";
+import { readPause } from "../../../db/pause";
 import { PageHeader } from "../../../design/page-header";
 import { findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { agoAfter } from "../../../time";
-import { UntrustedLine } from "../../untrusted";
+import { Address, Name, UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";
 import { type NotRun, outcomeOf } from "./outcome";
@@ -40,9 +41,10 @@ export async function Inbox({
 }) {
   await tidyRequests();
   const waiting = await listWaiting(userId);
-  const [unsure, ended] = await Promise.all([
+  const [unsure, ended, pausedSince] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
     listEnded(userId),
+    readPause(userId),
   ]);
   const id = chosen ?? [...waiting, ...unsure, ...ended][0]?.id;
   const request = id ? await readRequest(userId, id) : undefined;
@@ -70,14 +72,17 @@ export async function Inbox({
       href={`/approvals/${each.id}`}
       selected={each.id === id}
       lead={<ServiceTile service={each.service} size={32} />}
-      title={
-        <span className={styles.title}>
-          <span className="ls-trunc">{titleOf(each.service, each.tool)}</span>{" "}
-          <span className="ls-sr">from</span>{" "}
-          <UntrustedLine text={each.agentName} />
-        </span>
+      title={titleOf(each.service, each.tool)}
+      subtitle={
+        <>
+          <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
+          <span className={styles.from}>
+            From <Name text={each.agentName} />{" "}
+            <span className="ls-sr">at</span>{" "}
+            <Address text={each.agentReturnsTo} />
+          </span>
+        </>
       }
-      subtitle={subtitle}
       trail={trail}
     />
   );
@@ -100,7 +105,13 @@ export async function Inbox({
         ) : (
           waiting.map((each) =>
             row(each, {
-              subtitle: aboutOf(each),
+              subtitle: each.question ? (
+                <>
+                  {each.question.from} asks you: {aboutOf(each)}
+                </>
+              ) : (
+                aboutOf(each)
+              ),
               trail: <TimeLeft request={each} />,
             }),
           )
@@ -152,7 +163,10 @@ export async function Inbox({
           <GroupedList groups={groups} />
         </div>
         <div className={styles.one}>
-          <Request request={request} notRun={notRun} isAlone={isAlone} />
+          <Request
+            {...{ request, notRun, isAlone }}
+            isPaused={pausedSince !== undefined}
+          />
         </div>
       </div>
     </>

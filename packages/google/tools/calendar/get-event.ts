@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { getEvent } from "../../operations/calendar/events";
+import { readEvent } from "../../servers/calendar";
 import { untrusted } from "../../untrusted";
 import { text } from "../inputs";
 import { calendarId } from "./inputs";
@@ -16,4 +17,8 @@ export const getEventTool = defineGoogleTool("calendar", {
   }),
   run: async ({ calendarId, eventId }, client) =>
     untrusted(await getEvent(client, calendarId, eventId)),
+  throughServers: {
+    run: async ({ calendarId, eventId }, servers) =>
+      untrusted(await readEvent(servers, calendarId, eventId)),
+  },
 });

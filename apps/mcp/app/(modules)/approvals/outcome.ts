@@ -25,17 +25,17 @@ const OUTCOMES: Record<
     short: "You approved",
   },
   denied: {
-    text: "Denied. Nothing was changed.",
+    text: "Denied. It didn't run.",
     tone: "neutral",
     short: "You denied",
   },
   expired: {
-    text: "This ran out before you decided. Nothing was changed.",
+    text: "This ran out before you decided. It didn't run.",
     tone: "neutral",
     short: "Ran out of time",
   },
   cancelled: {
-    text: "This can't run any more, because the agent's access, the service's connection or the tool changed since. Nothing was changed.",
+    text: "This can't run any more, because the agent's access, the service's connection or the tool changed since. It didn't run.",
     tone: "neutral",
     short: "Couldn't run any more",
   },
@@ -67,5 +67,8 @@ export const NOT_RUN = {
   changed:
     "Nothing was run, because it would now do something else than what you saw. Look at it again below.",
   refused: "Nothing was run. The request below says why.",
+  paused: "Nothing was run, because all agents were paused.",
+  askedAgain:
+    "Your answer went through, and one more question came back. Nothing was changed yet.",
 };
 export type NotRun = keyof typeof NOT_RUN;

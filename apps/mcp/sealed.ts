@@ -1,7 +1,7 @@
 import * as internal from "@agent-tools/internal";
 import { settings } from "./settings";
 
-/** Text that passes through the browser, which can't read, change or reuse it elsewhere. */
+/** Text that passes through the browser or the CLI, which can't read, change or reuse it elsewhere. */
 
 const labelOf = (userId: string, purpose: string) =>
   `${userId}/browser/${purpose}`;

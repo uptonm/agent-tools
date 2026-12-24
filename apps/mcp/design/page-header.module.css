@@ -1,4 +1,6 @@
 .header {
+  /* Above what the frame puts before every page. */
+  order: -1;
   position: sticky;
   top: 0;
   z-index: var(--layer-header);

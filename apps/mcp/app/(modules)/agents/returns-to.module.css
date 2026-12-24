@@ -1,8 +1,15 @@
-/* The address stays in one piece where it can. */
 .address {
   display: flex;
+  gap: var(--space-4);
+  color: var(--text-muted);
+}
+
+.address > :first-child {
+  flex: none;
+}
+
+/* A long one starts on a line of its own. */
+.whole {
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-6);
-  /* Its box and that of the name above are two things. */
-  margin-top: var(--space-2);
+  row-gap: 0;
 }

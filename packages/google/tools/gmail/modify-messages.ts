@@ -3,9 +3,28 @@ import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { relabel } from "../../operations/gmail/change-messages";
 import { findIds, selectionFrom } from "../../operations/gmail/select-messages";
+import {
+  MOST_RELABELLED,
+  relabelEach,
+} from "../../operations/gmail/through-servers";
 import { list } from "../inputs";
 import { ids, q } from "./inputs";
 import { MAX_RELABELLED } from "./limits";
+
+function changeFrom(input: {
+  archive: boolean;
+  markRead: boolean;
+  add?: string[];
+  remove?: string[];
+}) {
+  const removeLabelIds = new Set(input.remove);
+  if (input.archive) removeLabelIds.add("INBOX");
+  if (input.markRead) removeLabelIds.add("UNREAD");
+  return {
+    addLabelIds: input.add ?? [],
+    removeLabelIds: [...removeLabelIds],
+  };
+}
 
 export const modifyMessagesTool = defineGoogleTool("gmail", {
   name: "google_gmail_modify_messages",
@@ -31,7 +50,7 @@ export const modifyMessagesTool = defineGoogleTool("gmail", {
     ),
   action: ({ q, ids }) =>
     q ? `change every message matching ${q}` : `change ${ids?.length} messages`,
-  async run({ q, ids = [], archive, markRead, add = [], remove = [] }, client) {
+  async run({ q, ids = [], ...input }, client) {
     const selection = selectionFrom(q, ids);
     const found = await findIds(client, selection, MAX_RELABELLED);
     if (found.hasMore && found.ids.length < MAX_RELABELLED) {
@@ -46,11 +65,13 @@ export const modifyMessagesTool = defineGoogleTool("gmail", {
         `More than ${MAX_RELABELLED} messages match, so nothing was changed. Narrow the search, for example with older_than:1y.`,
       );
     }
-    const removeLabelIds = new Set(remove);
-    if (archive) removeLabelIds.add("INBOX");
-    if (markRead) removeLabelIds.add("UNREAD");
-    const change = { addLabelIds: add, removeLabelIds: [...removeLabelIds] };
+    const change = changeFrom(input);
     await relabel(client, found.ids, change);
     return { changed: found.ids.length, ...change };
+  },
+  throughServers: {
+    description: `Archive, mark as read or relabel up to ${MOST_RELABELLED} Gmail messages by their IDs. Find them with google_gmail_list_messages first: q doesn't work here. Needs confirm: true.`,
+    run: ({ q, ids = [], ...input }, servers) =>
+      relabelEach(servers, selectionFrom(q, ids), changeFrom(input)),
   },
 });

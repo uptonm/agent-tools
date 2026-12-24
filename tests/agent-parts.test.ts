@@ -14,11 +14,20 @@ import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { levelsOf } from "./part-levels";
 
-// From one level for each app to one for each of its parts, and back again
-// with a rollback. On a real Postgres. Nobody may get more on the way.
+// Levels were saved for each app, then for several parts of some apps, and now
+// for each connector, with three for Google. What the versions before saved is
+// read here, and a rollback reads what this one saves. On a real Postgres.
+// Nobody may get more on the way.
 
 const MIGRATIONS = join(import.meta.dir, "../apps/mcp/db/migrations");
 const LEVELS: readonly Level[] = ["off", "read", "ask", "allow"];
+/** Had several levels in the version before this one, so what they have now has another ID. */
+const HAD_PARTS: Partial<Record<Service, string[]>> = {
+  assistant: ["lights", "home", "cameras", "templates"],
+  protect: ["cameras", "devices"],
+  sonos: ["speakers", "links"],
+  unifi: ["network", "clients"],
+};
 const VERDICTS = ["refuse", "ask", "run"];
 type Verdict = "refuse" | "ask" | "run";
 
@@ -102,6 +111,39 @@ async function verdictsOf(agentId: string) {
     app.mayCall(caller, connector, tool);
 }
 
+/**
+ * What the version before this one would say, with what is saved now. It asks
+ * the same way, and has nothing for an ID that it doesn't know.
+ */
+async function lastVerdictsOf(agentId: string) {
+  const { rows } = await database.query(
+    "select part, level, service_level, (select level from agent_levels l where l.agent_id = p.agent_id and l.service = split_part(p.part, '/', 1)) as now from agent_part_levels p where agent_id = $1",
+    [agentId],
+  );
+  const levels = new Map<string, Level>(
+    rows.map(({ part, level, service_level, now }) => {
+      // Otherwise it takes the lower of the two.
+      expect([part, now]).toEqual([part, service_level]);
+      return [part, level];
+    }),
+  );
+  return (connector: Connector, tool: Tool): Verdict => {
+    const { service } = connector;
+    const known = HAD_PARTS[service]
+      ? HAD_PARTS[service].map((part) => `${service}/${part}`)
+      : partsOf(connector)
+          .filter(({ tools }) => tools.includes(tool))
+          .map(({ id }) => id);
+    const answers = known.map((id) => {
+      const answer = oldRule(levels.get(id), tool);
+      return answer === "run" && tool.alwaysAsks ? "ask" : answer;
+    });
+    return VERDICTS.findLast((each) =>
+      answers.includes(each as Verdict),
+    ) as Verdict;
+  };
+}
+
 /** What the version before parts would say, with what is saved now. */
 async function oldVerdictsOf(agentId: string) {
   const { rows } = await database.query(
@@ -116,13 +158,14 @@ async function oldVerdictsOf(agentId: string) {
 }
 
 test.each([...LEVELS, "nothing"] as const)(
-  "an agent that had %p for every app may do the same, or is asked",
+  "an agent that had %p for every app may do the same, is asked, or starts at off",
   async (level) => {
     const agentId = before.get(level) ?? "";
     const verdict = await verdictsOf(agentId);
     for (const { connector, tool } of everyTool) {
       const old = oldRule(level === "nothing" ? undefined : level, tool);
-      const expected = old === "run" && tool.alwaysAsks ? "ask" : old;
+      const same = old === "run" && tool.alwaysAsks ? "ask" : old;
+      const expected = HAD_PARTS[connector.service] ? "refuse" : same;
       const answer = verdict(connector, tool);
       expect([tool.name, answer]).toEqual([tool.name, expected]);
       expect(isMore(answer, old)).toBe(false);
@@ -163,7 +206,39 @@ test("after a rollback, an agent that waited gets nothing", async () => {
   }
 });
 
-/** Each part with each level, while the others have another one. */
+test("levels that the version before saved for parts don't count for the whole", async () => {
+  await app.allowAgent(OWNER, agentId);
+  await database.query("delete from agent_part_levels where agent_id = $1", [
+    agentId,
+  ]);
+  for (const [service, parts = []] of Object.entries(HAD_PARTS)) {
+    for (const part of parts) {
+      await database.query(
+        "insert into agent_part_levels (agent_id, part, level, service_level) select $1, $2, 'allow', level from agent_levels where agent_id = $1 and service = $3",
+        [agentId, `${service}/${part}`, service],
+      );
+    }
+  }
+  const verdict = await verdictsOf(agentId);
+  const allowed = everyTool.filter(
+    ({ connector, tool }) => verdict(connector, tool) !== "refuse",
+  );
+  expect(allowed.map(({ tool }) => tool.name)).toEqual([]);
+  // They go with the next change.
+  await app.setLevels(OWNER, agentId, [["sonos", "read"]]);
+  const { rows } = await database.query(
+    "select part from agent_part_levels where agent_id = $1 order by part",
+    [agentId],
+  );
+  expect(rows.map(({ part }) => part)).toEqual(
+    connectors
+      .flatMap(partsOf)
+      .map(({ id }) => id)
+      .sort(),
+  );
+});
+
+/** Each level with each other one for the rest of its service. */
 const mixes = connectors.flatMap((connector) =>
   partsOf(connector).flatMap(({ id }) =>
     LEVELS.flatMap((others) =>
@@ -178,7 +253,7 @@ const mixes = connectors.flatMap((connector) =>
 test("after a rollback, no mix of levels gives an agent more", async () => {
   await app.allowAgent(OWNER, agentId);
   const check = async () => {
-    const old = await oldVerdictsOf(agentId);
+    const old = await lastVerdictsOf(agentId);
     const now = await verdictsOf(agentId);
     const more = everyTool.filter(({ connector, tool }) =>
       isMore(old(connector, tool), now(connector, tool)),
@@ -203,13 +278,14 @@ test("what the owner changes in the version before parts can only take away", as
   const levels = async () =>
     Object.fromEntries((await app.findAgent(OWNER, agentId))?.levels ?? []);
   await saveOldLevel(agentId, "google", "read");
-  await saveOldLevel(agentId, "linear", "ask");
+  // It has "ask" there already, because it knows no tools that always ask.
+  await saveOldLevel(agentId, "linear", "read");
   await saveOldLevel(agentId, "github", "allow");
   const taken = {
     "google/gmail": "read",
     "google/calendar": "read",
     "google/drive": "off",
-    linear: "ask",
+    linear: "read",
     github: "read",
   };
   expect(await levels()).toMatchObject(taken);

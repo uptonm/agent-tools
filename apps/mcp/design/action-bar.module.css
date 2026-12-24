@@ -1,0 +1,39 @@
+/* Also below a page that is shorter than the screen. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--layer-header);
+  margin-top: auto;
+}
+
+.bar b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Far enough apart that nobody hits the wrong one. */
+.buttons {
+  display: flex;
+  gap: var(--space-16);
+}
+
+@media (width <= 768px) {
+  .bar :global(.ls-actionbar) {
+    flex-wrap: wrap;
+    padding: var(--space-8) var(--space-16)
+      calc(var(--space-12) + env(safe-area-inset-bottom));
+  }
+
+  .bar :global(.note),
+  .buttons {
+    width: 100%;
+  }
+
+  .buttons > * {
+    flex: 1;
+  }
+
+  .buttons :global(.ls-btn) {
+    width: 100%;
+  }
+}

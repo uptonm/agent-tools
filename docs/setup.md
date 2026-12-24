@@ -24,6 +24,15 @@ Save each service's values at https://tools.uptonm.dev/connectors/add, on its ow
 
 This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
 
+### Machines
+
+**Whatever runs the CLI on a signed-in machine counts as you, a coding agent or a script included.** It can use every service you connected, without being asked. That includes sending messages, merging, changing settings and deleting. The levels and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
+
+- Changing something needs `--confirm`. That stops a slip, and nobody who means it.
+- https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
+- **Home Connection's own sign-in is different.** It belongs to a service that's always on, so it can't use any tool. All it can do is get its own keys, ask whether Home Connection works, and get a newer CLI. The Machines page says which one it is. If you run `agent-tools serve` as your own user, that sign-in is limited in the same way, until you run `agent-tools login` again.
+- So sign in only machines where you trust everything that runs as your user. To take a machine's access away, press **Revoke** at https://tools.uptonm.dev/machines. It counts right away.
+
 ## Get the values `home` already has
 
 Run these on a machine where `home` is set up:
@@ -147,7 +156,16 @@ It's an ordinary client in the Google Cloud project `uptonm-dev`. Google only ma
 
 **Change nothing else in this project.** Signing in to every uptonm.dev site goes through another client in it, and both share the pages **Branding**, **Audience** and **Data Access**.
 
-1. _No secret._ Select **Enable** for each of the three APIs: [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com), [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+1. _No secret._ Select **Enable** for each of these ten APIs. The newer tools go through Google's servers for agents, which Google calls MCP servers. Each of those needs the API of its product too.
+
+   | Product  | API                                                                                               | For agents                                                                                   |
+   | -------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+   | Gmail    | [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)                   | [Gmail MCP API](https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com)       |
+   | Calendar | [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) | [Calendar MCP API](https://console.cloud.google.com/apis/library/calendarmcp.googleapis.com) |
+   | Drive    | [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)            | [Drive MCP API](https://console.cloud.google.com/apis/library/drivemcp.googleapis.com)       |
+   | Docs     | [Google Docs API](https://console.cloud.google.com/apis/library/docs.googleapis.com)              | [Docs MCP API](https://console.cloud.google.com/apis/library/docsmcp.googleapis.com)         |
+   | Sheets   | [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com)          | [Sheets MCP API](https://console.cloud.google.com/apis/library/sheetsmcp.googleapis.com)     |
+
 2. _No secret._ Look at [Audience](https://console.cloud.google.com/auth/audience). It has to say **External** and **In production**.
 3. **Secret.** Under [Clients](https://console.cloud.google.com/auth/clients), select **Create client**. Pick **Web application** as the type and enter `agent-tools` as the name. Tick **Use this client for an AI-powered agent**, which only says what it's for. Add this under **Authorized redirect URIs**, then select **Create**:
 
@@ -163,6 +181,7 @@ Why it's done this way:
 - **A new client, not `home`'s.** That one is for a **Desktop app**. Google only sends a website's sign-ins to a **Web application** client.
 - **In production, not testing.** While a project's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). An app with fewer than 100 users doesn't need Google's verification.
 - **A shared project.** One for Agent Tools alone would be better, but Google limits how many an account can have. What it means: Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). So the next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
+- **Google's servers for agents.** From February 1, 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) want agents to go through these, and not through its APIs. The new tools do so from the start. The earlier ones follow with one line, in `packages/google/way.ts`. They're free for 5,000 requests a day for each product.
 - **Not Google's [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).** It would show no warning, but it only works in a new project.
 
 ### Register GitHub
@@ -170,7 +189,7 @@ Why it's done this way:
 This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need this to replace the key or the App.
 
 - **A new key.** **Secret.** Open https://github.com/settings/apps and select **Edit** next to the App. Under **Credentials**, **Key pairs**, select **New key**. GitHub downloads a `.pem` file, once. Save all of its text as `GITHUB_PRIVATE_KEY` and redeploy. Then delete the old key on GitHub, and the file.
-- **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
+- **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions: **Read and write** for Contents, Pull requests, Issues, Actions and Workflows, and **Read-only** for Metadata, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
 
 ### Register Vercel
 
@@ -220,17 +239,42 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
+A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link, rewriting a comment and posting a project update ask you first. Linear keeps no earlier version of a comment. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
+
+These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
+
 A **default team** is optional, under **Settings** on the same page: the tools use it when you don't name one. `home` may have it: `defaultTeam`, under `linear`.
 
 **Disconnect Linear** ends the sign-in at Linear. If an old API key is still saved here, the tools go back to using it, and that page says so. To end that key too, delete it in Linear under **Settings**, **Security & access**, **Personal API keys**. If it's the one `home` uses, `home` stops working with Linear as well.
 
 ## GitHub
 
-The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
+The tools act as a GitHub App of their own, never as you: what they write, GitHub shows as the App's. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
-**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may read. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
 A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
+
+These permissions of the App are for the tools that change something:
+
+| GitHub's permission, on **Read and write** | What the tools do with it                                                                           |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Issues                                     | Open, change, label and assign issues, and comment on them                                          |
+| Pull requests                              | Open and change pull requests, comment on them and review them                                      |
+| Contents                                   | Merge a pull request, add and delete branches, write one file as a commit, and publish a release    |
+| Actions                                    | Start, repeat and stop builds                                                                       |
+| Workflows                                  | Write a file that says what a build does. GitHub refuses that without it, and everything else works |
+
+If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
+
+**What asks you:** on Ask, every change does. On Allow, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. These still ask you each time:
+
+- deleting a branch
+- making a release
+- starting or canceling a workflow
+- writing a file straight onto the default branch
+
+That counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
 **Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
@@ -238,28 +282,40 @@ A **default repo** is optional, under **Settings** on the same page. `home` may 
 
 The tools act as a bot, in the one server that you connect. They refuse every other server the bot is in, and its direct messages. To use another server, connect that one instead.
 
-**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
+**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow twelve permissions, one for each thing the tools can do: see channels, read and send messages, embed links, attach files, react, mention everyone, pin messages, make threads, write in them and manage them, and manage channels.
+
+A server that you connected before keeps working for what the bot could do then. The other tools say which permission is missing. Connect again to give it.
+
+Whatever everybody in the server gets to see asks you first, with the channel and the whole text. A message notifies @everyone and roles only if it's asked to, and you see that too.
+
+These are left out on purpose: deleting a channel, changing or deleting messages that others wrote, roles, members and bans, webhooks, private threads, and searching all messages, which Discord doesn't offer to a bot everywhere.
 
 **Disconnect Discord** only forgets the server here. To remove the bot, open the server's settings in Discord, then **Integrations**.
 
 ## Vercel
 
-So far, the tools only read. `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
+The tools look at your projects and change them. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
 
-**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. On Vercel's page, select **Connect Account**, then **All Projects**. If you pick only some projects, the tools don't see the others. If Vercel opens a window for this, leave it open until it closes by itself: people report that Vercel undoes the installation otherwise. Then go back to the page on Agent Tools. You have 15 minutes for all of this. Vercel shows every permission that the integration asks for, and most of them are for reading and changing. Today's tools use four, and only to read:
+**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. On Vercel's page, select **Connect Account**, then **All Projects**. If you pick only some projects, the tools don't see the others. If Vercel opens a window for this, leave it open until it closes by itself: people report that Vercel undoes the installation otherwise. Then go back to the page on Agent Tools. You have 15 minutes for all of this. Vercel shows every permission that the integration asks for. The tools use these:
 
-| Vercel's permission | What the tools do with it                                       |
-| ------------------- | --------------------------------------------------------------- |
-| Deployments         | List deployments, and show their details and build logs         |
-| Projects            | List projects, and show their details and domains               |
-| Domains             | List the team's domains, and check whether each is set up right |
-| Teams               | Show which team is connected                                    |
+| Vercel's permission           | To look                                                         | To change                                                              |
+| ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Deployments                   | List deployments, and show their details and build logs         | Build one again, take it live, go back to an earlier one, stop, delete |
+| Projects                      | List projects, and show their details and domains               | Add, change, pause and delete projects, and give them domains          |
+| Project Environment Variables | List their names, and where they count                          | Add new ones, and change and delete those                              |
+| Domains                       | List the team's domains, and check whether each is set up right | Give a project a domain, and take it away                              |
+| Teams                         | Show which team is connected                                    | nothing                                                                |
+
+- **You approve every change,** also on Allow. The page shows what is there now and what would change.
+- **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
+- **Agent Tools only changes the variables that it made itself.** Vercel allows an integration nothing more with [this permission](https://vercel.com/docs/integrations/install-an-integration/manage-integrations-reference). The list may also leave out the others. So a variable that you or another integration made, you change on Vercel. The permission **Global Project Environment Variables** would open all of them, with their values, in every project. Agent Tools doesn't ask for it.
+- **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
 A **default project** is optional, under **Settings** on the same page. `home` may have it: `defaultProject`, under `vercel`.
 
-**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Once it's removed there, the tools say to connect again. If Vercel's page has no **Connect Account** when you press Connect, the integration is still installed. Remove it there first.
+**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Vercel may then delete the variables that your agents added, because they belong to the integration. It says so for one that was turned off for 30 days. Once it's removed there, the tools say to connect again. If Vercel's page has no **Connect Account** when you press Connect, the integration is still installed. Remove it there first.
 
 If you saved an access token here before, it keeps working until you connect. After **Disconnect Vercel**, the tools go back to using it, and that page says so. To end the token too, delete it at https://vercel.com/account/tokens.
 
@@ -281,7 +337,7 @@ To make the token:
 4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
 5. Copy the token now. Vercel shows it once.
 
-Such a token can't be read-only: it can change the team's projects. So far, the tools only read.
+Such a token can't be read-only: it can change the team's projects, and so can the tools.
 
 ## Google
 
@@ -294,17 +350,19 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 
 What the boxes allow:
 
-| Google's permission    | What the tools do with it                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending, which no tool does yet    |
-| `gmail.settings.basic` | Create and delete filters                                                              |
-| `calendar.readonly`    | Read calendars and events                                                              |
-| `calendar.events`      | Nothing yet. It's for tools that change events                                         |
-| `drive`                | Read files. It also allows changing, sharing and deleting them, which no tool does yet |
+| Google's permission    | What the tools do with it                                       |
+| ---------------------- | --------------------------------------------------------------- |
+| `gmail.modify`         | Read, write, send, label, archive and trash mail                |
+| `gmail.settings.basic` | Create and delete filters                                       |
+| `calendar.readonly`    | Read calendars and events                                       |
+| `calendar.events`      | Plan, change and delete events, and answer invitations          |
+| `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-The tools that send email and change events and files come later. Google is asked for everything now, so that you won't have to connect again. Until then the tools can't do more than before, but the saved sign-in may do whatever you allow here.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself. Then you answer that one too, on the same page. With the CLI, it asks in the terminal. Scripts and agents usually run commands without a terminal. Then the call stops, and nothing is changed.
 
-If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you have goes on working with it. For the tools that come later, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
+A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
+
+If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that change events and files, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 
@@ -312,34 +370,39 @@ You need to connect again after you change your Google password, because that en
 
 ## Spotify
 
-**Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
+[Spotify's developer policy](https://developer.spotify.com/policy) forbids building an AI agent or assistant with its service, and Mike decided on December 24, 2026 to use it anyway.
 
-**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Today's tools need one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks. The others are for tools that come later, so that you won't have to connect again:
+If Spotify blocks the app one day, its tools and its page say so. Everything else goes on working, and so does the next deploy.
 
-| Spotify's permission                                     | What it's for                                           |
-| -------------------------------------------------------- | ------------------------------------------------------- |
-| `playlist-read-private`                                  | List a playlist's tracks. Later also your own playlists |
-| `playlist-read-collaborative`                            | Later: the playlists that you share with others         |
-| `playlist-modify-private`, `playlist-modify-public`      | Later: create and change playlists                      |
-| `user-library-read`, `user-library-modify`               | Later: list, save and remove liked songs and albums     |
-| `user-follow-read`, `user-follow-modify`                 | Later: follow and unfollow artists                      |
-| `user-read-playback-state`, `user-modify-playback-state` | Later: see and control what's playing, and where        |
+**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Controlling what's playing needs Premium, and Spotify has to be open on some device.
 
-If you connected before December 24, 2026, everything you have goes on working. For the tools that come later, select **Connect again** on the same page.
+| Spotify's permission                                     | What it's for                                             |
+| -------------------------------------------------------- | --------------------------------------------------------- |
+| `playlist-read-private`, `playlist-read-collaborative`   | List your playlists, and the tracks of a playlist         |
+| `playlist-modify-private`, `playlist-modify-public`      | Make playlists, which are always private, and change them |
+| `user-library-read`, `user-library-modify`               | List, save and remove songs and albums                    |
+| `user-follow-read`, `user-follow-modify`                 | List, follow and unfollow artists                         |
+| `user-read-playback-state`, `user-modify-playback-state` | See and control what's playing, and where                 |
+
+If you connected before December 24, 2026, everything you had goes on working. For the rest, select **Connect again** on the same page.
 
 Spotify ends every sign-in after six months. The tools then say to connect it again.
 
 ## Cloudflare
 
-The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
+The tools read and change what somebody with a few domains uses: DNS, redirects, firewall rules, tunnels, Cloudflare Access, Pages and email routing. There's no key to paste, and `home` has nothing to copy.
 
-**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. The tools need the six in the table below. If one of those is missing, nothing is saved, and the page names it.
+**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. Six are needed. If one of those is missing, nothing is saved, and the page names it.
 
-The other 77 are optional. They're for tools that come later, so that you won't have to connect again. No tool uses them today, so the tools can't do more than before. But the saved sign-in may do whatever you allow here, so leave out what you never want it to have.
+The other 77 are optional. The tools use 23 of them today, and one that you left out only stops the tools that need it: they say which one is missing. The rest are for tools that come later, so that you won't have to connect again. The saved sign-in may do whatever you allow here, so leave out what you never want it to have.
+
+If you allowed all 83 before, there's nothing to do for the newer tools.
 
 An **account** is optional, under **Settings** on the same page. Only needed when you allowed more than one.
 
 **Disconnect Cloudflare** ends the sign-in at Cloudflare too. You can also end it at https://dash.cloudflare.com/profile/access-management/authorization.
+
+The six that are needed:
 
 | Cloudflare's permission     | What the tools do with it                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -350,12 +413,39 @@ An **account** is optional, under **Settings** on the same page. Only needed whe
 | Access: Policies Read       | List their policies                                                                |
 | Access: Service Tokens Read | List service tokens, with the day they expire. Cloudflare never shows their secret |
 
-Every change to DNS needs `--confirm`. Without it, the tool shows the record as it is and what would change. It always refuses two things:
+The optional ones that a tool uses:
 
-- A record that clashes with one that's there.
-- A change to a record that Agent Tools needs itself: for its own address, for signing in, or for Home Connection. Do those in Cloudflare's dashboard.
+| Cloudflare's permission             | What the tools do with it                                               |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| Dynamic URL Redirects Read, Write   | List, create, change and delete redirects                               |
+| Zone WAF Read, Write                | The same for a zone's own firewall rules                                |
+| Zone Settings Read, Write           | See and change a zone's settings, and turn development mode on          |
+| Cache Purge                         | Clear the cache                                                         |
+| Cloudflare Tunnel Write             | Add, change and remove a tunnel's routes                                |
+| Access: Apps Write                  | Create, change and delete Access applications                           |
+| Access: Policies Write              | The same for policies                                                   |
+| Access: Service Tokens Write        | Let a service token last longer, and delete one                         |
+| Access: Audit Logs Read             | See who tried to get past Access                                        |
+| Pages Read, Write                   | List sites and deployments, read a build's log, deploy, and go back     |
+| Email Routing Rules Read, Write     | List, create, change and delete email rules, and the one for other mail |
+| Email Routing Addresses Read, Write | The same for the mailboxes that mail goes on to                         |
+| Account Analytics Read              | See how much a zone is visited, and who the firewall stopped            |
+| SSL and Certificates Read           | List certificates                                                       |
+| Registrar Domains Read              | See when a domain that was bought at Cloudflare ends                    |
+| Workers Metadata Read-Only          | List Workers                                                            |
+| Workers R2 Storage Read             | List storage buckets, not their files                                   |
 
-For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
+**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours.
+
+**What the tools always refuse:**
+
+- A change to something that Agent Tools needs itself: the addresses it answers at, the one for signing in, and Home Connection with its tunnel, its Access application and its service token. Do those in Cloudflare's dashboard.
+- A setting or a rule for a whole zone that could cut off one of those addresses. A new firewall rule leaves them out.
+- A DNS record, redirect, route or email rule that clashes with one that's there.
+- A change to a redirect or firewall rule that was written by hand in the dashboard. The tools can delete one, but not in a zone with an address that Agent Tools needs.
+- A route in a tunnel that takes its routes from a file on the machine.
+
+For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
 
 ## Home Connection
 
@@ -424,105 +514,131 @@ Each starts with `agent-tools home-connection`.
 
 ## Find a device at home
 
-Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect each have a **Find it** button next to the address, on their own page under [Connectors](https://tools.uptonm.dev/connectors/add). Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
+Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect are each found for you on their own page under [Connectors](https://tools.uptonm.dev/connectors/add), with **Find … for me**, or with **Find it** next to the address. Once Home Connection works, its page has a **Find** button for each that isn't connected yet. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
 
 - It finds a service only on that machine's own network and on its usual port. Otherwise, type the address in.
-- If the page says that a certificate is self-signed, turn on **accept a self-signed certificate** for a device that you know is yours.
-- When you change an address, enter the password again too. The saved one never goes to a new address.
+- If the page says that a device made its own certificate, go on only if you know that the device is yours.
+- When you change an address, enter the key again or sign in again too. The saved one never goes to a new address.
 - Before the machine sends a key or password, it checks that the right service answers. If a tool says that something else answers at the address, nothing was sent.
 
 ## Home Assistant
 
 It needs Home Connection, so set that up first, and update the machine at home if the Home Connection page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-1. Open https://tools.uptonm.dev/connectors/assistant and select **Find it**, or enter the address yourself. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
-2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself.
-3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
+1. Open https://tools.uptonm.dev/connectors/assistant and select **Find Home Assistant for me**, or type its address. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
+2. Check that the address is yours, and go on. If it made its own certificate, the page says so first.
+3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates, the error log and the list of rooms need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
-Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
+Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
+
+A new agent starts at **Allow** here. It can switch lights and keep a list, such as the one for shopping, without asking. Everything else asks you first, such as moving a cover, locking or unlocking a door, running a script, switching an automation and sending a notification.
+
+These are left out on purpose: turning an alarm system on or off, notifications that ring through a phone's silent mode or carry a link, and changing or deleting events in a calendar.
 
 ## Beszel
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/beszel and select **Find it**. Check that the address is yours, enter the email and password, and select **Connect Beszel**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/beszel and go through its steps:
 
-| Field                            | Where it comes from                                                              |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `beszel`. The machine at home has to reach it        |
-| email                            | `home` has it: `email`, under `beszel`                                           |
-| password                         | `home` has it, as a secret: `beszel:password`                                    |
-| accept a self-signed certificate | On if `home` has `insecureTLS` on under `beszel`. Only for an `https://` address |
+1. **Where it is.** Select **Find Beszel for me**, or type its address. `home` has it: `url`, under `beszel`.
+2. **Sign in.** Enter the email and password of your Beszel user. `home` has them: `email`, under `beszel`, and as a secret `beszel:password`. If your hub has two-factor sign-in, it mails you a code, and the page asks for that next.
 
-Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
+The password goes to Beszel once, through the machine at home, and is never saved. What's kept is the token that Beszel gives for it, which lasts a week. Agent Tools renews it every few days by itself. It ends when you change your password, or when Home Connection was off for longer than that. The page then asks you to sign in again. **Disconnect** forgets the token here. Only a new password ends it at Beszel before its time.
+
+If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
+
+Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it.
 
 It has to be a user with a password. One that signs in through another service can't be used.
+
+A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can add an alert, rename a machine and end a machine's pause without asking. These still ask you each time:
+
+- Changing or deleting an alert, and quiet hours, because Beszel then tells you less. The approval shows quiet hours in UTC.
+- Adding, pausing or deleting a machine. Deleting one takes its history and alerts along.
+
+Changing machines takes a user that isn't read-only in Beszel. Alerts and quiet hours work with any user, and are only that user's. Adding a machine only tells the hub to look for it: Beszel's agent still has to be installed there.
+
+One thing is left out on purpose: where Beszel sends its notifications.
 
 ## Uptime Kuma
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/uptime-kuma and select **Find it**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Connect Uptime Kuma**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/uptime-kuma and go through its steps:
 
-| Field                            | Where it comes from                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `uptime-kuma`. The machine at home has to reach it        |
-| username                         | `home` has it if it signs in: `username`, under `uptime-kuma`                         |
-| password                         | `home` has it if it signs in, as a secret: `uptime-kuma:password`                     |
-| status page                      | `home` has it: `statusPageSlug`, under `uptime-kuma`                                  |
-| allow an untested version        | On if `home` has `allowUnsupported` on under `uptime-kuma`                            |
-| accept a self-signed certificate | On if `home` has `insecureTLS` on under `uptime-kuma`. Only for an `https://` address |
+1. **Where it is.** Select **Find Uptime Kuma for me**, or type its address. `home` has it: `url`, under `uptime-kuma`.
+2. **Sign in.** Enter your username and password. `home` has them if it signs in: `username`, under `uptime-kuma`, and as a secret `uptime-kuma:password`. If you have two-factor sign-in, enter the code from your authenticator app too.
 
-There are two ways in, and you can save both:
+The password goes to Uptime Kuma once, through the machine at home, and is never saved. What's kept is the token that Uptime Kuma gives for it. That one lasts until you change your password. The page then asks you to sign in again. **Disconnect** forgets the token here. Only a new password ends it at Uptime Kuma.
 
-- **A username and password** show every monitor live, with the reason for each failed check and the certificates. The user can't have two-factor sign-in. Uptime Kuma has one user, so turning that off for this turns it off for you too: use the status page instead.
-- **A public status page** shows only the monitors on it, up to five minutes late. It's also the only place with incidents. To make one: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`.
+If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
+
+Signed in, agents see every monitor live, with the reason for each failed check and the certificates. **A public status page** shows only the monitors on it, up to five minutes late, and works without an account: open **No account?** in the second step and enter its name. It's also the only place with incidents, so you may want both: enter the name under **Settings** once you're signed in. To make a page: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`. `home` has it: `statusPageSlug`, under `uptime-kuma`.
+
+This was written for Uptime Kuma 1.23 and 2.x. To read another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`. Changes never work on another version.
+
+A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can end a monitor's pause without asking. These still ask you each time:
+
+- Adding, changing, pausing or deleting a monitor. A new one tells the notifications that are on by default.
+- Planning or deleting maintenance. Uptime Kuma tells nobody about its monitors in that time.
+- Putting an incident on a public status page or taking it down, because everyone who can open the page sees it.
+
+Every change takes a sign-in. A status page alone isn't enough. A new monitor can check a web page, a text on one, a ping or a port.
+
+These are left out on purpose: maintenance that repeats, tags, and changing status pages or notifications.
 
 ## UniFi
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/unifi and select **Find it**. Check that the address is yours, enter the API key, and select **Connect UniFi**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/unifi and go through its three steps:
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `unifi`                                                       |
-| API key                          | `home` has it, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone  |
-| site                             | `home` may have it: `site`, under `unifi`. Leave it empty for `default`                   |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+1. **Where it is.** Select **Find UniFi for me**, or type the address of your console, which is usually your router. The machine at home looks whether UniFi answers there. Most consoles have a certificate of their own, and you say yes to that once.
+2. **Get the key.** Select **Open UniFi**. The console opens in a new tab, on the page that makes keys. Your browser warns you about the console's certificate first. Sign in as the console's owner or as a Super Admin: other admins may not see the page. Select **Create New API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+3. **Bring it back.** Go back to the first tab and select **Paste and connect**. Nothing is saved unless the key works.
 
-To make a new key:
+If the console shows another page in step 2, it has an older version: open **Network**, then **Settings**, **Control Plane**, **Integrations**. It has to be the console's own address. A key from unifi.ui.com doesn't work there.
 
-1. Open the console by its own address, such as https://192.168.1.1, and sign in with a local admin.
-2. Open **Network**, then **Settings**, **Control Plane**, **Integrations**. Newer consoles may show **Integrations** in the menu on the left instead.
-3. Select **Create API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+The key can do what the admin who made it can do. With a read-only key, agents can look but not change anything.
 
-The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
+`home` has a key too, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone. If your console has more than one site, enter the name of the right one under **Settings** once UniFi is connected. `home` may have it: `site`, under `unifi`. Leave it empty for `default`.
 
-The key is for UniFi only. The Protect tools need a username and password.
+The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
+
+**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't.
+
+**What they always refuse:** a change that would take the machine with Home Connection off the network or close a way it needs, and one to the port that a switch is itself connected through. If they can't tell which client that machine is, they say so before you agree. A Wi-Fi password never comes back from a tool.
+
+Some of these use the part of UniFi that has no official API, such as Wi-Fi and port forwards. If your console doesn't take the key for one of them, that tool says so and the others keep working. To try it without changing anything, start with `unifi_locate_device`: it makes a device's light flash.
 
 ## UniFi Protect
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the username and password, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
+Protect has two ways in. An **API key** is enough for cameras, pictures, lights, sensors, chimes, a doorbell's message and the alarm. A **local user** adds what the official API doesn't have: past events and detections, smart locks, permission groups, ringtones, a camera's infrared and flood light, and turning a camera in steps. Use the key, and add the user if you want those too. A connection with only a user, from before there was a key, keeps working for all it did.
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `protect`                                                     |
-| local username                   | `home` has it: `username`, under `protect`                                                |
-| password                         | `home` has it, as a secret: `protect:password`                                            |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+Open https://tools.uptonm.dev/connectors/protect. If UniFi is connected on the same console, select **Use UniFi's key**, and that's all. It's tried first, and nothing is saved unless it works. Otherwise there are three steps:
+
+1. **Where it is.** Select **Find UniFi Protect for me**, or type the console's address. `home` has it: `url`, under `protect`.
+2. **Get the key.** Select **Open UniFi Protect**. The console opens in a new tab, on the page that makes keys, after your browser's warning about its certificate. Sign in as the console's owner or as a Super Admin, name the key, and select **Create API Key**. If the page isn't there, look under **Settings**, **Control Plane**, **Integrations**.
+3. **Bring it back.** Copy the key, go back to the first tab and select **Paste and connect**.
+
+To add the local user, enter its name and password under **Settings** once Protect is connected. `home` has them: `username`, under `protect`, and as a secret `protect:password`.
 
 A separate user can be removed without breaking `home`. To make one:
 
 1. Open the console by its own address, such as https://192.168.1.1. It can't be done from unifi.ui.com.
 2. Open **Admins & Users** and add an admin.
 3. Turn on **Restrict to local access only**, and enter `agent-tools` and a new password. A Ubiquiti account won't work here, because it asks for a second factor.
-4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch lights.
+4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch their lights.
 
-The UniFi API key can't replace this. It does open Protect's official API, but that one has no event history, door locks or users.
+With both, the key makes every change it can, and the user does the rest. Lists come from the user, because Protect tells them more, such as when a camera last saw something move.
+
+A new agent starts at **Off** here. From **Look** on, it sees every camera's picture without asking. Each change asks you first, whatever the level.
+
+These are left out on purpose: unlocking doors, deleting recordings, turning off a camera's microphone for good, which can't be undone, and creating or changing alarm profiles, users and permission groups.
 
 ## Sonos
 
@@ -538,6 +654,8 @@ If a firewall is between them, let these through:
 
 1. From the machine at home to the speakers: TCP port 1400.
 2. From the speakers to that machine, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from there, on a port that is open only while it plays and only to that speaker. With `ufw`: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
+
+A new agent starts at **Allow** here. It can play, pause and set the volume without asking. Playing something from a link, saying something out loud, and making, changing, turning off or deleting an alarm ask you first. An alarm plays Sonos's chime or one of your favorites.
 
 To say something out loud, make the sound first. The first command runs on the machine you call it from:
 
@@ -559,20 +677,24 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 ## Agents
 
-An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
+An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose levels**, pick a preset, change what you like, and select **Allow**. It works from its next call.
 
-With that one press it gets the defaults, which the page shows you first. Each service has its own: lights and music are on Allow, for example, most of what can change something is on Ask me, and mail and cameras are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+There is one level for each connector, and three for Google: Gmail, Calendar and Drive.
 
-On the same page you can disconnect an agent, and choose a level for each service. Some services have parts with a level each: Google has Gmail, Calendar and Drive. All of it counts from the agent's next call.
+- **Off:** it can't use the connector, and doesn't see its tools.
+- **Look:** it sees everything in the connector, without asking, and changes nothing. For Home Assistant and UniFi Protect, that includes the camera pictures.
+- **Ask:** it reads, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
+- **Allow:** it reads and changes, without asking.
 
-- **Off:** it can't use the service, and doesn't see its tools.
-- **Read:** it looks and changes nothing.
-- **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking. A few tools still ask you each time, such as sending a message or changing a DNS record. The page names them.
+Some changes ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. The page names them all. Looking never asks.
 
-**Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
+On an agent's page you can change a level at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose a level. When a connector learns something new, the level you chose counts for that too.
 
-None of this is about your own machines: the CLI may use every tool, without asking.
+**Presets** are levels to start an agent with. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the levels it has now, and **Start over** replaces them with those of a preset.
+
+**Pause all agents** stops every agent at once, until you select **Resume all agents**. No level changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI isn't paused. To stop a machine, revoke it on [Machines](https://tools.uptonm.dev/machines).
+
+None of this is about your own machines: the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines).
 
 ### Let agents sign in
 
@@ -592,22 +714,18 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
-Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
+Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose levels**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
 
 An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, open the agent on the Agents page and choose so under **Its list of tools**.
 
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
-A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with the defaults.
+A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with a preset.
 
 ## Check and clean up
 
 1. Run `agent-tools status`. Every connector you set up should say that it works. The command ends with an error while any connector isn't set up, which is fine if you left some out.
 2. Delete the file with `home`'s secrets: `rm ~/home-secrets.json`.
-3. Delete what's left of the deploy rehearsal in Vercel. It's free and holds only test data, but a person has to delete it:
-   - the project `agent-tools-rehearsal`, under its **Settings**. Don't confuse it with `agent-tools`, the real one.
-   - the Neon database `agent-tools-rehearsal-db`, under **Storage**.
-   - the trust rule `agent-tools-rehearsal`: run `vercel oidc-policies list`, then `vercel oidc-policies delete` with its ID.
 
 ## Home Connection by hand
 
@@ -716,3 +834,18 @@ Pick an address, such as `home-connection.<your domain>`.
 1. Open https://tools.uptonm.dev/home-connection and then **Set it up by hand**. Choose the machine under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
+
+## The sign-in that Agent Tools shares
+
+Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, and signing in happens at https://auth.uptonm.dev.
+
+- **Sign out** in Agent Tools signs you out of the other sites too.
+- If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
+- The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
+- **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, where you choose its levels again. If its old entry is still there, open that and select **Disconnect**.
+
+**Left to clean up,** once it has run well for a while:
+
+1. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
+2. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.

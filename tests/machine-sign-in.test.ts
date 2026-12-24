@@ -406,7 +406,7 @@ test.each(["jwt", "opaque"] as const)(
     ];
     for (const token of tokens) {
       const headers = { authorization: `Bearer ${token}` };
-      // As a CLI up to v28 asked for its own token.
+      // As a CLI up to v29 asked for its own token.
       const old = await post({ name: "laptop", system: "linux" }, headers);
       expect(old.status).toBe(400);
       expect((await checkAnswer(token)).status).toBe(401);
@@ -588,10 +588,13 @@ test("an answer that gets lost on the way costs nothing", async () => {
     },
   });
   const machine = await clients.createMachine();
-  const { exitCode, stderr } = await machine.login(async (code) => {
-    await clients.connectMachine(code);
-    isAnswered = true;
-  }, bumpyRoad.url.origin);
+  const { exitCode, stderr } = await machine.login(
+    async (code) => {
+      await clients.connectMachine(code);
+      isAnswered = true;
+    },
+    ["--app", bumpyRoad.url.origin],
+  );
   await bumpyRoad.stop(true);
   expect([exitCode, stderr, lost]).toEqual([0, "", []]);
   expect(await count("machines")).toBe(1);

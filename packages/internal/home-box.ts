@@ -20,7 +20,9 @@ const PATHS = {
   call: "/v1/ask",
   check: "/v1/ask",
   "sign-in": "/v1/sign-in",
+  "log-in": "/v1/log-in",
   find: "/v1/find",
+  look: "/v1/look",
 } as const;
 export const homeBoxPathOf = ({ kind }: Pick<HomeBoxAsk, "kind">) =>
   PATHS[kind];
@@ -62,6 +64,8 @@ const askSchema = z.discriminatedUnion("kind", [
     /** Must match on both sides, so an older box can't run something as harmless that no longer is. */
     effect: z.string(),
     input: z.unknown(),
+    /** What `ToolContext.ownHosts` gives there. Left out when the hosted app can't tell, and for a tool that only reads. */
+    ownHosts: z.array(z.string()).optional(),
   }),
   /** Runs a connector's status check. */
   z.object({
@@ -81,8 +85,21 @@ const askSchema = z.discriminatedUnion("kind", [
     }),
     step: signInStepSchema,
   }),
+  /** The only kind that may hold a password that isn't saved. The box forgets it with the answer. */
+  z.object({
+    kind: z.literal("log-in"),
+    service: z.string(),
+    settings: savedFields,
+    entered: savedFields,
+  }),
   /** Looks for the service on the box's own network. The box knows where and how, so nothing else is in here. */
   z.object({ kind: z.literal("find"), service: z.string() }),
+  /** Whether the service is at an address that the user typed in. Sends it nothing secret. */
+  z.object({
+    kind: z.literal("look"),
+    service: z.string(),
+    address: z.url({ protocol: /^https?$/ }),
+  }),
 ]);
 export type HomeBoxAsk = z.output<typeof askSchema>;
 
@@ -98,6 +115,14 @@ export const foundSchema = z
   )
   .max(MAX_FOUND);
 export type Found = z.output<typeof foundSchema>;
+
+/** What answers at an address. Again only what the box worked out. */
+export const lookedSchema = z.object({
+  is: z.enum(["it", "something-else", "nothing"]),
+  /** False for a certificate that nobody signed. */
+  isTrusted: z.boolean(),
+});
+export type Looked = z.output<typeof lookedSchema>;
 
 const requestSchema = z.object({
   id: z.uuid(),

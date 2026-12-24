@@ -1,8 +1,9 @@
 import { expect } from "bun:test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
+import { isFileInput } from "../apps/mcp/approvals/file-input";
 import type { createClients } from "./clients";
 import type { ConnectorCase } from "./connector-cases";
 import { OWNER } from "./fake-clerk";
@@ -57,7 +58,7 @@ export async function connectService(
 
   const answer = connect.approve(await pressConnect(browser, label));
   const done = show(await comeBack(browser, service, answer));
-  expect(done).toContain(`${label} is connected.`);
+  expect(done).toContain(`${label} is connected`);
   expect(done).toContain(`Disconnect ${label}`);
   return seen;
 }
@@ -68,7 +69,8 @@ export async function checkConnectorCase(
   database: Pool,
   connectorCase: ConnectorCase,
 ): Promise<void> {
-  const { service, fields, secrets, privateText = [], calls } = connectorCase;
+  const { service, fields, later, privateText = [], calls } = connectorCase;
+  const secrets = [...connectorCase.secrets];
   const { callMcp, createBrowser, createSignedInMachine, saveSettings } =
     clients;
   const connector = connectors.find((each) => each.service === service);
@@ -78,23 +80,33 @@ export async function checkConnectorCase(
   const machine = await createSignedInMachine();
   const token = await machine.token();
   if (fields) await saveSettings(createBrowser(OWNER), service, fields);
+  if (later) await saveSettings(createBrowser(OWNER), service, later);
   const seen = await connectService(clients, connectorCase);
 
   for (const [name, input] of Object.entries(calls)) {
     const [, ...action] = name.split("_");
-    const flags = Object.entries(input).flatMap(([key, value]) => {
-      const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
-      // With =, because a value may start with a dash.
-      return value === true ? [flag] : [`${flag}=${value}`];
-    });
-    const command = [service, action.join("-"), ...flags];
     const tool = connector?.tools.find((each) => each.name === name);
+    const flags: string[] = [];
+    for (const [key, value] of Object.entries(input)) {
+      const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
+      if (tool && isFileInput(tool.inputSchema, key)) {
+        const path = join(machine.home, `${name}-${key}`);
+        await writeFile(path, Buffer.from(`${value}`, "base64"));
+        flags.push(`${flag}=${path}`);
+        continue;
+      }
+      // With =, because a value may start with a dash.
+      flags.push(value === true ? flag : `${flag}=${value}`);
+    }
+    const command = [service, action.join("-"), ...flags];
     const isRead = tool?.effect === "read";
+    for (const key of tool?.secretInputs ?? []) secrets.push(`${input[key]}`);
     if (!isRead) {
       const refused = await machine.run(...command);
       expect(refused.stderr).toStartWith("confirmation_required:");
       const { text } = await callMcp(token, name, input);
       expect(`${text}\n`).toBe(refused.stderr);
+      seen.push(text);
       command.push("--confirm");
     }
     if (tool?.returnsFile) command.push("--out", join(machine.home, name));

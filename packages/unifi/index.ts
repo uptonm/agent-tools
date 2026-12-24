@@ -1,11 +1,9 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isSurelyNetwork } from "./client";
-import { connect, fields } from "./connect";
-import { checkStatus } from "./operations/controller";
-import { parts } from "./parts";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const unifi: HomeBoxConnector = {
-  service: "unifi",
+  ...served,
   label: "UniFi",
   about: "the home network: Wi-Fi, connected devices and firewall",
   cardText: "Network, clients and Wi-Fi.",
@@ -17,15 +15,25 @@ export const unifi: HomeBoxConnector = {
       "See Wi-Fi and firewall settings",
     ],
     change: [
-      "Restart devices and ports",
-      "Block and unblock devices",
-      "Let guests in and make vouchers",
+      "Restart and update devices",
+      "Change Wi-Fi, firewall and ports",
+      "Block devices and let guests in",
     ],
   },
+  lookShows: "whose phone is on your Wi-Fi, and guest codes",
   runsOn: "home-box",
-  access: parts,
+  access: "ask",
   fields,
-  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyNetwork },
-  tools: parts.flatMap(({ tools }) => tools),
-  status: async (context) => checkStatus(await connect(context)),
+  keyPage: {
+    open: "/network/default/integrations/",
+    steps: [
+      "Sign in as the console’s owner or as a Super Admin.",
+      "Press Create New API Key. Name it Agent Tools, and don’t make it read-only.",
+      "Copy the key. UniFi shows it only once.",
+    ],
+    elsewhere:
+      "Not there? Older versions have it under Settings, Control Plane, Integrations.",
+    bringsBack: ["apiKey"],
+    sameAs: "protect",
+  },
 };

@@ -66,7 +66,9 @@ beforeEach(async () => {
   before = everything();
   await database.query("delete from home_boxes");
   await database.query("delete from home_box_setups");
-  await database.query("update machines set revoked_at = null");
+  await database.query(
+    "update machines set revoked_at = null, is_home_connection = false",
+  );
 });
 
 const at = ({ pathname, search }: URL) => pathname + search;

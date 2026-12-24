@@ -22,8 +22,15 @@ import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
-import { createClients, findForm, pageOf, stateOn, visible } from "./clients";
-import { OWNER } from "./fake-clerk";
+import {
+  createClients,
+  findForm,
+  OPEN_ITS_PAGE,
+  pageOf,
+  stateOn,
+  visible,
+} from "./clients";
+import { APP_HOST, OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
@@ -32,6 +39,7 @@ import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
+import { saveField } from "./save-field";
 
 /**
  * The whole way: the compiled CLI or an MCP client, the hosted app, a stand-in
@@ -150,6 +158,8 @@ beforeAll(async () => {
   cloudflare = startFakeCloudflare(port);
   laptop = await clients.createSignedInMachine();
   box = await clients.createSignedInMachine();
+  // Without it, Sonos asks the whole network where a speaker is, as soon as its page is open.
+  await saveField(database, stack, ["sonos", "subnet", FAKE_SUBNET]);
   serve = await startServe(clients.cli, { home: box.home, port });
 }, 90_000);
 
@@ -260,9 +270,12 @@ test("setup knows Cloudflare Access by its refusal too", async () => {
 
 test("a call goes to the device and back, over the CLI and MCP, and leaves no keys behind", async () => {
   await setUp();
-  expect(await connectAssistant()).toContain("Home Assistant is connected.");
+  expect(await connectAssistant()).toContain("Home Assistant is connected");
+  // Its subnet is saved, so the page asks Sonos as well.
+  const house = startFakeSonos();
   const page = await readPage();
-  expect(stateOn(page)).toBe("Online, 1 connector uses it");
+  await house.stop();
+  expect(stateOn(page)).toBe("Online, 2 connectors use it");
   expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");
@@ -442,6 +455,74 @@ test("an agent's sound file and its call to the house wait for the owner, then g
   expect(serve.output()).not.toContain(TRIGGER.entity);
 }, 30_000);
 
+test("the owner sees what is there now before a change at home, and approves only that", async () => {
+  const owner = createBrowser(OWNER);
+  const addAgent = await createAgents(stack, database);
+  const agent = await addAgent(["assistant"]);
+  const SWITCH = "assistant_control_switch";
+  const input = { switch: "garden gate", action: "on" };
+  const setGate = (state: string) => {
+    const gate = assistant.states.find(
+      ({ entity_id }) => entity_id === "switch.gate",
+    );
+    if (gate) gate.state = state;
+  };
+  const changes = () =>
+    assistant.calls.filter(({ method }) => method === "POST").length;
+  assistant.calls.length = 0;
+
+  const refused = await clients.callMcp(await laptop.token(), SWITCH, input);
+  expect(refused.text).toBe(
+    'confirmation_required: Refusing to turn on the switch "garden gate" without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.\nGarden gate (switch.gate) is off now. Then it\'s on.',
+  );
+
+  const asked = await agent.ask(SWITCH, input);
+  const page = await readPage("/approvals");
+  expect(visible(page)).toContain("Garden gate (switch.gate) is off now.");
+  expect(page).not.toContain("nobody looked up what is there now");
+
+  // Somebody else opened it while the owner was reading.
+  setGate("on");
+  const body = new FormData();
+  for (const [name, value] of findForm(page, ">Approve<").hidden) {
+    body.append(name, value);
+  }
+  await owner.open("/approvals", { method: "POST", body });
+  expect(changes()).toBe(0);
+  expect(visible(await readPage("/approvals"))).toContain(
+    "Garden gate (switch.gate) is on now. Nothing would change.",
+  );
+  setGate("off");
+  await owner.submit("/approvals", ">Approve<");
+  expect((await agent.answer(asked)).ok).toBe(true);
+  expect(changes()).toBe(1);
+
+  // Nobody can say what is there, so there's nothing to approve.
+  const unknown = await agent.call(SWITCH, { ...input, switch: "gate" });
+  expect(unknown).toMatchObject({
+    error: {
+      code: "not_found",
+      message: expect.stringContaining('No switch entity "gate".'),
+    },
+  });
+}, 30_000);
+
+test("an agent gets a camera's picture without asking, as a machine does", async () => {
+  const agent = await (await createAgents(stack, database))(["assistant"]);
+  const SNAPSHOT = "assistant_get_camera_snapshot";
+  const camera = { camera: "camera.door" };
+  expect(await agent.call(SNAPSHOT, camera)).toMatchObject({
+    ok: true,
+    output: { file: { mimeType: "image/jpeg" } },
+  });
+  const { isError } = await clients.callMcp(
+    await laptop.token(),
+    SNAPSHOT,
+    camera,
+  );
+  expect(isError).toBe(false);
+}, 30_000);
+
 test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {
   await disconnectAssistant();
   assistant.signIn.state.expiresIn = 60;
@@ -503,25 +584,24 @@ test("a box that's offline can't end a sign-in, so it stays", async () => {
   // Its page leads to what has to be fixed first, and to no sign-in.
   const page = await readPage(pageOf("Home Assistant"));
   expect(page).toContain(">Fix Home Connection<");
-  expect(page).not.toMatch(
-    />(Connect Home Assistant|(Sign in|Connect) again)</,
-  );
+  expect(page).not.toMatch(/>(Open Home Assistant|(Sign in|Connect) again)</);
 
   // Nobody is sent to sign in for nothing, not even by a page that was opened before.
   cloudflare.state.tunnel = "up";
   await disconnectAssistant();
-  const path = pageOf("Home Assistant");
-  const form = findForm(await readPage(path), ">Connect Home Assistant<");
+  const browser = createBrowser(OWNER);
+  const start = pageOf("Home Assistant");
+  const path = await clients.chooseAddress(browser, start);
+  const form = findForm(await readPage(path), OPEN_ITS_PAGE);
   const body = new FormData();
   for (const [name, value] of form.untouched) body.append(name, value);
   cloudflare.state.tunnel = "down";
-  const browser = createBrowser(OWNER);
   const { headers } = await browser.open(path, { method: "POST", body });
   expect(await readPage(headers.get("location") ?? "")).toContain(
     "Home Connection offline",
   );
   cloudflare.state.tunnel = "up";
-  expect(await connectAssistant()).toContain("Home Assistant is connected.");
+  expect(await connectAssistant()).toContain("Home Assistant is connected");
   expect((await getConfig()).stderr).toBe("");
 });
 
@@ -543,8 +623,79 @@ test("an app from before sign-ins still gets its answers", async () => {
   }
 });
 
+test("a change goes home with the names that this app needs, and a read without", async () => {
+  const { token } = await homeBoxToken(await box.token());
+  const lastAsk = () => {
+    const { body = "" } = cloudflare.seen.at(-1) ?? {};
+    return openRequest(token, body)?.ask;
+  };
+  expect((await getConfig()).stderr).toBe("");
+  expect(lastAsk()).toMatchObject({ tool: "assistant_get_config" });
+  expect(lastAsk()).not.toHaveProperty("ownHosts");
+  expect((await trigger("--confirm")).stderr).toBe("");
+  expect(lastAsk()).toMatchObject({
+    tool: "assistant_trigger_automation",
+    ownHosts: expect.arrayContaining([
+      APP_HOST,
+      new URL(cloudflare.address).hostname,
+    ]),
+  });
+});
+
+test("the sign-in that serve runs with can't use any tool, and the owner's CLI still can", async () => {
+  // One where nothing was set up yet: it's limited as soon as `serve` asks for its token.
+  const other = await clients.createSignedInMachine();
+  const isOpen = async (machine: typeof laptop) =>
+    (await machine.run("assistant", "get-config")).exitCode === 0;
+  expect(await isOpen(other)).toBe(true);
+  expect(await homeBoxToken(await other.token())).toEqual({ token: null });
+
+  const ONLY = "This sign-in is only for Home Connection";
+  for (const machine of [box, other]) {
+    const headers = {
+      authorization: `Bearer ${await machine.token()}`,
+      "content-type": "application/json",
+    };
+    const ask = (path: string, body?: object) =>
+      fetch(`${stack.app}${path}`, {
+        method: body ? "POST" : "GET",
+        headers,
+        ...(body && { body: JSON.stringify(body) }),
+      });
+    for (const [path, body] of [
+      ["/api/tools"],
+      ["/api/connectors"],
+      ["/api/mcp"],
+      ["/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" }],
+      ["/api/tools/assistant_get_config", {}],
+      ["/api/tools/sonos_notify", { confirm: true }],
+    ] as [string, object?][]) {
+      const refused = await ask(path, body);
+      expect([path, refused.status]).toEqual([path, 403]);
+      expect(await refused.text()).toStartWith(ONLY);
+    }
+    // What `serve` and its commands need.
+    expect((await askStatus(machine)).status).toBe(200);
+    expect((await ask("/api/cli/release")).status).toBe(200);
+    expect(await (await ask("/api/machines")).json()).toEqual({
+      answer: "connected",
+    });
+    const viaCli = await machine.run("assistant", "get-config");
+    expect(viaCli.stderr).toStartWith(`not_allowed: ${ONLY}`);
+    expect(viaCli.stderr).toContain("agent-tools login");
+  }
+  expect(await isOpen(laptop)).toBe(true);
+
+  const machines = visible(await readPage("/machines"));
+  expect(machines.split("Only for Home Connection.").length - 1).toBe(2);
+  // Signing in again gives the CLI there a sign-in of its own.
+  expect((await other.login()).exitCode).toBe(0);
+  expect(await isOpen(other)).toBe(true);
+}, 30_000);
+
 test("only the chosen machine gets the token", async () => {
-  expect(await homeBoxToken(await laptop.token())).toEqual({ token: null });
+  const other = await clients.createSignedInMachine();
+  expect(await homeBoxToken(await other.token())).toEqual({ token: null });
   const stranger = await fetch(`${stack.app}/api/home-box/token`, {
     method: "POST",
     headers: { authorization: "Bearer atm_guess" },
@@ -770,7 +921,7 @@ test("a self-signed certificate works only once it's accepted", async () => {
     "Home Assistant's certificate isn't trusted. If it's self-signed, accept that on the Connectors page.",
   );
   await saveAssistant({ address: secure.address, acceptSelfSigned: "yes" });
-  expect(await connectAssistant(secure)).toContain("is connected.");
+  expect(await connectAssistant(secure)).toContain("is connected");
   expect((await getConfig()).stderr).toBe("");
   await secure.stop();
   await saveAssistant({});
@@ -779,14 +930,11 @@ test("a self-signed certificate works only once it's accepted", async () => {
 
 test("an older box says so, and still runs the tools it has", async () => {
   const older = await buildEditedCli(stack.folder, async (repo) => {
-    const partsPath = join(repo, "packages/assistant/parts.ts");
-    const partsSource = await Bun.file(partsPath).text();
-    const hasOneLess = partsSource.replace(
-      "      triggerAutomationTool,\n",
-      "",
-    );
-    expect(hasOneLess).not.toBe(partsSource);
-    await Bun.write(partsPath, hasOneLess);
+    const toolsPath = join(repo, "packages/assistant/tools/index.ts");
+    const toolsSource = await Bun.file(toolsPath).text();
+    const hasOneLess = toolsSource.replace("  triggerAutomationTool,\n", "");
+    expect(hasOneLess).not.toBe(toolsSource);
+    await Bun.write(toolsPath, hasOneLess);
     // It knew one path, and refused the others.
     const servePath = join(repo, "apps/cli/serve/index.ts");
     const serveSource = await Bun.file(servePath).text();

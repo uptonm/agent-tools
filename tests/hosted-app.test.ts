@@ -50,6 +50,9 @@ const saveDefaultTeam = (defaultTeam: string) =>
 const connectLinear = (options?: { isRemoved: boolean }) =>
   clients.connectLinear(createBrowser(OWNER), options);
 
+const disconnectLinear = () =>
+  createBrowser(OWNER).submit("/connectors/linear", ">Disconnect Linear");
+
 const countCalls = async (): Promise<number> =>
   (await database.query("select count(*)::int as n from activity")).rows[0].n;
 
@@ -199,6 +202,42 @@ test("Activity shows only one way in on request, and never guesses one", async (
   expect(await see("/activity?via=mcp")).toContain("No calls over MCP");
 });
 
+test("Activity finds what a machine changed behind any number of reads, and says what it was", async () => {
+  await database.query("delete from activity");
+  const machine = await createSignedInMachine();
+  const comment = (...flags: string[]) =>
+    machine.run(
+      ...["linear", "comment-on-issue", "--issue", "ENG-18"],
+      ...["--body", "Privately", ...flags],
+    );
+  expect(await comment("--confirm")).toMatchObject({ exitCode: 0 });
+  await comment();
+  await machine.run("linear", "list-my-issues");
+  await database.query(
+    `insert into activity (user_id, machine_id, via, tool, duration_ms)
+     select user_id, machine_id, via, tool, 1 from activity, generate_series(1, 150)
+     where tool = 'linear_list_my_issues'`,
+  );
+  const see = async (path: string) =>
+    visible(await (await createBrowser(OWNER).open(path)).text());
+  expect(await see("/activity")).not.toContain("commented");
+  for (const path of [
+    "/activity?show=changes",
+    "/activity?show=changes&via=cli",
+  ]) {
+    const page = await see(path);
+    // The one that only heard what would happen isn't a change.
+    expect(page.match(/commented/g)).toHaveLength(1);
+    expect(page).toContain("Issue: ENG-18, Body: (9 characters)");
+    expect(page).toContain("The last 100 changes.");
+    expect(page).not.toContain("Privately");
+  }
+  expect(await see("/activity?show=changes&via=mcp")).toContain(
+    "No changes over MCP",
+  );
+  expect(await see("/activity?show=other")).toContain("The last 100 calls.");
+});
+
 test("today's MCP clients get the same tools and answers as older ones", async () => {
   const token = await (await createSignedInMachine()).token();
   const older = await callMcp(token, { limit: 2 });
@@ -236,9 +275,7 @@ test("today's MCP clients get the same tools and answers as older ones", async (
 test("the CLI and MCP report bad input and a sign-in that ended the same way", async () => {
   const machine = await createSignedInMachine();
   const token = await machine.token();
-  const disconnect = () =>
-    createBrowser(OWNER).submit("/connectors/linear", ">Disconnect Linear");
-  await disconnect();
+  await disconnectLinear();
   await connectLinear({ isRemoved: true });
 
   const badInput = await machine.run(
@@ -261,7 +298,7 @@ test("the CLI and MCP report bad input and a sign-in that ended the same way", a
     expect(mcp.isError).toBe(true);
     expect(`${mcp.text}\n`).toBe(cli.stderr);
   }
-  await disconnect();
+  await disconnectLinear();
   await connectLinear();
 });
 
@@ -358,7 +395,11 @@ test("the CLI and MCP get a call's answer when the log can't be written", async 
 
 test.each(CONNECTOR_CASES)(
   "every $service tool gives the CLI and MCP the same answer",
-  (connectorCase) => checkConnectorCase(clients, database, connectorCase),
+  async (connectorCase) => {
+    // The tests above need it connected, and its case connects it as a user does.
+    if (connectorCase.service === "linear") await disconnectLinear();
+    await checkConnectorCase(clients, database, connectorCase);
+  },
 );
 
 test("a connector's settings are shown, its secrets never, and both are checked", async () => {
@@ -370,6 +411,7 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     return { exitCode, ...JSON.parse(stdout)[0] };
   };
 
+  await connectLinear();
   await saveDefaultTeam("OPS");
   expect(await status()).toMatchObject({
     exitCode: 0,
@@ -434,6 +476,14 @@ test("somebody else is told whose account this is, and can sign out", async () =
   expect(page).toContain("<h1>This account can&#x27;t use Agent Tools</h1>");
   expect(page).toContain("user_stranger");
   expect(page).toContain(">Sign out<");
+  expect(page).not.toContain(">Sign in<");
+});
+
+test("the same page offers to sign in to somebody who isn't", async () => {
+  const page = await (await createBrowser().open("/not-allowed")).text();
+  expect(page).toContain("<h1>You aren&#x27;t signed in</h1>");
+  expect(page).toMatch(/<a href="\/"[^>]*>Sign in</);
+  expect(page).not.toContain(">Sign out<");
 });
 
 const PUBLIC_PAGES = [

@@ -1,6 +1,8 @@
 import { createHmac, randomUUID } from "node:crypto";
 import {
+  type Question,
   type Service,
+  type ServiceAsks,
   seal,
   ToolError,
   type ToolResult,
@@ -11,16 +13,25 @@ import {
   and,
   desc,
   eq,
+  getTableColumns,
   gt,
   inArray,
   isNotNull,
   isNull,
+  notExists,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { settings } from "../settings";
 import { db } from "./client";
-import { type ApprovalStatus, activity, agents, approvals } from "./schema";
+import {
+  type ApprovalStatus,
+  activity,
+  agents,
+  approvals,
+  pauses,
+} from "./schema";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -55,6 +66,8 @@ const isWaiting = and(
   gt(approvals.createdAt, ago(HOURS_TO_DECIDE, "hours")),
 );
 
+type What = "input" | "result" | "question";
+
 /** The agent and tool are part of it, so a row that somebody changed doesn't open. */
 const labelOf = (
   {
@@ -63,18 +76,22 @@ const labelOf = (
     tool,
     id,
   }: Pick<Row, "userId" | "agentId" | "tool" | "id">,
-  what: "input" | "result",
+  what: What,
 ) => `${userId}/approval/${id}/${agentId}/${tool}/${what}`;
 
 const now = sql`now()`;
 
 const key = () => settings().KEY_ENCRYPTION_KEY;
 
-const open = (row: Row, what: "input" | "result", sealed: string): unknown =>
+const open = (row: Row, what: What, sealed: string): unknown =>
   JSON.parse(unseal(key(), labelOf(row, what), sealed));
 
 /** The same for the same call, whatever the order of its values. */
-function digestOf({ agentId, tool, input }: AskedCall): string {
+function digestOf({
+  agentId,
+  tool,
+  input,
+}: Pick<AskedCall, "agentId" | "tool" | "input">): string {
   const values = Object.entries(Object(input)).sort(([a], [b]) =>
     a < b ? -1 : 1,
   );
@@ -83,11 +100,39 @@ function digestOf({ agentId, tool, input }: AskedCall): string {
     .digest("base64url");
 }
 
+/** What the service asked, and how to go on from there. */
+interface SavedQuestion {
+  readonly question: Question;
+  /** What `ToolContext.answer` takes back with a yes. */
+  readonly state: string;
+  /** Whether the owner approved the request itself before. */
+  readonly isApproved: boolean;
+}
+
+export const sealQuestion = (
+  row: Pick<Row, "userId" | "agentId" | "tool" | "id">,
+  { question, state }: ServiceAsks,
+  isApproved: boolean,
+): string =>
+  seal(
+    key(),
+    labelOf(row, "question"),
+    JSON.stringify({ question, state, isApproved } satisfies SavedQuestion),
+  );
+
+/** Deleted together, as soon as a request can't run any more. */
+export const NOTHING_LEFT = { encryptedInput: null, encryptedQuestion: null };
+
+interface SameRequest {
+  readonly id: string;
+  readonly status: ApprovalStatus;
+}
+
 /** A request for the same call that the agent has no final answer to yet. */
 async function findSame(
   database: Pick<ReturnType<typeof db>, "select">,
-  call: AskedCall,
-): Promise<{ id: string; status: ApprovalStatus } | undefined> {
+  call: Pick<AskedCall, "agentId" | "tool" | "input">,
+): Promise<SameRequest | undefined> {
   const [same] = await database
     .select({ id: approvals.id, status: approvals.status })
     .from(approvals)
@@ -104,12 +149,19 @@ async function findSame(
   return same;
 }
 
-export const findRequestFor = (call: AskedCall) => findSame(db(), call);
+export const findRequestFor = (
+  call: Pick<AskedCall, "agentId" | "tool" | "input">,
+) => findSame(db(), call);
 
-/** Saves a call, or finds the request that it repeats. Undefined when the agent has too many waiting. */
+/**
+ * Saves a call, or finds the request that it repeats. Undefined when the agent
+ * has too many waiting. `asks` is for one that didn't have to be approved
+ * here, until the service itself asked.
+ */
 export async function saveRequest(
   call: AskedCall,
-): Promise<{ id: string; status: ApprovalStatus } | undefined> {
+  asks?: ServiceAsks,
+): Promise<SameRequest | undefined> {
   const { userId, agentId, service, tool, input, connection } = call;
   const row = { id: randomUUID(), userId, agentId, service, tool, connection };
   const encryptedInput = seal(
@@ -135,9 +187,12 @@ export async function saveRequest(
       and(eq(approvals.agentId, agentId), isWaiting),
     );
     if (waiting >= MOST_WAITING) return undefined;
-    await transaction
-      .insert(approvals)
-      .values({ ...row, digest: digestOf(call), encryptedInput });
+    await transaction.insert(approvals).values({
+      ...row,
+      digest: digestOf(call),
+      encryptedInput,
+      encryptedQuestion: asks && sealQuestion(row, asks, false),
+    });
     return { id: row.id, status: "waiting" as const };
   });
 }
@@ -148,10 +203,18 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   readonly status: ApprovalStatus;
   readonly createdAt: Date;
   readonly changedAt: Date;
+  /** Nobody can decide about it any more from then on. */
+  readonly expiresAt: Date;
   readonly agentName: string;
   readonly agentReturnsTo: string;
   /** Undefined once it was deleted. */
   readonly input: unknown;
+  /** What the service itself asks before it does this. All of it comes from the service, and can quote anybody. */
+  readonly question: (Question & Pick<SavedQuestion, "isApproved">) | undefined;
+  /** Goes back to the service with a yes. Not for a page. */
+  readonly questionState: string | undefined;
+  /** To start only what was read. */
+  readonly encryptedQuestion: string | null;
   /** How the call went. Undefined before it ran, and once nothing says it any more. */
   readonly ending: Ending | undefined;
 }
@@ -161,11 +224,21 @@ export type Ending =
   /** Why it didn't work, as the tool said it. */
   | { readonly ok: false; readonly message: string };
 
-/** With the agent, and the line that the log has about the call once it ran. */
+/** Longer than any error is when it's sealed. What a tool returned can have megabytes, such as a picture. */
+const LONGEST_ERROR = 100_000;
+const isLongResult = sql<boolean>`coalesce(length(${approvals.encryptedResult}) > ${LONGEST_ERROR}, false)`;
+
+/** With the agent, and the line that the log has about the call once it ran. Only the agent gets a long result. */
 const withAgent = () =>
   db()
     .select({
-      row: approvals,
+      row: {
+        ...getTableColumns(approvals),
+        encryptedResult: sql<
+          string | null
+        >`case when not ${isLongResult} then ${approvals.encryptedResult} end`,
+      },
+      isLongResult,
       agentName: agents.name,
       agentReturnsTo: agents.returnsTo,
       logged: { id: activity.id, errorMessage: activity.errorMessage },
@@ -191,21 +264,36 @@ const openResult = (row: Row): ToolResult | undefined =>
 /** The answer is deleted long before the line in the log. An error in either counts. */
 function endingOf(
   result: ToolResult | undefined,
-  logged: RowWithAgent["logged"],
+  { logged, isLongResult }: Pick<RowWithAgent, "logged" | "isLongResult">,
 ): Ending | undefined {
+  if (isLongResult) return { ok: true };
   const message =
     result?.ok === false ? result.error.message : logged?.errorMessage;
   if (typeof message === "string") return { ok: false, message };
   return result || logged ? { ok: true } : undefined;
 }
 
-function openRequest({ row, logged, ...agent }: RowWithAgent): SavedRequest {
-  const { encryptedInput } = row;
+const openQuestion = (row: Row): SavedQuestion | undefined =>
+  row.encryptedQuestion === null
+    ? undefined
+    : (open(row, "question", row.encryptedQuestion) as SavedQuestion);
+
+function openRequest({
+  row,
+  logged,
+  isLongResult,
+  ...agent
+}: RowWithAgent): SavedRequest {
+  const { encryptedInput, createdAt } = row;
+  const asked = openQuestion(row);
   return {
     ...row,
     ...agent,
+    expiresAt: new Date(createdAt.getTime() + HOURS_TO_DECIDE * 3_600_000),
+    question: asked && { ...asked.question, isApproved: asked.isApproved },
+    questionState: asked?.state,
     input: encryptedInput ? open(row, "input", encryptedInput) : undefined,
-    ending: endingOf(openResult(row), logged),
+    ending: endingOf(openResult(row), { logged, isLongResult }),
   };
 }
 
@@ -255,29 +343,62 @@ export async function listEnded(userId: string): Promise<SavedRequest[]> {
   return rows.map(openRequest);
 }
 
-/** Moves a request on, once. False when it was too late, or somebody else did it first. */
+/**
+ * Moves a request on, once, and says when that was. Undefined when it was too
+ * late, somebody else did it first, or the condition doesn't hold.
+ */
 async function move(
   userId: string,
   id: string,
-  change: { status: ApprovalStatus; encryptedInput?: null },
-): Promise<boolean> {
-  const moved = await db()
+  change: {
+    status: ApprovalStatus;
+    encryptedInput?: null;
+    encryptedQuestion: null;
+  },
+  condition?: SQL,
+): Promise<string | undefined> {
+  const [moved] = await db()
     .update(approvals)
     .set({ ...change, changedAt: now })
-    .where(and(eq(approvals.id, id), eq(approvals.userId, userId), isWaiting))
-    .returning({ id: approvals.id });
-  return moved.length === 1;
+    .where(
+      and(
+        eq(approvals.id, id),
+        eq(approvals.userId, userId),
+        isWaiting,
+        condition,
+      ),
+    )
+    // As text, because a Date is less exact than Postgres.
+    .returning({ at: sql<string>`${approvals.changedAt}::text` });
+  return moved?.at;
 }
 
-/** Whoever gets true runs the call, and nobody else ever does. */
-export const startRequest = (userId: string, id: string) =>
-  move(userId, id, { status: "running" });
+/**
+ * Starts what was read, with the question that was open then, or none. Whoever
+ * gets the time of the start runs the call, and nobody else ever does. The
+ * question is used up with that, so no answer counts twice. The same step
+ * looks for a pause, so none can come between that look and the start.
+ */
+export const startRequest = ({
+  userId,
+  id,
+  encryptedQuestion,
+}: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion">) =>
+  move(
+    userId,
+    id,
+    { status: "running", encryptedQuestion: null },
+    and(
+      sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
+      notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
+    ),
+  );
 
 export const endRequest = (
   userId: string,
   id: string,
   status: "denied" | "cancelled",
-) => move(userId, id, { status, encryptedInput: null });
+) => move(userId, id, { status, ...NOTHING_LEFT });
 
 /** Also when it took so long that nobody expected it any more. */
 export async function finishRequest(
@@ -288,7 +409,7 @@ export async function finishRequest(
     .update(approvals)
     .set({
       status: "done",
-      encryptedInput: null,
+      ...NOTHING_LEFT,
       encryptedResult: seal(
         key(),
         labelOf(request, "result"),
@@ -336,7 +457,7 @@ export async function cancelRequests(
     .update(approvals)
     .set({
       status: "cancelled",
-      encryptedInput: null,
+      ...NOTHING_LEFT,
       changedAt: now,
     })
     .where(
@@ -353,7 +474,7 @@ export async function tidyRequests(): Promise<void> {
   const { status, createdAt, changedAt, fetchedAt } = approvals;
   await db()
     .update(approvals)
-    .set({ status: "expired", encryptedInput: null, changedAt: now })
+    .set({ status: "expired", ...NOTHING_LEFT, changedAt: now })
     .where(
       and(
         eq(status, "waiting"),
@@ -371,7 +492,7 @@ export async function tidyRequests(): Promise<void> {
     );
   await db()
     .update(approvals)
-    .set({ encryptedInput: null, encryptedResult: null })
+    .set({ ...NOTHING_LEFT, encryptedResult: null })
     .where(
       and(
         inArray(status, ["done", "unknown"]),

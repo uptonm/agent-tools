@@ -1,41 +1,23 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isBeszel } from "./client";
-import { connect, fields } from "./connect";
-import { checkStatus } from "./operations/status";
-import { getContainerTool } from "./tools/get-container";
-import { getContainerMetricsTool } from "./tools/get-container-metrics";
-import { getDiskHealthTool } from "./tools/get-disk-health";
-import { getMetricsTool } from "./tools/get-metrics";
-import { getOverviewTool } from "./tools/get-overview";
-import { getSystemTool } from "./tools/get-system";
-import { listAlertsTool } from "./tools/list-alerts";
-import { listContainersTool } from "./tools/list-containers";
-import { listSystemsTool } from "./tools/list-systems";
+import { fields } from "./connect";
+import { connection } from "./connection";
+import { served } from "./serve";
 
 export const beszel: HomeBoxConnector = {
-  service: "beszel",
+  ...served,
   label: "Beszel",
   about: "servers: CPU, memory, disk and containers",
   cardText: "Server health and alerts.",
   group: "infrastructure",
   abilities: {
     look: ["See CPU, memory and disk use", "See containers", "See alerts"],
-    change: [],
+    change: [
+      "Set alerts and quiet hours",
+      "Add, rename, pause and delete machines",
+    ],
   },
   runsOn: "home-box",
-  access: "read",
+  access: "ask",
   fields,
-  find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },
-  tools: [
-    getOverviewTool,
-    listSystemsTool,
-    getSystemTool,
-    getMetricsTool,
-    getDiskHealthTool,
-    listContainersTool,
-    getContainerTool,
-    getContainerMetricsTool,
-    listAlertsTool,
-  ],
-  status: async (context) => checkStatus(await connect(context)),
+  connection,
 };

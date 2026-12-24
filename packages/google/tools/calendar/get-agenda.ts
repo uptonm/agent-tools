@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
-import { getAgenda } from "../../operations/calendar/agenda";
+import { calendarApi, getAgenda } from "../../operations/calendar/agenda";
+import {
+  calendarServers,
+  mainTimeZone,
+} from "../../operations/calendar/through-servers";
 import { untrusted } from "../../untrusted";
 import { limit } from "../inputs";
 import { calendarIds } from "./inputs";
@@ -22,5 +26,12 @@ export const getAgendaTool = defineGoogleTool("calendar", {
     ),
     limit: limit(50, 500),
   }),
-  run: async (input, client) => untrusted(await getAgenda(client, input)),
+  run: async (input, client) =>
+    untrusted(await getAgenda(calendarApi(client), input)),
+  throughServers: {
+    async run(input, servers) {
+      const source = calendarServers(servers, await mainTimeZone(servers));
+      return untrusted(await getAgenda(source, input));
+    },
+  },
 });

@@ -2,10 +2,8 @@ import { connectors } from "@agent-tools/catalog";
 import { type Level, type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
-  countDistinct,
   desc,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
@@ -25,6 +23,7 @@ import {
   agentPartLevels,
   agents,
   approvals,
+  pauses,
   refusedAgents,
 } from "./schema";
 
@@ -114,16 +113,35 @@ async function replaceLevels(
   await transaction.insert(agentLevels).values(services);
 }
 
+/**
+ * What an agent may do now, or undefined once it's disconnected. Until the
+ * transaction ends, nobody can change that.
+ */
+export async function holdLevels(
+  transaction: Transaction,
+  userId: string,
+  agentId: string,
+): Promise<Levels | undefined> {
+  const [agent] = await transaction
+    .select({ id: agents.id })
+    .from(agents)
+    .where(allowed(userId, agentId))
+    .for("no key update");
+  return agent && (await readLevels(transaction, [agentId])).get(agentId);
+}
+
 /** The agent as it is now, or undefined once it's disconnected. */
 export async function findAgent(
   userId: string,
   agentId: string,
 ): Promise<AgentCaller | undefined> {
-  const [agent] = await db()
-    .select()
+  const [found] = await db()
+    .select({ agent: agents, pausedSince: pauses.since })
     .from(agents)
+    .leftJoin(pauses, eq(pauses.userId, agents.userId))
     .where(connected(userId, agentId));
-  if (!agent) return undefined;
+  if (!found) return undefined;
+  const { agent, pausedSince } = found;
   const isWaiting = agent.allowedAt === null;
   const levels = isWaiting
     ? undefined
@@ -133,6 +151,7 @@ export async function findAgent(
     userId,
     agentId,
     isWaiting,
+    isPaused: pausedSince !== null,
     levels: levels ?? new Map(),
     toolList: agent.toolList,
   };
@@ -199,12 +218,13 @@ export async function addAgent(
 }
 
 /**
- * Lets in an agent that waits, or that was disconnected, with the defaults.
- * Changes nothing for one that's in, so a second press doesn't either.
+ * Lets in an agent that waits, or that was disconnected, with these levels and
+ * none from before. Changes nothing for one that's in, so a second press doesn't either.
  */
 export async function allowAgent(
   userId: string,
   agentId: string,
+  levels: Levels = defaultLevels(),
 ): Promise<void> {
   await db().transaction(async (transaction) => {
     const [agent] = await transaction
@@ -217,7 +237,7 @@ export async function allowAgent(
         ),
       )
       .returning({ id: agents.id });
-    if (agent) await replaceLevels(transaction, agentId, defaultLevels());
+    if (agent) await replaceLevels(transaction, agentId, levels);
   });
 }
 
@@ -228,14 +248,8 @@ async function changeLevels(
   change: (levels: Levels) => Levels,
 ): Promise<void> {
   await db().transaction(async (transaction) => {
-    const [agent] = await transaction
-      .select({ id: agents.id })
-      .from(agents)
-      .where(allowed(userId, agentId))
-      .for("no key update");
-    if (!agent) return;
-    const levels = (await readLevels(transaction, [agentId])).get(agentId);
-    await replaceLevels(transaction, agentId, change(levels ?? new Map()));
+    const levels = await holdLevels(transaction, userId, agentId);
+    if (levels) await replaceLevels(transaction, agentId, change(levels));
   });
 }
 
@@ -247,8 +261,12 @@ export const setLevels = (
 ) =>
   changeLevels(userId, agentId, (levels) => new Map([...levels, ...changed]));
 
-export const resetLevels = (userId: string, agentId: string) =>
-  changeLevels(userId, agentId, defaultLevels);
+/** Replaces all of them, whatever the owner chose before. */
+export const resetLevels = (
+  userId: string,
+  agentId: string,
+  levels: Levels = defaultLevels(),
+) => changeLevels(userId, agentId, () => levels);
 
 /** Every agent that ever signed in, with its levels. The last one that was let in comes first. */
 export async function listAgents(userId: string) {
@@ -265,17 +283,6 @@ export async function listAgents(userId: string) {
     ...agent,
     levels: levels.get(agent.id) ?? (new Map() as Levels),
   }));
-}
-
-/** The names that agents at different addresses go by, whether they're still connected or not. */
-export async function listSharedNames(userId: string): Promise<Set<string>> {
-  const rows = await db()
-    .select({ name: agents.name })
-    .from(agents)
-    .where(eq(agents.userId, userId))
-    .groupBy(agents.name)
-    .having(gt(countDistinct(agents.returnsTo), 1));
-  return new Set(rows.map(({ name }) => name));
 }
 
 /** The owner approved this agent, but its sign-in names another address, or none. */

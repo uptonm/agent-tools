@@ -1,15 +1,15 @@
-import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
+import { servedConnectors } from "@agent-tools/catalog/serve";
 import {
   attempt,
   type HomeBoxAsk,
   type KeyStore,
   type OAuthClient,
-  type OAuthSignIn,
   type SignInStep,
+  type SignInSteps,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import type { Search } from "./search";
+import { lookAt, type Search } from "./search";
 
 /** The keys that came with a request, for its own user and service only. */
 const keysIn = (ask: Extract<HomeBoxAsk, { saved: unknown }>): KeyStore => ({
@@ -31,10 +31,16 @@ const UNKNOWN: ToolResult = {
 
 /** Asks the service for tokens, or ends a sign-in. Nothing else on this box sees them. */
 async function runStep(
-  signIn: OAuthSignIn,
+  signIn: SignInSteps,
   client: OAuthClient,
   step: SignInStep,
 ): Promise<unknown> {
+  if ("logIn" in signIn) {
+    if (step.name === "refresh" && signIn.refresh) {
+      return signIn.refresh(client, step.refreshToken);
+    }
+    throw new Error(`A sign-in with a password has no ${step.name}.`);
+  }
   switch (step.name) {
     case "exchange":
       return signIn.exchange(client, { ...step, issuer: step.issuer });
@@ -50,16 +56,17 @@ async function runStep(
 export async function answer(
   ask: HomeBoxAsk,
   search: Search,
+  ownAddresses: readonly string[],
 ): Promise<{ known: boolean; result: ToolResult }> {
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
   }
-  const connector = homeBoxConnectors.find(
+  const connector = servedConnectors.find(
     ({ service }) => service === ask.service,
   );
   if (ask.kind === "sign-in") {
-    const signIn = connector?.connection;
-    if (signIn?.kind !== "oauth") return { known: false, result: UNKNOWN };
+    const signIn = connector?.signIn;
+    if (!signIn) return { known: false, result: UNKNOWN };
     return {
       known: true,
       result: await attempt(
@@ -68,13 +75,20 @@ export async function answer(
       ),
     };
   }
-  if (ask.kind === "find") {
+  if (ask.kind === "log-in") {
+    const signIn = connector?.signIn;
+    if (!signIn || !("logIn" in signIn)) {
+      return { known: false, result: UNKNOWN };
+    }
+    const run = () => signIn.logIn(ask.settings, ask.entered);
+    return { known: true, result: await attempt(run, logUnexpected) };
+  }
+  if (ask.kind === "find" || ask.kind === "look") {
     const find = connector?.find;
     if (!find) return { known: false, result: UNKNOWN };
-    return {
-      known: true,
-      result: await attempt(() => search(find), logUnexpected),
-    };
+    const run = () =>
+      ask.kind === "find" ? search(find) : lookAt(ask.address, find);
+    return { known: true, result: await attempt(run, logUnexpected) };
   }
   const context = { userId: ask.userId, keys: keysIn(ask) };
   if (ask.kind === "check") {
@@ -86,9 +100,15 @@ export async function answer(
   }
   const tool = connector?.tools.find(({ name }) => name === ask.tool);
   if (tool?.effect !== ask.effect) return { known: false, result: UNKNOWN };
+  const { ownHosts } = ask;
+  const forTool = {
+    ...context,
+    ownAddresses,
+    ...(ownHosts && { ownHosts: async () => ownHosts }),
+  };
   return {
     known: true,
-    result: await attempt(() => tool.run(ask.input, context), logUnexpected),
+    result: await attempt(() => tool.run(ask.input, forTool), logUnexpected),
   };
 }
 

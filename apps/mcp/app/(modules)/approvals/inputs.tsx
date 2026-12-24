@@ -41,14 +41,19 @@ export function actionOf(
 /** What the agent called the tool with, and what the tool has for the rest. */
 export function readInputs(
   { id, input }: SavedRequest,
-  { inputSchema }: Tool,
+  { inputSchema, secretInputs }: Tool,
 ): Inputs {
   const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
   const inputs: Inputs = { short: [], long: [], outOfSight: [], leftOut: [] };
   for (const [key, value] of Object.entries(given)) {
     const name = wordsOf(key);
     const text = textOf(value);
-    if (isFileInput(inputSchema, key)) {
+    if (secretInputs?.includes(key)) {
+      inputs.short.push({
+        label: name,
+        value: `A secret with ${text.length} ${text.length === 1 ? "character" : "characters"}. Nobody gets to see it here.`,
+      });
+    } else if (isFileInput(inputSchema, key)) {
       const path = `/approvals/${id}/file/${key}`;
       inputs.short.push({
         label: name,

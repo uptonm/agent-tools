@@ -5,12 +5,13 @@ import {
   ListRow,
   StatusIndicator,
 } from "@agent-tools/design-kit";
-import type { listCalls } from "../../../db/activity";
+import { type listCalls, NO_END } from "../../../db/activity";
 import type { ApprovalStatus, Via } from "../../../db/schema";
+import { findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
-import { deedOf } from "../../../services/words";
+import { deedOf, wordsOf } from "../../../services/words";
 import { ago, durationOf } from "../../../time";
-import { Untrusted, UntrustedLine } from "../../untrusted";
+import { Address, Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
@@ -31,24 +32,37 @@ const ASKED: Record<ApprovalStatus, string> = {
   unknown: "You approved, and it may have run",
 };
 
-/** Of an error, before the rest is folded. */
+/** Of an error or of what it was called with, before the rest is folded. */
 const SHOWN_CHARACTERS = 160;
+/** Up to here all of it is there. A few more characters aren't worth a press. */
+const UNFOLDED_CHARACTERS = 240;
 
-interface Props {
-  call: Call;
-  /** Whether an agent at another address goes by the same name. */
-  hasTwin: boolean;
-}
+const Text = ({ text }: { text: string }) => (
+  <Untrusted
+    text={text}
+    shown={
+      text.length > UNFOLDED_CHARACTERS ? SHOWN_CHARACTERS : UNFOLDED_CHARACTERS
+    }
+  />
+);
+
+/** "Repo: example/app, Number: 12". What was private is only a length in the log. */
+const describeInput = (input: unknown): string =>
+  Object.entries(Object(input))
+    .filter(([name]) => name !== "confirm")
+    .map(([name, value]) => `${wordsOf(name)}: ${value}`)
+    .join(", ");
 
 /** Who did what, which way it came in, and how it went. */
-export function CallRow({ call, hasTwin }: Props) {
+export function CallRow({ call }: { call: Call }) {
   const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
     call;
   const asked = errorCode === "approval_required" ? approval : null;
   const failure = asked ? null : errorMessage;
-  const connector = connectors.find(({ tools }) =>
-    tools.some(({ name }) => name === call.tool),
-  );
+  const isUnfinished = errorCode === "unfinished";
+  const { connector, tool } = findToolIn(connectors, call.tool) ?? {};
+  // Which one was read says little, and which one was changed says it all.
+  const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
   const deed = connector
     ? deedOf(connector.service, call.tool)
     : { verb: "call", past: "called", what: "an unknown tool" };
@@ -64,11 +78,7 @@ export function CallRow({ call, hasTwin }: Props) {
       }
       title={
         <span className={styles.line}>
-          {call.machine ? (
-            <span className="ls-trunc">{call.machine}</span>
-          ) : (
-            <UntrustedLine text={call.agent ?? ""} />
-          )}{" "}
+          <Name text={call.machine ?? call.agent ?? ""} />{" "}
           <span className="ls-trunc">
             <span className="ls-muted">
               {asked
@@ -83,11 +93,11 @@ export function CallRow({ call, hasTwin }: Props) {
       }
       subtitle={
         <span className={styles.notes}>
-          <span className={hasTwin ? styles.twin : styles.line}>
-            {hasTwin && (
+          <span className={styles.line}>
+            {call.agentReturnsTo !== null && (
               <>
                 <span className="ls-sr">at</span>{" "}
-                <UntrustedLine text={call.agentReturnsTo ?? ""} />{" "}
+                <Address text={call.agentReturnsTo} />{" "}
               </>
             )}
             {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
@@ -98,15 +108,20 @@ export function CallRow({ call, hasTwin }: Props) {
             {!asked && failure === null && durationOf(call.durationMs)}
           </span>
           {!connector && <Untrusted text={call.tool} />}
+          {given && <Text text={given} />}
           {failure !== null && (
-            <Untrusted text={failure} shown={SHOWN_CHARACTERS} />
+            <span className={styles.failure}>
+              {isUnfinished ? NO_END : <Text text={failure} />}
+            </span>
           )}
         </span>
       }
       trail={
         <>
           {failure !== null && (
-            <StatusIndicator tone="danger">Failed</StatusIndicator>
+            <StatusIndicator tone={isUnfinished ? "warning" : "danger"}>
+              {isUnfinished ? "No end yet" : "Failed"}
+            </StatusIndicator>
           )}
           <time
             className="ls-time"

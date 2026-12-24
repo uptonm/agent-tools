@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { connectors } from "@agent-tools/catalog";
+import { catalog, connectors } from "@agent-tools/catalog";
 import {
   type Connector,
   defineTool,
@@ -65,6 +65,7 @@ const agentWith = (service: Service, level?: Level): AgentCaller => ({
   userId: OWNER,
   agentId: "agent",
   isWaiting: false,
+  isPaused: false,
   levels: new Map(level && levelsOf(service, level)),
   toolList: "auto",
 });
@@ -81,13 +82,13 @@ const LEVELS = [
 ] as const;
 
 test.each(LEVELS)(
-  "at %p, looking is %p, changing is %p, and what always asks is %p",
-  (level, look, change, alwaysAsks) => {
+  "at %p, looking is %p, changing is %p, and a change that always asks is %p",
+  (level, look, change, risky) => {
     for (const connector of connectors) {
       const caller = agentWith(connector.service, level);
       for (const tool of connector.tools) {
-        const expected =
-          tool.effect === "read" ? look : tool.alwaysAsks ? alwaysAsks : change;
+        const changing = tool.alwaysAsks ? risky : change;
+        const expected = tool.effect === "read" ? look : changing;
         const answer = mayCall(caller, connector, tool);
         expect([tool.name, answer]).toEqual([tool.name, expected]);
       }
@@ -95,7 +96,7 @@ test.each(LEVELS)(
   },
 );
 
-test("a level counts for its own part only, and never for a machine", () => {
+test("a level counts for its own connector only, and never for a machine", () => {
   const machine = { kind: "machine", userId: OWNER, machineId: "m" } as const;
   const parts = connectors.flatMap(partsOf);
   for (const { id } of parts) {
@@ -136,9 +137,20 @@ test("a connector without a default doesn't build, and neither does a change tha
     action: () => "do something",
     run: async () => ({}),
   });
+  // @ts-expect-error: looking never asks.
+  defineTool({
+    name: "linear_peek",
+    description: "",
+    effect: "read",
+    alwaysAsks: true,
+    input: z.strictObject({}),
+    run: async () => ({}),
+  });
 });
 
-test("every tool is in one part, of its own service", () => {
+test("every tool has one level, and only Google's have three", () => {
+  const several = connectors.filter(({ access }) => typeof access !== "string");
+  expect(several.map(({ service }) => service)).toEqual(["google"]);
   const parts = connectors.flatMap(partsOf);
   expect(new Set(parts.map(({ id }) => id)).size).toBe(parts.length);
   for (const connector of connectors) {
@@ -150,6 +162,132 @@ test("every tool is in one part, of its own service", () => {
       connector.tools.map(({ name }) => name).sort(),
     );
   }
+});
+
+/**
+ * All that a new agent changes without asking: issues in a workspace that's
+ * the owner's alone, lights, and what the speakers play. In a connector that
+ * starts at `allow`, a new tool runs without asking from its first day, also for
+ * agents that are already in. So it always asks, unless it's as harmless as these.
+ */
+const WITHOUT_ASKING = [
+  "assistant_add_todo_item",
+  "assistant_control_light",
+  "assistant_update_todo_item",
+  "linear_archive_issue",
+  "linear_attach_link",
+  "linear_comment_on_issue",
+  "linear_create_document",
+  "linear_create_issue",
+  "linear_create_label",
+  "linear_create_project",
+  "linear_link_issues",
+  "linear_restore_issue",
+  "linear_update_document",
+  "linear_update_issue",
+  "linear_update_project",
+  "sonos_group_all_rooms",
+  "sonos_join_group",
+  "sonos_leave_group",
+  "sonos_pause",
+  "sonos_play",
+  "sonos_play_favorite",
+  "sonos_play_line_in",
+  "sonos_play_next",
+  "sonos_play_playlist",
+  "sonos_play_previous",
+  "sonos_remove_from_queue",
+  "sonos_save_queue",
+  "sonos_seek",
+  "sonos_set_eq",
+  "sonos_set_group_mute",
+  "sonos_set_group_volume",
+  "sonos_set_mute",
+  "sonos_set_play_mode",
+  "sonos_set_sleep_timer",
+  "sonos_set_volume",
+  "sonos_ungroup_all_rooms",
+];
+
+test("a new agent asks before every change that is not harmless and easy to undo", () => {
+  const levels = new Map(
+    connectors.flatMap(partsOf).map(({ id, startsWith }) => [id, startsWith]),
+  );
+  const agent: AgentCaller = { ...agentWith("linear"), levels };
+  const runs = connectors.flatMap((connector) =>
+    connector.tools.filter(
+      (tool) =>
+        tool.effect !== "read" && mayCall(agent, connector, tool) === "run",
+    ),
+  );
+  expect(runs.map(({ name }) => name).sort()).toEqual(WITHOUT_ASKING);
+});
+
+/** Verbs of what can't be undone, reaches others, costs money, goes live, or lets somebody in. */
+const SERIOUS =
+  /_(delete|purge|send|reply|forward|merge|promote|redeploy|roll_back|unlock|open|authorize|block|unblock|pause_project|transfer|publish|invite|share|buy|pay|trash|revoke)(_|$)/;
+
+/** The one that doesn't, because the owner said so on December 24, 2026. At `ask` it does. */
+const SERIOUS_WITHOUT_ASKING = ["github_merge_pr"];
+
+test("what deletes, sends, pays, opens or goes live always asks", () => {
+  const without = catalog.filter(
+    ({ name, effect, alwaysAsks }) =>
+      effect !== "read" && SERIOUS.test(name) && !alwaysAsks,
+  );
+  expect(without.map(({ name }) => name)).toEqual(SERIOUS_WITHOUT_ASKING);
+});
+
+/** What an agent with GitHub on `allow` does without asking: the work on code, up to a merge. */
+const GITHUB_WITHOUT_ASKING = [
+  "github_assign_issue",
+  "github_comment_on_issue",
+  "github_comment_on_pr",
+  "github_create_branch",
+  "github_create_issue",
+  "github_create_pr",
+  "github_label_issue",
+  "github_merge_pr",
+  "github_rerun_workflow",
+  "github_review_pr",
+  "github_update_issue",
+  "github_update_pr",
+  // It asks for a file that goes straight onto the default branch.
+  "github_write_file",
+];
+
+test("on allow, work on code doesn't ask, and what's left of GitHub does", () => {
+  const changes = catalog.filter(
+    ({ name, effect }) => name.startsWith("github_") && effect !== "read",
+  );
+  const [asks, runs] = [true, false].map((always) =>
+    changes
+      .filter(({ alwaysAsks }) => alwaysAsks === always)
+      .map(({ name }) => name)
+      .sort(),
+  );
+  expect(runs).toEqual(GITHUB_WITHOUT_ASKING);
+  expect(asks).toEqual([
+    "github_cancel_workflow",
+    "github_create_release",
+    "github_delete_branch",
+    "github_start_workflow",
+  ]);
+});
+
+test("looking never asks, whatever it shows, and every change says what it does", () => {
+  const looks = catalog.filter(({ effect }) => effect === "read");
+  expect(looks.length).toBeGreaterThan(100);
+  for (const { name, alwaysAsks, hasPreview, actionOf } of looks) {
+    expect({ name, alwaysAsks, hasPreview, actionOf }).toEqual({
+      ...{ name, alwaysAsks: false, hasPreview: false },
+      actionOf: undefined,
+    });
+  }
+  const silent = catalog.filter(
+    ({ effect, actionOf }) => effect !== "read" && !actionOf,
+  );
+  expect(silent).toEqual([]);
 });
 
 test("a changed level and a disconnect count from the next call", async () => {

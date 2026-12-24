@@ -14,7 +14,9 @@ const TIMEOUT_MS = 40_000;
 /** Shorter for a step of a sign-in, which holds up everyone who needs the same one. Longer than the box takes. */
 const SHORTER_TIMEOUTS_MS: Partial<Record<HomeBoxAsk["kind"], number>> = {
   "sign-in": 20_000,
+  "log-in": 20_000,
   find: 15_000,
+  look: 12_000,
 };
 /** How long the box may be silent before we ask whether it's there at all. */
 const PATIENCE_MS = 4_000;
@@ -92,8 +94,11 @@ async function isThere(box: HomeBox): Promise<boolean> {
   return (await sayHello()) || second;
 }
 
+/** Without a confirmation, the box only says what would change. */
 const isChange = (ask: HomeBoxAsk) =>
-  ask.kind === "call" && ask.effect !== "read";
+  ask.kind === "call" &&
+  ask.effect !== "read" &&
+  (Object(ask.input) as { confirm?: unknown }).confirm === true;
 
 /**
  * Asks the home box something. A slow device gets its time, but a box that

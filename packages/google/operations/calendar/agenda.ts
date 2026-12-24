@@ -24,20 +24,42 @@ function compare(a: AgendaEvent, b: AgendaEvent): number {
   );
 }
 
+/** Where an agenda's calendars and events come from. */
+export interface AgendaSource {
+  calendars(): Promise<{ id: string; summary?: string | undefined }[]>;
+  events(
+    calendarId: string,
+    range: { from: string; to: string },
+    limit: number,
+  ): Promise<{
+    calendarId: string;
+    calendarSummary?: string | undefined;
+    events: EventSummary[];
+    nextPageToken?: string | undefined;
+  }>;
+}
+
+export const calendarApi = (client: GoogleClient): AgendaSource => ({
+  calendars: async () =>
+    (await listCalendars(client, { maxResults: MAX_CALENDARS })).calendars,
+  events: (id, range, maxResults) =>
+    listEvents(client, id, { ...range, maxResults }),
+});
+
 /** What is on in the next few days, across calendars, in order. */
 export async function getAgenda(
-  client: GoogleClient,
+  source: AgendaSource,
   options: { days: number; calendarIds?: string[]; limit: number },
 ) {
   const { days, calendarIds, limit } = options;
-  const calendars: { id: string; summary?: string }[] = calendarIds
+  const calendars: { id: string; summary?: string | undefined }[] = calendarIds
     ? calendarIds.map((id) => ({ id }))
-    : (await listCalendars(client, { maxResults: MAX_CALENDARS })).calendars;
+    : await source.calendars();
 
   const now = new Date();
   const range = { from: now.toISOString(), to: daysAfter(now, days) };
   const pages = await concurrently(calendars, async ({ id, summary }) => {
-    const page = await listEvents(client, id, { ...range, maxResults: limit });
+    const page = await source.events(id, range, limit);
     return { ...page, calendarSummary: summary ?? page.calendarSummary };
   });
 

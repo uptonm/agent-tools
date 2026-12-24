@@ -1,0 +1,36 @@
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.title,
+.changes b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.changes ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changes li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 26px;
+  color: var(--text);
+}
+
+.changes li > :last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: auto;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}

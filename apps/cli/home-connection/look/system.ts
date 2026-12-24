@@ -4,7 +4,7 @@ import type { Finding } from "../events";
 
 export const SUDO = "/usr/bin/sudo";
 
-const exists = (path: string) =>
+export const exists = (path: string) =>
   access(path).then(
     () => true,
     () => false,

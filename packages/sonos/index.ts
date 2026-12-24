@@ -1,10 +1,9 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { connect, fields } from "./connect";
-import { checkStatus } from "./operations/status";
-import { parts } from "./parts";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const sonos: HomeBoxConnector = {
-  service: "sonos",
+  ...served,
   label: "Sonos",
   about: "speakers: music, volume and alarms",
   cardText: "Rooms, queue and volume.",
@@ -18,13 +17,11 @@ export const sonos: HomeBoxConnector = {
     change: [
       "Play, pause and change the volume",
       "Group rooms and change the queue",
-      "Turn alarms on and off",
+      "Set, change and delete alarms",
       "Play a sound in a room",
     ],
   },
   runsOn: "home-box",
-  access: parts,
+  access: "allow",
   fields,
-  tools: parts.flatMap(({ tools }) => tools),
-  status: async (context) => checkStatus(await connect(context)),
 };

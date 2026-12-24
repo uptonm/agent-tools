@@ -1,3 +1,4 @@
+import { Button } from "@agent-tools/design-kit";
 import { accountInUse } from "../../auth/clerk";
 import { LonePage } from "../../design/lone-page";
 import { AccountButtons, SignedInAs } from "../../frame/account-actions";
@@ -9,15 +10,23 @@ export default async function NotAllowed() {
   return (
     <LonePage
       icon="lock"
-      title="This account can't use Agent Tools"
+      title={
+        account ? "This account can't use Agent Tools" : "You aren't signed in"
+      }
       description={
         <>
-          Only the owner can.
-          {account ? <SignedInAs id={account} /> : " You aren't signed in."}
+          Only the owner can use it.
+          {account && <SignedInAs id={account} />}
         </>
       }
     >
-      <AccountButtons />
+      {account ? (
+        <AccountButtons />
+      ) : (
+        <Button href="/" variant="primary" size="touch" block>
+          Sign in
+        </Button>
+      )}
     </LonePage>
   );
 }

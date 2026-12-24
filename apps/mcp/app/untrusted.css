@@ -18,7 +18,54 @@
   white-space: nowrap;
 }
 
-.untrusted mark {
+/* Plain text on one line, and whatever is in it stays inside. */
+.own-name,
+.own-address {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.own-name {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+/* A title has a weight of its own. */
+:is(h1, h2) > .own-name {
+  font-weight: inherit;
+}
+
+.own-address {
+  color: var(--text-muted);
+  font-weight: 450;
+}
+
+/* In a button, which takes the height that they need. */
+.ls-btn:has(.own-words) {
+  height: auto;
+  min-height: var(--control-lg);
+  max-width: 100%;
+  padding-block: var(--space-6);
+}
+
+.own-words {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 20px;
+  white-space: normal;
+}
+
+.own-address.whole {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:is(.untrusted, .own-name, .own-address, .own-words) mark {
   border-radius: var(--radius-4);
   background: var(--warning-tint);
   color: var(--warning-text);
@@ -30,6 +77,10 @@
 }
 
 @media (width <= 768px) {
+  .ls-btn:has(.own-words) {
+    min-height: var(--touch);
+  }
+
   .untrusted summary {
     padding-block: 13px;
   }

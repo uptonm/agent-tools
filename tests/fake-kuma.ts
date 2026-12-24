@@ -1,16 +1,20 @@
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { Server } from "socket.io";
+import { Server, type Socket } from "socket.io";
 
 /**
  * Stands in for Uptime Kuma 1.23, on a real port: its public status page, and
  * its socket through the real Socket.IO server. Shapes and order follow the
- * server's source at 1.23.17.
+ * server's source at 1.23.17, and at 2.5.13 once a test sets that version.
  */
 export const KUMA_USERNAME = "agent";
 export const KUMA_PASSWORD = "fake-kuma-password";
 export const KUMA_SLUG = "home";
+/** What the authenticator app shows for a user with two-factor sign-in. */
+export const KUMA_CODE = "730164";
+/** The end of every token. */
+export const KUMA_TOKEN = "fake-kuma-token";
 
 const beat = (status: number, time: string, ping: number | null, msg = "") => ({
   status,
@@ -116,12 +120,68 @@ const PAGE = {
   maintenanceList: MAINTENANCES.slice(0, 1),
 };
 
-const MONITORS = {
-  1: { id: 1, name: "caddy", type: "http", url: "https://caddy.example.com" },
-  2: { id: 2, name: "atlas", type: "http", url: "https://atlas.example.com" },
-  3: { id: 3, name: "bridge", type: "ping", url: null },
-  // Not on the public page, and never checked.
-  4: { id: 4, name: "private", type: "http", url: "https://p.example.com" },
+/** In every monitor and notification. It must never come out of a tool. */
+export const KUMA_HIDDEN = "hidden-in-a-monitor";
+/** These take any change and stay as they are, for the test that makes each change twice. */
+export const STEADY = { monitor: 4, newMonitor: "spare", maintenance: 5 };
+
+export interface FakeMonitor {
+  id: number;
+  name: string;
+  type: string;
+  [field: string]: unknown;
+}
+
+const monitor = (
+  id: number,
+  name: string,
+  type: string,
+  more: object,
+): FakeMonitor => ({
+  id,
+  name,
+  type,
+  url: null,
+  hostname: null,
+  port: null,
+  active: true,
+  interval: 60,
+  retryInterval: 60,
+  maxretries: 1,
+  timeout: 48,
+  parent: null,
+  accepted_statuscodes: ["200-299"],
+  notificationIDList: { 1: true },
+  basic_auth_user: "agent",
+  basic_auth_pass: KUMA_HIDDEN,
+  // Only for showing it. An edit ignores these.
+  tags: [],
+  includeSensitiveData: true,
+  ...more,
+});
+
+const createMonitors = (): Record<string, FakeMonitor> => ({
+  1: monitor(1, "caddy", "http", { url: "https://caddy.example.com" }),
+  2: monitor(2, "atlas", "http", { url: "https://atlas.example.com" }),
+  3: monitor(3, "bridge", "ping", { hostname: "192.0.2.1" }),
+  // Not on the public page, and never checked, because it's paused.
+  4: monitor(4, "private", "http", {
+    url: "https://p.example.com",
+    active: false,
+  }),
+});
+
+const NOTIFICATIONS = [
+  { id: 1, name: "Phone", isDefault: true, active: true },
+  { id: 2, name: "Mail", isDefault: false, active: true },
+].map((each) => ({
+  ...each,
+  config: JSON.stringify({ token: KUMA_HIDDEN }),
+}));
+
+const PAGES = {
+  1: { id: 1, slug: KUMA_SLUG, title: "Homelab Status", published: true },
+  2: { id: 2, slug: "guests", title: "For guests", published: true },
 };
 
 const certificate = (valid: boolean, days: number, issuer: object) =>
@@ -136,6 +196,129 @@ const certificate = (valid: boolean, days: number, issuer: object) =>
     },
   });
 
+type State = Awaited<ReturnType<typeof startFakeKuma>>["state"];
+type Reply = (answer: object) => void;
+
+/** What each event does once somebody is signed in. */
+function answerChanges(socket: Socket, state: State, isOld: () => boolean) {
+  const on = (event: string, act: (...args: never[]) => object | undefined) =>
+    socket.on(event, (...args: unknown[]) => {
+      const acknowledge = args.pop() as Reply;
+      if (!event.startsWith("get")) state.changes.push(event);
+      const { refusal } = state;
+      state.refusal = undefined;
+      try {
+        if (refusal) throw new Error(refusal);
+        if (event === state.refuses) throw new Error("Not today.");
+        acknowledge({ ok: true, ...act(...(args as never[])) });
+      } catch (error) {
+        acknowledge({ ok: false, msg: (error as Error).message });
+      }
+    });
+  const find = (id: number) => {
+    const found = state.monitors[id];
+    if (!found) throw new Error("Cannot read properties of null");
+    return found;
+  };
+  const check = ({ accepted_statuscodes: codes, interval }: FakeMonitor) => {
+    if (!(codes as unknown[]).every((code) => typeof code === "string")) {
+      throw new Error("Accepted status codes are not all strings");
+    }
+    if (Number(interval) < 20) throw new Error("Interval cannot be less");
+  };
+  const newId = (ids: number[]) => Math.max(0, ...ids) + 1;
+
+  on("getMonitor", (id: number) => ({ monitor: find(id) }));
+  on("add", (monitor: FakeMonitor) => {
+    check(monitor);
+    // The database's own words, which repeat what was sent.
+    if (state.version.startsWith("1.") && "conditions" in monitor) {
+      throw new Error(
+        `insert into \`monitor\` values ('${KUMA_HIDDEN}') - table monitor has no column named conditions`,
+      );
+    }
+    const id = newId(Object.keys(state.monitors).map(Number));
+    if (monitor.name !== STEADY.newMonitor) {
+      state.monitors[id] = { active: true, ...monitor, id };
+    }
+    return { monitorID: id };
+  });
+  on("editMonitor", (monitor: FakeMonitor) => {
+    check(monitor);
+    const old = find(monitor.id);
+    if (monitor.id === STEADY.monitor) return undefined;
+    // It takes every field from what was sent, also the ones that are missing there.
+    const { tags, includeSensitiveData, active } = old;
+    const fields = Object.keys(old).map((field) => [field, monitor[field]]);
+    const kept = { tags, includeSensitiveData, active };
+    state.monitors[old.id] = { ...Object.fromEntries(fields), ...kept };
+    return { monitorID: old.id };
+  });
+  const setActive = (active: boolean) => (id: number) => {
+    if (id !== STEADY.monitor) find(id).active = active;
+    return undefined;
+  };
+  on("pauseMonitor", setActive(false));
+  on("resumeMonitor", setActive(true));
+  on("deleteMonitor", (id: number) => {
+    if (id !== STEADY.monitor) delete state.monitors[id];
+    return undefined;
+  });
+
+  on("addMaintenance", (maintenance: Record<string, unknown>) => {
+    const id = newId(state.maintenances.map((each) => each.id));
+    const [startDate, endDate] = maintenance.dateRange as string[];
+    state.maintenances.push({
+      ...maintenance,
+      id,
+      timeslotList: [{ startDate, endDate }],
+      timezone: maintenance.timezoneOption,
+      timezoneOffset: "+00:00",
+      status: "scheduled",
+    });
+    return { maintenanceID: id };
+  });
+  on("addMonitorMaintenance", (id: number, monitors: unknown) => {
+    state.maintenanceFor[id] = { monitors };
+    return undefined;
+  });
+  on("addMaintenanceStatusPage", (id: number, pages: unknown) => {
+    state.maintenanceFor[id] = { ...Object(state.maintenanceFor[id]), pages };
+    return undefined;
+  });
+  on("deleteMaintenance", (id: number) => {
+    if (id !== STEADY.maintenance) {
+      state.maintenances = state.maintenances.filter((each) => each.id !== id);
+    }
+    return undefined;
+  });
+
+  const incidentsOn = (slug: string) =>
+    state.incidents.filter((each) => each.slug === slug);
+  on("postIncident", (slug: string, incident: object) => {
+    if (isOld()) for (const each of incidentsOn(slug)) each.pin = false;
+    const id = newId(state.incidents.map((each) => Number(each.id)));
+    const createdDate = "2026-07-17 09:00:00";
+    const added = { ...incident, id, slug, createdDate };
+    state.incidents.unshift({ ...added, pin: true, active: true });
+    return { incident: added };
+  });
+  on("unpinIncident", (slug: string) => {
+    for (const each of incidentsOn(slug)) each.pin = false;
+    return undefined;
+  });
+  if (isOld()) return;
+  on("getIncidentHistory", (slug: string) => ({
+    incidents: incidentsOn(slug),
+  }));
+  on("resolveIncident", (slug: string, id: number) => {
+    const found = incidentsOn(slug).find((each) => each.id === id);
+    if (!found) throw new Error("Incident not found or access denied");
+    Object.assign(found, { pin: false, active: false });
+    return undefined;
+  });
+}
+
 export async function startFakeKuma(
   tls?: { key: string; cert: string },
   at = { hostname: "127.0.0.1", port: 0 },
@@ -143,14 +326,36 @@ export async function startFakeKuma(
   const state = {
     version: "1.23.17",
     signInReply: undefined as object | undefined,
+    twoFactor: false,
+    /** Changes with the password. */
+    passwordHash: "first",
+    signIns: 0,
     /** Leaves out one monitor's uptime, so Kuma never finishes sending. */
     isSlow: false,
+    monitors: createMonitors(),
+    maintenances: structuredClone(MAINTENANCES) as (Record<string, unknown> & {
+      id: number;
+    })[],
+    /** What each maintenance is for: its monitors and pages. */
+    maintenanceFor: {} as Record<string, unknown>,
+    incidents: [
+      { ...PAGE.incident, slug: KUMA_SLUG, pin: true, active: true },
+    ] as Record<string, unknown>[],
+    /** The names of the changes that were asked for. */
+    changes: [] as string[],
+    /** Answers the next change with this. */
+    refusal: undefined as string | undefined,
+    /** Always refuses this one. */
+    refuses: undefined as string | undefined,
     certificates: [
       [1, certificate(true, 12, { O: "Let's Encrypt", CN: "E6" })],
       [2, certificate(false, -46, { CN: "atlas.example.com" })],
       [3, "not json"],
     ] as [number, string][],
   };
+
+  /** Up to 2.0 there's one incident on a page, and no past ones. */
+  const isOld = () => /^(1\.|2\.0\.)/.test(state.version);
 
   const http = tls ? createHttpsServer(tls) : createHttpServer();
   http.on("request", (request, response) => {
@@ -183,13 +388,34 @@ export async function startFakeKuma(
         : reply({ status: "fail", msg: "Not Found" }, 404);
     }
     // For any other page, the real one never answers either.
-    if (slug === KUMA_SLUG) reply(PAGE);
+    if (slug !== KUMA_SLUG) return;
+    const shown = state.incidents.filter(
+      (each) => each.slug === slug && each.pin && each.active,
+    );
+    const { incident: _incident, ...page } = PAGE;
+    reply(
+      isOld()
+        ? { ...page, incident: shown[0] ?? null }
+        : { ...page, incidents: shown },
+    );
   });
 
   const io = new Server(http);
   io.on("connection", (socket) => {
     socket.emit("info", { serverTimezone: "UTC" });
-    socket.on("login", ({ username, password }, acknowledge) => {
+    const token = () => {
+      const claims = { username: KUMA_USERNAME, h: state.passwordHash };
+      const text = Buffer.from(JSON.stringify(claims)).toString("base64url");
+      return `e30.${text}.${KUMA_TOKEN}`;
+    };
+    socket.on("loginByToken", (sent, acknowledge) => {
+      if (sent !== token()) {
+        return acknowledge({ ok: false, msg: "Invalid token." });
+      }
+      sendEverything(() => acknowledge({ ok: true }));
+    });
+    socket.on("login", ({ username, password, token: code }, acknowledge) => {
+      state.signIns += 1;
       if (state.signInReply) return acknowledge(state.signInReply);
       if (username !== KUMA_USERNAME || password !== KUMA_PASSWORD) {
         return acknowledge({
@@ -197,14 +423,24 @@ export async function startFakeKuma(
           msg: "Incorrect username or password.",
         });
       }
-      socket.emit("monitorList", MONITORS);
+      if (state.twoFactor && !code) return acknowledge({ tokenRequired: true });
+      if (state.twoFactor && code !== KUMA_CODE) {
+        return acknowledge({ ok: false, msg: "Invalid Token!" });
+      }
+      sendEverything(() => acknowledge({ ok: true, token: token() }));
+    });
+    function sendEverything(acknowledge: () => void) {
+      socket.emit("monitorList", state.monitors);
       socket.emit("info", { version: state.version });
       socket.emit(
         "maintenanceList",
-        Object.fromEntries(MAINTENANCES.map((each) => [each.id, each])),
+        Object.fromEntries(state.maintenances.map((each) => [each.id, each])),
       );
-      acknowledge({ ok: true, token: "fake-session" });
-      for (const id of Object.keys(MONITORS)) {
+      socket.emit("notificationList", NOTIFICATIONS);
+      socket.emit("statusPageList", PAGES);
+      answerChanges(socket, state, isOld);
+      acknowledge();
+      for (const id of Object.keys(state.monitors)) {
         // In two batches: the newest beats, then the older ones.
         const beats = BEATS[id] ?? [];
         socket.emit("heartbeatList", id, beats.slice(-1), true);
@@ -219,7 +455,7 @@ export async function startFakeKuma(
           state.certificates.find(([monitor]) => String(monitor) === id) ?? [];
         if (stored) socket.emit("certInfo", Number(id), stored);
       }
-    });
+    }
   });
 
   await new Promise<void>((resolve) => {

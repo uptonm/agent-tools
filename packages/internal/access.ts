@@ -3,16 +3,24 @@ import type { Service } from "./key-store/key-store";
 import type { Tool } from "./tool";
 
 /**
- * What an agent may do with a part of an app. `off` is nothing. `read` only
- * looks. `ask` may look, and the owner approves every change. `allow` is
- * everything, except that the owner still approves what always asks.
+ * What an agent may do with a connector. `off` is nothing. `read` only looks.
+ * `ask` may look, and the owner approves every change. `allow` is everything.
+ * Whatever the level, the owner approves each call of a tool that always asks.
  */
 export type Level = "off" | "read" | "ask" | "allow";
 
-/** An agent's levels are saved under it. A new ID is off for every agent that's already in. */
-export type PartId = Service | `${Service}/${string}`;
+/**
+ * An agent's levels are saved under it. A new one is off for every agent that's
+ * already in. Google alone has several, because an agent that plans a day has
+ * no need for the mail.
+ */
+export type PartId =
+  | Exclude<Service, "google">
+  | "google/gmail"
+  | "google/calendar"
+  | "google/drive";
 
-/** Tools of one app that get their level together. */
+/** Tools that get their level together: all of a connector's, or one of Google's three. */
 export interface Part {
   readonly id: PartId;
   readonly label: string;
@@ -21,7 +29,7 @@ export interface Part {
   readonly tools: readonly Tool[];
 }
 
-/** An app without parts of its own is one part. */
+/** What gets a level of its own: the connector, or for Google, each of its three. */
 export const partsOf = ({
   service,
   label,
@@ -30,7 +38,8 @@ export const partsOf = ({
 }: Pick<
   Connector,
   "service" | "label" | "access" | "tools"
->): readonly Part[] =>
-  typeof access === "string"
-    ? [{ id: service, label, startsWith: access, tools }]
-    : access;
+>): readonly Part[] => {
+  if (typeof access !== "string") return access;
+  if (service === "google") throw new Error("Google has three levels.");
+  return [{ id: service, label, startsWith: access, tools }];
+};

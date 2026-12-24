@@ -1,0 +1,112 @@
+.step,
+.found {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+
+.step {
+  gap: var(--space-16);
+}
+
+.step > *,
+.found > p {
+  align-self: stretch;
+}
+
+.step > :global(button.main-action) {
+  align-self: flex-start;
+}
+
+.typed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.typed > :first-child {
+  align-self: stretch;
+}
+
+.address {
+  font-weight: 400;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  color: var(--text-muted);
+}
+
+.lines,
+.quiet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.lines > p {
+  position: relative;
+  padding-left: var(--space-16);
+}
+
+.lines > p::before {
+  content: "";
+  position: absolute;
+  top: 0.65em;
+  left: var(--space-4);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.again {
+  margin-top: var(--space-8);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.unscripted {
+  display: none;
+}
+
+@media (scripting: none) {
+  .scripted {
+    display: none;
+  }
+
+  .unscripted {
+    display: inline;
+  }
+}
+
+@media (width <= 768px) {
+  .step > :global(button.main-action) {
+    align-self: stretch;
+  }
+
+  .found > :global(button) {
+    align-self: stretch;
+  }
+
+  .typed > :global(button) {
+    width: 100%;
+  }
+
+  .actions > .scripted,
+  .actions > :global(a),
+  .actions > :global(button) {
+    width: 100%;
+  }
+
+  .actions > .scripted > :global(button) {
+    width: 100%;
+  }
+}
