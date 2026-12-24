@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { requireOwner } from "../auth/clerk";
-import { countWaiting } from "../db/approvals";
 import { readPause } from "../db/pause";
+import { countWaiting } from "../inbox/count";
 import { Shell } from "./shell";
 
-/** How many requests wait for the owner. */
+/** How many things need the owner. */
 async function readWaiting(): Promise<number> {
   return countWaiting(await requireOwner());
 }

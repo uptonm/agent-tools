@@ -52,9 +52,9 @@
   "drizzle.config": [],
   "frame": [
     "auth/clerk",
-    "db/approvals",
     "db/pause",
     "design",
+    "inbox/count",
     "packages/design-kit"
   ],
   "home-box": [
@@ -67,6 +67,7 @@
     "packages/cloudflare/home-box",
     "server"
   ],
+  "inbox": ["approvals", "decisions"],
   "jobs": ["clock", "connect/renew", "db", "decisions/carry-out"],
   "next.config": [],
   "notify": ["db", "server"],
