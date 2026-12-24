@@ -15,9 +15,5 @@ export const triggerAutomationTool = defineAssistantTool({
   }),
   action: ({ entity }) => `trigger ${entity}`,
   run: ({ entity }, client) =>
-    callService(
-      client,
-      { domain: "automation", service: "trigger" },
-      { entity_id: entity },
-    ),
+    callService(client, "automation.trigger", { entity_id: entity }),
 });

@@ -1,5 +1,11 @@
 const DESTRUCTIVE_STACK = "Destructive, because it rewrites commits.";
 
+const AUTOMATIONS =
+  "Destructive, because it can set off anything, such as unlocking a door.";
+const DEVICE = "Destructive, because it replaces what the device was set to.";
+const EXACT = "Takes only the id or the full name, never a part.";
+const UNTIL_NOW = "Up to now. home got only the first day of a longer period.";
+
 /**
  * Which tool covers each of home's commands. Add a line when you port one.
  * `note` says what the tool does differently on purpose.
@@ -35,11 +41,60 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "github_search_code",
     note: "Finds private code only in repos the App is installed on.",
   },
-  "assistant automation trigger": {
-    tool: "assistant_trigger_automation",
-    note: "Destructive, because an automation can do anything, such as unlock a door. home called it a write.",
+  "assistant states list": { tool: "assistant_list_states" },
+  "assistant states search": { tool: "assistant_search_states" },
+  "assistant state get": {
+    tool: "assistant_get_state",
+    note: "Without --watch, because a tool call returns once.",
+  },
+  "assistant state set": { tool: "assistant_set_state", note: AUTOMATIONS },
+  "assistant light": { tool: "assistant_control_light", note: DEVICE },
+  "assistant switch": {
+    tool: "assistant_control_switch",
+    note: `${DEVICE} ${EXACT}`,
+  },
+  "assistant climate": {
+    tool: "assistant_control_climate",
+    note: `${DEVICE} Says so when only the mode was set.`,
+  },
+  "assistant scene": {
+    tool: "assistant_activate_scene",
+    note: `Destructive, because a scene can set anything, locks included. ${EXACT}`,
+  },
+  "assistant script": {
+    tool: "assistant_run_script",
+    note: `${AUTOMATIONS} ${EXACT}`,
+  },
+  "assistant service call": {
+    tool: "assistant_call_service",
+    note: `${AUTOMATIONS} Its data is never logged, since it can hold a door's code.`,
+  },
+  "assistant services list": { tool: "assistant_list_services" },
+  "assistant events list": { tool: "assistant_list_events" },
+  "assistant calendars list": {
+    tool: "assistant_list_calendars",
+    note: "An empty list when there's no calendar. home failed.",
+  },
+  "assistant calendars get": {
+    tool: "assistant_list_calendar_events",
+    note: "Refuses a time it can't read.",
+  },
+  "assistant template": { tool: "assistant_render_template" },
+  "assistant camera snapshot": {
+    tool: "assistant_get_camera_snapshot",
+    note: "Returns the picture. home wrote a file, and so does the CLI. Asks for a smaller one above 3 MB.",
+  },
+  "assistant error-log": {
+    tool: "assistant_get_error_log",
+    note: "The last 200 lines unless told otherwise. home returned the whole file.",
   },
   "assistant config get": { tool: "assistant_get_config" },
+  "assistant automation trigger": {
+    tool: "assistant_trigger_automation",
+    note: AUTOMATIONS,
+  },
+  "assistant history get": { tool: "assistant_get_history", note: UNTIL_NOW },
+  "assistant logbook list": { tool: "assistant_list_logbook", note: UNTIL_NOW },
   "linear issues list": {
     tool: "linear_list_issues",
     note: "An unknown state or project is refused. home returned an empty list.",
