@@ -16,6 +16,7 @@ import {
 } from "../../../db/agents";
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
+import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
@@ -89,6 +90,6 @@ export async function resume() {
 }
 
 export async function disconnect(form: FormData) {
-  await disconnectAgent(await requireOwner(), idIn(form));
+  await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
   show();
 }

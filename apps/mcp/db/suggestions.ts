@@ -3,7 +3,6 @@ import { ToolError } from "@agent-tools/internal";
 import { and, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
-import { type Transaction, withdrawDecision } from "./decisions";
 import { agents } from "./schema/agents";
 import { type SuggestionStatus, suggestions } from "./schema/suggestions";
 import { openValues, sealValues } from "./sealed-values";
@@ -51,9 +50,14 @@ export interface OpenSuggestion extends NewSuggestion {
   readonly agentReturnsTo: string;
 }
 
+type Transaction = Parameters<
+  Parameters<ReturnType<typeof db>["transaction"]>[0]
+>[0];
 type Row = typeof suggestions.$inferSelect;
 type Names = Pick<Row, "id" | "userId" | "agentId" | "kind" | "textDigest">;
 type InText = Pick<Row, "textDigest">;
+/** One that the owner has nothing left to decide about, by the ID that its decision has too. */
+export type EmptyRequest = Pick<Row, "userId" | "kind" | "request">;
 
 /** The owner said yes to these, and they can still be saved. */
 const CHOSEN: SuggestionStatus[] = ["saving", "failed"];
@@ -504,30 +508,32 @@ export async function findOwnOpen(
   return own;
 }
 
-/** Takes a decision away once nothing in it is open. Only with the lock, or one could join it meanwhile. */
-async function withdrawEmpty(
+/** Those with nothing open left in them. Only with the lock, or one could join them meanwhile. Afterwards none can: it only joins one that waits. */
+async function emptyOf(
   transaction: Transaction,
-  { userId, kind, request }: Pick<Row, "userId" | "kind" | "request">,
-): Promise<void> {
-  const open = await transaction.$count(
-    suggestions,
-    and(eq(suggestions.request, request), inArray(suggestions.status, OPEN)),
-  );
-  if (open === 0) await withdrawDecision(userId, kind, request, transaction);
+  ended: readonly EmptyRequest[],
+): Promise<EmptyRequest[]> {
+  const empty = new Map<string, EmptyRequest>();
+  for (const { userId, kind, request } of ended) {
+    const open = await transaction.$count(
+      suggestions,
+      and(eq(suggestions.request, request), inArray(suggestions.status, OPEN)),
+    );
+    if (open === 0) empty.set(request, { userId, kind, request });
+  }
+  return [...empty.values()];
 }
 
-/** The same while the owner isn't looking: a request with nothing left in it leaves Approvals. */
+/** The same while the owner isn't looking. Returns the requests with nothing left in them, for `withdrawEmpty`. */
 export async function endOutdated(
   outdated: readonly OpenSuggestion[],
-): Promise<void> {
+): Promise<EmptyRequest[]> {
   const [first] = outdated;
-  if (!first) return;
-  await db().transaction(async (transaction) => {
+  if (!first) return [];
+  return db().transaction(async (transaction) => {
     await lockText(transaction, first);
     await markOutdated(transaction, outdated, ["waiting"]);
-    for (const suggestion of outdated) {
-      await withdrawEmpty(transaction, suggestion);
-    }
+    return emptyOf(transaction, outdated);
   });
 }
 
@@ -544,11 +550,12 @@ export const listWaiting = (text: TextPlace): Promise<OpenSuggestion[]> =>
 /**
  * Ends what an agent still suggests. What the owner said yes to is still
  * saved. The caller has locked the agent, so it can't suggest more meanwhile.
+ * Returns the requests with nothing left in them, for `withdrawEmpty`.
  */
 export async function cancelSuggestions(
   transaction: Transaction,
   agentId: string,
-): Promise<void> {
+): Promise<EmptyRequest[]> {
   const isWaiting = and(
     eq(suggestions.agentId, agentId),
     eq(suggestions.status, "waiting"),
@@ -566,7 +573,7 @@ export async function cancelSuggestions(
     .set({ status: "cancelled", encryptedChange: null, changedAt: now })
     .where(isWaiting)
     .returning();
-  for (const row of cancelled) await withdrawEmpty(transaction, row);
+  return emptyOf(transaction, cancelled);
 }
 
 /** Deletes what's over for long enough. What the owner can still decide about stays for as long as it takes. */

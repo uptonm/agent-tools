@@ -1,6 +1,6 @@
 /**
  * Characters that can fool a reader. One list for both places that show an
- * agent's own words: app/untrusted.tsx marks them on a page, and
+ * agent's own words: texts/hidden.tsx marks them on a page, and
  * notify/quoted.ts takes them out of a notification. Each is a class for a
  * regular expression with the flag `v`.
  */

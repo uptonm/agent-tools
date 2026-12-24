@@ -62,6 +62,7 @@ async function loadApp() {
   const { nextTime, runDue } = await import("../apps/mcp/decisions/carry-out");
   const { turnOn } = await import("../apps/mcp/notify/turn-on");
   const agents = await import("../apps/mcp/db/agents");
+  const { withdrawEmpty } = await import("../apps/mcp/suggestions/withdraw");
   const { addSuggestion, tidySuggestions } = await import(
     "../apps/mcp/db/suggestions"
   );
@@ -71,6 +72,7 @@ async function loadApp() {
     ...decide,
     ...agents,
     suggestionsFor,
+    withdrawEmpty,
     NotAgain,
     nextTime,
     runDue,
@@ -133,6 +135,10 @@ async function addAgent(name: string) {
 
 type Agent = Awaited<ReturnType<typeof addAgent>>;
 
+/** As the page of the agent does it. */
+const disconnect = async ({ agentId }: Agent) =>
+  app.withdrawEmpty(await app.disconnectAgent(OWNER, agentId));
+
 const suggest = (
   agent: Agent,
   before: string | undefined,
@@ -181,6 +187,9 @@ async function open(request?: Asked) {
 }
 
 type Said = Parameters<typeof app.answer>[3];
+
+const picked = ({ id }: { id: string }) =>
+  ({ answer: "choice", choice: id }) as const;
 
 /** The owner looks and presses a button. */
 async function press(said: Said = { answer: "yes" }, request?: Asked) {
@@ -241,7 +250,7 @@ test("the owner answers on the page, and hears of it once", async () => {
   const phone = push.addBrowser();
   await app.turnOn(OWNER, { name: "iPhone", ...phone.subscription });
   const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
-  await suggest(atlas, NIGHTLY, LATER);
+  const first = await suggest(atlas, NIGHTLY, LATER);
   const second = await suggest(muse, NIGHTLY, LONGER);
   for (let left = 200; phone.shown().length === 0 && left > 0; left--) {
     await Bun.sleep(20);
@@ -257,13 +266,14 @@ test("the owner answers on the page, and hears of it once", async () => {
     no: true,
   });
 
-  // What they looked at before the second one came doesn't count.
+  // What Atlas had when they looked is gone, and they haven't seen what it has now.
   const { id, seen = "" } = await open();
-  await suggest(atlas, NIGHTLY, "Something else.");
-  const pressed = { answer: "choice", choice: second.id } as const;
-  expect(await app.answer(OWNER, id, seen, pressed)).toBe("changed");
+  const third = await suggest(atlas, NIGHTLY, "Something else.");
+  for (const gone of [first, third]) {
+    expect(await app.answer(OWNER, id, seen, picked(gone))).toBe("changed");
+  }
   expect(home.saved).toEqual([]);
-  expect(await press(pressed)).toBe("done");
+  expect(await app.answer(OWNER, id, seen, picked(second))).toBe("done");
   expect(home.text).toBe(TEXT.replace(NIGHTLY, LONGER));
   expect(await app.countWaiting(OWNER)).toBe(0);
 });
@@ -289,7 +299,7 @@ test("a yes that doesn't work is tried again, and can be dropped", async () => {
   expect(await press()).toBe("stuck");
   const stuck = await open();
   expect(stuck).toMatchObject({
-    problem: "The repo is archived.",
+    problem: { text: "The repo is archived.", isOurs: true },
     shown: { words: "It overlaps.", version: second.id },
   });
   expect(await statusOf(atlas, second)).toBe("failed");
@@ -646,7 +656,7 @@ test("one that's being saved while the others end isn't forgotten", async () => 
   expect(await statusesOf(muse)).toEqual(["outdated"]);
 
   await start();
-  const leave = () => app.disconnectAgent(OWNER, atlas.agentId);
+  const leave = () => disconnect(atlas);
   expect(await joinDuring(muse, leave)).toEqual(["waiting"]);
   expect(await forgotten()).toEqual([]);
 });
@@ -678,7 +688,7 @@ test("whatever happens at the same moment, none is forgotten", async () => {
     await suggest(leaving, NIGHTLY, `Leaving ${round}.`);
     const { id, seen = "" } = await open();
     await Promise.all([
-      app.disconnectAgent(OWNER, leaving.agentId),
+      disconnect(leaving),
       app.answer(OWNER, id, seen, { answer: "no" }),
       ...agents.map((agent, index) =>
         Bun.sleep((index * round) % 9).then(() =>
@@ -866,13 +876,18 @@ test("an agent's suggestions end when it's disconnected, and others stay", async
   const { answered } = await look();
   await suggest(atlas, "Every machine makes one.", "All do.");
   expect(await app.countWaiting(OWNER)).toBe(2);
-  await app.disconnectAgent(OWNER, atlas.agentId);
+  await disconnect(atlas);
   expect(await app.countWaiting(OWNER)).toBe(1);
   const [request] = await requests();
   expect((await look(request)).shown).toMatchObject({ version: second.id });
   await expect(choose(answered, first.id)).rejects.toBeInstanceOf(app.NotAgain);
   expect(home.saved).toEqual([]);
   await expect(suggest(atlas, NIGHTLY, "x")).rejects.toThrow("disconnected");
+
+  // When the server stops in the middle, it leaves as soon as the owner looks.
+  await app.disconnectAgent(OWNER, muse.agentId);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
 });
 
 test("one that waits never ends by itself, and what's over goes", async () => {
@@ -991,7 +1006,7 @@ test("as long as nobody can tell whether it was saved, nothing is", async () => 
   await goOn();
   expect(await open()).toMatchObject({
     status: "answered",
-    problem: "Something went wrong in Agent Tools.",
+    problem: { text: "Something went wrong in Agent Tools.", isOurs: true },
   });
   expect(await statusOf(atlas, suggested)).toBe("saving");
   isSaved.mockRestore();
@@ -1041,7 +1056,7 @@ test("the owner reads what really ended the one that they said yes to", async ()
     [id],
   );
   const { answered } = await look();
-  await app.disconnectAgent(OWNER, atlas.agentId);
+  await disconnect(atlas);
   await expect(yes(answered)).rejects.toThrow(
     "You disconnected the agent that suggested this. Nothing was saved.",
   );
@@ -1051,7 +1066,7 @@ test("the owner reads what really ended the one that they said yes to", async ()
   // Once it's being saved, it goes on without the agent.
   const muse = await addAgent("Muse");
   const second = await suggest(muse, NIGHTLY, LONGER);
-  home.whileSaving = () => app.disconnectAgent(OWNER, muse.agentId);
+  home.whileSaving = () => disconnect(muse);
   expect(await press()).toBe("done");
   expect(home.text).toContain(LONGER);
   expect((await rowOf(second)).status).toBe("saved");
@@ -1070,7 +1085,7 @@ test("the name of a new text is the agent's, and never in our words", async () =
     { title: "Suggestion: New spec", body: "“Atlas” suggests a new one." },
   ]);
   const { title, shown } = await open();
-  expect(title).toBe("Suggestion: New spec");
+  expect(title).toBe(`Suggestion: New spec: “${name}”`);
   expect(shown).toMatchObject({
     title: "Add a new spec",
     details: { newName: name },
@@ -1107,15 +1122,14 @@ test("one agent can't keep the owner from answering another one", async () => {
   const both = await look();
   const third = await suggest(muse, NIGHTLY, "Something else.");
   const { stillCounts } = fake.decision;
-  const picked = (id: string) => ({ answer: "choice", choice: id }) as const;
   // What waits still counts, whatever the others did. What doesn't, doesn't.
   expect(await stillCounts(early.answered, { answer: "yes" })).toBe(true);
-  expect(await stillCounts(both.answered, picked(first.id))).toBe(true);
+  expect(await stillCounts(both.answered, picked(first))).toBe(true);
   expect(await stillCounts(both.answered, { answer: "no" })).toBe(true);
-  expect(await stillCounts(both.answered, picked(second.id))).toBe(false);
+  expect(await stillCounts(both.answered, picked(second))).toBe(false);
   // Nor what the owner hasn't seen, or can't say to it.
-  expect(await stillCounts(both.answered, picked(third.id))).toBe(false);
-  expect(await stillCounts(early.answered, picked(third.id))).toBe(false);
+  expect(await stillCounts(both.answered, picked(third))).toBe(false);
+  expect(await stillCounts(early.answered, picked(third))).toBe(false);
   expect(await stillCounts(both.answered, { answer: "yes" })).toBe(false);
   const made = { ...early.answered, version: randomUUID() };
   expect(await stillCounts(made, { answer: "yes" })).toBe(false);
@@ -1123,7 +1137,7 @@ test("one agent can't keep the owner from answering another one", async () => {
 
   // Another part of the text doesn't matter, and the paragraph itself does.
   home.text = TEXT.replace("Every", "Each");
-  expect(await stillCounts(both.answered, picked(first.id))).toBe(true);
+  expect(await stillCounts(both.answered, picked(first))).toBe(true);
   await no(both.answered);
   expect(await statusOf(atlas, first)).toBe("denied");
   expect(await statusOf(muse, third)).toBe("waiting");
@@ -1133,39 +1147,201 @@ test("one agent can't keep the owner from answering another one", async () => {
   expect(await stillCounts(rest.answered, { answer: "yes" })).toBe(false);
 });
 
+/** Runs once the owner's answer is saved, before anybody carries it out. */
+function onceAnswered(run: () => Promise<unknown>) {
+  const { decision } = fake;
+  const first = async ({ id }: Asked) => {
+    kinds.fake = decision;
+    expect((await app.findDecision(OWNER, id))?.status).toBe("answered");
+    await run();
+  };
+  kinds.fake = {
+    ...decision,
+    async choose(asked, choice) {
+      await first(asked);
+      await decision.choose(asked, choice);
+    },
+    async no(asked, why) {
+      await first(asked);
+      await decision.no(asked, why);
+    },
+  };
+}
+
+test("an agent that keeps changing its own doesn't get in the way of a choice", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  let turn = 0;
+  const change = () => suggest(atlas, NIGHTLY, `Turn ${++turn}.`);
+  /** When it does so: before the press, while that's looked at, once it's saved, in the middle of carrying it out, and between two tries. */
+  const moments: Record<string, () => unknown> = {
+    "before the press": async () => {
+      await change();
+      await change();
+    },
+    "during the look": () => {
+      home.whileReading = change;
+    },
+    "once it's saved": () => onceAnswered(change),
+    "while it's carried out": () => {
+      onceAnswered(async () => {
+        home.whileReading = change;
+        home.whileSaving = change;
+      });
+    },
+    "between two tries": () => {
+      home.fails = "before";
+      onceAnswered(change);
+    },
+  };
+  for (const [when, start] of Object.entries(moments)) {
+    for (const table of ["suggestions", "decisions"]) {
+      await database.query(`delete from ${table}`);
+    }
+    home.text = TEXT;
+    home.saved.length = 0;
+    await change();
+    const second = await suggest(muse, NIGHTLY, LONGER);
+    const before = turn;
+    const { id, seen = "" } = await open();
+    await start();
+    const outcome = await app.answer(OWNER, id, seen, picked(second));
+    if (when === "between two tries") {
+      expect(outcome).toBe("answered");
+      await change();
+      await goOn();
+    } else expect([when, outcome]).toEqual([when, "done"]);
+    expect(turn).toBeGreaterThan(before);
+    expect(home.text).toBe(TEXT.replace(NIGHTLY, LONGER));
+    expect(home.saved.map((one) => one.id)).toEqual([second.id]);
+    expect((await app.findDecision(OWNER, id))?.status).toBe("done");
+    expect(await statusOf(muse, second)).toBe("saved");
+    // Nothing of Atlas's fits any more, and nobody asks about it.
+    expect(await app.countWaiting(OWNER)).toBe(0);
+    expect(await forgotten()).toEqual([]);
+  }
+  quiet.mockRestore();
+});
+
+test("a no leaves alone what came after the owner looked", async () => {
+  const [atlas, muse, iris] = [
+    await addAgent("Atlas"),
+    await addAgent("Muse"),
+    await addAgent("Iris"),
+  ];
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const { id, seen = "" } = await open();
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  let third = first;
+  onceAnswered(async () => {
+    third = await suggest(iris, NIGHTLY, "Never.");
+  });
+  const no = { answer: "no", why: "Keep it at 2." } as const;
+  expect(await app.answer(OWNER, id, seen, no)).toBe("done");
+  expect(await fake.outcome(atlas.agentId, first.id)).toMatchObject({
+    ...{ status: "denied", answer: "Keep it at 2." },
+  });
+  // Both are in front of the owner, in one new decision.
+  for (const [agent, own] of [
+    [muse, second],
+    [iris, third],
+  ] as const) {
+    expect(await fake.outcome(agent.agentId, own.id)).toEqual({
+      ...{ id: own.id, status: "waiting", message: expect.any(String) },
+    });
+  }
+  const rest = await open();
+  expect(rest.id).not.toBe(id);
+  expect(rest.shown?.version).toBe(`${second.id} ${third.id}`);
+
+  // Muse changes its own. A no to both is still one to Iris's, and never to the new one.
+  const fourth = await suggest(muse, NIGHTLY, "At noon.");
+  expect(await app.answer(OWNER, rest.id, rest.seen ?? "", no)).toBe("done");
+  expect(await statusOf(iris, third)).toBe("denied");
+  expect(await statusOf(muse, second)).toBe("replaced");
+  expect(await statusOf(muse, fourth)).toBe("waiting");
+
+  // When nothing is left of what they saw, there's nothing to say no to.
+  const last = await open();
+  expect(last.shown?.version).toBe(fourth.id);
+  const fifth = await suggest(muse, NIGHTLY, "At midnight.");
+  expect(await app.answer(OWNER, last.id, last.seen ?? "", no)).toBe("changed");
+  expect(await statusOf(muse, fifth)).toBe("waiting");
+  expect(home.text).toBe(TEXT);
+});
+
+test("a page can't make up what the owner saw", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  const { id } = await open();
+  // It waits too, but in another decision.
+  const other = await suggest(muse, "Every machine makes one.", "All do.");
+  const replaced = await suggest(atlas, "Every machine makes one.", "None.");
+  await suggest(atlas, "Every machine makes one.", "Some do.");
+  const seenWith = (...version: string[]) =>
+    `${"0".repeat(64)}.${Buffer.from(version.join(" ")).toString("base64url")}`;
+  const not = async (seen: string, said: Said) =>
+    expect(await app.answer(OWNER, id, seen, said)).toBe("changed");
+  for (const made of [other.id, replaced.id, randomUUID(), "x", " ", "%"]) {
+    await not(seenWith(made), { answer: "yes" });
+    await not(seenWith(made), { answer: "no" });
+    await not(seenWith(made), picked({ id: made }));
+    await not(seenWith(first.id), picked({ id: made }));
+    await not(seenWith(first.id, made), { answer: "yes" });
+  }
+  for (const seen of ["", ".", "0".repeat(64), seenWith("")]) {
+    await not(seen, { answer: "yes" });
+    await not(seen, { answer: "no" });
+    await not(seen, picked(first));
+  }
+  await not(seenWith(first.id, second.id), { answer: "yes" });
+  await not(seenWith(second.id), picked(first));
+  expect(home.saved).toEqual([]);
+  const { rows } = await database.query(
+    "select distinct status from decisions",
+  );
+  expect(rows).toEqual([{ status: "waiting" }]);
+
+  // It says exactly what one of them is, so that's no more than the buttons do.
+  const seen = seenWith(second.id, other.id);
+  expect(await app.answer(OWNER, id, seen, picked(second))).toBe("done");
+  expect(home.text).toBe(TEXT.replace(NIGHTLY, LONGER));
+  expect(await statusOf(muse, other)).toBe("waiting");
+});
+
 test("a yes that got stuck is still about the one that was picked", async () => {
   const quiet = spyOn(console, "error").mockImplementation(() => {});
   const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
   const first = await suggest(atlas, NIGHTLY, LATER);
   const second = await suggest(muse, NIGHTLY, LONGER);
-  const picked = (id: string) => ({ answer: "choice", choice: id }) as const;
   const { answered } = await look();
   home.fails = "for good";
-  expect(await press(picked(first.id))).toBe("stuck");
+  expect(await press(picked(first))).toBe("stuck");
   // The other one has a decision of its own by now, and this one is as it was.
   expect((await fake.decision.show(answered))?.version).toBe(answered.version);
   expect((await fake.decision.show(answered))?.details?.suggestions).toEqual([
     { id: first.id, after: TEXT.replace(NIGHTLY, LATER) },
   ]);
   const { stillCounts } = fake.decision;
-  expect(await stillCounts(answered, picked(first.id))).toBe(true);
-  expect(await stillCounts(answered, picked(second.id))).toBe(false);
+  expect(await stillCounts(answered, picked(first))).toBe(true);
+  expect(await stillCounts(answered, picked(second))).toBe(false);
   expect(await stillCounts(answered, { answer: "no" })).toBe(false);
   // Nor in the name of another user, or for another decision.
   for (const other of [{ userId: "somebody" }, { about: randomUUID() }]) {
     const asked = { ...answered, ...other };
-    expect(await stillCounts(asked, picked(first.id))).toBe(false);
+    expect(await stillCounts(asked, picked(first))).toBe(false);
   }
   home.isDown = true;
-  await expect(stillCounts(answered, picked(first.id))).rejects.toThrow();
+  await expect(stillCounts(answered, picked(first))).rejects.toThrow();
   home.isDown = false;
 
   home.text = TEXT.replace(NIGHTLY, "It's gone.");
-  expect(await stillCounts(answered, picked(first.id))).toBe(false);
+  expect(await stillCounts(answered, picked(first))).toBe(false);
   home.text = TEXT;
   const [request] = await requests();
   expect(await app.drop(OWNER, request?.id ?? "")).toBe("dropped");
-  expect(await stillCounts(answered, picked(first.id))).toBe(false);
+  expect(await stillCounts(answered, picked(first))).toBe(false);
   quiet.mockRestore();
 });
 
@@ -1323,8 +1499,10 @@ test("the same paragraph in another section isn't what the owner saw", async () 
   await goOn();
   expect(await open()).toMatchObject({
     status: "stuck",
-    problem:
-      "The text has changed since, so this no longer fits. Nothing was saved.",
+    problem: {
+      text: "The text has changed since, so this no longer fits. Nothing was saved.",
+      isOurs: true,
+    },
   });
   expect(home.text).toBe(moved);
   expect(await statusOf(atlas, suggested)).toBe("outdated");

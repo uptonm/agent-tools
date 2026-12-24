@@ -30,10 +30,12 @@ async function loadApp() {
   const decide = await import("../apps/mcp/decisions/decide");
   const { nextTime, runDue } = await import("../apps/mcp/decisions/carry-out");
   const { disconnectAgent } = await import("../apps/mcp/db/agents");
+  const { withdrawEmpty } = await import("../apps/mcp/suggestions/withdraw");
   return {
     ...decide,
     countWaiting,
     disconnectAgent,
+    withdrawEmpty,
     listWaiting,
     nextTime,
     runDue,
@@ -125,7 +127,8 @@ async function round(seed: number): Promise<string[]> {
     async leave() {
       const agent = pick(agents);
       if (!agent) return;
-      await app.disconnectAgent(OWNER, agent.agentId);
+      const empty = await app.disconnectAgent(OWNER, agent.agentId);
+      await app.withdrawEmpty(empty);
       await Bun.sleep(random() * 10);
       await database.query(
         "update agents set disconnected_at = null where id = $1",

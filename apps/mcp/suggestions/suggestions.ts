@@ -23,6 +23,7 @@ import {
 } from "../db/suggestions";
 import { ask } from "../decisions/ask";
 import {
+  type Answered,
   type Asked,
   type DecisionKind,
   NotAgain,
@@ -39,6 +40,7 @@ import {
   readingOf,
 } from "./change";
 import type { Home } from "./home";
+import { withdrawEmpty } from "./withdraw";
 
 /** What the page shows. The owner's answer counts for exactly this. */
 export interface SuggestionDetails {
@@ -54,11 +56,6 @@ export interface SuggestionDetails {
     readonly after: string;
   }[];
 }
-
-/** What the owner pressed. Together with `stillCounts`, `decisions` has this too in its next version. */
-type Answered =
-  | { readonly answer: "yes" | "no" }
-  | { readonly answer: "choice"; readonly choice: string };
 
 /** What came of a suggestion, for the agent that made it. */
 const OUTCOMES = {
@@ -149,14 +146,15 @@ export function suggestionsFor(home: Home) {
     save: NonNullable<Parameters<typeof ask>[2]>,
   ): Promise<void> {
     const isNew = change.before === undefined;
-    // The name of a new one is the agent's own words, and a title is ours.
-    const name = isNew ? `New ${home.noun}` : await home.nameOf(userId, place);
+    const name = await home.nameOf(userId, place);
     const notice = {
-      title: `Suggestion: ${name}`,
+      title: `Suggestion: ${isNew ? `New ${home.noun}` : name}`,
       from: agentName,
       text: isNew ? "suggests a new one." : "suggests a change.",
     };
-    await ask(userId, { kind, about: request, notice }, save);
+    // The name of a new one is the agent's own words, and a title is ours.
+    const named = isNew ? name : undefined;
+    await ask(userId, { kind, about: request, notice, named }, save);
   }
 
   /** The first one for its paragraph: saved together with the decision about it, or not at all. */
@@ -229,7 +227,7 @@ export function suggestionsFor(home: Home) {
     }
     const current = await home.read(own.userId, own.place);
     if (!placeOf(readingOf(current?.text), own.change)) {
-      await endOutdated([own]);
+      await withdrawEmpty(await endOutdated([own]));
     }
   }
 
@@ -254,9 +252,8 @@ export function suggestionsFor(home: Home) {
     const waiting = await listWaiting({ userId, kind, place });
     if (waiting.length === 0) return;
     const reading = readingOf((await home.read(userId, place))?.text);
-    await endOutdated(
-      waiting.filter(({ change }) => !placeOf(reading, change)),
-    );
+    const outdated = waiting.filter(({ change }) => !placeOf(reading, change));
+    await withdrawEmpty(await endOutdated(outdated));
   }
 
   const listWaitingIn = async ({ userId, about }: Asked) =>
@@ -348,9 +345,10 @@ export function suggestionsFor(home: Home) {
   /**
    * Whether an answer still counts though there's something else to see by now,
    * such as what another agent suggests. Otherwise one agent could keep the
-   * owner from answering another one. An ID always stands for the same change
-   * to the same paragraph. It's also asked before a yes that got stuck is tried
-   * again.
+   * owner from answering another one. An ID is all that has to be compared: it
+   * always stands for the same change to the same paragraph by the same agent,
+   * for the same reason. A no counts for as long as one is left of what they
+   * saw. It's also asked before a yes that got stuck is tried again.
    */
   async function stillCounts(asked: Asked, said: Answered): Promise<boolean> {
     const { reading, fits = [] } = (await readAnswered(asked)) ?? {};
@@ -401,10 +399,10 @@ export function suggestionsFor(home: Home) {
       const spot = placeOf(reading, change);
       if (!spot) {
         await noteTooLate(chosen);
-        throw new NotAgain(HAS_CHANGED);
+        throw new NotAgain(HAS_CHANGED, "ours");
       }
       // Once more, because the owner may have dropped it meanwhile.
-      if (!(await noteSaving(chosen))) throw new NotAgain(HAS_CHANGED);
+      if (!(await noteSaving(chosen))) throw new NotAgain(HAS_CHANGED, "ours");
       const text = applyChange(reading, spot, change);
       const next = { id, text, version: current?.version };
       if (await home.save(userId, place, next)) return noteSaved(chosen);
@@ -419,7 +417,7 @@ export function suggestionsFor(home: Home) {
       const chosen = open.find((one) => one.id === id);
       // From here on, only this and the owner can end it.
       if (!chosen || !(await noteSaving(chosen))) {
-        throw new NotAgain(HAS_CHANGED);
+        throw new NotAgain(HAS_CHANGED, "ours");
       }
       await save(chosen);
     } catch (error) {
@@ -430,13 +428,11 @@ export function suggestionsFor(home: Home) {
       await noteFailed(id);
       await askAboutRest(asked);
       const why = status && ENDED_BEFORE[status];
-      throw why ? new NotAgain(why) : error;
+      throw why ? new NotAgain(why, "ours") : error;
     }
   }
 
-  const decision: DecisionKind<SuggestionDetails> & {
-    stillCounts: typeof stillCounts;
-  } = {
+  const decision = {
     show,
     stillCounts,
     async yes(asked) {
@@ -444,13 +440,17 @@ export function suggestionsFor(home: Home) {
       if (!id || others.length > 0) {
         throw new NotAgain(
           "There were several to pick from. Nothing was saved.",
+          "ours",
         );
       }
       await approve(asked, id);
     },
     async choose(asked, choice) {
       if (!seen(asked).includes(choice)) {
-        throw new NotAgain("There was no such choice. Nothing was saved.");
+        throw new NotAgain(
+          "There was no such choice. Nothing was saved.",
+          "ours",
+        );
       }
       await approve(asked, choice);
     },
@@ -474,7 +474,7 @@ export function suggestionsFor(home: Home) {
       }
       await askAboutRest(asked);
     },
-  };
+  } satisfies DecisionKind<SuggestionDetails>;
 
   return { suggest, outcome, textChanged, decision };
 }

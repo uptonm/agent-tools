@@ -57,7 +57,8 @@ export class FakeHome implements Home {
     await this.#work();
     await whileSaving?.();
     if (fails === "before") throw new Error("No way there.");
-    if (fails === "for good") throw new NotAgain("The repo is archived.");
+    if (fails === "for good")
+      throw new NotAgain("The repo is archived.", "ours");
     if (this.texts.get(place)?.version !== next.version) return false;
     this.put(place, next.text);
     this.saved.push(next);

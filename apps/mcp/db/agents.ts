@@ -42,7 +42,7 @@ import {
   refusedAgents,
 } from "./schema/agents";
 import { approvals } from "./schema/approvals";
-import { cancelSuggestions } from "./suggestions";
+import { cancelSuggestions, type EmptyRequest } from "./suggestions";
 
 /** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
 const MOST_WAITING = 20;
@@ -382,19 +382,19 @@ export async function setToolList(
   await db().update(agents).set({ toolList }).where(connected(userId, agentId));
 }
 
-/** Also keeps out one that still waits. */
+/** Also keeps out one that still waits. Returns what only this agent asked the owner about, for `withdrawEmpty`. */
 export async function disconnectAgent(
   userId: string,
   agentId: string,
-): Promise<void> {
-  await db().transaction(async (transaction) => {
+): Promise<EmptyRequest[]> {
+  return db().transaction(async (transaction) => {
     const disconnected = await transaction
       .update(agents)
       .set({ disconnectedAt: new Date() })
       .where(connected(userId, agentId))
       .returning({ id: agents.id });
-    if (disconnected.length === 0) return;
+    if (disconnected.length === 0) return [];
     await cancelRequests(transaction, agentId);
-    await cancelSuggestions(transaction, agentId);
+    return cancelSuggestions(transaction, agentId);
   });
 }
