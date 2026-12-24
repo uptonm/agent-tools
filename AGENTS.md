@@ -10,6 +10,15 @@ So a connector that can only look isn't finished. Ask the service for every perm
 
 A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`.
 
+## Track the work
+
+Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, project **Agent Tools**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
+
+- **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
+- **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in what they hand over.
+- **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
+
 ## Add a connector
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
