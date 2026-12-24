@@ -42,6 +42,8 @@ export function createAgent(
   let page: URL | undefined;
   /** Every address it asked, in order. */
   const asked: string[] = [];
+  /** Of each instance of Clerk that the app has had. The older ones still answer. */
+  const certificates = new Set<string>();
 
   const provider: OAuthClientProvider = {
     redirectUrl: callback,
@@ -79,9 +81,10 @@ export function createAgent(
   function reach(input: string | URL, init?: RequestInit) {
     const url = String(input);
     asked.push(url);
+    certificates.add(stack.clerk.certificate);
     return fetch(url.replace(PUBLIC, stack.app), {
       ...init,
-      tls: { ca: Bun.file(stack.clerk.certificate) },
+      tls: { ca: [...certificates].map((path) => Bun.file(path)) },
     });
   }
 

@@ -630,3 +630,20 @@ Pick an address, such as `home-connection.<your domain>`.
 1. Open https://tools.uptonm.dev/home-connection and then **Set it up by hand**. Choose the machine under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
+
+## When the sign-in moves to auth.uptonm.dev
+
+Agent Tools will share the Clerk app of the other sites. What changes for you, on the day:
+
+**Before**
+
+1. Approve or deny everything on the [Approvals page](https://tools.uptonm.dev/approvals). An agent that's added again is a new one, and can't pick up what the old one asked for.
+
+**After**
+
+1. Sign in again, once in each browser.
+2. **Your machines need nothing.** Each has a token of Agent Tools' own, which has nothing to do with Clerk. The same goes for the one that runs Home Connection. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
+3. Let each agent in again: in Muse, Claude or ChatGPT, remove Agent Tools, then [connect it](#connect-one) as before. Until then it only gets an error, and doesn't ask you by itself.
+4. On the [Agents page](https://tools.uptonm.dev/agents), set the levels of each agent that shows up as a new one. It can look at everything and change nothing until then. Disconnect its old entry. An agent that describes itself in a document keeps its entry and its levels.
+
+Everything you saved stays: connectors, keys, Home Connection and the activity.

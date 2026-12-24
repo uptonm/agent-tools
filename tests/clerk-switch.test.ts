@@ -27,6 +27,8 @@ let cloudflare: ReturnType<typeof startFakeCloudflare>;
 let assistant: ReturnType<typeof startFakeHomeAssistant>;
 let serve: Awaited<ReturnType<typeof startServe>>;
 let laptop: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
+let registered: ReturnType<typeof createAgent>;
+let described: ReturnType<typeof createAgent>;
 let muse: Awaited<ReturnType<Awaited<ReturnType<typeof createAgents>>>>;
 let development: LocalStack["clerk"];
 let production: LocalStack["clerk"];
@@ -37,6 +39,29 @@ const see = async (path: string, browser = owner()) =>
   visible(await (await browser.open(path)).text());
 const whereTo = async (browser: ReturnType<typeof owner>) =>
   (await browser.open("/machines")).headers.get("location");
+
+const REGISTERED = { name: "Registers itself" };
+/** Its ID is the address of a document, so it's the same at every instance. */
+const DESCRIBED = {
+  callback: "https://claude.ai/api/mcp/auth_callback",
+  document: "https://claude.example/agent.json",
+};
+const CHANGE = { title: "From an agent", team: "ENG", confirm: true };
+
+const agentRow = async (clientId: string) =>
+  (
+    await database.query("select * from agents where client_id = $1", [
+      clientId,
+    ])
+  ).rows[0];
+const disconnectedAt = async (clientId: string) =>
+  (await agentRow(clientId)).disconnected_at;
+
+/** Presses a button on the Agents page, for one agent. */
+async function press(button: string, clientId: string, fields = {}) {
+  const { id } = await agentRow(clientId);
+  await owner().submit("/agents", [`value="${id}"`, `>${button}<`], fields);
+}
 
 const askToComment = (body: string) =>
   muse.ask("linear_comment_on_issue", { issue: "ENG-18", body });
@@ -74,6 +99,24 @@ beforeAll(async () => {
   await clients.saveSettings(browser, "assistant", { address });
   await clients.connect(browser, "Home Assistant", signIn.approve);
   muse = await (await createAgents(stack, database, apps))(["linear"]);
+
+  // Two agents that signed in at Clerk, and may change things.
+  for (const { agents } of [development, production]) {
+    const all = { registration: true, documents: true, audience: true };
+    Object.assign(agents.settings, all);
+    agents.addClient({
+      id: DESCRIBED.document,
+      redirectUris: [DESCRIBED.callback],
+      isDocument: true,
+    });
+  }
+  registered = createAgent(stack, REGISTERED);
+  described = createAgent(stack, DESCRIBED);
+  for (const agent of [registered, described]) {
+    await agent.signIn();
+    await agent.call("linear_list_teams");
+    await press("Save", agent.clientId, { linear: "allow" });
+  }
 }, 120_000);
 
 afterAll(async () => {
@@ -251,6 +294,53 @@ test("at the production instance, the owner has another ID and still has everyth
 
   const stranger = clients.createBrowser("user_stranger");
   expect(await whereTo(stranger)).toBe("/not-allowed");
+}, 60_000);
+
+test("a machine that's signed in needs nothing, and one that isn't says what to do", async () => {
+  const list = () => laptop.run("linear", "list-teams");
+  expect((await list()).exitCode).toBe(0);
+
+  const { rows } = await database.query(
+    "select id from machines order by created_at limit 1",
+  );
+  await owner().submit("/machines", [`value="${rows[0].id}"`, ">Revoke<"]);
+  expect(await list()).toEqual({
+    exitCode: 1,
+    stdout: "",
+    stderr: "signed_out: This machine is signed out. Run: agent-tools login\n",
+  });
+  // Exactly that command. The machine still knows which app it uses.
+  expect((await laptop.login(clients.connectMachine, [])).exitCode).toBe(0);
+  expect((await list()).exitCode).toBe(0);
+}, 60_000);
+
+test("an agent that registered itself is refused, and starts over once it's added again", async () => {
+  // It goes back to the instance it knows, and doesn't ask the owner by itself.
+  await expect(registered.call("linear_list_teams")).rejects.toThrow("401");
+
+  const again = createAgent(stack, REGISTERED);
+  await again.signIn();
+  expect((await again.call("linear_list_teams")).isError).toBeFalsy();
+  const change = await again.call("linear_create_issue", CHANGE);
+  expect(change.text).toStartWith("not_allowed:");
+
+  // The old entry is still there, and can be disconnected.
+  const { clientId } = registered;
+  expect(clientId).not.toBe(again.clientId);
+  expect(await disconnectedAt(clientId)).toBeNull();
+  await press("Disconnect", clientId);
+  expect(await disconnectedAt(clientId)).toBeInstanceOf(Date);
+  expect((await again.call("linear_list_teams")).isError).toBeFalsy();
+}, 60_000);
+
+test("an agent that a document describes keeps its levels once it's added again", async () => {
+  await expect(described.call("linear_list_teams")).rejects.toThrow("401");
+
+  const again = createAgent(stack, DESCRIBED);
+  await again.signIn();
+  expect(again.clientId).toBe(described.clientId);
+  const change = await again.call("linear_create_issue", CHANGE);
+  expect(change.isError).toBeFalsy();
 }, 60_000);
 
 test("without the owner's new ID, nobody gets in, and the log says why", async () => {
