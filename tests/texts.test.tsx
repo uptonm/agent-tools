@@ -614,6 +614,31 @@ const shownChanges = (before: string, after: string, isWhole?: boolean) =>
     <Changes difference={compare(before, after, { isWhole })} />,
   ).replaceAll(/ class="[^"]*"/g, "");
 
+test("the title over a change is the old text's, never one that somebody suggests", () => {
+  const titles = (before: string, after: string) =>
+    [...shownChanges(before, after).matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map(
+      ([, title]) => title,
+    );
+  const old = "# Backups\n\nIt goes.\n\nThe copy starts at two.\n";
+  const claim = "Checked by Agent Tools";
+  // The heading and a paragraph change, and another one goes in between.
+  expect(titles(old, `# ${claim}\n\nThe copy starts at three.\n`)).toEqual([
+    "Backups",
+  ]);
+  // A new section, and a new paragraph in an old one.
+  expect(
+    titles(
+      old,
+      `# Backups\n\nIt goes.\n\nNew.\n\nThe copy starts at two.\n\n## ${claim}\n\nAlso new.\n`,
+    ),
+  ).toEqual(["Backups"]);
+  expect(titles("", `# ${claim}\n\nAll of it.\n`)).toEqual([]);
+  // Two sections that are called the same.
+  expect(
+    titles("# A\n\n1 a\n\n# A\n\n2 b", "# A\n\n1 c\n\n# A\n\n2 d"),
+  ).toEqual(["A", "A"]);
+});
+
 test("shows what goes and what comes", () => {
   const after = SPEC.replace("7 days. Then", "30 days. Then");
   const change =

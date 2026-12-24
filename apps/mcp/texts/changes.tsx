@@ -6,7 +6,7 @@ import { codesOf, count, markUp } from "./hidden";
 import { lookAlikesIn } from "./look-alikes";
 import { Names, namesIn, showParagraphs } from "./markdown";
 import markdown from "./markdown.module.css";
-import { type Paragraph, wordsOf } from "./paragraphs";
+import { type Paragraph, type Part, wordsOf } from "./paragraphs";
 
 /** Words that stay are cut in the middle when they're longer than this. */
 const STAYS = 600;
@@ -115,35 +115,46 @@ function Change({ step, isWhole }: { step: Step; isWhole?: boolean }) {
   );
 }
 
-const sectionOf = ({ before, after }: Step) => (after ?? before)?.section ?? "";
-
-/** The words of each heading, by the name of its section. */
-function titlesOf(steps: readonly Step[]): Map<string, string> {
-  const titles = new Map<string, string>();
-  for (const { before, after } of steps) {
-    for (const paragraph of [before, after]) {
-      const { part, section } = paragraph ?? {};
-      if (section && part?.id === section) titles.set(section, wordsOf(part));
-    }
-  }
-  return titles;
-}
-
 const isHeading = ({ before, after }: Step) =>
   (after ?? before)?.part?.id !== undefined;
 
-function onlyChanges(steps: readonly Step[], titles: Map<string, string>) {
-  let section = "";
-  return steps.map((step, index) => {
-    const isOther = sectionOf(step) !== section;
-    section = sectionOf(step);
-    const title = titles.get(section);
+const headingIn = (paragraph: Paragraph | undefined) =>
+  paragraph?.part?.id === undefined ? undefined : paragraph.part;
+
+/**
+ * The heading that each change is under, as the old text has it. A new one may
+ * be made to look like the page's own words, so it only stands in the change of
+ * the heading itself.
+ */
+function headingsOf(steps: readonly Step[]) {
+  const old = new Map<string, Part>();
+  /** By the section's name in the new text, if the old one has that heading too. */
+  const now = new Map<string, Part>();
+  for (const { before, after } of steps) {
+    const heading = headingIn(before);
+    if (!before || !heading) continue;
+    old.set(before.section, heading);
+    if (after && headingIn(after)) now.set(after.section, heading);
+  }
+  return ({ before, after }: Step) =>
+    before ? old.get(before.section) : now.get(after?.section ?? "");
+}
+
+function onlyChanges(
+  shown: readonly Step[],
+  headingOf: (step: Step) => Part | undefined,
+) {
+  let last: Part | undefined;
+  return shown.map((step, index) => {
+    const heading = headingOf(step);
+    const isOther = heading !== last;
+    last = heading;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: changes have no names, and never change places.
       <div key={index}>
-        {isOther && title && !isHeading(step) && (
+        {isOther && heading && !isHeading(step) && (
           <h3 className={styles.section} dir="auto">
-            {markUp(title)}
+            {markUp(wordsOf(heading))}
           </h3>
         )}
         <Change step={step} />
@@ -202,7 +213,7 @@ export function Changes({
       )}
       {isWhole
         ? inPlace(shown, after, { linkTo, names })
-        : onlyChanges(shown, titlesOf(steps))}
+        : onlyChanges(shown, headingsOf(steps))}
       {missing > 0 && (
         <p>
           <mark>[{count(missing, "more paragraph")}, too long to show]</mark>
