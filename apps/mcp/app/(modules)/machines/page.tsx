@@ -53,8 +53,9 @@ export default async function Machines() {
       <h2>Add a machine</h2>
       <p>
         The command installs the CLI in <code>~/.local/bin</code>, on Linux or a
-        Mac with Apple silicon. Then it prints a link: open it and approve. If
-        the CLI is there already, run <code>agent-tools login</code>.
+        Mac with Apple silicon. Then it prints a link: open it, check the code
+        and press Connect. If the CLI is there already, run{" "}
+        <code>agent-tools login</code>.
       </p>
       <InstallCommand minutes={INSTALL_CODE_MINUTES} />
     </PlainPage>

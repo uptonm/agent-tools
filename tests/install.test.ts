@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Pool } from "pg";
 import { createCliReleases } from "./cli-releases";
-import { createClients, visible } from "./clients";
+import { codeIn, createClients, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
@@ -56,7 +56,7 @@ async function makeCommand(): Promise<string> {
   return command;
 }
 
-const codeIn = (command: string) =>
+const installCodeIn = (command: string) =>
   command.match(/AGENT_TOOLS_CODE=([0-9a-f]{40}) /)?.[1] ?? "";
 
 /** A machine with nothing of ours on it. */
@@ -82,10 +82,10 @@ async function createNewMachine({ shell = "/bin/bash", onPath = true } = {}) {
     let isAnswered = false;
     for await (const chunk of child.stdout) {
       stdout += Buffer.from(chunk).toString();
-      const code = stdout.match(/asks for a code: (\S+)\n/)?.[1];
+      const code = codeIn(stdout);
       if (!code || isAnswered) continue;
-      stack.clerk.decide(code, { approvedBy: OWNER });
       isAnswered = true;
+      await clients.connectMachine(code);
     }
     const stderr = await new Response(child.stderr).text();
     return { stdout, stderr, exitCode: await child.exited };
@@ -148,7 +148,7 @@ test("an expired command installs nothing, and its code goes", async () => {
   });
   expect(await machine.installed()).toEqual([]);
   // The next one cleans up. Only a hash was ever saved.
-  const code = codeIn(await makeCommand());
+  const code = installCodeIn(await makeCommand());
   const { rows } = await database.query("select * from install_codes");
   expect(rows).toHaveLength(1);
   expect(JSON.stringify(rows)).not.toContain(code);
@@ -161,7 +161,7 @@ const ask = (fields: Record<string, string>) =>
   });
 
 test("a code gives one address, even when it's used many times at once", async () => {
-  const code = codeIn(await makeCommand());
+  const code = installCodeIn(await makeCommand());
   const answers = await Promise.all(
     Array.from({ length: 20 }, () => ask({ code, platform: "linux-x64" })),
   );
@@ -177,13 +177,13 @@ test("a code gives one address, even when it's used many times at once", async (
 });
 
 test("a code opens nothing else, and a wrong one gets the same answer", async () => {
-  const code = codeIn(await makeCommand());
+  const code = installCodeIn(await makeCommand());
   for (const [method, path] of [
     ["GET", "/api/cli/release"],
     ["POST", "/api/cli/release"],
     ["GET", "/api/tools"],
     ["POST", "/api/tools/linear_list_my_issues"],
-    ["POST", "/api/machines"],
+    ["GET", "/api/machines"],
     ["POST", "/api/home-box/token"],
   ] as const) {
     const response = await fetch(stack.app + path, {
@@ -252,7 +252,7 @@ test("a broken download installs nothing, and leaves an old CLI alone", async ()
 test("nobody else on the machine can read the code or the address", async () => {
   const machine = await createNewMachine();
   const command = await makeCommand();
-  const code = codeIn(command);
+  const code = installCodeIn(command);
   let isDone = false;
   const seen: string[] = [];
   const watch = (async () => {

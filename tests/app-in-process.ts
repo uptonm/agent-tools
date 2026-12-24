@@ -24,7 +24,6 @@ export async function startInProcess() {
     DATABASE_URL_UNPOOLED: postgres.url,
     KEY_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     OWNER_USER_ID: OWNER,
-    CLERK_CLI_CLIENT_ID: "client",
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test",
     // A service without its app isn't offered to anyone.
     LINEAR_CLIENT_ID: "client",

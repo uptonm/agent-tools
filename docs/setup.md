@@ -18,7 +18,7 @@ Save each service's values at https://tools.uptonm.dev/connectors, under its nam
 
 1. Open https://tools.uptonm.dev/machines and press **Make an install command**.
 2. Paste the command on the machine you want to set up, within ten minutes. It works once.
-3. Open the link it prints, on any device, and approve.
+3. Open the link it prints, on any device. Check that the page shows the same code as the machine, and press **Connect**.
 
 This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
 
@@ -283,7 +283,7 @@ gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --
 sudo install -m 755 agent-tools /usr/local/bin/agent-tools
 ```
 
-Give it a user of its own, and sign that user in. Open the link it prints, on any device, and approve.
+Give it a user of its own, and sign that user in. Open the link it prints, on any device, check the code and press **Connect**.
 
 ```sh
 sudo useradd --system --create-home --home-dir /var/lib/agent-tools agent-tools

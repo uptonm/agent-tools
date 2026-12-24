@@ -3,18 +3,35 @@ import { TOOL_ERROR_CODES } from "./errors";
 
 /** What the CLI and the hosted app say to each other. */
 
-/** GET /api/cli/sign-in: where the CLI starts Clerk's device flow. */
-export const cliSignInSchema = z.object({
-  issuer: z.url(),
-  clientId: z.string(),
+/** What a machine calls itself. No characters that nobody sees, or that turn text around. */
+const ownNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+
+/**
+ * POST /api/machines: asks the owner to connect a machine. It makes its token
+ * itself, and nobody else ever sees more of it than this hash.
+ */
+export const newMachineSchema = z.object({
+  tokenHash: z.string().regex(/^[0-9a-f]{64}$/),
+  name: ownNameSchema,
+  system: ownNameSchema,
+});
+export type NewMachine = z.output<typeof newMachineSchema>;
+
+/** What the owner compares on the page `/device`. */
+export const machineCodeSchema = z.object({
+  code: z.string().regex(/^[A-Z]{4}-[A-Z]{4}$/),
 });
 
-/** POST /api/machines, with the Clerk token from that flow as the bearer. */
-export const newMachineSchema = z.object({
-  name: z.string().min(1).max(253),
-  system: z.string().min(1).max(100),
+/** GET /api/machines, with the machine's own token as the bearer from here on. */
+export const machineAnswerSchema = z.object({
+  answer: z.enum(["waiting", "connected", "denied", "expired"]),
 });
-export const machineTokenSchema = z.object({ token: z.string() });
+export type MachineAnswer = z.output<typeof machineAnswerSchema>["answer"];
 
 /** POST /api/home-box/token, from `agent-tools serve`. Null when that machine isn't the home box. */
 export const homeBoxTokenSchema = z.object({
@@ -41,7 +58,7 @@ export const cliDownloadSchema = cliReleaseSchema.extend({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
-/** GET /api/tools, with the machine token as the bearer from here on. */
+/** GET /api/tools */
 const catalogToolSchema = z.object({
   name: z.string(),
   description: z.string(),

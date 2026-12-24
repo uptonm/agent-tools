@@ -11,7 +11,7 @@ import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
 import { createClients, findForm } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
-import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
+import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
@@ -60,7 +60,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
 
   expect((await listIssues()).stderr).toBe(SIGNED_OUT);
 
-  const login = await machine.login({ approvedBy: OWNER });
+  const login = await machine.login();
   expect(login.stdout).toEndWith(`Signed in as ${hostname()}.\n`);
 
   // The machine keeps its own token and nothing else.
@@ -322,61 +322,17 @@ test("a connector's settings are shown, its secrets never, and both are checked"
   expect((await status()).status.output.defaultTeam).toBeNull();
 });
 
-test.each([
-  ["denied", "signed_out: Sign-in was denied.\n"],
-  ["expired", "signed_out: The code expired. Run: agent-tools login\n"],
-  [
-    { approvedBy: "user_stranger" },
-    "signed_out: That account can't use this app.\n",
-  ],
-] as const)(
-  "a sign-in that is %p leaves the machine signed out",
-  async (answer, stderr) => {
-    const machine = await createMachine();
-    expect(await machine.login(answer)).toMatchObject({ exitCode: 1, stderr });
-    expect(await Bun.file(machine.loginFile).exists()).toBe(false);
-  },
-);
-
-test.each(["jwt", "opaque"] as const)(
-  "only a token from the CLI's own sign-in can add a machine: %s",
-  async (format) => {
-    const statusFor = async (token: string) => {
-      const response = await fetch(`${stack.app}/api/machines`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name: "agent", system: "linux" }),
-      });
-      return response.status;
-    };
-    const { issueToken } = stack.clerk;
-    const good = issueToken(CLI_CLIENT_ID, OWNER, { format });
-
-    expect(await statusFor(good)).toBe(200);
-    expect(await statusFor(`${good.slice(0, -4)}AAAA`)).toBe(401);
-    expect(await statusFor(issueToken("an-agent", OWNER, { format }))).toBe(
-      401,
-    );
-    expect(
-      await statusFor(issueToken(CLI_CLIENT_ID, "user_stranger", { format })),
-    ).toBe(401);
-  },
-);
-
-test("a browser session can't add a machine or call a tool", async () => {
+test("a browser session can't call a tool", async () => {
   const [session] = stack.clerk.sessionCookies(OWNER);
-  const headers = {
-    cookie: session ?? "",
-    authorization: `Bearer ${session?.replace("__session=", "")}`,
-  };
-  for (const path of ["/api/machines", "/api/tools/linear_list_my_issues"]) {
-    const response = await fetch(`${stack.app}${path}`, {
-      method: "POST",
-      headers,
-      body: "{}",
-    });
-    expect(response.status).toBe(401);
-  }
+  const response = await fetch(`${stack.app}/api/tools/linear_list_my_issues`, {
+    method: "POST",
+    headers: {
+      cookie: session ?? "",
+      authorization: `Bearer ${session?.replace("__session=", "")}`,
+    },
+    body: "{}",
+  });
+  expect(response.status).toBe(401);
 });
 
 const APP = join(import.meta.dir, "../apps/mcp/app");

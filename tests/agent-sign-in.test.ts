@@ -394,7 +394,7 @@ test.each(["jwt", "opaque"] as const)(
       "no server": issueToken(id, OWNER, { format }),
       "somebody else": issueToken(id, STRANGER, ours),
       "the CLI": issueToken(CLI_CLIENT_ID, OWNER, ours),
-      "the CLI, as it signs in today": issueToken(CLI_CLIENT_ID, OWNER, {
+      "an older CLI, as it signed in": issueToken(CLI_CLIENT_ID, OWNER, {
         format,
       }),
       "an app without Clerk's page": issueToken(`${id}_silent`, OWNER, ours),
@@ -473,9 +473,7 @@ test.each(["jwt", "opaque"] as const)(
     const post = (body: object) => ({ body: JSON.stringify(body) });
     const get = { method: "GET", body: undefined };
     const refused: Record<string, [path: string, init: RequestInit][]> = {
-      "api/machines": [
-        ["/api/machines", post({ name: "agent", system: "linux" })],
-      ],
+      "api/machines": [["/api/machines", get]],
       "api/tools": [["/api/tools", get]],
       "api/tools/[name]": [["/api/tools/linear_list_teams", post({})]],
       "api/connectors": [["/api/connectors", get]],
@@ -502,13 +500,13 @@ test.each(["jwt", "opaque"] as const)(
       403,
       "This command was used already, or it's too old. Make a new one on the Machines page.\n",
     ]);
-    // These two are for everybody. One only says where the CLI signs in, and
-    // the other answers nothing.
+    // These are for everybody. One answers nothing, and the others tell a CLI
+    // up to v28 that it's too old.
     const cleanUp = await ask("/api/clean-up", token, get);
     expect([cleanUp.status, await cleanUp.text()]).toEqual([204, ""]);
     expect(await (await ask("/api/cli/sign-in", token, get)).json()).toEqual({
-      issuer: stack.clerk.issuer,
-      clientId: CLI_CLIENT_ID,
+      issuer: "https://tools.example.com/api/cli/sign-in",
+      clientId: "agent-tools",
     });
     // A new route has to be added above, or to the ones that are tested elsewhere.
     const routes = [
@@ -521,6 +519,7 @@ test.each(["jwt", "opaque"] as const)(
     expect(addresses.sort()).toEqual(
       [
         ...Object.keys(refused),
+        ".well-known/oauth-authorization-server/api/cli/sign-in",
         ".well-known/oauth-protected-resource/api/mcp",
         "api/clean-up",
         "api/cli/install",

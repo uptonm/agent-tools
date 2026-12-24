@@ -74,7 +74,6 @@ beforeAll(async () => {
     DATABASE_URL_UNPOOLED: postgres.url,
     KEY_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     OWNER_USER_ID: USER,
-    CLERK_CLI_CLIENT_ID: "client",
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test",
   });
   const { exitCode, stderr } = Bun.spawnSync(

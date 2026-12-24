@@ -63,6 +63,10 @@ export function findForm(page: string, ...markers: string[]) {
   };
 }
 
+/** The code that the CLI says the page shows. */
+export const codeIn = (output: string) =>
+  output.match(/shows this code: (\S+)\n/)?.[1];
+
 /** What somebody fills in. `undefined` is a box they untick. */
 export type Fields = Record<string, string | File | undefined>;
 
@@ -106,17 +110,20 @@ export async function createClients(stack: LocalStack) {
       start,
       run: (...argv: string[]) => run(argv),
       runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
-      /** Runs `login` and answers Clerk's approval page once the code appears. */
-      async login(answer: Parameters<typeof stack.clerk.decide>[1]) {
-        const child = start(["login", "--app", stack.app]);
+      /** Runs `login`, and `answer` once the code appears. Unless it says otherwise, the owner connects the machine. */
+      async login(
+        answer: (code: string) => unknown = connectMachine,
+        app = stack.app,
+      ) {
+        const child = start(["login", "--app", app]);
         let stdout = "";
         let isAnswered = false;
         for await (const chunk of child.stdout) {
           stdout += Buffer.from(chunk).toString();
-          const code = stdout.match(/asks for a code: (\S+)\n/)?.[1];
+          const code = codeIn(stdout);
           if (!code || isAnswered) continue;
-          stack.clerk.decide(code, answer);
           isAnswered = true;
+          await answer(code);
         }
         return { stdout, ...(await finish(child)) };
       },
@@ -130,7 +137,7 @@ export async function createClients(stack: LocalStack) {
     options?: Parameters<typeof createMachine>[0],
   ) {
     const machine = await createMachine(options);
-    const { exitCode, stderr } = await machine.login({ approvedBy: OWNER });
+    const { exitCode, stderr } = await machine.login();
     if (exitCode !== 0) throw new Error(stderr);
     return machine;
   }
@@ -187,6 +194,30 @@ export async function createClients(stack: LocalStack) {
       },
     };
   }
+
+  /** Types a machine's code, as its owner does. Returns where the question is, or a problem. */
+  async function enterCode(code: string, browser = createBrowser(OWNER)) {
+    const { response } = await browser.submit("/device", 'name="code"', {
+      code,
+    });
+    return response.headers.get("location") ?? "";
+  }
+
+  /** Answers the machine that shows this code. Returns what the page then says. */
+  async function answerMachine(
+    code: string,
+    answer: "connected" | "denied",
+    browser = createBrowser(OWNER),
+  ) {
+    const question = await enterCode(code, browser);
+    const { response } = await browser.submit(question, 'name="answer"', {
+      answer,
+    });
+    const outcome = response.headers.get("location") ?? "";
+    return visible(await (await browser.open(outcome)).text());
+  }
+
+  const connectMachine = (code: string) => answerMachine(code, "connected");
 
   async function callMcp(
     token: string,
@@ -280,6 +311,9 @@ export async function createClients(stack: LocalStack) {
 
   return {
     cli,
+    enterCode,
+    answerMachine,
+    connectMachine,
     comeBack,
     saveSettings,
     pressConnect,

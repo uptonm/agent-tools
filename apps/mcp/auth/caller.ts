@@ -29,7 +29,7 @@ export interface AgentCaller {
 
 export type Caller = MachineCaller | AgentCaller;
 
-function bearerOf(request: Request): string | undefined {
+export function tokenOf(request: Request): string | undefined {
   return request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
 }
 
@@ -39,7 +39,7 @@ export const signedOut = () => new Response("Signed out", { status: 401 });
 export async function resolveMachine(
   request: Request,
 ): Promise<MachineCaller | undefined> {
-  const token = bearerOf(request);
+  const token = tokenOf(request);
   const machine = token && (await findMachine(token));
   return machine
     ? { kind: "machine", userId: machine.userId, machineId: machine.id }
@@ -94,7 +94,7 @@ async function resolveAgent(
 export async function resolveMcpCaller(
   request: Request,
 ): Promise<Caller | Response> {
-  const token = bearerOf(request);
+  const token = tokenOf(request);
   if (!token) return signInFirst("Sign in first.");
   return isMachineToken(token)
     ? ((await resolveMachine(request)) ?? signedOut())

@@ -69,6 +69,48 @@ export const machines = pgTable("machines", {
   revokedAt: time("revoked_at"),
 });
 
+/** Until the owner answers, once. After ten minutes, nobody can any more. */
+export type MachineRequestStatus = "waiting" | "connected" | "denied";
+
+/**
+ * Machines that ask to be connected. Anyone can ask, so a row opens nothing by
+ * itself, and it's deleted after minutes.
+ */
+export const machineRequests = pgTable(
+  "machine_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** What the owner compares. It gives nothing to anyone else, so it isn't hashed. */
+    code: text("code").notNull().unique(),
+    /** Of the token that the machine made for itself. */
+    tokenHash: text("token_hash").notNull().unique(),
+    /** What it calls itself. Anyone can choose any name. */
+    name: text("name").notNull(),
+    system: text("system").notNull(),
+    status: text("status")
+      .$type<MachineRequestStatus>()
+      .notNull()
+      .default("waiting"),
+    /** Tells one network from another, and doesn't say which it is. */
+    network: text("network").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index().on(table.network, table.createdAt),
+    index().on(table.createdAt),
+  ],
+);
+
+/** When the owner typed a code that no machine has. Kept for minutes, to stop somebody from trying many. */
+export const wrongMachineCodes = pgTable(
+  "wrong_machine_codes",
+  {
+    userId: text("user_id").notNull(),
+    triedAt: time("tried_at").notNull().defaultNow(),
+  },
+  (table) => [index().on(table.userId, table.triedAt)],
+);
+
 /** Cloud agents that the owner approved. Each is one of Clerk's OAuth clients. */
 export const agents = pgTable(
   "agents",
