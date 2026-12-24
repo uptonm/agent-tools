@@ -95,16 +95,12 @@ export async function planFixedIp(
   guardUnusable(ip, network);
   await guardTaken(context, ip, found.mac, all);
 
-  const { mac, name, record } = found;
+  const { mac, name } = found;
   const into = textOf(network, "name");
-  const from = textOf(record, "network");
   return {
     description: lines(
       `Now: ${describeClient(found)}, ${before ? `always gets ${before}` : "no fixed address"}`,
-      `Would change: always gets ${ip}, on the network ${into}, from the next time it connects`,
-      from && from !== into
-        ? `It's on the network ${from} now, and this address only works on ${into}.`
-        : undefined,
+      `Would change: always gets ${ip}, from the next time it connects. That address only works on the network ${into}`,
       unsure,
     ),
     async apply() {

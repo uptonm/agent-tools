@@ -7,19 +7,17 @@ import { connectedClients, knownClients } from "./collections/devices";
 export interface FoundClient {
   mac: string;
   name: string;
-  isConnected: boolean;
   record: UnifiRecord;
 }
 
-const show = (record: UnifiRecord, isConnected: boolean): FoundClient => ({
+const show = (record: UnifiRecord): FoundClient => ({
   mac: textOf(record, "mac"),
   name: firstText(record, "name", "hostname", "mac"),
-  isConnected,
   record,
 });
 
 export const findConnected = async (client: UnifiClient, ref: string) =>
-  show(await getFromCollection(client, connectedClients, ref), true);
+  show(await getFromCollection(client, connectedClients, ref));
 
 /** A blocked client isn't connected, so this also looks among all known ones. */
 export async function findKnown(client: UnifiClient, ref: string) {
@@ -30,21 +28,9 @@ export async function findKnown(client: UnifiClient, ref: string) {
       throw error;
     }
   }
-  return show(await getFromCollection(client, knownClients, ref), false);
+  return show(await getFromCollection(client, knownClients, ref));
 }
 
-/** "phone (aa:bb:cc:00:00:01), connected at 10.0.20.9". */
-export function describeClient({
-  mac,
-  name,
-  isConnected,
-  record,
-}: FoundClient) {
-  const ip = textOf(record, "ip");
-  const state = isConnected
-    ? `connected${ip && ` at ${ip}`}`
-    : record.blocked === true
-      ? "blocked"
-      : "not connected";
-  return `${name === mac ? mac : `${name} (${mac})`}, ${state}`;
-}
+/** "phone (aa:bb:cc:00:00:01)". Not where it is, because that changes by itself. */
+export const describeClient = ({ mac, name, record }: FoundClient) =>
+  `${name === mac ? mac : `${name} (${mac})`}${record.blocked === true ? ", blocked" : ""}`;

@@ -2,7 +2,11 @@ import { ToolError } from "@agent-tools/internal";
 
 /** A change that was checked against what is there now, and that nobody has made yet. */
 export interface Plan {
-  /** What is there now and what would change, for whoever has to confirm it. */
+  /**
+   * What is there now and what would change, for whoever has to confirm it. An
+   * approved call only runs while this is still the same, so it leaves out what
+   * moves by itself: who is connected, watts, and addresses that change.
+   */
   description: string;
   apply(): Promise<object>;
 }

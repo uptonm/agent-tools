@@ -1,7 +1,13 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { ToolError } from "@agent-tools/internal";
 import { unifi } from "@agent-tools/unifi";
-import { OWN_IP, OWN_MAC, startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
+import {
+  aMinuteLater,
+  OWN_IP,
+  OWN_MAC,
+  startFakeUnifi,
+  UNIFI_KEY,
+} from "./fake-unifi";
 import { HIDE_ME } from "./hide-me";
 import { unifiCases } from "./unifi-cases";
 
@@ -203,7 +209,7 @@ test("what doesn't touch the machine at home isn't held up by it", async () => {
     expect(preview).not.toContain("machine at home");
   }
   expect(await previewOf("restart_device", { device: "Hall AP" })).toBe(
-    `Now: Hall AP, connected, with 4 clients
+    `Now: Hall AP (78:8a:20:00:00:01)
 Would change: restarts, and everything connected through it is offline for some minutes`,
   );
 });
@@ -225,9 +231,41 @@ test("when nobody can tell which client is the machine at home, the preview says
   }
 });
 
+test("no preview moves by itself, because an approval only counts for what the owner saw", async () => {
+  const previews = async () => {
+    const all: [name: string, preview: string | undefined][] = [];
+    for (const { tool, input = {}, change } of unifiCases) {
+      const name = tool.replace("unifi_", "");
+      if (change) all.push([name, await previewOf(name, input)]);
+    }
+    return all;
+  };
+  const before = await previews();
+  expect(before.length).toBeGreaterThan(25);
+  fake.controls.lists = aMinuteLater();
+  expect(await previews()).toEqual(before);
+
+  // Nor when the client itself has left in the meantime.
+  const phone = { client: "phone" };
+  for (const [name, input] of [
+    ["block_client", phone],
+    ["set_fixed_ip", { ...phone, ip: "10.0.20.60" }],
+    ["rename_client", { ...phone, name: "Ada's phone" }],
+  ] as const) {
+    fake.controls.lists = {};
+    const here = await previewOf(name, input);
+    fake.controls.lists = aMinuteLater({ phoneLeft: true });
+    expect([name, await previewOf(name, input)]).toEqual([name, here]);
+  }
+  // That something is offline doesn't come and go, and it's worth knowing.
+  expect(await previewOf("restart_device", SWITCH)).toStartWith(
+    "Now: Rack Switch (78:8a:20:00:00:02), which is offline\n",
+  );
+});
+
 test("a preview shows what is there now, and never a password", async () => {
   expect(await previewOf("block_client", { client: "phone" })).toBe(
-    `Now: phone (aa:bb:cc:00:00:01), connected at 10.0.20.9
+    `Now: phone (aa:bb:cc:00:00:01)
 Would change: blocked, so it can't get on the network until it's unblocked`,
   );
   expect(
@@ -243,7 +281,7 @@ Would become: Print: TCP+UDP port 6310 from the internet to 10.0.20.30:6310, for
     false,
   );
   expect(preview).toBe(
-    `Now: Home is on, with 1 client connected
+    `Now: Home is on
 Would change: a new password of 13 characters. Everything on it loses its connection until it has the new one`,
   );
   expect(message + preview).not.toContain(password);

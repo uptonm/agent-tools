@@ -2,7 +2,6 @@ import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiContext } from "../context";
 import { textOf, type UnifiRecord } from "../record";
-import { connectedClients } from "./collections/devices";
 import { findByName } from "./find-official";
 import { isSameText } from "./find-one";
 import { guardOwnMachine } from "./own-machine";
@@ -23,19 +22,15 @@ const isOn = (client: UnifiRecord, wifi: string) =>
   client.is_wired !== true && isSameText(textOf(client, "essid"), wifi);
 
 async function findWifi(context: UnifiContext, ref: string) {
-  const { client } = context;
   const wifi = findByName(
     "Wi-Fi network",
-    await client.official.list(PATH, wifiSchema),
+    await context.client.official.list(PATH, wifiSchema),
     ref,
-  );
-  const clients = (await client.list(connectedClients.path)).filter((each) =>
-    isOn(each, wifi.name),
   );
   return {
     ...wifi,
     path: `${PATH}/${pathPart(wifi.id)}`,
-    now: `Now: ${wifi.name} is ${wifi.enabled ? "on" : "off"}, with ${count(clients.length, "client")} connected`,
+    now: `Now: ${wifi.name} is ${wifi.enabled ? "on" : "off"}`,
   };
 }
 

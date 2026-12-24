@@ -12,7 +12,7 @@ import { findPort } from "./port-table";
 type FoundPort = Awaited<ReturnType<typeof findPort>>;
 
 const describePort = ({ name, port, equipment }: FoundPort) =>
-  `port ${port.port} of ${name} (${port.name}), ${port.isUp ? `in use${equipment ? ` by ${equipment}` : ""}` : "nothing connected"}`;
+  `port ${port.port} of ${name} (${port.name})${equipment ? `, which ${equipment} is connected through` : ""}`;
 
 /** Refuses a port that a switch is itself connected through, because UniFi couldn't undo it. */
 async function guardPort(context: UnifiContext, found: FoundPort) {
@@ -65,7 +65,7 @@ export async function planPortPower(
   if (port.power === power) throw refuse(ALREADY);
   return {
     description: lines(
-      `Now: ${describePort(found)}, power ${port.power}${port.watts ? `, ${port.watts} W` : ""}`,
+      `Now: ${describePort(found)}, power ${port.power}`,
       power === "off"
         ? "Would change: power off, and what it powers stays off until it's turned on again"
         : "Would change: power on, for a device that asks for it",

@@ -441,6 +441,38 @@ interface Change {
   body: unknown;
 }
 
+const listsOf = (path: string) => LISTS[path] ?? [];
+const GUESTS = ["aa:bb:cc:00:00:08", "aa:bb:cc:00:00:09"];
+
+/** The same home a minute later. Only what moves by itself is different. */
+export const aMinuteLater = ({ phoneLeft = false } = {}) => ({
+  "stat/device": listsOf("stat/device").map(({ port_table, ...device }) => ({
+    ...{ ...device, num_sta: 9, uptime: 660 },
+    // Connected becomes provisioning. Offline stays offline.
+    state: device.state === 1 ? 5 : device.state,
+    ...(Array.isArray(port_table) && {
+      port_table: port_table.map((port: Data) => ({
+        ...{ ...port, up: port.up !== true },
+        ...(port.poe_power !== undefined && { poe_power: "7.77" }),
+      })),
+    }),
+  })),
+  "stat/sta": [
+    ...listsOf("stat/sta")
+      .filter(({ mac }) => !(phoneLeft && mac === PHONE_MAC))
+      .map((client) =>
+        client.mac === PHONE_MAC
+          ? { ...client, ip: "10.0.0.77", network: "Default", signal: -80 }
+          : client,
+      ),
+    ...GUESTS.map((mac) => ({ mac, essid: "Home", is_wired: false })),
+  ],
+  "stat/alluser": listsOf("stat/alluser").map((client) => ({
+    ...client,
+    last_seen: 1_800_000_000,
+  })),
+});
+
 /** `server` is where it listens, and its certificate if it has one. */
 export function startFakeUnifi(
   server: { hostname?: string; port?: number; tls?: Bun.TLSOptions } = {},
@@ -456,6 +488,8 @@ export function startFakeUnifi(
     isReadOnly: false,
     /** Some versions may not send a password in full. */
     hidePasswords: false,
+    /** In place of what's usually there. */
+    lists: {} as Record<string, Data[]>,
   };
   const controls = { ...usual };
 
@@ -547,7 +581,7 @@ export function startFakeUnifi(
       changes.push(change);
       return json({ meta: { rc: "ok" }, data: [] });
     }
-    const data = LISTS[within];
+    const data = controls.lists[within] ?? LISTS[within];
     return data
       ? json({ meta: { rc: "ok" }, data })
       : refused("api.err.NotFound", 404);

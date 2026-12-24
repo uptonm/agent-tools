@@ -6,7 +6,7 @@ import { textOf } from "../record";
 import { type FoundDevice, findDevice } from "./find-device";
 import { findOfficialPath } from "./find-official";
 import { guardOwnPort, warnOwnPath } from "./own-path";
-import { ALREADY, count, lines, type Plan, refuse } from "./plan";
+import { ALREADY, lines, type Plan, refuse } from "./plan";
 import { findPort } from "./port-table";
 
 /** Processor, memory, uptime and radio numbers, as of now. */
@@ -20,11 +20,10 @@ export async function getDeviceStats(client: UnifiClient, ref: string) {
   return { device: name, mac, stats };
 }
 
-function describeDevice({ name, device }: FoundDevice) {
-  const clients = Number(device.num_sta ?? 0);
-  const state = device.state === 1 ? "connected" : "not connected";
-  return `${name}, ${state}, with ${count(clients, "client")}`;
-}
+/** UniFi has a dozen states, and a device goes through some of them by itself. */
+const OFFLINE = 0;
+const describeDevice = ({ name, mac, device }: FoundDevice) =>
+  `${name} (${mac})${device.state === OFFLINE ? ", which is offline" : ""}`;
 
 export async function planRestart(
   context: UnifiContext,
