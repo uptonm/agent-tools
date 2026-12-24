@@ -293,7 +293,7 @@ test("a write needs confirmation over the CLI and MCP, and takes piped text", as
 
 test.each(CONNECTOR_CASES)(
   "every $service tool gives the CLI and MCP the same answer",
-  async ({ service, fields, secrets, calls }) => {
+  async ({ service, fields, secrets, privateText = [], calls }) => {
     const connector = connectors.find((each) => each.service === service);
     const names = connector?.tools.map(({ name }) => name);
     expect(Object.keys(calls).toSorted()).toEqual(names?.toSorted() ?? []);
@@ -309,11 +309,27 @@ test.each(CONNECTOR_CASES)(
         const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
         return value === true ? [flag] : [flag, String(value)];
       });
-      const viaCli = await machine.run(service, action.join("-"), ...flags);
+      const command = [service, action.join("-"), ...flags];
+      const isRead =
+        connector?.tools.find((tool) => tool.name === name)?.effect === "read";
+      if (!isRead) {
+        const refused = await machine.run(...command);
+        expect(refused.stderr).toStartWith("confirmation_required:");
+        const { text } = await callMcp(token, input, name);
+        expect(`${text}\n`).toBe(refused.stderr);
+        command.push("--confirm");
+      }
+      const viaCli = await machine.run(...command);
       expect({ name, stderr: viaCli.stderr }).toEqual({ name, stderr: "" });
-      const viaMcp = await callMcp(token, input, name);
+      const confirmed = isRead ? input : { ...input, confirm: true };
+      const viaMcp = await callMcp(token, confirmed, name);
       expect(viaMcp.isError).toBe(false);
-      expect(JSON.parse(viaMcp.text)).toEqual(JSON.parse(viaCli.stdout));
+      const [fromMcp, fromCli] = [viaMcp.text, viaCli.stdout].map((text) =>
+        JSON.parse(text),
+      );
+      // A change happens twice, so only its shape is the same.
+      if (isRead) expect(fromMcp).toEqual(fromCli);
+      else expect(Object.keys(fromMcp)).toEqual(Object.keys(fromCli));
       seen.push(viaCli.stdout);
     }
 
@@ -328,7 +344,9 @@ test.each(CONNECTOR_CASES)(
     const { rows } = await database.query(
       "select activity::text as row from activity union all select connector_fields::text from connector_fields",
     );
-    seen.push(...rows.map(({ row }) => row));
+    const stored = rows.map(({ row }) => row).join("\n");
+    for (const text of privateText) expect(stored).not.toContain(text);
+    seen.push(stored);
     for (const secret of secrets) expect(seen.join("\n")).not.toContain(secret);
   },
 );

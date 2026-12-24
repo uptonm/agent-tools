@@ -1,3 +1,4 @@
+import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
 import {
   FAKE_ENV_VALUE,
   FAKE_VERCEL_TEAM,
@@ -10,7 +11,9 @@ interface ConnectorCase {
   fields: Record<string, string>;
   /** Must never come out of a tool, a page or the database. */
   secrets: string[];
-  /** One good call for each tool, by name. */
+  /** Must never reach the activity log. */
+  privateText?: string[];
+  /** One good call for each tool, by name. `confirm` is added where needed. */
   calls: Record<string, Record<string, string | number | boolean>>;
 }
 
@@ -32,6 +35,20 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
       vercel_list_deployment_events: { deployment: "dpl_site2", limit: 2 },
       vercel_list_domains: { project: "site" },
       vercel_get_domain: { domain: "www.example.com" },
+    },
+  },
+  {
+    service: "discord",
+    fields: { botToken: FAKE_BOT_TOKEN, guildId: FAKE_GUILD },
+    secrets: [FAKE_BOT_TOKEN],
+    privateText: ["privately"],
+    calls: {
+      discord_list_channels: {},
+      discord_get_messages: { channelId: GENERAL, limit: 2 },
+      discord_send_message: {
+        channelId: GENERAL,
+        text: "Hello @everyone, privately",
+      },
     },
   },
 ];

@@ -19,6 +19,8 @@ interface ToolBasics<Input extends z.ZodObject, Context> {
   readonly input: Input;
   /** Set when `run` returns a `file`, made with `toolFile`. */
   readonly returnsFile?: true;
+  /** Inputs such as a message's text. The activity log keeps only their length. */
+  readonly privateInputs?: readonly Extract<keyof z.input<Input>, string>[];
   run(input: z.output<Input>, context: Context): Promise<unknown>;
 }
 
@@ -45,6 +47,7 @@ export interface Tool {
   readonly description: string;
   readonly effect: ToolEffect;
   readonly returnsFile: boolean;
+  readonly privateInputs?: readonly string[];
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
   run(input: unknown, context: ToolContext): Promise<unknown>;
 }
@@ -76,6 +79,7 @@ export function defineTool<Input extends z.ZodObject>(
     description,
     effect,
     returnsFile: definition.returnsFile ?? false,
+    privateInputs: definition.privateInputs,
     inputSchema: {
       ...z.toJSONSchema(shown, { io: "input" }),
       type: "object",
