@@ -349,7 +349,7 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   const issue = await see(owner);
   // Opens without a script.
   expect(visible(issue)).toMatch(
-    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State</,
+    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State, Labels, Estimate, Cycle, Parent, Due date</,
   );
   await database.query("delete from approvals");
   // Its page takes nothing without a Home Connection.
