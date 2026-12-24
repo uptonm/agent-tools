@@ -21,7 +21,8 @@ export function planRemoval(present: Present): {
   /** What stays, and why. */
   keeps: string[];
 } {
-  const { record, unit, user, cli, source, keyring, hasOwnTunnel } = present;
+  const { record, unit, user, cli, copy, source, keyring, hasOwnTunnel } =
+    present;
   if (!record) return { steps: [], files: [], keeps: [] };
   const usesCloudflared = hasOwnTunnel || !record.cloudflared;
   const staysAsSource = source === "changed" || source === "theirs";
@@ -30,6 +31,7 @@ export function planRemoval(present: Present): {
   const files = [
     { path: UNIT_FILE, owner: unit },
     { path: CLI_FILE, owner: cli },
+    ...(copy ? [{ path: copy, owner: "ours" }] : []),
     // With them, cloudflared goes on getting its updates.
     ...(usesCloudflared
       ? []

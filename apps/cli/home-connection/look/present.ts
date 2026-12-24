@@ -1,18 +1,27 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import { ToolError } from "@agent-tools/internal";
 import {
   CLI_FILE,
   CLOUDFLARE_HOST,
   CLOUDFLARE_KEYRING,
   CLOUDFLARE_SOURCE,
+  commandFor,
   SOURCES_FOLDER,
   UNIT_FILE,
   USER,
   USER_FOLDER,
 } from "../names";
 import { findOtherWriters } from "../other-writers";
-import { type Owner, ownerOf, type Record, readRecord } from "../record";
+import {
+  copyIn,
+  type Owner,
+  ownerOf,
+  type Record,
+  readRecord,
+} from "../record";
 import { trySystem } from "../system-program";
 import { UNIT, UNIT_NAME } from "../unit";
+import { exists } from "./system";
 
 /** Where systemd looks for the programs that a service starts. */
 const SERVICE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin";
@@ -53,6 +62,15 @@ export async function releaseOf(file: string): Promise<number | undefined> {
   return name ? Number(name) : undefined;
 }
 
+/** Throws when `upgrade` would replace a program that nothing shows to be this CLI. */
+export function checkMayReplace(cli: Owner, release: number | undefined): void {
+  if (cli === "ours" || release !== undefined) return;
+  throw new ToolError(
+    "invalid_input",
+    `${CLI_FILE} isn't the one that install made, and doesn't say which release it is. Nothing was changed. To replace it, move it away and run: ${commandFor("install")}`,
+  );
+}
+
 export async function findService(name = UNIT_NAME) {
   const { stdout } = await trySystem("/usr/bin/systemctl", [
     "show",
@@ -86,6 +104,7 @@ export type Present = Awaited<ReturnType<typeof lookAtPresent>>;
 export async function lookAtPresent() {
   const record = await readRecord();
   const account = await findAccount();
+  const copy = copyIn(record);
   const cli = await ownerOf(CLI_FILE, record);
   const cliWriters =
     cli === "missing"
@@ -99,6 +118,8 @@ export async function lookAtPresent() {
     cliWriters,
     release:
       cli === "missing" || cliWriters ? undefined : await releaseOf(CLI_FILE),
+    /** Left behind by a run that was killed while it copied the CLI. */
+    copy: copy && (await exists(copy)) ? copy : undefined,
     user: ownerOfAccount(account, record),
     hasFolder: await stat(USER_FOLDER).then(
       (folder) => folder.isDirectory(),
