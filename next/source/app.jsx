@@ -268,7 +268,7 @@ function Lineage() {
 /* Signing in, outside the app's frame */
 const { Field, TextField, Divider, TextLink } = L;
 const Auth = ({ children, wide }) => <div className={"ls-auth at-auth" + (wide ? " wide" : "")}><div className="box">{children}</div></div>;
-const Logo = () => <span className="at-mark">AT</span>;
+const Logo = () => <span className="at-mark" role="img" aria-label="Agent Tools" />;
 const G = () => <button className="ls-btn at-google"><i style={{ "--logo": "url(/mono/google.svg)" }} />Continue with Google</button>;
 function SignIn() {
   const none = state === "none";
