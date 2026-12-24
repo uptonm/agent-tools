@@ -15,7 +15,7 @@ let clock: Awaited<ReturnType<typeof loadClock>>;
 /** After the settings are in place. */
 async function loadClock() {
   const { look } = await import("../apps/mcp/clock/look");
-  const { somethingIsDue } = await import("../apps/mcp/clock/tell");
+  const { jobIsDue, somethingIsDue } = await import("../apps/mcp/clock/tell");
   const { daily } = await import("../apps/mcp/clock/daily");
   const { holdJob } = await import("../apps/mcp/db/clock");
   const { jobs } = await import("../apps/mcp/jobs");
@@ -24,6 +24,7 @@ async function loadClock() {
   const oldRoute = await import("../apps/mcp/app/api/clean-up/route");
   return {
     look,
+    jobIsDue,
     somethingIsDue,
     daily,
     holdJob,
@@ -318,9 +319,11 @@ test("a module that says something is due gets it run at the next look", async (
   const store = cacheThatKeeps();
   const job = inventJob("later", after(5 * HOUR));
   await clock.look([job], NOON, store);
-  // A later time than the note has changes nothing.
+  // A later time than somebody said before changes nothing.
   await clock.somethingIsDue(after(9 * HOUR), store);
-  expect(store.writes).toBe(2);
+  expect(store.writes).toBe(3);
+  await clock.somethingIsDue(after(10 * HOUR), store);
+  expect(store.writes).toBe(3);
 
   // It saved something for 12:20, and says so.
   job.dueAt = after(20 * MINUTE);
@@ -328,6 +331,119 @@ test("a module that says something is due gets it run at the next look", async (
   expect(await clock.look([job], after(15 * MINUTE), store)).toBe(false);
   expect(await clock.look([job], after(30 * MINUTE), store)).toBe(true);
   expect(job.runs).toEqual([after(30 * MINUTE)]);
+});
+
+test("a job can move its own time later, and then no look wakes the database for nothing", async () => {
+  const store = cacheThatKeeps();
+  // Such as a claim that runs out at 12:30, unless its agent speaks up.
+  const claims = inventJob("claims", after(30 * MINUTE));
+  const other = inventJob("other", after(2 * HOUR));
+  const jobs = [claims, other];
+  expect(await clock.look(jobs, NOON, store)).toBe(true);
+  // It spoke up at 12:20, and again at 12:50.
+  for (const spokeAt of [20, 50, 80]) {
+    claims.dueAt = after((spokeAt + 30) * MINUTE);
+    await clock.jobIsDue("claims", claims.dueAt, store);
+  }
+  expect(await lookFor(1.75, jobs, store)).toEqual([]);
+  expect(claims.asked).toBe(2);
+  // Then it went quiet. Its time has come at 13:50, and the look after that runs it.
+  expect(await lookFor(1, jobs, store, after(105 * MINUTE))).toEqual([
+    after(2 * HOUR),
+  ]);
+  expect(claims.runs).toEqual([after(2 * HOUR)]);
+  // The other job was never hidden by that.
+  expect(other.runs).toEqual([after(2 * HOUR)]);
+});
+
+test("a job that says its time doesn't hide what another one has, or what somebody said without a name", async () => {
+  const store = cacheThatKeeps();
+  const claims = inventJob("claims", after(30 * MINUTE));
+  const other = inventJob("other", after(45 * MINUTE));
+  expect(await clock.look([claims, other], NOON, store)).toBe(true);
+  claims.dueAt = after(5 * HOUR);
+  await clock.jobIsDue("claims", claims.dueAt, store);
+  expect(await lookFor(1, [claims, other], store, after(15 * MINUTE))).toEqual([
+    after(45 * MINUTE),
+  ]);
+  expect(other.runs).toEqual([after(45 * MINUTE)]);
+  expect(claims.runs).toEqual([]);
+
+  // Somebody says 14:00 without a name, and then the job moves its own time away.
+  other.dueAt = after(2 * HOUR);
+  await clock.somethingIsDue(other.dueAt, store);
+  claims.dueAt = after(8 * HOUR);
+  await clock.jobIsDue("claims", claims.dueAt, store);
+  expect(await lookFor(1.5, [claims, other], store, after(HOUR))).toEqual([
+    after(2 * HOUR),
+  ]);
+  expect(other.runs).toHaveLength(2);
+});
+
+test("a job can say that its time is sooner, or that nothing waits for it", async () => {
+  const store = cacheThatKeeps();
+  const claims = inventJob("claims", after(3 * HOUR));
+  expect(await clock.look([claims], NOON, store)).toBe(true);
+  claims.dueAt = after(20 * MINUTE);
+  await clock.jobIsDue("claims", claims.dueAt, store);
+  expect(await lookFor(1, [claims], store, after(15 * MINUTE))).toEqual([
+    after(30 * MINUTE),
+  ]);
+  expect(claims.runs).toEqual([after(30 * MINUTE)]);
+
+  // Due at 14:00, and then given back: nothing waits.
+  claims.dueAt = after(2 * HOUR);
+  await clock.jobIsDue("claims", claims.dueAt, store);
+  claims.dueAt = null;
+  await clock.jobIsDue("claims", null, store);
+  const writes = store.writes;
+  // The same again writes nothing.
+  await clock.jobIsDue("claims", null, store);
+  expect(store.writes).toBe(writes);
+  // Only the note's 6 hours bring a look back.
+  expect(await lookFor(6, [claims], store, after(45 * MINUTE))).toEqual([
+    after(6.5 * HOUR),
+  ]);
+});
+
+test("a job that says its time changes nothing without a note, and never throws", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    await clock.jobIsDue("claims", NOON, store);
+    expect(store.writes).toBe(0);
+    await clock.jobIsDue("claims", NOON, cacheThatThrows);
+    await clock.jobIsDue("claims", NOON, cacheThatForgets);
+    expect(errors.mock.calls.flat().join("\n")).not.toContain("is down");
+    errors.mockClear();
+    await clock.look([inventJob("claims")], NOON, store);
+    const writes = store.writes;
+    await clock.jobIsDue("claims", new Date("soon"), store);
+    expect(store.writes).toBe(writes);
+    expect(errors.mock.calls.flat()).toEqual([
+      "clock was told a time that isn't one, and left it out.",
+    ]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a note from before the jobs had their own times still counts", async () => {
+  const store = cacheThatKeeps();
+  const job = inventJob("later", after(40 * MINUTE));
+  const day = NOON.toISOString().slice(0, 10);
+  await store.set("note", {
+    next: job.dueAt?.getTime(),
+    askedAt: NOON.getTime(),
+    day,
+    wakes: 1,
+  });
+  // A job that says its time keeps what the note had for everything.
+  await clock.jobIsDue("other", after(5 * HOUR), store);
+  expect(await lookFor(1, [job], store, after(15 * MINUTE))).toEqual([
+    after(45 * MINUTE),
+  ]);
+  expect(job.runs).toEqual([after(45 * MINUTE)]);
 });
 
 test("what a module says during a look isn't lost when that look writes its note", async () => {

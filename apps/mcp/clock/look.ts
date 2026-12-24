@@ -2,7 +2,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type HeldJob, holdJob, letGoOfJob } from "../db/clock";
 import { codeOf } from "../server/trace";
 import type { Job } from "./job";
-import { type NoteStore, readNote, runtimeCache, writeNote } from "./note";
+import {
+  dueIn,
+  type NoteStore,
+  readNote,
+  runtimeCache,
+  writeNote,
+} from "./note";
 
 /** How often Vercel calls: see `vercel.json`. */
 const MINUTES_BETWEEN_LOOKS = 15;
@@ -36,12 +42,6 @@ const dayOf = (now: Date) => now.toISOString().slice(0, 10);
  */
 const later = (than: Date, wait: number) =>
   new Date(Math.floor(than.getTime() / 60_000) * 60_000 + minutes(wait));
-
-const earliest = (times: readonly (Date | null)[]): Date | null =>
-  times.reduce<Date | null>(
-    (first, time) => (time && (!first || time < first) ? time : first),
-    null,
-  );
 
 /** For the log, which gets the code and never the message. */
 const failure = (code: string) => Object.assign(new Error(code), { code });
@@ -151,9 +151,8 @@ export async function look(
     if (wakes >= MOST_WAKES_A_DAY) return false;
     const age = now.getTime() - note.askedAt;
     const counts = age >= 0 && age < minutes(60 * HOURS_A_NOTE_COUNTS);
-    if (counts && (note.next === null || note.next > now.getTime())) {
-      return false;
-    }
+    const due = dueIn(note);
+    if (counts && (due === null || due > now.getTime())) return false;
     if (!counts) why = "the note is too old";
   } else {
     // A cache that keeps nothing would wake the database at every look. So
@@ -187,10 +186,15 @@ export async function look(
   for (const [at, job] of jobs.entries()) {
     times.push(waits[at] ?? (await nextOf(job, now)));
   }
-  const next = earliest(times);
+  // A time for each job, so that one of them can move its own later, too.
+  const next = (time: Date | null) =>
+    time && Math.max(time.getTime(), nextLook.getTime());
   await writeNote(store, {
     ...counted,
-    next: next && Math.max(next.getTime(), nextLook.getTime()),
+    next: null,
+    jobs: Object.fromEntries(
+      jobs.map(({ name }, at) => [name, next(times[at] ?? null)]),
+    ),
   });
   return true;
 }
