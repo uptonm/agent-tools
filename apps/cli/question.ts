@@ -30,7 +30,7 @@ function readLine(prompt: string): Promise<string> {
 /**
  * Asks the person at the terminal what a service wants to know from the owner,
  * and returns the value of their yes. Throws when they don't give one, and when
- * nobody is there: no program may answer this.
+ * nobody is there. A program with a terminal of its own could still answer, and nothing here can tell.
  */
 export async function askPerson({
   from,

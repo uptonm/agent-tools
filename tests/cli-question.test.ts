@@ -166,7 +166,7 @@ test.each([
   expect(got).toHaveLength(1);
 });
 
-test("without a terminal, no program can answer", async () => {
+test("without a terminal, nothing that is piped in counts as an answer", async () => {
   answers = [asks("one")];
   const child = Bun.spawn(COMMAND, {
     env: env(),

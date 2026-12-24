@@ -321,7 +321,7 @@ What the boxes allow:
 | `calendar.events`      | Plan, change and delete events, and answer invitations          |
 | `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself, and then you answer that one too. With the CLI, it asks in the terminal. No script or agent can answer there, so without a terminal the call stops and nothing is changed.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself, and then you answer that one too. With the CLI, it asks in the terminal. Scripts and agents usually run commands without a terminal. Then the call stops, and nothing is changed.
 
 A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
 
