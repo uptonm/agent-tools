@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
@@ -621,4 +621,166 @@ test("the log keeps what it kept before, and names the request", async () => {
     { ...call, error_code: "approval_required" },
     { ...call, error_code: null },
   ]);
+});
+
+/** Has the database refuse some changes to a table while `run` runs. Returns what the server logged meanwhile. */
+async function whileRefusing(
+  { table, when }: { table: string; when: string },
+  run: () => Promise<void>,
+): Promise<string> {
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  await database.query(`
+    create function refuse() returns trigger language plpgsql as
+      $$ begin raise exception 'No: %', new; end $$;
+    create trigger refuse before insert or update on ${table}
+      for each row when (${when}) execute function refuse()`);
+  try {
+    await run();
+    return log.mock.calls.map((call) => Bun.inspect(call)).join("\n");
+  } finally {
+    await database.query("drop function refuse cascade");
+    log.mockRestore();
+  }
+}
+
+const allowed = (agent: AgentCaller): AgentCaller => ({
+  ...agent,
+  levels: new Map([["linear", "allow"]]),
+});
+
+test("what a call came to gets back when the log can't be written", async () => {
+  const agent = allowed(await addAgent());
+  const lines = await whileRefusing(
+    { table: "activity", when: "true" },
+    async () => {
+      expect((await comment(agent)).ok).toBe(true);
+      expect(sent).toEqual([COMMENT.body]);
+      expect(await comment(agent, { issue: "ENG-999" })).toMatchObject({
+        error: { code: "not_found" },
+      });
+      await app.callTool(agent, "mcp", "my private words", {});
+    },
+  );
+  expect(lines).toContain("linear_comment_on_issue (ok)");
+  expect(lines).toContain("linear_comment_on_issue (not_found)");
+  expect(lines).toContain("P0001");
+  // Neither what was sent nor what came back.
+  for (const text of ["ENG-", "privately", "private words", OWNER]) {
+    expect(lines).not.toContain(text);
+  }
+});
+
+test("a log that hangs holds nobody up for long", async () => {
+  const agent = allowed(await addAgent());
+  const log = spyOn(console, "error").mockImplementation(() => {});
+  const other = await database.connect();
+  await other.query("begin; lock table activity in access exclusive mode");
+  const result = await Promise.race([comment(agent), Bun.sleep(8_000)]);
+  await other.query("rollback");
+  other.release();
+  log.mockRestore();
+  expect(result).toMatchObject({ ok: true });
+  // It's still there in the end.
+  while ((await app.listCalls(OWNER)).length === 0) await Bun.sleep(20);
+}, 20_000);
+
+test("text that Postgres can't keep doesn't stop the log", async () => {
+  const agent = allowed(await addAgent());
+  const { fetch } = globalThis;
+  const refuse = async () =>
+    Response.json({ data: null, errors: [{ message: "Bad\0 \ud800words" }] });
+  globalThis.fetch = Object.assign(refuse, fetch);
+  const failed = await comment(agent).finally(() => {
+    globalThis.fetch = fetch;
+  });
+  // The caller gets it as it came.
+  expect(failed).toMatchObject({
+    error: { message: "Linear: Bad\0 \ud800words" },
+  });
+  const unknown = { "a\0b": "c\0", "\ud800": 1 };
+  expect(
+    await app.callTool(agent, "mcp", "linear\0_x\ud800", unknown),
+  ).toMatchObject({ error: { message: "No such tool." } });
+
+  const { rows } = await database.query(
+    "select tool, input::text, error_message from activity order by created_at",
+  );
+  expect(rows).toEqual([
+    {
+      tool: "linear_comment_on_issue",
+      input: '{"issue":"ENG-18","body":"(19 characters)","confirm":true}',
+      error_message: "Linear: Bad\ufffd \ufffdwords",
+    },
+    {
+      tool: "linear\ufffd_x\ufffd",
+      input: '{"a\\u0000b":"(2 characters)","\\ud800":"(hidden)"}',
+      error_message: "No such tool.",
+    },
+  ]);
+  expect(await app.listCalls(OWNER)).toHaveLength(2);
+});
+
+test("an approved call that ran is finished, even when that takes a few tries", async () => {
+  const agent = await addAgent();
+  const id = await ask(agent);
+  const { seen } = await see(id);
+  await database.query("create sequence tries");
+  const lines = await whileRefusing(
+    {
+      table: "approvals",
+      when: "new.status = 'done' and nextval('tries') < 3",
+    },
+    async () => {
+      expect(await app.approve(OWNER, id, seen)).toMatchObject({
+        status: "done",
+        result: { ok: true },
+      });
+    },
+  );
+  await database.query("drop sequence tries");
+  expect(lines).toBe("");
+  expect((await rowOf(id)).status).toBe("done");
+  expect((await answerFor(agent, id)).ok).toBe(true);
+  expect(sent).toEqual([COMMENT.body]);
+}, 20_000);
+
+test("an approved call whose end can't be saved never runs again", async () => {
+  const agent = await addAgent();
+  const id = await ask(agent);
+  const { seen } = await see(id);
+  const lines = await whileRefusing(
+    { table: "approvals", when: "new.status = 'done'" },
+    async () => {
+      expect(await app.approve(OWNER, id, seen)).toMatchObject({
+        status: "done",
+        result: { ok: true },
+      });
+      expect(await app.approve(OWNER, id, seen)).toEqual({ status: "running" });
+      expect(await ask(agent)).toBe(id);
+    },
+  );
+  expect(lines).toContain("linear_comment_on_issue");
+  expect(lines).not.toContain("ENG-");
+  await wait(id, "11 minutes");
+  expect(await app.approve(OWNER, id, seen)).toEqual({ status: "unknown" });
+  expect(await answerFor(agent, id)).toMatchObject({
+    output: { message: expect.stringContaining("may have been made") },
+  });
+  expect(sent).toEqual([COMMENT.body]);
+}, 20_000);
+
+test("a call doesn't run when it can't be saved that it starts", async () => {
+  const agent = await addAgent();
+  const id = await ask(agent);
+  const { seen } = await see(id);
+  await whileRefusing(
+    { table: "approvals", when: "new.status = 'running'" },
+    async () => {
+      await expect(app.approve(OWNER, id, seen)).rejects.toThrow();
+    },
+  );
+  expect(sent).toEqual([]);
+  expect((await rowOf(id)).status).toBe("waiting");
+  expect(await app.approve(OWNER, id, seen)).toMatchObject({ status: "done" });
+  expect(sent).toEqual([COMMENT.body]);
 });

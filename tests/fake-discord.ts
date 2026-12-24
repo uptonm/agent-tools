@@ -51,23 +51,33 @@ interface Message {
 }
 
 let lastId = 300000000000000000n;
-const messages: Message[] = [];
+/** By channel, oldest first. */
+const messages = new Map<string, Message[]>();
+const messagesIn = (channelId: string) => messages.get(channelId) ?? [];
 
-function add(username: string, content: string, notified: string[] = []) {
+function add(
+  channelId: string,
+  username: string,
+  content: string,
+  notified: string[] = [],
+) {
+  const earlier = messagesIn(channelId);
   const message = {
     id: String(++lastId),
-    channel_id: GENERAL,
+    channel_id: channelId,
     author: { id: "400000000000000001", username },
     content,
-    timestamp: `2026-06-30T00:00:0${messages.length % 10}.000000+00:00`,
+    timestamp: `2026-06-30T00:00:0${earlier.length % 10}.000000+00:00`,
     notified,
   };
-  messages.push(message);
+  messages.set(channelId, [...earlier, message]);
   return message;
 }
-add("ada", "First");
-add("sam", "Second");
-add("ada", "Third");
+add(GENERAL, "ada", "First");
+add(GENERAL, "sam", "Second");
+add(GENERAL, "ada", "Third");
+add(OTHER_CHANNEL, "eve", "The plan");
+add(DIRECT_MESSAGES, "ada", "Only for the bot");
 
 /** Discord notifies all of these unless `allowed_mentions` leaves them out. */
 const MENTIONS = {
@@ -76,16 +86,16 @@ const MENTIONS = {
   users: /<@\d+>/,
 };
 
-function send(body: {
-  content?: string;
-  allowed_mentions?: { parse: string[] };
-}) {
+function send(
+  channelId: string,
+  body: { content?: string; allowed_mentions?: { parse: string[] } },
+) {
   const { content = "", allowed_mentions } = body;
   const allowed = allowed_mentions?.parse ?? Object.keys(MENTIONS);
   const notified = Object.entries(MENTIONS)
     .filter(([kind, form]) => allowed.includes(kind) && form.test(content))
     .map(([kind]) => kind);
-  return add("bot", content, notified);
+  return add(channelId, "bot", content, notified);
 }
 
 /**
@@ -195,13 +205,13 @@ async function fakeFetch(
   }
   if (id === PRIVATE) return refuse(403, 50001, "Missing Access");
   const channel = usable[id ?? ""];
-  if (!channel) return refuse(404, 10003, "Unknown Channel");
+  if (!id || !channel) return refuse(404, 10003, "Unknown Channel");
   if (!list) return Response.json({ id, ...channel });
   if (request.method === "POST") {
-    const { notified: _, ...sent } = send(await request.json());
+    const { notified: _, ...sent } = send(id, await request.json());
     return Response.json(sent);
   }
-  const newestFirst = messages.toReversed();
+  const newestFirst = messagesIn(id).toReversed();
   return Response.json(
     newestFirst.slice(0, Number(searchParams.get("limit") ?? 50)),
   );
@@ -209,6 +219,8 @@ async function fakeFetch(
 
 globalThis.fetch = Object.assign(fakeFetch, realFetch);
 
-/** For tests in the same process: the latest message and who it notified. */
-export const lastMessage = () => messages.at(-1);
-export const countMessages = () => messages.length;
+/** For tests in the same process: a channel's latest message and who it notified. */
+export const lastMessage = (channelId: string = GENERAL) =>
+  messagesIn(channelId).at(-1);
+/** In all channels together. */
+export const countMessages = () => [...messages.values()].flat().length;

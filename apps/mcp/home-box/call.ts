@@ -6,6 +6,7 @@ import {
   type Values,
 } from "@agent-tools/internal";
 import { markHomeBoxSeen } from "../db/home-box";
+import { note } from "../note";
 import { toolContext } from "../tool-context";
 import { askHomeBox, openHomeBox } from "./request";
 
@@ -23,7 +24,9 @@ export async function runOnHomeBox(
   about: { name: string; isRead: boolean },
 ): Promise<unknown> {
   const answer = await askHomeBox(await openHomeBox(userId), request, about);
-  await markHomeBoxSeen(userId);
+  await note("when Home Connection last answered", () =>
+    markHomeBoxSeen(userId),
+  );
   return answer.output();
 }
 

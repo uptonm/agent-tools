@@ -301,6 +301,29 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   ]);
 });
 
+test("a call's answer gets back when nobody can note that home answered", async () => {
+  await database.query(`
+    update home_boxes set last_seen_at = null;
+    create function refuse() returns trigger language plpgsql as
+      $$ begin raise exception 'No: %', new; end $$;
+    create trigger refuse before update on home_boxes
+      for each row execute function refuse()`);
+  try {
+    expect((await getConfig()).stderr).toBe("");
+    expect(await trigger("--confirm")).toMatchObject({
+      stderr: "",
+      exitCode: 0,
+    });
+  } finally {
+    await database.query("drop function refuse cascade");
+  }
+  const changes = assistant.calls.filter(({ method }) => method === "POST");
+  expect(changes).toHaveLength(1);
+  expect(stack.log()).toContain(
+    "Not saved: when Home Connection last answered. Error: P0001.\n",
+  );
+});
+
 test.each(HOME_LAB_CASES)(
   "every $service tool works through the box",
   async ({ start, ...rest }) => {
@@ -673,10 +696,11 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
 test("a silent box is given up on, and a slow device is waited for", async () => {
   cloudflare.state.tunnel = "silent";
   const startedAt = performance.now();
-  expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_offline: Home Connection offline: it did not answer. It may have run anyway, so check before trying again.\n",
+  // A change is waited for much longer: see tests/home-box-send.test.ts.
+  expect((await getConfig()).stderr).toBe(
+    "home_box_offline: Home Connection offline: it did not answer.\n",
   );
-  expect(performance.now() - startedAt).toBeLessThan(10_000);
+  expect(performance.now() - startedAt).toBeLessThan(11_000);
 
   cloudflare.state.tunnel = "up";
   assistant.state.delayMs = 6_000;

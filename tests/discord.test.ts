@@ -125,8 +125,19 @@ test("the tools only reach the connected server", async () => {
 
   // The bot does reach the other server, for whoever connected that one.
   const theirs = { guildId: OTHER_GUILD };
-  const input = { channelId: OTHER_CHANNEL };
-  expect(await call("get_messages", input, theirs)).toHaveProperty("messages");
+  const read = () =>
+    call("get_messages", { channelId: OTHER_CHANNEL }, theirs) as Promise<{
+      messages: { content: string }[];
+    }>;
+  const contents = async () =>
+    (await read()).messages.map(({ content }) => content);
+  expect(await contents()).toEqual(["The plan"]);
+  const message = { channelId: OTHER_CHANNEL, text: "Agreed", confirm: true };
+  await call("send_message", message, theirs);
+  expect(await contents()).toEqual(["Agreed", "The plan"]);
+  // And it went nowhere else.
+  expect(lastMessage(OTHER_CHANNEL)?.content).toBe("Agreed");
+  expect(lastMessage(GENERAL)?.content).not.toBe("Agreed");
   await expect(
     call("get_messages", { channelId: GENERAL }, theirs),
   ).rejects.toMatchObject(refusal);

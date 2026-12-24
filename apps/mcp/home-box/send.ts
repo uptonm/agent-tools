@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   type HomeBoxAsk,
   type HomeBoxReply,
@@ -17,6 +18,8 @@ const SHORTER_TIMEOUTS_MS: Partial<Record<HomeBoxAsk["kind"], number>> = {
 };
 /** How long the box may be silent before we ask whether it's there at all. */
 const PATIENCE_MS = 4_000;
+/** Long enough for a tunnel that just lost its connection to have another. */
+const BETWEEN_HELLOS_MS = 1_000;
 
 export type Sent = { reply: HomeBoxReply } | { problem: Problem };
 
@@ -76,8 +79,26 @@ const hello = (box: HomeBox) =>
   send(box, { kind: "hello" }, AbortSignal.timeout(PATIENCE_MS));
 
 /**
+ * Whether the box answers one of two hellos. They overlap, so that a box that's
+ * gone is noticed nearly as fast as with one.
+ */
+async function isThere(box: HomeBox): Promise<boolean> {
+  let hasAnswered = false;
+  const sayHello = async () => {
+    hasAnswered ||= "reply" in (await hello(box));
+    return hasAnswered;
+  };
+  const second = sleep(BETWEEN_HELLOS_MS).then(sayHello);
+  return (await sayHello()) || second;
+}
+
+const isChange = (ask: HomeBoxAsk) =>
+  ask.kind === "call" && ask.effect !== "read";
+
+/**
  * Asks the home box something. A slow device gets its time, but a box that
- * doesn't even answer a hello is given up on.
+ * doesn't even answer a hello is given up on. Not with a change: it may be
+ * running, and then its own answer is worth the wait.
  */
 export async function ask(box: HomeBox, ask: HomeBoxAsk): Promise<Sent> {
   if (ask.kind === "hello") return hello(box);
@@ -88,18 +109,12 @@ export async function ask(box: HomeBox, ask: HomeBoxAsk): Promise<Sent> {
     ask,
     AbortSignal.any([giveUp.signal, AbortSignal.timeout(timeout)]),
   );
-  const first = await Promise.race([
-    sent,
-    new Promise<undefined>((resolve) => setTimeout(resolve, PATIENCE_MS)),
-  ]);
+  if (isChange(ask)) return sent;
+  const first = await Promise.race([sent, sleep(PATIENCE_MS, undefined)]);
   if (first) return first;
-  const pulse = hello(box);
   // The call may still settle first, and then its own answer counts.
-  const isSettled = await Promise.race([
-    sent.then(() => true),
-    pulse.then(() => false),
-  ]);
-  if (isSettled || "reply" in (await pulse)) return sent;
+  const goesOn = await Promise.race([sent.then(() => true), isThere(box)]);
+  if (goesOn) return sent;
   giveUp.abort();
   return { problem: "no-answer" };
 }

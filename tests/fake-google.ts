@@ -37,6 +37,28 @@ function page<Item>(
   return { items: items.slice(start, end), nextPageToken };
 }
 
+/** How Gmail pages a search. A page may be empty and still have a next one. */
+export const paging = {
+  /** How many of those come before each page with messages. */
+  emptyPages: 0,
+  /** Whether the next page is always the same one, which only a fault would do. */
+  repeatsToken: false,
+};
+
+/** One page of a search. The token also says how many empty pages came before it. */
+function pageOfSearch(
+  found: readonly FakeMessage[],
+  query: URLSearchParams,
+  size: number,
+) {
+  const [start = "0", empty = 0] = (query.get("pageToken") ?? "0").split(".");
+  if (paging.repeatsToken) return { items: [], nextPageToken: "0.0" };
+  if (Number(empty) < paging.emptyPages) {
+    return { items: [], nextPageToken: `${start}.${Number(empty) + 1}` };
+  }
+  return page(found, new URLSearchParams({ pageToken: start }), size);
+}
+
 /** The few parts of Gmail's search that the tests use. */
 function search(query: URLSearchParams): FakeMessage[] {
   const q = query.get("q") ?? "";
@@ -77,7 +99,7 @@ async function gmail(request: Request, path: string[], query: URLSearchParams) {
       if (id) {
         return message ? Response.json(toGmail(message, format)) : notFound();
       }
-      const { items, nextPageToken } = page(search(query), query, size);
+      const { items, nextPageToken } = pageOfSearch(search(query), query, size);
       return Response.json({
         // Gmail leaves the list out when it's empty.
         ...(items.length > 0 && {

@@ -33,6 +33,12 @@ export const modifyMessagesTool = defineGoogleTool("gmail", {
   async run({ q, ids = [], archive, markRead, add = [], remove = [] }, client) {
     const selection = selectionFrom(q, ids);
     const found = await findIds(client, selection, MAX_RELABELLED);
+    if (found.hasMore && found.ids.length < MAX_RELABELLED) {
+      throw new ToolError(
+        "upstream",
+        "Gmail didn't list every message that matches, so nothing was changed. Try again, or narrow the search.",
+      );
+    }
     if (found.hasMore) {
       throw new ToolError(
         "invalid_input",

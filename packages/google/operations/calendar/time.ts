@@ -26,16 +26,22 @@ function offsetAt(moment: number, timeZone: string): number {
   return wall - moment;
 }
 
-/** The moment a day starts in a time zone, `daysLater` days after `date`. */
+/**
+ * The moment a day starts in a time zone, `daysLater` days after `date`. Where
+ * the clocks change around midnight, there may be no midnight, or two.
+ */
 export function startOfDay(
   date: string,
   timeZone: string,
   daysLater = 0,
 ): string {
   const midnight = Date.parse(`${date}T00:00:00Z`) + daysLater * DAY_MS;
-  // Twice, because the clocks may change between the guess and midnight.
-  const guess = midnight - offsetAt(midnight, timeZone);
-  return new Date(midnight - offsetAt(guess, timeZone)).toISOString();
+  // Midnight by the clocks of the day before, and by those of the day after.
+  const before = midnight - offsetAt(midnight - DAY_MS, timeZone);
+  const after = midnight - offsetAt(midnight + DAY_MS, timeZone);
+  const first = Math.min(before, after);
+  const isThatDay = first + offsetAt(first, timeZone) >= midnight;
+  return new Date(isThatDay ? first : Math.max(before, after)).toISOString();
 }
 
 export const isDate = (value: string) => DATE.test(value);

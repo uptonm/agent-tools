@@ -19,16 +19,21 @@ export async function createInstallCode(): Promise<string> {
   return code;
 }
 
+const isGood = (code: string) =>
+  and(
+    eq(installCodes.codeHash, hashOf(code)),
+    gt(installCodes.expiresAt, new Date()),
+  );
+
+/** Whether a code still works. Only `spendInstallCode` decides who gets something for it. */
+export const isInstallCode = async (code: string): Promise<boolean> =>
+  (await db().$count(installCodes, isGood(code))) === 1;
+
 /** Uses a code up. False when it's wrong, used or expired. Of several at once, only one gets true. */
 export async function spendInstallCode(code: string): Promise<boolean> {
   const used = await db()
     .delete(installCodes)
-    .where(
-      and(
-        eq(installCodes.codeHash, hashOf(code)),
-        gt(installCodes.expiresAt, new Date()),
-      ),
-    )
+    .where(isGood(code))
     .returning({ expiresAt: installCodes.expiresAt });
   return used.length === 1;
 }
