@@ -23,11 +23,12 @@ function show(id: string, notRun?: NotRun): never {
   redirect(`/approvals/${id}${notRun ? `?notRun=${notRun}` : ""}`);
 }
 
+/** Whoever calls it has checked that it's the owner. */
 async function runBy(
   decide: (userId: string, id: string, seen: string) => Promise<Decision>,
+  userId: string,
   form: FormData,
 ): Promise<never> {
-  const userId = await requireOwner();
   const id = idIn(form);
   let notRun: NotRun | undefined = "refused";
   // When it can't be described any more, the page shows why.
@@ -39,12 +40,12 @@ async function runBy(
 }
 
 export async function approveRequest(form: FormData) {
-  await runBy(approve, form);
+  await runBy(approve, await requireOwner(), form);
 }
 
 /** The form only says which request. Which agent and which tool, the request itself says. */
 export async function alwaysAllowRequest(form: FormData) {
-  await runBy(alwaysAllow, form);
+  await runBy(alwaysAllow, await requireOwner(), form);
 }
 
 /** One of the choices that the service itself offers. */

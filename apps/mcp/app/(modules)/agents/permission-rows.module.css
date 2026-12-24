@@ -94,10 +94,13 @@
   align-items: flex-start;
 }
 
+/* An agent makes up its own name, and it's cut where it would run into the switches. */
 .name {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  min-width: 0;
+  max-width: 100%;
   font-weight: 500;
 }
 
