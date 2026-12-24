@@ -12,7 +12,12 @@ export const google: Connector = {
   group: "work",
   abilities: {
     look: ["Read and search email", "See your calendar", "Read files in Drive"],
-    change: ["Sort, label and trash email", "Change labels and filters"],
+    change: [
+      "Sort, label and trash email",
+      "Write, answer and send email",
+      "Plan events and invite guests",
+      "Change and share files, Docs and Sheets",
+    ],
   },
   runsOn: "hosted",
   access: parts,

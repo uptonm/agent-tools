@@ -1,7 +1,7 @@
 import { HIDE_ME } from "./hide-me";
 
 /** Stands in for a UniFi controller, with both of its APIs. */
-export const UNIFI_KEY = "fake-unifi-key";
+export const UNIFI_KEY = "fake-unifi-key-3Jq8Wc0Zt5";
 
 type Data = Record<string, unknown>;
 
@@ -441,7 +441,10 @@ interface Change {
   body: unknown;
 }
 
-export function startFakeUnifi() {
+/** `server` is where it listens, and its certificate if it has one. */
+export function startFakeUnifi(
+  server: { hostname?: string; port?: number; tls?: Bun.TLSOptions } = {},
+) {
   const vouchers: Data[] = [{ id: "v1", code: "1234512345", name: "Party" }];
   /** Every request that would have changed something, in order. Nothing really changes. */
   const changes: Change[] = [];
@@ -550,9 +553,10 @@ export function startFakeUnifi() {
       : refused("api.err.NotFound", 404);
   }
 
-  const server = Bun.serve({
+  const listener = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
+    ...server,
     async fetch(request) {
       const { pathname, searchParams } = new URL(request.url);
       // The console tells anyone what it is, and has no other apps.
@@ -579,13 +583,13 @@ export function startFakeUnifi() {
   });
 
   return {
-    address: server.url.origin,
+    address: listener.url.origin,
     changes,
     controls,
     reset() {
       changes.length = 0;
       Object.assign(controls, usual);
     },
-    stop: () => server.stop(true),
+    stop: () => listener.stop(true),
   };
 }

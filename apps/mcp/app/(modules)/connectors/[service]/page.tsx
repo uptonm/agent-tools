@@ -13,6 +13,7 @@ import { findConnector } from "../../../../check-connector";
 import { pickUpConnection } from "../../../../connect/installed";
 import { isSecret } from "../../../../connect/new-settings";
 import { hasServerApp } from "../../../../connect/saved";
+import { findSharedKey, type SharedKey } from "../../../../connect/shared-key";
 import { listConnections } from "../../../../db/connections";
 import { homeBoxAddress } from "../../../../db/home-box";
 import { listSavedFields, neonKeyStore } from "../../../../db/key-store";
@@ -38,7 +39,10 @@ import {
   SetUpHome,
 } from "./connect";
 import { FieldsForm } from "./fields-form";
+import { isGuided } from "./guide";
+import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
+import { SignInCard } from "./sign-in";
 import { Again, Problem, State } from "./state";
 import { WhoMayUseIt } from "./who-may-use-it";
 
@@ -79,17 +83,30 @@ export default async function ConnectorPage({ params, searchParams }: Props) {
 
   const { connector } = entry;
   const notice = readNotice(userId, search.notice);
-  const anyDraft = readDraft(userId, search.draft);
-  const draft = anyDraft?.service === service ? anyDraft : undefined;
+  const draft = readDraft(userId, service, search.draft);
+  const shared = await findSharedKey(userId, connector);
   const props = {
     connector,
+    shared,
     userId,
     draft,
     settings: await readSettings(userId, connector),
+    sealed: String(search.draft ?? ""),
     news: (
       <>
-        {notice && <NoticeAlert notice={notice} />}
-        {draft && <InlineAlert tone={draft.tone}>{draft.text}</InlineAlert>}
+        {notice?.facts ? (
+          <JustConnected
+            connector={connector}
+            userId={userId}
+            notice={notice}
+          />
+        ) : (
+          notice && <NoticeAlert notice={notice} />
+        )}
+        {/* The steps say it themselves, where it belongs. */}
+        {draft?.text && (entry.isConnected || !isGuided(connector)) && (
+          <InlineAlert tone={draft.tone}>{draft.text}</InlineAlert>
+        )}
       </>
     ),
   };
@@ -100,8 +117,12 @@ interface Shared {
   connector: Connector;
   userId: string;
   draft: Draft | undefined;
+  /** The same as it came. */
+  sealed: string;
   /** Saved values that may be shown, by field. */
   settings: Record<string, string>;
+  /** The key of another service that may work here too. */
+  shared: SharedKey | undefined;
   /** What just happened. */
   news: ReactNode;
 }
@@ -109,15 +130,27 @@ interface Shared {
 const LIST = { label: "Connectors", href: "/connectors", icon: "grid" };
 
 /** Before it's connected: what it's good for, and the one way to connect it. */
-async function New({ connector, userId, draft, settings, news }: Shared) {
-  const { service, label, cardText, fields, connection, runsOn } = connector;
+async function New({
+  connector,
+  userId,
+  draft,
+  sealed,
+  settings,
+  shared,
+  news,
+}: Shared) {
+  const { service, label, cardText, fields, connection, keyPage, runsOn } =
+    connector;
+  const isGuide = isGuided(connector);
   const isLocal = runsOn === "home-box";
   const isLocked = isLocal && !(await homeBoxAddress(userId));
   const needsInput = Object.values(fields).some(({ required }) => required);
   const secret = Object.values(fields).find(isSecret);
   const legend = [
     isLocal && "Goes through your Home Connection.",
-    secret && `The ${secret.label} is saved encrypted and never shown again.`,
+    secret &&
+      !keyPage &&
+      `The ${secret.label} is saved encrypted and never shown again.`,
   ].filter(Boolean);
   return (
     <>
@@ -152,10 +185,13 @@ async function New({ connector, userId, draft, settings, news }: Shared) {
               userId={userId}
               settings={settings}
               draft={draft}
+              sealed={sealed}
+              shared={shared}
             />
           )}
           <Abilities connector={connector} />
-          {connection && <HowItConnects connector={connector} />}
+          {/* The steps say it themselves. */}
+          {connection && !isGuide && <HowItConnects connector={connector} />}
         </Stack>
         {!isLocked && legend.length > 0 && (
           <p className={`ls-help ${styles.legend}`}>
@@ -169,7 +205,15 @@ async function New({ connector, userId, draft, settings, news }: Shared) {
 }
 
 /** How it's doing, whose account it is, and everything that can be changed about it. */
-async function Connected({ connector, userId, draft, settings, news }: Shared) {
+async function Connected({
+  connector,
+  userId,
+  draft,
+  sealed,
+  settings,
+  shared,
+  news,
+}: Shared) {
   const { service, label, cardText, fields, connection } = connector;
   const [allSaved, connections, usageOf] = await Promise.all([
     listSavedFields(userId),
@@ -185,12 +229,20 @@ async function Connected({ connector, userId, draft, settings, news }: Shared) {
   const connectedAt = connection
     ? connections.get(service)
     : [...savedAt.values()].sort((one, other) => +other - +one)[0];
-  const canDisconnect = connection
-    ? connectedAt !== undefined
-    : Object.values(fields).some(({ required }) => required);
+  const byPassword = connection?.kind === "password" ? connection : undefined;
+  const canDisconnect =
+    connection && !byPassword
+      ? connectedAt !== undefined
+      : Object.values(fields).some(({ required }) => required);
   // Works with a key from before there was a Connect button, and could use it now.
   const hasOldKey =
-    connection !== undefined && !connectedAt && hasServerApp(connector);
+    connection !== undefined &&
+    !byPassword &&
+    !connectedAt &&
+    hasServerApp(connector);
+  const hasOldPassword = byPassword?.oldFields?.every((name) =>
+    savedAt.has(name),
+  );
   const disconnectWith = (text: string, look?: Partial<ButtonProps>) => (
     <form action={disconnect}>
       <input type="hidden" name="service" value={service} />
@@ -236,7 +288,22 @@ async function Connected({ connector, userId, draft, settings, news }: Shared) {
               </InlineAlert>
             ) : (
               <Suspense>
-                <Problem connector={connector} userId={userId} />
+                <Problem
+                  connector={connector}
+                  userId={userId}
+                  signIn={
+                    byPassword &&
+                    connectedAt && (
+                      <SignInCard
+                        title="Sign in again"
+                        connector={connector}
+                        connection={byPassword}
+                        draft={draft}
+                        sealed={sealed}
+                      />
+                    )
+                  }
+                />
               </Suspense>
             )}
           </Stack>
@@ -247,10 +314,24 @@ async function Connected({ connector, userId, draft, settings, news }: Shared) {
             userId={userId}
             connectedAt={connectedAt}
             lastUsedAt={usageOf(connector).lastUsedAt}
+            sharedFrom={shared?.label}
           />
         }
       >
         <Stack>
+          {byPassword && !connectedAt && (
+            <SignInCard
+              title={hasOldPassword ? "Sign in once more" : "Sign in"}
+              connector={connector}
+              connection={byPassword}
+              draft={draft}
+              sealed={sealed}
+            >
+              {hasOldPassword
+                ? `Agent Tools still has the password you saved for ${label}. After this, it only keeps a token, and forgets the password.`
+                : `Agents only see ${byPassword.without?.what} now. Sign in to let them see everything.`}
+            </SignInCard>
+          )}
           {draft && draft.found.length > 0 && (
             <ConnectForms
               connector={connector}

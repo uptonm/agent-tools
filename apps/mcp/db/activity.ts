@@ -17,6 +17,10 @@ import { activity, agents, approvals, machines, type Via } from "./schema";
 
 const KEPT_DAYS = 30;
 
+/** Of a change whose end isn't known. */
+export const NO_END =
+  "It's still running, or its end was never saved. Then it may have changed something.";
+
 type NewCall = typeof activity.$inferInsert & { id: string; via: Via };
 
 /**
@@ -31,8 +35,7 @@ export async function recordStart(
     .values({
       ...call,
       errorCode: "unfinished",
-      errorMessage:
-        "It's still running, or its end was never saved. Then it may have changed something.",
+      errorMessage: NO_END,
       durationMs: 0,
     })
     // It took so long that the end is there already.

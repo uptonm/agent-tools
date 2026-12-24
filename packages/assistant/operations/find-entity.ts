@@ -3,8 +3,8 @@ import type { AssistantClient } from "../client";
 import { friendlyName, listStates, type State } from "./states";
 
 interface Wanted {
-  /** Only entities of this kind count: `light`. */
-  domain: string;
+  /** Only entities of this kind count, or of these: `light`. */
+  domain: string | readonly string[];
   /** Its id, or its name as Home Assistant shows it. */
   ref: string;
   /**
@@ -32,7 +32,11 @@ export async function findState(
   client: AssistantClient,
   { domain, ref, match }: Wanted,
 ): Promise<State> {
-  const states = await listStates(client, domain);
+  const domains = [domain].flat();
+  const states = (await listStates(client)).filter(({ entity_id }) =>
+    domains.some((each) => entity_id.startsWith(`${each}.`)),
+  );
+  const kind = domains.join(" or ");
   const wanted = ref.toLowerCase();
   const nameOf = (state: State) => (friendlyName(state) ?? "").toLowerCase();
 
@@ -46,12 +50,12 @@ export async function findState(
   if (!entity) {
     const hint =
       byPart.length > 0 ? ` Did you mean ${listOf(byPart.slice(0, 5))}?` : "";
-    throw new ToolError("not_found", `No ${domain} entity "${ref}".${hint}`);
+    throw new ToolError("not_found", `No ${kind} entity "${ref}".${hint}`);
   }
   if (others.length > 0) {
     throw new ToolError(
       "ambiguous",
-      `More than one ${domain} entity "${ref}": ${listOf(found)}. Use the entity id.`,
+      `More than one ${kind} entity "${ref}": ${listOf(found)}. Use the entity id.`,
     );
   }
   return entity;

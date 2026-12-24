@@ -5,6 +5,7 @@ import {
   makeAlarms,
   makeFolders,
   SERVICES,
+  STEADY_ALARM,
   track,
 } from "./fake-sonos-data";
 import { FakeSpeaker, Refusal } from "./fake-sonos-speaker";
@@ -148,6 +149,22 @@ export function startFakeSonos() {
           ...rest,
           StartTime: StartLocalTime,
         } as (typeof household.alarms)[number];
+        return {};
+      }
+      case "CreateAlarm": {
+        const { StartLocalTime = "", ...rest } = args;
+        const ID = String(100 + household.alarms.length);
+        household.alarms.push({
+          ID,
+          ...rest,
+          StartTime: StartLocalTime,
+        } as (typeof household.alarms)[number]);
+        return { AssignedID: ID };
+      }
+      case "DestroyAlarm": {
+        const index = household.alarms.findIndex(({ ID }) => ID === args.ID);
+        if (index < 0) throw new Refusal(803);
+        if (args.ID !== STEADY_ALARM) household.alarms.splice(index, 1);
         return {};
       }
       case "ListAvailableServices": {

@@ -45,6 +45,11 @@ body {
   filter: invert(1);
 }
 
+/* Joined, the slashes of an address look as if there were a space before them. */
+.ls-field-box.mono > input {
+  font-variant-ligatures: none;
+}
+
 /*
  * The kit's controls have the same size at every width. A thumb needs 44 px, so
  * large ones grow to that on a phone, and small ones only take a press around them.
@@ -124,6 +129,13 @@ body {
   .ls-ws,
   .ls-item {
     min-height: var(--touch);
+  }
+}
+
+/* The kit stops its elements, but not the knob, which is drawn after one. */
+@media (prefers-reduced-motion: reduce) {
+  .ls-switch::after {
+    transition: none;
   }
 }
 

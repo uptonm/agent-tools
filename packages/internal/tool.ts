@@ -24,6 +24,8 @@ export interface ToolContext {
    * recognizes it, and otherwise says in its preview that it can't tell.
    */
   readonly ownAddresses?: readonly string[];
+  /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
+  readonly answer?: { readonly choice: string; readonly state: string };
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {

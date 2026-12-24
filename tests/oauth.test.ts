@@ -4,7 +4,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assistant } from "@agent-tools/assistant";
-import { beszel } from "@agent-tools/beszel";
 import {
   type Connector,
   type HomeBoxAsk,
@@ -13,6 +12,7 @@ import {
   sealReply,
   ToolError,
 } from "@agent-tools/internal";
+import { unifi } from "@agent-tools/unifi";
 import { Client } from "pg";
 import { answer } from "../apps/cli/serve/answer";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
@@ -482,31 +482,31 @@ test("a long-lived token from before works at home until the user connects", asy
   await home.stop();
 });
 
-test("a call during a Save never gets the old password with the new address", async () => {
+test("a call during a Save never gets the old key with the new address", async () => {
   const pairs = ["old", "new"].map((name) => ({
-    ...{ address: `http://${name}`, email: name, password: name },
+    ...{ address: `http://${name}`, site: name, apiKey: name },
   }));
   const [first = {}] = pairs;
-  await app.changeFields(USER, "beszel", () => first);
+  await app.changeFields(USER, "unifi", () => first);
   let isSaving = true;
   const saveOften = async () => {
     for (let round = 1; round <= 60; round++) {
       const { changesFor } = app;
       const entered = pairs[round % 2] ?? {};
-      await app.changeFields(USER, "beszel", (saved) =>
-        changesFor(beszel, saved, entered, false),
+      await app.changeFields(USER, "unifi", (saved) =>
+        changesFor(unifi, saved, entered, false),
       );
     }
     isSaving = false;
   };
   const seen = new Set<string>();
   const readOften = async () => {
-    while (isSaving) seen.add(JSON.stringify(await read(beszel)));
+    while (isSaving) seen.add(JSON.stringify(await read(unifi)));
   };
   await Promise.all([saveOften(), readOften(), readOften(), readOften()]);
   const mixed = [...seen].filter((text) => {
-    const { address, email, password } = JSON.parse(text);
-    return address !== `http://${password}` || email !== password;
+    const { address, site, apiKey } = JSON.parse(text);
+    return address !== `http://${apiKey}` || site !== apiKey;
   });
   expect(seen.size).toBe(2);
   expect(mixed).toEqual([]);
@@ -514,14 +514,14 @@ test("a call during a Save never gets the old password with the new address", as
   // Two at once: whoever comes second decides about what the first one saved.
   const move = (address: string) =>
     app
-      .changeFields(USER, "beszel", (saved) =>
-        app.changesFor(beszel, saved, { address }, true),
+      .changeFields(USER, "unifi", (saved) =>
+        app.changesFor(unifi, saved, { address }, true),
       )
-      .then(() => read(beszel));
+      .then(() => read(unifi));
   await Promise.all([move("http://a"), move("http://b")]).catch(() => {});
   const { rows } = await database.query("select field from connector_fields");
   expect(rows.map(({ field }) => field).toSorted()).toEqual([
     "address",
-    "email",
+    "site",
   ]);
 });

@@ -84,6 +84,43 @@ const MORE_CALLS: Record<string, object> = {
   google_gmail_delete_label: { id: "Label_1" },
   google_gmail_create_filter: { from: "shop@example.com", add: "a,b" },
   google_gmail_delete_filter: { id: "f1" },
+  google_gmail_create_draft: { to: "a@example.com", body: "Hi,\n\nyes." },
+  google_gmail_update_draft: { id: "d1", subject: "Lunch" },
+  google_gmail_send_draft: { id: "d1" },
+  google_gmail_send_message: {
+    to: "a@example.com, b@example.com",
+    subject: "Lunch",
+    body: "At noon?",
+  },
+  google_gmail_reply: { id: "m1", body: "Yes.", all: true },
+  google_gmail_forward: { id: "m1", to: "a@example.com" },
+  google_calendar_create_event: {
+    title: "Dentist",
+    start: "2026-07-17T09:00:00",
+    end: "2026-07-17T10:00:00",
+  },
+  google_calendar_create_meeting: {
+    title: "Plan",
+    start: "2026-07-17",
+    end: "2026-07-18",
+    guests: "a@example.com,b@example.com",
+  },
+  google_calendar_update_event: { eventId: "e1", addGuests: "a@example.com" },
+  google_calendar_delete_event: { eventId: "e1", notify: false },
+  google_calendar_respond_to_invitation: { eventId: "e1", answer: "maybe" },
+  google_drive_upload_file: { name: "a.txt", file: "SGk=" },
+  google_drive_create_folder: { name: "Trips" },
+  google_drive_create_doc: { name: "Rome", text: "Go.\n\nSoon." },
+  google_drive_create_sheet: { name: "Money", rows: "a,1\nb,2" },
+  google_drive_rename_file: { file: "Rome", name: "Roma" },
+  google_drive_copy_file: { file: "Rome" },
+  google_drive_move_file: { file: "Rome", folder: "Trips" },
+  google_drive_trash_file: { file: "Rome" },
+  google_drive_share_file: { file: "Rome", email: "a@example.com" },
+  google_drive_append_to_doc: { file: "Rome", text: "Bye." },
+  google_drive_replace_in_doc: { file: "Rome", find: "a", replacement: "b" },
+  google_drive_append_rows: { file: "Money", rows: "c,3" },
+  google_drive_write_cells: { file: "Money", range: "A1:B1", rows: "a,1" },
   cloudflare_create_dns_record: {
     zone: "example.com",
     type: "A",
@@ -115,7 +152,7 @@ test("cleaning twice gives the same as once, for every tool that changes somethi
   const changing = catalog.filter(({ effect }) => effect !== "read");
   expect(changing.filter(({ name }) => !CALLS[name])).toEqual([]);
   const tried = catalog.filter(({ name }) => CALLS[name]);
-  expect(tried.length).toBeGreaterThan(190);
+  expect(tried.length).toBeGreaterThan(210);
   for (const { name, clean, check, effect } of tried) {
     const input = {
       ...CALLS[name],

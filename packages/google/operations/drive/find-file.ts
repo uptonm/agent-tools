@@ -14,7 +14,7 @@ const foundSchema = z.object({
 export type FoundFile = z.output<typeof foundSchema>;
 
 /** Drive's IDs are long and have no spaces or dots, unlike most names. */
-const LOOKS_LIKE_ID = /^[A-Za-z0-9_-]{20,}$/;
+const LOOKS_LIKE_ID = /^[A-Za-z0-9_-]{19,}$/;
 
 const quote = (text: string) =>
   `'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;

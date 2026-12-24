@@ -73,8 +73,20 @@ const refusal = (status: number, reason: string) =>
 test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
     tools.filter((tool) => tool.effect === effect).map((t) => t.name);
-  expect(tools).toHaveLength(27);
-  expect(namesWith("write")).toEqual(["google_gmail_create_label"]);
+  expect(tools).toHaveLength(55);
+  expect(namesWith("write")).toEqual([
+    "google_gmail_create_label",
+    "google_gmail_create_draft",
+    "google_calendar_create_event",
+    "google_calendar_create_meeting",
+    "google_drive_upload_file",
+    "google_drive_create_folder",
+    "google_drive_create_doc",
+    "google_drive_create_sheet",
+    "google_drive_copy_file",
+    "google_drive_append_to_doc",
+    "google_drive_append_rows",
+  ]);
   expect(namesWith("destructive")).toEqual([
     "google_gmail_modify_messages",
     "google_gmail_trash_messages",
@@ -82,6 +94,20 @@ test("each tool says what it does to the world", () => {
     "google_gmail_delete_label",
     "google_gmail_create_filter",
     "google_gmail_delete_filter",
+    "google_gmail_update_draft",
+    "google_gmail_send_draft",
+    "google_gmail_send_message",
+    "google_gmail_reply",
+    "google_gmail_forward",
+    "google_calendar_update_event",
+    "google_calendar_delete_event",
+    "google_calendar_respond_to_invitation",
+    "google_drive_rename_file",
+    "google_drive_move_file",
+    "google_drive_trash_file",
+    "google_drive_share_file",
+    "google_drive_replace_in_doc",
+    "google_drive_write_cells",
   ]);
 });
 
@@ -490,7 +516,8 @@ test("access the user didn't allow is explained, and the rest works", async () =
   expect(await status(some)).toEqual({
     account: "me@example.com",
     access: "Gmail, Google Calendar",
-    notGranted: "Not allowed: Gmail settings and filters, Google Drive",
+    notGranted:
+      "Not allowed: Gmail settings and filters, changing calendar events, Google Drive, changing files in Drive",
     timeZone: "America/New_York",
     storage: null,
   });
@@ -500,10 +527,12 @@ test("access the user didn't allow is explained, and the rest works", async () =
   });
 });
 
-test("a sign-in from before the longer list does all that it did, and misses nothing", async () => {
+test("a sign-in from before the longer list does all that it did, and says what's new", async () => {
   const before = contextWith(accessTo(OLD_SCOPES));
   for (const [name, input] of [
     ["drive_list_files", {}],
+    ["drive_list_folders", {}],
+    ["drive_list_shared_drives", {}],
     ["drive_download_file", { file: "Invoice.pdf" }],
     ["drive_export_file", { file: "Budget", format: "csv" }],
     ["calendar_list_calendars", {}],
@@ -511,10 +540,11 @@ test("a sign-in from before the longer list does all that it did, and misses not
   ] as const) {
     expect(await call(name, input, before)).toEqual(await call(name, input));
   }
-  expect(await status(before)).toEqual(await status(everything));
-  expect(await status(before)).toMatchObject({
+  expect(await status(before)).toEqual({
+    ...(await status(everything)),
     access: "Gmail, Gmail settings and filters, Google Calendar, Google Drive",
-    notGranted: null,
+    notGranted:
+      "Not allowed: changing calendar events, changing files in Drive",
   });
 });
 

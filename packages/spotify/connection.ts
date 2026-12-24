@@ -9,11 +9,7 @@ import { appFields } from "./connect";
 
 const ISSUER = "https://accounts.spotify.com";
 
-/**
- * Everything to ask for, so that nobody has to connect again when the tools
- * that play music and change playlists come. Today's only need the first one,
- * to list a playlist's tracks. Everything else that they read is public.
- */
+/** What the tools need, and nothing more. The catalog itself is public. */
 const SCOPES = [
   "playlist-read-private",
   "playlist-read-collaborative",

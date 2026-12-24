@@ -16,7 +16,7 @@
   gap: 3px;
 }
 
-/* The agent's name gives way first. */
+/* The agent's name gives way first, down to a few letters. */
 .title {
   display: flex;
   gap: var(--space-6);
@@ -24,7 +24,7 @@
 
 .title > :first-child {
   flex: none;
-  max-width: calc(100% - 62px);
+  max-width: calc(100% - 46px);
 }
 
 .title > :last-child {

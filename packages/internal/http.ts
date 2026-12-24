@@ -43,9 +43,11 @@ async function send(request: JsonRequest<z.ZodType>): Promise<Answer> {
   ];
   const response = await fetch(url, {
     method,
-    headers: isForm
-      ? headers
-      : { "content-type": "application/json", ...headers },
+    // Some services take a request that says JSON and has none for a broken one.
+    headers:
+      isForm || body === undefined
+        ? headers
+        : { "content-type": "application/json", ...headers },
     body: isForm ? body : JSON.stringify(body),
     signal: AbortSignal.any(limits),
   });
