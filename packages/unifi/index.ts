@@ -17,9 +17,9 @@ export const unifi: HomeBoxConnector = {
       "See Wi-Fi and firewall settings",
     ],
     change: [
-      "Restart devices and ports",
-      "Block and unblock devices",
-      "Let guests in and make vouchers",
+      "Restart and update devices",
+      "Change Wi-Fi, firewall and ports",
+      "Block devices and let guests in",
     ],
   },
   runsOn: "home-box",

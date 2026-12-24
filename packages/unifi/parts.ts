@@ -4,8 +4,10 @@ import { controllerTools } from "./tools/controller";
 import { deviceTools } from "./tools/devices";
 import { dpiTools, trafficTools } from "./tools/dpi";
 import { firewallTools } from "./tools/firewall";
+import { firewallChangeTools } from "./tools/firewall-changes";
 import { networkTools, reservationTools } from "./tools/networks";
 import { profileTools } from "./tools/profiles";
+import { settingsTools } from "./tools/settings";
 import { voucherTools } from "./tools/vouchers";
 
 export const parts: readonly [Part, ...Part[]] = [
@@ -20,6 +22,8 @@ export const parts: readonly [Part, ...Part[]] = [
       ...firewallTools,
       ...profileTools,
       ...dpiTools,
+      ...firewallChangeTools,
+      ...settingsTools,
     ],
   },
   {

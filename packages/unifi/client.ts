@@ -21,6 +21,8 @@ const MAX_PAGES = 50;
 const MAYBE_CHANGED =
   " The change may have been made, so check before trying again.";
 
+const GONE = "UniFi doesn't have that any more. Nothing was changed.";
+
 const recordSchema = z.record(z.string(), z.unknown());
 
 /** What the Network app's own API answers. It can refuse with status 200. */
@@ -59,7 +61,8 @@ export const isSurelyNetwork = isConsoleApp(APP, { mustSayConsole: true });
  * The only file that talks to the UniFi controller. It has two APIs that take
  * the same key. The Network app's own one knows everything but isn't
  * documented. The official one is, and is the only one with vouchers, device
- * restarts and guest access. Secrets are hidden before anything leaves here.
+ * restarts, guest access and firewall policies. Secrets are hidden before
+ * anything leaves here, except for what an `edit` sends back.
  */
 export function createUnifiClient({
   address,
@@ -70,25 +73,31 @@ export function createUnifiClient({
   const device: Device = { label: "UniFi", address, acceptSelfSigned };
   let checked: Promise<void> | undefined;
 
-  /** The body of the answer, or undefined when there is none. */
-  async function ask(request: DeviceRequest): Promise<unknown> {
+  /** The body of the answer, or undefined when there is none. Its secrets are still in it. */
+  async function askWithSecrets(request: DeviceRequest): Promise<unknown> {
     checked ??= makeSure(device, isNetwork);
     await checked;
     const answer = await askDevice(device, {
       ...request,
       headers: { "x-api-key": apiKey, accept: "application/json" },
     });
-    const body = hideSecrets(readJson(answer));
+    const body = readJson(answer);
     refuse(answer.status, body, request.effect);
     return body;
   }
 
+  const ask = async (request: DeviceRequest) =>
+    hideSecrets(await askWithSecrets(request));
+
   const get = (path: string) => ask({ path, effect: "read" });
 
   /** The Network app's own API. */
-  async function askNetworkApp(request: DeviceRequest): Promise<unknown[]> {
-    const { meta, data } = parse(answerSchema, await ask(request));
-    if (meta && meta.rc !== "ok") throw refusal(meta.msg);
+  async function askNetworkApp(
+    request: DeviceRequest,
+    send = ask,
+  ): Promise<unknown[]> {
+    const { meta, data } = parse(answerSchema, await send(request));
+    if (meta && meta.rc !== "ok") throw refusal(meta.msg, request.effect);
     return data;
   }
 
@@ -156,6 +165,47 @@ export function createUnifiClient({
       });
     },
 
+    /** Adds, changes or removes one thing the Network app keeps, such as `rest/portforward`. */
+    async change(
+      method: "POST" | "PUT" | "DELETE",
+      path: string,
+      body?: UnifiRecord,
+    ): Promise<void> {
+      await askNetworkApp({
+        path: sitePath(path),
+        method,
+        ...(body && { body }),
+        effect: "write",
+      });
+    },
+
+    /**
+     * Reads one of the things at `path` and sends back what `edit` makes of it.
+     * For what has to go back whole: it gets the secrets too, and must put them
+     * nowhere else.
+     */
+    async edit(
+      path: { from: string; to: string },
+      id: string,
+      edit: (current: UnifiRecord) => UnifiRecord,
+    ): Promise<void> {
+      const all = parse(
+        z.array(recordSchema),
+        await askNetworkApp(
+          { path: sitePath(path.from), effect: "read" },
+          askWithSecrets,
+        ),
+      );
+      const current = all.find(({ _id }) => _id === id);
+      if (!current) throw new ToolError("not_found", GONE);
+      await askNetworkApp({
+        path: sitePath(`${path.to}/${pathPart(id)}`),
+        method: "PUT",
+        body: edit(current),
+        effect: "write",
+      });
+    },
+
     /** Paths are within the site. */
     official: {
       info: async () =>
@@ -206,6 +256,24 @@ export function createUnifiClient({
         return parse(body, unwrap(answer), MAYBE_CHANGED);
       },
 
+      /** The same as the other `edit`: this API only takes a thing whole. */
+      async edit(
+        path: string,
+        edit: (current: UnifiRecord) => UnifiRecord,
+      ): Promise<void> {
+        const whole = await officialPath(path);
+        const current = parse(
+          recordSchema,
+          unwrap(await askWithSecrets({ path: whole, effect: "read" })),
+        );
+        await ask({
+          path: whole,
+          method: "PUT",
+          body: edit(current),
+          effect: "write",
+        });
+      },
+
       async delete(path: string): Promise<void> {
         await ask({
           path: await officialPath(path),
@@ -248,10 +316,25 @@ function unwrap(body: unknown): unknown {
 }
 
 /** The Network app names its reasons, such as api.err.NoSiteContext. */
-function refusal(reason: string | undefined): ToolError {
+function refusal(
+  reason: string | undefined,
+  effect: DeviceRequest["effect"],
+): ToolError {
+  if (/\.(NoPermission|LoginRequired)$/.test(reason ?? "")) {
+    return keyRefused(effect);
+  }
   const known = /^api\.err\.\w+$/.test(reason ?? "") ? ` (${reason})` : "";
   return new ToolError("upstream", `UniFi refused${known}.`);
 }
+
+/** By the time something is changed, the same key has read something. */
+const keyRefused = (effect: DeviceRequest["effect"]) =>
+  new ToolError(
+    "unauthorized",
+    effect === "read"
+      ? "UniFi rejected the API key."
+      : "UniFi refused this change with the API key, so nothing was changed. The key may belong to an account that may only look, or UniFi doesn't take this change with a key. The other tools keep working.",
+  );
 
 function refuse(
   status: number,
@@ -260,7 +343,7 @@ function refuse(
 ): void {
   if (status >= 200 && status < 300) return;
   if (status === 401 || status === 403) {
-    throw new ToolError("unauthorized", "UniFi rejected the API key.");
+    throw keyRefused(effect);
   }
   if (status === 404) {
     throw new ToolError(
@@ -277,7 +360,7 @@ function refuse(
   const { data } = z
     .object({ meta: z.object({ msg: z.string() }) })
     .safeParse(body);
-  if (data) throw refusal(data.meta.msg);
+  if (data) throw refusal(data.meta.msg, effect);
   const caution = effect === "write" && status >= 500 ? MAYBE_CHANGED : "";
   throw new ToolError(
     "upstream",

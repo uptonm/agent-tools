@@ -3,6 +3,7 @@ import type { ToolCase } from "./tool-case";
 const AP = { name: "Hall AP", mac: "78:8a:20:00:00:01" };
 const PHONE = "aa:bb:cc:00:00:01";
 const COMMAND = "/proxy/network/api/s/default/cmd";
+const REST = "/proxy/network/api/s/default/rest";
 const OFFICIAL = "/proxy/network/integration/v1/sites/9a1b";
 
 const reads: ToolCase[] = [
@@ -46,6 +47,7 @@ const reads: ToolCase[] = [
     tool: "unifi_list_devices",
     output: {
       devices: [
+        { name: "Console", type: "udm" },
         { ...AP, connected: true, clients: 4 },
         { name: "Rack Switch", type: "usw", connected: false },
       ],
@@ -63,6 +65,70 @@ const reads: ToolCase[] = [
     output: { device: "Hall AP", stats: { cpuUtilizationPct: 3 } },
   },
   {
+    tool: "unifi_list_ports",
+    input: { device: "Rack Switch" },
+    output: {
+      device: "Rack Switch",
+      ports: [
+        { port: 1, isUplink: true, power: null },
+        { port: 2, name: "Port 2", power: "on", watts: 5.5, profile: null },
+        { port: 3, name: "Port 3", isUp: false, power: "off" },
+        { port: 4, profile: "All", connectedDevice: "Hall AP" },
+      ],
+    },
+  },
+  {
+    tool: "unifi_list_dns_names",
+    output: {
+      names: [
+        {
+          id: "dns-nas",
+          name: "nas.home.arpa",
+          type: "A",
+          leadsTo: "10.0.20.4",
+        },
+        { id: "dns-own", type: "FORWARD_DOMAIN" },
+      ],
+    },
+  },
+  {
+    tool: "unifi_list_firewall_policies",
+    output: {
+      zones: [
+        { name: "Internal", networks: [{ name: "Default" }] },
+        {
+          name: "Devices",
+          networks: [{ name: "IoT", subnet: "10.0.20.1/24" }],
+        },
+        { name: "External", networks: [] },
+        { name: "Gateway" },
+      ],
+      policies: [
+        {
+          id: "fp-dns",
+          action: "allow",
+          from: "anything in Devices",
+          to: "anything in Gateway port 53",
+          traffic: "TCP+UDP",
+        },
+        {
+          id: "fp-tv",
+          from: "10.0.20.40, 10.0.20.50-10.0.20.59 in Devices",
+          enabled: false,
+        },
+        { id: "fp-all" },
+        { id: "fp-in", newConnectionsOnly: true },
+        { id: null, name: "Old rule", madeBy: null },
+        { id: "fp-system", madeBy: "system defined" },
+      ],
+    },
+  },
+  {
+    tool: "unifi_get_firewall_policy",
+    input: { policy: "Devices to DNS" },
+    output: { policy: { id: "fp-dns", index: 10000 } },
+  },
+  {
     tool: "unifi_list_rogue_aps",
     output: { rogueAps: [{ name: "Neighbor", bssid: "00:00:00:00:00:09" }] },
   },
@@ -70,6 +136,7 @@ const reads: ToolCase[] = [
     tool: "unifi_list_clients",
     output: {
       clients: [
+        { name: "nas", wired: true },
         { name: "phone", mac: PHONE, wifi: "Home" },
         { name: "Tablet" },
         { name: "Tablet" },
@@ -82,6 +149,7 @@ const reads: ToolCase[] = [
       clients: [
         { name: "Old Laptop", blocked: true, lastSeen: null },
         { name: "phone", blocked: false, lastSeen: "2023-11-14T22:13:20.000Z" },
+        { name: "Printer" },
       ],
     },
   },
@@ -155,6 +223,7 @@ const reads: ToolCase[] = [
       portForwards: [
         { name: "Game server", forwardTo: "10.0.20.4:25565" },
         { name: "Game voice", enabled: false, forwardTo: null },
+        { name: "Print", forwardTo: "10.0.20.30:631" },
       ],
     },
   },
@@ -183,7 +252,9 @@ const reads: ToolCase[] = [
   },
   {
     tool: "unifi_list_port_profiles",
-    output: { portProfiles: [{ name: "All", poe: "auto" }] },
+    output: {
+      portProfiles: [{ name: "All", poe: "auto" }, { name: "Cameras" }],
+    },
   },
   {
     tool: "unifi_get_port_profile",
@@ -275,6 +346,333 @@ const reads: ToolCase[] = [
   },
 ];
 
+/** Port 2's own settings, which a change to another port has to leave alone. */
+const PORT_2 = { port_idx: 2, name: "Port 2", port_security_enabled: true };
+
+const settings: ToolCase[] = [
+  {
+    tool: "unifi_end_guest_access",
+    input: { client: "phone" },
+    output: { client: "phone", authorized: false },
+    change: {
+      path: `${OFFICIAL}/clients/client-phone/actions`,
+      body: { action: "UNAUTHORIZE_GUEST_ACCESS" },
+    },
+  },
+  {
+    tool: "unifi_set_fixed_ip",
+    input: { client: "phone", ip: "10.0.20.60" },
+    output: { client: "phone", fixedIp: "10.0.20.60", network: "IoT" },
+    change: {
+      method: "PUT",
+      path: `${REST}/user/u4`,
+      body: { use_fixedip: true, fixed_ip: "10.0.20.60", network_id: "n2" },
+    },
+  },
+  {
+    tool: "unifi_remove_fixed_ip",
+    input: { client: "Printer" },
+    output: { client: "Printer", fixedIp: null, before: "10.0.20.30" },
+    change: {
+      method: "PUT",
+      path: `${REST}/user/u1`,
+      body: { use_fixedip: false },
+    },
+  },
+  {
+    tool: "unifi_rename_client",
+    input: { client: "phone", name: "Ada's phone" },
+    output: { client: "Ada's phone", before: "phone" },
+    change: {
+      method: "PUT",
+      path: `${REST}/user/u4`,
+      body: { name: "Ada's phone" },
+    },
+  },
+  {
+    tool: "unifi_switch_wlan",
+    input: { wlan: "Cafe", state: "on" },
+    output: { wifi: "Cafe", enabled: true },
+    change: {
+      method: "PUT",
+      path: `${OFFICIAL}/wifi/broadcasts/wifi-cafe`,
+      body: {
+        name: "Cafe",
+        type: "STANDARD",
+        enabled: true,
+        hideName: false,
+        network: { type: "SPECIFIC", networkId: "net-iot" },
+        securityConfiguration: { type: "OPEN" },
+      },
+    },
+  },
+  {
+    tool: "unifi_change_wlan_password",
+    input: { wlan: "Home", password: "New-Pass word=9" },
+    output: { wifi: "Home", passwordChanged: true },
+    change: {
+      method: "PUT",
+      path: `${OFFICIAL}/wifi/broadcasts/wifi-home`,
+      body: {
+        name: "Home",
+        type: "STANDARD",
+        enabled: true,
+        hideName: false,
+        network: { type: "SPECIFIC", networkId: "net-iot" },
+        securityConfiguration: {
+          type: "WPA2_PERSONAL",
+          passphrase: "New-Pass word=9",
+        },
+      },
+    },
+  },
+  {
+    tool: "unifi_create_dns_name",
+    input: { name: "Printer.home.arpa", leadsTo: "10.0.20.30" },
+    output: {
+      created: { id: "new-0", name: "printer.home.arpa", type: "A" },
+    },
+    change: {
+      path: `${OFFICIAL}/dns/policies`,
+      body: {
+        type: "A_RECORD",
+        enabled: true,
+        domain: "printer.home.arpa",
+        ipv4Address: "10.0.20.30",
+        ttlSeconds: 14_400,
+      },
+    },
+  },
+  {
+    tool: "unifi_delete_dns_name",
+    input: { id: "dns-nas" },
+    output: { deleted: { name: "nas.home.arpa" } },
+    change: { method: "DELETE", path: `${OFFICIAL}/dns/policies/dns-nas` },
+  },
+  {
+    tool: "unifi_set_port_profile",
+    input: { device: "Rack Switch", port: 4, profile: "Cameras" },
+    output: { port: 4, profile: "Cameras", before: "All" },
+    change: {
+      method: "PUT",
+      path: `${REST}/device/d2`,
+      body: {
+        port_overrides: [
+          PORT_2,
+          { port_idx: 3, poe_mode: "off" },
+          { port_idx: 4, portconf_id: "pc2" },
+        ],
+      },
+    },
+  },
+  {
+    tool: "unifi_set_port_power",
+    input: { device: "Rack Switch", port: 4, power: "off" },
+    output: { port: 4, power: "off", before: "on" },
+    change: {
+      method: "PUT",
+      path: `${REST}/device/d2`,
+      body: {
+        port_overrides: [
+          PORT_2,
+          { port_idx: 3, poe_mode: "off" },
+          { port_idx: 4, portconf_id: "pc1", poe_mode: "off" },
+        ],
+      },
+    },
+  },
+  {
+    tool: "unifi_update_device",
+    input: { device: "Hall AP" },
+    output: { device: "Hall AP", from: "8.0.1", to: "8.0.7" },
+    change: {
+      path: `${COMMAND}/devmgr`,
+      body: { cmd: "upgrade", mac: AP.mac },
+    },
+  },
+  {
+    tool: "unifi_rename_device",
+    input: { device: "Hall AP", name: "Stairs AP" },
+    output: { device: "Stairs AP", before: "Hall AP" },
+    change: {
+      method: "PUT",
+      path: `${REST}/device/d1`,
+      body: { name: "Stairs AP" },
+    },
+  },
+  {
+    tool: "unifi_set_device_light",
+    input: { device: "Hall AP", light: "default" },
+    output: { light: "default", before: "off" },
+    change: {
+      method: "PUT",
+      path: `${REST}/device/d1`,
+      body: { led_override: "default" },
+    },
+  },
+  {
+    tool: "unifi_locate_device",
+    input: { device: "Hall AP" },
+    output: { device: "Hall AP", flashing: true },
+    change: {
+      path: `${COMMAND}/devmgr`,
+      body: { cmd: "set-locate", mac: AP.mac },
+    },
+  },
+  {
+    tool: "unifi_create_firewall_policy",
+    input: {
+      name: "No mail from the camera",
+      action: "block",
+      fromZone: "Devices",
+      toZone: "External",
+      from: "10.0.20.70, 10.0.20.128/28",
+      ports: "25,465-587",
+    },
+    output: {
+      created: {
+        id: "new-0",
+        from: "10.0.20.70, 10.0.20.128/28 in Devices",
+        to: "anything in External port 25, 465-587",
+        newConnectionsOnly: true,
+      },
+    },
+    change: {
+      path: `${OFFICIAL}/firewall/policies`,
+      body: {
+        name: "No mail from the camera",
+        enabled: true,
+        action: { type: "BLOCK" },
+        source: {
+          zoneId: "zone-devices",
+          trafficFilter: {
+            type: "IP_ADDRESS",
+            ipAddressFilter: {
+              type: "IP_ADDRESSES",
+              matchOpposite: false,
+              items: [
+                { type: "IP_ADDRESS", value: "10.0.20.70" },
+                { type: "SUBNET", value: "10.0.20.128/28" },
+              ],
+            },
+          },
+        },
+        destination: {
+          zoneId: "zone-external",
+          trafficFilter: {
+            type: "PORT",
+            portFilter: {
+              type: "PORTS",
+              matchOpposite: false,
+              items: [
+                { type: "PORT_NUMBER", value: 25 },
+                { type: "PORT_NUMBER_RANGE", start: 465, stop: 587 },
+              ],
+            },
+          },
+        },
+        ipProtocolScope: {
+          ipVersion: "IPV4",
+          protocolFilter: { type: "PRESET", preset: { name: "TCP_UDP" } },
+        },
+        connectionStateFilter: ["NEW", "INVALID"],
+        loggingEnabled: false,
+      },
+    },
+  },
+  {
+    tool: "unifi_switch_firewall_policy",
+    input: { policy: "fp-tv", state: "on" },
+    output: { policy: { name: "No internet for the TV", enabled: true } },
+    change: {
+      method: "PUT",
+      path: `${OFFICIAL}/firewall/policies/fp-tv`,
+      // The whole policy, without what UniFi itself keeps about it.
+      body: {
+        name: "No internet for the TV",
+        enabled: true,
+        source: {
+          zoneId: "zone-devices",
+          trafficFilter: {
+            type: "IP_ADDRESS",
+            ipAddressFilter: {
+              type: "IP_ADDRESSES",
+              matchOpposite: false,
+              items: [
+                { type: "IP_ADDRESS", value: "10.0.20.40" },
+                {
+                  type: "IP_ADDRESS_RANGE",
+                  start: "10.0.20.50",
+                  stop: "10.0.20.59",
+                },
+              ],
+            },
+          },
+        },
+        destination: { zoneId: "zone-external" },
+        ipProtocolScope: { ipVersion: "IPV4" },
+        action: { type: "BLOCK" },
+        loggingEnabled: false,
+      },
+    },
+  },
+  {
+    tool: "unifi_delete_firewall_policy",
+    input: { policy: "No internet for the TV" },
+    output: { deleted: { id: "fp-tv", action: "block" } },
+    change: { method: "DELETE", path: `${OFFICIAL}/firewall/policies/fp-tv` },
+  },
+  {
+    tool: "unifi_create_port_forward",
+    input: { name: "Web", port: "8443", to: "10.0.20.30", toPort: "443" },
+    output: { created: { name: "Web", forwardTo: "10.0.20.30:443" } },
+    change: {
+      path: `${REST}/portforward`,
+      body: {
+        name: "Web",
+        enabled: true,
+        pfwd_interface: "wan",
+        src: "any",
+        dst_port: "8443",
+        fwd: "10.0.20.30",
+        fwd_port: "443",
+        proto: "tcp",
+        log: false,
+      },
+    },
+  },
+  {
+    tool: "unifi_update_port_forward",
+    input: { forward: "Print", port: "6310", state: "off" },
+    output: {
+      before: { port: "631", enabled: true },
+      after: { port: "6310", enabled: false, forwardTo: "10.0.20.30:6310" },
+    },
+    change: {
+      method: "PUT",
+      path: `${REST}/portforward/p3`,
+      body: {
+        _id: "p3",
+        name: "Print",
+        enabled: false,
+        pfwd_interface: "wan",
+        src: "any",
+        proto: "tcp_udp",
+        dst_port: "6310",
+        fwd: "10.0.20.30",
+        fwd_port: "6310",
+        log: true,
+      },
+    },
+  },
+  {
+    tool: "unifi_delete_port_forward",
+    input: { forward: "Print" },
+    output: { deleted: { name: "Print" } },
+    change: { method: "DELETE", path: `${REST}/portforward/p3` },
+  },
+];
+
 const changes: ToolCase[] = [
   {
     tool: "unifi_restart_device",
@@ -353,4 +751,4 @@ const changes: ToolCase[] = [
 ];
 
 /** One for each UniFi tool. */
-export const unifiCases = [...reads, ...changes];
+export const unifiCases = [...reads, ...changes, ...settings];
