@@ -650,23 +650,23 @@ Everything you saved stays: connectors, keys, Home Connection and the activity.
 
 ### The move itself
 
-For whoever makes it. **None of it needs a secret:** the shared app's key is already in the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables) as `SHARED_CLERK_SECRET_KEY`, and it counts from the moment that the publishable key starts with `pk_live_`. All settings are for **Production** only.
+For whoever makes it. **None of it needs a secret:** the shared app's key is already in the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables) as `CLERK_SECRET_KEY`, and today's as `CLERK_DEVELOPMENT_SECRET_KEY`. The publishable key says which one counts. **Don't overwrite either:** Vercel can't show them again. All settings are for **Production** only.
 
 **Any day before**
 
 1. In [Clerk's dashboard](https://dashboard.clerk.com), in the app `uptonm.dev`, with **Production** picked: do step 2 of [Set up the real thing](../README.md#set-up-the-real-thing) for the CLI, and [Let agents sign in](#let-agents-sign-in). Under **OAuth applications**, **Settings**, turn on **Include Audience**. Clerk's test of the server fails until the move is done.
-2. In Vercel, check that `SHARED_CLERK_SECRET_KEY` is there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. Neither counts yet.
+2. In Vercel, check that both secret keys are there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. It doesn't count yet.
 
 **On the day.** Nothing may be merged until the end, and no deploy may be running.
 
 1. In the [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments), note the address of the one marked **Current**. Note today's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_CLI_CLIENT_ID` too. If Vercel doesn't show them: the first is in the source of any page of the site, and https://tools.uptonm.dev/api/cli/sign-in has the second.
 2. Set these three:
 
-   | Setting                             | Value                                        |
-   | ----------------------------------- | -------------------------------------------- |
-   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, from Clerk's API keys page    |
+   | Setting                             | Value                                         |
+   | ----------------------------------- | --------------------------------------------- |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, from Clerk's API keys page     |
    | `CLERK_CLI_CLIENT_ID`               | The client ID of `Agent Tools CLI` over there |
-   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                    |
+   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                     |
 
 3. **Redeploy** the current deployment, without the existing build cache. Its log says one of these:
    - `Clerk: right.` Go on.
@@ -678,6 +678,8 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 
 **The way back.** Nothing that's saved changes in the move, so it needs no backup, and no secret either.
 
-1. In the menu of the deployment you noted, select **Instant Rollback**. It takes seconds, and that deployment keeps the settings it was built with.
-2. Put the two old values back, and delete `NEXT_PUBLIC_CLERK_SIGN_IN_URL`. The other settings can stay, because they don't count with a `pk_test_` key.
-3. **After a rollback, merges look fine and don't go live.** So **Redeploy** the newest deployment without the build cache, look for `Clerk: right.` in its log, then select **Manage** on the project's [overview](https://vercel.com/mike-uptons-projects/agent-tools), pick that deployment, and **Confirm**.
+1. In the menu of the deployment you noted, select **Instant Rollback**. It takes seconds. A deployment keeps the settings it was built with, so the old ones are in there.
+2. **Before anything is merged,** put the two old values back and delete `NEXT_PUBLIC_CLERK_SIGN_IN_URL`. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
+3. **After a rollback, merges look fine and don't go live.** So **Redeploy** the newest deployment without the build cache, and look for `Clerk: right.` in its log. Then select **Manage** on the project's [overview](https://vercel.com/mike-uptons-projects/agent-tools), pick that deployment, and **Confirm**.
+
+**Once it has run well for a while,** delete `CLERK_DEVELOPMENT_SECRET_KEY` in Vercel, and what the code marks as temporary: `apps/mcp/auth/secret-key.ts`, its imports, and `giveClerkItsKey` in `settings.ts`.
