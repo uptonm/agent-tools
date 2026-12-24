@@ -5,7 +5,7 @@ import {
   ListRow,
   StatusIndicator,
 } from "@agent-tools/design-kit";
-import type { listCalls } from "../../../db/activity";
+import { type listCalls, NO_END } from "../../../db/activity";
 import type { ApprovalStatus, Via } from "../../../db/schema";
 import { findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
@@ -34,6 +34,17 @@ const ASKED: Record<ApprovalStatus, string> = {
 
 /** Of an error or of what it was called with, before the rest is folded. */
 const SHOWN_CHARACTERS = 160;
+/** Up to here all of it is there. A few more characters aren't worth a press. */
+const UNFOLDED_CHARACTERS = 240;
+
+const Text = ({ text }: { text: string }) => (
+  <Untrusted
+    text={text}
+    shown={
+      text.length > UNFOLDED_CHARACTERS ? SHOWN_CHARACTERS : UNFOLDED_CHARACTERS
+    }
+  />
+);
 
 /** "Repo: example/app, Number: 12". What was private is only a length in the log. */
 const describeInput = (input: unknown): string =>
@@ -97,9 +108,11 @@ export function CallRow({ call }: { call: Call }) {
             {!asked && failure === null && durationOf(call.durationMs)}
           </span>
           {!connector && <Untrusted text={call.tool} />}
-          {given && <Untrusted text={given} shown={SHOWN_CHARACTERS} />}
+          {given && <Text text={given} />}
           {failure !== null && (
-            <Untrusted text={failure} shown={SHOWN_CHARACTERS} />
+            <span className={styles.failure}>
+              {isUnfinished ? NO_END : <Text text={failure} />}
+            </span>
           )}
         </span>
       }

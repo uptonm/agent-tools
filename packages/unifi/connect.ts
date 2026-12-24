@@ -17,7 +17,7 @@ export const fields = {
     label: "API key",
     kind: "secret",
     required: true,
-    help: "On the console: Settings, Control Plane, Integrations, Create API key.",
+    help: "From the console, in Network under Integrations: Create New API Key.",
   },
   site: {
     label: "site",

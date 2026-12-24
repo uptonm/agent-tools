@@ -99,9 +99,14 @@ export async function getHealth(client: UnifiClient) {
 /** Whether the key works, on both of the controller's APIs. */
 export async function checkStatus(client: UnifiClient) {
   const site = await getSite(client);
-  const { applicationVersion } = await client.official.info();
+  const [{ applicationVersion }, connected] = await Promise.all([
+    client.official.info(),
+    // Nice to know, but the key works without it.
+    client.official.count("clients").catch(() => undefined),
+  ]);
   return {
     site: firstText(site, "desc", "name"),
+    connectedDevices: connected === undefined ? null : String(connected),
     networkVersion: applicationVersion,
   };
 }

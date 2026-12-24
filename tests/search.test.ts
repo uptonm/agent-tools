@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { homeBoxConnectors } from "@agent-tools/catalog/home-box";
 import type { DeviceSearch, HomeBoxConnector } from "@agent-tools/internal";
 import { neighboursOf } from "../apps/cli/serve/own-network";
-import { createSearch } from "../apps/cli/serve/search";
+import { createSearch, lookAt } from "../apps/cli/serve/search";
 import { startFakeBeszel } from "./fake-beszel";
 import { createCertificate } from "./fake-clerk";
 import { startFakeHomeAssistant } from "./fake-home-assistant";
@@ -153,6 +153,20 @@ test("a search only gets public pages, and follows no redirect", async () => {
     expect(request).not.toMatch(/authorization|cookie|x-api-key/i);
   }
   await Promise.all([other.stop(), stranger.stop()]);
+});
+
+test("a look at a typed address says what answers there", async () => {
+  const unifi = findable.find(({ service }) => service === "unifi");
+  if (!unifi) throw new Error("No UniFi.");
+  const { key, cert } = createCertificate(folder);
+  const tls = { key: Bun.file(key), cert: Bun.file(cert) };
+  const console = startFakeUnifi({ tls });
+  const other = startFakeBeszel();
+  const look = (address: string) => lookAt(address, at(unifi));
+  expect(await look(console.address)).toEqual({ is: "it", isTrusted: false });
+  expect((await look(other.address)).is).toBe("something-else");
+  await Promise.all([console.stop(), other.stop()]);
+  expect((await look(console.address)).is).toBe("nothing");
 });
 
 test("a search says when nobody signed the certificate", async () => {

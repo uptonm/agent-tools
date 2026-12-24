@@ -2,3 +2,8 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* Nothing can be connected while the Home Connection has a problem. */
+.guide > :has(> :global(.ls-alert)):first-child + * {
+  display: none;
+}

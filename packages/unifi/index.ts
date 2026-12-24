@@ -24,4 +24,16 @@ export const unifi: HomeBoxConnector = {
   runsOn: "home-box",
   access: "ask",
   fields,
+  keyPage: {
+    open: "/network/default/integrations/",
+    steps: [
+      "Sign in as the console’s owner or as a Super Admin.",
+      "Press Create New API Key. Name it Agent Tools, and don’t make it read-only.",
+      "Copy the key. UniFi shows it only once.",
+    ],
+    elsewhere:
+      "Not there? Older versions have it under Settings, Control Plane, Integrations.",
+    bringsBack: ["apiKey"],
+    sameAs: "protect",
+  },
 };

@@ -139,6 +139,7 @@ test("a wrong key, site or voucher is explained", async () => {
   );
   expect(await unifi.status(context())).toEqual({
     site: "My home",
+    connectedDevices: "121",
     networkVersion: "10.4.57",
   });
 });

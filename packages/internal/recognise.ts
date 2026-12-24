@@ -19,8 +19,10 @@ export type Recognise = (
 export interface DeviceSearch {
   /** Where the service usually is on one machine: `http://192.168.1.5:8123`. */
   addressOn(host: string): string;
-  /** May be stricter than the check before a key is sent, because missing one does no harm. */
+  /** Whether it's at an address. */
   readonly isAt: Recognise;
+  /** A stricter one, for looking at every device. Missing one does no harm there. */
+  readonly isSurelyAt?: Recognise;
 }
 
 /** Throws unless the right service answers there. Call it before the first request with a key. */

@@ -10,7 +10,9 @@ const isPlain = (value: unknown) => Object(value) !== value;
 
 /** That something was there, and not what. */
 const hide = (value: unknown) =>
-  typeof value === "string" ? `(${value.length} characters)` : "(hidden)";
+  typeof value === "string"
+    ? `(${value.length} ${value.length === 1 ? "character" : "characters"})`
+    : "(hidden)";
 
 /**
  * Private text, secrets, files and long text don't belong in the log. Neither does what

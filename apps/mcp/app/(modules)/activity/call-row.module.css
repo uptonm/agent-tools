@@ -33,6 +33,11 @@
   max-width: 100%;
 }
 
+/* Below what it was called with, so nobody takes one for the other. */
+.failure {
+  flex-basis: 100%;
+}
+
 /* The address says more about an agent than its name, so a phone has more lines for it. */
 @media (width <= 768px) {
   .notes > .line {
