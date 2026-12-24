@@ -6,7 +6,9 @@
     "calls",
     "db",
     "home-box/call",
-    "server"
+    "notify",
+    "server",
+    "services/words"
   ],
   "auth": ["access", "db/agents", "db/machines", "server"],
   "calls": [
@@ -59,6 +61,7 @@
   ],
   "jobs": ["connect/renew", "db"],
   "next.config": [],
+  "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
   "server": [],
   "services": ["packages/catalog", "packages/design-kit"],

@@ -1,0 +1,146 @@
+import { waitUntil } from "@vercel/functions";
+import {
+  countUnseen,
+  listTargets,
+  markSeen,
+  recordArrival,
+  recordFailure,
+  type Target,
+} from "../db/devices";
+import { ownAddress } from "../server/own-address";
+import { traceOf } from "../server/trace";
+import type { Subscription } from "./encrypt";
+import { type PushKeys, pushKeys } from "./keys";
+import { type Pushed, push } from "./push";
+
+/**
+ * One notification. Anybody can read it on a lock screen, so nothing private
+ * may be in it. What an agent wrote goes through `quoted`.
+ */
+export interface Notice {
+  /** Starts with what it is, such as "Approval". Never an agent's words. */
+  readonly title: string;
+  readonly text: string;
+  /** The page that a tap opens. */
+  readonly path: string;
+  /** From then on, it's no use any more. */
+  readonly endsAt?: Date;
+}
+
+/** As WebKit's Declarative Web Push has it. Safari shows it by itself, elsewhere public/notifications.js does. */
+const bodyOf = ({ title, text, path }: Notice, isSilent: boolean): string =>
+  JSON.stringify({
+    web_push: 8030,
+    notification: {
+      title,
+      body: text,
+      navigate: `${ownAddress()}${path}`,
+      silent: isSilent,
+      lang: "en",
+      dir: "ltr",
+    },
+  });
+
+/** Sends to one device, and remembers how that went. */
+async function sendTo(
+  userId: string,
+  { id, subscription }: Target,
+  { notice, keys }: { notice: Notice; keys: PushKeys },
+  { isSilent, isCounted }: { isSilent: boolean; isCounted: boolean },
+): Promise<Pushed> {
+  const { address = "", key = "", secret = "" } = subscription;
+  const pushed = await push(
+    { address, key, secret } satisfies Subscription,
+    bodyOf(notice, isSilent),
+    keys,
+    notice.endsAt,
+  );
+  if (pushed === "sent") {
+    await recordArrival(userId, id);
+  } else {
+    const hasEnded = pushed === "ended";
+    await recordFailure(userId, id, { hasEnded, wasCounted: isCounted });
+  }
+  return pushed;
+}
+
+async function sendToAll(
+  userId: string,
+  write: () => Promise<Notice | undefined>,
+  keys: PushKeys,
+): Promise<void> {
+  const notice = await write();
+  if (!notice) return;
+  const targets = await countUnseen(userId, notice.path);
+  await Promise.all(
+    targets.map((target) =>
+      sendTo(
+        userId,
+        target,
+        { notice, keys },
+        { isSilent: !target.isFirst, isCounted: true },
+      ),
+    ),
+  );
+}
+
+/**
+ * Tells the owner that something waits for them, on every device that they
+ * turned on. The first one makes a sound. Until they've looked, more come
+ * without one.
+ *
+ * Call it after what waits is saved. It never throws, and nobody waits for it:
+ * `write` and everything after it run in the background. Without a notice,
+ * nothing is sent.
+ */
+export function notify(
+  userId: string,
+  write: () => Promise<Notice | undefined>,
+): void {
+  try {
+    const keys = pushKeys();
+    if (!keys) return;
+    waitUntil(
+      sendToAll(userId, write, keys).catch((error) =>
+        console.error(`Notification not sent: ${traceOf(error)}`),
+      ),
+    );
+  } catch (error) {
+    console.error(`Notification not sent: ${traceOf(error)}`);
+  }
+}
+
+/** Sends one to every device that is on, with a sound, and says how many got it. */
+export async function sendTest(
+  userId: string,
+): Promise<{ sent: number; failed: number }> {
+  const keys = pushKeys();
+  if (!keys) return { sent: 0, failed: 0 };
+  const notice: Notice = {
+    title: "Test",
+    text: "Notifications get here.",
+    path: "/notifications",
+  };
+  const targets = await listTargets(userId);
+  const pushed = await Promise.all(
+    targets.map((target) =>
+      sendTo(
+        userId,
+        target,
+        { notice, keys },
+        { isSilent: false, isCounted: false },
+      ),
+    ),
+  );
+  const sent = pushed.filter((each) => each === "sent").length;
+  return { sent, failed: pushed.length - sent };
+}
+
+/** For the pages that show what waits. They have to open, whatever happens here. */
+export async function seen(userId: string): Promise<void> {
+  try {
+    if (pushKeys()) await markSeen(userId);
+  } catch (error) {
+    console.error(`Not saved: that the owner looked. ${traceOf(error)}`);
+  }
+}
