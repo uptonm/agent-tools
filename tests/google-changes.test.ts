@@ -479,6 +479,12 @@ test("new files are only the owner's, wherever they go", async () => {
   expect(fileNamed("Money")?.mimeType).toBe(
     "application/vnd.google-apps.spreadsheet",
   );
+  // In quotes, a cell stays one cell, whatever Google takes for the end of one.
+  const rows = 'a\t=IMPORTDATA(A1),"say ""hi"""\nb;=1,2\n';
+  await change("drive_create_sheet", { name: "Quotes", rows });
+  expect(changes().at(-1)?.input.textContent).toBe(
+    '"a\t=IMPORTDATA(A1)","say ""hi"""\n"b;=1","2"',
+  );
   await change("drive_upload_file", { name: "a.csv", file: "YSwx" });
   // As it is, and not turned into a Google Sheet.
   expect(fileNamed("a.csv")?.mimeType).toBe("text/csv");

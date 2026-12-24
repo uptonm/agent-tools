@@ -131,3 +131,4 @@ export {
   type ToolEffect,
   type ToolSummary,
 } from "./tool";
+export { withWhatStays } from "./what-stays";

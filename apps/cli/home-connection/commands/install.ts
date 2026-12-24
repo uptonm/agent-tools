@@ -84,7 +84,7 @@ export async function install(
   if (!isDone) {
     report({
       event: "result",
-      result: "nothing-changed",
+      result: "unfinished",
       text: `\nWhat's done stays. To go on from here, run this again:\n  ${commandFor("install")}`,
     });
     return EXIT.failed;

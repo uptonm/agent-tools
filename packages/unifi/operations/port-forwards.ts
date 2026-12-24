@@ -155,8 +155,11 @@ export async function planPortForwardUpdate(
   if (Object.entries(changes).every(([key, value]) => rule[key] === value)) {
     throw refuse(ALREADY);
   }
-  await guardOwnAddress(context, textOf(rule, "fwd"));
-  const unsure = await guard(context, after);
+  const ofNow = await guardOwnAddress(context, textOf(rule, "fwd"));
+  // One that leads somewhere it never should can still be turned off.
+  const onlyTurnsOff =
+    changes.enabled === false && Object.keys(changes).length === 1;
+  const unsure = onlyTurnsOff ? ofNow : await guard(context, after);
   return {
     description: lines(
       `Now: ${describe(rule)}`,

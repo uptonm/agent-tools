@@ -395,7 +395,7 @@ const buttonsOf = (page: string, id: string) =>
     .filter((form) => form.includes(id))
     .map((form) => form.replace(/<[^>]*>/g, ""));
 
-/** Has the service ask this about a request, whatever it asked before. */
+/** Has the service ask this about a request three hours ago, whatever it asked before. */
 async function askInstead(id: string, question: object) {
   const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
   const { rows } = await database.query(
@@ -406,7 +406,7 @@ async function askInstead(id: string, question: object) {
   const label = `${OWNER}/approval/${id}/${agent_id}/${tool}/question`;
   const saved = { question, state: "state", isApproved: false };
   await database.query(
-    "update approvals set encrypted_question = $2 where id = $1",
+    "update approvals set encrypted_question = $2, changed_at = now() - interval '3 hours' where id = $1",
     [id, seal(key, label, JSON.stringify(saved))],
   );
 }
@@ -422,7 +422,7 @@ test("a service's own question comes after Approve, with the service's own answe
   const asked = await press(owner, page, "Approve", id);
   for (const shown of [
     "Gmail asks you too",
-    "You approved this. Gmail wants your answer as well before it does it. Nothing was changed yet.",
+    "You approved this. Gmail wants your answer as well before it does it. It asked just now. Nothing was changed yet.",
     `Agent Tools wants to use send_message.`,
     "Allow Agent Tools to do this?",
     "Google keeps a lasting answer for 90 days",
@@ -478,7 +478,7 @@ test("what a service asks can't pass for the app, and there's always a way to sa
   });
   const page = visible(await see(owner));
   expect(page).toContain(
-    "This agent may do this without asking, but Gmail wants your answer first.",
+    "This agent may do this without asking, but Gmail wants your answer first. It asked 3h ago.",
   );
   expect(page).toContain(
     "<strong>Send <strong>this</strong>_mail?</strong>\n• To &lt;b&gt;Ann&lt;/b&gt;\nYour bank (https://evil.example/a) ![x](https://evil.example/b.png)\n<mark>[1 hidden character: U+202E]</mark>evil",
@@ -489,6 +489,15 @@ test("what a service asks can't pass for the app, and there's always a way to sa
     "Yes[1 hidden character: U+202E]",
     "Deny",
   ]);
+  await askInstead(id, {
+    from: "Gmail",
+    title: "Sure? ".repeat(200),
+    message: "",
+    choices: [{ value: "YES", label: "Yes", isNo: false, isLasting: false }],
+  });
+  expect(await see(owner)).toContain(
+    "Not shown in full above: What Gmail asks.",
+  );
   expect(await press(owner, page, "Deny", id)).toContain("Denied.");
 });
 

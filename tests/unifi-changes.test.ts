@@ -3,6 +3,7 @@ import { ToolError } from "@agent-tools/internal";
 import { unifi } from "@agent-tools/unifi";
 import {
   aMinuteLater,
+  listsOf,
   OWN_IP,
   OWN_MAC,
   startFakeUnifi,
@@ -257,6 +258,13 @@ test("no preview moves by itself, because an approval only counts for what the o
     fake.controls.lists = aMinuteLater({ phoneLeft: true });
     expect([name, await previewOf(name, input)]).toEqual([name, here]);
   }
+  // An IP address can belong to another device by then, so what the owner sees is whose it is.
+  const guest = { client: "10.0.20.9", minutes: 60 };
+  fake.controls.lists = {};
+  expect(await previewOf("authorize_guest", guest)).toStartWith("Now: phone (");
+  fake.controls.lists = aMinuteLater();
+  expect(await previewOf("authorize_guest", guest)).toBeUndefined();
+
   // That something is offline doesn't come and go, and it's worth knowing.
   expect(await previewOf("restart_device", SWITCH)).toStartWith(
     "Now: Rack Switch (78:8a:20:00:00:02), which is offline\n",
@@ -267,6 +275,16 @@ test("a preview shows what is there now, and never a password", async () => {
   expect(await previewOf("block_client", { client: "phone" })).toBe(
     `Now: phone (aa:bb:cc:00:00:01)
 Would change: blocked, so it can't get on the network until it's unblocked`,
+  );
+  expect(await previewOf("unblock_client", { client: "phone" })).toBe(
+    `Now: phone (aa:bb:cc:00:00:01)
+Would change: no longer blocked, so it can get on the network again`,
+  );
+  expect(
+    await previewOf("authorize_guest", { client: "phone", minutes: 60 }),
+  ).toBe(
+    `Now: phone (aa:bb:cc:00:00:01)
+Would change: on the guest network without a voucher or password, for 60 minutes`,
   );
   expect(
     await previewOf("update_port_forward", { forward: "Print", port: "6310" }),
@@ -302,12 +320,27 @@ This lets traffic from the internet in.`,
     .filter((tool) => !tool?.hasPreview)
     .map((tool) => tool?.name);
   expect(without).toEqual([
-    "unifi_unblock_client",
-    "unifi_authorize_guest",
     "unifi_create_vouchers",
     "unifi_delete_voucher",
     "unifi_locate_device",
   ]);
+});
+
+test("a port forward to where none should lead can be turned off, and nothing else", async () => {
+  const [, , rule] = listsOf("rest/portforward");
+  const toGateway = { ...rule, fwd: "10.0.20.1" };
+  fake.controls.lists = { "rest/portforward": [toGateway] };
+  const print = { forward: "Print" };
+  expect(
+    await previewOf("update_port_forward", { ...print, state: "off" }),
+  ).toEndWith("10.0.20.1:631, for anyone, off");
+  expect(
+    await messageOf("update_port_forward", {
+      ...print,
+      state: "off",
+      port: "632",
+    }),
+  ).toContain("is UniFi's own equipment");
 });
 
 test("a Wi-Fi network whose password came back hidden isn't sent back", async () => {

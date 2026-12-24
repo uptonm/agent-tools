@@ -1,4 +1,4 @@
-import { type Plan, ToolError } from "@agent-tools/internal";
+import { type Plan, ToolError, withWhatStays } from "@agent-tools/internal";
 import { z } from "zod";
 import { parseKuma } from "../client";
 import type { KumaSession } from "./session";
@@ -109,8 +109,11 @@ export async function planIncidentRemoval(
     ].join("\n"),
     async apply() {
       if (isLive) {
-        for (const { id } of now) {
-          await session.ask("resolveIncident", slug, id);
+        for (const [index, { id }] of now.entries()) {
+          await withWhatStays(
+            index > 0 ? `${index} of ${now.length} are down already.` : "",
+            () => session.ask("resolveIncident", slug, id),
+          );
         }
       } else {
         await session.ask("unpinIncident", slug);

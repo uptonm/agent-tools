@@ -1,4 +1,4 @@
-import { type Plan, ToolError } from "@agent-tools/internal";
+import { type Plan, ToolError, withWhatStays } from "@agent-tools/internal";
 import { z } from "zod";
 import type { LinearClient } from "../client";
 import type { LinearContext } from "../connect";
@@ -163,14 +163,17 @@ export async function planUnlink(
       describeIssue(related),
     ].join("\n"),
     async apply() {
-      for (const { id } of links) {
-        await save(client, {
-          document: DELETE_LINK,
-          field: "issueRelationDelete",
-          variables: { id },
-          result: z.object({}),
-          toDo: "unlink the issues",
-        });
+      for (const [index, { id }] of links.entries()) {
+        const gone = texts.slice(0, index).join(", and ");
+        await withWhatStays(gone && `No longer says that ${gone}.`, () =>
+          save(client, {
+            document: DELETE_LINK,
+            field: "issueRelationDelete",
+            variables: { id },
+            result: z.object({}),
+            toDo: "unlink the issues",
+          }),
+        );
       }
       return { removed: texts };
     },

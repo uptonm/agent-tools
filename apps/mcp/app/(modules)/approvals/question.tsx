@@ -4,6 +4,7 @@ import type { SavedRequest } from "../../../db/approvals";
 import { OneOf } from "../../../design/one-of";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
+import { agoAfter } from "../../../time";
 import { ButtonWords, Untrusted } from "../../untrusted";
 import { answerRequest } from "./actions";
 import { Deny } from "./deny";
@@ -14,15 +15,18 @@ type Question = NonNullable<SavedRequest["question"]>;
 /** What the service itself wants to know from the owner, before it does what the agent asked for. */
 export const QuestionCard = ({
   question: { from, message, isApproved },
+  askedAt,
 }: {
   question: Question;
+  /** What the service says is from then, and may have changed since. */
+  askedAt: Date;
 }) => (
   <TitledCard title={`${from} asks you too`}>
     <p>
       {isApproved
         ? `You approved this. ${from} wants your answer as well before it does it.`
         : `This agent may do this without asking, but ${from} wants your answer first.`}{" "}
-      Nothing was changed yet.
+      It asked {agoAfter(askedAt)}. Nothing was changed yet.
     </p>
     {message && (
       <div className={`${styles.text} ${styles.message}`}>

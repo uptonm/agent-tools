@@ -40,6 +40,17 @@ export function readRows(csv: string): Cell[][] {
   );
 }
 
+/**
+ * CSV with every cell in quotes. So Google splits it where `readRows` did, also
+ * when it would take a tab or a semicolon for the end of a cell.
+ */
+export const toCsv = (rows: readonly (readonly Cell[])[]): string =>
+  rows
+    .map((row) =>
+      row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","),
+    )
+    .join("\n");
+
 /** Rows as text, for a preview. */
 export const rowsText = (rows: readonly (readonly (Cell | null)[])[]) =>
   rows.map((row) => row.map((cell) => cell ?? "").join(" | ")).join("\n");

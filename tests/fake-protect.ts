@@ -157,6 +157,7 @@ export function startFakeProtect() {
     officialStatus: 200,
     armMode: { status: "disabled", armProfileId: "arm2" } as Data,
     hasExternalAlarm: false,
+    refusesToArm: false,
     /** Whether the last picture from the official API was the larger one. */
     wasLarge: false,
   };
@@ -176,6 +177,9 @@ export function startFakeProtect() {
       if (path.endsWith("/talkback-session")) {
         const url = "rtp://192.0.2.20:7004";
         return Response.json({ url, codec: "opus", samplingRate: 24_000 });
+      }
+      if (path === "arm-profiles/enable" && state.refusesToArm) {
+        return new Response(null, { status: 403 });
       }
       if (path === "arm-profiles/settings") Object.assign(state.armMode, body);
       if (path === "arm-profiles/enable") state.armMode.status = "armed";
@@ -313,6 +317,7 @@ export function startFakeProtect() {
         officialStatus: 200,
         armMode: { status: "disabled", armProfileId: "arm2" },
         hasExternalAlarm: false,
+        refusesToArm: false,
       });
     },
     stop: () => server.stop(true),

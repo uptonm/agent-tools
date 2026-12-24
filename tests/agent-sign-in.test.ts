@@ -666,6 +666,12 @@ test.each(["jwt", "opaque"] as const)(
       "api/machines": [["/api/machines", get]],
       "api/tools": [["/api/tools", get]],
       "api/tools/[name]": [["/api/tools/linear_list_teams", post({})]],
+      "api/tools/[name]/answer": [
+        [
+          "/api/tools/google_gmail_send_message/answer",
+          post({ input: {}, ticket: "made-up", choice: "ALLOW" }),
+        ],
+      ],
       "api/connectors": [["/api/connectors", get]],
       "api/home-box/token": [["/api/home-box/token", post({})]],
       "api/home-box/status": [["/api/home-box/status", get]],

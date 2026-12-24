@@ -722,7 +722,7 @@ const changes: ToolCase[] = [
   },
   {
     tool: "unifi_authorize_guest",
-    input: { client: "10.0.20.9", minutes: 60 },
+    input: { client: PHONE, minutes: 60 },
     output: { client: "phone", authorized: true, minutes: 60 },
     change: {
       path: `${OFFICIAL}/clients/client-phone/actions`,

@@ -441,7 +441,7 @@ interface Change {
   body: unknown;
 }
 
-const listsOf = (path: string) => LISTS[path] ?? [];
+export const listsOf = (path: string) => LISTS[path] ?? [];
 const GUESTS = ["aa:bb:cc:00:00:08", "aa:bb:cc:00:00:09"];
 
 /** The same home a minute later. Only what moves by itself is different. */
