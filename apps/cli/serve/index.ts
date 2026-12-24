@@ -12,6 +12,7 @@ import { readLogin, SIGNED_OUT } from "../saved-login";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
 import { createLock, MAX_AHEAD_MS } from "./lock";
+import { restartWhenReplaced } from "./replaced";
 import { searchOwnNetwork } from "./search";
 
 const DEFAULT_PORT = 8765;
@@ -59,7 +60,7 @@ export async function serve(argv: string[]): Promise<void> {
   // The lock would refuse everything until then.
   await Bun.sleep(MAX_AHEAD_MS);
 
-  Bun.serve({
+  const server = Bun.serve({
     // Only cloudflared, on this same machine, can reach it.
     hostname: "127.0.0.1",
     port,
@@ -85,6 +86,7 @@ export async function serve(argv: string[]): Promise<void> {
     error: () => new Response("Failed", { status: 500 }),
   });
   console.log(`Listening on http://127.0.0.1:${port}.`);
+  void restartWhenReplaced(server);
 
   const isSetUp = await lock.isSetUp().catch((error) => {
     // The first request asks again.

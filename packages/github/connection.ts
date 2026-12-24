@@ -8,7 +8,7 @@ import type { AppCredential } from "./app-jwt";
 import { type AppClient, createAppClient } from "./client";
 import { appFields } from "./connect";
 
-function credentialOf({ appId, privateKey }: Values): AppCredential {
+export function credentialOf({ appId, privateKey }: Values): AppCredential {
   if (!appId || !privateKey) throw new Error("The GitHub App isn't complete.");
   return { appId, privateKey };
 }

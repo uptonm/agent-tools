@@ -87,9 +87,8 @@ export function Parts(props: { box: SavedBox; sent: Sent; userId: string }) {
       {isOnline && isOutdated(sent.reply.code) && (
         <p>
           <strong>The home box runs an older CLI than this app.</strong> Calls
-          still work, except for tools it doesn't have yet. To update it,
-          install the latest release there and restart{" "}
-          <code>agent-tools serve</code>.
+          still work, except for tools it doesn't have yet. To update it, run{" "}
+          <code>agent-tools upgrade</code> there.
         </p>
       )}
       {!isOnline && (

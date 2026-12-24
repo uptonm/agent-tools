@@ -6,6 +6,8 @@ import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
 import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
 import { serve } from "./serve";
+import { upgrade } from "./upgrade";
+import { version } from "./version";
 
 /** `linear_list_my_issues` becomes `linear list-my-issues`. */
 function commandOf(tool: CatalogTool): string {
@@ -23,20 +25,11 @@ function help(catalog: CatalogTool[]): string {
     "  login [--app <address>]\n      Sign this machine in.",
     "  serve [--port <number>]\n      Run home lab tools for the hosted app, on the home box.",
     "  status\n      Check that each connector's saved keys work.",
+    "  upgrade\n      Replace this CLI with the newest release.",
+    "  version\n      Say which release this is, and whether there is a newer one.",
     ...commands,
     "\nA flag set to - takes its text from what you pipe in.",
   ].join("\n");
-}
-
-async function callOrThrow(
-  login: SavedLogin,
-  tool: CatalogTool,
-  input: Record<string, unknown>,
-): Promise<unknown> {
-  const result = await callTool(login, tool.name, input);
-  if (result.ok) return result.output;
-  const { code, message, preview } = result.error;
-  throw new ToolError(code, message, { preview });
 }
 
 /** Text piped into the CLI. */
@@ -79,6 +72,8 @@ export async function run(argv: string[]): Promise<void> {
   const [service, action, ...flags] = argv;
   if (service === "login") return login(argv.slice(1));
   if (service === "serve") return serve(argv.slice(1));
+  if (service === "upgrade") return upgrade();
+  if (service === "version" || service === "--version") return version();
 
   const isAsked = (tool: CatalogTool) =>
     commandOf(tool) === `${service} ${action}`;
@@ -107,5 +102,5 @@ export async function run(argv: string[]): Promise<void> {
       `No such command.\n\n${help(catalog)}`,
     );
   }
-  return runTool(tool, flags, (input) => callOrThrow(saved, tool, input));
+  return runTool(tool, flags, (input) => callTool(saved, tool.name, input));
 }

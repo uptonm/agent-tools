@@ -657,14 +657,14 @@ test("an older box says so, and still runs the tools it has", async () => {
 
   expect((await getConfig()).stderr).toBe("");
   expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_outdated: The home box runs an older agent-tools CLI, without this version of assistant_trigger_automation. Update it and restart agent-tools serve.\n",
+    "home_box_outdated: The home box runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run agent-tools upgrade there.\n",
   );
   expect(await readPage()).toContain(
     "The home box runs an older CLI than this app.",
   );
   // It has no steps of a sign-in, and says that instead of failing on them.
   expect(await disconnectAssistant()).toContain(
-    "Still connected. The home box runs an older agent-tools CLI than this app. Update it and restart agent-tools serve.",
+    "Still connected. The home box runs an older agent-tools CLI than this app. To update it, run agent-tools upgrade there.",
   );
   // Nor can it search.
   const searched = await createBrowser(OWNER).submit(

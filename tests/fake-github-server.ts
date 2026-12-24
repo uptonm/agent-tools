@@ -39,6 +39,20 @@ export const PERMISSIONS = {
 
 const OWNER = { id: 1, login: "octo" };
 
+/** The repo with the CLI's releases. */
+const CLI_REPO = "/repos/uptonm/agent-tools";
+
+const limitsSchema = z.strictObject({
+  repositories: z.array(z.string()),
+  permissions: z.record(z.string(), z.string()),
+});
+type TokenLimits = z.output<typeof limitsSchema>;
+
+interface CliRelease {
+  tag: string;
+  files: { name: string; digest: string; sign(): string }[];
+}
+
 const querySchema = z.object({
   query: z.string(),
   variables: z.record(z.string(), z.unknown()),
@@ -239,7 +253,9 @@ function answerRest(request: Request, granted: Permissions): Response {
 
 export function startFakeGithub() {
   const apps = new Map<number, App>();
-  const tokens = new Map<string, App>();
+  const tokens = new Map<string, { app: App; limits?: TokenLimits }>();
+  /** The newest release of the CLI. */
+  let cliRelease: CliRelease | undefined;
   /** How many of the next requests to fail. */
   let failures = 0;
 
@@ -310,6 +326,12 @@ export function startFakeGithub() {
         return app?.isPublic ? json({ slug }) : notFound();
       }
 
+      if (pathname === `${CLI_REPO}/installation`) {
+        const app = appOf(request);
+        if (!app) return json({ message: "SECRET-DETAIL" }, 401);
+        return app.isInstalled ? json(toInstallation(app)) : notFound();
+      }
+
       if (pathname === "/app" || pathname.startsWith("/app/")) {
         const app = appOf(request);
         if (!app) return json({ message: "SECRET-DETAIL" }, 401);
@@ -333,17 +355,49 @@ export function startFakeGithub() {
           request.method === "POST" && pathname === `${own}/access_tokens`;
         if (!isToken) return notFound();
         if (app.isSuspended) return json({ message: "SECRET-DETAIL" }, 403);
+        const text = await request.text();
+        const limits = text ? limitsSchema.parse(JSON.parse(text)) : undefined;
+        const wanted = limits?.permissions ?? app.permissions;
+        if (Object.keys(wanted).some((name) => !app.permissions[name])) {
+          return json({ message: "SECRET-DETAIL" }, 422);
+        }
         const token = `ghs_${randomBytes(20).toString("hex")}`;
-        tokens.set(token, app);
-        return json({ token, permissions: app.permissions }, 201);
+        tokens.set(token, { app, ...(limits && { limits }) });
+        return json({ token, permissions: wanted }, 201);
       }
 
       const token = request.headers.get("authorization")?.split("Bearer ")[1];
-      const app = tokens.get(token ?? "");
+      const { app, limits } = tokens.get(token ?? "") ?? {};
       if (!app) return json({ message: "SECRET-DETAIL" }, 401);
       if (failures > 0) {
         failures--;
         return new Response("Unicorn!", { status: 502 });
+      }
+      if (limits) {
+        // The app never needs more than this to hand out the CLI.
+        const isLeast =
+          JSON.stringify(limits) ===
+          '{"repositories":["agent-tools"],"permissions":{"contents":"read"}}';
+        if (!isLeast || !cliRelease) return notFound();
+        const { tag, files } = cliRelease;
+        if (pathname === `${CLI_REPO}/releases/latest`) {
+          const assets = files.map(({ name, digest }, id) => ({
+            id,
+            name,
+            digest,
+          }));
+          return json({ tag_name: tag, assets });
+        }
+        const id = pathname.match(/\/releases\/assets\/(\d+)$/)?.[1];
+        const file = id && files[Number(id)];
+        const wantsFile =
+          request.headers.get("accept") === "application/octet-stream";
+        return file && wantsFile
+          ? new Response(null, {
+              status: 302,
+              headers: { location: file.sign() },
+            })
+          : notFound();
       }
       return pathname === "/graphql"
         ? answerQuery(await request.json(), app.permissions)
@@ -355,6 +409,10 @@ export function startFakeGithub() {
     url: server.url.origin,
     goDown(requests: number) {
       failures = requests;
+    },
+    /** Publishes a release of the CLI. */
+    publishCli(release: CliRelease | undefined) {
+      cliRelease = release;
     },
     /** An App made by hand on GitHub's website. */
     register,

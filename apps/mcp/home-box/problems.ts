@@ -52,7 +52,7 @@ export const EXPLANATIONS: Record<Problem, Explanation> = {
   version: {
     code: "home_box_outdated",
     message:
-      "The home box runs an older agent-tools CLI than this app. Update it and restart agent-tools serve.",
+      "The home box runs an older agent-tools CLI than this app. To update it, run agent-tools upgrade there.",
   },
   stranger: {
     code: "upstream",

@@ -61,8 +61,13 @@ export {
 } from "./home-box";
 export {
   type CatalogTool,
+  type CliPlatform,
   type ConnectorStatus,
   catalogSchema,
+  cliDownloadAskSchema,
+  cliDownloadSchema,
+  cliPlatformSchema,
+  cliReleaseSchema,
   cliSignInSchema,
   connectorStatusesSchema,
   homeBoxTokenSchema,

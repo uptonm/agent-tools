@@ -1,12 +1,20 @@
 import { AppRefused, pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
+import { describeNeeded } from "./permissions";
+import { nameOf, pathOf, type Repo } from "./refs";
 import { queryError, readJson, refusedError } from "./responses";
 
 const API = "https://api.github.com";
 const JSON_TYPE = "application/vnd.github+json";
 // For all requests of one tool call together, so the CLI's 30 seconds are never reached.
 const TIMEOUT_MS = 20_000;
+
+/** Less than the App may do, for a token that only has one job. */
+interface TokenLimits {
+  repositories: string[];
+  permissions: Record<string, string>;
+}
 
 interface Request<Schema extends z.ZodType> {
   /** Starts with a slash. Encode anything that came from the caller. */
@@ -67,10 +75,11 @@ export function createAppClient(
   credential: AppCredential,
   signal = AbortSignal.timeout(TIMEOUT_MS),
 ) {
-  const ask = (path: string, method = "GET") =>
+  const ask = (path: string, method = "GET", body?: unknown) =>
     send(path, {
       method,
       headers: { authorization: `Bearer ${createAppJwt(credential)}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
 
@@ -86,9 +95,7 @@ export function createAppClient(
   }
 
   /** Fails when the App can't be used there, and says why. */
-  async function getInstallation(id: string) {
-    const response = await ask(`/app/installations/${pathPart(id)}`);
-    if (response.status === 404) throw gone();
+  async function readInstallation(response: Response) {
     const installation = await read(response, installationSchema);
     if (installation.suspended_at) {
       throw new ToolError(
@@ -99,6 +106,12 @@ export function createAppClient(
     return installation;
   }
 
+  async function getInstallation(id: string) {
+    const response = await ask(`/app/installations/${pathPart(id)}`);
+    if (response.status === 404) throw gone();
+    return readInstallation(response);
+  }
+
   return {
     getApp: async () => read(await ask("/app"), appSchema),
     listInstallations: async () =>
@@ -107,6 +120,18 @@ export function createAppClient(
         z.array(installationSchema),
       ),
     getInstallation,
+
+    /** The installation that can read a repo, whoever is asking. */
+    async findInstallation(repo: Repo) {
+      const response = await ask(`${pathOf(repo)}/installation`);
+      if (response.status === 404) {
+        throw new ToolError(
+          "missing_key",
+          `The server's GitHub App can't read ${nameOf(repo)}. The owner adds that repo to the App at https://github.com/settings/installations.`,
+        );
+      }
+      return readInstallation(response);
+    },
 
     /** GitHub doesn't tell the App itself. It shows a public one to anybody, and hides a private one. */
     async isPublic(slug: string): Promise<boolean> {
@@ -124,12 +149,24 @@ export function createAppClient(
       throw refusedError(response, "App", {});
     },
 
-    async createToken(id: string) {
+    async createToken(id: string, limits?: TokenLimits) {
       const path = `/app/installations/${pathPart(id)}/access_tokens`;
-      const response = await ask(path, "POST");
+      const response = await ask(path, "POST", limits);
       if (response.status === 404) throw gone();
       // What GitHub answers for a suspended one.
       if (response.status === 403) await getInstallation(id);
+      // What it answers for a permission that the App doesn't have.
+      if (response.status === 422 && limits) {
+        const needed = describeNeeded(
+          Object.entries(limits.permissions)
+            .map((pair) => pair.join("="))
+            .join(", "),
+        );
+        throw new ToolError(
+          "unauthorized",
+          `The GitHub App is missing a permission: ${needed}. Add it in the App's settings on GitHub, then accept it on the installation.`,
+        );
+      }
       return read(response, tokenSchema);
     },
   };
@@ -144,6 +181,7 @@ export type AppClient = ReturnType<typeof createAppClient>;
 export function createGithubClient(
   credential: AppCredential,
   installationId: string,
+  limits?: TokenLimits,
 ) {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const app = createAppClient(credential, signal);
@@ -151,7 +189,7 @@ export function createGithubClient(
   // Lives for this tool call only. GitHub ends it after an hour.
   let created: ReturnType<AppClient["createToken"]> | undefined;
   const installationToken = () => {
-    created ??= app.createToken(installationId);
+    created ??= app.createToken(installationId, limits);
     return created;
   };
 
@@ -166,7 +204,8 @@ export function createGithubClient(
     let response = await ask();
     // These are all reads, so when GitHub is down it's safe to try again.
     if (response.status >= 500) response = await ask();
-    if (!response.ok) throw refusedError(response, what, permissions);
+    const isAnswer = response.ok || response.status === 302;
+    if (!isAnswer) throw refusedError(response, what, permissions);
     return response;
   }
 
@@ -181,6 +220,15 @@ export function createGithubClient(
         headers: { accept },
       });
       return readJson(response, request.response);
+    },
+
+    /** Where GitHub sends us for a file, which it doesn't hand out itself. */
+    async getRedirect(path: string, what: string, accept: string) {
+      const response = await asInstallation(path, what, {
+        headers: { accept },
+        redirect: "manual",
+      });
+      return response.headers.get("location");
     },
 
     /** The body as it is, for diffs. */

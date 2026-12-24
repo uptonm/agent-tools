@@ -41,7 +41,7 @@ export async function askHomeBox(
       if (!known) {
         throw new ToolError(
           "home_box_outdated",
-          `The home box runs an older agent-tools CLI, without this version of ${name}. Update it and restart agent-tools serve.`,
+          `The home box runs an older agent-tools CLI, without this version of ${name}. To update it, run agent-tools upgrade there.`,
         );
       }
       if (result.ok) return result.output;

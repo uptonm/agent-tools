@@ -19,6 +19,24 @@ export const machineTokenSchema = z.object({ token: z.string() });
 /** POST /api/home-box/token, from `agent-tools serve`. Null when that machine isn't the home box. */
 export const homeBoxTokenSchema = z.object({ token: z.string().nullable() });
 
+/** What the CLI is built for. Each has a file in every release. */
+export const cliPlatformSchema = z.enum([
+  "linux-x64",
+  "linux-arm64",
+  "darwin-arm64",
+]);
+export type CliPlatform = z.output<typeof cliPlatformSchema>;
+
+/** GET /api/cli/release: the number of the newest release. A ToolResult, like a tool's answer. */
+export const cliReleaseSchema = z.object({ release: z.int().positive() });
+
+/** POST /api/cli/release: where to download its file for one platform. The address works for minutes. */
+export const cliDownloadAskSchema = z.object({ platform: cliPlatformSchema });
+export const cliDownloadSchema = cliReleaseSchema.extend({
+  url: z.url(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
 /** GET /api/tools, with the machine token as the bearer from here on. */
 const catalogToolSchema = z.object({
   name: z.string(),

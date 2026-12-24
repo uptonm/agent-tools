@@ -39,6 +39,7 @@ jobs:
       contents: read
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
+      next: ${{ steps.compare.outputs.next }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,24 +48,29 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun ci
-      - run: bun run build:release
-      - name: Run the Linux x64 build
-        run: dist/release/agent-tools-linux-x64 --help
-      - name: Compare with the last release
+      # A release's number is built in, so build the last one again to compare,
+      # and the next one only if the CLI changed.
+      - name: Build, and compare with the last release
         id: compare
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          number=${last#v}
           if [ -n "$last" ]; then
             gh release download "$last" --pattern SHA256SUMS --dir last
           fi
+          bun run build:release "${number:-0}"
           if cmp dist/release/SHA256SUMS last/SHA256SUMS; then
             echo "Same as $last."
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
+            number=$((number + 1))
+            bun run build:release "$number"
             echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "next=v$number" >> "$GITHUB_OUTPUT"
           fi
+          test "$(dist/release/agent-tools-linux-x64 version | head -n 1)" = "v$number"
       - if: github.event_name == 'push' && steps.compare.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -111,11 +117,15 @@ jobs:
         with:
           name: cli
           path: release
-      - name: Publish the next number
+      # The number is in the files already, so it can't change here.
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          NEXT: ${{ needs.build-cli.outputs.next }}
         run: |
-          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
-          next="v$((${last#v} + 1))"
-          gh release create "$next" release/* --target "$GITHUB_SHA" --title "$next" --generate-notes
+          if gh api "repos/$GH_REPO/git/ref/tags/$NEXT" --silent; then
+            echo "$NEXT exists already."
+            exit 1
+          fi
+          gh release create "$NEXT" release/* --target "$GITHUB_SHA" --title "$NEXT" --generate-notes

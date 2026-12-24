@@ -47,15 +47,18 @@ export async function createClients(stack: LocalStack) {
   await buildCli(cli);
 
   /** A machine of its own: a home folder and the real CLI, in its own process. */
-  async function createMachine() {
+  async function createMachine(
+    options: { cli?: string; env?: Record<string, string> } = {},
+  ) {
     const home = await mkdtemp(join(stack.folder, "machine-"));
     const start = (argv: string[], piped = "") =>
-      Bun.spawn([cli, ...argv], {
+      Bun.spawn([options.cli ?? cli, ...argv], {
         stdin: Buffer.from(piped),
         env: {
           PATH: process.env.PATH,
           HOME: home,
           NODE_EXTRA_CA_CERTS: stack.clerk.certificate,
+          ...options.env,
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -74,6 +77,7 @@ export async function createClients(stack: LocalStack) {
     return {
       home,
       loginFile: join(home, ".config/agent-tools/login.json"),
+      start,
       run: (...argv: string[]) => run(argv),
       runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
       /** Runs `login` and answers Clerk's approval page once the code appears. */
@@ -96,8 +100,10 @@ export async function createClients(stack: LocalStack) {
     };
   }
 
-  async function createSignedInMachine() {
-    const machine = await createMachine();
+  async function createSignedInMachine(
+    options?: Parameters<typeof createMachine>[0],
+  ) {
+    const machine = await createMachine(options);
     const { exitCode, stderr } = await machine.login({ approvedBy: OWNER });
     if (exitCode !== 0) throw new Error(stderr);
     return machine;
