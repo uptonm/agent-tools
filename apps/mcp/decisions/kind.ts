@@ -1,0 +1,73 @@
+/**
+ * What waits for the owner and isn't a tool call, such as a suggested change to
+ * a spec. Each kind of it has one entry in `decision-kinds.ts`.
+ */
+
+/** One decision, for the kind that it belongs to. */
+export interface Asked {
+  readonly userId: string;
+  /** The decision's own ID. Its page is `/approvals/<id>`. */
+  readonly id: string;
+  /** What it's about, by the ID that its module gave it. */
+  readonly about: string;
+}
+
+/** What the owner is shown, as things are now. An answer only counts for exactly this. */
+export interface Shown<Details = unknown> {
+  /** In Agent Tools' own words, such as "Change Backups". Nothing here is an agent's. */
+  readonly title: string;
+  /** Which agent asks. Left out when none does. */
+  readonly from?: { readonly name: string; readonly returnsTo: string };
+  /** Why, in the agent's words. The page marks them as somebody else's. */
+  readonly words?: string;
+  /** Instead of a yes, one of these. Two suggestions for one paragraph are two choices. */
+  readonly choices?: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
+  /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. */
+  readonly details?: Details;
+}
+
+/**
+ * What a kind of decision looks like, and what each answer does.
+ *
+ * An answer is saved first and then carried out: at once, and up to four times
+ * more in the next 17 hours if that fails. It's also repeated when it had
+ * worked and the server stopped before it could note that. So `yes`, `choose`
+ * and `no` each have to notice that it's done already, and then return.
+ *
+ * Any error counts as "try again later". `NotAgain` says that it won't help.
+ */
+export interface DecisionKind<Details = unknown> {
+  /** Undefined once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. */
+  show(asked: Asked): Promise<Shown<Details> | undefined>;
+  /** Left out when the owner can't just say yes. */
+  yes?(asked: Asked): Promise<void>;
+  /** For `Shown.choices`. The choice was one of them when the owner answered. */
+  choose?(asked: Asked, choice: string): Promise<void>;
+  /** With the owner's own sentence, if they wrote one. Left out when they can't say no. */
+  no?(asked: Asked, why: string | undefined): Promise<void>;
+  /** When its time is over and nobody answered. It's not a yes, so it may never do what only the owner decides. */
+  late?(asked: Asked): Promise<void>;
+}
+
+/** Why it can't be carried out, however often it's tried. The owner reads the message. */
+export class NotAgain extends Error {}
+
+/** What a module says when it puts something in front of the owner. */
+export interface NewDecision {
+  /** Its entry in `decision-kinds.ts`. */
+  readonly kind: string;
+  /** The module's own ID for it. While one waits, asking about the same again changes nothing. */
+  readonly about: string;
+  /** For the notification. A lock screen shows it to anybody, so nothing private. */
+  readonly notice: {
+    /** In Agent Tools' own words. Starts with what it is: "Suggestion: Backups". */
+    readonly title: string;
+    /** An agent's words are in quotes. */
+    readonly text: string;
+  };
+  /** When its time is over. Without one, it waits for as long as it takes. */
+  readonly endsAt?: Date;
+}
