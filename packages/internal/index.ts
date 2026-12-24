@@ -106,6 +106,7 @@ export {
   type Plan,
   planned,
 } from "./plan";
+export { definePlannedTool, type PlannedTool } from "./planned";
 export {
   type DeviceSearch,
   hasManifest,

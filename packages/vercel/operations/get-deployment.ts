@@ -12,6 +12,11 @@ const deploymentSchema = z.object({
   url: z.string().nullish().default(null),
   readyState: readyStateSchema,
   readySubstate: z.string().nullish().default(null),
+  readyStateReason: z.string().nullish().default(null),
+  errorCode: z.string().nullish(),
+  errorMessage: z.string().nullish(),
+  errorStep: z.string().nullish().default(null),
+  errorLink: z.string().nullish().default(null),
   target: z.string().nullish().default(null),
   alias: z.array(z.string()).default([]),
   gitSource: z
@@ -29,6 +34,7 @@ export async function getDeployment(client: VercelClient, idOrUrl: string) {
   const path = deploymentPath("v13", idOrUrl);
   const deployment = await client.get(path, {}, deploymentSchema);
   const { gitSource, meta, createdAt, buildingAt, ready } = deployment;
+  const { errorCode: code = null, errorMessage: message = null } = deployment;
   const described = commitOf(meta);
   return {
     id: deployment.id,
@@ -36,6 +42,16 @@ export async function getDeployment(client: VercelClient, idOrUrl: string) {
     url: deployment.url,
     state: deployment.readyState,
     readySubstate: deployment.readySubstate,
+    stateReason: deployment.readyStateReason,
+    /** Why it failed or was canceled. The build log says more. */
+    error:
+      code || message
+        ? {
+            ...{ code, message },
+            step: deployment.errorStep,
+            link: deployment.errorLink,
+          }
+        : null,
     target: deployment.target,
     aliases: deployment.alias,
     commit: gitSource?.sha
