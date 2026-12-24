@@ -18,6 +18,12 @@ export interface ToolContext {
    * tool that could break one has to refuse.
    */
   ownHosts?(): Promise<readonly string[]>;
+  /**
+   * The MAC and IP addresses of the machine at home, while the tool runs there.
+   * Left out elsewhere. A tool that could cut that machine off refuses when it
+   * recognizes it, and otherwise says in its preview that it can't tell.
+   */
+  readonly ownAddresses?: readonly string[];
   /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
   readonly answer?: { readonly choice: string; readonly state: string };
 }

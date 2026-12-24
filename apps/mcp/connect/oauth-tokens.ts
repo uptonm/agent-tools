@@ -71,11 +71,13 @@ async function checkTies(
  *
  * A service may take each refresh token only once. So whoever refreshes holds
  * the row until the new pair is saved, and whoever waited for it finds that
- * pair instead of spending the old one again.
+ * pair instead of spending the old one again. With `skipLocked` nobody waits,
+ * and it returns undefined: for when nobody needs the token right now.
  */
 export async function readSignIn(
   userId: string,
   connector: Connector,
+  options?: { skipLocked: true },
 ): Promise<Values | undefined> {
   const { service, label } = connector;
   const saved = await readConnection(userId, service);
@@ -84,7 +86,7 @@ export async function readSignIn(
   if (isFresh(saved)) return forTools(saved);
 
   const { steps, clientFor } = await stepsOf(userId, connector);
-  const renewed = await changeConnection(userId, service, async (current) => {
+  const renew = async (current: Values): Promise<Values> => {
     if (isFresh(current)) return current;
     const { refreshToken } = current;
     if (!refreshToken) {
@@ -100,7 +102,8 @@ export async function readSignIn(
       ...tokens,
       refreshToken: tokens.refreshToken ?? refreshToken,
     });
-  });
+  };
+  const renewed = await changeConnection(userId, service, renew, options);
   return renewed && forTools(renewed);
 }
 

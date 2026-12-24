@@ -13,10 +13,15 @@ export const listFileAccessTool = defineServerTool("drive", {
   async run({ file }, google) {
     const { id, title, viewUrl } = await findFile(google, file);
     const permissions = await listPermissions(google, id);
+    const about = { id, name: title, url: viewUrl };
+    if (permissions.length === 0) {
+      return untrusted({
+        ...about,
+        note: "Google doesn't say who can open it. That doesn't mean nobody can.",
+      });
+    }
     return untrusted({
-      id,
-      name: title,
-      url: viewUrl,
+      ...about,
       access: permissions.map(
         ({ type, role, emailAddress, displayName, expirationTime }) => ({
           type,

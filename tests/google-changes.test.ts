@@ -1,5 +1,4 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { google } from "@agent-tools/google";
 import {
   AnswerOutdated,
   ServiceAsks,
@@ -18,6 +17,7 @@ import {
   unsaid,
 } from "./fake-google-servers";
 import { accessTo, OLD_SCOPES } from "./fake-google-sign-in";
+import { googleTools } from "./google-tools";
 
 /** The tools that write, send, plan and share. They all go through Google's own servers for agents. */
 
@@ -32,7 +32,7 @@ const contextWith = (
 const everything = contextWith(accessTo());
 
 function find(name: string) {
-  const tool = google.tools.find((each) => each.name === `google_${name}`);
+  const tool = googleTools.find((each) => each.name === `google_${name}`);
   if (!tool) throw new Error(`No tool ${name}.`);
   return tool;
 }
@@ -72,7 +72,7 @@ afterEach(() => {
   expect(faults).toEqual([]);
 });
 
-const CHANGING = google.tools.filter(({ effect }) => effect !== "read");
+const CHANGING = googleTools.filter(({ effect }) => effect !== "read");
 
 test("whatever others get to see, or can't be undone, always asks", () => {
   const free = CHANGING.filter(({ alwaysAsks }) => !alwaysAsks);
@@ -515,16 +515,36 @@ test("a folder isn't private just because Google doesn't say who can open it", a
   unsaid.clear();
 });
 
+test("the list of who can open a file says so when Google doesn't tell", async () => {
+  unsaid.add("file-id-of-the-document");
+  const { content } = await call("drive_list_file_access", { file: "Notes" });
+  expect(content).toEqual({
+    id: "file-id-of-the-document",
+    name: "Notes",
+    url: "https://drive.google.com/open?id=file-id-of-the-document",
+    note: "Google doesn't say who can open it. That doesn't mean nobody can.",
+  });
+  unsaid.clear();
+});
+
 test("a file isn't picked by its name while there may be another one", async () => {
   const count = allFiles.length;
-  for (let number = 0; number < 100; number++) {
-    allFiles.push({
-      id: `id-of-one-of-many-files-${number}`,
-      name: `Notes ${number}`,
-      mimeType: "text/plain",
-      webViewLink: "https://drive.google.com/",
-    });
-  }
+  const add = (many: number) => {
+    for (let number = 0; number < many; number++) {
+      allFiles.push({
+        id: `id-of-one-of-many-files-${allFiles.length}`,
+        name: `Notes ${number}`,
+        mimeType: "text/plain",
+        webViewLink: "https://drive.google.com/",
+      });
+    }
+  };
+  add(100);
+  servers.endsEmpty = true;
+  expect(await previewOf("drive_trash_file", { file: "Notes" })).toContain(
+    "File: Notes\n",
+  );
+  add(400);
   const before = changes().length;
   expect(await errorOf(change("drive_trash_file", { file: "Notes" }))).toEqual({
     code: "ambiguous",

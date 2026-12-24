@@ -11,19 +11,22 @@ import { pickOne } from "./pick-one";
 
 /** One condition, such as `{ email: { email: "ada@example.com" } }`. */
 const ruleSchema = z.record(z.string(), z.unknown());
+export type Rule = z.output<typeof ruleSchema>;
 
-const policySchema = z.object({
+export const policySchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
+  /** Whether several applications can use it. Otherwise it belongs to one. */
+  reusable: z.boolean().nullish(),
   /** allow, deny, bypass, or non_identity for a service token. */
   decision: z.string().nullish(),
   include: z.array(ruleSchema).nullish(),
   require: z.array(ruleSchema).nullish(),
   exclude: z.array(ruleSchema).nullish(),
 });
-type Policy = z.output<typeof policySchema>;
+export type Policy = z.output<typeof policySchema>;
 
-const applicationSchema = z.object({
+export const applicationSchema = z.object({
   id: z.string(),
   name: z.string().default(""),
   type: z.string().nullish(),
@@ -32,11 +35,14 @@ const applicationSchema = z.object({
     .array(z.object({ type: z.string().nullish(), uri: z.string().nullish() }))
     .nullish(),
   policies: z.array(policySchema).nullish(),
+  session_duration: z.string().nullish(),
   created_at: z.string().nullish(),
   updated_at: z.string().nullish(),
 });
 
-const serviceTokenSchema = z.object({
+export type Application = z.output<typeof applicationSchema>;
+
+export const serviceTokenSchema = z.object({
   id: z.string(),
   name: z.string().nullish(),
   duration: z.string().nullish(),
@@ -58,7 +64,7 @@ const RULE_VALUES = [
 ] as const;
 
 /** `email ada@example.com`. Of a kind we don't know, only its name. */
-function describeRule(rule: z.output<typeof ruleSchema>): string {
+export function describeRule(rule: Rule): string {
   return Object.entries(rule)
     .map(([kind, condition]) => {
       const { data = {} } = ruleSchema.safeParse(condition);
@@ -70,20 +76,64 @@ function describeRule(rule: z.output<typeof ruleSchema>): string {
     .join(", ");
 }
 
-const summarizePolicy = (policy: Policy) => ({
+export const summarizePolicy = (policy: Policy) => ({
   id: policy.id,
   name: policy.name ?? null,
+  isShared: policy.reusable ?? false,
   decision: policy.decision ?? null,
   include: (policy.include ?? []).map(describeRule),
   require: (policy.require ?? []).map(describeRule),
   exclude: (policy.exclude ?? []).map(describeRule),
 });
 
-const pathOf = (account: Account, rest: string) =>
+export const accessPath = (account: Account, rest: string) =>
   `/accounts/${pathPart(account.id)}/access/${rest}`;
 
 const eachApplication = (client: CloudflareClient, account: Account) =>
-  client.each(pathOf(account, "apps"), {}, applicationSchema);
+  client.each(accessPath(account, "apps"), {}, applicationSchema);
+
+export const readApplications = (client: CloudflareClient, account: Account) =>
+  Array.fromAsync(eachApplication(client, account));
+
+/** Those of one application, or else the ones that several can share. */
+const eachPolicy = (
+  client: CloudflareClient,
+  account: Account,
+  application?: Application,
+) =>
+  client.each(
+    accessPath(
+      account,
+      application ? `apps/${pathPart(application.id)}/policies` : "policies",
+    ),
+    {},
+    policySchema,
+  );
+
+export const readPolicies = (...from: Parameters<typeof eachPolicy>) =>
+  Array.fromAsync(eachPolicy(...from));
+
+const eachServiceToken = (client: CloudflareClient, account: Account) =>
+  client.each(accessPath(account, "service_tokens"), {}, serviceTokenSchema);
+
+export const readServiceTokens = (client: CloudflareClient, account: Account) =>
+  Array.fromAsync(eachServiceToken(client, account));
+
+export const summarizeApplication = (each: Application) => ({
+  id: each.id,
+  name: each.name,
+  type: each.type ?? null,
+  domain: each.domain ?? null,
+  destinations: (each.destinations ?? []).flatMap(({ uri }) => uri ?? []),
+  policies: (each.policies ?? []).map(({ id, name, decision }) => ({
+    id,
+    name: name ?? null,
+    decision: decision ?? null,
+  })),
+  sessionDuration: each.session_duration ?? null,
+  createdAt: each.created_at ?? null,
+  updatedAt: each.updated_at ?? null,
+});
 
 export async function listApplications(
   client: CloudflareClient,
@@ -94,43 +144,39 @@ export async function listApplications(
     eachApplication(client, account),
     limit,
   );
-  const applications = items.map((each) => ({
-    id: each.id,
-    name: each.name,
-    type: each.type ?? null,
-    domain: each.domain ?? null,
-    destinations: (each.destinations ?? []).flatMap(({ uri }) => uri ?? []),
-    policies: (each.policies ?? []).map(({ id, name, decision }) => ({
-      id,
-      name: name ?? null,
-      decision: decision ?? null,
-    })),
-    createdAt: each.created_at ?? null,
-    updatedAt: each.updated_at ?? null,
-  }));
-  return { applications, hasMore };
+  return { applications: items.map(summarizeApplication), hasMore };
 }
 
-/** Those of one application, or else the ones that several can share. */
 export async function listPolicies(
   client: CloudflareClient,
   account: Account,
   { application, limit }: { application?: string; limit: number },
 ) {
-  const { id } = application
+  const found = application
     ? pickOne(
         "Access application",
         application,
-        await Array.fromAsync(eachApplication(client, account)),
+        await readApplications(client, account),
       )
-    : {};
-  const path = id ? `apps/${pathPart(id)}/policies` : "policies";
+    : undefined;
   const { items, hasMore } = await takeItems(
-    client.each(pathOf(account, path), {}, policySchema),
+    eachPolicy(client, account, found),
     limit,
   );
   return { policies: items.map(summarizePolicy), hasMore };
 }
+
+export const summarizeServiceToken = (
+  each: z.output<typeof serviceTokenSchema>,
+) => ({
+  id: each.id,
+  name: each.name ?? null,
+  duration: each.duration ?? null,
+  expiresAt: each.expires_at ?? null,
+  lastSeenAt: each.last_seen_at ?? null,
+  isEnabled: each.enabled ?? true,
+  leakReportedAt: each.leak_reported_at ?? null,
+});
 
 export async function listServiceTokens(
   client: CloudflareClient,
@@ -138,17 +184,8 @@ export async function listServiceTokens(
   limit: number,
 ) {
   const { items, hasMore } = await takeItems(
-    client.each(pathOf(account, "service_tokens"), {}, serviceTokenSchema),
+    eachServiceToken(client, account),
     limit,
   );
-  const serviceTokens = items.map((each) => ({
-    id: each.id,
-    name: each.name ?? null,
-    duration: each.duration ?? null,
-    expiresAt: each.expires_at ?? null,
-    lastSeenAt: each.last_seen_at ?? null,
-    isEnabled: each.enabled ?? true,
-    leakReportedAt: each.leak_reported_at ?? null,
-  }));
-  return { serviceTokens, hasMore };
+  return { serviceTokens: items.map(summarizeServiceToken), hasMore };
 }

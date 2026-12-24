@@ -16,6 +16,7 @@ import { getSystem, listSystems } from "../packages/beszel/operations/systems";
 import {
   BESZEL_CODE,
   BESZEL_EMAIL,
+  BESZEL_LOG,
   BESZEL_PASSWORD,
   BESZEL_TOKEN,
   startFakeBeszel,
@@ -295,7 +296,8 @@ test("a hub whose records changed shape is reported, not guessed at", async () =
 function call(name: string, input: object = {}, fields = {}) {
   const tool = beszel.tools.find((each) => each.name === `beszel_${name}`);
   if (!tool) throw new Error(`No tool ${name}.`);
-  return tool.run(input, contextWith(fields));
+  // biome-ignore lint/suspicious/noExplicitAny: each test checks the shape it needs.
+  return tool.run(input, contextWith(fields)) as Promise<any>;
 }
 const contextWith = (fields: Record<string, string>) => ({
   userId: "user_owner",
@@ -309,10 +311,37 @@ const contextWith = (fields: Record<string, string>) => ({
   },
 });
 
-test("every tool only reads, and takes the inputs home's commands took", async () => {
-  expect(beszel.tools).toHaveLength(9);
-  for (const { effect } of beszel.tools) expect(effect).toBe("read");
+test("each tool says what it does to the world", () => {
+  const namesWith = (effect: string) =>
+    beszel.tools
+      .filter((tool) => tool.effect === effect)
+      .map(({ name }) => name.replace("beszel_", ""));
+  expect(namesWith("read")).toHaveLength(12);
+  expect(namesWith("write")).toEqual([
+    "create_alert",
+    "create_quiet_hours",
+    "add_system",
+  ]);
+  expect(namesWith("destructive")).toEqual([
+    "update_alert",
+    "delete_alert",
+    "delete_quiet_hours",
+    "rename_system",
+    "pause_system",
+    "resume_system",
+    "delete_system",
+  ]);
+  const free = beszel.tools.filter(
+    ({ effect, alwaysAsks }) => effect !== "read" && !alwaysAsks,
+  );
+  expect(free.map(({ name }) => name)).toEqual([
+    "beszel_create_alert",
+    "beszel_rename_system",
+    "beszel_resume_system",
+  ]);
+});
 
+test("every reading tool takes the inputs home's commands took", async () => {
   expect(await call("list_systems", { status: "down" })).toMatchObject({
     systems: [{ name: "atlas" }],
   });
@@ -373,4 +402,191 @@ test("the status sums up the hub, and says what is missing", async () => {
     code: "invalid_input",
     message: expect.stringContaining("http://"),
   });
+});
+
+/** The same for a change that somebody allowed. */
+const change = (name: string, input: object) =>
+  call(name, { ...input, confirm: true });
+/** What a person sees who is asked to allow it. */
+const previewOf = async (name: string, input: object) =>
+  (
+    await beszel.tools
+      .find((each) => each.name === `beszel_${name}`)
+      ?.describe?.(input, contextWith({}))
+  )?.preview;
+
+const rowsOf = (collection: string) => hub.records[collection] ?? [];
+
+test("an alert is made, changed and deleted, and there's one of a type", async () => {
+  const input = { system: "atlas", type: "Disk", threshold: 90 };
+  expect(await previewOf("create_alert", input)).toBe(
+    "Would send you a notification about atlas when Disk is above 90% for 10 min.",
+  );
+  await change("create_alert", input);
+  const { alerts } = await call("list_alerts", { system: "atlas" });
+  const alert = alerts.find((each: { type: string }) => each.type === "Disk");
+  expect(alert).toMatchObject({ threshold: 90, minMinutes: 10 });
+  await expect(change("create_alert", input)).rejects.toThrow(
+    `Change it with beszel_update_alert: ${alert.id}.`,
+  );
+
+  const wanted = { alert: alert.id, threshold: 80 };
+  expect(await previewOf("update_alert", wanted)).toBe(
+    "The alert on atlas when Disk is above 90% for 10 min.\nThreshold: 90 becomes 80",
+  );
+  await change("update_alert", wanted);
+  expect(rowsOf("alerts").find(({ id }) => id === alert.id)).toMatchObject({
+    value: 80,
+    min: 10,
+  });
+  // The other alerts are as before.
+  expect(rowsOf("alerts")[0]).toMatchObject({ name: "CPU", value: 80 });
+
+  expect(await previewOf("delete_alert", { alert: alert.id })).toContain(
+    "The alert on atlas when Disk is above 80% for 10 min would be gone.",
+  );
+  await change("delete_alert", { alert: alert.id });
+  expect(rowsOf("alerts").map(({ id }) => id)).toEqual(["alert1", "alert2"]);
+});
+
+test("quiet hours are shown in UTC, and belong to whoever is signed in", async () => {
+  const once = {
+    system: "boris",
+    start: "2099-12-24T22:00:00-05:00",
+    end: "2099-12-25T07:00:00-05:00",
+  };
+  expect(await previewOf("create_quiet_hours", once)).toBe(
+    "Would mean no notifications about boris, from 2099-12-25 03:00 to 2099-12-25 12:00 UTC, also when something is down.",
+  );
+  await change("create_quiet_hours", once);
+  expect(rowsOf("quiet_hours").at(-1)).toMatchObject({
+    user: "user1",
+    system: "sys1",
+    type: "one-time",
+    start: "2099-12-25T03:00:00.000Z",
+  });
+  expect(
+    await previewOf("create_quiet_hours", {
+      ...once,
+      system: undefined,
+      allSystems: true,
+      daily: true,
+    }),
+  ).toContain("about every system, every day from 03:00 to 12:00 UTC");
+
+  const { quietHours } = await call("list_quiet_hours");
+  expect(quietHours).toMatchObject([
+    { systemName: "boris", daily: false },
+    { id: "quiet1", systemName: null, daily: true },
+  ]);
+  const [{ id }] = quietHours;
+  expect(await previewOf("delete_quiet_hours", { id })).toContain("boris");
+  await change("delete_quiet_hours", { id });
+  expect(rowsOf("quiet_hours")).toHaveLength(1);
+});
+
+test("a system is added, renamed, paused, resumed and deleted", async () => {
+  const input = { name: "nas", host: "192.0.2.30" };
+  expect(await previewOf("add_system", input)).toContain(
+    "the hub would connect to 192.0.2.30 on port 45876",
+  );
+  await change("add_system", input);
+  expect(rowsOf("systems").at(-1)).toMatchObject({
+    ...input,
+    port: "45876",
+    users: ["user1"],
+  });
+
+  await change("rename_system", { system: "nas", name: "storage" });
+  await expect(
+    change("rename_system", { system: "storage", name: "Boris" }),
+  ).rejects.toThrow("Another system is called boris (sys1) already.");
+
+  const system = "storage";
+  expect(await previewOf("pause_system", { system })).toContain(
+    "None of its alerts fire until it's resumed",
+  );
+  await change("pause_system", { system });
+  expect(rowsOf("systems").at(-1)).toMatchObject({ status: "paused" });
+  await change("resume_system", { system });
+  expect(rowsOf("systems").at(-1)).toMatchObject({ status: "pending" });
+  await expect(change("resume_system", { system })).rejects.toThrow(
+    "storage isn't paused. It's pending.",
+  );
+
+  expect(await previewOf("delete_system", { system: "boris" })).toContain(
+    "with everything Beszel recorded about it, and your alerts on it: 1. That can't be undone.",
+  );
+  await change("delete_system", { system });
+  expect(rowsOf("systems").map(({ name }) => name)).not.toContain("storage");
+});
+
+test("a system that goes up or down leaves the previews as they are", async () => {
+  // An approval only counts while the preview is word for word the same.
+  const previews = async () => [
+    await previewOf("rename_system", { system: "atlas", name: "atlas-2" }),
+    await previewOf("pause_system", { system: "atlas" }),
+    await previewOf("delete_system", { system: "atlas" }),
+  ];
+  const before = await previews();
+  expect(before[1]).toStartWith("Beszel would stop watching atlas, at ");
+  const row = rowsOf("systems").find(({ name }) => name === "atlas");
+  if (row?.status !== "down") throw new Error("atlas isn't down.");
+  row.status = "up";
+  expect(await previews()).toEqual(before);
+});
+
+test("alert history, and a container's logs without colors", async () => {
+  expect((await call("list_alert_history")).history).toMatchObject([
+    { type: "CPU", systemName: "boris", value: 91.5, resolvedAt: null },
+    { type: "Status", resolvedAt: "2026-07-10T08:05:00.000Z" },
+  ]);
+  const input = { system: "boris", container: "caddy" };
+  expect(await call("get_container_logs", { ...input, lines: 2 })).toEqual({
+    system: "boris",
+    container: "caddy",
+    logs: `${BESZEL_LOG}\nlast line`,
+    truncated: true,
+  });
+});
+
+test.each([
+  ["create_alert", { system: "boris", type: "Memory" }, "Send a threshold"],
+  [
+    "create_alert",
+    { system: "boris", type: "Status", threshold: 3 },
+    "has no threshold",
+  ],
+  ["create_alert", { system: "boris", type: "Fans" }, "type"],
+  ["update_alert", { alert: "alert1" }, "Nothing to change"],
+  ["update_alert", { alert: "nope", minutes: 5 }, "beszel_list_alerts"],
+  [
+    "create_quiet_hours",
+    { start: "2099-01-01T00:00:00Z", end: "2099-01-02T00:00:00Z" },
+    "Send a system or allSystems",
+  ],
+  [
+    "create_quiet_hours",
+    {
+      system: "boris",
+      start: "2099-01-02T00:00:00Z",
+      end: "2099-01-01T00:00:00Z",
+    },
+    "after the start",
+  ],
+  ["delete_quiet_hours", { id: "nope" }, "beszel_list_quiet_hours"],
+  ["add_system", { name: "boris", host: "192.0.2.31" }, "already"],
+  ["add_system", { name: "x", host: "192.0.2.10" }, "as atlas"],
+  ["add_system", { name: "x", host: "http://192.0.2.9/" }, "IP address"],
+])("%s refuses %j", async (name, input, message) => {
+  const before = structuredClone(hub.records);
+  await expect(change(name, input)).rejects.toThrow(message);
+  expect(hub.records).toEqual(before);
+});
+
+test("a user who may only read is told so", async () => {
+  hub.state.readOnly = true;
+  await expect(change("pause_system", { system: "boris" })).rejects.toThrow(
+    "Beszel didn't let this user change that",
+  );
 });

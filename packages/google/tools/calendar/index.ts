@@ -16,6 +16,10 @@ export const calendarTools: readonly Tool[] = [
   ...getEventTool,
   ...listCalendarsTool,
   ...getFreeBusyTool,
+];
+
+/** Through Google's servers. Offered once `packages/google/parts.ts` says so. */
+export const calendarChanges: readonly Tool[] = [
   createEventTool,
   createMeetingTool,
   updateEventTool,

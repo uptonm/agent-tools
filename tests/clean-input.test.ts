@@ -1,13 +1,16 @@
 import { expect, test } from "bun:test";
-import { catalog } from "@agent-tools/catalog";
+import { catalog as offered } from "@agent-tools/catalog";
 import { defineTool } from "@agent-tools/internal";
 import { z } from "zod";
 import { json } from "../packages/assistant/tools/inputs";
 import { proxied } from "../packages/cloudflare/tools/inputs";
 import { list } from "../packages/google/tools/inputs";
 import { issueRef, text } from "../packages/linear/tools/inputs";
+import { CLOUDFLARE_CASES } from "./cloudflare-cases";
 import { CONNECTOR_CASES } from "./connector-cases";
+import { changesThroughServers } from "./google-tools";
 import { HOME_LAB_CASES } from "./home-lab-cases";
+import { callsOf } from "./tool-case";
 
 // What the owner is shown has to be what runs, not what the agent typed.
 
@@ -62,6 +65,8 @@ test("bad input is refused as it is by the tool itself", () => {
   expect(() => tool.clean({ body: " " })).toThrow("Too small");
   expect(() => tool.clean({ boddy: "a" })).toThrow("Unrecognized key");
 });
+
+const catalog = [...new Set([...offered, ...changesThroughServers])];
 
 const ID = "0123456789abcdef0123456789abcdef";
 const ZONE = { zone: "example.com", record: ID };
@@ -129,6 +134,7 @@ const MORE_CALLS: Record<string, object> = {
   },
   cloudflare_update_dns_record: { ...ZONE, proxied: "on", comment: "a" },
   cloudflare_delete_dns_record: ZONE,
+  ...callsOf(CLOUDFLARE_CASES),
 };
 const CALLS: Record<string, object> = Object.assign(
   {},

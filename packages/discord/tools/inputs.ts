@@ -42,7 +42,7 @@ export const emoji = z
   // As it looks in a message: <:name:id>, or <a:name:id> when it moves.
   .transform((value) => value.replace(/^<a?:(\w+:\d+)>$/, "$1"))
   .describe(
-    "An emoji, such as 👍. For one of the server's own: name:id, as discord_get_messages shows it.",
+    "An emoji, such as 👍. For one of the server's own: name:id, from discord_list_emojis.",
   );
 
 export const limit = (most: number, byDefault: number) =>

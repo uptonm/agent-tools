@@ -1,39 +1,34 @@
-import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiClient } from "../client";
-import { firstText, textOf } from "../record";
-import { getFromCollection } from "./collections/collection";
-import { connectedClients, knownClients } from "./collections/devices";
+import type { UnifiContext } from "../context";
+import {
+  describeClient,
+  type FoundClient,
+  findConnected,
+  findKnown,
+} from "./find-client";
 import { findOfficialPath } from "./find-official";
+import { guardOwnClient } from "./own-machine";
+import { lines, type Plan } from "./plan";
 
-async function findConnected(client: UnifiClient, ref: string) {
-  const found = await getFromCollection(client, connectedClients, ref);
+export async function planBlock(
+  context: UnifiContext,
+  ref: string,
+): Promise<Plan> {
+  const { client } = context;
+  const found = await findKnown(client, ref);
+  const { mac, name } = found;
   return {
-    mac: textOf(found, "mac"),
-    name: firstText(found, "name", "hostname", "mac"),
+    description: lines(
+      `Now: ${describeClient(found)}`,
+      "Would change: blocked, so it can't get on the network until it's unblocked",
+      await guardOwnClient(context, found),
+    ),
+    async apply() {
+      await client.command("stamgr", { cmd: "block-sta", mac });
+      return { client: name, mac, blocked: true };
+    },
   };
-}
-
-/** A blocked client isn't connected, so this also looks among all known ones. */
-async function findKnown(client: UnifiClient, ref: string) {
-  try {
-    return await findConnected(client, ref);
-  } catch (error) {
-    if (!(error instanceof ToolError) || error.code !== "not_found") {
-      throw error;
-    }
-  }
-  const found = await getFromCollection(client, knownClients, ref);
-  return {
-    mac: textOf(found, "mac"),
-    name: firstText(found, "name", "hostname", "mac"),
-  };
-}
-
-export async function blockClient(client: UnifiClient, ref: string) {
-  const { mac, name } = await findKnown(client, ref);
-  await client.command("stamgr", { cmd: "block-sta", mac });
-  return { client: name, mac, blocked: true };
 }
 
 export async function unblockClient(client: UnifiClient, ref: string) {
@@ -43,10 +38,33 @@ export async function unblockClient(client: UnifiClient, ref: string) {
 }
 
 /** Kicks it off the network. Most devices come straight back. */
-export async function reconnectClient(client: UnifiClient, ref: string) {
-  const { mac, name } = await findConnected(client, ref);
-  await client.command("stamgr", { cmd: "kick-sta", mac });
-  return { client: name, mac, disconnected: true };
+export async function planReconnect(
+  context: UnifiContext,
+  ref: string,
+): Promise<Plan> {
+  const { client } = context;
+  const found = await findConnected(client, ref);
+  const { mac, name } = found;
+  return {
+    description: lines(
+      `Now: ${describeClient(found)}`,
+      "Would change: taken off the network. Most devices come straight back",
+      await guardOwnClient(context, found),
+    ),
+    async apply() {
+      await client.command("stamgr", { cmd: "kick-sta", mac });
+      return { client: name, mac, disconnected: true };
+    },
+  };
+}
+
+async function setGuestAccess(
+  client: UnifiClient,
+  { mac }: FoundClient,
+  input: { action: string; timeLimitMinutes?: number },
+) {
+  const path = await findOfficialPath(client, "clients", mac);
+  await client.official.post(`${path}/actions`, input, z.unknown());
 }
 
 export async function authorizeGuest(
@@ -54,15 +72,33 @@ export async function authorizeGuest(
   ref: string,
   minutes: number | undefined,
 ) {
-  const { mac, name } = await findConnected(client, ref);
-  const path = await findOfficialPath(client, "clients", mac);
-  await client.official.post(
-    `${path}/actions`,
-    {
-      action: "AUTHORIZE_GUEST_ACCESS",
-      ...(minutes === undefined ? {} : { timeLimitMinutes: minutes }),
-    },
-    z.unknown(),
-  );
+  const found = await findConnected(client, ref);
+  await setGuestAccess(client, found, {
+    action: "AUTHORIZE_GUEST_ACCESS",
+    ...(minutes !== undefined && { timeLimitMinutes: minutes }),
+  });
+  const { mac, name } = found;
   return { client: name, mac, authorized: true, minutes: minutes ?? null };
+}
+
+export async function planGuestEnd(
+  context: UnifiContext,
+  ref: string,
+): Promise<Plan> {
+  const { client } = context;
+  const found = await findConnected(client, ref);
+  const { mac, name } = found;
+  return {
+    description: lines(
+      `Now: ${describeClient(found)}`,
+      "Would change: off the guest network, until somebody lets it in again or it uses a voucher",
+      await guardOwnClient(context, found),
+    ),
+    async apply() {
+      await setGuestAccess(client, found, {
+        action: "UNAUTHORIZE_GUEST_ACCESS",
+      });
+      return { client: name, mac, authorized: false };
+    },
+  };
 }

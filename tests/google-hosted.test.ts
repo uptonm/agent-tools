@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Pool } from "pg";
+import { OFFERS_CHANGES } from "../packages/google/parts";
 import { connectService } from "./check-connector-case";
 import { createClients, factsOn } from "./clients";
 import { OWNER } from "./fake-clerk";
@@ -252,12 +253,13 @@ test("an old sign-in keeps working, and connecting again replaces it without end
   const old = await savedSignIn();
   expect(await listFiles()).toBe(0);
   const folder = { name: "Trips", confirm: true };
-  const { stderr } = await machine.run(
-    ...toArgs("drive_create_folder", folder),
-  );
-  expect(stderr).toBe(
-    "unauthorized: Google access doesn't include changing files in Drive. Connect Google again on the Connectors page and tick every box.\n",
-  );
+  const makeFolder = () =>
+    machine.run(...toArgs("drive_create_folder", folder));
+  if (OFFERS_CHANGES) {
+    expect((await makeFolder()).stderr).toBe(
+      "unauthorized: Google access doesn't include changing files in Drive. Connect Google again on the Connectors page and tick every box.\n",
+    );
+  }
   const page = await see();
   expect(page).toContain("Working");
   // It says what's new, and that takes nothing away.
@@ -273,8 +275,11 @@ test("an old sign-in keeps working, and connecting again replaces it without end
   expect(await noticeAfter(browser, back)).toBe("Google is connected.");
   expect(await listFiles()).toBe(0);
   expect(await see()).not.toContain("Not allowed");
-  const made = await machine.run(...toArgs("drive_create_folder", folder));
-  expect(JSON.parse(made.stdout)).toMatchObject({ id: expect.any(String) });
+  if (OFFERS_CHANGES) {
+    expect(JSON.parse((await makeFolder()).stdout)).toMatchObject({
+      id: expect.any(String),
+    });
+  }
 
   // Google would end both, so the old one is left alone.
   const { encrypted_values } = await savedSignIn();
@@ -408,11 +413,12 @@ test("every tool gives the same answer through the compiled CLI and MCP", async 
   const written = new Set<string>();
   const note = join(await mkdtemp(join(stack.folder, "in-")), "note.txt");
   await writeFile(note, "Hi");
-  for (const [call, title, file] of [
+  const ways = [
     // The CLI takes a file from the disk.
     [viaCli, "By CLI", note],
     [viaMcp, "By MCP", Buffer.from("Hi").toString("base64")],
-  ] as const) {
+  ] as const;
+  for (const [call, title, file] of OFFERS_CHANGES ? ways : []) {
     const change = async (name: string, input: Record<string, unknown>) => {
       written.add(`google_${name}`);
       const result = await call(name, input);

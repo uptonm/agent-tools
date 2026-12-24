@@ -30,8 +30,8 @@ export const createCalendarEventTool = definePreviewedTool({
         isDay(start) === isDay(end) && asTime(end) > asTime(start),
       "The end must be after the start, and both a day or both a time.",
     ),
-  privateInputs: ["description"],
-  action: ({ calendar, title }) =>
-    `add "${title}" to the calendar "${calendar}"`,
+  privateInputs: ["title", "description"],
+  action: ({ calendar, start }) =>
+    `add an event on ${start.slice(0, 10)} to the calendar "${calendar}"`,
   ...planned(planEvent),
 });

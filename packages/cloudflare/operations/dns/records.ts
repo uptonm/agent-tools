@@ -57,6 +57,16 @@ const eachRecord = (
 export const readAllRecords = (client: CloudflareClient, zone: ZoneRef) =>
   Array.fromAsync(eachRecord(client, zone, {}, 1_000));
 
+/** Reads each zone's records only once, however often they're asked for. */
+export function recordReader(client: CloudflareClient) {
+  const read = new Map<string, Promise<readonly DnsRecord[]>>();
+  return (zone: ZoneRef) => {
+    const records = read.get(zone.id) ?? readAllRecords(client, zone);
+    read.set(zone.id, records);
+    return records;
+  };
+}
+
 export async function listRecords(
   client: CloudflareClient,
   zoneRef: string,

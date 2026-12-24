@@ -32,13 +32,31 @@ const isPrivate = (address: string) =>
   isIn(address, "172.16.0.0", 12) ||
   isIn(address, "192.168.0.0", 16);
 
+type Networks = Readonly<Record<string, NetworkInterfaceInfo[] | undefined>>;
+
+/** What a network without a MAC address of its own says it has. */
+const NO_MAC = "00:00:00:00:00:00";
+
+/**
+ * The MAC and IP addresses that others at home know this machine by.
+ * `networks` is what `networkInterfaces` gives.
+ */
+export function addressesIn(networks: Networks): string[] {
+  const all = Object.entries(networks)
+    .filter(([name]) => !NOT_HOME.test(name))
+    .flatMap(([, addresses = []]) => addresses)
+    .filter(({ internal }) => !internal)
+    .flatMap(({ mac, address }) => [mac, address]);
+  return [...new Set(all)].filter((each) => each !== NO_MAC);
+}
+
 /**
  * Every address next to `own`, and its own. Undefined when it isn't on a
  * network at home. `networks` is what `networkInterfaces` gives.
  */
 export function neighboursOf(
   own: string,
-  networks: Readonly<Record<string, NetworkInterfaceInfo[] | undefined>>,
+  networks: Networks,
 ): string[] | undefined {
   if (!z.ipv4().safeParse(own).success || !isPrivate(own)) return undefined;
   for (const [name, addresses = []] of Object.entries(networks)) {

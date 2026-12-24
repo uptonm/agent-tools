@@ -11,7 +11,11 @@ export const uptimeKuma: HomeBoxConnector = {
   group: "infrastructure",
   abilities: {
     look: ["See what's up and what's down", "See certificates and incidents"],
-    change: [],
+    change: [
+      "Add, change, pause and delete monitors",
+      "Plan maintenance",
+      "Post incidents on a public status page",
+    ],
   },
   runsOn: "home-box",
   access: "ask",

@@ -1,6 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import type { CloudflareContext } from "../../connect";
 import { isAtOrUnder, plainName } from "../names";
+import { ALREADY, lines, type Plan, refuse, refuseOwn } from "../plan";
 import { eachZone, findZone, type Zone } from "../zones";
 import { type RecordsOf, traceHost } from "./answers";
 import { findClash } from "./clash";
@@ -12,6 +13,7 @@ import {
   deleteRecord,
   type RecordValues,
   readAllRecords,
+  recordReader,
   showRecord,
   updateRecord,
 } from "./records";
@@ -38,15 +40,6 @@ export interface NewRecord {
 }
 
 export type RecordChanges = Partial<Omit<NewRecord, "zone" | "type">>;
-
-interface Plan {
-  /** What would change, for whoever has to confirm it. */
-  description: string;
-  apply(): Promise<object>;
-}
-
-const refuse = (message: string, preview?: string) =>
-  new ToolError("invalid_input", message, { preview });
 
 /** What Cloudflare would make of these values, or a refusal. */
 function settle(values: RecordValues, zone: Zone): RecordValues {
@@ -88,14 +81,12 @@ async function guardOwnHosts(
 ): Promise<void> {
   const hosts = await ownHosts();
   const zones = await Array.fromAsync(eachZone(client));
-  const read = new Map([[zone.id, Promise.resolve(records)]]);
-  const now: RecordsOf = (each) => {
-    const known = read.get(each.id) ?? readAllRecords(client, each);
-    read.set(each.id, known);
-    return known;
-  };
-  const then: RecordsOf = async (each) =>
-    each.id === zone.id ? changed : now(each);
+  const elsewhere = recordReader(client);
+  const withZone =
+    (own: readonly DnsRecord[]): RecordsOf =>
+    async (each) =>
+      each.id === zone.id ? own : elsewhere(each);
+  const [now, then] = [withZone(records), withZone(changed)];
 
   for (const host of hosts) {
     const [before, after] = [
@@ -103,9 +94,7 @@ async function guardOwnHosts(
       await traceHost(host, zones, then),
     ];
     if (JSON.stringify(before) !== JSON.stringify(after)) {
-      throw refuse(
-        `Agent Tools itself needs ${host}, and this would change a record it depends on. If you mean to, do it in Cloudflare's dashboard.`,
-      );
+      throw refuseOwn(host, "this would change a record it depends on");
     }
   }
 }
@@ -123,9 +112,6 @@ function guardClash(
     `The other record, ${clash.with.id}: ${describeRecord(clash.with)}`,
   );
 }
-
-const lines = (...parts: (string | undefined)[]) =>
-  parts.filter((part) => part !== undefined).join("\n");
 
 export async function planCreation(
   context: CloudflareContext,
@@ -192,7 +178,7 @@ export async function planUpdate(
   );
   const { changes, descriptions } = compareRecords(record, values);
   if (descriptions.length === 0) {
-    throw refuse("The record is already like that. Nothing was changed.");
+    throw refuse(ALREADY);
   }
   const others = records.filter((each) => each !== record);
   await guardOwnHosts(

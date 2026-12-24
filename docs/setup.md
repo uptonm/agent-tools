@@ -156,7 +156,7 @@ It's an ordinary client in the Google Cloud project `uptonm-dev`. Google only ma
 
 **Change nothing else in this project.** Signing in to every uptonm.dev site goes through another client in it, and both share the pages **Branding**, **Audience** and **Data Access**.
 
-1. _No secret._ Select **Enable** for each of these ten APIs. The tools that change something go through Google's servers for agents, which Google calls MCP servers. Each of those needs the API of its product too.
+1. _No secret._ Select **Enable** for each of these ten APIs. The newer tools go through Google's servers for agents, which Google calls MCP servers. Each of those needs the API of its product too.
 
    | Product  | API                                                                                               | For agents                                                                                   |
    | -------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -239,7 +239,7 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
-A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link and posting a project update ask you first. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
+A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link, rewriting a comment and posting a project update ask you first. Linear keeps no earlier version of a comment. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
 
 These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
 
@@ -342,19 +342,19 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 
 What the boxes allow:
 
-| Google's permission    | What the tools do with it                                       |
-| ---------------------- | --------------------------------------------------------------- |
-| `gmail.modify`         | Read, write, send, label, archive and trash mail                |
-| `gmail.settings.basic` | Create and delete filters                                       |
-| `calendar.readonly`    | Read calendars and events                                       |
-| `calendar.events`      | Plan, change and delete events, and answer invitations          |
-| `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
+| Google's permission    | What the tools do with it                                         |
+| ---------------------- | ----------------------------------------------------------------- |
+| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending       |
+| `gmail.settings.basic` | Create and delete filters                                         |
+| `calendar.readonly`    | Read calendars and events                                         |
+| `calendar.events`      | Nothing yet. It's for changing events                             |
+| `drive`                | Read files, also Sheets. It also allows changing and sharing them |
 
-What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself, and then you answer that one too.
+The tools that write and send mail, change events, and make, change and share files come later. Google is asked for everything now, so that you won't have to connect again. Until then the tools can't do these things, but the saved sign-in may do whatever you allow here.
 
-A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever changes or trashes your mail, and whatever deletes a label or changes a filter, waits for you each time, whatever its level.
 
-If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that change events and files, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
+If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that come later, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 
@@ -382,15 +382,19 @@ Spotify ends every sign-in after six months. The tools then say to connect it ag
 
 ## Cloudflare
 
-The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
+The tools read and change what somebody with a few domains uses: DNS, redirects, firewall rules, tunnels, Cloudflare Access, Pages and email routing. There's no key to paste, and `home` has nothing to copy.
 
-**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. The tools need the six in the table below. If one of those is missing, nothing is saved, and the page names it.
+**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. Six are needed. If one of those is missing, nothing is saved, and the page names it.
 
-The other 77 are optional. They're for tools that come later, so that you won't have to connect again. No tool uses them today, so the tools can't do more than before. But the saved sign-in may do whatever you allow here, so leave out what you never want it to have.
+The other 77 are optional. The tools use 23 of them today, and one that you left out only stops the tools that need it: they say which one is missing. The rest are for tools that come later, so that you won't have to connect again. The saved sign-in may do whatever you allow here, so leave out what you never want it to have.
+
+If you allowed all 83 before, there's nothing to do for the newer tools.
 
 An **account** is optional, under **Settings** on the same page. Only needed when you allowed more than one.
 
 **Disconnect Cloudflare** ends the sign-in at Cloudflare too. You can also end it at https://dash.cloudflare.com/profile/access-management/authorization.
+
+The six that are needed:
 
 | Cloudflare's permission     | What the tools do with it                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -401,12 +405,39 @@ An **account** is optional, under **Settings** on the same page. Only needed whe
 | Access: Policies Read       | List their policies                                                                |
 | Access: Service Tokens Read | List service tokens, with the day they expire. Cloudflare never shows their secret |
 
-Every change to DNS needs `--confirm`. Without it, the tool shows the record as it is and what would change. It always refuses two things:
+The optional ones that a tool uses:
 
-- A record that clashes with one that's there.
-- A change to a record that Agent Tools needs itself: for its own address, for signing in, or for Home Connection. Do those in Cloudflare's dashboard.
+| Cloudflare's permission             | What the tools do with it                                               |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| Dynamic URL Redirects Read, Write   | List, create, change and delete redirects                               |
+| Zone WAF Read, Write                | The same for a zone's own firewall rules                                |
+| Zone Settings Read, Write           | See and change a zone's settings, and turn development mode on          |
+| Cache Purge                         | Clear the cache                                                         |
+| Cloudflare Tunnel Write             | Add, change and remove a tunnel's routes                                |
+| Access: Apps Write                  | Create, change and delete Access applications                           |
+| Access: Policies Write              | The same for policies                                                   |
+| Access: Service Tokens Write        | Let a service token last longer, and delete one                         |
+| Access: Audit Logs Read             | See who tried to get past Access                                        |
+| Pages Read, Write                   | List sites and deployments, read a build's log, deploy, and go back     |
+| Email Routing Rules Read, Write     | List, create, change and delete email rules, and the one for other mail |
+| Email Routing Addresses Read, Write | The same for the mailboxes that mail goes on to                         |
+| Account Analytics Read              | See how much a zone is visited, and who the firewall stopped            |
+| SSL and Certificates Read           | List certificates                                                       |
+| Registrar Domains Read              | See when a domain that was bought at Cloudflare ends                    |
+| Workers Metadata Read-Only          | List Workers                                                            |
+| Workers R2 Storage Read             | List storage buckets, not their files                                   |
 
-For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and on Vercel, and say so.
+**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours. Four lists ask every time too, because they show people: Access logins, firewall events, email rules and mailboxes.
+
+**What the tools always refuse:**
+
+- A change to something that Agent Tools needs itself: the addresses it answers at, the one for signing in, and Home Connection with its tunnel, its Access application and its service token. Do those in Cloudflare's dashboard.
+- A setting or a rule for a whole zone that could cut off one of those addresses. A new firewall rule leaves them out.
+- A DNS record, redirect, route or email rule that clashes with one that's there.
+- A change to a redirect or firewall rule that was written by hand in the dashboard. The tools can delete one, but not in a zone with an address that Agent Tools needs.
+- A route in a tunnel that takes its routes from a file on the machine.
+
+For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
 
 ## Home Connection
 
@@ -488,7 +519,7 @@ It needs Home Connection, so set that up first, and update the machine at home i
 
 1. Open https://tools.uptonm.dev/connectors/assistant and select **Find Home Assistant for me**, or type its address. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
 2. Check that the address is yours, and go on. If it made its own certificate, the page says so first.
-3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
+3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates, the error log and the list of rooms need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
 Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
@@ -510,9 +541,19 @@ The password goes to Beszel once, through the machine at home, and is never save
 
 If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
 
-Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
+Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it.
 
 It has to be a user with a password. One that signs in through another service can't be used.
+
+A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can add an alert, rename a machine and end a machine's pause without asking. These still ask you each time:
+
+- Reading a container's logs, because passwords and what people did can be in them.
+- Changing or deleting an alert, and quiet hours, because Beszel then tells you less. The approval shows quiet hours in UTC.
+- Adding, pausing or deleting a machine. Deleting one takes its history and alerts along.
+
+Changing machines takes a user that isn't read-only in Beszel. Alerts and quiet hours work with any user, and are only that user's. Adding a machine only tells the hub to look for it: Beszel's agent still has to be installed there.
+
+One thing is left out on purpose: where Beszel sends its notifications.
 
 ## Uptime Kuma
 
@@ -529,7 +570,17 @@ If you had saved the password here before, it keeps working. The page asks you t
 
 Signed in, agents see every monitor live, with the reason for each failed check and the certificates. **A public status page** shows only the monitors on it, up to five minutes late, and works without an account: open **No account?** in the second step and enter its name. It's also the only place with incidents, so you may want both: enter the name under **Settings** once you're signed in. To make a page: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`. `home` has it: `statusPageSlug`, under `uptime-kuma`.
 
-This was written for Uptime Kuma 1.23. For another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`.
+This was written for Uptime Kuma 1.23 and 2.x. To read another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`. Changes never work on another version.
+
+A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can end a monitor's pause without asking. These still ask you each time:
+
+- Adding, changing, pausing or deleting a monitor. A new one tells the notifications that are on by default.
+- Planning or deleting maintenance. Uptime Kuma tells nobody about its monitors in that time.
+- Putting an incident on a public status page or taking it down, because everyone who can open the page sees it.
+
+Every change takes a sign-in. A status page alone isn't enough. A new monitor can check a web page, a text on one, a ping or a port.
+
+These are left out on purpose: maintenance that repeats, tags, and changing status pages or notifications.
 
 ## UniFi
 
@@ -548,6 +599,12 @@ The key can do what the admin who made it can do. With a read-only key, agents c
 `home` has a key too, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone. If your console has more than one site, enter the name of the right one under **Settings** once UniFi is connected. `home` may have it: `site`, under `unifi`. Leave it empty for `default`.
 
 The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
+
+**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't. Vouchers and one client's traffic ask every time too, because a voucher's code lets somebody in and the traffic shows what a person does.
+
+**What they always refuse:** a change that would take the machine with Home Connection off the network or close a way it needs, and one to the port that a switch is itself connected through. If they can't tell which client that machine is, they say so before you agree. A Wi-Fi password never comes back from a tool.
+
+Some of these use the part of UniFi that has no official API, such as Wi-Fi and port forwards. If your console doesn't take the key for one of them, that tool says so and the others keep working. To try it without changing anything, start with `unifi_locate_device`: it makes a device's light flash.
 
 ## UniFi Protect
 

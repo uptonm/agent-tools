@@ -1,6 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
 import { google } from "@agent-tools/google";
-import type { Connector, ToolContext } from "@agent-tools/internal";
 import { spotify } from "@agent-tools/spotify";
 import "./fake-google";
 import { accessTo } from "./fake-google-sign-in";
@@ -10,6 +9,7 @@ import {
   resetSpotify,
   spotifyId,
 } from "./fake-spotify";
+import { toolsOf } from "./tools-of";
 
 /**
  * An agent starts without a single ID or name. The tools that look and need no
@@ -19,22 +19,8 @@ import {
 
 beforeEach(resetSpotify);
 
-function toolsOf({ service, tools }: Connector, accessToken: string) {
-  const context: ToolContext = {
-    userId: "user_owner",
-    keys: { read: async () => ({ accessToken }) },
-  };
-  return async (name: string, input: object = {}) => {
-    const tool = tools.find((each) => each.name === `${service}_${name}`);
-    if (tool?.effect !== "read") throw new Error(`${name} doesn't only look.`);
-    // biome-ignore lint/suspicious/noExplicitAny: each test checks the shape it needs.
-    const output = (await tool.run(input, context)) as any;
-    return output.content ?? output;
-  };
-}
-
-const inGoogle = toolsOf(google, accessTo());
-const inSpotify = toolsOf(spotify, FAKE_ACCESS_TOKEN);
+const inGoogle = toolsOf(google, { accessToken: accessTo() });
+const inSpotify = toolsOf(spotify, { accessToken: FAKE_ACCESS_TOKEN });
 
 test("Gmail: labels, mail, drafts and filters", async () => {
   const { labels } = await inGoogle("gmail_list_labels");

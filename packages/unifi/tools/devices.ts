@@ -2,12 +2,13 @@ import { z } from "zod";
 import { devices, rogueAps } from "../operations/collections/devices";
 import {
   getDeviceStats,
-  powerCyclePort,
-  restartDevice,
+  planPowerCycle,
+  planRestart,
 } from "../operations/device";
-import { defineUnifiTool } from "../unifi-tool";
+import { listPorts } from "../operations/port-table";
+import { definePlannedTool, defineUnifiTool } from "../unifi-tool";
 import { getTool, listToolWithFull } from "./collection-tools";
-import { deviceRef } from "./inputs";
+import { deviceRef, portNumber } from "./inputs";
 
 export const deviceTools = [
   listToolWithFull(devices, {
@@ -22,6 +23,14 @@ export const deviceTools = [
     help: "The device's MAC address or exact name.",
   }),
   defineUnifiTool({
+    name: "unifi_list_ports",
+    description:
+      "List the ports of one UniFi switch or gateway: what's in use, the profile, the power (PoE), and which access point or switch is on it.",
+    effect: "read",
+    input: z.strictObject({ device: deviceRef }),
+    run: ({ device }, client) => listPorts(client, device),
+  }),
+  defineUnifiTool({
     name: "unifi_get_device_stats",
     description:
       "Get a UniFi device's processor, memory, uptime and radio numbers as of now.",
@@ -29,7 +38,7 @@ export const deviceTools = [
     input: z.strictObject({ device: deviceRef }),
     run: ({ device }, client) => getDeviceStats(client, device),
   }),
-  defineUnifiTool({
+  definePlannedTool({
     name: "unifi_restart_device",
     description:
       "Restart a UniFi access point, switch or gateway. Everything connected through it goes offline for minutes. Needs confirm: true.",
@@ -37,9 +46,9 @@ export const deviceTools = [
     alwaysAsks: true,
     input: z.strictObject({ device: deviceRef }),
     action: ({ device }) => `restart ${device}`,
-    run: ({ device }, client) => restartDevice(client, device),
+    plan: ({ device }, context) => planRestart(context, device),
   }),
-  defineUnifiTool({
+  definePlannedTool({
     name: "unifi_power_cycle_port",
     description:
       "Turn the PoE power of one UniFi switch port off and on, which restarts what it powers. Needs confirm: true.",
@@ -47,10 +56,10 @@ export const deviceTools = [
     alwaysAsks: true,
     input: z.strictObject({
       device: deviceRef,
-      port: z.int().min(1).max(100).describe("The port's number, from 1."),
+      port: portNumber,
     }),
     action: ({ device, port }) => `power-cycle port ${port} of ${device}`,
-    run: ({ device, port }, client) => powerCyclePort(client, device, port),
+    plan: ({ device, port }, context) => planPowerCycle(context, device, port),
   }),
   listToolWithFull(rogueAps, {
     name: "unifi_list_rogue_aps",

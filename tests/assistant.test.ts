@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { assistant } from "@agent-tools/assistant";
+import { ROOMS_TEMPLATE } from "../packages/assistant/operations/rooms";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
-import { PICTURE } from "./fake-home-assistant-data";
+import { PICTURE, ROOMS } from "./fake-home-assistant-data";
 import { HIDE_ME } from "./hide-me";
 
 let fake: ReturnType<typeof startFakeHomeAssistant>;
@@ -89,7 +90,7 @@ test("anything that changes something says so and asks first", async () => {
 });
 
 test("states are listed by domain and found by any part of a name", async () => {
-  expect(await call("list_states")).toHaveLength(25);
+  expect(await call("list_states")).toHaveLength(26);
   const lights = await call("list_states", { domain: "light" });
   expect(lights).toHaveLength(3);
   expect(await call("search_states", { query: "GATE" })).toEqual([
@@ -260,7 +261,7 @@ test("a service call says when it's unknown, failed, or broke something", async 
 test("history and the logbook reach from then until now", async () => {
   const input = { entity: "sensor.outside", since: "7d" };
   expect(await call("get_history", input)).toHaveLength(2);
-  expect(await call("list_logbook", { since: "2026-12-20" })).toHaveLength(1);
+  expect(await call("list_logbook", { since: "2026-12-20" })).toHaveLength(4);
   const [history, logbook] = fake.calls.map(({ path }) => path);
   const start = decodeURIComponent(
     history?.match(/period\/([^?]+)/)?.[1] ?? "",
@@ -269,6 +270,28 @@ test("history and the logbook reach from then until now", async () => {
   expect(Math.abs(Date.parse(start) + week - Date.now())).toBeLessThan(5_000);
   expect(logbook).toStartWith("/api/logbook/2026-12-20T00%3A00%3A00.000Z?end");
   expect(logbook).not.toContain("entity=");
+});
+
+test("a password stays hidden in history and in the logbook", async () => {
+  const statesOf = async (entity: string) =>
+    (await call("get_history", { entity })).map(
+      ({ state }: { state: string }) => state,
+    );
+  expect(await statesOf("input_text.pin")).toEqual(["[hidden]"]);
+  expect(await statesOf("text.wifi")).toEqual(["[hidden]"]);
+  // Nobody can say any more what this one was.
+  expect(await statesOf("input_text.gone")).toEqual(["[hidden]"]);
+  // This one was a password only at first.
+  expect(await statesOf("input_text.note")).toEqual(["[hidden]", "Hello"]);
+
+  const logbook = await call("list_logbook");
+  expect(logbook).toMatchObject([
+    { message: "was locked" },
+    { name: "Pin", state: "[hidden]" },
+    { name: "Hall ceiling", state: "on", context_state: "[hidden]" },
+    { name: "Note", state: "Hello" },
+  ]);
+  expect(JSON.stringify(logbook)).not.toContain(HIDE_ME);
 });
 
 test("calendars show the coming week, and none is an empty list", async () => {
@@ -284,6 +307,15 @@ test("calendars show the coming week, and none is an empty list", async () => {
   ).toBe("not_found: Home Assistant has no calendar calendar.no.");
   fake.state.hasCalendars = false;
   expect(await call("list_calendars")).toEqual([]);
+});
+
+test("the rooms come with their floor and what's in them", async () => {
+  expect(await call("list_rooms")).toEqual(ROOMS);
+  expect(await call("list_rooms", { domain: "light" })).toEqual([
+    { ...ROOMS[0], entities: ["light.kitchen"] },
+    ROOMS[1],
+  ]);
+  expect(fake.calls.at(-1)?.body).toEqual({ template: ROOMS_TEMPLATE });
 });
 
 test("a template gives text, or says what's wrong with it", async () => {
@@ -542,6 +574,24 @@ test("a helper is set with its own service, and a password is never shown", asyn
   expect(JSON.stringify([said, ...shown])).not.toContain(HIDE_ME);
 });
 
+test("an automation that ran in between can still be switched", async () => {
+  // An approval only counts while the preview is word for word the same.
+  const leak = fake.states.find(
+    ({ entity_id }) => entity_id === "automation.leak",
+  );
+  if (!leak) throw new Error("There is no such automation.");
+  const input = { automation: "Leak warning", action: "off" };
+  const before = await previewOf("switch_automation", input);
+  const { attributes } = leak;
+  const last_triggered = "2026-12-24T17:00:00+00:00";
+  Object.assign(leak, { attributes: { ...attributes, last_triggered } });
+  try {
+    expect(await previewOf("switch_automation", input)).toBe(before);
+  } finally {
+    leak.attributes = attributes;
+  }
+});
+
 test("what opens, unlocks or stops warning says how it is now", async () => {
   expect(
     await previewOf("control_cover", { cover: "Garage door", action: "open" }),
@@ -563,7 +613,7 @@ test("what opens, unlocks or stops warning says how it is now", async () => {
       action: "off",
     }),
   ).toBe(
-    "Leak warning (automation.leak) is on now. It last ran at 2026-12-01T08:00:00+00:00. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
+    "Leak warning (automation.leak) is on now. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
   );
   expect(services()).toEqual([]);
 

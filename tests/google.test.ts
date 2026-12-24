@@ -1,8 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import { catalog } from "@agent-tools/catalog";
 import { google } from "@agent-tools/google";
-import type { ToolContext } from "@agent-tools/internal";
+import { partsOf, type ToolContext } from "@agent-tools/internal";
+import { OFFERS_CHANGES } from "../packages/google/parts";
 import { paging } from "./fake-google";
-import { INJECTION, messages } from "./fake-google-data";
+import { files, INJECTION, messages } from "./fake-google-data";
 import {
   accessTo,
   approve,
@@ -10,6 +12,7 @@ import {
   OLD_SCOPES,
   SCOPES,
 } from "./fake-google-sign-in";
+import { changesThroughServers, googleTools } from "./google-tools";
 
 const { connection, tools, status } = google;
 
@@ -61,7 +64,11 @@ let restore = () => {};
 afterEach(() => {
   restore();
   restore = () => {};
-  Object.assign(paging, { emptyPages: 0, repeatsToken: false });
+  Object.assign(paging, {
+    emptyPages: 0,
+    repeatsToken: false,
+    mostFiles: 1000,
+  });
 });
 
 const refusal = (status: number, reason: string) =>
@@ -72,8 +79,8 @@ const refusal = (status: number, reason: string) =>
 
 test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
-    tools.filter((tool) => tool.effect === effect).map((t) => t.name);
-  expect(tools).toHaveLength(55);
+    googleTools.filter((tool) => tool.effect === effect).map((t) => t.name);
+  expect(googleTools).toHaveLength(55);
   expect(namesWith("write")).toEqual([
     "google_gmail_create_label",
     "google_gmail_create_draft",
@@ -109,6 +116,43 @@ test("each tool says what it does to the world", () => {
     "google_drive_replace_in_doc",
     "google_drive_write_cells",
   ]);
+});
+
+test("the tools that change something through Google's servers wait for the switch", async () => {
+  const changing = tools.filter(({ effect }) => effect !== "read");
+  const earlier = [
+    "google_gmail_modify_messages",
+    "google_gmail_trash_messages",
+    "google_gmail_untrash_messages",
+    "google_gmail_create_label",
+    "google_gmail_delete_label",
+    "google_gmail_create_filter",
+    "google_gmail_delete_filter",
+  ];
+  const later = OFFERS_CHANGES
+    ? changesThroughServers.map(({ name }) => name)
+    : [];
+  expect(changing.map(({ name }) => name).sort()).toEqual(
+    [...earlier, ...later].sort(),
+  );
+  // What looks is all there, whichever way it goes.
+  expect(tools.length - changing.length).toBe(24);
+  // Every list of tools comes from here: the site's, MCP's, the CLI's and the levels'.
+  expect(catalog.filter(({ name }) => name.startsWith("google_"))).toEqual([
+    ...tools,
+  ]);
+  expect(partsOf(google).flatMap((part) => part.tools)).toEqual([...tools]);
+  // Nothing sends an agent to a tool that isn't there.
+  const offered = new Set(tools.map(({ name }) => name));
+  const named = tools.flatMap(
+    ({ description }) => description.match(/google_\w+/g) ?? [],
+  );
+  expect(named.filter((name) => !offered.has(name))).toEqual([]);
+
+  const guide = await Bun.file("docs/setup.md").text();
+  const [, section = ""] = guide.split("\n## Google\n");
+  const [ours = ""] = section.split("\n## ");
+  expect(ours.includes("come later")).toBe(!OFFERS_CHANGES);
 });
 
 test("mail comes decoded", async () => {
@@ -436,6 +480,37 @@ test("Drive files are found by ID or exact name only", async () => {
   expect((await errorOf(get("a-name-that-looks-like-an-id"))).code).toBe(
     "not_found",
   );
+});
+
+test("a Drive file isn't picked by its name while there may be another one", async () => {
+  // Google may send fewer files than it's asked for, and still have more.
+  paging.mostFiles = 1;
+  const count = files.length;
+  const add = (id: string, name: string) =>
+    files.push({ id, name, mimeType: "text/plain", webViewLink: "" });
+  const get = () => call("drive_get_file", { file: "Budget" });
+
+  add("id-of-a-budget-from-1999", "Budget 1999");
+  expect((await get()).content.id).toBe("file-id-of-the-budget");
+
+  add("id-of-the-second-budget", "Budget");
+  expect(await errorOf(get())).toEqual({
+    code: "ambiguous",
+    message:
+      "Several files have that name. Pass an ID. These come close: file-id-of-the-budget, id-of-the-second-budget.",
+  });
+
+  files.length = count;
+  for (let year = 1; year <= 5; year++) add(`id-${year}`, `Budget ${year}`);
+  const tooMany = {
+    code: "ambiguous",
+    message:
+      "Too many files have a name like that, so there may be another one. Pass an ID. These come close: file-id-of-the-budget.",
+  };
+  expect(await errorOf(get())).toEqual(tooMany);
+  const csv = { file: "Budget", format: "csv" };
+  expect(await errorOf(call("drive_export_file", csv))).toEqual(tooMany);
+  files.length = count;
 });
 
 test("Drive files are downloaded and exported, up to the limit", async () => {

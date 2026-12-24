@@ -9,10 +9,10 @@ import {
 import { type Beat, beatSchema } from "./beats";
 import type { Board } from "./board";
 import { type Certificate, certificateSchema } from "./certificate";
-import { optionalText, toPercent } from "./fields";
+import { optionalText, optionalUrl, toPercent } from "./fields";
 import { type Maintenance, maintenanceSchema } from "./maintenance";
+import { isSupported, untested } from "./version";
 
-const TESTED_VERSION = "1.23";
 const GROUP = "all";
 
 const monitorListSchema = z.record(
@@ -20,13 +20,14 @@ const monitorListSchema = z.record(
   z.object({
     name: z.string().min(1),
     type: optionalText,
-    url: optionalText,
+    url: optionalUrl,
+    active: z.coerce.boolean().catch(true),
   }),
 );
 
 const monitorId = z.union([z.number(), z.string()]).transform(String);
 
-/** The events that matter, from server.js and model/monitor.js in Kuma 1.23. */
+/** The events that matter, from server.js and model/monitor.js in Kuma 1.23 and 2.5. */
 const eventSchemas = {
   info: z.tuple([z.object({ version: optionalText })]).rest(z.unknown()),
   monitorList: z.tuple([monitorListSchema]).rest(z.unknown()),
@@ -129,12 +130,8 @@ export async function readSignedIn(settings: SignedInSettings): Promise<Board> {
   if (snapshot.failure) throw snapshot.failure;
 
   const { version, monitors } = snapshot;
-  const isTested = version?.startsWith(`${TESTED_VERSION}.`) ?? true;
-  if (!isTested && !settings.allowUntestedVersion) {
-    throw new ToolError(
-      "upstream",
-      `This is Uptime Kuma ${version}, but this was written for ${TESTED_VERSION}. To use it anyway, allow untested versions in its settings.`,
-    );
+  if (version && !isSupported(version) && !settings.allowUntestedVersion) {
+    throw untested(version);
   }
   if (!monitors) {
     throw new ToolError("upstream", "Uptime Kuma sent no list of monitors.");
@@ -153,16 +150,19 @@ export async function readSignedIn(settings: SignedInSettings): Promise<Board> {
       {
         id: null,
         name: GROUP,
-        monitors: Object.entries(monitors).map(([id, monitor]) => ({
-          id,
-          ...monitor,
-          group: GROUP,
-          certExpiryDays: certificateOf.get(id)?.daysRemaining ?? null,
-          validCert: certificateOf.get(id)?.valid ?? null,
-        })),
+        monitors: Object.entries(monitors).map(
+          ([id, { active, ...monitor }]) => ({
+            id,
+            ...monitor,
+            paused: !active,
+            group: GROUP,
+            certExpiryDays: certificateOf.get(id)?.daysRemaining ?? null,
+            validCert: certificateOf.get(id)?.valid ?? null,
+          }),
+        ),
       },
     ],
-    incident: null,
+    incidents: [],
     maintenances: snapshot.maintenances,
     beats: snapshot.beats,
     uptime: snapshot.uptime,

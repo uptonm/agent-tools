@@ -38,12 +38,14 @@ function page<Item>(
   return { items: items.slice(start, end), nextPageToken };
 }
 
-/** How Gmail pages a search. A page may be empty and still have a next one. */
+/** How Gmail and Drive page a search. A page of Gmail may be empty and still have a next one. */
 export const paging = {
   /** How many of those come before each page with messages. */
   emptyPages: 0,
   /** Whether the next page is always the same one, which only a fault would do. */
   repeatsToken: false,
+  /** How many files Drive puts on a page at most, whatever it's asked for. */
+  mostFiles: 1000,
 };
 
 /** One page of a search. The token also says how many empty pages came before it. */
@@ -277,9 +279,14 @@ function drive(path: string[], query: URLSearchParams) {
     const found = files.filter(
       (each) => !name || each.name.toLowerCase().includes(name),
     );
-    const size = Number(query.get("pageSize"));
+    const size = Math.min(Number(query.get("pageSize")), paging.mostFiles);
     const { items, nextPageToken } = page(found, query, size);
-    return Response.json({ files: items, nextPageToken });
+    // Google only sends the fields that it's asked for.
+    const hasToken = query.get("fields")?.includes("nextPageToken");
+    return Response.json({
+      files: items,
+      ...(hasToken && { nextPageToken }),
+    });
   }
   const file = files.find((each) => each.id === id);
   if (!file) return refuse(404, "notFound", "File not found.");
