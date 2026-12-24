@@ -3,6 +3,17 @@
  * Its refusals are the ones in Discord's docs.
  */
 export const FAKE_BOT_TOKEN = "fake-bot-token";
+/** Works, but can't read what people write. */
+export const FAKE_BLIND_BOT_TOKEN = "fake-blind-bot-token";
+/** Works too, but it's another app's. */
+export const OTHER_BOT_TOKEN = "other-bot-token";
+export const FAKE_DISCORD_APP = {
+  clientId: "600000000000000001",
+  clientSecret: "fake-discord-client-secret",
+  botToken: FAKE_BOT_TOKEN,
+};
+/** What Discord sends along with the server. It must never be kept. */
+export const FAKE_USER_TOKEN = "fake-discord-user-token";
 export const FAKE_GUILD = "100000000000000001";
 export const GENERAL = "200000000000000001";
 /** The bot can see this channel, but not use it. */
@@ -63,6 +74,76 @@ function send(body: {
   return add("bot", content, notified);
 }
 
+/**
+ * The user adds the bot to a server on Discord's page. Returns what Discord
+ * then sends back. The code says what it's for, because the page is opened in
+ * another process than the one that takes the code.
+ */
+export function addBot(
+  page: URL,
+  guildId: string = FAKE_GUILD,
+): Record<string, string> {
+  const asked = Object.fromEntries(page.searchParams);
+  const { client_id, scope = "", redirect_uri, state = "" } = asked;
+  if (
+    page.origin + page.pathname !== "https://discord.com/oauth2/authorize" ||
+    client_id !== FAKE_DISCORD_APP.clientId ||
+    asked.response_type !== "code" ||
+    // View Channels, Send Messages and Read Message History.
+    asked.permissions !== "68608" ||
+    !scope.split(" ").includes("bot") ||
+    // Only then does Discord send a code.
+    scope === "bot"
+  ) {
+    throw new Error("Discord doesn't know what this page is for.");
+  }
+  const code = btoa(
+    JSON.stringify({ guildId, redirect_uri, nonce: crypto.randomUUID() }),
+  );
+  return {
+    code,
+    state,
+    guild_id: guildId,
+    permissions: "68608",
+    iss: "https://discord.com",
+  };
+}
+
+const usedCodes = new Set<string>();
+
+function giveToken(request: Request, form: URLSearchParams) {
+  const { clientId, clientSecret } = FAKE_DISCORD_APP;
+  const no = (status: number, error: string) =>
+    Response.json({ error }, { status });
+  if (
+    request.headers.get("authorization") !==
+    `Basic ${btoa(`${clientId}:${clientSecret}`)}`
+  ) {
+    return no(401, "invalid_client");
+  }
+  const token = {
+    access_token: FAKE_USER_TOKEN,
+    token_type: "Bearer",
+    expires_in: 604800,
+    scope: form.get("scope") ?? "bot identify",
+  };
+  if (form.get("grant_type") === "client_credentials") {
+    return Response.json(token);
+  }
+  const code = form.get("code") ?? "";
+  try {
+    const { guildId, redirect_uri } = JSON.parse(atob(code));
+    if (usedCodes.has(code) || redirect_uri !== form.get("redirect_uri")) {
+      return no(400, "invalid_grant");
+    }
+    usedCodes.add(code);
+    const guild = { id: guildId, name: "Home", owner_id: "1" };
+    return Response.json({ ...token, refresh_token: FAKE_USER_TOKEN, guild });
+  } catch {
+    return no(400, "invalid_grant");
+  }
+}
+
 const refuse = (status: number, code: number, message: string) =>
   Response.json({ code, message }, { status });
 
@@ -75,11 +156,20 @@ async function fakeFetch(
   const request = new Request(input, init);
   const { host, pathname, searchParams } = new URL(request.url);
   if (host !== "discord.com") return realFetch(input, init);
-  if (request.headers.get("authorization") !== `Bot ${FAKE_BOT_TOKEN}`) {
+  if (pathname === "/api/v10/oauth2/token") {
+    return giveToken(request, new URLSearchParams(await request.text()));
+  }
+  const bot = request.headers.get("authorization")?.replace(/^Bot /, "") ?? "";
+  const BOTS = [FAKE_BOT_TOKEN, FAKE_BLIND_BOT_TOKEN, OTHER_BOT_TOKEN];
+  if (!BOTS.includes(bot)) {
     return refuse(401, 0, "401: Unauthorized");
   }
   const [what, id, list] = pathname.replace("/api/v10/", "").split("/");
-  if (what === "users") return Response.json({ id: "1", username: "home-bot" });
+  if (what === "applications") {
+    const flags = bot === FAKE_BOT_TOKEN ? 1 << 19 : 0;
+    const id = bot === OTHER_BOT_TOKEN ? "7" : FAKE_DISCORD_APP.clientId;
+    return Response.json({ id, name: "home-bot", flags });
+  }
   if (what === "guilds") {
     if (id !== FAKE_GUILD) return refuse(404, 10004, "Unknown Guild");
     if (list) return Response.json(channels);

@@ -185,6 +185,29 @@ export async function createClients(stack: LocalStack) {
     return new URL(response.headers.get("location") ?? "", stack.app);
   }
 
+  /** Saves a service's app on Server setup. Returns what the page then says. */
+  async function saveServerApp(
+    browser: Browser,
+    service: string,
+    fields: Record<string, string>,
+  ) {
+    const marker = `value="${service}"`;
+    const { response } = await browser.submit("/server-setup", marker, fields);
+    return visible(await response.text());
+  }
+
+  /** The browser comes back from a service's page. Returns what this app then shows. */
+  async function comeBack(
+    browser: Browser,
+    service: string,
+    answer: Record<string, string>,
+  ) {
+    const query = new URLSearchParams(answer);
+    const back = await browser.open(`/connectors/${service}/callback?${query}`);
+    const page = await browser.open(back.headers.get("location") ?? "");
+    return visible(await page.text());
+  }
+
   /** A server with a GitHub App that is installed, and a user who is connected to it. */
   async function setUpGithub(browser: Browser) {
     const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
@@ -196,8 +219,10 @@ export async function createClients(stack: LocalStack) {
 
   return {
     cli,
+    comeBack,
     pressConnect,
     saveGithubApp,
+    saveServerApp,
     setUpGithub,
     createMachine,
     createSignedInMachine,

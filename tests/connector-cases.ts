@@ -1,4 +1,10 @@
-import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
+import {
+  addBot,
+  FAKE_BOT_TOKEN,
+  FAKE_DISCORD_APP,
+  FAKE_USER_TOKEN,
+  GENERAL,
+} from "./fake-discord";
 import {
   FAKE_ACCESS_TOKEN,
   FAKE_CLIENT_ID,
@@ -14,7 +20,14 @@ import {
 export interface ConnectorCase {
   service: string;
   /** What the user saves on the Connectors page. */
-  fields: Record<string, string>;
+  fields?: Record<string, string>;
+  /** For a service with a Connect button. */
+  connect?: {
+    /** What the owner saves on Server setup. */
+    app: Record<string, string>;
+    /** The user says yes on the service's page. Returns what it sends back. */
+    approve(page: URL): Record<string, string>;
+  };
   /** Must never come out of a tool, a page or the database. */
   secrets: string[];
   /** Must never reach the activity log. */
@@ -45,8 +58,8 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
   },
   {
     service: "discord",
-    fields: { botToken: FAKE_BOT_TOKEN, guildId: FAKE_GUILD },
-    secrets: [FAKE_BOT_TOKEN],
+    connect: { app: FAKE_DISCORD_APP, approve: (page) => addBot(page) },
+    secrets: [FAKE_BOT_TOKEN, FAKE_DISCORD_APP.clientSecret, FAKE_USER_TOKEN],
     privateText: ["privately"],
     calls: {
       discord_list_channels: {},

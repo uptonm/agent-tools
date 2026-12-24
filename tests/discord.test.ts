@@ -1,12 +1,16 @@
 import { expect, test } from "bun:test";
 import { discord } from "@agent-tools/discord";
-import type { ToolContext } from "@agent-tools/internal";
+import type { InstalledApp, ToolContext } from "@agent-tools/internal";
 import {
+  addBot,
   countMessages,
+  FAKE_BLIND_BOT_TOKEN,
   FAKE_BOT_TOKEN,
+  FAKE_DISCORD_APP,
   FAKE_GUILD,
   GENERAL,
   lastMessage,
+  OTHER_BOT_TOKEN,
   PRIVATE,
 } from "./fake-discord";
 
@@ -115,7 +119,7 @@ test("a refusal says what's wrong, and a channel's is not blamed on the token", 
     call("list_channels", {}, { botToken: "old" }),
   ).rejects.toMatchObject({
     code: "unauthorized",
-    message: "discord.com rejected the key.",
+    message: "Discord rejected the bot token.",
   });
   // An id goes into the address, so it can't be anything else.
   await expect(
@@ -124,8 +128,71 @@ test("a refusal says what's wrong, and a channel's is not blamed on the token", 
 });
 
 test("the status check names the bot and its server", async () => {
-  expect(await discord.status(context())).toEqual({
-    bot: "home-bot",
-    server: "Home",
+  const names = { bot: "home-bot", server: "Home" };
+  expect(await discord.status(context())).toEqual({ ...names, warning: null });
+  const blind = context({ botToken: FAKE_BLIND_BOT_TOKEN });
+  expect(await discord.status(blind)).toEqual({
+    ...names,
+    warning: expect.stringContaining("Message Content Intent"),
   });
+});
+
+const connection = discord.connection as InstalledApp;
+const redirectUri = "https://tools.example.com/connectors/discord/callback";
+
+/** Goes to Discord's page and says yes there. */
+async function answerOf(guildId = FAKE_GUILD) {
+  const page = await connection.installPage(FAKE_DISCORD_APP, {
+    state: "state",
+    redirectUri,
+  });
+  expect(page).not.toContain(FAKE_DISCORD_APP.clientSecret);
+  const { code, iss: issuer } = addBot(new URL(page), guildId);
+  return { code, issuer, verifier: "", redirectUri };
+}
+
+test("Connect takes the server from Discord's own answer", async () => {
+  const other = "100000000000000002";
+  expect(
+    await connection.find(FAKE_DISCORD_APP, await answerOf(other)),
+  ).toEqual({ guildId: other });
+
+  // The bot may be in servers that others added it to, so there is no looking for one.
+  expect(await connection.find(FAKE_DISCORD_APP)).toBeUndefined();
+  const denied = { ...(await answerOf()), code: undefined };
+  expect(await connection.find(FAKE_DISCORD_APP, denied)).toBeUndefined();
+});
+
+test("Connect refuses an answer that isn't Discord's, and a code that was used", async () => {
+  const answer = await answerOf();
+  for (const issuer of [undefined, "https://discord.com.example.com"]) {
+    await expect(
+      connection.find(FAKE_DISCORD_APP, { ...answer, issuer }),
+    ).rejects.toMatchObject({
+      code: "unauthorized",
+      message: expect.stringContaining("didn't come from Discord"),
+    });
+  }
+  // Those didn't use up the code.
+  await connection.find(FAKE_DISCORD_APP, answer);
+  await expect(connection.find(FAKE_DISCORD_APP, answer)).rejects.toMatchObject(
+    { code: "unauthorized", message: expect.stringContaining("Connect again") },
+  );
+});
+
+test("the server's app is checked before it's saved", async () => {
+  const check = (values: object) =>
+    connection.app.check({ ...FAKE_DISCORD_APP, ...values });
+  await check({});
+  for (const [values, message] of [
+    [{ clientId: "home-bot" }, "The client ID is a number."],
+    [{ clientSecret: "wrong" }, "Discord rejected the app's client ID or"],
+    [{ clientId: "600000000000000002" }, "Discord rejected the app's client"],
+    [{ botToken: "wrong" }, "Discord rejected the bot token."],
+    [{ botToken: OTHER_BOT_TOKEN }, "The bot token belongs to another app"],
+  ] as const) {
+    await expect(check(values)).rejects.toMatchObject({
+      message: expect.stringContaining(message),
+    });
+  }
 });
