@@ -1,4 +1,4 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import { AppRefused, pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
 import { queryError, readJson, refusedError } from "./responses";
@@ -79,10 +79,7 @@ export function createAppClient(
     schema: Schema,
   ): Promise<z.output<Schema>> {
     if (response.status === 401) {
-      throw new ToolError(
-        "unauthorized",
-        "GitHub rejected the App's ID or private key.",
-      );
+      throw new AppRefused("GitHub rejected the App's ID or private key.");
     }
     if (!response.ok) throw refusedError(response, "App", {});
     return readJson(response, schema);

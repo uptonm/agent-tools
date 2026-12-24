@@ -20,7 +20,8 @@ export interface ServerApp {
   readonly forTools: readonly string[];
   /**
    * Asks the service whether these are right, before a deploy goes live.
-   * Throws a ToolError when they aren't: `unauthorized` or `invalid_input`.
+   * Throws AppRefused when the service itself says they aren't, which stops the
+   * deploy. After any other error, the deploy goes on and says they weren't checked.
    */
   check(app: Values): Promise<void>;
 }

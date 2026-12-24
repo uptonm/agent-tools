@@ -219,7 +219,50 @@ test("the deploy's check stops for each wrong value, and names only the setting"
   await Promise.all([checkOn(), checkOn(), checkOn()]);
 }, 60_000);
 
-test("a service that's down doesn't stop a deploy", async () => {
+test("only a service's own words stop a deploy, not a firewall or being down", async () => {
+  const check = async (status: number, body: string) => {
+    const { exitCode, stdout } = await stack.checkApps(allSettings(), {
+      status,
+      body,
+    });
+    const linesWith = (words: string) =>
+      stdout
+        .split("\n")
+        .filter((line) => line.includes(words))
+        .map((line) => line.split(":")[0]);
+    return {
+      exitCode,
+      unchecked: linesWith("not checked, because it gave no clear answer"),
+      wrong: linesWith("WRONG"),
+    };
+  };
+  const everyLabel = withApp.map(({ label }) => label);
+  const page = "<!DOCTYPE html><title>Access denied</title>";
+  for (const [status, body] of [
+    [403, page],
+    [403, JSON.stringify({ error: "forbidden" })],
+    [200, page],
+    [429, page],
+    [503, page],
+  ] as const) {
+    expect({ status, body, ...(await check(status, body)) }).toEqual({
+      status,
+      body,
+      exitCode: 0,
+      unchecked: everyLabel,
+      wrong: [],
+    });
+  }
+  // The ID and secret are right, but not for this grant. Only Cloudflare's
+  // steps ask for the grant that is checked.
+  const refused = JSON.stringify({ error: "unauthorized_client" });
+  const { wrong, unchecked } = await check(400, refused);
+  expect(wrong).toEqual(["Cloudflare"]);
+  expect(unchecked).toContain("Linear");
+  expect(unchecked).toContain("Google");
+}, 60_000);
+
+test("a service that doesn't answer doesn't stop a deploy", async () => {
   const { exitCode, stdout } = await stack.checkApps({
     ...allSettings(),
     FAKE_GITHUB_URL: "http://127.0.0.1:1",

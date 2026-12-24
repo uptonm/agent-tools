@@ -30,7 +30,12 @@ export {
   selfSignedField,
   signInDeadline,
 } from "./device";
-export { describeError, ToolError, type ToolErrorCode } from "./errors";
+export {
+  AppRefused,
+  describeError,
+  ToolError,
+  type ToolErrorCode,
+} from "./errors";
 export {
   checkFileSize,
   fileInput,

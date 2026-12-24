@@ -1,4 +1,5 @@
 import {
+  AppRefused,
   type InstalledApp,
   ToolError,
   type Values,
@@ -35,7 +36,7 @@ export const connection: InstalledApp = {
     async check(app) {
       const credential = credentialOf(app);
       if (!/^\d+$/.test(credential.clientId)) {
-        throw new ToolError("invalid_input", "The client ID is a number.");
+        throw new AppRefused("The client ID is a number.");
       }
       await createAppClient(credential).check();
       const { id } = await createDiscordClient(app.botToken ?? "").get(
@@ -43,8 +44,7 @@ export const connection: InstalledApp = {
         z.object({ id: z.string() }),
       );
       if (id !== credential.clientId) {
-        throw new ToolError(
-          "invalid_input",
+        throw new AppRefused(
           "The bot token belongs to another app than the client ID.",
         );
       }

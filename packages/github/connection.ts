@@ -1,4 +1,5 @@
 import {
+  AppRefused,
   type InstalledApp,
   ToolError,
   type Values,
@@ -41,7 +42,7 @@ export const connection: InstalledApp = {
 
     async check(app) {
       if (!/^\d+$/.test(app.appId ?? "")) {
-        throw new ToolError("invalid_input", "The App ID is a number.");
+        throw new AppRefused("The App ID is a number.");
       }
       await clientOf(app).getApp();
     },

@@ -1,5 +1,5 @@
 import { connectors } from "@agent-tools/catalog";
-import { type Connector, ToolError } from "@agent-tools/internal";
+import { AppRefused, type Connector } from "@agent-tools/internal";
 import { readServerApp, settingNamesOf } from "./connect/saved";
 
 /**
@@ -10,11 +10,6 @@ import { readServerApp, settingNamesOf } from "./connect/saved";
  */
 
 const TIME_LIMIT_MS = 20_000;
-
-/** Whether the service clearly says no. Anything else, such as being down, says nothing about the values. */
-const isRefusal = (error: unknown) =>
-  error instanceof ToolError &&
-  (error.code === "unauthorized" || error.code === "invalid_input");
 
 /** One line about a service, and whether the deploy has to stop. */
 async function report(
@@ -38,7 +33,8 @@ async function report(
     await Promise.race([connection.app.check(app), timeUp]);
     return { line: `${label}: right.` };
   } catch (error) {
-    if (!isRefusal(error)) {
+    // Being down, or a firewall in between, says nothing about the values.
+    if (!(error instanceof AppRefused)) {
       return {
         line: `${label}: not checked, because it gave no clear answer.`,
       };

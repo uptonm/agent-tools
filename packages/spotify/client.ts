@@ -1,4 +1,9 @@
-import { requestJson, type Tokens, ToolError } from "@agent-tools/internal";
+import {
+  AppRefused,
+  requestJson,
+  type Tokens,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 
 const API = "https://api.spotify.com/v1";
@@ -89,8 +94,7 @@ function explainSignIn(body: unknown): ToolError | undefined {
   const refusal = tokenRefusalSchema.safeParse(body);
   switch (refusal.data?.error) {
     case "invalid_client":
-      return new ToolError(
-        "unauthorized",
+      return new AppRefused(
         "Spotify rejected the app's client ID or client secret.",
       );
     case "invalid_grant":

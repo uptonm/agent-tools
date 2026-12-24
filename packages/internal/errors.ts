@@ -34,6 +34,17 @@ export class ToolError extends Error {
   }
 }
 
+/**
+ * A service's clear no to this server's own app. It stops a deploy, so throw it
+ * only for the service's own words. A bare 403 may come from a firewall, and
+ * says nothing about the app.
+ */
+export class AppRefused extends ToolError {
+  constructor(message: string) {
+    super("unauthorized", message);
+  }
+}
+
 /** What the caller sees of a failure, in the CLI and over MCP alike. */
 export const describeError = ({
   code,

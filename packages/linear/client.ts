@@ -1,4 +1,9 @@
-import { requestJson, type Tokens, ToolError } from "@agent-tools/internal";
+import {
+  AppRefused,
+  requestJson,
+  type Tokens,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 
 const API = "https://api.linear.app";
@@ -129,10 +134,14 @@ function explainOAuth(body: unknown): ToolError | undefined {
     case "invalid_grant":
       return new SignInRefused();
     case "invalid_client":
+      return new AppRefused(
+        "Linear rejected this server's client ID or secret. The owner replaces them where it's deployed.",
+      );
+    // The ID and secret are right, but the app may not do this.
     case "unauthorized_client":
       return new ToolError(
         "unauthorized",
-        "Linear rejected this server's client ID or secret. The owner replaces them where it's deployed.",
+        "Linear doesn't let this server's app do that. The owner checks its settings at Linear.",
       );
     default:
       return undefined;

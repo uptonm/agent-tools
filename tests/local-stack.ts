@@ -136,11 +136,23 @@ export async function startLocalStack(apps: ServiceApps = {}) {
       server = await startServer(toSettings(apps));
     },
     /** The check that a deploy runs first, with these settings. */
-    async checkApps(settings: Record<string, string>) {
-      const preloads = FAKE_SERVICES.map((path) => `--preload=${path}`);
+    /** With an `answer`, that's what every service says to it. */
+    async checkApps(
+      settings: Record<string, string>,
+      answer?: { status: number; body: string },
+    ) {
+      const paths = answer
+        ? [join(REPO, "tests/fake-answer.ts")]
+        : FAKE_SERVICES;
+      const preloads = paths.map((path) => `--preload=${path}`);
       const child = Bun.spawn(["bun", ...preloads, "check-apps.ts"], {
         cwd: HOSTED_APP,
-        env: { PATH: process.env.PATH, ...fakes, ...settings },
+        env: {
+          PATH: process.env.PATH,
+          ...fakes,
+          FAKE_ANSWER: JSON.stringify(answer),
+          ...settings,
+        },
         stdout: "pipe",
         stderr: "pipe",
       });

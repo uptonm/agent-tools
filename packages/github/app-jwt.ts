@@ -1,5 +1,5 @@
 import { createPrivateKey, sign } from "node:crypto";
-import { ToolError } from "@agent-tools/internal";
+import { AppRefused } from "@agent-tools/internal";
 
 export interface AppCredential {
   readonly appId: string;
@@ -22,8 +22,7 @@ export function createAppJwt({ appId, privateKey }: AppCredential): string {
     return `${unsigned}.${signature.toString("base64url")}`;
   } catch {
     // The cause is left out, in case it quotes the key.
-    throw new ToolError(
-      "unauthorized",
+    throw new AppRefused(
       "That isn't a private key. Use the whole .pem file from GitHub.",
     );
   }

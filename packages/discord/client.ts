@@ -1,4 +1,4 @@
-import { requestJson, ToolError } from "@agent-tools/internal";
+import { AppRefused, requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 
 const API = "https://discord.com/api/v10";
@@ -34,7 +34,7 @@ const MISSING_ACCESS = 50001;
  */
 function explain(body: unknown, status: number): ToolError | undefined {
   if (status === 401) {
-    return new ToolError("unauthorized", "Discord rejected the bot token.");
+    return new AppRefused("Discord rejected the bot token.");
   }
   const refusal = refusalSchema.safeParse(body);
   if (!refusal.success || status === 429) return undefined;
@@ -84,12 +84,11 @@ export function createAppClient({ clientId, clientSecret }: AppCredential) {
       response,
       // Can be sent again: if the first try did work, its answer is lost anyway.
       effect: "read",
-      explain(body, status) {
+      explain(body) {
         const refusal = tokenRefusalSchema.safeParse(body);
         const error = refusal.success ? refusal.data.error : undefined;
-        if (status === 401 || error === "invalid_client") {
-          return new ToolError(
-            "unauthorized",
+        if (error === "invalid_client") {
+          return new AppRefused(
             "Discord rejected the app's client ID or client secret.",
           );
         }
