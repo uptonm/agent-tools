@@ -66,6 +66,7 @@ test("15 tools look and 13 change something, and what takes away or is public al
     CHANGING.filter(({ alwaysAsks }) => alwaysAsks).map(({ name }) => name),
   ).toEqual([
     "spotify_update_playlist",
+    "spotify_add_to_playlist",
     "spotify_remove_from_playlist",
     "spotify_unsave",
   ]);
@@ -224,6 +225,12 @@ test("a new playlist is always private", async () => {
     id: expect.any(String),
   });
   expect(mine.playlists.at(-1)).toMatchObject({ public: false, ...input });
+  const filled = { name: "Drive", tracks: `${ONE},${TWO}` };
+  expect(await previewOf("create_playlist", filled)).toBe(
+    "With:\n- Radio1 by Radio\n- Radio2 by Radio",
+  );
+  const { id } = await change("create_playlist", filled);
+  expect(mine.contents[id]).toEqual([ONE, TWO]);
   // There's no way to ask for a public one.
   expect(
     (await errorOf(change("create_playlist", { ...input, public: true }))).code,

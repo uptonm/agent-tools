@@ -76,7 +76,6 @@ const CHANGING = google.tools.filter(({ effect }) => effect !== "read");
 test("whatever others get to see, or can't be undone, always asks", () => {
   const free = CHANGING.filter(({ alwaysAsks }) => !alwaysAsks);
   expect(free.map(({ name }) => name.replace("google_", "")).sort()).toEqual([
-    "calendar_create_event",
     "drive_copy_file",
     "drive_create_doc",
     "drive_create_folder",
@@ -357,16 +356,16 @@ test("an event is shown in the owner's time zone, and saved as shown", async () 
   expect(mine().at(-1)).toMatchObject({ end: { date: "2026-07-20" } });
 });
 
-test("a calendar of somebody else is no place for an event without asking", async () => {
+test("the approval says when the calendar is somebody else's", async () => {
   const event = {
     title: "A",
     start: "2026-07-17",
     end: "2026-07-17",
     calendarId: "team@group.calendar.google.com",
   };
-  const refused = await errorOf(change("calendar_create_event", event));
-  expect(refused.message).toContain("isn't the owner's own");
-  expect(changes()).toEqual([]);
+  expect(await previewOf("calendar_create_event", event)).toEndWith(
+    "\nCalendar: Team, which is somebody else's",
+  );
 });
 
 test.each([

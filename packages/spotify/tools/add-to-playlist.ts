@@ -14,7 +14,8 @@ export const addToPlaylistTool = defineSpotifyTool({
   description:
     "Add tracks to one of my Spotify playlists. One that's in it already is in it twice then. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  // Others may follow the playlist, or share it.
+  alwaysAsks: true,
   input: z.strictObject({
     playlist: ref("playlist"),
     tracks,

@@ -1,3 +1,4 @@
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { SpotifyClient } from "../client";
 import { playlistSchema } from "./playlist";
@@ -21,16 +22,36 @@ export async function listMyPlaylists(
 }
 
 /** Always private, because a public one is on the user's profile. */
-export const createPlaylist = (
+export async function createPlaylist(
   client: SpotifyClient,
-  details: { name: string; description?: string | undefined },
-) =>
-  client.change(
+  {
+    tracks = [],
+    ...details
+  }: {
+    name: string;
+    description?: string | undefined;
+    tracks?: readonly string[] | undefined;
+  },
+) {
+  const made = await client.change(
     "POST",
     "/me/playlists",
     { body: { ...details, public: false } },
     playlistSchema,
   );
+  if (tracks.length === 0) return made;
+  try {
+    await addToPlaylist(client, made.id, tracks, undefined);
+  } catch (error) {
+    if (!(error instanceof ToolError)) throw error;
+    throw new ToolError(
+      error.code,
+      `The playlist was made, but its tracks may be missing. Don't make it again: look at ${made.uri}, and add them with spotify_add_to_playlist. ${error.message}`,
+      { cause: error },
+    );
+  }
+  return { ...made, totalTracks: tracks.length };
+}
 
 export async function updatePlaylist(
   client: SpotifyClient,

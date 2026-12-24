@@ -40,7 +40,10 @@ export async function describeNewEvent(
     ["When", timesText(times, timeZone)],
     ["Repeats", event.repeat],
     ["Where", event.location],
-    ["Calendar", calendar.summary ?? event.calendarId],
+    [
+      "Calendar",
+      `${calendar.summary ?? event.calendarId}${calendar.isOwn ? "" : ", which is somebody else's"}`,
+    ],
     ["Guests", guests],
     ["Mail", mailText(guests, notify)],
     ["Google Meet", event.meet ? "a new link" : undefined],
