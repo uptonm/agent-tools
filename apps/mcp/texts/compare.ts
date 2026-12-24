@@ -1,0 +1,281 @@
+import { type Paragraph, type Part, paragraphsOf } from "./paragraphs";
+
+/** Some of a paragraph's text, and whether the other version has it too. */
+export interface Piece {
+  readonly text: string;
+  readonly isChanged: boolean;
+}
+
+/** One paragraph of the new text, or one that's gone from the old. */
+export interface Step {
+  /** Undefined when the paragraph is new. */
+  readonly before?: Paragraph;
+  /** Undefined when it's gone. */
+  readonly after?: Paragraph;
+  /** For a paragraph that changed: both versions, in pieces. */
+  readonly words?: { readonly goes: Piece[]; readonly comes: Piece[] };
+}
+
+/** With more changes than this, only what's there once on both sides is matched. */
+const MOST_EDITS = 600;
+/** How far ahead to look for the new version of a paragraph. */
+const NEAR = 10;
+/** Below this, it's another paragraph and not a new version of it. */
+const ALIKE = 0.4;
+
+/** Written without spaces, so each sign counts as a word. */
+const SIGN = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]`;
+const LETTER = String.raw`[[\p{L}\p{M}\p{N}]--${SIGN}]`;
+/**
+ * A word with what's inside it, such as "2:00" or "don't", a run of spaces, or
+ * any other character.
+ */
+const WORDS = new RegExp(
+  String.raw`\p{RGI_Emoji}|\s+|${SIGN}|${LETTER}+(?:[^\s\p{L}\p{M}\p{N}]+${LETTER}+)*|[^]`,
+  "gv",
+);
+
+const wordsIn = ({ text }: Paragraph): string[] => text.match(WORDS) ?? [];
+
+const isWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
+
+type Match = readonly [a: number, b: number];
+
+/** What's there exactly once on both sides, as long as it's in the same order. */
+function anchors(a: readonly string[], b: readonly string[]): Match[] {
+  const once = (all: readonly string[]) => {
+    const places = new Map<string, number>();
+    for (const [place, text] of all.entries()) {
+      places.set(text, places.has(text) ? -1 : place);
+    }
+    return places;
+  };
+  const inB = once(b);
+  const pairs = [...once(a)].flatMap(([text, place]): Match[] => {
+    const other = inB.get(text) ?? -1;
+    return place >= 0 && other >= 0 ? [[place, other]] : [];
+  });
+  // The longest run of pairs that also rises in `b`.
+  const ends: number[] = [];
+  const previous: number[] = [];
+  for (const [index, [, place]] of pairs.entries()) {
+    let [low, high] = [0, ends.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((pairs[ends[middle] ?? 0]?.[1] ?? 0) < place) low = middle + 1;
+      else high = middle;
+    }
+    previous[index] = ends[low - 1] ?? -1;
+    ends[low] = index;
+  }
+  const run: Match[] = [];
+  for (let index = ends.at(-1) ?? -1; index >= 0; ) {
+    const pair = pairs[index];
+    if (pair) run.push(pair);
+    index = previous[index] ?? -1;
+  }
+  return run.reverse();
+}
+
+/** Myers' way to the fewest edits. Undefined when there are too many. */
+function fewestEdits(
+  a: readonly string[],
+  b: readonly string[],
+): Match[] | undefined {
+  const middle = MOST_EDITS + 1;
+  const reached = new Int32Array(2 * middle + 1);
+  const steps: Int32Array[] = [];
+  const comesFromAbove = (from: Int32Array, edits: number, k: number) =>
+    k === -edits ||
+    (k !== edits && (from[middle + k - 1] ?? 0) < (from[middle + k + 1] ?? 0));
+
+  for (let edits = 0; edits <= MOST_EDITS; edits++) {
+    steps.push(reached.slice(middle - edits - 1, middle + edits + 2));
+    for (let k = -edits; k <= edits; k += 2) {
+      let x = comesFromAbove(reached, edits, k)
+        ? (reached[middle + k + 1] ?? 0)
+        : (reached[middle + k - 1] ?? 0) + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
+      reached[middle + k] = x;
+      if (x >= a.length && x - k >= b.length) return walkBack(steps, a, b);
+    }
+  }
+}
+
+/** From the end to the start, over the steps that `fewestEdits` took. */
+function walkBack(
+  steps: readonly Int32Array[],
+  a: readonly string[],
+  b: readonly string[],
+): Match[] {
+  const matches: Match[] = [];
+  let [x, y] = [a.length, b.length];
+  for (let edits = steps.length - 1; edits >= 0; edits--) {
+    // Each step only kept its own part of the numbers, with 0 in the middle.
+    const at = (k: number) => steps[edits]?.[edits + 1 + k] ?? 0;
+    const k = x - y;
+    const isDown = k === -edits || (k !== edits && at(k - 1) < at(k + 1));
+    const from = edits === 0 ? 0 : isDown ? at(k + 1) : at(k - 1) + 1;
+    while (x > from) matches.push([--x, --y]);
+    if (isDown) y--;
+    else x--;
+  }
+  return matches.reverse();
+}
+
+/** The places of what both have, in order. Long lists stay fast, and may then miss some. */
+export function inBoth(a: readonly string[], b: readonly string[]): Match[] {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  const most = Math.min(a.length, b.length) - start;
+  while (end < most && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+
+  // What the other side doesn't have at all can't match, and would only cost time.
+  const candidates = (
+    all: readonly string[],
+    other: readonly string[],
+  ): { places: number[]; texts: string[] } => {
+    const known = new Set(other.slice(start, other.length - end));
+    const places: number[] = [];
+    for (let place = start; place < all.length - end; place++) {
+      if (known.has(all[place] ?? "")) places.push(place);
+    }
+    return { places, texts: places.map((place) => all[place] ?? "") };
+  };
+  const [ours, theirs] = [candidates(a, b), candidates(b, a)];
+  const between =
+    fewestEdits(ours.texts, theirs.texts) ?? anchors(ours.texts, theirs.texts);
+  return [
+    ...Array.from({ length: start }, (_, place): Match => [place, place]),
+    ...between.map(
+      ([x, y]): Match => [ours.places[x] ?? 0, theirs.places[y] ?? 0],
+    ),
+    ...Array.from(
+      { length: end },
+      (_, place): Match => [a.length - end + place, b.length - end + place],
+    ),
+  ];
+}
+
+/** What's between two changed words and isn't a word itself belongs to the change. */
+function pieces(words: readonly string[], same: ReadonlySet<number>): Piece[] {
+  const isChanged = words.map((_, place) => !same.has(place));
+  let last = -1;
+  for (const [place, word] of words.entries()) {
+    if (isChanged[place]) {
+      if (last >= 0) isChanged.fill(true, last, place);
+      last = place;
+    } else if (isWord(word)) last = -1;
+  }
+  const joined: { text: string; isChanged: boolean }[] = [];
+  for (const [place, text] of words.entries()) {
+    const previous = joined.at(-1);
+    const changed = isChanged[place] ?? false;
+    if (previous?.isChanged === changed) previous.text += text;
+    else joined.push({ text, isChanged: changed });
+  }
+  return joined;
+}
+
+const hasCode = ({ token, parts }: Part): boolean =>
+  /^(fence|code_block)$/.test(token.type) || parts.some(hasCode);
+
+/** In code, every space counts. Anywhere else, a line may break in another place. */
+const isStrict = ({ part }: Paragraph) => !part || hasCode(part);
+
+/** Both versions of one paragraph, with the words that changed. */
+function compareWords(before: Paragraph, after: Paragraph) {
+  const [goes, comes] = [wordsIn(before), wordsIn(after)];
+  const strict = isStrict(before) || isStrict(after);
+  const keys = (words: string[]) =>
+    strict ? words : words.map((word) => (/^\s/.test(word) ? " " : word));
+  const same = inBoth(keys(goes), keys(comes));
+  return {
+    goes: pieces(goes, new Set(same.map(([place]) => place))),
+    comes: pieces(comes, new Set(same.map(([, place]) => place))),
+  };
+}
+
+type Bag = { readonly words: Map<string, number>; readonly size: number };
+
+function bagOf(paragraph: Paragraph): Bag {
+  const words = new Map<string, number>();
+  let size = 0;
+  for (const word of wordsIn(paragraph).filter(isWord)) {
+    words.set(word, (words.get(word) ?? 0) + 1);
+    size++;
+  }
+  return { words, size };
+}
+
+/** From 0 to 1, how many words two paragraphs share. */
+function alike(a: Bag, b: Bag): number {
+  let shared = 0;
+  for (const [word, times] of a.words) {
+    shared += Math.min(times, b.words.get(word) ?? 0);
+  }
+  return (2 * shared) / Math.max(a.size + b.size, 1);
+}
+
+/** Between two paragraphs that stayed: finds the new version of each one that's gone. */
+function* compareStretch(
+  gone: readonly Paragraph[],
+  added: readonly Paragraph[],
+): Generator<Step> {
+  const bags = added.map(bagOf);
+  let next = 0;
+  for (const before of gone) {
+    const bag = bagOf(before);
+    let [best, found] = [ALIKE, -1];
+    for (
+      let place = next;
+      place < Math.min(next + NEAR, added.length);
+      place++
+    ) {
+      const other = bags[place];
+      const score = other ? alike(bag, other) : 0;
+      if (score > best) [best, found] = [score, place];
+    }
+    const after = added[found];
+    if (!after) {
+      yield { before };
+      continue;
+    }
+    for (const other of added.slice(next, found)) yield { after: other };
+    yield { before, after, words: compareWords(before, after) };
+    next = found + 1;
+  }
+  for (const after of added.slice(next)) yield { after };
+}
+
+/** The number of a point in a list doesn't count, or a new point would change all that follow. */
+function keyOf({ text, within }: Paragraph): string {
+  const key = text.replaceAll(/\r\n?/g, "\n");
+  return within?.part.token.type === "ordered_list_open"
+    ? key.replace(/^\s*\d+/, "")
+    : key;
+}
+
+/**
+ * What's different between two versions of a text: by paragraph first, and then
+ * by word. Every paragraph of both is in one step, in the order to read them.
+ */
+export function compare(before: string, after: string): Step[] {
+  const [old, now] = [paragraphsOf(before), paragraphsOf(after)];
+  const steps: Step[] = [];
+  let [x, y] = [0, 0];
+  for (const [a, b] of [
+    ...inBoth(old.map(keyOf), now.map(keyOf)),
+    [old.length, now.length] as const,
+  ]) {
+    steps.push(...compareStretch(old.slice(x, a), now.slice(y, b)));
+    if (a < old.length) steps.push({ before: old[a], after: now[b] });
+    [x, y] = [a + 1, b + 1];
+  }
+  return steps;
+}
+
+/** Whether a step is a paragraph that stayed as it was. */
+export const isSame = ({ before, after, words }: Step) =>
+  before !== undefined && after !== undefined && !words;

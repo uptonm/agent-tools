@@ -60,5 +60,6 @@
   "proxy": ["auth/clerk"],
   "server": [],
   "services": ["packages/catalog", "packages/design-kit"],
+  "texts": [],
   "toolboxes": ["packages/catalog"]
 }

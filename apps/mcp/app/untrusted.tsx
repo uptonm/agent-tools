@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { count, markUp } from "../texts/hidden";
 import "./untrusted.css";
 
 /** Longer than this is folded, so what comes after stays in reach. */
@@ -6,53 +7,6 @@ const SHOWN_CHARACTERS = 600;
 const SHOWN_LINES = 12;
 /** Longer than this isn't sent at all, so nobody can make a page too large to open. */
 const MOST_CHARACTERS = 20_000;
-
-/**
- * What can fool a reader: characters that nobody can see or that turn the text
- * around, marks stacked on one letter or striking it out, and gaps wide enough to hide what
- * follows. Emoji come first, because some hold such characters.
- */
-const PARTS =
-  /(?<emoji>\p{RGI_Emoji})|(?<hidden>[[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]--[\n\t]]+)|(?<stacked>\p{M}{5,}|[\u0334-\u0338\u20D2\u20D3\u20E5\u20EB]+)|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})/gv;
-
-const count = (many: number, one: string) =>
-  `${many.toLocaleString("en")} ${one}${many === 1 ? "" : "s"}`;
-
-/** Such as "U+202E", for the first few. */
-function codesOf(text: string): string {
-  const codes = Array.from(
-    text,
-    (character) =>
-      `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}`,
-  );
-  return codes.slice(0, 4).join(" ") + (codes.length > 4 ? " ..." : "");
-}
-
-function explain(found: Record<string, string | undefined>) {
-  const { hidden, stacked, spaces, lines } = found;
-  if (hidden) {
-    const many = Array.from(hidden).length;
-    return `${count(many, "hidden character")}: ${codesOf(hidden)}`;
-  }
-  if (stacked) return count(Array.from(stacked).length, "stacked mark");
-  if (spaces) return count(spaces.length, "space");
-  if (lines) return count(lines.split("\n").length - 2, "empty line");
-}
-
-/** The text, with a mark in place of everything that could fool a reader. */
-function markUp(text: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  let end = 0;
-  for (const { 0: found, index, groups = {} } of text.matchAll(PARTS)) {
-    const explanation = explain(groups);
-    if (!explanation) continue;
-    nodes.push(text.slice(end, index));
-    nodes.push(<mark key={index}>[{explanation}]</mark>);
-    if (groups.lines) nodes.push("\n");
-    end = index + found.length;
-  }
-  return [...nodes, text.slice(end)];
-}
 
 const INLINE = String.raw`\\(?<escaped>[!-\/:-@\[-\`\{-~])|\*\*(?=\S)(?<bold>(?:\\.|[^*\\\n])+)(?<=\S)\*\*|(?<!!)\[(?<words>(?:\\.|[^\[\]\\\n])+)\]\((?<address>[^\(\)\s]+)\)`;
 const INSIDE = new RegExp(INLINE, "g");
