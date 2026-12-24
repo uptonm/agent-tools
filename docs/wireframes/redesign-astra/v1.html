@@ -153,16 +153,16 @@
         height: 2px;
         width: 100%;
       }
-      nav [aria-current] svg {
+      nav [aria-current] .icon {
         color: var(--blue);
       }
       main {
         max-width: 968px;
         margin: auto;
-        padding: 0 24px 32px;
+        padding: 0 24px 23px;
       }
       .bar {
-        height: 82px;
+        height: 74px;
         justify-content: space-between;
       }
       .caption {
@@ -232,7 +232,7 @@
       .meta,
       .state,
       .more,
-      .row > .action.setup {
+      .action.setup {
         color: var(--sub);
       }
       .box {
@@ -245,24 +245,18 @@
         color: #208453;
       }
       .row {
-        height: 44px;
         border-top: 1px solid var(--rule);
-        padding: 0 10px 0 20px;
         font-size: 13px;
-        gap: 12px;
       }
       .service {
         color: #595e73;
       }
       .name {
-        width: 214px;
         gap: 12px;
         font-weight: 565;
         font-size: 13.5px;
       }
       .info {
-        display: flex;
-        align-items: center;
         flex: 1;
       }
       .meta {
@@ -316,24 +310,8 @@
         .row {
           height: 41px;
         }
-        .bar {
-          height: 74px;
-        }
-        main {
-          padding-bottom: 23px;
-        }
-        .info {
-          display: grid;
-          grid-template-columns: minmax(165px, 25%) 1fr 186px;
-        }
-        .name {
-          width: auto;
-        }
         .state {
           margin-left: 0;
-        }
-        .state:not(.ok) {
-          grid-column: 3;
         }
         .ok {
           width: 186px;
@@ -356,8 +334,7 @@
           grid-row: 1;
           margin-left: clamp(160px, 17vw, 214px);
         }
-        .state,
-        .state:not(.ok) {
+        .state {
           grid-column: 2;
           grid-row: 1;
         }
@@ -422,7 +399,7 @@
           width: 19px;
           height: 19px;
         }
-        .tools button span {
+        .tools span {
           display: none;
         }
         section + section {
@@ -463,8 +440,8 @@
           margin: 1px 0 0 29px;
           font-size: 12.5px;
         }
-        .state:not(.ok) svg,
-        .state.ok span {
+        .state:not(.ok) .icon,
+        .ok span {
           display: none;
         }
         .ok svg {
