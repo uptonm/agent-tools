@@ -61,7 +61,7 @@ vercel oidc-policies create --name agent-tools-main --project agent-tools --comm
 ```
 
 6. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy.
-7. **Use it.** Open the app, add your Linear key under Connectors, and a default team if you want one. Then run:
+7. **Use it.** Open the app, set up Linear under Server setup, and connect it under Connectors. Then run:
 
 ```sh
 bun run build:cli

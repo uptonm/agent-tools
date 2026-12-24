@@ -37,12 +37,17 @@ The tables below say which value goes where. `spotify:clientSecret` means the en
 
 ## Linear
 
-| Field        | Where it comes from                                                                          |
-| ------------ | -------------------------------------------------------------------------------------------- |
-| API key      | `home` has it, as a secret: `linear:apiKey`. With a new one you can revoke this one alone    |
-| default team | Optional. `home` may have it: `defaultTeam`, under `linear`. Used when you don't name a team |
+The tools act as you, with everything you can see and change in one workspace.
 
-To make a key: in Linear, open **Settings**, **Security & access**, **Personal API keys**.
+**Connect:** open https://tools.uptonm.dev/connectors, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
+
+A **default team** is optional, under **Settings**: the tools use it when you don't name one. `home` may have it: `defaultTeam`, under `linear`.
+
+**Disconnect Linear** ends the sign-in at Linear. If an old API key is still saved here, the tools go back to using it, and the Connectors page says so. To end that key too, delete it in Linear under **Settings**, **Security & access**, **Personal API keys**. If it's the one `home` uses, `home` stops working with Linear as well.
+
+### The server's Linear app
+
+The server needs one OAuth app, which only the owner sets up, at https://tools.uptonm.dev/server-setup. The steps are there. The link opens Linear's form with everything filled in, and you bring back a client ID and a client secret. Nothing is saved unless Linear accepts them.
 
 ## GitHub
 

@@ -21,7 +21,6 @@ import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
-import { FAKE_KEY } from "./fake-linear";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { startLocalStack } from "./local-stack";
@@ -458,9 +457,7 @@ test("the page warns when Cloudflare Access was taken away", async () => {
 });
 
 test("offline: home lab calls fail fast and clearly, and the rest works", async () => {
-  await createBrowser(OWNER).submit("/connectors", 'value="linear"', {
-    apiKey: FAKE_KEY,
-  });
+  await clients.setUpLinear(createBrowser(OWNER));
   const failFast = async () => {
     const startedAt = performance.now();
     const { stderr, exitCode } = await getConfig();

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeClerk } from "./fake-clerk";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
-import { FAKE_KEY } from "./fake-linear";
+import { LINEAR_APP } from "./fake-linear-sign-in";
 import { freePort, startPostgres } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
@@ -101,10 +101,10 @@ if (import.meta.main) {
   await Bun.write(keyFile, pem);
   console.log(`Hosted app  ${app}
 Database    ${databaseUrl}
-Linear key  ${FAKE_KEY}
+Linear app  client ID ${LINEAR_APP.clientId}, secret ${LINEAR_APP.clientSecret}
 GitHub App  ID ${githubApp.id}, with its key in ${keyFile}
 Sign in     NODE_EXTRA_CA_CERTS=${clerk.certificate} dist/agent-tools login --app ${app}
 
 Clerk and the services behind the tools are fakes. Stop with ctrl-c.
-"Create the App on GitHub" does open the real GitHub, so leave that button alone.`);
+"Create the App on GitHub" and "Connect Linear" do open the real ones, so leave those buttons alone.`);
 }
