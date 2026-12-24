@@ -50,7 +50,7 @@ async function makeCommand(): Promise<string> {
     .createBrowser(OWNER)
     .submit("/machines", ">Make an install command<");
   const command = visible(await response.text()).match(
-    /<code>(curl .*?)<\/code>/,
+    /<span class="val">(curl .*?)<\/span>/,
   )?.[1];
   if (!command) throw new Error("The page shows no command.");
   return command;

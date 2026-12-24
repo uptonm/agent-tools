@@ -1,0 +1,23 @@
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+}
+
+/* A machine is told from another by its name, so that's always there in full. */
+.sections :global(.ls-lrow .ls-trunc) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.add > p {
+  margin: 0 0 var(--space-12);
+}
+
+.made {
+  margin-top: var(--space-16);
+}
+
+.made > p {
+  margin: 0 0 var(--space-6);
+}

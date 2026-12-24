@@ -1,28 +1,30 @@
 "use client";
 
+import { CopyField } from "@agent-tools/design-kit";
 import { useActionState } from "react";
-import { CopyButton } from "./copy-button";
+import { SubmitButton } from "../../../design/submit-button";
 import { makeInstallCommand } from "./make-install-command";
+import styles from "./page.module.css";
 
 /** One command that installs the CLI on a new machine. */
 export function InstallCommand({ minutes }: { minutes: number }) {
-  const [command, make, isPending] = useActionState(makeInstallCommand, "");
+  const [command, make] = useActionState(makeInstallCommand, "");
   return (
-    <form action={make}>
-      <button type="submit" disabled={isPending}>
-        Make an install command
-      </button>
+    <>
+      <form action={make}>
+        <SubmitButton size="lg" variant="primary" working="Making it…">
+          Make an install command
+        </SubmitButton>
+      </form>
       {command && (
-        <>
-          <p>
+        <div role="status" className={styles.made}>
+          <p className="ls-help">
             Paste this on the new machine within {minutes} minutes. It works
             once.
           </p>
-          <p>
-            <CopyButton key={command} text={command} />
-          </p>
-        </>
+          <CopyField key={command} label="Install command" value={command} />
+        </div>
       )}
-    </form>
+    </>
   );
 }

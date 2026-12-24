@@ -1,10 +1,22 @@
+import {
+  AppIconTile,
+  Card,
+  InlineCode,
+  ListRow,
+  SectionHeader,
+} from "@agent-tools/design-kit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { INSTALL_CODE_MINUTES } from "../../../db/install-codes";
 import { listMachines, revokeMachine } from "../../../db/machines";
-import { PlainPage } from "../../plain-page";
+import { Page } from "../../../design/page";
+import { PageHeader } from "../../../design/page-header";
+import { SubmitButton } from "../../../design/submit-button";
+import { TitledCard } from "../../../design/titled-card";
+import { ago, dayOf } from "../../../time";
 import { InstallCommand } from "./install-command";
+import styles from "./page.module.css";
 
 async function revoke(form: FormData) {
   "use server";
@@ -17,46 +29,84 @@ export const metadata = { title: "Machines" };
 
 export default async function Machines() {
   const machines = await listMachines(await requireOwner());
+  const signedIn = machines.filter(({ revokedAt }) => !revokedAt);
+  const revoked = machines.filter(({ revokedAt }) => revokedAt);
   return (
-    <PlainPage title="Machines">
-      <table>
-        <thead>
-          <tr>
-            <th>Machine</th>
-            <th>Signed in</th>
-            <th>Last seen</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {machines.map((machine) => (
-            <tr key={machine.id}>
-              <th>
-                {machine.name} <small>{machine.system}</small>
-              </th>
-              <td>{machine.createdAt.toISOString()}</td>
-              <td>{machine.lastSeenAt?.toISOString() ?? "Never"}</td>
-              <td>
-                {machine.revokedAt ? (
-                  "Revoked"
-                ) : (
-                  <form action={revoke}>
-                    <input type="hidden" name="id" value={machine.id} />
-                    <button type="submit">Revoke</button>
-                  </form>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <h2>Add a machine</h2>
-      <p>
-        The command installs the CLI in <code>~/.local/bin</code>, on Linux or a
-        Mac with Apple silicon. Then it prints a link: open it and approve. If
-        the CLI is there already, run <code>agent-tools login</code>.
-      </p>
-      <InstallCommand minutes={INSTALL_CODE_MINUTES} />
-    </PlainPage>
+    <>
+      <PageHeader title="Machines" />
+      <Page>
+        <div className={styles.sections}>
+          {signedIn.length > 0 && (
+            <section>
+              <SectionHeader
+                title="Signed in"
+                count={signedIn.length}
+                description="Revoke what you don't recognize. It loses access right away."
+              />
+              <Card flush>
+                {signedIn.map(({ id, name, system, createdAt, lastSeenAt }) => (
+                  <ListRow
+                    key={id}
+                    lead={<AppIconTile name={name} icon="laptop" size={28} />}
+                    title={name}
+                    subtitle={`${system}, since ${dayOf(createdAt)}`}
+                    trail={
+                      <span className="ls-time">
+                        {lastSeenAt ? ago(lastSeenAt) : "Never used"}
+                      </span>
+                    }
+                    actions={
+                      <form action={revoke}>
+                        <input type="hidden" name="id" value={id} />
+                        <SubmitButton
+                          size="sm"
+                          variant="danger"
+                          working="Revoking…"
+                          aria-label={`Revoke ${name}`}
+                        >
+                          Revoke
+                        </SubmitButton>
+                      </form>
+                    }
+                  />
+                ))}
+              </Card>
+            </section>
+          )}
+          <TitledCard title="Add a machine">
+            <div className={styles.add}>
+              <p>
+                The command installs the CLI in{" "}
+                <InlineCode>~/.local/bin</InlineCode>, on Linux or a Mac with
+                Apple silicon. Then it prints a link: open it and approve. If
+                the CLI is there already, run{" "}
+                <InlineCode>agent-tools login</InlineCode>.
+              </p>
+              <InstallCommand minutes={INSTALL_CODE_MINUTES} />
+            </div>
+          </TitledCard>
+          {revoked.length > 0 && (
+            <section>
+              <SectionHeader title="Revoked" count={revoked.length} />
+              <Card flush>
+                {revoked.map(({ id, name, system, revokedAt }) => (
+                  <ListRow
+                    key={id}
+                    lead={<AppIconTile name={name} icon="laptop" size={28} />}
+                    title={name}
+                    subtitle={system}
+                    trail={
+                      <span className="ls-time">
+                        {revokedAt && ago(revokedAt)}
+                      </span>
+                    }
+                  />
+                ))}
+              </Card>
+            </section>
+          )}
+        </div>
+      </Page>
+    </>
   );
 }
