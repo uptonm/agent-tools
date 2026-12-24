@@ -87,11 +87,24 @@ function oldRule(level: Level | undefined, { effect }: Tool): Verdict {
   return level === "read" && effect === "read" ? "run" : "refuse";
 }
 
+/** Parts from after the migration. An agent from before has none until the owner gives it. */
+const LATER_PARTS = [
+  "google/gmail-write",
+  "google/calendar-events",
+  "google/drive-files",
+];
+
 const isMore = (one: Verdict, other: Verdict) =>
   VERDICTS.indexOf(one) > VERDICTS.indexOf(other);
 
 const everyTool = connectors.flatMap((connector) =>
-  connector.tools.map((tool) => ({ connector, tool })),
+  partsOf(connector).flatMap(({ id, tools }) =>
+    tools.map((tool) => ({
+      connector,
+      tool,
+      isLater: LATER_PARTS.includes(id),
+    })),
+  ),
 );
 
 /** What today's version says about every tool. */
@@ -120,9 +133,10 @@ test.each([...LEVELS, "nothing"] as const)(
   async (level) => {
     const agentId = before.get(level) ?? "";
     const verdict = await verdictsOf(agentId);
-    for (const { connector, tool } of everyTool) {
+    for (const { connector, tool, isLater } of everyTool) {
       const old = oldRule(level === "nothing" ? undefined : level, tool);
-      const expected = old === "run" && tool.alwaysAsks ? "ask" : old;
+      const now = old === "run" && tool.alwaysAsks ? "ask" : old;
+      const expected = isLater ? "refuse" : now;
       const answer = verdict(connector, tool);
       expect([tool.name, answer]).toEqual([tool.name, expected]);
       expect(isMore(answer, old)).toBe(false);

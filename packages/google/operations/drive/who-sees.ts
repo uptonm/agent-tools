@@ -4,6 +4,7 @@ import {
   findFolder,
   listPermissions,
   type Permission,
+  TOP,
 } from "../../servers/files";
 
 /** Who somebody with access is: an address, a whole domain, or anybody with the link. */
@@ -17,14 +18,12 @@ export async function othersWithAccess(
   google: GoogleServers,
   fileId: string,
 ): Promise<string[]> {
+  if (fileId === TOP.id) return [];
   const permissions = await listPermissions(google, fileId);
   return permissions
     .filter(({ role }) => role !== "owner")
     .map((permission) => `${nameOf(permission)} (${permission.role})`);
 }
-
-/** The top of My Drive, which only the owner sees. */
-const TOP = "root";
 
 /**
  * Where to put something new. Whatever is in a folder that others can open is
@@ -35,7 +34,7 @@ export async function privateFolder(
   google: GoogleServers,
   idOrName: string | undefined,
 ): Promise<string> {
-  if (!idOrName) return TOP;
+  if (!idOrName) return TOP.id;
   const { id } = await findFolder(google, idOrName);
   if ((await othersWithAccess(google, id)).length === 0) return id;
   throw new ToolError(

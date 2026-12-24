@@ -96,7 +96,7 @@ export const moveFileTool = defineServerTool("driveFiles", {
   input: z.strictObject({
     file,
     folder: text().describe(
-      "The ID or exact name of the folder it goes to. Refused when several match.",
+      "The ID or exact name of the folder it goes to, or root for the top of My Drive. Refused when several match.",
     ),
   }),
   action: ({ file, folder }) => `move ${file} to ${folder} in Drive`,

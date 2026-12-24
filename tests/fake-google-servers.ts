@@ -452,6 +452,11 @@ const timesFrom = ({ startTime, endTime, allDay, timeZone }: Input) => {
   };
 };
 
+const toGuest = ({ email }: Input) => ({
+  email,
+  ...(email === "me@example.com" && { self: true }),
+});
+
 const TEXTS = ["summary", "description", "location"];
 const textsFrom = (input: Input) =>
   Object.fromEntries(
@@ -486,7 +491,7 @@ const calendar: Record<string, (input: Input) => unknown> = {
       ...textsFrom(input),
       ...timesFrom(input),
       ...(input.recurrenceData && { recurrence: input.recurrenceData }),
-      ...(input.attendees && { attendees: input.attendees }),
+      ...(input.attendees && { attendees: input.attendees.map(toGuest) }),
       htmlLink: `https://calendar.google.com/event?eid=${id}`,
     };
     eventsOn(input.calendarId).push(event);
@@ -576,7 +581,7 @@ const toFile = (file: FakeFile) => ({
 });
 
 function addFile(name: string, mimeType: string, parentId = "root") {
-  const id = `new-file-number-${allFiles.length}`;
+  const id = `id-of-a-new-file-number-${allFiles.length}`;
   const webViewLink = `https://drive.google.com/open?id=${id}`;
   const file = { id, name, mimeType, parentId, webViewLink };
   allFiles.push(file);

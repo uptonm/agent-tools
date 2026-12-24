@@ -18,6 +18,8 @@ const fileSchema = z.looseObject({
 export type DriveFile = z.output<typeof fileSchema>;
 
 export const FOLDER = "application/vnd.google-apps.folder";
+/** The top of My Drive. Nobody can share it, and Google takes this for its ID. */
+export const TOP = { id: "root", title: "My Drive" };
 const DOCUMENT = "application/vnd.google-apps.document";
 const SPREADSHEET = "application/vnd.google-apps.spreadsheet";
 
@@ -111,7 +113,11 @@ export async function findFile(
 
 const refuseKind = (message: string) => new ToolError("invalid_input", message);
 
-export async function findFolder(google: GoogleServers, idOrName: string) {
+export async function findFolder(
+  google: GoogleServers,
+  idOrName: string,
+): Promise<Pick<DriveFile, "id" | "title">> {
+  if (idOrName === TOP.id) return TOP;
   const folder = await findFile(google, idOrName, { isFolder: true });
   if (folder.mimeType === FOLDER) return folder;
   throw refuseKind("That isn't a folder.");

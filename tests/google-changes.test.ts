@@ -517,6 +517,12 @@ test("moving, sharing and trashing say who can open it", async () => {
   );
   await change("drive_move_file", move);
   expect(fileNamed("Money")?.parentId).toBe("file-id-of-shared-folder");
+  const back = { file: "Money", folder: "root" };
+  expect(await previewOf("drive_move_file", back)).toContain(
+    "From: Team\nTo: My Drive\nOthers who can open that folder: nobody",
+  );
+  await change("drive_move_file", back);
+  expect(fileNamed("Money")?.parentId).toBe("root");
 
   const share = { file: "Notes", email: "ben@example.com", role: "writer" };
   expect(find("drive_share_file").actionOf?.(share)).toBe(
