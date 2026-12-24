@@ -1,6 +1,7 @@
 import { assistant } from "@agent-tools/assistant";
 import { beszel } from "@agent-tools/beszel";
 import type { HomeBoxConnector } from "@agent-tools/internal";
+import { sonos } from "@agent-tools/sonos";
 import { unifi } from "@agent-tools/unifi";
 import { uptimeKuma } from "@agent-tools/uptime-kuma";
 
@@ -13,4 +14,5 @@ export const homeBoxConnectors: readonly HomeBoxConnector[] = [
   beszel,
   uptimeKuma,
   unifi,
+  sonos,
 ];

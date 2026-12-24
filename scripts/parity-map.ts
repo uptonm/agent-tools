@@ -410,6 +410,137 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
   "unifi dpi-stats client": { tool: "unifi_get_client_dpi" },
   "unifi controller info": { tool: "unifi_get_controller" },
   "unifi health": { tool: "unifi_get_health" },
+  "sonos players list": { tool: "sonos_list_players" },
+  "sonos players get": {
+    tool: "sonos_get_player",
+    note: "Room names have to match exactly, in any case. home also took part of a name. This goes for all of them.",
+  },
+  "sonos groups list": { tool: "sonos_list_groups" },
+  "sonos groups get": { tool: "sonos_get_group" },
+  "sonos groups join": {
+    tool: "sonos_join_group",
+    note: "Destructive, because it replaces what the room was playing.",
+  },
+  "sonos groups leave": {
+    tool: "sonos_leave_group",
+    note: "Destructive, because the room stops playing what its group plays.",
+  },
+  "sonos groups party": {
+    tool: "sonos_group_all_rooms",
+    note: "Destructive, because it replaces what the other rooms play. Without a room it follows the only group that is playing, and is refused when there are several.",
+  },
+  "sonos groups ungroup": {
+    tool: "sonos_ungroup_all_rooms",
+    note: "Destructive, because the rooms that followed go quiet. It says which rooms failed. home left that out.",
+  },
+  "sonos now-playing": { tool: "sonos_get_now_playing" },
+  "sonos play": {
+    tool: "sonos_play",
+    note: "Destructive, because it changes what the speaker does. home called it a write, like all the others here but the alarms.",
+  },
+  "sonos pause": {
+    tool: "sonos_pause",
+    note: "Destructive, because it changes what the speaker does.",
+  },
+  "sonos next": {
+    tool: "sonos_play_next",
+    note: "Destructive, because it changes what the speaker does.",
+  },
+  "sonos prev": {
+    tool: "sonos_play_previous",
+    note: "Destructive, because it changes what the speaker does.",
+  },
+  "sonos volume get": { tool: "sonos_get_volume" },
+  "sonos volume set": {
+    tool: "sonos_set_volume",
+    note: "Destructive, because it replaces the old volume.",
+  },
+  "sonos mute": {
+    tool: "sonos_set_mute",
+    note: "Destructive, because it replaces the old setting. MCP only calls a change safe if it just adds.",
+  },
+  "sonos queue list": { tool: "sonos_list_queue", note: "Comes in pages." },
+  "sonos queue clear": {
+    tool: "sonos_clear_queue",
+    note: "Destructive, because Sonos can't bring a queue back. home called it a write.",
+  },
+  "sonos queue add": {
+    tool: "sonos_add_to_queue",
+    note: "Destructive, because `play` changes what is on. `next` really adds it next. home's did so only while shuffling, and otherwise added it at the end.",
+  },
+  "sonos queue remove": {
+    tool: "sonos_remove_from_queue",
+    note: "Destructive, because it removes a track.",
+  },
+  "sonos queue save": { tool: "sonos_save_queue" },
+  "sonos play-uri": {
+    tool: "sonos_play_uri",
+    note: "Destructive, because it replaces what is on. Albums and playlists go through the queue, which Sonos asks for.",
+  },
+  "sonos favorites list": { tool: "sonos_list_favorites" },
+  "sonos favorites play": {
+    tool: "sonos_play_favorite",
+    note: "Destructive, because it replaces what is on. Shortcuts, which can't be played, are refused.",
+  },
+  "sonos play-mode get": { tool: "sonos_get_play_mode" },
+  "sonos play-mode set": {
+    tool: "sonos_set_play_mode",
+    note: "Destructive, because it replaces the old mode.",
+  },
+  "sonos sleep-timer get": { tool: "sonos_get_sleep_timer" },
+  "sonos sleep-timer set": {
+    tool: "sonos_set_sleep_timer",
+    note: "Destructive, because it replaces a running timer.",
+  },
+  "sonos eq get": { tool: "sonos_get_eq" },
+  "sonos eq set": {
+    tool: "sonos_set_eq",
+    note: "Destructive, because it replaces the old sound settings.",
+  },
+  "sonos group-volume get": { tool: "sonos_get_group_volume" },
+  "sonos group-volume set": {
+    tool: "sonos_set_group_volume",
+    note: "Destructive, because it replaces the old volume. Rooms keep their balance, as in the Sonos app.",
+  },
+  "sonos group-mute": {
+    tool: "sonos_set_group_mute",
+    note: "Destructive, because it replaces the old setting.",
+  },
+  "sonos seek": {
+    tool: "sonos_seek",
+    note: "Destructive, because it changes what the speaker does.",
+  },
+  "sonos playlists list": {
+    tool: "sonos_list_playlists",
+    note: "home always got an empty list here, because it misread the speaker's answer.",
+  },
+  "sonos playlists get": { tool: "sonos_get_playlist" },
+  "sonos playlists play": {
+    tool: "sonos_play_playlist",
+    note: "Destructive, because it replaces the queue.",
+  },
+  "sonos library browse": {
+    tool: "sonos_browse_library",
+    note: "home always got an empty list here too.",
+  },
+  "sonos library search": {
+    tool: "sonos_search_library",
+    note: "home always got an empty list here too.",
+  },
+  "sonos music-services list": { tool: "sonos_list_music_services" },
+  "sonos alarms list": { tool: "sonos_list_alarms" },
+  "sonos alarms get": { tool: "sonos_get_alarm" },
+  "sonos alarms enable": { tool: "sonos_enable_alarm" },
+  "sonos alarms disable": { tool: "sonos_disable_alarm" },
+  "sonos line-in": {
+    tool: "sonos_play_line_in",
+    note: "Destructive, because it replaces what is on.",
+  },
+  "sonos notify": {
+    tool: "sonos_notify",
+    note: "Destructive, because it interrupts what is on, even though that comes back. No `--delete-after`: whoever calls it deletes the file. Takes sounds of up to 3 MB and 25 seconds, because a call may take 40.",
+  },
+  "sonos spotify-accounts list": { tool: "sonos_list_spotify_accounts" },
 };
 
 const REPLACED_BY_KEY_STORE =

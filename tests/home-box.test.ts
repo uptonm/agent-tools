@@ -22,6 +22,7 @@ import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { FAKE_KEY } from "./fake-linear";
+import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { freePort, startLocalStack } from "./local-stack";
 
@@ -227,6 +228,42 @@ test.each(HOME_LAB_CASES)(
   },
   60_000,
 );
+
+test("a sound file goes through the box to a speaker, and nowhere else", async () => {
+  const house = startFakeSonos();
+  await createBrowser(OWNER).submit("/connectors", 'value="sonos"', {
+    subnet: FAKE_SUBNET,
+  });
+  const sound = Buffer.from(`ID3 dinner is ready ${"la".repeat(100_000)}`);
+  const path = join(stack.folder, "dinner.mp3");
+  await Bun.write(path, sound);
+  const flags = ["--room", "Kitchen", "--file", path, "--confirm"];
+  const viaCli = await laptop.run("sonos", "notify", ...flags);
+  expect(viaCli.stderr).toBe("");
+  expect(JSON.parse(viaCli.stdout)).toMatchObject({
+    ending: "finished",
+    restored: "everything",
+  });
+  const viaMcp = await clients.callMcp(await laptop.token(), "sonos_notify", {
+    room: "Kitchen",
+    file: sound.toString("base64"),
+    confirm: true,
+  });
+  expect(viaMcp.isError).toBe(false);
+  expect(house.kitchen.heard.map(({ bytes }) => bytes.equals(sound))).toEqual([
+    true,
+    true,
+  ]);
+  await house.stop();
+
+  const { rows } = await database.query(
+    "select activity::text as row from activity where tool = 'sonos_notify'",
+  );
+  const kept = rows.map(({ row }) => row).join() + serve.output();
+  expect(kept).toContain("Kitchen");
+  expect(kept).not.toContain("dinner is ready");
+  expect(kept).not.toContain(sound.toString("base64").slice(0, 24));
+}, 30_000);
 
 test("only the chosen machine gets the token", async () => {
   expect(await homeBoxToken(await laptop.token())).toEqual({ token: null });
