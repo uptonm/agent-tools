@@ -311,6 +311,8 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 ```
 
+Don't give this service a writable path under `/var/lib/agent-tools`: `agent-tools upgrade` runs as root and trusts the login there.
+
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now agent-tools-serve
