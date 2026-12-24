@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { uptimeKuma } from "@agent-tools/uptime-kuma";
 import type { KumaSettings } from "../packages/uptime-kuma/client";
+import { connection } from "../packages/uptime-kuma/connection";
 import { readBoard } from "../packages/uptime-kuma/operations/board";
 import {
   listCertificates,
@@ -21,8 +22,10 @@ import {
 } from "../packages/uptime-kuma/operations/page";
 import { createCertificate } from "./fake-clerk";
 import {
+  KUMA_CODE,
   KUMA_PASSWORD,
   KUMA_SLUG,
+  KUMA_TOKEN,
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
@@ -43,8 +46,7 @@ const publicPage = (slug = KUMA_SLUG): KumaSettings => ({
 const signedIn = (changes = {}): KumaSettings => ({
   mode: "signed-in",
   address: kuma.address,
-  username: KUMA_USERNAME,
-  password: KUMA_PASSWORD,
+  login: { username: KUMA_USERNAME, password: KUMA_PASSWORD },
   allowUntestedVersion: false,
   ...changes,
 });
@@ -191,9 +193,46 @@ test.each([
 );
 
 test("a wrong password is refused by the server's own check", async () => {
-  const password = "wrong-secret";
-  const error = await readBoard(signedIn({ password })).catch((cause) => cause);
+  const login = { username: KUMA_USERNAME, password: "wrong-secret" };
+  const error = await readBoard(signedIn({ login })).catch((cause) => cause);
   expect(error.message).toBe("Uptime Kuma rejected the username and password.");
+});
+
+const signIn = (code = "") =>
+  connection.signIn(
+    { address: kuma.address },
+    { username: KUMA_USERNAME, password: KUMA_PASSWORD, code },
+  );
+
+test("a password gives a token, which lasts until the password changes", async () => {
+  const signed = await signIn();
+  if (!("accessToken" in signed)) throw new Error("No token.");
+  // It never expires, so there's nothing to renew.
+  expect(signed.expiresIn).toBeUndefined();
+  const accessToken = signed.accessToken;
+  expect(await call("get_summary", {}, { accessToken })).toMatchObject({
+    monitors: { total: 4 },
+  });
+  expect(await uptimeKuma.status(contextWith({ accessToken }))).toMatchObject({
+    access: `signed in as ${KUMA_USERNAME}`,
+  });
+  expect(kuma.state.signIns).toBe(1);
+
+  kuma.state.passwordHash = "second";
+  await expect(call("get_summary", {}, { accessToken })).rejects.toMatchObject({
+    code: "unauthorized",
+    message: expect.stringContaining("The sign-in at Uptime Kuma has ended."),
+  });
+  expect(await socketsClosed()).toBe(true);
+});
+
+test("two-factor sign-in takes the code from the app", async () => {
+  kuma.state.twoFactor = true;
+  await expect(signIn()).rejects.toThrow("Enter the code from their");
+  await expect(signIn("000000")).rejects.toThrow("didn't take that code");
+  expect(await signIn(KUMA_CODE)).toMatchObject({
+    accessToken: expect.stringContaining(KUMA_TOKEN),
+  });
 });
 
 test("an untested version is refused unless the settings allow it", async () => {

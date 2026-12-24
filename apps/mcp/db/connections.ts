@@ -79,6 +79,15 @@ export async function removeConnection(
   await db().delete(connections).where(rowOf(userId, service));
 }
 
+/** Everyone who connected the service. */
+export async function listConnectedTo(service: Service): Promise<string[]> {
+  const rows = await db()
+    .select({ userId: connections.userId })
+    .from(connections)
+    .where(eq(connections.service, service));
+  return rows.map(({ userId }) => userId);
+}
+
 /** When this user connected each service. */
 export async function listConnections(
   userId: string,

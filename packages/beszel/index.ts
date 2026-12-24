@@ -1,7 +1,8 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isBeszel } from "./client";
 import { connect, fields } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
+import { isBeszel } from "./session";
 import { getContainerTool } from "./tools/get-container";
 import { getContainerMetricsTool } from "./tools/get-container-metrics";
 import { getDiskHealthTool } from "./tools/get-disk-health";
@@ -25,6 +26,7 @@ export const beszel: HomeBoxConnector = {
   runsOn: "home-box",
   access: "read",
   fields,
+  connection,
   find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },
   tools: [
     getOverviewTool,

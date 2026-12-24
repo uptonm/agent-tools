@@ -60,7 +60,16 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 - For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the machine at home, and `packages/assistant/connection.ts` is the one to copy. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on that machine don't get it either.
 - Before a token goes to an address that somebody typed in, call `makeSure`: see the next section.
 
-For both kinds:
+**`kind: "password"`** is for a service at home that only knows passwords, and has no page to approve access on: Beszel, Uptime Kuma. Copy `packages/beszel/connection.ts`.
+
+- `asks` names what the user types in. It goes to the service once, through the machine at home, and is never saved, shown or logged. `signIn` returns the token that the service gives for it, and the app keeps that one as it keeps an OAuth sign-in's, tied to the address. Your tools get it as `accessToken`.
+- If the service sends the user a code first, return `goesOn` with what the second request needs, and declare `code`. A code that an app shows is one more of the `asks`.
+- Say in `ends` when the token stops working. If it runs out by itself, give it an `expiresIn` and a `refresh`: a daily job renews it for whoever doesn't use it.
+- Some services answer an ended token with nothing instead of an error. Find that out before a tool says that there's nothing.
+- Name the settings that make some tools work without a sign-in in `without`, such as a public page.
+- Throw `unauthorized` when the token has ended. The page then asks to sign in again.
+
+For the first two kinds:
 
 1. **Name the app's fields** in `app.fields`. Each is a setting named after the service and the field: `clientId` of `linear` is `LINEAR_CLIENT_ID`. Nothing else has to know that name. The site never asks for these values or mentions them. While a service has none, it isn't on Connectors, and its tools aren't offered: `apps/mcp/offered.ts` decides that for the page, the CLI and MCP alike.
 2. **Name what the tools need** of them in `app.forTools`. Only those reach your tools, through `readFields`. Leave out a client secret that only signing in uses.

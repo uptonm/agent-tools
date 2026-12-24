@@ -21,6 +21,8 @@ export interface ConnectorCase {
   service: string;
   /** What the user saves on the Connectors page. */
   fields?: Record<string, string>;
+  /** What can only be entered once it's connected. */
+  later?: Record<string, string>;
   /** For a service with a Connect button. */
   connect?: {
     /** This server's app there, if the service needs one. */

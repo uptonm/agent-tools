@@ -1,10 +1,16 @@
 import type { ConnectorCase } from "./connector-cases";
-import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
+import {
+  BESZEL_EMAIL,
+  BESZEL_PASSWORD,
+  BESZEL_TOKEN,
+  startFakeBeszel,
+} from "./fake-beszel";
 import { startFakeHomeAssistant } from "./fake-home-assistant";
 import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
 import {
   KUMA_PASSWORD,
   KUMA_SLUG,
+  KUMA_TOKEN,
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
@@ -18,6 +24,7 @@ import { unifiCases } from "./unifi-cases";
 
 interface FakeDevice {
   fields: Record<string, string>;
+  later?: Record<string, string>;
   connect?: ConnectorCase["connect"];
   stop(): Promise<void>;
 }
@@ -95,7 +102,7 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
         stop,
       };
     },
-    secrets: [BESZEL_PASSWORD],
+    secrets: [BESZEL_PASSWORD, BESZEL_TOKEN],
     calls: {
       beszel_get_overview: {},
       beszel_list_systems: { status: "down" },
@@ -121,12 +128,12 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
           address,
           username: KUMA_USERNAME,
           password: KUMA_PASSWORD,
-          statusPage: KUMA_SLUG,
         },
+        later: { statusPage: KUMA_SLUG },
         stop,
       };
     },
-    secrets: [KUMA_PASSWORD],
+    secrets: [KUMA_PASSWORD, KUMA_TOKEN],
     calls: {
       "uptime-kuma_get_summary": {},
       "uptime-kuma_list_monitors": { status: "down" },

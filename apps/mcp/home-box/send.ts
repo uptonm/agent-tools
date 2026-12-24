@@ -14,6 +14,7 @@ const TIMEOUT_MS = 40_000;
 /** Shorter for a step of a sign-in, which holds up everyone who needs the same one. Longer than the box takes. */
 const SHORTER_TIMEOUTS_MS: Partial<Record<HomeBoxAsk["kind"], number>> = {
   "sign-in": 20_000,
+  "log-in": 20_000,
   find: 15_000,
   look: 12_000,
 };

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomInt } from "node:crypto";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
-import { seal } from "@agent-tools/internal";
+import { seal, unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { buildEditedCli, startServe } from "./cli-binary";
 import {
@@ -11,14 +11,28 @@ import {
   CHECK_ADDRESS,
   createClients,
   type Fields,
+  OPEN_ITS_PAGE,
   pageOf,
+  SIGN_IN,
   visible,
 } from "./clients";
-import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
+import {
+  BESZEL_CODE,
+  BESZEL_EMAIL,
+  BESZEL_PASSWORD,
+  BESZEL_TOKEN,
+  startFakeBeszel,
+} from "./fake-beszel";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
-import { KUMA_PASSWORD, KUMA_USERNAME, startFakeKuma } from "./fake-kuma";
+import {
+  KUMA_CODE,
+  KUMA_PASSWORD,
+  KUMA_SLUG,
+  KUMA_USERNAME,
+  startFakeKuma,
+} from "./fake-kuma";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { type LocalStack, startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
@@ -96,9 +110,14 @@ async function follow(sent: Promise<{ response: Response }>) {
   return { path, html, text: visible(html) };
 }
 
-const FIND = " on my network</span>";
-const FIND_UNIFI = "Find UniFi for me";
-const find = (label: string) => submit(FIND, {}, pageOf(label));
+const FIND_UNIFI = ">Find UniFi for me<";
+const findButton = (label: string) => `>Find ${label} for me<`;
+const find = (label: string) => submit(findButton(label), {}, pageOf(label));
+/** Finds it, and says that it's theirs. */
+async function choose(label: string) {
+  const { path } = await find(label);
+  return submit(ACCEPT_ADDRESS, {}, path);
+}
 /** Sends what's entered: to connect it, or as its settings once it is. */
 const save = (
   service: string,
@@ -108,94 +127,235 @@ const save = (
   follow(
     clients.saveSettings(clients.createBrowser(OWNER), service, fields, from),
   );
-const connect = (label: string, fields: Fields, from = pageOf(label)) =>
-  submit(`>Connect ${label}<`, fields, from);
+const signIn = (fields: Fields, from: string) => submit(SIGN_IN, fields, from);
+const AT_BESZEL = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
+const connectBeszel = async () =>
+  signIn(AT_BESZEL, (await choose("Beszel")).path);
 
 const listSystems = () => box.run("beszel", "list-systems");
 const savedFields = async () =>
   (
     await database.query("select field from connector_fields order by field")
   ).rows.map(({ field }) => field);
-const savedValues = async () =>
-  (await database.query("select * from connector_fields order by field")).rows;
 
-test("find Beszel, sign in once, and it works", async () => {
+/** Saves a value as it was before the page had no field for it any more. */
+async function saveOldField(service: string, field: string, value: string) {
+  await database.query(
+    "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, $2, $3, $4)",
+    [OWNER, service, field, seal(key(), `${OWNER}/${service}/${field}`, value)],
+  );
+}
+const key = () => Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+
+/** What's kept of a sign-in, as text. */
+async function savedSignIn(service: string) {
+  const { rows } = await database.query(
+    "select encrypted_values from connections where service = $1",
+    [service],
+  );
+  const [row] = rows;
+  return (
+    row && unseal(key(), `${OWNER}/connection/${service}`, row.encrypted_values)
+  );
+}
+
+test("find Beszel, sign in once, and only its token is kept", async () => {
   const found = await find("Beszel");
   expect(found.path).toStartWith("/connectors/beszel?");
-  expect(found.text).toContain("Found on your home network.");
-  expect(found.html).toContain(`value="${beszel.address}"`);
-  expect(found.text).not.toContain("self-signed, so nobody");
-  expect(beszel.state.signIns).toBe(0);
+  expect(found.text).toContain("Beszel answers at ");
+  expect(found.text).toContain(`>${beszel.address}</strong>`);
+  expect(found.text).not.toContain("It made its own certificate");
+  expect(found.html).not.toContain('name="password"');
   expect(await savedFields()).toEqual([]);
 
-  const wrong = await connect(
-    "Beszel",
+  const signIns = beszel.state.signIns;
+  const chosen = await submit(ACCEPT_ADDRESS, {}, found.path);
+  expect(chosen.text).toContain(
+    "Your password goes to Beszel once and isn’t saved. Agent Tools keeps only the token that Beszel gives for it, encrypted. It lasts until you change your password, or until Home Connection was off for some days. Then this page asks you to sign in again.",
+  );
+  expect(beszel.state.signIns).toBe(signIns);
+
+  const wrong = await signIn(
     { email: BESZEL_EMAIL, password: "wrong-password" },
-    found.path,
+    chosen.path,
   );
-  expect(wrong.text).toContain(
-    "Not connected. Beszel rejected the email and password.",
-  );
-  // The address and email stay filled in. The password is nowhere.
-  expect(wrong.html).toContain(`value="${beszel.address}"`);
+  expect(wrong.text).toContain("Not connected yet");
+  expect(wrong.text).toContain("Beszel rejected the email and password.");
+  // The address and email stay. The password is nowhere.
+  expect(wrong.text).toContain(beszel.address);
   expect(wrong.html).toContain(`value="${BESZEL_EMAIL}"`);
-  expect(`${wrong.path} ${wrong.html}`).not.toContain("wrong-password");
   expect(await savedFields()).toEqual([]);
 
-  const right = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
-  const done = await connect("Beszel", right, wrong.path);
-  expect(done.text).toContain("Beszel is connected.");
-  expect(await savedFields()).toEqual(["address", "email", "password"]);
+  // Another address in the form counts for nothing.
+  const typed = { ...AT_BESZEL, address: kuma.address };
+  const done = await signIn(typed, wrong.path);
+  expect(done.text).toContain("Beszel is connected");
+  expect(done.text).toContain("5 systems");
+  expect(done.text).toContain("Next: Uptime Kuma");
+  expect(await savedFields()).toEqual(["address"]);
+  const kept = await savedSignIn("beszel");
+  expect(kept).toContain(BESZEL_TOKEN);
+  expect(kept).not.toContain(BESZEL_PASSWORD);
   expect((await listSystems()).stderr).toBe("");
+  expect(beszel.state.signIns).toBe(signIns + 2);
 
   const everything = [
-    ...[found, wrong, done].map(({ path, html }) => path + html),
+    ...[found, chosen, wrong, done].map(({ path, html }) => path + html),
     serve.output(),
+    stack.log(),
   ].join("\n");
-  expect(everything).not.toContain(BESZEL_PASSWORD);
+  for (const secret of [BESZEL_PASSWORD, BESZEL_TOKEN, "wrong-password"]) {
+    expect(everything).not.toContain(secret);
+  }
   expect(serve.output()).toContain("find beszel ok");
+  expect(serve.output()).toContain("log-in beszel ok");
   expect(serve.output()).not.toContain(HOST);
 });
 
-test("what the service refuses is never saved, and what was saved stays", async () => {
-  const right = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
-  const wrong = { ...right, password: "wrong-password" };
-  const REFUSED = "Not connected. Beszel rejected the email and password.";
-  const typed = { address: beszel.address, ...wrong };
-  expect((await connect("Beszel", typed)).text).toContain(REFUSED);
+test("with two-factor sign-in, a second step asks for the code", async () => {
+  beszel.state.twoFactor = true;
+  const { path, text } = await connectBeszel();
+  expect(text).toContain("Enter the code");
+  expect(text).toContain("Beszel just sent it to your email.");
+  expect(text).not.toContain("Your password goes to Beszel");
+  const wrong = await submit(">Go on<", { code: "000000" }, path);
+  expect(wrong.text).toContain("That code is wrong, or it's too old.");
+  expect(wrong.html).not.toContain("000000");
   expect(await savedFields()).toEqual([]);
+  // As phones paste it.
+  const code = { code: ` ${BESZEL_CODE} ` };
+  const done = await submit(">Go on<", code, wrong.path);
+  expect(done.text).toContain("Beszel is connected");
+  beszel.state.twoFactor = false;
 
-  await connect("Beszel", { address: beszel.address, ...right });
-  const before = await savedValues();
-  expect(before).toHaveLength(3);
-  const { path } = await find("Beszel");
-  expect((await connect("Beszel", wrong, path)).text).toContain(REFUSED);
-  expect(await savedValues()).toEqual(before);
+  kuma.state.twoFactor = true;
+  const user = { username: KUMA_USERNAME, password: KUMA_PASSWORD };
+  const chosen = await choose("Uptime Kuma");
+  expect(chosen.text).toContain("Two-factor code");
+  const without = await signIn(user, chosen.path);
+  expect(without.text).toContain(
+    "This Uptime Kuma user has two-factor sign-in",
+  );
+  const both = await signIn({ ...user, code: KUMA_CODE }, without.path);
+  expect(both.text).toContain("Uptime Kuma is connected");
+  kuma.state.twoFactor = false;
+});
+
+test("a sign-in that ended is asked for again on its page, at the same address", async () => {
+  await connectBeszel();
+  beszel.forgetTokens();
+  expect((await listSystems()).stderr).toStartWith(
+    "unauthorized: The sign-in at Beszel has ended.",
+  );
+  const page = await (
+    await clients.createBrowser(OWNER).open(pageOf("Beszel"))
+  ).text();
+  expect(visible(page)).toContain("Beszel signed you out");
+  const wrong = await signIn(
+    { ...AT_BESZEL, password: "wrong" },
+    pageOf("Beszel"),
+  );
+  expect(wrong.text).toContain("Beszel rejected the email and password.");
+  const done = await signIn(AT_BESZEL, wrong.path);
+  expect(done.text).toContain("Beszel is connected");
+  expect(done.text).not.toContain("Beszel signed you out");
   expect((await listSystems()).stderr).toBe("");
 });
 
-test("Uptime Kuma is found, and its other settings come along", async () => {
-  const { path, text } = await find("Uptime Kuma");
-  expect(text).toContain("Found on your home network.");
-  const user = { username: KUMA_USERNAME, password: KUMA_PASSWORD };
-  const done = await connect("Uptime Kuma", { ...user }, path);
-  expect(done.text).toContain("Uptime Kuma is connected.");
-  // Beszel isn't on that port.
-  expect(await savedFields()).toEqual(["address", "password", "username"]);
+test("the daily job renews a sign-in before it ends, and only then", async () => {
+  beszel.state.tokenSeconds = 600;
+  await connectBeszel();
+  beszel.state.tokenSeconds = 7 * 24 * 3600;
+  const cleanUp = () => fetch(`${stack.app}/api/clean-up`);
+  const before = await savedSignIn("beszel");
+  expect((await cleanUp()).status).toBe(204);
+  const renewed = await savedSignIn("beszel");
+  expect(renewed).not.toBe(before);
+  expect((await cleanUp()).status).toBe(204);
+  expect(await savedSignIn("beszel")).toBe(renewed);
+  expect((await listSystems()).stderr).toBe("");
 });
 
-test("Connect saves the Home Assistant address that was found, and goes there", async () => {
-  const { path, text } = await find("Home Assistant");
-  expect(text).toContain("Found on your home network.");
-  const browser = clients.createBrowser(OWNER);
-  const { response } = await browser.submit(path, ">Connect Home Assistant<");
-  const signIn = new URL(response.headers.get("location") ?? "");
-  expect(signIn.origin).toBe(new URL(assistant.address).origin);
+test("a password from before goes on working, until a sign-in replaces it", async () => {
+  await saveOldField("beszel", "address", beszel.address);
+  await saveOldField("beszel", "email", BESZEL_EMAIL);
+  await saveOldField("beszel", "password", BESZEL_PASSWORD);
+  expect((await listSystems()).stderr).toBe("");
+  const page = pageOf("Beszel");
+  const old = await (await clients.createBrowser(OWNER).open(page)).text();
+  expect(visible(old)).toContain(
+    "Agent Tools still has the password you saved for Beszel.",
+  );
+  // It never goes to another address.
+  const moved = await save("beszel", { address: kuma.address });
+  expect(moved.text).toContain(
+    "Not saved. This is another address, and the password you saved for Beszel would go there.",
+  );
+  await signIn(AT_BESZEL, page);
   expect(await savedFields()).toEqual(["address"]);
-  const back = assistant.signIn.approve(signIn);
-  const done = await browser.open(back.pathname + back.search);
-  const page = await browser.open(done.headers.get("location") ?? "");
-  expect(visible(await page.text())).toContain("Home Assistant is connected.");
+  expect((await listSystems()).stderr).toBe("");
+});
+
+test("Disconnect forgets the sign-in and everything entered", async () => {
+  await connectBeszel();
+  const gone = await submit(">Disconnect Beszel<", {}, pageOf("Beszel"));
+  expect(gone.text).toContain("Beszel is disconnected.");
+  expect(gone.html).toContain(findButton("Beszel"));
+  expect(await savedFields()).toEqual([]);
+  expect(await savedSignIn("beszel")).toBeUndefined();
+});
+
+test("Uptime Kuma without an account shows its public page, and more after a sign-in", async () => {
+  const { path } = await choose("Uptime Kuma");
+  const ONLY = ">Use only that<";
+  const wrong = await submit(ONLY, { statusPage: "nope" }, path);
+  expect(wrong.text).toContain('no status page called "nope"');
+  expect(await savedFields()).toEqual([]);
+  const less = await submit(ONLY, { statusPage: KUMA_SLUG }, wrong.path);
+  expect(less.text).toContain("Uptime Kuma is connected");
+  expect(less.text).toContain("Agents only see its public status page now.");
+  expect(await savedFields()).toEqual(["address", "statusPage"]);
+  const summary = async () =>
+    JSON.parse((await box.run("uptime-kuma", "get-summary")).stdout);
+  expect(await summary()).toMatchObject({ monitors: { total: 3 } });
+
+  const user = { username: KUMA_USERNAME, password: KUMA_PASSWORD };
+  const more = await signIn(user, pageOf("Uptime Kuma"));
+  expect(more.text).toContain("Uptime Kuma is connected");
+  expect(more.text).not.toContain("Agents only see");
+  expect(await savedFields()).toEqual(["address", "statusPage"]);
+  expect(await summary()).toMatchObject({ monitors: { total: 4 } });
+});
+
+test("Home Assistant's own page comes after its address, and leads back", async () => {
+  const chosen = await choose("Home Assistant");
+  expect(chosen.text).toContain("Your password never comes here.");
+  expect(await savedFields()).toEqual([]);
+  const browser = clients.createBrowser(OWNER);
+  const { response } = await browser.submit(chosen.path, OPEN_ITS_PAGE);
+  const page = new URL(response.headers.get("location") ?? "");
+  expect(page.origin).toBe(new URL(assistant.address).origin);
+  expect(await savedFields()).toEqual(["address"]);
+
+  // Whoever says no there is back at the same step.
+  const state = page.searchParams.get("state") ?? "";
+  const no = new URLSearchParams({ state, error: "access_denied" });
+  const back = `${pageOf("Home Assistant")}/callback`;
+  const refused = await follow(
+    browser.open(`${back}?${no}`).then((response) => ({ response })),
+  );
+  expect(refused.text).toContain("Home Assistant was not connected");
+  expect(refused.html).toContain(OPEN_ITS_PAGE);
+
+  const again = await browser.submit(refused.path, OPEN_ITS_PAGE);
+  const yes = assistant.signIn.approve(
+    new URL(again.response.headers.get("location") ?? ""),
+  );
+  const done = await browser.open(yes.pathname + yes.search);
+  const last = await browser.open(done.headers.get("location") ?? "");
+  const text = visible(await last.text());
+  expect(text).toContain("Home Assistant is connected");
+  expect(text).toContain("Next: Beszel");
   expect((await box.run("assistant", "get-config")).stderr).toBe("");
 });
 
@@ -209,10 +369,10 @@ test("nothing found, and nothing to search, say what to do", async () => {
   // Sonos needs no address.
   const owner = clients.createBrowser(OWNER);
   const sonos = await (await owner.open(pageOf("Sonos"))).text();
-  expect(sonos).not.toContain(FIND);
+  expect(sonos).not.toContain(findButton("Sonos"));
 
   const page = pageOf("Beszel");
-  const { body } = await owner.submit(page, FIND);
+  const { body } = await owner.submit(page, findButton("Beszel"));
   cloudflare.state.tunnel = "down";
   const { text: offline } = await follow(
     owner
@@ -220,41 +380,59 @@ test("nothing found, and nothing to search, say what to do", async () => {
       .then((response) => ({ response })),
   );
   expect(offline).toContain("Home Connection offline");
-  // Its page has nothing to fill in before that is fixed.
+  // Its page leads to what has to be fixed first.
   const closed = await (await owner.open(page)).text();
   expect(closed).toContain(">Fix Home Connection<");
-  expect(closed).not.toContain(FIND);
   cloudflare.state.tunnel = "up";
 });
 
-test("a new address never gets the password of the old one", async () => {
-  const other = startFakeBeszel();
-  const right = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
-  await save("beszel", { address: beszel.address, ...right });
-  const moved = { address: other.address, email: BESZEL_EMAIL };
+test("a new address never gets the key of the old one", async () => {
+  const [first, other] = [startFakeUnifi(), startFakeUnifi()];
+  const keyed = { apiKey: UNIFI_KEY };
+  const getSite = async () => (await box.run("unifi", "get-site")).stderr;
+  await save("unifi", { address: first.address, ...keyed });
 
-  const refused = await save("beszel", moved);
+  const refused = await save("unifi", { address: other.address });
   expect(refused.text).toContain(
-    "Not saved. This is another address, and the password you saved for Beszel would go there. Enter it again, or turn on the switch below to have it forgotten.",
+    "Not saved. This is another address, and the API key you saved for UniFi would go there. Enter it again, or turn on the switch below to have it forgotten.",
   );
   expect(refused.html).toContain(`value="${other.address}"`);
-  expect((await listSystems()).stderr).toBe("");
-  expect(other.state.signIns).toBe(0);
+  expect(await getSite()).toBe("");
 
-  const retyped = await save("beszel", { ...moved, ...right }, refused.path);
-  expect(retyped.text).toContain("Saved.");
-  expect((await listSystems()).stderr).toBe("");
-  expect(other.state.signIns).toBeGreaterThan(0);
+  const moved = { address: other.address, ...keyed };
+  expect((await save("unifi", moved, refused.path)).text).toContain("Saved.");
+  await first.stop();
+  expect(await getSite()).toBe("");
 
-  const back = { address: beszel.address, email: BESZEL_EMAIL };
-  const { path } = await save("beszel", back);
-  await save("beszel", { ...back, forget: "yes" }, path);
-  expect(await savedFields()).toEqual(["address", "email"]);
-  // The same address keeps its password.
-  await save("beszel", { ...back, password: BESZEL_PASSWORD });
-  await save("beszel", back);
-  expect(await savedFields()).toEqual(["address", "email", "password"]);
+  const back = { address: first.address };
+  const { path } = await save("unifi", back);
+  await save("unifi", { ...back, forget: "yes" }, path);
+  expect(await savedFields()).toEqual(["address"]);
   await other.stop();
+});
+
+test("another address is saved without the sign-in, which is asked for again", async () => {
+  const other = startFakeBeszel();
+  await connectBeszel();
+  const moved = await save("beszel", { address: other.address });
+  expect(moved.text).toContain("Beszel signed you out");
+  expect((await listSystems()).stderr).toStartWith(
+    "unauthorized: The Beszel address changed since you connected.",
+  );
+  expect(other.state).toMatchObject({ signIns: 0, renewals: 0 });
+  await signIn(AT_BESZEL, moved.path);
+  expect(other.state.signIns).toBe(1);
+  expect((await listSystems()).stderr).toBe("");
+
+  // Found on the network again.
+  const LOOK = " on my network</span>";
+  const { path, text } = await submit(LOOK, {}, pageOf("Beszel"));
+  expect(text).toContain("Found on your home network.");
+  const used = await submit(">Use this address<", {}, path);
+  expect(used.text).toContain("Beszel signed you out");
+  await signIn(AT_BESZEL, used.path);
+  await other.stop();
+  expect((await listSystems()).stderr).toBe("");
 });
 
 test("an old Home Assistant token is forgotten only when the user says so", async () => {
@@ -263,11 +441,7 @@ test("an old Home Assistant token is forgotten only when the user says so", asyn
     address: assistant.address,
   });
   // The page has no field for it any more.
-  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
-  await database.query(
-    "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, 'assistant', 'token', $2)",
-    [OWNER, seal(key, `${OWNER}/assistant/token`, ASSISTANT_TOKEN)],
-  );
+  await saveOldField("assistant", "token", ASSISTANT_TOKEN);
   const getConfig = () => box.run("assistant", "get-config");
   expect((await getConfig()).stderr).toBe("");
 
@@ -286,15 +460,11 @@ test("an old Home Assistant token is forgotten only when the user says so", asyn
 });
 
 test("a switch can be turned off again", async () => {
-  await save("beszel", {
-    address: beszel.address,
-    email: BESZEL_EMAIL,
-    password: BESZEL_PASSWORD,
-    acceptSelfSigned: "yes",
-  });
-  expect(await savedFields()).toContain("acceptSelfSigned");
+  await connectBeszel();
+  await save("beszel", { acceptSelfSigned: "yes" });
+  expect(await savedFields()).toEqual(["acceptSelfSigned", "address"]);
   await save("beszel", { acceptSelfSigned: undefined });
-  expect(await savedFields()).toEqual(["address", "email", "password"]);
+  expect(await savedFields()).toEqual(["address"]);
 });
 
 test("UniFi in three steps: where it is, its key, and back with that", async () => {
@@ -407,7 +577,7 @@ test("only the owner's button starts a search", async () => {
   // An agent's token doesn't open the page, and neither does another user.
   const owner = clients.createBrowser(OWNER);
   const page = pageOf("Beszel");
-  const { body } = await owner.submit(page, FIND);
+  const { body } = await owner.submit(page, findButton("Beszel"));
   expect(searches()).toBe(before + 1);
   await fetch(`${stack.app}${page}`, {
     method: "POST",

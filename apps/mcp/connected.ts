@@ -24,6 +24,11 @@ export async function connectedConnectors(
     if (!hasAll(required)) return false;
     if (!connection || connections.has(service)) return true;
     // A key from before there was a Connect button still works.
-    return connection.oldFields !== undefined && hasAll(connection.oldFields);
+    if (connection.oldFields && hasAll(connection.oldFields)) return true;
+    return (
+      connection.kind === "password" &&
+      connection.without !== undefined &&
+      hasAll(connection.without)
+    );
   });
 }

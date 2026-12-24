@@ -5,7 +5,8 @@ import type { Way } from "./way";
 
 const WAYS = { installed, oauth };
 
-/** How a connector's Connect button works. Undefined when it has none. */
+/** How a connector's Connect button works. Undefined when it has none, because the user types something in. */
 export function wayOf({ connection }: Connector): Way | undefined {
-  return connection && WAYS[connection.kind];
+  if (!connection || connection.kind === "password") return undefined;
+  return WAYS[connection.kind];
 }

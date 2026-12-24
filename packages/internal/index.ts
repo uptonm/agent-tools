@@ -6,7 +6,10 @@ export {
   type InstalledApp,
   type OAuthClient,
   type OAuthSignIn,
+  type PasswordSignIn,
   type ServerApp,
+  type SignedIn,
+  signedInSchema,
   type Tokens,
   tokensSchema,
   type Values,
@@ -87,6 +90,7 @@ export {
   toolResultSchema,
 } from "./hosted-api";
 export { requestJson } from "./http";
+export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
 export {

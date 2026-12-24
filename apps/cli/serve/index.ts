@@ -31,6 +31,7 @@ function nameOf(ask: HomeBoxAsk): string {
       return `check ${ask.service}`;
     case "sign-in":
       return `sign-in ${ask.service} ${ask.step.name}`;
+    case "log-in":
     case "find":
     case "look":
       return `${ask.kind} ${ask.service}`;

@@ -5,12 +5,12 @@ import { MainAction } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { readHomeBox } from "../../../../home-box/state";
-import { connect } from "../actions";
+import { connect, save } from "../actions";
 import type { Draft } from "../draft";
 import { HomeProblem } from "../home";
 import styles from "./connect.module.css";
 import { FieldsForm } from "./fields-form";
-import { Guide } from "./guide";
+import { Guide, isGuided } from "./guide";
 
 /** Goes to the service's own page. Nothing has to be entered first. */
 export function ConnectButton({ connector }: { connector: Connector }) {
@@ -64,9 +64,9 @@ interface NewProps extends Props {
 
 /** What has to be entered before it's connected. */
 export function Connect(props: NewProps) {
-  const { connector, userId, draft, sealed } = props;
-  const { keyPage, runsOn } = connector;
-  if (keyPage) {
+  const { connector, userId, draft, sealed, settings } = props;
+  const { runsOn } = connector;
+  if (isGuided(connector)) {
     return (
       <div className={styles.guide}>
         {/* The steps don't wait for it, so they are there without a script too. */}
@@ -77,9 +77,9 @@ export function Connect(props: NewProps) {
         </div>
         <Guide
           connector={connector}
-          keyPage={keyPage}
           draft={draft}
           sealed={sealed}
+          settings={settings}
         />
       </div>
     );
@@ -109,6 +109,8 @@ async function AtHome(props: NewProps) {
 /** A form, or one for each address that a search found. */
 export function ConnectForms({ connector, settings, draft }: Props) {
   const { label, fields, connection } = connector;
+  // The page asks to sign in there by itself, once the address is saved.
+  const isPlace = connection?.kind === "password";
   const [address = ""] = addressFields(fields);
   const { found = [], entered = {}, trusted = "", mayForget } = draft ?? {};
   const forms =
@@ -131,17 +133,20 @@ export function ConnectForms({ connector, settings, draft }: Props) {
     <SubmitButton
       size="lg"
       variant="primary"
-      {...(connection && { iconEnd: "external" })}
-      working="Connecting…"
+      {...(connection && !isPlace && { iconEnd: "external" })}
+      working={isPlace ? "Saving…" : "Connecting…"}
     >
-      {`Connect ${label}`}
+      {isPlace ? "Use this address" : `Connect ${label}`}
     </SubmitButton>
   );
   return forms.map((form) => (
-    <TitledCard key={form.values[address]} title="Connect">
+    <TitledCard
+      key={form.values[address]}
+      title={isPlace ? "Another address" : "Connect"}
+    >
       <FieldsForm
         connector={connector}
-        action={connect}
+        action={isPlace ? save : connect}
         mayForget={mayForget}
         {...form}
       >

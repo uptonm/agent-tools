@@ -23,6 +23,8 @@ const draftSchema = z.object({
   found: foundSchema.default([]),
   /** Where the service answered, once the user chose that address. Its steps go on from there. */
   chosen: foundSchema.element.optional(),
+  /** What a sign-in goes on with, once the service sent the user a code. Worth nothing without that. */
+  goesOn: z.record(z.string(), z.string()).optional(),
   /** What the user had entered. */
   entered: z.record(z.string(), z.string()).default({}),
   /** Its form named this address as TRUSTED. */

@@ -12,6 +12,7 @@ import {
   SecretsLeftBehind,
   withoutSecrets,
 } from "../../../connect/new-settings";
+import { forgetSignIn } from "../../../connect/password";
 import { changeFields } from "../../../db/key-store";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
 import { connectorIn } from "./connector-in";
@@ -77,7 +78,9 @@ export async function disconnect(form: FormData) {
   const path = pathOf(service);
   const way = wayOf(connector);
   if (!way) {
-    await changeFields(userId, service, () => replaceWith(connector, {}));
+    await (connector.connection?.kind === "password"
+      ? forgetSignIn(userId, connector)
+      : changeFields(userId, service, () => replaceWith(connector, {})));
     const text = `${label} is disconnected. What you entered for it is forgotten.`;
     redirect(noticePath(userId, path, { text }));
   }
@@ -105,7 +108,7 @@ async function saveEntered(
   connector: Connector,
   form: FormData,
 ) {
-  const { service, label, fields } = connector;
+  const { service, label, fields, connection } = connector;
   const entered = readForm(connector, form);
   const mayForget = form.has("forget");
   try {
@@ -114,12 +117,14 @@ async function saveEntered(
     );
   } catch (error) {
     if (!(error instanceof SecretsLeftBehind)) throw error;
-    const names = error.names.map((name) => fields[name]?.label);
     // An old key isn't on the form any more, so it can only be forgotten.
-    const wayOut = names.includes(undefined)
+    const isOld = error.names.some((name) => !fields[name]);
+    const wayOut = isOld
       ? "Turn on the switch below to have it forgotten, then connect."
       : "Enter it again, or turn on the switch below to have it forgotten.";
-    const what = names.map((name) => name ?? "old key").join(" and ");
+    const old = connection?.kind === "password" ? "password" : "old key";
+    const names = error.names.map((name) => fields[name]?.label ?? old);
+    const what = [...new Set(names)].join(" and ");
     redirect(
       draftPath(userId, {
         service,

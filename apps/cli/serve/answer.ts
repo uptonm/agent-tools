@@ -5,6 +5,7 @@ import {
   type KeyStore,
   type OAuthClient,
   type OAuthSignIn,
+  type PasswordSignIn,
   type SignInStep,
   ToolError,
   type ToolResult,
@@ -31,10 +32,16 @@ const UNKNOWN: ToolResult = {
 
 /** Asks the service for tokens, or ends a sign-in. Nothing else on this box sees them. */
 async function runStep(
-  signIn: OAuthSignIn,
+  signIn: OAuthSignIn | PasswordSignIn,
   client: OAuthClient,
   step: SignInStep,
 ): Promise<unknown> {
+  if (signIn.kind === "password") {
+    if (step.name === "refresh" && signIn.refresh) {
+      return signIn.refresh(client, step.refreshToken);
+    }
+    throw new Error(`A sign-in with a password has no ${step.name}.`);
+  }
   switch (step.name) {
     case "exchange":
       return signIn.exchange(client, { ...step, issuer: step.issuer });
@@ -59,7 +66,9 @@ export async function answer(
   );
   if (ask.kind === "sign-in") {
     const signIn = connector?.connection;
-    if (signIn?.kind !== "oauth") return { known: false, result: UNKNOWN };
+    if (!signIn || signIn.kind === "installed") {
+      return { known: false, result: UNKNOWN };
+    }
     return {
       known: true,
       result: await attempt(
@@ -67,6 +76,12 @@ export async function answer(
         logUnexpected,
       ),
     };
+  }
+  if (ask.kind === "log-in") {
+    const signIn = connector?.connection;
+    if (signIn?.kind !== "password") return { known: false, result: UNKNOWN };
+    const run = () => signIn.signIn(ask.settings, ask.entered);
+    return { known: true, result: await attempt(run, logUnexpected) };
   }
   if (ask.kind === "find" || ask.kind === "look") {
     const find = connector?.find;

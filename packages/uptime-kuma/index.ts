@@ -1,6 +1,7 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
 import { isKuma } from "./client";
 import { connect, fields } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
 import { getMonitorTool } from "./tools/get-monitor";
 import { getPageTool } from "./tools/get-page";
@@ -24,6 +25,7 @@ export const uptimeKuma: HomeBoxConnector = {
   runsOn: "home-box",
   access: "read",
   fields,
+  connection,
   find: { addressOn: (host) => `http://${host}:3001`, isAt: isKuma },
   tools: [
     getSummaryTool,

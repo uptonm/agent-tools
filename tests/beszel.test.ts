@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { beszel } from "@agent-tools/beszel";
-import {
-  type BeszelSettings,
-  createBeszelClient,
-} from "../packages/beszel/client";
+import { createBeszelClient } from "../packages/beszel/client";
+import { connection } from "../packages/beszel/connection";
 import { listAlerts } from "../packages/beszel/operations/alerts";
 import { getContainerMetrics } from "../packages/beszel/operations/container-metrics";
 import {
@@ -15,7 +13,13 @@ import { windowFrom } from "../packages/beszel/operations/history";
 import { getMetrics } from "../packages/beszel/operations/metrics";
 import { getOverview } from "../packages/beszel/operations/overview";
 import { getSystem, listSystems } from "../packages/beszel/operations/systems";
-import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
+import {
+  BESZEL_CODE,
+  BESZEL_EMAIL,
+  BESZEL_PASSWORD,
+  BESZEL_TOKEN,
+  startFakeBeszel,
+} from "./fake-beszel";
 
 let hub: ReturnType<typeof startFakeBeszel>;
 
@@ -24,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => hub.stop());
 
-const connect = (settings: Partial<BeszelSettings> = {}) =>
+const connect = (settings: { address?: string; password?: string } = {}) =>
   createBeszelClient({
     address: `${hub.address}/`,
     email: BESZEL_EMAIL,
@@ -202,13 +206,59 @@ test("a long list is read page by page", async () => {
   expect(new Set(containers.map(({ id }) => id)).size).toBe(610);
 });
 
-test("one sign-in serves a call, and an expired one is renewed once", async () => {
-  const client = connect();
-  await getOverview(client);
+test("one sign-in serves a call", async () => {
+  await getOverview(connect());
   expect(hub.state.signIns).toBe(1);
+});
+
+const RIGHT = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
+const signIn = (entered: Record<string, string> = RIGHT) =>
+  connection.signIn({ address: hub.address }, entered);
+
+test("a password gives a token, which gives the next one and says whose it is", async () => {
+  const signedIn = await signIn();
+  if (!("accessToken" in signedIn)) throw new Error("No token.");
+  const { accessToken: token, expiresIn = 0 } = signedIn;
+  // Halfway through the week that it lasts.
+  expect(Math.round(expiresIn / 3600)).toBe(84);
+  const client = createBeszelClient({ address: hub.address, token });
+  expect(await client.userId()).toBe("user1");
+  expect(await listSystems(client)).toHaveLength(5);
+  expect(hub.state).toMatchObject({ signIns: 1, renewals: 1 });
+
+  const settings = { address: hub.address };
+  const client2 = { app: {}, settings, redirectUri: "" };
+  const next = await connection.refresh?.(client2, token);
+  expect(next?.accessToken).toEndWith(BESZEL_TOKEN);
+  expect(next?.accessToken).not.toBe(token);
+});
+
+test("an ended token is an error, and not an empty hub", async () => {
+  const signedIn = await signIn();
+  if (!("accessToken" in signedIn)) throw new Error("No token.");
   hub.forgetTokens();
-  await getOverview(client);
-  expect(hub.state.signIns).toBe(2);
+  const settings = { address: hub.address, token: signedIn.accessToken };
+  await expect(listSystems(createBeszelClient(settings))).rejects.toMatchObject(
+    {
+      code: "unauthorized",
+      message: expect.stringContaining("The sign-in at Beszel has ended."),
+    },
+  );
+});
+
+test("with two-factor sign-in, the code from the email comes second", async () => {
+  hub.state.twoFactor = true;
+  const halfway = await signIn();
+  if (!("goesOn" in halfway)) throw new Error("No code was asked for.");
+  expect(halfway.goesOn).toEqual({ mfaId: "mfa1", otpId: "otp1" });
+  const withCode = (code: string) => signIn({ ...halfway.goesOn, code });
+  await expect(withCode("000000")).rejects.toMatchObject({
+    code: "unauthorized",
+    message: expect.stringContaining("That code is wrong"),
+  });
+  expect(await withCode(BESZEL_CODE)).toMatchObject({
+    accessToken: expect.stringContaining(BESZEL_TOKEN),
+  });
 });
 
 test("a failed sign-in never repeats the password or email", async () => {
