@@ -119,7 +119,7 @@ You have to be an admin of the workspace. Linear's API can't do this with a pers
 
 ### Register Cloudflare
 
-One client serves both the Connect button and [setting up Home Connection](#3-set-it-up-with-cloudflare). That's why it has two redirect URLs, and more permissions than the Connect button asks for.
+One client serves both the Connect button and [setting up Home Connection](#3-set-it-up-with-cloudflare). That's why it has two redirect URLs.
 
 You need the role Super Administrator, Administrator or OAuth Client Write in the account. Cloudflare's API can make a client too, but only with a token that you'd first have to make in the browser.
 
@@ -131,7 +131,7 @@ You need the role Super Administrator, Administrator or OAuth Client Write in th
    https://tools.uptonm.dev/home-box/cloudflare/callback
    ```
 
-3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up Home Connection: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write. Ours has 83 in all, so a tool that comes later doesn't need a change here. Agent Tools only asks for the ones it uses.
+3. _No secret._ Add the 83 permissions in [scopes.ts](../packages/cloudflare/scopes.ts): the six that the tools need, and the optional ones. If one is missing, Cloudflare refuses every sign-in.
 4. _No secret._ Under **Choose optional scopes**, leave **Required** on for the six, and turn it off for everything else. Cloudflare doesn't let anyone leave out a required one when they sign in.
 5. **Secret.** Select **Create client**. Copy the client ID to `CLOUDFLARE_CLIENT_ID` and the client secret to `CLOUDFLARE_CLIENT_SECRET`. Cloudflare shows the secret once. Leave the client private: then only members of your account can sign in with it.
 
@@ -246,7 +246,9 @@ Spotify ends every sign-in after six months. The tools then say to connect it ag
 
 The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
 
-**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Cloudflare**. Cloudflare asks which account, and shows what the tools may do. Allow all of it: every permission has tools that need it. If one is missing, nothing is saved, and the page names it.
+**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. The tools need the six in the table below. If one of those is missing, nothing is saved, and the page names it.
+
+The other 77 are optional. They're for tools that come later, so that you won't have to connect again. No tool uses them today, so the tools can't do more than before. But the saved sign-in may do whatever you allow here, so leave out what you never want it to have.
 
 An **account** is optional, under **Settings**. Only needed when you allowed more than one.
 

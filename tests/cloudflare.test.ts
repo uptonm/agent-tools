@@ -587,15 +587,16 @@ test("only changes to DNS aren't reads, and all of those are destructive", () =>
 
 // The sign-in.
 
-test("the button asks for exactly the permissions that the tools need", async () => {
+test("the button asks for what the tools need, and for more that may be left out", async () => {
   const page = await signInPage();
   expect(page.origin + page.pathname).toBe(
     "https://dash.cloudflare.com/oauth2/auth",
   );
-  expect(page.searchParams.get("scope")?.split(" ")).toEqual([
-    ...SCOPES,
-    "offline_access",
-  ]);
+  const asked = page.searchParams.get("scope")?.split(" ") ?? [];
+  expect(asked.slice(0, SCOPES.length)).toEqual(SCOPES);
+  // As many as the server's client has, and a way to stay signed in.
+  expect(new Set(asked).size).toBe(83 + 1);
+  expect(asked).toHaveLength(83 + 1);
   expect(page.href).not.toContain(client.app.clientSecret);
 });
 
@@ -648,7 +649,21 @@ test("only a sign-in that has ended asks to connect again", async () => {
   }
 });
 
-test("a sign-in without every permission is ended, not kept", async () => {
+test("a sign-in with only what the tools need is enough for all of them", async () => {
+  fake.reset();
+  const asked = (await signInPage()).searchParams.get("scope")?.split(" ");
+  const needed = [...SCOPES, "offline_access"];
+  const tokens = await signIn({
+    without: asked?.filter((scope) => !needed.includes(scope)),
+  });
+  accessToken = tokens?.accessToken ?? "";
+  expect(fake.activeGrants()).toMatchObject([{ scopes: needed }]);
+  for (const list of ["zones", "tunnels", "access_service_tokens"]) {
+    await call(`list_${list}`);
+  }
+});
+
+test("a sign-in without a permission that the tools need is ended, not kept", async () => {
   fake.reset();
   await expect(
     signIn({ without: ["dns.write", "access-app.read"] }),

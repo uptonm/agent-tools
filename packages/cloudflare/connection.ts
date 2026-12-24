@@ -7,7 +7,7 @@ import {
   revoke,
   signInPage,
 } from "./oauth";
-import { TOOL_SCOPES } from "./scopes";
+import { OPTIONAL_SCOPES, TOOL_SCOPES } from "./scopes";
 
 export const connection: OAuthSignIn = {
   kind: "oauth",
@@ -20,7 +20,10 @@ export const connection: OAuthSignIn = {
   },
 
   signInPage: (client, ask) =>
-    signInPage(client, ask, { scopes: TOOL_SCOPES, isKept: true }),
+    signInPage(client, ask, {
+      scopes: { ...TOOL_SCOPES, ...OPTIONAL_SCOPES },
+      isKept: true,
+    }),
 
   async exchange(client, answer) {
     const { tokens, problem } = await exchange(client, answer, TOOL_SCOPES);

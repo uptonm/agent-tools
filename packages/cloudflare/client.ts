@@ -88,7 +88,7 @@ export function createCloudflareClient(
     if (status === 403) {
       return new ToolError(
         "unauthorized",
-        `Cloudflare doesn't allow this sign-in to do that. ${startAgain} and allow everything. If that doesn't help, your own role in the account may not allow it.`,
+        `Cloudflare doesn't allow this sign-in to do that. ${startAgain}. If that doesn't help, your own role in the account may not allow it.`,
       );
     }
     if (!error || status === 429 || status >= 500) return undefined;
