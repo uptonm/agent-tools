@@ -73,7 +73,7 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
 - **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first.
-- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen.
+- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a home box tool.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
 - **Text from strangers**, such as mail, is marked as data and not instructions, as `packages/google/untrusted.ts` does.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.
@@ -81,6 +81,7 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 - **Private text**, such as a message to someone, goes in `privateInputs`. The activity log then keeps only its length, and nothing of what a tool didn't ask for.
 - **Errors** are shown as they are and kept in the activity log, so never put a key in one.
 - **Paths:** `pathPart` puts a value into an address, because escaping alone lets `..` through. Queries use `URLSearchParams`. Lint refuses `encodeURIComponent` in a connector.
+- **Our own hosts:** a tool that could break an address that Agent Tools itself needs asks `context.ownHosts()`, and refuses when that's missing or fails.
 - **Keys** come only from `readFields`. Reading the environment fails lint.
 
 ## Change the database

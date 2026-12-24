@@ -30,7 +30,7 @@ export {
   deviceSocket,
   selfSignedField,
 } from "./device";
-export { ToolError, type ToolErrorCode } from "./errors";
+export { describeError, ToolError, type ToolErrorCode } from "./errors";
 export {
   checkFileSize,
   fileInput,
@@ -67,6 +67,7 @@ export { pathPart } from "./path-part";
 export { seal, unseal } from "./seal";
 export {
   defineTool,
+  type PreviewedTool,
   type Tool,
   type ToolContext,
   type ToolDefinition,

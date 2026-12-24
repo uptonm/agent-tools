@@ -45,7 +45,7 @@ test("being told to slow down is not tried again", async () => {
   expect(requests).toBe(1);
 });
 
-test("a request without a body is a GET, and a form is sent as one", async () => {
+test("a request without a body is a GET, unless it says otherwise, and a form is sent as one", async () => {
   const seen: (string | null)[][] = [];
   const echo = Bun.serve({
     port: 0,
@@ -65,10 +65,18 @@ test("a request without a body is a GET, and a form is sent as one", async () =>
     });
   await send();
   await send(new URLSearchParams({ a: "1 2" }));
+  await requestJson({
+    url: echo.url.href,
+    headers: {},
+    effect: "write",
+    method: "DELETE",
+    response: z.object({}),
+  });
   await echo.stop(true);
   expect(seen).toEqual([
     ["GET", "application/json", ""],
     ["POST", "application/x-www-form-urlencoded;charset=UTF-8", "a=1+2"],
+    ["DELETE", "application/json", ""],
   ]);
 });
 

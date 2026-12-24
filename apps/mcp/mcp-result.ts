@@ -1,4 +1,8 @@
-import { fileOutputSchema, type ToolResult } from "@agent-tools/internal";
+import {
+  describeError,
+  fileOutputSchema,
+  type ToolResult,
+} from "@agent-tools/internal";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 function text(value: string) {
@@ -8,8 +12,7 @@ function text(value: string) {
 /** A returned file goes in a block of its own, so agents see images as images. */
 export function toMcp(result: ToolResult): CallToolResult {
   if (!result.ok) {
-    const { code, message } = result.error;
-    return { isError: true, content: [text(`${code}: ${message}`)] };
+    return { isError: true, content: [text(describeError(result.error))] };
   }
   const withFile = fileOutputSchema.safeParse(result.output);
   if (!withFile.success) {

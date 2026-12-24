@@ -8,6 +8,7 @@ import { readAccessToken } from "./connect/oauth-tokens";
 import { pick, serverAppOf, settingsOf } from "./connect/saved";
 import { readConnection } from "./db/connections";
 import { neonKeyStore } from "./db/key-store";
+import { ownHosts } from "./own-hosts";
 
 /** What the user approved. Of an OAuth sign-in, tools get only a token that expires. */
 async function readApproved(
@@ -57,6 +58,7 @@ async function readConnected(
 export function toolContext(userId: string, connector: Connector): ToolContext {
   return {
     userId,
+    ownHosts: () => ownHosts(userId),
     keys: {
       async read(askedUser, askedService) {
         const { service } = connector;

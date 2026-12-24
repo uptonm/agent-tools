@@ -34,8 +34,9 @@ async function callOrThrow(
   input: Record<string, unknown>,
 ): Promise<unknown> {
   const result = await callTool(login, tool.name, input);
-  if (!result.ok) throw new ToolError(result.error.code, result.error.message);
-  return result.output;
+  if (result.ok) return result.output;
+  const { code, message, preview } = result.error;
+  throw new ToolError(code, message, { preview });
 }
 
 /** Text piped into the CLI. */

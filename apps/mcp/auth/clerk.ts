@@ -12,14 +12,34 @@ export async function requireOwner(): Promise<string> {
   return userId;
 }
 
-/** Where the CLI starts Clerk's device flow. */
-export function cliSignIn(): { issuer: string; clientId: string } {
+function clerkHost(): string {
   const key = parsePublishableKey(settings().NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
   if (!key) throw new Error("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is not valid.");
+  return key.frontendApi;
+}
+
+/** Where the CLI starts Clerk's device flow. */
+export function cliSignIn(): { issuer: string; clientId: string } {
   return {
-    issuer: `https://${key.frontendApi}`,
+    issuer: `https://${clerkHost()}`,
     clientId: settings().CLERK_CLI_CLIENT_ID,
   };
+}
+
+/** The names that a production instance of Clerk needs in our own domain, for signing in and its mail. */
+const CLERK_NAMES = [
+  "clerk",
+  "accounts",
+  "clkmail",
+  "clk._domainkey",
+  "clk2._domainkey",
+];
+
+/** Every host name that signing in depends on. */
+export function clerkHosts(): string[] {
+  const host = clerkHost();
+  const [, domain] = host.match(/^clerk\.(.+)$/) ?? [];
+  return domain ? CLERK_NAMES.map((name) => `${name}.${domain}`) : [host];
 }
 
 /**

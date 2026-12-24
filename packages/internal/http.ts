@@ -5,20 +5,23 @@ const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 30_000;
 const READ_RETRIES = 2;
 
-interface JsonRequest<Schema extends z.ZodType> {
+/**
+ * Whether a request changes anything. A read is tried again when the service
+ * is down. A write never is, because the first try may have worked.
+ */
+type Effect =
+  | { effect: "read"; method?: never }
+  | { effect: "write"; method?: "PUT" | "PATCH" | "DELETE" };
+
+type JsonRequest<Schema extends z.ZodType> = Effect & {
   url: string;
   headers: Record<string, string>;
-  /** Posted as JSON, or as a form if it's URLSearchParams. Without one it's a GET. */
+  /** Sent as JSON, or as a form if it's URLSearchParams. Without a `method`, it's a POST with one and a GET without. */
   body?: unknown;
   response: Schema;
-  /**
-   * Whether this changes anything. A read is tried again when the service is
-   * down. A write never is, because the first try may have worked.
-   */
-  effect: "read" | "write";
   /** Turns the body of a refusal into an error, for services that say why. */
   explain?(body: unknown, status: number): ToolError | undefined;
-}
+};
 
 interface Answer {
   status: number;
@@ -30,9 +33,10 @@ interface Answer {
 async function send(request: JsonRequest<z.ZodType>): Promise<Answer> {
   const isRead = request.effect === "read";
   const { url, headers, body } = request;
+  const { method = body === undefined ? "GET" : "POST" } = request;
   const isForm = body instanceof URLSearchParams;
   const response = await fetch(url, {
-    method: body === undefined ? "GET" : "POST",
+    method,
     headers: isForm
       ? headers
       : { "content-type": "application/json", ...headers },
