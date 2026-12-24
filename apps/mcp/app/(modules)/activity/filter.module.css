@@ -1,0 +1,24 @@
+/* On a phone, as wide as the page and easier to hit. */
+@media (width <= 768px) {
+  .filter {
+    display: flex;
+  }
+
+  .filter > form {
+    flex: 1;
+    display: flex;
+  }
+
+  .filter button {
+    position: relative;
+    flex: 1;
+    justify-content: center;
+    height: 36px;
+  }
+
+  .filter button::after {
+    content: "";
+    position: absolute;
+    inset: calc((36px - var(--touch)) / 2) 0;
+  }
+}

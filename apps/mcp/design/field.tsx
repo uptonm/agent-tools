@@ -3,15 +3,15 @@
 import {
   Field,
   type FieldProps,
+  Icon,
   PasswordField as KitPasswordField,
   TextField as KitTextField,
-  Select,
-  type SelectProps,
   Switch,
   type SwitchProps,
   type TextFieldProps,
 } from "@agent-tools/design-kit";
-import { useState } from "react";
+import type { ComponentProps } from "react";
+import styles from "./field.module.css";
 
 // The kit's Field changes the control that it's given, which only works in the
 // browser. So each control has its Field here, and a server page uses both as one.
@@ -47,23 +47,42 @@ export function PasswordField({
   );
 }
 
-/** One of a few. The kit's Select doesn't send anything with a form, so a hidden input does. */
+type Choice = Pick<ComponentProps<"select">, "name" | "defaultValue"> & {
+  options: { value: string; label: string }[];
+};
+
+/** One of a few. Looks like the kit's Select, which opens nothing without a script and sends nothing with a form. */
 export function SelectField({
   label,
   help,
-  name,
-  options,
-  defaultValue,
-}: Pick<Text, "label" | "help"> &
-  Pick<SelectProps, "options"> & { name: string; defaultValue: string }) {
-  const [value, setValue] = useState(defaultValue);
+  ...choice
+}: Pick<Text, "label" | "help"> & Choice) {
   return (
-    <>
-      <input type="hidden" name={name} value={value} />
-      <Field label={label} help={help}>
-        <Select options={options} value={value} onChange={setValue} />
-      </Field>
-    </>
+    <Field label={label} help={help}>
+      <Select {...choice} />
+    </Field>
+  );
+}
+
+/** `Field` adds what ties it to its label and help. */
+function Select({
+  options,
+  invalid: _,
+  ...select
+}: Choice & { invalid?: boolean }) {
+  return (
+    <span className={`ls-field-box ls-select-btn ${styles.select}`}>
+      <select {...select}>
+        {options.map(({ value, label }) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <span className={styles.arrow}>
+        <Icon name="chevron-down" size={14} />
+      </span>
+    </span>
   );
 }
 

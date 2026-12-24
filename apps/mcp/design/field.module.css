@@ -1,0 +1,28 @@
+/* All of the box opens the choices, so the arrow lies on top. */
+.select {
+  position: relative;
+}
+
+.select > select {
+  position: absolute;
+  /* Over the border too, so that all 44 px of it can be hit. */
+  inset: calc(var(--hairline) * -1);
+  width: calc(100% + var(--hairline) * 2);
+  height: calc(100% + var(--hairline) * 2);
+  padding: 0 34px 0 10px;
+  appearance: none;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.arrow {
+  display: flex;
+  margin-left: auto;
+  color: var(--text-muted);
+  pointer-events: none;
+}

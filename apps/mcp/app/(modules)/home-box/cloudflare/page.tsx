@@ -1,6 +1,5 @@
 import { nameOf } from "@agent-tools/cloudflare/home-box";
 import {
-  Accordion,
   AppIconTile,
   Button,
   Icon,
@@ -12,6 +11,7 @@ import { HOME_BOX_PORT } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
 import { readSetup } from "../../../../db/home-box-setups";
+import { Fold } from "../../../../design/fold";
 import { MainAction, Page, PageTitle, Stack } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
@@ -114,40 +114,28 @@ export default async function PlanPage(props: {
               />
             </div>
           </TitledCard>
-          <Accordion
-            items={[
-              {
-                title: "Details",
-                children: (
-                  <ul className={styles.details}>
-                    <li>
-                      The lock is an Access application that only lets one
-                      service token in. Only Agent Tools gets that token, and it
-                      lasts a year.
-                    </li>
-                    <li>
-                      The tunnel leads to{" "}
-                      <InlineCode>agent-tools serve</InlineCode> on{" "}
-                      {machine.name}, port {HOME_BOX_PORT}. {machine.name} can
-                      only open it once we've seen the lock work.
-                    </li>
-                    <li>
-                      The address is a DNS record that points at the tunnel.
-                    </li>
-                    <li>
-                      They're all named{" "}
-                      <InlineCode>{nameOf(plan.tag)}</InlineCode>, and they're
-                      free.
-                    </li>
-                    <li>
-                      Your sign-in for this isn't the one behind Connect
-                      Cloudflare, and it's ended right after.
-                    </li>
-                  </ul>
-                ),
-              },
-            ]}
-          />
+          <Fold title="Details">
+            <ul className={styles.details}>
+              <li>
+                The lock is an Access application that only lets one service
+                token in. Only Agent Tools gets that token, and it lasts a year.
+              </li>
+              <li>
+                The tunnel leads to <InlineCode>agent-tools serve</InlineCode>{" "}
+                on {machine.name}, port {HOME_BOX_PORT}. {machine.name} can only
+                open it once we've seen the lock work.
+              </li>
+              <li>The address is a DNS record that points at the tunnel.</li>
+              <li>
+                They're all named <InlineCode>{nameOf(plan.tag)}</InlineCode>,
+                and they're free.
+              </li>
+              <li>
+                Your sign-in for this isn't the one behind Connect Cloudflare,
+                and it's ended right after.
+              </li>
+            </ul>
+          </Fold>
           <p className={styles.note}>
             You sign in to Cloudflare once for this. Nothing else there changes,
             and if a step fails, it's undone.

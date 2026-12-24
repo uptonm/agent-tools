@@ -185,6 +185,13 @@ test("before setup, home lab calls say what's missing", async () => {
   );
 });
 
+test("the owner picks the machine without a script", async () => {
+  const { laptop, box } = await machineIds();
+  const [choice = ""] = (await readPage()).match(/<select.*?<\/select>/s) ?? [];
+  expect(choice).toContain('name="machineId"');
+  for (const id of [laptop, box]) expect(choice).toContain(`value="${id}"`);
+});
+
 test("setup refuses a way in that doesn't work or isn't protected", async () => {
   expect(await setUp({ accessSecret: "wrong" })).toContain(
     "Cloudflare refused Home Connection&#x27;s service token.",
@@ -246,6 +253,7 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   expect(await connectAssistant()).toContain("Home Assistant is connected.");
   const page = await readPage();
   expect(stateOn(page)).toBe("Online, 1 connector uses it");
+  expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");
   assistant.calls.length = 0;
@@ -359,7 +367,7 @@ test("an agent's sound file and its call to the house wait for the owner, then g
   const notify = await agent.ask("sonos_notify", { room: "Kitchen", file });
   const page = await readPage("/approvals");
   expect(page).toContain("nobody looked up what is there now");
-  expect(page).toContain("Not shown in full above: file.");
+  expect(page).toContain("Not shown in full above: File.");
   expect(page).toContain("A file of 201 KB. Its type is mp3.");
   expect(page).not.toContain(file.slice(0, 40));
   const [path = ""] = page.match(/\/approvals\/[^"]+\/file\/file/) ?? [];

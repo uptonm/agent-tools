@@ -1,11 +1,7 @@
-import {
-  Accordion,
-  Button,
-  InlineAlert,
-  InlineCode,
-} from "@agent-tools/design-kit";
+import { Button, InlineAlert, InlineCode } from "@agent-tools/design-kit";
 import type { SavedSetup } from "../../../db/home-box-setups";
 import { TextField } from "../../../design/field";
+import { Fold } from "../../../design/fold";
 import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
@@ -57,14 +53,9 @@ export function Setup({ machines, last, chosen }: Props) {
             last={last}
             chosen={chosen}
           />
-          <Accordion
-            items={[
-              {
-                title: "Or make the tunnel by hand",
-                children: <ByHand machines={machines} />,
-              },
-            ]}
-          />
+          <Fold title="Or make the tunnel by hand">
+            <ByHand machines={machines} />
+          </Fold>
         </>
       ) : (
         <TitledCard title="2. The tunnel to it">

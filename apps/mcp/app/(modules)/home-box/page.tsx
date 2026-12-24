@@ -1,13 +1,10 @@
-import {
-  Accordion,
-  InlineAlert,
-  StatusIndicator,
-} from "@agent-tools/design-kit";
+import { InlineAlert, StatusIndicator } from "@agent-tools/design-kit";
 import { type ReactNode, Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
 import { homeBoxAddress } from "../../../db/home-box";
 import { readSetup } from "../../../db/home-box-setups";
 import { listMachines } from "../../../db/machines";
+import { Fold } from "../../../design/fold";
 import { Page, PageTitle, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { EXPLANATIONS } from "../../../home-box/problems";
@@ -68,6 +65,12 @@ export default async function HomeBoxPage(props: {
               <PageTitle title="Home Connection">
                 <StatusIndicator busy>Checking…</StatusIndicator>
               </PageTitle>
+              <noscript>
+                <InlineAlert title="This page needs JavaScript.">
+                  It asks the machine at home how it's doing, and shows the
+                  answer once it's there.
+                </InlineAlert>
+              </noscript>
             </Page>
           </>
         }
@@ -144,7 +147,7 @@ function Waiting(props: {
             </p>
             {finding && <p>Not yet: {finding}</p>}
           </InlineAlert>
-          <Accordion items={[{ title: "Start again", children }]} />
+          <Fold title="Start again">{children}</Fold>
         </Stack>
       </Page>
     </>

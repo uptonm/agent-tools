@@ -1,0 +1,114 @@
+import { connectors } from "@agent-tools/catalog";
+import {
+  AppIconTile,
+  Badge,
+  ListRow,
+  StatusIndicator,
+} from "@agent-tools/design-kit";
+import type { listCalls } from "../../../db/activity";
+import type { ApprovalStatus, Via } from "../../../db/schema";
+import { ServiceTile } from "../../../services/service-tile";
+import { deedOf } from "../../../services/words";
+import { ago, durationOf } from "../../../time";
+import { Untrusted } from "../../untrusted";
+import styles from "./call-row.module.css";
+
+export type Call = Awaited<ReturnType<typeof listCalls>>[number];
+
+const VIA: Record<Via, { label: string; icon: string }> = {
+  cli: { label: "CLI", icon: "terminal" },
+  mcp: { label: "MCP", icon: "link" },
+};
+
+/** What came of a call that needed the owner's approval. */
+const ASKED: Record<ApprovalStatus, string> = {
+  waiting: "Waits for your approval",
+  denied: "You denied",
+  expired: "Ran out of time",
+  cancelled: "Couldn't run any more",
+  running: "You approved, and it's running",
+  done: "You approved",
+  unknown: "You approved, and it may have run",
+};
+
+/** Of an error, before the rest is folded. */
+const SHOWN_CHARACTERS = 160;
+
+interface Props {
+  call: Call;
+  /** Whether an agent at another address goes by the same name. */
+  hasTwin: boolean;
+}
+
+/** Who did what, which way it came in, and how it went. */
+export function CallRow({ call, hasTwin }: Props) {
+  const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
+    call;
+  const asked = errorCode === "approval_required" ? approval : null;
+  const failure = asked ? null : errorMessage;
+  const connector = connectors.find(({ tools }) =>
+    tools.some(({ name }) => name === call.tool),
+  );
+  const deed = connector
+    ? deedOf(connector.service, call.tool)
+    : // As it was called, and no tool that exists.
+      { verb: "call", past: "called", what: <Untrusted text={call.tool} /> };
+  return (
+    <ListRow
+      {...(asked === "waiting" && { href: `/approvals/${approvalId}` })}
+      lead={
+        connector ? (
+          <ServiceTile service={connector.service} size={32} />
+        ) : (
+          <AppIconTile name="Unknown" icon="activity" size={32} />
+        )
+      }
+      title={
+        <>
+          {call.machine ?? <Untrusted text={call.agent ?? ""} />}{" "}
+          {hasTwin && (
+            <>
+              <span className="ls-muted">at</span>{" "}
+              <Untrusted text={call.agentReturnsTo ?? ""} />{" "}
+            </>
+          )}
+          <span className="ls-muted">
+            {asked
+              ? `asked to ${deed.verb}`
+              : failure === null
+                ? deed.past
+                : `tried to ${deed.verb}`}
+          </span>{" "}
+          {deed.what}
+        </>
+      }
+      subtitle={
+        <span className={styles.notes}>
+          {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
+          {asked && ASKED[asked]}
+          {!asked && approval && <span>You approved</span>}
+          {!asked &&
+            (failure === null ? (
+              durationOf(call.durationMs)
+            ) : (
+              <Untrusted text={failure} shown={SHOWN_CHARACTERS} />
+            ))}
+        </span>
+      }
+      trail={
+        <>
+          {failure !== null && (
+            <StatusIndicator tone="danger">Failed</StatusIndicator>
+          )}
+          <time
+            className="ls-time"
+            dateTime={createdAt.toISOString()}
+            title={createdAt.toUTCString()}
+          >
+            {ago(createdAt)}
+          </time>
+        </>
+      }
+    />
+  );
+}

@@ -1,5 +1,4 @@
 import {
-  Accordion,
   CopyField,
   DescriptionList,
   InlineAlert,
@@ -7,6 +6,7 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import { type ReactNode, Suspense } from "react";
+import { Fold } from "../../../design/fold";
 import { PageTitle, PageWithRail, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
@@ -171,29 +171,20 @@ function Connection({ home }: { home: HomeBoxState }) {
 
 function Remove({ isOurTunnel }: { isOurTunnel: boolean }) {
   return (
-    <Accordion
-      items={[
-        {
-          title: "Remove Home Connection…",
-          children: (
-            <form action={remove} className={styles.fields}>
-              <p>
-                Local connectors stop working right away. What's on Cloudflare
-                stays there: the tunnel, its DNS record, the application and the
-                service token.{" "}
-                {isOurTunnel
-                  ? "The next setup with Cloudflare deletes what this one made. You can also delete it there yourself."
-                  : "Delete them there yourself."}
-              </p>
-              <div>
-                <SubmitButton variant="danger">
-                  Remove Home Connection
-                </SubmitButton>
-              </div>
-            </form>
-          ),
-        },
-      ]}
-    />
+    <Fold title="Remove Home Connection…">
+      <form action={remove} className={styles.fields}>
+        <p>
+          Local connectors stop working right away. What's on Cloudflare stays
+          there: the tunnel, its DNS record, the application and the service
+          token.{" "}
+          {isOurTunnel
+            ? "The next setup with Cloudflare deletes what this one made. You can also delete it there yourself."
+            : "Delete them there yourself."}
+        </p>
+        <div>
+          <SubmitButton variant="danger">Remove Home Connection</SubmitButton>
+        </div>
+      </form>
+    </Fold>
   );
 }

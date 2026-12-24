@@ -34,6 +34,7 @@ export function listCalls(userId: string, { via }: { via?: Via } = {}) {
       tool: activity.tool,
       errorCode: activity.errorCode,
       errorMessage: activity.errorMessage,
+      approvalId: activity.approvalId,
       approval: approvals.status,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
 import { Pool } from "pg";
 import { createAgent, MCP_ADDRESS, MUSE_CALLBACK } from "./agent-client";
-import { createClients, findForm, visible } from "./clients";
+import { createClients, findForm, visible, waysOn } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -158,9 +158,11 @@ test.each(["registers", "describes itself in a document"])(
     const asText = `<div class="untrusted" dir="auto">${origin}</div>`;
     expect(await readPage("/agents")).toContain(`Returns to ${asText}`);
     const activity = await readPage("/activity");
-    expect(activity).toContain(`Agent at ${asText}`);
-    expect(activity).toContain("<td>MCP</td>");
-    expect(activity).toContain("linear_create_issue");
+    // Of each agent so far, two calls.
+    expect(waysOn(activity)).toEqual(Array(isMuse ? 2 : 4).fill("MCP"));
+    expect(visible(activity)).toMatch(
+      new RegExp(`>${name}</[^/]*tried to create</span> issue`),
+    );
   },
 );
 

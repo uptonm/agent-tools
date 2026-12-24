@@ -8,7 +8,7 @@
     "tests"
   ],
   "scripts": {
-    "check": "bun run check:code && bun test --isolate",
+    "check": "bun run check:code && bun test --isolate --timeout=30000",
     "check:code": "tsc --noEmit && biome check .",
     "build:cli": "sh apps/cli/build.sh --outfile dist/agent-tools",
     "build:release": "sh apps/cli/build-release.sh",

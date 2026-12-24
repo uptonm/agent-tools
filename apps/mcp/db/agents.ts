@@ -1,6 +1,14 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Service } from "@agent-tools/internal";
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  countDistinct,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+} from "drizzle-orm";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
 import type { Level, Levels } from "../may-call";
@@ -132,6 +140,17 @@ export async function listAgents(userId: string) {
         .map(({ service, level }) => [service, level]),
     ) as Levels,
   }));
+}
+
+/** The names that agents at different addresses go by, whether they're still connected or not. */
+export async function listSharedNames(userId: string): Promise<Set<string>> {
+  const rows = await db()
+    .select({ name: agents.name })
+    .from(agents)
+    .where(eq(agents.userId, userId))
+    .groupBy(agents.name)
+    .having(gt(countDistinct(agents.returnsTo), 1));
+  return new Set(rows.map(({ name }) => name));
 }
 
 /** The owner approved this agent, but its sign-in names another address, or none. */

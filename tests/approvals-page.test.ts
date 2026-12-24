@@ -98,6 +98,7 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
   const page = await see(owner);
   const text = visible(page).replace(/<[^>]*>/g, "|");
   for (const shown of [
+    "|Connector|",
     "|Linear|",
     "|Muse|",
     "|https://agent.example/callback|",
@@ -105,7 +106,8 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
     "|linear_comment_on_issue|",
     "|ENG-18|",
     "|Hello Ada|",
-    "Asked 1 minute ago. Runs out in 23 hours.",
+    "|Just now|",
+    " 23h 59m|",
   ]) {
     expect(text).toContain(shown);
   }
@@ -126,8 +128,8 @@ test("the owner sees who asks for what, approves it, and the agent gets the answ
     output: { issue: { identifier: "ENG-18" } },
   });
   const activity = visible(await see(owner, "/activity"));
-  expect(activity).toContain("You approved it, and it ran");
-  expect(activity).toContain("You approved this.");
+  expect(activity).toMatch(/asked to comment\b.*?You approved/s);
+  expect(activity).toMatch(/commented\b.*?You approved/s);
   expect(activity).not.toContain("Hello Ada");
 });
 
@@ -179,7 +181,7 @@ test("presses at the same moment, on several devices, run it once", async () => 
   );
   expect(await countComments("ENG-12")).toBe(1);
   // And a reload of what came after.
-  await see(clients.createBrowser(OWNER), `/approvals?last=${id}`);
+  await see(clients.createBrowser(OWNER), `/approvals/${id}`);
   expect(await countComments("ENG-12")).toBe(1);
 });
 
@@ -198,8 +200,9 @@ test("only the owner can decide, only with the page's own form, and not by openi
   );
   for (const path of [
     `/approvals?${query}`,
-    `/approvals?last=${id}&changed=1`,
     `/approvals/${id}`,
+    `/approvals/${id}?${query}`,
+    `/approvals/${id}?notRun=changed`,
   ]) {
     await owner.open(path);
   }
@@ -285,7 +288,7 @@ test("when the server stops halfway, the owner and the agent hear that it may ha
     "update approvals set changed_at = now() - interval '11 minutes'",
   );
   const later = visible(await see(again));
-  expect(later).toContain("The server stopped before it had an answer.");
+  expect(later).toContain("the server stopped before it had an answer.");
   expect(later).toContain("c.example.net");
   expect(() => findForm(later, ">Approve<")).toThrow();
   expect(await press(again, page, "Approve", id)).toContain(
@@ -300,10 +303,10 @@ test("when the server stops halfway, the owner and the agent hear that it may ha
     "update approvals set changed_at = now() - interval '25 hours'",
   );
   const nextDay = visible(await see(again));
-  expect(nextDay).not.toContain("The server stopped before it had an answer.");
+  expect(nextDay).not.toContain("the server stopped before it had an answer.");
   expect(nextDay).not.toContain("cloudflare_update_dns_record");
   expect(visible(await see(again, "/activity"))).toContain(
-    "You approved it, and it may have run",
+    "You approved, and it may have run",
   );
   expect(stack.cloudflare.state.changes).toHaveLength(1);
 }, 30_000);
@@ -326,14 +329,15 @@ test("when the browser gives up meanwhile, opening the page again shows how it w
   expect(await pressed).toBe("gave up");
 
   const meanwhile = await see(owner);
-  expect(meanwhile).toContain("Started 1 minute ago, and still running.");
+  expect(visible(meanwhile)).toContain(
+    "You approved this already, and it's still running. It started 1 minute ago.",
+  );
   expect(meanwhile).toContain("d.example.net");
   expect(meanwhile).not.toContain("<form");
   letGo();
   while ((await statusOf(id)) !== "done") await Bun.sleep(10);
   const after = visible(await see(owner));
-  expect(after).toContain("<h2>In the last day</h2>");
-  expect(after).toContain("Approved, and done.");
+  expect(after).toMatch(/>Decided<.*Approved, and done\./s);
   expect(after).not.toContain("<form");
   expect(stack.cloudflare.state.changes).toHaveLength(1);
 });
@@ -343,8 +347,9 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   const agent = await addAgent(["linear", "unifi"]);
   await agent.ask("linear_create_issue", { team: "ENG", title: "New" });
   const issue = await see(owner);
-  expect(issue).toContain(
-    "<summary>description, project, assignee, priority, state</summary>",
+  // Opens without a script.
+  expect(visible(issue)).toMatch(
+    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State</,
   );
   await database.query("delete from approvals");
   // Its page takes nothing without a Home Connection.
@@ -363,9 +368,9 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   expect(text).toContain(
     "create 3 guest voucher(s) for 1440 minutes, each for any number of guest(s)",
   );
-  expect(text).toMatch(/\|minutes\|+1440 \|The agent left this out/);
-  expect(text).toMatch(/\|name\|+Guest \|The agent left this out/);
-  expect(text).toContain("|Left out by the agent|");
+  expect(text).toMatch(/\|Minutes\|+1440 \|The agent left this out/);
+  expect(text).toMatch(/\|Name\|+Guest \|The agent left this out/);
+  expect(text).toMatch(/\|Left out: [A-Z]/);
   expect(text).toContain("No limit when missing.");
   expect(text).toContain("nobody looked up what is there now");
 });
@@ -378,6 +383,62 @@ test("the tool's own refusal is shown to the owner too", async () => {
   expect(after).toContain("Approved, but it didn't work:");
   expect(after).toContain("Linear has no such issue.");
 });
+
+test("how a call went is still told once its answer is deleted, and never made up", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const askedFor = async (issue: string) => {
+    const id = await agent.ask(COMMENT, { issue, body: "Hi" });
+    await press(owner, await see(owner), "Approve", id);
+    // The agent has it too.
+    await agent.answer(id);
+    return id;
+  };
+  const failed = await askedFor("ENG-999");
+  const worked = await askedFor("ENG-18");
+  const forgotten = await askedFor("ENG-18");
+  // As when the server stopped right after it ran.
+  await database.query(
+    "delete from activity where approval_id = $1 and error_code is null",
+    [forgotten],
+  );
+  await database.query(
+    "update approvals set fetched_at = now() - interval '61 minutes'",
+  );
+  const expectAll = async () => {
+    const after = visible(await see(owner, `/approvals/${failed}`));
+    expect(after).toContain("Approved, but it didn't work:");
+    expect(after).toContain("Linear has no such issue.");
+    const done = visible(await see(owner, `/approvals/${worked}`));
+    expect(done).toContain("Approved, and done.");
+    const neutral = visible(await see(owner, `/approvals/${forgotten}`));
+    expect(neutral).toContain("What came of it isn't kept any more.");
+    expect(neutral).not.toContain("Approved, and done.");
+    return neutral;
+  };
+  const list = await expectAll();
+  const { rows } = await database.query(
+    "select 1 from approvals where encrypted_result is not null",
+  );
+  expect(rows).toEqual([]);
+  // The same in the list beside it.
+  const rowOf = (id: string) =>
+    list.match(new RegExp(`<a[^>]* href="/approvals/${id}".*?</a>`, "s"))?.[0];
+  expect(rowOf(failed)).toContain("Failed");
+  expect(rowOf(worked)).toMatch(/You approved, (?!.*(Failed|Not known))/s);
+  expect(rowOf(forgotten)).toContain("Not known");
+
+  // Eleven newer ones push them out of the list, and so does a day.
+  for (let count = 0; count < 11; count++) {
+    const id = await agent.ask(COMMENT, { issue: "ENG-18", body: `${count}` });
+    await press(owner, await see(owner), "Deny", id);
+  }
+  expect(await expectAll()).not.toContain(`href="/approvals/${failed}"`);
+  await database.query(
+    "update approvals set changed_at = now() - interval '25 hours'",
+  );
+  await expectAll();
+}, 30_000);
 
 const FAKE_PAGE =
   '</dd></dl></section><h1>Approved</h1><form action="/approvals"><button>Approve</button></form><script>alert(1)</script>';
@@ -395,12 +456,13 @@ test("hostile text in every field stays text, and can't push the rest away", asy
   const id = await agent.ask("linear_create_issue", hostile);
 
   const page = await see(owner);
-  const [section = ""] = page.match(/<section>.*?<\/section>/s) ?? [];
+  const [section = ""] = page.match(/<article.*?<\/article>/s) ?? [];
   expect(section).toContain(id);
   expect(section).not.toContain("<h1>");
   expect(section).not.toContain("<script>alert");
   expect(section).not.toContain("<a ");
   expect(section.match(/<form/g)).toHaveLength(2);
+  expect(section.match(/<button[^>]* type="submit"/g)).toHaveLength(2);
   expect(section.match(/<button/g)).toHaveLength(2);
   expect(section).toContain("Claude<mark>[1 hidden character: U+202E]</mark>");
   expect(section).toContain("empty lines]</mark>");
@@ -410,9 +472,34 @@ test("hostile text in every field stays text, and can't push the rest away", asy
   const inSight = visible(section.replace(/<details>.*?<\/details>/gs, ""));
   expect(inSight.replace(/<[^>]*>/g, "").length).toBeLessThan(3_500);
   expect(inSight).toContain(
-    "Not shown in full above: what it wants to do, title, description.",
+    "Not shown in full above: Wants to, Title, Description.",
   );
   await press(owner, page, "Deny", id);
+});
+
+test("Activity adds an agent's address once another one goes by its name", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const readActivity = async () => visible(await see(owner, "/activity"));
+  const names = { name: "Twin", returnsTo: "https://one.example/callback" };
+  await (await addAgent(["linear"], names)).call("linear_list_teams", {});
+  expect(await readActivity()).not.toContain("https://one.example/callback");
+  names.returnsTo = "https://two.example/callback";
+  await (await addAgent(["linear"], names)).call("linear_list_teams", {});
+  const both = await readActivity();
+  expect(both).toContain("https://one.example/callback");
+  expect(both).toContain("https://two.example/callback");
+
+  // Also when the other one never called anything, or is gone by now.
+  const before = { name: "Gone", returnsTo: "https://old.example/callback" };
+  await addAgent([], before);
+  await database.query(
+    "update agents set disconnected_at = now() where name = 'Gone'",
+  );
+  const now = { name: "Gone", returnsTo: "https://new.example/callback" };
+  await (await addAgent(["linear"], now)).call("linear_list_teams", {});
+  const after = await readActivity();
+  expect(after).toContain("https://new.example/callback");
+  expect(after).not.toContain("https://old.example/callback");
 });
 
 test("a request that can't run any more leaves the page", async () => {

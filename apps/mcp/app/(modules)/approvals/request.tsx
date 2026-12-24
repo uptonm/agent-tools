@@ -1,238 +1,305 @@
 import { connectors } from "@agent-tools/catalog";
-import { soundTypeOf } from "@agent-tools/internal";
+import {
+  Avatar,
+  CountdownLabel,
+  DescriptionList,
+  InlineAlert,
+  InlineCode,
+} from "@agent-tools/design-kit";
+import type { Connector } from "@agent-tools/internal";
+import { type ReactNode, useId } from "react";
 import { describeRequest } from "../../../approvals/decide";
-import { isFileInput } from "../../../approvals/file-input";
 import { attempt } from "../../../attempt";
 import { HOURS_TO_DECIDE, type SavedRequest } from "../../../db/approvals";
+import { Fold } from "../../../design/fold";
+import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
+import { TitledCard } from "../../../design/titled-card";
 import { type FoundTool, findToolIn } from "../../../run-tool";
-import { lengthOf } from "../../../time";
+import { ServiceTile } from "../../../services/service-tile";
+import { titleOf } from "../../../services/words";
+import { ago, lengthOf } from "../../../time";
 import { isFolded, Untrusted } from "../../untrusted";
 import { approveRequest, denyRequest } from "./actions";
+import { type Inputs, readInputs } from "./inputs";
+import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
+import styles from "./request.module.css";
 
-const HOUR_MS = 3_600_000;
-
-interface Value {
-  name: string;
-  text: string;
-  isFile: boolean;
-}
-
-const textOf = (value: unknown): string =>
-  typeof value === "string" ? value : JSON.stringify(value);
-
-/** What the agent called the tool with, and what the tool has for the rest. */
-function readInputs(
-  { input }: SavedRequest,
-  { inputSchema }: FoundTool["tool"],
-) {
-  const { confirm: _, ...given } = Object(input) as Record<string, unknown>;
-  const values: Value[] = Object.entries(given).map(([name, value]) => ({
-    name,
-    text: textOf(value),
-    isFile: isFileInput(inputSchema, name),
-  }));
-  const rest = Object.entries(inputSchema.properties ?? {})
-    .filter(([name]) => name !== "confirm" && !(name in given))
-    .map(([name, property]) => ({ name, ...Object(property) }));
-  const defaults: { name: string; default: unknown }[] = rest.filter(
-    (each) => each.default !== undefined,
-  );
-  const leftOut: { name: string; description?: string }[] = rest.filter(
-    (each) => each.default === undefined,
-  );
-  return { values, defaults, leftOut };
-}
-
-function FileValue({ id, name, text }: { id: string } & Value) {
-  const bytes = Buffer.from(text, "base64");
-  const { extension } = soundTypeOf(bytes) ?? {};
-  return (
-    <>
-      A file of {Math.ceil(bytes.length / 1000).toLocaleString("en")} KB.{" "}
-      {extension ? `Its type is ${extension}.` : "Its type is unknown."}{" "}
-      <a href={`/approvals/${id}/file/${name}`} download>
-        Download it to check
-      </a>
-    </>
-  );
-}
-
-/** Everything the owner has to know about a request, before what they can do about it. */
-function Details({
-  request,
-  found: { connector, tool },
-  action,
-  preview,
+/** How long the owner still has to decide. */
+export function TimeLeft({
+  request: { createdAt },
+  prefix = "",
 }: {
   request: SavedRequest;
-  found: FoundTool;
-  action?: string | undefined;
-  preview?: string | undefined;
+  prefix?: string;
 }) {
-  const { id, agentName, agentReturnsTo } = request;
-  const { values, defaults, leftOut } = readInputs(request, tool);
+  const passed = (Date.now() - createdAt.getTime()) / 1000;
   return (
-    <dl>
-      <dt>Asked by</dt>
-      <dd>
-        <Untrusted text={agentName} />{" "}
-        <small>
-          Agent at <Untrusted text={agentReturnsTo} />
-        </small>
-      </dd>
-      {action !== undefined && (
-        <>
-          <dt>Wants to</dt>
-          <dd>
-            <Untrusted text={action} />
-          </dd>
-        </>
-      )}
-      {preview !== undefined && (
-        <>
-          <dt>What it would change, as things are now</dt>
-          <dd>
-            <Untrusted text={preview} />
-          </dd>
-        </>
-      )}
-      <dt>Tool</dt>
-      <dd>
-        <code>{tool.name}</code>
-        {connector.runsOn === "home-box" &&
-          ". It runs at home, and nobody looked up what is there now."}
-      </dd>
-      {values.map((value) => (
-        <div key={value.name}>
-          <dt>
-            <code>{value.name}</code>
-          </dt>
-          <dd>
-            {value.isFile ? (
-              <FileValue id={id} {...value} />
-            ) : (
-              <Untrusted text={value.text} />
-            )}
-          </dd>
-        </div>
-      ))}
-      {defaults.map((each) => (
-        <div key={each.name}>
-          <dt>
-            <code>{each.name}</code>
-          </dt>
-          <dd>
-            {textOf(each.default)}{" "}
-            <small>The agent left this out, so it's the default.</small>
-          </dd>
-        </div>
-      ))}
-      {leftOut.length > 0 && (
-        <>
-          <dt>Left out by the agent</dt>
-          <dd>
-            <details>
-              <summary>{leftOut.map(({ name }) => name).join(", ")}</summary>
-              <ul>
-                {leftOut.map(({ name, description }) => (
-                  <li key={name}>
-                    <code>{name}</code>: {description}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </dd>
-        </>
-      )}
-    </dl>
+    <CountdownLabel
+      paused
+      prefix={prefix}
+      seconds={Math.max(0, HOURS_TO_DECIDE * 3600 - passed)}
+    />
   );
 }
 
-/** The names of what can't be seen in full without opening it. */
-function outOfSight(
-  values: Value[],
-  { action, preview = "" }: { action: string; preview: string | undefined },
-): string[] {
-  return [
-    ...(isFolded(action) ? ["what it wants to do"] : []),
-    ...(isFolded(preview) ? ["what it would change"] : []),
-    ...values
-      .filter(({ text, isFile }) => isFile || isFolded(text))
-      .map(({ name }) => name),
-  ];
+interface Props {
+  request: SavedRequest;
+  /** Why the owner's press on Approve ran nothing. */
+  notRun: NotRun | undefined;
+  /** Whether the page is about nothing else. */
+  isAlone: boolean;
 }
 
-/** A request to decide about. Nothing, when it can't run any more. */
-export async function WaitingRequest({ request }: { request: SavedRequest }) {
+/** One request: everything the owner has to know about it, and then what they can do. */
+export async function Request({ request, notRun, isAlone }: Props) {
+  const found = findToolIn(connectors, request.tool);
+  if (request.status !== "waiting") {
+    return <Ended {...{ request, found, isAlone }} />;
+  }
   let description: Awaited<ReturnType<typeof describeRequest>>;
   const tried = await attempt(async () => {
     description = await describeRequest(request);
   });
-  const found = findToolIn(connectors, request.tool);
-  if (!found || (tried.ok && !description)) return null;
-  const { id, createdAt } = request;
-  const { values } = readInputs(request, found.tool);
-  const hidden = description ? outOfSight(values, description) : [];
-  const age = Date.now() - createdAt.getTime();
+  if (!found || (tried.ok && !description)) {
+    return <Ended {...{ request, found, isAlone }} />;
+  }
+  const inputs = readInputs(request, found.tool);
+  const { action, preview, seen } = description ?? {};
+  const outOfSight = [
+    ...(action && isFolded(action) ? ["Wants to"] : []),
+    ...(preview && isFolded(preview) ? ["What it would change"] : []),
+    ...inputs.outOfSight,
+  ];
   return (
-    <section>
-      <h2>{found.connector.label}</h2>
-      <Details
-        request={request}
-        found={found}
-        action={description?.action}
-        preview={description?.preview}
-      />
-      <p>
-        Asked {lengthOf(age)} ago. Runs out in{" "}
-        {lengthOf(HOURS_TO_DECIDE * HOUR_MS - age)}.
-      </p>
-      {!tried.ok && (
+    <Frame
+      request={request}
+      isAlone={isAlone}
+      end={<TimeLeft request={request} prefix="Expires in" />}
+      decision={
         <>
-          <p>It can't be approved as things are now:</p>
-          <Untrusted text={tried.error.message} />
+          {outOfSight.length > 0 && (
+            <InlineAlert tone="warning">
+              Not shown in full above: {outOfSight.join(", ")}. Open it before
+              you approve.
+            </InlineAlert>
+          )}
+          <div className={styles.buttons}>
+            <form action={denyRequest}>
+              <input type="hidden" name="id" value={request.id} />
+              <SubmitButton size="lg" working="Denying…">
+                Deny
+              </SubmitButton>
+            </form>
+            {seen && (
+              <form action={approveRequest}>
+                <input type="hidden" name="id" value={request.id} />
+                <input type="hidden" name="seen" value={seen} />
+                <SubmitButton size="lg" variant="primary" working="Running…">
+                  Approve
+                </SubmitButton>
+              </form>
+            )}
+          </div>
         </>
+      }
+    >
+      {notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>}
+      <Details {...{ request, found, inputs, action, preview }} />
+      {tried.ok ? (
+        <InlineAlert tone="neutral">
+          {found.connector.runsOn === "home-box" &&
+            "It runs at home, and nobody looked up what is there now. "}
+          {found.tool.effect === "destructive" &&
+            "It replaces or removes something. "}
+          This runs once, exactly as shown.
+        </InlineAlert>
+      ) : (
+        <InlineAlert
+          tone="danger"
+          title="It can't be approved as things are now:"
+        >
+          <Untrusted text={tried.error.message} />
+        </InlineAlert>
       )}
-      {hidden.length > 0 && (
-        <p>
-          <strong>
-            Not shown in full above: {hidden.join(", ")}. Open it before you
-            approve.
-          </strong>
-        </p>
-      )}
-      <div className="decision">
-        {description && (
-          <form action={approveRequest}>
-            <input type="hidden" name="id" value={id} />
-            <input type="hidden" name="seen" value={description.seen} />
-            <SubmitButton working="Running...">Approve</SubmitButton>
-          </form>
-        )}
-        <form action={denyRequest}>
-          <input type="hidden" name="id" value={id} />
-          <SubmitButton working="Denying...">Deny</SubmitButton>
-        </form>
-      </div>
-    </section>
+    </Frame>
   );
 }
 
-/** An approved call without an answer. There's nothing left to press. */
-export function UnsureRequest({ request }: { request: SavedRequest }) {
-  // Also when the server stopped offering the service since.
-  const found = findToolIn(connectors, request.tool);
-  const started = lengthOf(Date.now() - request.changedAt.getTime());
+/** Who asks for what, around the rest. */
+function Frame({
+  request: { service, tool, agentName, agentReturnsTo },
+  isAlone,
+  end,
+  decision,
+  children,
+}: {
+  request: SavedRequest;
+  isAlone: boolean;
+  end: ReactNode;
+  decision?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const Title = isAlone ? "h1" : "h2";
   return (
-    <section>
-      <h3>{found?.connector.label ?? request.tool}</h3>
-      <p>
-        {request.status === "running"
-          ? `Started ${started} ago, and still running. If the server stopped, this page will say so in a few minutes.`
-          : "The server stopped before it had an answer. This may have been done, so check before you approve the same again."}
-      </p>
-      {found && <Details request={request} found={found} />}
-    </section>
+    <article aria-labelledby={id} className={styles.request}>
+      <div className={styles.by}>
+        <Avatar name="Agent" bot size={24} />
+        <div className={styles.agent}>
+          <Untrusted text={agentName} />
+          <div className={styles.address}>
+            <span className="ls-sr">at</span>
+            <Untrusted text={agentReturnsTo} />
+          </div>
+        </div>
+        <div className={styles.end}>{end}</div>
+      </div>
+      <Title id={id} className="ls-h1">
+        {titleOf(service, tool)}
+      </Title>
+      <Stack>{children}</Stack>
+      {/* On a phone, that takes the place of the tabs. */}
+      {decision && (
+        <div className={styles.decision} data-action-bar={isAlone || undefined}>
+          {decision}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function Details({
+  title = "What will happen",
+  request: { tool, createdAt },
+  found: { connector },
+  inputs: { short, long, leftOut },
+  action,
+  preview,
+}: {
+  title?: string;
+  request: SavedRequest;
+  found: FoundTool;
+  inputs: Inputs;
+  action?: string | undefined;
+  preview?: string | undefined;
+}) {
+  return (
+    <>
+      <TitledCard title={title}>
+        <DescriptionList
+          labelWidth={104}
+          items={[
+            connectorFact(connector),
+            ...(action === undefined
+              ? []
+              : [{ label: "Wants to", value: <Untrusted text={action} /> }]),
+            ...short,
+            ...aboutFacts(tool, createdAt),
+          ]}
+        />
+        <p className={`ls-help ${styles.note}`}>
+          What stands in a box was written by an agent or comes from a service.
+          Nothing in there is from this app, whatever it says.
+        </p>
+      </TitledCard>
+      {long.map(({ name, text }) => (
+        <TitledCard key={name} title={name}>
+          <div className={styles.text}>
+            <Untrusted text={text} />
+          </div>
+        </TitledCard>
+      ))}
+      {preview !== undefined && (
+        <TitledCard title="What it would change, as things are now">
+          <div className={styles.text}>
+            <Untrusted text={preview} />
+          </div>
+        </TitledCard>
+      )}
+      {leftOut.length > 0 && (
+        <Fold title={`Left out: ${leftOut.map(({ name }) => name).join(", ")}`}>
+          <DescriptionList
+            labelWidth={104}
+            items={leftOut.map(({ name, description }) => ({
+              label: name,
+              value: description,
+            }))}
+          />
+        </Fold>
+      )}
+    </>
+  );
+}
+
+const connectorFact = ({
+  service,
+  label,
+}: Pick<Connector, "service" | "label">) => ({
+  label: "Connector",
+  value: (
+    <>
+      <ServiceTile service={service} size={20} />
+      {label}
+    </>
+  ),
+});
+
+const aboutFacts = (tool: string, createdAt: Date) => [
+  { label: "Tool", value: <InlineCode>{tool}</InlineCode> },
+  { label: "Asked", value: ago(createdAt) },
+];
+
+/** One that the owner can't decide about any more. There's nothing left to press. */
+function Ended({
+  request,
+  found,
+  isAlone,
+}: Omit<Props, "notRun"> & { found: FoundTool | undefined }) {
+  const { service, tool, input, status, ending, createdAt, changedAt } =
+    request;
+  const { text, tone } = outcomeOf(request);
+  return (
+    <Frame
+      request={request}
+      isAlone={isAlone}
+      end={<span className="ls-time">{ago(changedAt)}</span>}
+    >
+      {ending?.ok === false ? (
+        <InlineAlert tone="danger" title="Approved, but it didn't work:">
+          <Untrusted text={ending.message} />
+        </InlineAlert>
+      ) : (
+        <InlineAlert tone={tone}>
+          {text}
+          {status === "running" &&
+            ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
+        </InlineAlert>
+      )}
+      {found && input !== undefined ? (
+        <Details
+          title="What it was"
+          request={request}
+          found={found}
+          inputs={readInputs(request, found.tool)}
+        />
+      ) : (
+        <TitledCard title="What it was">
+          <DescriptionList
+            labelWidth={104}
+            items={[
+              connectorFact({
+                service,
+                label: found?.connector.label ?? service,
+              }),
+              ...aboutFacts(tool, createdAt),
+            ]}
+          />
+          <p className={`ls-help ${styles.note}`}>
+            What it was called with is deleted by now.
+          </p>
+        </TitledCard>
+      )}
+    </Frame>
   );
 }

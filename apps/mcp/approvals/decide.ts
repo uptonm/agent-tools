@@ -6,6 +6,7 @@ import { findAgent } from "../db/agents";
 import {
   endRequest,
   finishRequest,
+  listRequests,
   readRequest,
   type SavedRequest,
   startRequest,
@@ -66,6 +67,19 @@ export async function describeRequest(
   const allowed = await findAllowed(request);
   if (allowed) return describe(request, allowed);
   await endRequest(request.userId, request.id, "cancelled");
+}
+
+/** What waits for the owner, newest first. Ends the requests that can't run any more. */
+export async function listWaiting(userId: string): Promise<SavedRequest[]> {
+  const requests = await listRequests(userId, ["waiting"]);
+  const checked = await Promise.all(
+    requests.map(async (request) => {
+      if (await findAllowed(request)) return [request];
+      await endRequest(userId, request.id, "cancelled");
+      return [];
+    }),
+  );
+  return checked.flat();
 }
 
 export type Decision =

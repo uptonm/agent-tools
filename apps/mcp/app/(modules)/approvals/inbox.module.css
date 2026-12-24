@@ -1,0 +1,62 @@
+/* As high as the page, so that each side scrolls by itself. */
+.split {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.one {
+  display: flex;
+  flex-direction: column;
+}
+
+.none {
+  padding: var(--space-8);
+  color: var(--text-muted);
+}
+
+.nothing {
+  flex: 1;
+  display: grid;
+  place-content: center;
+}
+
+/* The kit has the list alone below 768 px. A tablet has no room for both either. */
+@media (width < 1024px) {
+  .split.split {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+
+  .split.split > .list {
+    border-right: 0;
+    overflow: visible;
+  }
+
+  .split.split > .one {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    overflow: visible;
+  }
+
+  /* Nothing of it is on the page then. */
+  .split:not(.alone) :global(.ls-lrow.selected):not(:hover) {
+    background: none;
+  }
+
+  .split.split:not(.alone) > .one,
+  .split.alone > .list {
+    display: none;
+  }
+}
+
+@media (width <= 768px) {
+  .split.split > .one {
+    padding: var(--space-24) var(--space-16) 0;
+  }
+}
