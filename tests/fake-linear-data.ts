@@ -366,3 +366,57 @@ export const projectUpdates = [
     project: { id: projects[0]?.id ?? "", name: "Launch" },
   },
 ];
+
+const entry = (fields: object) => ({
+  id: newId(),
+  createdAt: "2026-02-03T00:00:00.000Z",
+  actor: me,
+  botActor: null,
+  fromTitle: null,
+  toTitle: null,
+  fromState: null,
+  toState: null,
+  fromPriority: null,
+  toPriority: null,
+  fromAssignee: null,
+  toAssignee: null,
+  fromEstimate: null,
+  toEstimate: null,
+  fromProject: null,
+  toProject: null,
+  fromCycle: null,
+  toCycle: null,
+  fromParent: null,
+  toParent: null,
+  fromDueDate: null,
+  toDueDate: null,
+  fromTeam: null,
+  toTeam: null,
+  addedLabels: null,
+  removedLabels: null,
+  attachment: null,
+  relationChanges: null,
+  updatedDescription: null,
+  archived: null,
+  trashed: null,
+  ...fields,
+});
+
+/** What happened to every issue here, newest first. */
+export const history = [
+  entry({
+    fromAssignee: people[1],
+    fromPriority: 0,
+    toPriority: 2,
+    addedLabels: [labels[0]],
+    updatedDescription: true,
+  }),
+  entry({
+    actor: null,
+    botActor: { name: "GitHub" },
+    fromState: states[1],
+    toState: states[2],
+    relationChanges: [{ identifier: "ENG-20", type: "ab" }],
+  }),
+  entry({}),
+];

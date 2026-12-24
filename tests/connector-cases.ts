@@ -158,6 +158,7 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
         title: "The plan",
       },
       linear_list_comments: { issue: "ENG-31" },
+      linear_list_issue_history: { issue: "ENG-31" },
       linear_comment_on_issue: { issue: "ENG-32", body: "Done, privately" },
       linear_update_comment: {
         comment: COMMENT_ON_SPARE,

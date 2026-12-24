@@ -2,6 +2,7 @@ import {
   briefly,
   cycles,
   documents,
+  history,
   type Issue,
   issues,
   type Label,
@@ -61,6 +62,8 @@ const COMPARE: Record<string, (value: unknown, wanted: unknown) => boolean> = {
     String(value).toLowerCase() === String(wanted).toLowerCase(),
   in: (value, wanted) => (wanted as unknown[]).includes(value),
   nin: (value, wanted) => !(wanted as unknown[]).includes(value),
+  gte: (value, wanted) =>
+    Date.parse(String(value)) >= Date.parse(String(wanted)),
   null: (value, wanted) => (value === null) === wanted,
   containsIgnoreCase: (value, wanted) =>
     String(value).toLowerCase().includes(String(wanted).toLowerCase()),
@@ -203,6 +206,11 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     ),
   }),
   Issue: ({ id }) => ({ issue: find("Issue", issues, id) }),
+  IssueHistory: ({ id, ...variables }) => {
+    const { identifier, title, createdAt } = find("Issue", issues, id);
+    const about = { identifier, title, createdAt, creator: me };
+    return { issue: { ...about, history: page(history, variables) } };
+  },
   IssueNow: ({ id }) => ({ issue: find("Issue", issues, id) }),
   Links: ({ id }) => ({ issue: find("Issue", issues, id) }),
   LinkIssues: ({ input }) => {

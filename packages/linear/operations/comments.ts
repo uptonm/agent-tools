@@ -52,16 +52,24 @@ const commentsSchema = z.object({
 
 export async function listComments(
   client: LinearClient,
-  { issue: id, limit }: { issue: string; limit: number },
+  {
+    issue: id,
+    limit,
+    pageToken,
+  }: { issue: string; limit: number; pageToken?: string },
 ) {
   let issue = { identifier: "", title: "" };
-  const { nodes, hasMore } = await collect(limit, async (page) => {
-    const variables = { id, ...page };
-    const found = await client.query(COMMENTS, variables, commentsSchema);
-    const { comments, ...about } = found.issue;
-    issue = about;
-    return comments;
-  });
+  const { nodes, ...more } = await collect(
+    limit,
+    async (page) => {
+      const variables = { id, ...page };
+      const found = await client.query(COMMENTS, variables, commentsSchema);
+      const { comments, ...about } = found.issue;
+      issue = about;
+      return comments;
+    },
+    pageToken,
+  );
   return {
     issue,
     comments: nodes.map(
@@ -75,7 +83,7 @@ export async function listComments(
         replyTo: parent?.id ?? null,
       }),
     ),
-    hasMore,
+    ...more,
   };
 }
 
