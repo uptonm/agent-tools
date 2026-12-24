@@ -24,6 +24,11 @@ export interface ToolContext {
    * recognizes it, and otherwise says in its preview that it can't tell.
    */
   readonly ownAddresses?: readonly string[];
+  /**
+   * Whether the owner makes this call themselves, or approved it. Left out, a
+   * plan with `asks` isn't carried out.
+   */
+  readonly isApproved?: boolean;
   /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
   readonly answer?: { readonly choice: string; readonly state: string };
 }
@@ -39,23 +44,15 @@ interface ToolBasics<Input extends z.ZodObject, Context> {
   run(input: z.output<Input>, context: Context): Promise<unknown>;
 }
 
+/**
+ * Looking never asks the owner, whatever it shows. An agent that mustn't see
+ * something has that connector set to Off. What nobody may see, such as a key or
+ * a password, a tool leaves out of its answer.
+ */
 interface ReadTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "read";
-  readonly alwaysAsks?: false;
-}
-
-/**
- * A look at something so private that the owner approves each of an agent's
- * calls, whatever its level: a camera's picture, a log that can hold secrets,
- * or who visited. It takes no `confirm`, because it changes nothing.
- */
-interface PrivateReadTool<Input extends z.ZodObject, Context>
-  extends ToolBasics<Input, Context> {
-  readonly effect: "read";
-  readonly alwaysAsks: true;
-  /** What it's about to look at, for the owner: "get the picture of camera ...". */
-  action(input: z.output<Input>): string;
+  readonly alwaysAsks?: never;
 }
 
 /** Gets a `confirm` input, and doesn't run without it. */
@@ -65,7 +62,8 @@ interface ChangingTool<Input extends z.ZodObject, Context>
   /**
    * Whether the owner approves each of an agent's calls, whatever else it may
    * do: for what other people see, what can lock the owner out or let somebody
-   * in, and what's hard to undo.
+   * in, and what's hard to undo. When that depends on what the call is about,
+   * say `false` here and give that call's plan an `asks`.
    */
   readonly alwaysAsks: boolean;
   /**
@@ -95,9 +93,7 @@ export interface PreviewedTool<Input extends z.ZodObject, Context = ToolContext>
 
 /** `Context` is what `run` gets. Connectors can prepare their own. */
 export type ToolDefinition<Input extends z.ZodObject, Context = ToolContext> =
-  | ReadTool<Input, Context>
-  | PrivateReadTool<Input, Context>
-  | ChangingTool<Input, Context>;
+  ReadTool<Input, Context> | ChangingTool<Input, Context>;
 
 export interface ToolSummary {
   readonly action: string;
@@ -109,7 +105,7 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly effect: ToolEffect;
-  /** Whether the owner approves each of an agent's calls, also of one that only looks. */
+  /** Whether the owner approves each of an agent's calls. Never for one that only looks. */
   readonly alwaysAsks: boolean;
   /** Whether a refusal says more than `action`, after a look at what is there now. */
   readonly hasPreview: boolean;
@@ -127,8 +123,7 @@ export interface Tool {
   check(input: unknown): void;
   /**
    * What a call would do, in a few words: "comment on issue ENG-18". Looks
-   * nothing up. Every tool has it that the owner may have to approve. Throws for
-   * bad input.
+   * nothing up. Every tool has it that changes something. Throws for bad input.
    */
   actionOf?(input: unknown): string;
   /**

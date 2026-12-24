@@ -36,11 +36,7 @@ export const emailTools = [
     description:
       "List a zone's email rules, with their IDs: which addresses there are, where their mail goes, and what happens to all other mail.",
     effect: "read",
-    // Private addresses, and which of them belong together.
-    alwaysAsks: true,
     input: z.strictObject({ zone: zoneRef }),
-    action: ({ zone }) =>
-      `list the email addresses of ${zone}, and where their mail goes`,
     run: ({ zone }, context) => listEmailRules(context, zone),
   }),
   defineCloudflareTool({
@@ -48,9 +44,7 @@ export const emailTools = [
     description:
       "List the mailboxes that Cloudflare may send mail on to, and whether each one was verified.",
     effect: "read",
-    alwaysAsks: true,
     input: z.strictObject({}),
-    action: () => "list the mailboxes that Cloudflare sends mail on to",
     run: (_input, context) => listMailboxes(context),
   }),
   definePlannedTool({

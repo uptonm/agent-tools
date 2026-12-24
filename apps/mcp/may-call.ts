@@ -29,15 +29,15 @@ export function mayCall(
   const part = partsOf(connector).find(({ tools }) =>
     tools.some((tool) => tool.name === name),
   );
+  // Looking never asks. What an agent mustn't see is off.
   const isRead = effect === "read";
-  const usual = alwaysAsks ? "ask" : "run";
   switch (part && caller.levels.get(part.id)) {
     case "allow":
-      return usual;
+      return isRead || !alwaysAsks ? "run" : "ask";
     case "ask":
-      return isRead ? usual : "ask";
+      return isRead ? "run" : "ask";
     case "read":
-      return isRead ? usual : "refuse";
+      return isRead ? "run" : "refuse";
     default:
       return "refuse";
   }

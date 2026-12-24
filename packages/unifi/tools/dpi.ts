@@ -38,10 +38,7 @@ export const trafficTools = [
     name: "unifi_get_client_dpi",
     description: "Get traffic per app for one UniFi client.",
     effect: "read",
-    // What somebody at home does online.
-    alwaysAsks: true,
     input: z.strictObject({ client: clientRef }),
-    action: ({ client }) => `see which apps and sites ${client} uses`,
     run: (input, client) => getClientDpi(client, input.client),
   }),
 ];

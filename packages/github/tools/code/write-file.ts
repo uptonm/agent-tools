@@ -6,9 +6,10 @@ import { branch, filePath, inRepo, repo, text } from "../inputs";
 export const writeFileTool = defineGithubChange({
   name: "github_write_file",
   description:
-    "Add or replace one text file in a GitHub repo, as one commit. Send all of the file, not only what changes. For more than one file, use git. Without confirm: true, it shows the lines that would change.",
+    "Add or replace one text file in a GitHub repo, as one commit. Send all of the file, not only what changes. For more than one file, use git. The owner approves each one that goes straight onto the default branch, so use another branch and a pull request. Without confirm: true, it shows the lines that would change.",
   effect: "destructive",
-  alwaysAsks: true,
+  // Its plan asks when it goes onto the default branch.
+  alwaysAsks: false,
   input: z.strictObject({
     path: filePath().describe(
       "Where the file goes in the repo, such as docs/setup.md.",

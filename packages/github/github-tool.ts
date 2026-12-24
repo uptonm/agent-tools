@@ -17,8 +17,8 @@ export function defineGithubChange<Input extends z.ZodObject>({
     {
       ...definition,
       async plan(input, context) {
-        const { description, apply } = await plan(input, context);
-        return { description, apply: async () => ({ content: await apply() }) };
+        const { apply, ...rest } = await plan(input, context);
+        return { ...rest, apply: async () => ({ content: await apply() }) };
       },
     },
     connect,

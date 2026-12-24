@@ -4,6 +4,7 @@ import { rerouteGithub } from "./fake-github";
 import { SETUP } from "./fake-github-changes";
 import { HIDDEN_REPO, REPO, repo as repoData } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { GITHUB_CHANGES } from "./github-cases";
 
 /** Everything that changes something on GitHub, against a stand-in. */
 
@@ -34,10 +35,12 @@ const toolOf = (name: string) => {
   return tool;
 };
 
-const run = (name: string, input: object, saved: object) =>
+/** As the owner, or with their yes. */
+const run = (name: string, input: object, saved: object, isApproved = true) =>
   toolOf(name).run(input, {
     userId: "user_owner",
     keys: { read: async () => ({ ...saved }) },
+    isApproved,
   });
 
 /** What a call without a yes says. It must change nothing. */
@@ -389,8 +392,9 @@ test("write_file shows the lines that change, and only replaces the file it show
   const input = { path: "docs/setup.md", content, message: "Say how\n\nMore" };
   expect(await previewOf("write_file", input)).toBe(
     [
+      "main is the default branch, and the owner approves every file that goes straight onto it.",
       `This replaces docs/setup.md with a commit on main in ${PRIVATE_REPO}: "Say how".`,
-      "main is the default branch. If a commit on it starts a deploy, this goes live.",
+      "If a commit on the default branch starts a deploy, this goes live.",
       "From line 4, 1 line would become 2:",
       "- 2. Run it.",
       "+ 2. Build it.",
@@ -529,30 +533,9 @@ test("builds are started, started again and stopped", async () => {
   }
 });
 
-/** One good call of each tool, and what the App needs for it. */
-const ONE_OF_EACH: [string, object, string][] = [
-  ["create_issue", { title: "A" }, "Issues"],
-  ["update_issue", { issue: "12", title: "A" }, "Issues"],
-  ["comment_on_issue", { issue: "12", body: "A" }, "Issues"],
-  ["label_issue", { item: "12", add: "bug" }, "Issues"],
-  ["assign_issue", { item: "12", add: "mona" }, "Issues"],
-  ["create_pr", { title: "A", head: "feature/x" }, "Pull requests"],
-  ["update_pr", { pr: "4", title: "A" }, "Pull requests"],
-  ["comment_on_pr", { pr: "4", body: "A" }, "Issues"],
-  ["review_pr", { pr: "4", body: "A" }, "Pull requests"],
-  ["merge_pr", { pr: "4" }, "Contents"],
-  ["create_branch", { branch: "a" }, "Contents"],
-  ["write_file", { path: "a", content: "a", message: "A" }, "Contents"],
-  ["create_release", { tag: "v3" }, "Contents"],
-  ["delete_branch", { branch: "old" }, "Contents"],
-  ["start_workflow", { workflow: "deploy.yml" }, "Actions"],
-  ["rerun_workflow", { run: 900 }, "Actions"],
-  ["cancel_workflow", { run: 902 }, "Actions"],
-];
-
 test("an App that may only read shows every change, and says which permission it lacks", async () => {
   const changing = github.tools.filter(({ effect }) => effect !== "read");
-  expect(ONE_OF_EACH.map(([name]) => `github_${name}`).toSorted()).toEqual(
+  expect(GITHUB_CHANGES.map(([name]) => `github_${name}`).toSorted()).toEqual(
     changing.map(({ name }) => name).toSorted(),
   );
   const onlyReads = createApp(
@@ -562,7 +545,7 @@ test("an App that may only read shows every change, and says which permission it
         .map((name) => [name, "read"]),
     ),
   );
-  for (const [name, input, permission] of ONE_OF_EACH) {
+  for (const [name, input, permission] of GITHUB_CHANGES) {
     await previewOf(name, input, onlyReads);
     await expect(change(name, input, onlyReads)).rejects.toMatchObject({
       code: "unauthorized",
@@ -575,14 +558,14 @@ test("an App that may only read shows every change, and says which permission it
 });
 
 test("nothing changes in an archived repo, or in one that the App can't see", async () => {
-  for (const [name, input] of ONE_OF_EACH) {
+  for (const [name, input] of GITHUB_CHANGES) {
     expect(await errorOf(name, { ...input, repo: HIDDEN_REPO })).toBe(
       `not_found: GitHub has no repo ${HIDDEN_REPO}, or the App can't see it.`,
     );
   }
   repoData.archived = true;
   try {
-    for (const [name, input] of ONE_OF_EACH) {
+    for (const [name, input] of GITHUB_CHANGES) {
       expect(await errorOf(name, input)).toBe(
         `invalid_input: ${REPO} is archived, so nothing in it can change.`,
       );
@@ -592,12 +575,40 @@ test("nothing changes in an archived repo, or in one that the App can't see", as
   }
 });
 
-test("the owner approves every change, whatever the agent may do", () => {
+test("every change shows what it would do", () => {
   const changes = github.tools.filter(({ effect }) => effect !== "read");
   expect(changes).toHaveLength(17);
-  for (const tool of changes) {
-    expect(tool).toMatchObject({ alwaysAsks: true, hasPreview: true });
+  for (const { name, hasPreview } of changes) {
+    expect([name, hasPreview]).toEqual([name, true]);
   }
+});
+
+test("only a file that goes straight onto the default branch needs the owner's yes", async () => {
+  const file = { path: "notes/a.md", content: "A", message: "Add a" };
+  const write = (more: object, isApproved?: boolean) =>
+    run("write_file", { ...file, ...more, confirm: true }, working, isApproved);
+  // Left out, the branch is the default one.
+  for (const more of [{}, { branch: "main" }]) {
+    await expect(write(more, false)).rejects.toMatchObject({
+      code: "approval_required",
+      message:
+        "main is the default branch, and the owner approves every file that goes straight onto it. Nothing was changed.",
+    });
+  }
+  // A caller that forgets to say it has no yes either.
+  const forgot = toolOf("write_file").run(
+    { ...file, confirm: true },
+    { userId: "user_owner", keys: { read: async () => ({ ...working }) } },
+  );
+  await expect(forgot).rejects.toMatchObject({ code: "approval_required" });
+  expect(fake.made).toEqual([]);
+
+  await write({ branch: "feature/x" }, false);
+  await write({ branch: "main" }, true);
+  expect(fake.made.map(({ body }) => Object(body).branch)).toEqual([
+    "feature/x",
+    "main",
+  ]);
 });
 
 test("a change is sent once, and a lost answer isn't taken for a no", async () => {

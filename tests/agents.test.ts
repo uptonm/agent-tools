@@ -70,25 +70,24 @@ const agentWith = (service: Service, level?: Level): AgentCaller => ({
 });
 
 const LEVELS = [
-  ["off", "refuse", "refuse", "refuse", "refuse"],
-  ["read", "run", "ask", "refuse", "refuse"],
-  ["ask", "run", "ask", "ask", "ask"],
-  ["allow", "run", "ask", "run", "ask"],
+  ["off", "refuse", "refuse", "refuse"],
+  ["read", "run", "refuse", "refuse"],
+  ["ask", "run", "ask", "ask"],
+  ["allow", "run", "run", "ask"],
   // Such as a connector that was added after the approval.
-  [undefined, "refuse", "refuse", "refuse", "refuse"],
+  [undefined, "refuse", "refuse", "refuse"],
   // What a newer version of the app saved, before a rollback.
-  ["all" as Level, "refuse", "refuse", "refuse", "refuse"],
+  ["all" as Level, "refuse", "refuse", "refuse"],
 ] as const;
 
 test.each(LEVELS)(
-  "at %p, looking is %p, a private look is %p, changing is %p, and a risky change is %p",
-  (level, look, privateLook, change, risky) => {
+  "at %p, looking is %p, changing is %p, and a change that always asks is %p",
+  (level, look, change, risky) => {
     for (const connector of connectors) {
       const caller = agentWith(connector.service, level);
       for (const tool of connector.tools) {
-        const [usual, always] =
-          tool.effect === "read" ? [look, privateLook] : [change, risky];
-        const expected = tool.alwaysAsks ? always : usual;
+        const changing = tool.alwaysAsks ? risky : change;
+        const expected = tool.effect === "read" ? look : changing;
         const answer = mayCall(caller, connector, tool);
         expect([tool.name, answer]).toEqual([tool.name, expected]);
       }
@@ -137,7 +136,7 @@ test("a connector without a default doesn't build, and neither does a change tha
     action: () => "do something",
     run: async () => ({}),
   });
-  // @ts-expect-error: the same for a private look that doesn't say what it looks at.
+  // @ts-expect-error: looking never asks.
   defineTool({
     name: "linear_peek",
     description: "",
@@ -229,41 +228,67 @@ test("a new agent asks before every change that is not harmless and easy to undo
 const SERIOUS =
   /_(delete|purge|send|reply|forward|merge|promote|redeploy|roll_back|unlock|open|authorize|block|unblock|pause_project|transfer|publish|invite|share|buy|pay|trash|revoke)(_|$)/;
 
+/** The one that doesn't, because the owner said so on December 24, 2026. At `ask` it does. */
+const SERIOUS_WITHOUT_ASKING = ["github_merge_pr"];
+
 test("what deletes, sends, pays, opens or goes live always asks", () => {
   const without = catalog.filter(
     ({ name, effect, alwaysAsks }) =>
       effect !== "read" && SERIOUS.test(name) && !alwaysAsks,
   );
-  expect(without.map(({ name }) => name)).toEqual([]);
+  expect(without.map(({ name }) => name)).toEqual(SERIOUS_WITHOUT_ASKING);
 });
 
-/** Looks that the owner approves each time, even at `allow`. */
-const PRIVATE_LOOKS = [
-  "assistant_get_camera_snapshot",
-  "assistant_get_error_log",
-  "assistant_render_template",
-  "beszel_get_container_logs",
-  "cloudflare_list_access_logins",
-  "cloudflare_list_email_addresses",
-  "cloudflare_list_email_rules",
-  "cloudflare_list_firewall_events",
-  "protect_take_snapshot",
-  "unifi_get_client_dpi",
-  "unifi_get_voucher",
-  "unifi_list_vouchers",
+/** What an agent with GitHub on `allow` does without asking: the work on code, up to a merge. */
+const GITHUB_WITHOUT_ASKING = [
+  "github_assign_issue",
+  "github_comment_on_issue",
+  "github_comment_on_pr",
+  "github_create_branch",
+  "github_create_issue",
+  "github_create_pr",
+  "github_label_issue",
+  "github_merge_pr",
+  "github_rerun_workflow",
+  "github_review_pr",
+  "github_update_issue",
+  "github_update_pr",
+  // It asks for a file that goes straight onto the default branch.
+  "github_write_file",
 ];
 
-test("a private look always asks, and the owner reads what it's about", () => {
-  const looks = catalog.filter(
-    ({ effect, alwaysAsks }) => effect === "read" && alwaysAsks,
+test("on allow, work on code doesn't ask, and what's left of GitHub does", () => {
+  const changes = catalog.filter(
+    ({ name, effect }) => name.startsWith("github_") && effect !== "read",
   );
-  expect(looks.map(({ name }) => name).sort()).toEqual(PRIVATE_LOOKS);
-  for (const tool of catalog) {
-    expect([tool.name, tool.actionOf !== undefined]).toEqual([
-      tool.name,
-      tool.effect !== "read" || tool.alwaysAsks,
-    ]);
+  const [asks, runs] = [true, false].map((always) =>
+    changes
+      .filter(({ alwaysAsks }) => alwaysAsks === always)
+      .map(({ name }) => name)
+      .sort(),
+  );
+  expect(runs).toEqual(GITHUB_WITHOUT_ASKING);
+  expect(asks).toEqual([
+    "github_cancel_workflow",
+    "github_create_release",
+    "github_delete_branch",
+    "github_start_workflow",
+  ]);
+});
+
+test("looking never asks, whatever it shows, and every change says what it does", () => {
+  const looks = catalog.filter(({ effect }) => effect === "read");
+  expect(looks.length).toBeGreaterThan(100);
+  for (const { name, alwaysAsks, hasPreview, actionOf } of looks) {
+    expect({ name, alwaysAsks, hasPreview, actionOf }).toEqual({
+      ...{ name, alwaysAsks: false, hasPreview: false },
+      actionOf: undefined,
+    });
   }
+  const silent = catalog.filter(
+    ({ effect, actionOf }) => effect !== "read" && !actionOf,
+  );
+  expect(silent).toEqual([]);
 });
 
 test("a changed level and a disconnect count from the next call", async () => {

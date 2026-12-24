@@ -318,15 +318,77 @@ test("the rooms come with their floor and what's in them", async () => {
   expect(fake.calls.at(-1)?.body).toEqual({ template: ROOMS_TEMPLATE });
 });
 
-test("a template gives text, or says what's wrong with it", async () => {
-  expect(await call("render_template", { template: "{{ 1 }}" })).toEqual({
-    text: "It is 21.5 degrees",
-  });
-  expect(
-    await refusal(call("render_template", { template: "{{ broken" })),
-  ).toBe(
-    "invalid_input: Home Assistant refused the input: Error rendering template: unexpected end of template",
+const render = (template: string) => call("render_template", { template });
+
+test("a template gives text as it is, or says what's wrong with it", async () => {
+  for (const text of ["It is 21.5 degrees", "21.50", "007", "True"]) {
+    fake.state.template = text;
+    expect(await render("{{ states('sensor.outside') }}")).toEqual({ text });
+  }
+  expect(await refusal(render("{{ broken"))).toBe(
+    "invalid_input: Home Assistant refused the input: TemplateSyntaxError: unexpected end of template",
   );
+});
+
+test("a template that looks at a password is refused, however it hides that", async () => {
+  // As it comes out of the last of these templates.
+  fake.state.template = [...HIDE_ME].reverse().join("");
+  for (const template of [
+    "{{ states('input_text.pin') }}",
+    "{{ states.text.wifi.state }}",
+    "{% for each in states.input_text %}{{ each.state }}{% endfor %}",
+    "{{ states | map(attribute='state') | list }}",
+    "{{ states('input_text.pin') | reverse }}",
+  ]) {
+    const refused = await refusal(render(template));
+    expect(refused).toStartWith("not_allowed: That template looks at ");
+    expect(refused).toMatch(/input_text\.pin|text\.wifi/);
+    expect(refused).not.toContain(fake.state.template);
+  }
+  // Neither does an error say it.
+  const failed = await refusal(render("{{ states('input_text.pin') | int }}"));
+  expect(failed).toStartWith("invalid_input: Home Assistant couldn't work out");
+  expect(failed).not.toContain(HIDE_ME);
+  // Those that look elsewhere go on working.
+  fake.state.template = "off";
+  for (const template of [
+    "{{ states('light.hall') }}",
+    "{{ states.light | list }}",
+  ]) {
+    expect(await render(template)).toEqual({ text: "off" });
+  }
+});
+
+test("without any password there, a template goes the usual way", async () => {
+  const all = [...fake.states];
+  const open = all.filter(({ attributes }) => !("mode" in attributes));
+  fake.states.splice(0, all.length, ...open);
+  try {
+    expect(await render("{{ states | list }}")).toEqual({
+      text: "It is 21.5 degrees",
+    });
+    expect(fake.calls.map(({ path }) => path)).toEqual([
+      "/api/states",
+      "/api/template",
+    ]);
+    expect(await refusal(render("{{ broken"))).toBe(
+      "invalid_input: Home Assistant refused the input: Error rendering template: unexpected end of template",
+    );
+  } finally {
+    fake.states.splice(0, open.length, ...all);
+  }
+});
+
+test("a template needs a sign-in that still counts", async () => {
+  const tool = assistant.tools.find(
+    ({ name }) => name === "assistant_render_template",
+  );
+  const ended = { address: fake.address, token: "ended" };
+  const keys = { read: async () => ended };
+  const input = { template: "{{ 1 }}" };
+  expect(
+    await refusal(Promise.resolve(tool?.run(input, { ...context, keys }))),
+  ).toStartWith("unauthorized: ");
 });
 
 test("a picture that's too large is asked for again, smaller", async () => {

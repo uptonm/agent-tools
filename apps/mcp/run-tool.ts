@@ -23,15 +23,22 @@ export function findToolIn(
 export const findTool = async (userId: string, name: string) =>
   findToolIn(await offeredConnectors(userId), name);
 
-/** Runs a tool, whoever asks, and marks its answer. Only for callTool, and for what the owner approved. */
+/**
+ * Runs a tool and marks its answer. Only for callTool, and for what the owner
+ * approved. `isApproved` says whether the owner makes this call, or approved it.
+ */
 export async function runTool(
   userId: string,
   { connector, tool }: FoundTool,
   input: unknown,
+  { isApproved }: { isApproved: boolean },
 ): Promise<unknown> {
   const output =
     connector.runsOn === "home-box"
       ? await callOnHomeBox(userId, connector, tool, input)
-      : await tool.run(input, toolContext(userId, connector));
+      : await tool.run(input, {
+          ...toolContext(userId, connector),
+          isApproved,
+        });
   return markOutside(output);
 }

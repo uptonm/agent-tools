@@ -8,7 +8,7 @@ export const createIssueTool = defineGithubChange({
   description:
     "Open an issue in a GitHub repo, as the Agent Tools App. Refuses a label that the repo doesn't have. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  alwaysAsks: false,
   input: z.strictObject({
     title: text().max(256).describe("The title."),
     body: markdown().optional().describe("The text, in Markdown."),

@@ -14,7 +14,7 @@ export const reviewPrTool = defineGithubChange({
   description:
     "Review a GitHub pull request as the Agent Tools App: comment on it, or request changes. It can't approve one, because that's for a person. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  alwaysAsks: false,
   input: z.strictObject({
     pr,
     verdict: z

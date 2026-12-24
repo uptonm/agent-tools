@@ -12,7 +12,7 @@ export const mergePrTool = defineGithubChange({
   description:
     "Merge a GitHub pull request, which may start a deploy. Refuses a draft and one with conflicts, and when a commit was added since it was looked at. Without confirm: true, it shows the commit, the size and whether the checks passed.",
   effect: "destructive",
-  alwaysAsks: true,
+  alwaysAsks: false,
   input: z.strictObject({
     pr,
     method: z

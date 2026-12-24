@@ -9,7 +9,7 @@ export const updateIssueTool = defineGithubChange({
   description:
     "Change a GitHub issue's title or text, close it, or open it again. Leaves alone what you don't send. Without confirm: true, it shows what is there now.",
   effect: "destructive",
-  alwaysAsks: true,
+  alwaysAsks: false,
   input: z
     .strictObject({
       issue,

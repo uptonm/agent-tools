@@ -17,7 +17,7 @@ export const updatePrTool = defineGithubChange({
   description:
     "Change a GitHub pull request's title, text or the branch it goes into, close it, or open it again. Leaves alone what you don't send. Without confirm: true, it shows what is there now.",
   effect: "destructive",
-  alwaysAsks: true,
+  alwaysAsks: false,
   input: z
     .strictObject({
       pr,

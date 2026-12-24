@@ -140,12 +140,14 @@ export async function planFile(
   const before = found && readText(found);
   if (before === content) throw refuse(`${what} says exactly that already.`);
   return {
+    asks:
+      branch === defaultBranch
+        ? `${branch} is the default branch, and the owner approves every file that goes straight onto it.`
+        : undefined,
     description: [
       `This ${found ? "replaces" : "adds"} ${path} with a commit on ${branch} in ${label}: "${titleOf(message)}".`,
       ...(branch === defaultBranch
-        ? [
-            `${branch} is the default branch. If a commit on it starts a deploy, this goes live.`,
-          ]
+        ? ["If a commit on the default branch starts a deploy, this goes live."]
         : []),
       ...(WORKFLOWS.test(path)
         ? ["GitHub Actions runs this file, and it can use the repo's secrets."]

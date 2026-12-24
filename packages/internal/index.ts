@@ -42,6 +42,7 @@ export {
   AppBlocked,
   AppRefused,
   describeError,
+  NeedsApproval,
   type Question,
   type QuestionChoice,
   ServiceAsks,

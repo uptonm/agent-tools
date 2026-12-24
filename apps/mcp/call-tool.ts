@@ -1,4 +1,8 @@
-import { ToolError, type ToolResult } from "@agent-tools/internal";
+import {
+  NeedsApproval,
+  ToolError,
+  type ToolResult,
+} from "@agent-tools/internal";
 import { requestApproval } from "./approvals/request";
 import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
@@ -29,18 +33,26 @@ export function callTool(
       const found = await findTool(userId, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");
       const verdict = mayCall(caller, found.connector, found.tool);
-      if (verdict === "run") return runTool(userId, found, input);
-      if (verdict === "ask" && caller.kind === "agent") {
-        // One that only looks takes no confirmation.
-        if (found.tool.effect !== "read" && !isConfirmed(input)) {
-          // Set again, so that this can only ever be the tool's own refusal.
-          return runTool(userId, found, { ...Object(input), confirm: false });
-        }
-        const request = await requestApproval(caller, found, input);
-        approvalId = request.id;
-        throw new ToolError("approval_required", request.message);
+      if (verdict === "refuse") throw notAllowed(caller, name);
+      if (caller.kind !== "agent") {
+        return runTool(userId, found, input, { isApproved: true });
       }
-      throw notAllowed(caller, name);
+      if (verdict === "run") {
+        try {
+          return await runTool(userId, found, input, { isApproved: false });
+        } catch (error) {
+          // Nothing was changed yet, and this one call is for the owner to decide after all.
+          if (!(error instanceof NeedsApproval)) throw error;
+        }
+      }
+      if (!isConfirmed(input)) {
+        // Set again, so that this can only ever be the tool's own refusal.
+        const refused = { ...Object(input), confirm: false };
+        return runTool(userId, found, refused, { isApproved: false });
+      }
+      const request = await requestApproval(caller, found, input);
+      approvalId = request.id;
+      throw new ToolError("approval_required", request.message);
     }, knownName(name));
     return { result, approvalId };
   });

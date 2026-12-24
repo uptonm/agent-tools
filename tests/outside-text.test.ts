@@ -27,6 +27,7 @@ const answerTo = (
       tool: { ...tool, run: async () => output },
     },
     {},
+    { isApproved: true },
   );
 
 test("every tool's answer says that others may have written it", async () => {
@@ -97,7 +98,9 @@ test("our own words aren't marked", async () => {
     // Refused before it goes anywhere.
     const input = { misspelled: true };
     const found = { connector, tool };
-    const result = await attempt(() => runTool("user_owner", found, input));
+    const result = await attempt(() =>
+      runTool("user_owner", found, input, { isApproved: true }),
+    );
     expect(result).toMatchObject({ error: { code: "invalid_input" } });
     const [answer] = toMcp(result).content;
     expect(answer).toEqual({
