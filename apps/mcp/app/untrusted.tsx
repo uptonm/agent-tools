@@ -65,6 +65,20 @@ function foldAt(text: string, shown = SHOWN_CHARACTERS): number {
 /** Whether some of the text is out of sight at first. */
 export const isFolded = (text: string) => foldAt(text) < text.length;
 
+/** More than any line has room for. */
+const LINE_CHARACTERS = 300;
+
+/** The same box in one line, cut with "…" where the room ends. For a row that leads to all of it. */
+export function UntrustedLine({ text }: { text: string }) {
+  const end = foldAt(text, LINE_CHARACTERS);
+  return (
+    <span className="untrusted line" dir="auto">
+      {text === "" ? <mark>[empty]</mark> : markUp(text.slice(0, end))}
+      {end < text.length && "…"}
+    </span>
+  );
+}
+
 /**
  * Text that somebody else wrote, such as an agent, in a box of its own. It
  * can't leave the box, hide a part of itself or become a link. Long text is
