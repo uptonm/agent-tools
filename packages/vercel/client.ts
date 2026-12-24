@@ -1,4 +1,9 @@
-import { AppRefused, requestJson, ToolError } from "@agent-tools/internal";
+import {
+  AppRefused,
+  pathPart,
+  requestJson,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 
 const API = "https://api.vercel.com";
@@ -7,11 +12,8 @@ const refusalSchema = z.object({ error: z.object({ message: z.string() }) });
 
 type Query = Record<string, string | undefined>;
 
-/** Whose projects are asked for, by one of the two. Neither for an account without a team. */
-export interface Team {
-  readonly slug?: string | undefined;
-  readonly teamId?: string | undefined;
-}
+/** Whose projects are asked for. */
+export type Team = { readonly slug: string } | { readonly teamId: string };
 
 export interface VercelAccess {
   readonly team: Team;
@@ -70,6 +72,17 @@ export function createVercelClient(access: VercelAccess): VercelClient {
   };
 }
 
+const teamSchema = z.object({ slug: z.string() });
+
+/** The team's name in Vercel's addresses. */
+export async function readTeamName(
+  client: VercelClient,
+  teamId: string,
+): Promise<string> {
+  const path = `/v2/teams/${pathPart(teamId)}`;
+  return (await client.get(path, {}, teamSchema)).slug;
+}
+
 /** What identifies this server's integration to Vercel. */
 export interface AppCredential {
   readonly clientId: string;
@@ -98,6 +111,7 @@ const installationSchema = z.object({
   installation_id: z.string().min(1),
   /** Null for an account without a team. */
   team_id: z.string().nullish(),
+  access_token: z.string().min(1),
 });
 
 const tokenSchema = z.object({
@@ -171,23 +185,38 @@ export function createAppClient({ clientId, clientSecret }: AppCredential) {
       }
     },
 
-    /** Where the user just installed the integration. The token that comes along isn't used. */
-    async findInstallation(code: string, redirectUri: string) {
-      const { installation_id, team_id } = await ask(
+    /**
+     * Where the user just installed the integration. Refuses every team but
+     * this one, by its name in Vercel's addresses. The token that comes along
+     * is only used to ask for that name.
+     */
+    async findInstallation(code: string, redirectUri: string, team: string) {
+      const { installation_id, team_id, access_token } = await ask(
         { code, redirect_uri: redirectUri },
         installationSchema,
         (_code, status) =>
           status === 400
             ? new ToolError(
                 "unauthorized",
-                "Vercel didn't accept the sign-in. Press Connect again.",
+                "Vercel didn't accept the code it sent, because it was used already or is too old. Press Connect again.",
               )
             : undefined,
       );
-      return {
-        installationId: installation_id,
-        ...(team_id && { teamId: team_id }),
-      };
+      if (team_id) {
+        const client = createVercelClient({
+          team: { teamId: team_id },
+          token: async () => access_token,
+          whenForbidden:
+            "Vercel was not connected, because it didn't say which team this is. The integration needs the Teams permission, at least Read.",
+        });
+        if ((await readTeamName(client, team_id)) === team) {
+          return { installationId: installation_id, teamId: team_id };
+        }
+      }
+      throw new ToolError(
+        "unauthorized",
+        `Vercel was not connected, because this isn't the team ${team}. Remove Agent Tools from the other one on Vercel, then press Connect again.`,
+      );
     },
   };
 }

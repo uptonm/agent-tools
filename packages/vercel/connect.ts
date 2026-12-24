@@ -78,7 +78,7 @@ export async function connect(context: ToolContext): Promise<VercelContext> {
     { ...fields, ...connected },
     context,
   );
-  if (!installationId) {
+  if (!installationId || !teamId) {
     const { token, team } = await readFields("vercel", byHand, context);
     return {
       client: createVercelClient({

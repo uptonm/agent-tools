@@ -12,10 +12,13 @@ const pendingSchema = z.object({
   /** PKCE: proves that whoever asked is the one who gets the answer. */
   verifier: z.string(),
   redirectUri: z.url(),
+  /** When it's too late, in milliseconds. A browser may keep a cookie for longer than it was told to. */
+  until: z.number(),
   /** What the sign-in is tied to, as it was when it started: some settings, or the plan it is for. */
   tied: z.record(z.string(), z.string()).optional(),
 });
-type Pending = z.output<typeof pendingSchema>;
+type Kept = z.output<typeof pendingSchema>;
+type Pending = Omit<Kept, "until">;
 
 /** Something a browser goes to a service for, and comes back from. */
 export interface Flow {
@@ -66,7 +69,8 @@ export async function keepPending(
 ): Promise<void> {
   const { path } = flowOf(flow);
   const name = cookieOf(flowOf(flow));
-  (await cookies()).set(name, seal(userId, name, JSON.stringify(pending)), {
+  const kept: Kept = { ...pending, until: Date.now() + minutes * 60_000 };
+  (await cookies()).set(name, seal(userId, name, JSON.stringify(kept)), {
     httpOnly: true,
     secure: pending.redirectUri.startsWith("https:"),
     // Not strict: the browser comes back from another site.
@@ -83,7 +87,10 @@ export async function readPending(
 ): Promise<Pending | undefined> {
   const name = cookieOf(flowOf(flow));
   const text = open(userId, name, (await cookies()).get(name)?.value ?? "");
-  return text === undefined ? undefined : pendingSchema.parse(JSON.parse(text));
+  if (text === undefined) return undefined;
+  // One from before the app was updated may lack something.
+  const { data } = pendingSchema.safeParse(JSON.parse(text));
+  return data && Date.now() < data.until ? data : undefined;
 }
 
 export async function forgetPending(flow: string | Flow): Promise<void> {
@@ -91,24 +98,41 @@ export async function forgetPending(flow: string | Flow): Promise<void> {
   (await cookies()).delete({ name: cookieOf(flowOf(flow)), path });
 }
 
+const notStartedHere = () =>
+  new ToolError(
+    "unauthorized",
+    "This sign-in was not started here, or it took too long. Press Connect again.",
+  );
+
 /** Takes what this browser started out of it, so it only works once. */
 export async function takePending(
   userId: string,
   flow: string | Flow,
   state: string,
 ): Promise<Pending> {
-  const pending = await readPending(userId, flow);
-  await forgetPending(flow);
+  const pending = await takeWithoutState(userId, flow);
   if (
-    pending?.state.length === state.length &&
+    pending.state.length === state.length &&
     timingSafeEqual(Buffer.from(pending.state), Buffer.from(state))
   ) {
     return pending;
   }
-  throw new ToolError(
-    "unauthorized",
-    "This sign-in was not started here, or it took too long. Press Connect again.",
-  );
+  throw notStartedHere();
+}
+
+/**
+ * The same for an answer that came without a state. It only says that this
+ * browser started something, not that the answer belongs to it. So whoever
+ * calls this has to make sure of that in another way.
+ */
+export async function takeWithoutState(
+  userId: string,
+  flow: string | Flow,
+): Promise<Pending> {
+  const pending = await readPending(userId, flow);
+  await forgetPending(flow);
+  if (pending) return pending;
+  throw notStartedHere();
 }
 
 /** The one-time code that the service sent. There is none when the user said no. */

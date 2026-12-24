@@ -7,9 +7,10 @@
  */
 export const FAKE_VERCEL_TOKEN = "vcp_fake-vercel-token";
 export const FAKE_VERCEL_TEAM = "example";
-/** This server's integration there. */
+/** This server's integration there, and the team it's for. */
 export const FAKE_VERCEL_APP = {
   slug: "agent-tools",
+  team: FAKE_VERCEL_TEAM,
   clientId: "oac_fakeVercelClient00000001",
   clientSecret: "fake-vercel-client-secret",
 };
@@ -30,12 +31,16 @@ export const WITHOUT_TEAM_NAME = "icfg_fakeInstallation0000005";
 export const OTHER_WORDS = "icfg_fakeInstallation0000006";
 /** Was there when the user connected, and isn't any more. */
 export const REMOVED_INSTALLATION = "icfg_fakeInstallation0000004";
+/** On a team that isn't this server's. */
+export const ON_ANOTHER_TEAM = "icfg_fakeInstallation0000007";
 
 interface Installation {
   teamId: string | null;
   scope: string;
   /** What the token's answer says instead of `scope`. */
   told?: string;
+  /** Vercel gives out no new token for it. */
+  isRemoved?: boolean;
 }
 
 const installations = new Map<string, Installation>([
@@ -53,6 +58,11 @@ const installations = new Map<string, Installation>([
     OTHER_WORDS,
     { teamId: "team_1", scope: ALL_SCOPES, told: "projects.read teams.read" },
   ],
+  [
+    REMOVED_INSTALLATION,
+    { teamId: "team_1", scope: ALL_SCOPES, isRemoved: true },
+  ],
+  [ON_ANOTHER_TEAM, { teamId: "team_2", scope: ALL_SCOPES }],
 ]);
 /** Vercel sends these along with a project. No tool may pass them on. */
 export const FAKE_ENV_VALUE = "a-secret-environment-value";
@@ -155,7 +165,10 @@ const projectDomains = [
   },
 ];
 
-const teams = [{ id: "team_1", slug: FAKE_VERCEL_TEAM, name: "Example" }];
+const teams = [
+  { id: "team_1", slug: FAKE_VERCEL_TEAM, name: "Example" },
+  { id: "team_2", slug: "somebody-else", name: "Example" },
+];
 
 class Refusal extends Error {
   readonly status: number;
@@ -259,30 +272,40 @@ const refuse = (status: number, message: string) => {
   return Response.json({ error: { code, message } }, { status });
 };
 
+/** Where Vercel wants the browser to go on to. */
+export const VERCEL_NEXT = "https://vercel.com/example/~/integrations?done=1";
+
 /**
  * The user installs the integration on Vercel's page. Returns what Vercel then
- * sends back. The code says what it's for, because the page is opened in
- * another process than the one that takes the code.
+ * sends back: without a state, as in the docs of its marketplace. The code says
+ * what it's for, because the page is opened in another process than the one
+ * that takes the code.
  */
 export function installVercel(
   page: URL,
   installationId: string = FAKE_INSTALLATION,
 ): Record<string, string> {
-  const install = `https://vercel.com/integrations/${FAKE_VERCEL_APP.slug}/new`;
+  const { slug, team } = FAKE_VERCEL_APP;
+  const install = `https://vercel.com/${team}/~/integrations/${slug}`;
   if (page.origin + page.pathname !== install) {
     throw new Error("Vercel has no such page.");
   }
   const code = { installationId, nonce: crypto.randomUUID() };
   return {
     code: btoa(JSON.stringify(code)),
-    state: page.searchParams.get("state") ?? "",
     // Anyone can write these into an address, so the app must not go by them.
     configurationId: "icfg_madeUp",
     teamId: "team_madeUp",
-    next: "https://vercel.com/example/~/integrations",
-    source: "external",
+    next: VERCEL_NEXT,
+    source: "marketplace",
   };
 }
+
+/** The same, if Vercel does pass on the state that the page was opened with. */
+export const installVercelWithState = (page: URL): Record<string, string> => ({
+  ...installVercel(page),
+  state: page.searchParams.get("state") ?? "",
+});
 
 const usedCodes = new Set<string>();
 let tokensGiven = 0;
@@ -343,7 +366,7 @@ function giveToken(form: URLSearchParams): Response {
   }
   const id = form.get("installation_id") ?? "";
   const installation = installations.get(id);
-  if (!installation) {
+  if (!installation || installation.isRemoved) {
     return no("invalid_grant", "Invalid installation authorization.");
   }
   const { teamId, scope, told = scope } = installation;

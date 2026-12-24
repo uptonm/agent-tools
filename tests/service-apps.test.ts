@@ -13,11 +13,15 @@ import { LINEAR_APP } from "./fake-linear-sign-in";
 import { FAKE_SPOTIFY_APP } from "./fake-spotify";
 import {
   FAKE_HOUR_TOKEN,
+  FAKE_INSTALLATION,
   FAKE_VERCEL_APP,
   FAKE_VERCEL_TEAM,
   FAKE_VERCEL_TOKEN,
   installVercel,
+  installVercelWithState,
+  ON_ANOTHER_TEAM,
   REMOVED_INSTALLATION,
+  VERCEL_NEXT,
 } from "./fake-vercel";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
@@ -46,6 +50,11 @@ beforeEach(async () => {
   await database.query("delete from connector_fields");
 });
 
+type Browser = ReturnType<typeof clients.createBrowser>;
+
+const countConnections = async () =>
+  (await database.query("select 1 from connections")).rowCount;
+
 const see = async (path = "/connectors") => {
   const response = await clients.createBrowser(OWNER).open(path);
   return visible(await response.text());
@@ -67,6 +76,7 @@ const allSettings = () => ({
   CLOUDFLARE_CLIENT_ID: CLOUDFLARE_CLIENT.clientId,
   CLOUDFLARE_CLIENT_SECRET: CLOUDFLARE_CLIENT.clientSecret,
   VERCEL_SLUG: FAKE_VERCEL_APP.slug,
+  VERCEL_TEAM: FAKE_VERCEL_APP.team,
   VERCEL_CLIENT_ID: FAKE_VERCEL_APP.clientId,
   VERCEL_CLIENT_SECRET: FAKE_VERCEL_APP.clientSecret,
 });
@@ -186,10 +196,6 @@ test("Vercel is connected by hand until its app is set, and that token works unt
     else expect(JSON.parse(mcp.text)).toEqual(JSON.parse(cli.stdout));
     return cli;
   }
-  const saved = async (): Promise<number> =>
-    (await database.query("select count(*)::int as n from connections")).rows[0]
-      .n;
-
   // As it was before there was a button.
   let page = await seeVercel();
   for (const name of ["token", "team", "defaultProject"]) {
@@ -228,21 +234,7 @@ test("Vercel is connected by hand until its app is set, and that token works unt
   expect(page).toContain('name="defaultProject"');
   expect((await callBoth()).exitCode).toBe(0);
 
-  // An installation that this browser didn't start is refused, and changes nothing.
   const install = await clients.pressConnect(browser, "Vercel");
-  expect(install.origin + install.pathname).toBe(
-    "https://vercel.com/integrations/agent-tools/new",
-  );
-  for (const state of ["", "made-up"]) {
-    const theirs = { ...installVercel(install), state };
-    const stranger = clients.createBrowser(OWNER);
-    await clients.pressConnect(stranger, "Vercel");
-    expect(await clients.comeBack(stranger, "vercel", theirs)).toContain(
-      "This sign-in was not started here",
-    );
-  }
-  expect(await saved()).toBe(0);
-
   const done = await clients.comeBack(
     browser,
     "vercel",
@@ -250,7 +242,7 @@ test("Vercel is connected by hand until its app is set, and that token works unt
   );
   expect(done).toContain("Vercel is connected.");
   expect(done).not.toContain(OLD);
-  expect(await saved()).toBe(1);
+  expect(await countConnections()).toBe(1);
   page = await seeVercel();
   expect(stateOn(page)).toBe("Working");
   // The setting from before still counts.
@@ -293,6 +285,164 @@ test("Vercel is connected by hand until its app is set, and that token works unt
   ]) {
     expect(all).not.toContain(secret);
   }
+}, 60_000);
+
+/** Vercel's page, for a browser that presses Connect now. */
+async function openVercel(browser: Browser) {
+  const page = await clients.pressConnect(browser, "Vercel");
+  expect(page.origin + page.pathname).toBe(
+    "https://vercel.com/example/~/integrations/agent-tools",
+  );
+  return page;
+}
+
+test("Vercel may come back without a state, but only to an attempt of this browser's and with this server's team", async () => {
+  await stack.deploy({ vercel: FAKE_VERCEL_APP });
+  const NOT_STARTED = "This sign-in was not started here, or it took too long";
+  const createBrowser = () => clients.createBrowser(OWNER);
+  async function expectRefused(
+    browser: Browser,
+    answer: Record<string, string>,
+    reason = NOT_STARTED,
+  ) {
+    const page = await clients.comeBack(browser, "vercel", answer);
+    expect(page).toContain(reason);
+    // It can be tried again from there.
+    expect(page).toContain(">Connect Vercel<");
+    expect(await countConnections()).toBe(0);
+  }
+
+  const browser = createBrowser();
+  const page = await openVercel(browser);
+  const answer = installVercel(page);
+  expect(answer).not.toHaveProperty("state");
+
+  // No attempt at all: another browser gets hold of a good answer.
+  await expectRefused(createBrowser(), answer);
+
+  // A state that does come back has to be right, and a wrong one uses up the attempt.
+  const right = page.searchParams.get("state") ?? "";
+  for (const state of ["", "made-up", `${right.slice(0, -4)}AAAA`]) {
+    const asked = createBrowser();
+    await openVercel(asked);
+    await expectRefused(asked, { ...answer, state });
+    await expectRefused(asked, answer);
+  }
+
+  // An old attempt, in a browser that kept its cookie for longer than it was told to.
+  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+  const openWithAttempt = (until: number, answer: Record<string, string>) => {
+    const attempt = {
+      ...{ state: right, verifier: "verifier", until },
+      redirectUri: `${stack.app}/connectors/vercel/callback`,
+    };
+    const label = `${OWNER}/browser/sign-in-vercel`;
+    const kept = seal(key, label, JSON.stringify(attempt));
+    const session = stack.clerk
+      .sessionCookies(OWNER)
+      .map((cookie) => cookie.split(";")[0]);
+    return createBrowser().open(
+      `/connectors/vercel/callback?${new URLSearchParams(answer)}`,
+      {
+        headers: { cookie: [...session, `sign-in-vercel=${kept}`].join("; ") },
+      },
+    );
+  };
+  const old = await openWithAttempt(Date.now() - 1000, answer);
+  const refusal = old.headers.get("location") ?? "";
+  expect(await see(refusal)).toContain(NOT_STARTED);
+  expect(await countConnections()).toBe(0);
+
+  // Another team, whatever the address says and even with the right state.
+  for (const withState of [false, true]) {
+    const asked = createBrowser();
+    const theirs = await openVercel(asked);
+    const state = theirs.searchParams.get("state") ?? "";
+    await expectRefused(
+      asked,
+      {
+        ...installVercel(theirs, ON_ANOTHER_TEAM),
+        ...{ teamId: "team_1", configurationId: FAKE_INSTALLATION },
+        ...(withState && { state }),
+      },
+      "Vercel was not connected, because this isn't the team example.",
+    );
+  }
+
+  // None of that used up the first browser's attempt, or its code.
+  expect(await clients.comeBack(browser, "vercel", answer)).toContain(
+    "Vercel is connected.",
+  );
+  expect(await countConnections()).toBe(1);
+
+  // The attempt works once, and so does the code.
+  await database.query("delete from connections");
+  await expectRefused(browser, installVercel(page));
+  await openVercel(browser);
+  await expectRefused(browser, answer, "it was used already or is too old");
+
+  // The attempt that was too old above is fine otherwise, so only its age was wrong.
+  const inTime = await openWithAttempt(
+    Date.now() + 60_000,
+    installVercel(page),
+  );
+  expect(inTime.headers.get("location")).toStartWith("/connected?");
+  expect(await countConnections()).toBe(1);
+
+  // Vercel may also pass the state on.
+  await database.query("delete from connections");
+  const withState = installVercelWithState(await openVercel(browser));
+  expect(withState.state).not.toBe("");
+  expect(await clients.comeBack(browser, "vercel", withState)).toContain(
+    "Vercel is connected.",
+  );
+}, 60_000);
+
+test("once it's saved, the browser goes on to Vercel's own page, and to no other", async () => {
+  await stack.deploy({ vercel: FAKE_VERCEL_APP });
+  const browser = clients.createBrowser(OWNER);
+  const comeBackWith = async (next: string | undefined) => {
+    const { next: _, ...answer } = installVercel(await openVercel(browser));
+    const query = new URLSearchParams({ ...answer, ...(next && { next }) });
+    const back = await browser.open(`/connectors/vercel/callback?${query}`);
+    return back.headers.get("location") ?? "";
+  };
+
+  const path = await comeBackWith(VERCEL_NEXT);
+  const { html, page, next } = await clients.goOnFrom(browser, path);
+  expect(html).toContain("Vercel is connected");
+  expect(html).toContain(`href="${VERCEL_NEXT}"`);
+  expect(next).toBe(VERCEL_NEXT);
+  expect(page).toStartWith("/connectors/vercel?notice=");
+  // Vercel watches the window that it opened, which this header would cut off.
+  const { headers } = await browser.open(path);
+  expect(headers.get("cross-origin-opener-policy")).toBeNull();
+
+  for (const next of [
+    undefined,
+    "not an address",
+    "http://vercel.com/",
+    "https://vercel.com.evil.example/",
+    "https://vercel.com@evil.example/",
+    "https://evil.example/?https://vercel.com/",
+    "//evil.example/",
+    "/connectors",
+    "javascript:alert(1)//https://vercel.com/",
+  ]) {
+    await browser.submit("/connectors/vercel", ">Disconnect Vercel<");
+    // It's connected all the same.
+    const to = await comeBackWith(next);
+    expect(to).toStartWith("/connectors/vercel?notice=");
+    expect(visible(await (await browser.open(to)).text())).toContain(
+      "Vercel is connected.",
+    );
+  }
+
+  // Nobody can make that page lead elsewhere, and a stranger doesn't get to see it.
+  const madeUp = await browser.open("/connected?to=made-up");
+  expect(madeUp.headers.get("location")).toBe("/connectors");
+  const stranger = await clients.createBrowser("user_stranger").open(path);
+  expect(stranger.headers.get("location")).toBe("/not-allowed");
 }, 60_000);
 
 test("the old addresses of Server setup are gone", async () => {

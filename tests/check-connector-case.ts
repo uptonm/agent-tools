@@ -45,6 +45,16 @@ export async function connectService(
     "This sign-in was not started here",
   );
 
+  // Without its state, a good answer isn't one, even in the browser that asked.
+  if (service !== "vercel") {
+    const { state: _, ...rest } = connect.approve(
+      await pressConnect(browser, label),
+    );
+    expect(show(await comeBack(browser, service, rest))).toContain(
+      "This sign-in was not started here",
+    );
+  }
+
   const answer = connect.approve(await pressConnect(browser, label));
   const done = show(await comeBack(browser, service, answer));
   expect(done).toContain(`${label} is connected.`);
