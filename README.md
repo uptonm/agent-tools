@@ -45,7 +45,7 @@ Both use the production build and a real Postgres. Clerk and the services behind
 ## Set up the real thing
 
 1. **Clerk.** Create an application, turn on its production instance, and make that invite-only. Create your own user. [Production needs a domain you own](https://clerk.com/docs/guides/development/deployment/vercel). A development instance also works on `*.vercel.app`, which is enough to try it out.
-2. **Clerk, for the CLI.** Under OAuth applications, add one called `agent-tools CLI`. Turn on **Public** and **Device authorization grant**, and allow the `profile` scope.
+2. **Clerk, for the CLI.** Under OAuth applications, add one called `Agent Tools CLI`. Turn on **Public** and **Device authorization grant**, and allow the `profile` scope.
 3. **Vercel.** Create a project with `apps/mcp` as its root directory. Turn preview deployments off. Add Neon from the Vercel marketplace, connected to production only. That sets both `DATABASE_URL` settings.
 4. **Settings.** Add the rest of these to the Vercel project:
 
@@ -56,6 +56,7 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | `CLERK_CLI_CLIENT_ID`               | Client ID of the OAuth application from step 2                                    |
 | `OWNER_USER_ID`                     | Your user ID in Clerk, `user_...`. All you save is kept under it: never change it |
 | `CLERK_OWNER_ID`                    | With a `pk_live_` key: your user ID at that instance. Only this user gets in      |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | Only if you sign in on a site of your own, not on Clerk's page: its address       |
 | `KEY_ENCRYPTION_KEY`                | Output of `openssl rand -base64 32`. Without it, saved keys can't be read         |
 | `DATABASE_URL`                      | Neon's pooled address                                                             |
 | `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                                   |
@@ -70,8 +71,8 @@ vercel oidc-policies create --name agent-tools-main --project agent-tools --comm
   --claim repository=uptonm/agent-tools --claim ref=refs/heads/main
 ```
 
-6. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy.
-7. **Register the services' apps.** `docs/setup.md` says [how, and which settings to save](docs/setup.md#register-the-servers-apps). A service without them isn't offered. The build checks them first and names the ones that are wrong. The check alone is `bun run --cwd apps/mcp check-apps`, with the settings in the environment.
+6. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy. The build first asks Clerk whether its settings belong together, and stops if they don't. The check alone is `bun run --cwd apps/mcp check-clerk`, with the settings in the environment.
+7. **Register the services' apps.** `docs/setup.md` says [how, and which settings to save](docs/setup.md#register-the-servers-apps). A service without them isn't offered. The build checks them too, and names the ones that are wrong. The check alone is `bun run --cwd apps/mcp check-apps`, with the settings in the environment.
 8. **Use it.** Open the app and connect Linear under Connectors. Then run:
 
 ```sh

@@ -22,6 +22,7 @@ export async function ownHosts(userId: string): Promise<string[]> {
       "This server doesn't know its own address, so it can't tell which DNS records it depends on. In the Vercel project's settings, under Environment Variables, turn on Enable access to System Environment Variables, and check that the project has its own domain. Then deploy again.",
     );
   }
+  const forSigningIn = clerkHosts();
   const [homeBox, setup] = await Promise.all([
     homeBoxAddress(userId),
     readSetup(userId),
@@ -30,7 +31,7 @@ export async function ownHosts(userId: string): Promise<string[]> {
   const isUnderway = setup?.made && (setup.isBusy || setup.keys);
   return [
     own,
-    ...clerkHosts(),
+    ...forSigningIn,
     ...(homeBox ? [new URL(homeBox).hostname] : []),
     ...(isUnderway ? [setup.made.hostname] : []),
   ];

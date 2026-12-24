@@ -62,6 +62,7 @@ export function startFakeClerk(
   const idHere = (userId: string) =>
     userId === OWNER && !isDevelopment ? CLERK_OWNER : userId;
   const secretKey = isDevelopment ? "sk_test_fake" : SECRET_KEY;
+  const kid = isDevelopment ? "ins_development" : "ins_production";
   const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
   const { publicKey, privateKey } = newKeys();
   const strangerKey = newKeys().privateKey;
@@ -75,7 +76,7 @@ export function startFakeClerk(
   function signJwt(header: object, claims: object, key = privateKey): string {
     const now = Math.floor(Date.now() / 1000);
     const unsigned = [
-      { alg: "RS256", kid: "fake", ...header },
+      { alg: "RS256", kid, ...header },
       {
         iss: clerk.url.origin,
         iat: now - 5,
@@ -123,15 +124,22 @@ export function startFakeClerk(
     found.state = state;
   }
 
-  /** The cookies Clerk sets in a browser that signed in, at the hosted app unless `site` says where. */
+  /** Tells an app who signed in, if it asked for that. Clerk signs it with the key of its sessions. */
+  const issueIdToken = (clientId: string, userId: string) =>
+    signJwt({ typ: "JWT" }, { sub: idHere(userId), aud: clientId });
+
+  /**
+   * The cookies Clerk sets in a browser that signed in, at the hosted app unless
+   * `site` says where. Null when the browser didn't tell Clerk.
+   */
   function sessionCookies(
     userId: string,
-    site = `https://${APP_HOST}`,
+    site: string | null = `https://${APP_HOST}`,
   ): string[] {
     const session = signJwt(
       // The category marks a session, as opposed to a token for a machine.
       { typ: "JWT", cat: "cl_B7d4PD111AAA" },
-      { sub: idHere(userId), sid: "sess_fake", azp: site },
+      { sub: idHere(userId), sid: "sess_fake", ...(site && { azp: site }) },
     );
     return [
       `__session=${session}`,
@@ -139,6 +147,12 @@ export function startFakeClerk(
       ...(isDevelopment ? ["__clerk_db_jwt=fake"] : []),
     ];
   }
+
+  const publicKeys = () => ({
+    keys: [
+      { ...publicKey.export({ format: "jwk" }), kid, alg: "RS256", use: "sig" },
+    ],
+  });
 
   // What Clerk serves to browsers and to the CLI.
   const { key, cert } = createCertificate(folder);
@@ -168,6 +182,7 @@ export function startFakeClerk(
           ...agents.metadata(origin),
         });
       },
+      "/.well-known/jwks.json": () => Response.json(publicKeys()),
       ...agents.routes,
       "/oauth/device_authorization": {
         async POST(request) {
@@ -259,7 +274,7 @@ export function startFakeClerk(
     port: 0,
     async fetch(request) {
       if (request.headers.get("authorization") !== `Bearer ${secretKey}`) {
-        return reply({ errors: [] }, 401);
+        return reply({ errors: [{ code: "clerk_key_invalid" }] }, 401);
       }
       if (isDown) return reply({ errors: [] }, 500);
       const { pathname, searchParams } = new URL(request.url);
@@ -267,10 +282,13 @@ export function startFakeClerk(
         return reply(agents.listClients(searchParams));
       }
       if (pathname === "/v1/jwks") {
-        const jwk = publicKey.export({ format: "jwk" });
-        return reply({
-          keys: [{ ...jwk, kid: "fake", alg: "RS256", use: "sig" }],
-        });
+        return reply(publicKeys());
+      }
+      if (pathname === `/v1/users/${idHere(OWNER)}`) {
+        return reply({ object: "user", id: idHere(OWNER) });
+      }
+      if (pathname.startsWith("/v1/users/")) {
+        return reply({ errors: [{ code: "resource_not_found" }] }, 404);
       }
       if (pathname === "/oauth_applications/access_tokens/verify") {
         const { access_token } = await request.json();
@@ -308,6 +326,7 @@ export function startFakeClerk(
       NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED: "1",
     },
     issueToken,
+    issueIdToken,
     decide,
     sessionCookies,
     agents,
