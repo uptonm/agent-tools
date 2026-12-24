@@ -154,6 +154,13 @@ export function startFakeProtect() {
         });
       }
       if (pathname === "/api/auth/login") return signIn(request, text);
+      // The console tells anyone what it is, and has no other apps.
+      if (pathname === "/api/system") {
+        return Response.json({ hardware: { shortname: "UNVR" } });
+      }
+      if (!pathname.startsWith("/proxy/protect/")) {
+        return new Response("Not Found", { status: 404 });
+      }
       const { headers, method } = request;
       if (
         !state.session ||

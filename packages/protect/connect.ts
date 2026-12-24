@@ -10,6 +10,7 @@ export const fields = {
     label: "console address",
     kind: "setting",
     required: true,
+    isAddress: true,
     help: "On your home network, such as https://192.168.1.1: the console that runs Protect.",
   },
   username: {

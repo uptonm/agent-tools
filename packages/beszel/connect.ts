@@ -10,6 +10,7 @@ export const fields = {
     label: "address",
     kind: "setting",
     required: true,
+    isAddress: true,
     help: "Of the Beszel hub on your home network, such as http://192.168.1.5:8090.",
   },
   email: {

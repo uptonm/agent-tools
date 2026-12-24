@@ -1,6 +1,7 @@
 import type { Connection } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
+import type { DeviceSearch } from "./recognise";
 import type { Tool, ToolContext } from "./tool";
 
 /** One value a connector needs from the user. The Connectors page asks for it. */
@@ -11,11 +12,20 @@ export interface ConnectorField {
   readonly required: boolean;
   /** Where to find it, or what it does. */
   readonly help: string;
+  /**
+   * It says where this connector's keys and passwords go. A new address never
+   * gets the ones from the old: the user enters them again, or signs in again.
+   */
+  readonly isAddress?: true;
   /** Server setup then takes it as a file, too. */
   readonly isFile?: true;
 }
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;
+
+/** The names of the fields that say where keys and passwords go. */
+export const addressFields = (fields: ConnectorFields): string[] =>
+  Object.keys(fields).filter((name) => fields[name]?.isAddress);
 
 /** Required fields are strings. The others may be undefined. */
 export type FieldValues<Fields extends ConnectorFields> = {
@@ -50,6 +60,8 @@ export interface Connector {
 /** Its calls go through the home box. List it in packages/catalog/home-box.ts. */
 export interface HomeBoxConnector extends Connector {
   readonly runsOn: "home-box";
+  /** Lets the user find the service instead of typing in its address. */
+  readonly find?: DeviceSearch;
 }
 
 /** Throws a `missing_key` ToolError when a required field isn't saved. */

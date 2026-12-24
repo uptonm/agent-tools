@@ -3,6 +3,9 @@ import {
   type Device,
   type DeviceAnswer,
   type DeviceRequest,
+  hasTitle,
+  jsonIn,
+  makeSure,
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
@@ -54,13 +57,8 @@ export function quote(value: string): string {
   return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-function jsonOf({ bytes }: DeviceAnswer): unknown {
-  try {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
-    return undefined;
-  }
-}
+/** Every version has this title. */
+export const isBeszel = hasTitle("Beszel");
 
 /** The only file that talks to Beszel, whose hub is a PocketBase server. */
 export function createBeszelClient(settings: BeszelSettings): BeszelClient {
@@ -72,12 +70,13 @@ export function createBeszelClient(settings: BeszelSettings): BeszelClient {
     askDevice(device, { ...request, effect: "read" });
 
   async function logIn(): Promise<string> {
+    await makeSure(device, isBeszel);
     const answer = await send({
       path: "/api/collections/users/auth-with-password",
       method: "POST",
       body: { identity: email, password },
     });
-    const body = jsonOf(answer);
+    const body = jsonIn(answer);
     if ([400, 401, 403].includes(answer.status)) {
       const { data: refusal } = refusalSchema.safeParse(body);
       throw new ToolError(
@@ -132,7 +131,7 @@ export function createBeszelClient(settings: BeszelSettings): BeszelClient {
         `Beszel returned ${answer.status} for ${collection}.`,
       );
     }
-    const page = pageSchema.safeParse(jsonOf(answer));
+    const page = pageSchema.safeParse(jsonIn(answer));
     if (!page.success) throw unexpected(collection, page.error);
     return page.data;
   }

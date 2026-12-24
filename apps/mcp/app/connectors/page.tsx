@@ -1,54 +1,30 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector } from "@agent-tools/internal";
-import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { attempt } from "../../attempt";
 import { requireOwner } from "../../auth/clerk";
-import { findConnector } from "../../check-connector";
 import { wayOf } from "../../connect/connect";
 import { pickUpConnection } from "../../connect/installed";
 import type { Way } from "../../connect/way";
 import { listConnections } from "../../db/connections";
-import {
-  listSavedFields,
-  neonKeyStore,
-  removeField,
-  saveField,
-} from "../../db/key-store";
+import { listSavedFields, neonKeyStore } from "../../db/key-store";
 import { listServerApps } from "../../db/server-apps";
+import { canFind } from "../../home-box/find";
 import { ConnectedApp } from "./connected-app";
+import { connectorIn } from "./connector-in";
+import { readDraft } from "./draft";
+import { Find } from "./find";
 import { ConnectorForm } from "./form";
 import { noticePath, readNotice } from "./notice";
 import { Status } from "./status";
-
-function connectorIn(form: FormData): Connector {
-  const connector = findConnector(form.get("service"));
-  if (!connector) throw new Error("No such connector.");
-  return connector;
-}
 
 function connectable(form: FormData): { connector: Connector; way: Way } {
   const connector = connectorIn(form);
   const way = wayOf(connector);
   if (!way) throw new Error(`${connector.label} has no Connect button.`);
   return { connector, way };
-}
-
-async function save(form: FormData) {
-  "use server";
-  const userId = await requireOwner();
-  const { service, fields } = connectorIn(form);
-  for (const [key, { kind }] of Object.entries(fields)) {
-    // A form may show only some of the fields.
-    if (!form.has(key)) continue;
-    const value = String(form.get(key) ?? "").trim();
-    if (value) await saveField(userId, service, key, value);
-    // The page never shows a secret, so an empty one means "keep it".
-    else if (kind !== "secret") await removeField(userId, service, key);
-  }
-  revalidatePath("/connectors");
 }
 
 async function connect(form: FormData) {
@@ -105,6 +81,7 @@ export default async function Connectors({
   const userId = await requireOwner();
   const search = await searchParams;
   const notice = readNotice(userId, search.notice);
+  const anyDraft = readDraft(userId, search.draft);
   await Promise.all(connectors.map((each) => pickUpConnection(userId, each)));
   const [saved, connected, apps] = await Promise.all([
     listSavedFields(userId),
@@ -114,6 +91,7 @@ export default async function Connectors({
   const rows = await Promise.all(
     connectors.map(async (connector) => ({
       connector,
+      draft: anyDraft?.service === connector.service ? anyDraft : undefined,
       settings: await readSettings(userId, connector),
       savedAt: new Map(
         saved
@@ -127,9 +105,10 @@ export default async function Connectors({
       .filter(
         ({ connector }) => (connector.runsOn === "home-box") === isHomeLab,
       )
-      .map(({ connector, settings, savedAt }) => (
-        <section key={connector.service}>
+      .map(({ connector, settings, savedAt, draft }) => (
+        <section key={connector.service} id={connector.service}>
           <h3>{connector.label}</h3>
+          {draft && <p role="status">{draft.text}</p>}
           {connector.connection ? (
             <>
               <ConnectedApp
@@ -149,13 +128,22 @@ export default async function Connectors({
                 disconnect={disconnect}
               />
               {Object.keys(connector.fields).length > 0 && (
-                <details open={isSettingMissing(connector, savedAt)}>
+                <details
+                  open={isSettingMissing(connector, savedAt) || Boolean(draft)}
+                >
                   <summary>Settings</summary>
+                  {canFind(connector) && (
+                    <Find
+                      connector={connector}
+                      settings={settings}
+                      draft={draft}
+                    />
+                  )}
                   <ConnectorForm
                     connector={connector}
                     settings={settings}
                     savedAt={savedAt}
-                    save={save}
+                    draft={draft}
                   />
                 </details>
               )}
@@ -167,11 +155,14 @@ export default async function Connectors({
                   <Status connector={connector} userId={userId} />
                 </Suspense>
               )}
+              {canFind(connector) && (
+                <Find connector={connector} settings={settings} draft={draft} />
+              )}
               <ConnectorForm
                 connector={connector}
                 settings={settings}
                 savedAt={savedAt}
-                save={save}
+                draft={draft}
               />
             </>
           )}

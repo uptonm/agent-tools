@@ -4,6 +4,8 @@ import {
   type DeviceAnswer,
   type DeviceRequest,
   hideSecrets,
+  isConsoleApp,
+  makeSure,
   pathPart,
   ToolError,
 } from "@agent-tools/internal";
@@ -64,6 +66,10 @@ interface ProtectSettings {
 
 export type ProtectClient = ReturnType<typeof createProtectClient>;
 
+const isProtect = isConsoleApp(API);
+/** For a search, which must not take just any device for a console. */
+export const isSurelyProtect = isConsoleApp(API, { mustSayConsole: true });
+
 /**
  * The only file that talks to UniFi Protect, through the API its own app uses.
  * The official one takes an API key, but has no events, locks or groups.
@@ -81,8 +87,11 @@ export function createProtectClient({
     address,
     acceptSelfSigned,
   };
+  let checked: Promise<void> | undefined;
 
   async function ask(request: DeviceRequest): Promise<DeviceAnswer> {
+    checked ??= makeSure(device, isProtect);
+    await checked;
     const session = getSession(login, () =>
       signIn(device, { username, password }),
     );

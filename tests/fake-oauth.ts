@@ -209,7 +209,7 @@ export const createCloudConnector = (url: string): Connector => ({
 export const createOwnServerConnector = (): Connector => ({
   ...base,
   service: "assistant",
-  fields: { address: { ...field, label: "address" } },
+  fields: { address: { ...field, label: "address", isAddress: true } },
   connection: createConnection(
     ({ settings }) => settings.address ?? "",
     ({ redirectUri }) => ({ client_id: new URL(redirectUri).origin }),

@@ -1,4 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
+import { isSurelyProtect } from "./client";
 import { connect, fields } from "./connect";
 import { cameraTools } from "./tools/cameras";
 import { eventTools } from "./tools/events";
@@ -10,6 +11,7 @@ export const protect: HomeBoxConnector = {
   label: "UniFi Protect",
   runsOn: "home-box",
   fields,
+  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },
   tools: [...listTools, ...eventTools, ...cameraTools, ...lightTools],
   async status(context) {
     const client = await connect(context);

@@ -13,12 +13,12 @@ export async function buildCli(outfile: string, repo = REPO) {
   if (exitCode !== 0) throw new Error(stderr.toString());
 }
 
-/** Builds a CLI from an older copy of this repo, which `makeOlder` edits. */
-export async function buildOlderCli(
+/** Builds a CLI from a copy of this repo that `edit` changes, such as an older one. */
+export async function buildEditedCli(
   folder: string,
-  makeOlder: (repo: string) => Promise<void>,
+  edit: (repo: string) => Promise<void>,
 ) {
-  const repo = join(folder, "older-repo");
+  const repo = join(folder, "edited-repo");
   await mkdir(join(repo, "node_modules"), { recursive: true });
   for (const path of ["packages", "apps/cli", "package.json"]) {
     await cp(join(REPO, path), join(repo, path), {
@@ -31,8 +31,8 @@ export async function buildOlderCli(
     join(REPO, "node_modules/.bun"),
     join(repo, "node_modules/.bun"),
   );
-  await makeOlder(repo);
-  const outfile = join(folder, "older-agent-tools");
+  await edit(repo);
+  const outfile = join(folder, "edited-agent-tools");
   await buildCli(outfile, repo);
   return outfile;
 }

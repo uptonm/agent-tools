@@ -1,4 +1,5 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
+import { isHomeAssistant } from "./client";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
 import { checkStatus } from "./operations/config";
@@ -29,6 +30,7 @@ export const assistant: HomeBoxConnector = {
   label: "Home Assistant",
   runsOn: "home-box",
   fields,
+  find: { addressOn: (host) => `http://${host}:8123`, isAt: isHomeAssistant },
   connection,
   tools: [
     listStatesTool,

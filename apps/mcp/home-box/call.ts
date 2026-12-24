@@ -3,6 +3,7 @@ import {
   type HomeBoxAsk,
   readFields,
   type Tool,
+  type Values,
 } from "@agent-tools/internal";
 import { markHomeBoxSeen } from "../db/home-box";
 import { toolContext } from "../tool-context";
@@ -16,7 +17,7 @@ async function readSaved(connector: Connector, userId: string) {
   return context.keys.read(userId, service);
 }
 
-async function run(
+export async function runOnHomeBox(
   userId: string,
   request: HomeBoxAsk,
   about: { name: string; isRead: boolean },
@@ -37,21 +38,22 @@ export async function callOnHomeBox(
   const { service } = connector;
   const saved = await readSaved(connector, userId);
   const { name, effect } = tool;
-  return run(
+  return runOnHomeBox(
     userId,
     { kind: "call", userId, service, saved, tool: name, effect, input },
     { name, isRead: effect === "read" },
   );
 }
 
-/** Runs a home lab connector's status check on the home box. */
+/** Runs a home lab connector's status check on the home box, with `values` in place of what is saved. */
 export async function checkOnHomeBox(
   userId: string,
   connector: Connector,
+  values?: Values,
 ): Promise<unknown> {
   const { service, label } = connector;
-  const saved = await readSaved(connector, userId);
-  return run(
+  const saved = values ?? (await readSaved(connector, userId));
+  return runOnHomeBox(
     userId,
     { kind: "check", userId, service, saved },
     { name: label, isRead: true },

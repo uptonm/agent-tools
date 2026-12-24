@@ -136,7 +136,10 @@ const certificate = (valid: boolean, days: number, issuer: object) =>
     },
   });
 
-export async function startFakeKuma(tls?: { key: string; cert: string }) {
+export async function startFakeKuma(
+  tls?: { key: string; cert: string },
+  at = { hostname: "127.0.0.1", port: 0 },
+) {
   const state = {
     version: "1.23.17",
     signInReply: undefined as object | undefined,
@@ -156,6 +159,7 @@ export async function startFakeKuma(tls?: { key: string; cert: string }) {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(body));
     };
+    if (pathname === "/manifest.json") return reply({ name: "Uptime Kuma" });
     const [slug, file] = pathname.replace("/api/status-page/", "").split("/");
     if (slug === "heartbeat") {
       const isKnown = file === KUMA_SLUG;
@@ -219,11 +223,11 @@ export async function startFakeKuma(tls?: { key: string; cert: string }) {
   });
 
   await new Promise<void>((resolve) => {
-    http.listen(0, "127.0.0.1", () => resolve());
+    http.listen(at.port, at.hostname, () => resolve());
   });
   const { port } = http.address() as AddressInfo;
   return {
-    address: `${tls ? "https" : "http"}://127.0.0.1:${port}`,
+    address: `${tls ? "https" : "http"}://${at.hostname}:${port}`,
     state,
     openSockets: () => io.engine.clientsCount,
     stop: () => io.close(),

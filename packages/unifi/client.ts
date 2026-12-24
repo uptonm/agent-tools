@@ -4,6 +4,8 @@ import {
   type DeviceAnswer,
   type DeviceRequest,
   hideSecrets,
+  isConsoleApp,
+  makeSure,
   pathPart,
   ToolError,
 } from "@agent-tools/internal";
@@ -48,6 +50,11 @@ interface UnifiSettings {
 
 export type UnifiClient = ReturnType<typeof createUnifiClient>;
 
+const APP = `${NETWORK_APP}/api`;
+const isNetwork = isConsoleApp(APP);
+/** For a search, which must not take just any device for a console. */
+export const isSurelyNetwork = isConsoleApp(APP, { mustSayConsole: true });
+
 /**
  * The only file that talks to the UniFi controller. It has two APIs that take
  * the same key. The Network app's own one knows everything but isn't
@@ -61,9 +68,12 @@ export function createUnifiClient({
   acceptSelfSigned,
 }: UnifiSettings) {
   const device: Device = { label: "UniFi", address, acceptSelfSigned };
+  let checked: Promise<void> | undefined;
 
   /** The body of the answer, or undefined when there is none. */
   async function ask(request: DeviceRequest): Promise<unknown> {
+    checked ??= makeSure(device, isNetwork);
+    await checked;
     const answer = await askDevice(device, {
       ...request,
       headers: { "x-api-key": apiKey, accept: "application/json" },

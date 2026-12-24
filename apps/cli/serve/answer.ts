@@ -9,6 +9,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
+import type { Search } from "./search";
 
 /** The keys that came with a request, for its own user and service only. */
 const keysIn = (ask: Extract<HomeBoxAsk, { saved: unknown }>): KeyStore => ({
@@ -45,6 +46,7 @@ async function runStep(
 /** Does what the hosted app asks, with the connectors marked for the home box and no others. */
 export async function answer(
   ask: HomeBoxAsk,
+  search: Search,
 ): Promise<{ known: boolean; result: ToolResult }> {
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
@@ -61,6 +63,14 @@ export async function answer(
         () => runStep(signIn, ask.client, ask.step),
         logUnexpected,
       ),
+    };
+  }
+  if (ask.kind === "find") {
+    const find = connector?.find;
+    if (!find) return { known: false, result: UNKNOWN };
+    return {
+      known: true,
+      result: await attempt(() => search(find), logUnexpected),
     };
   }
   const context = { userId: ask.userId, keys: keysIn(ask) };

@@ -152,7 +152,7 @@ function sorted(rows: Row[], sort: string): Row[] {
   );
 }
 
-export function startFakeBeszel() {
+export function startFakeBeszel(at = { hostname: "127.0.0.1", port: 0 }) {
   const records = createRecords();
   const tokens = new Set<string>();
   const state = { passwordSignIn: true, signIns: 0 };
@@ -161,9 +161,12 @@ export function startFakeBeszel() {
     Response.json({ status, message, data: {} }, { status });
 
   const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
+    ...at,
     routes: {
+      "/": () =>
+        new Response("<html><head><title>Beszel</title></head></html>", {
+          headers: { "content-type": "text/html" },
+        }),
       "/api/collections/users/auth-with-password": {
         async POST(request) {
           state.signIns += 1;

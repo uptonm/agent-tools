@@ -19,7 +19,6 @@ const REFUSED =
 export const connection: OAuthSignIn = {
   kind: "oauth",
   oldFields: ["token"],
-  tiedTo: ["address"],
   signInPage({ settings, redirectUri }, { state, challenge }) {
     const query = new URLSearchParams({
       response_type: "code",

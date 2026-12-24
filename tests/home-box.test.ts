@@ -19,7 +19,7 @@ import {
 } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
-import { buildOlderCli, startServe } from "./cli-binary";
+import { buildEditedCli, startServe } from "./cli-binary";
 import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
@@ -637,7 +637,7 @@ test("a self-signed certificate works only once it's accepted", async () => {
 });
 
 test("an older box says so, and still runs the tools it has", async () => {
-  const older = await buildOlderCli(stack.folder, async (repo) => {
+  const older = await buildEditedCli(stack.folder, async (repo) => {
     const path = join(repo, "packages/assistant/index.ts");
     const source = await Bun.file(path).text();
     await Bun.write(path, source.replace(/triggerAutomationTool,?(?! )/, ""));
@@ -664,6 +664,16 @@ test("an older box says so, and still runs the tools it has", async () => {
   // It has no steps of a sign-in, and says that instead of failing on them.
   expect(await disconnectAssistant()).toContain(
     "Still connected. The home box runs an older agent-tools CLI than this app. Update it and restart agent-tools serve.",
+  );
+  // Nor can it search.
+  const searched = await createBrowser(OWNER).submit(
+    "/connectors",
+    ">Find Beszel on my network<",
+  );
+  expect(
+    await readPage(searched.response.headers.get("location") ?? ""),
+  ).toContain(
+    "The home box runs an older agent-tools CLI than this app. Update it and restart agent-tools serve.",
   );
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });

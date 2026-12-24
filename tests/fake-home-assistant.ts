@@ -31,6 +31,7 @@ interface Asked {
 
 export function startFakeHomeAssistant(
   tls?: { key: string; cert: string } | undefined,
+  at = { hostname: "127.0.0.1", port: 0 },
 ) {
   /** Every request with a good token, in order. */
   const calls: Call[] = [];
@@ -125,8 +126,7 @@ export function startFakeHomeAssistant(
   };
 
   const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
+    ...at,
     ...(tls && { tls: { key: Bun.file(tls.key), cert: Bun.file(tls.cert) } }),
     async fetch(request) {
       const { pathname, search } = new URL(request.url);

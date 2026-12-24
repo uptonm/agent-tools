@@ -14,6 +14,7 @@ export {
   type Values,
 } from "./connection";
 export {
+  addressFields,
   type Connector,
   type ConnectorField,
   type ConnectorFields,
@@ -28,6 +29,7 @@ export {
   type DeviceRequest,
   deviceAddress,
   deviceSocket,
+  hasTrustedCertificate,
   selfSignedField,
   signInDeadline,
 } from "./device";
@@ -40,6 +42,8 @@ export {
 } from "./file";
 export { hideSecrets, hideUrlTokens } from "./hide-secrets";
 export {
+  type Found,
+  foundSchema,
   HOME_BOX_PATHS,
   type HomeBoxAsk,
   type HomeBoxRefusal,
@@ -47,6 +51,7 @@ export {
   type HomeBoxRequest,
   homeBoxPathOf,
   homeBoxRefusalSchema,
+  MAX_FOUND,
   openRequest,
   type SignInStep,
   sealReply,
@@ -67,6 +72,14 @@ export {
 export { requestJson } from "./http";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
+export {
+  type DeviceSearch,
+  hasManifest,
+  hasTitle,
+  isConsoleApp,
+  jsonIn,
+  makeSure,
+} from "./recognise";
 export { seal, unseal } from "./seal";
 export {
   defineTool,
