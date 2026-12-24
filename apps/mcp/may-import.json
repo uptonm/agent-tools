@@ -83,6 +83,14 @@
   "public": [],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
+  "suggestions": [
+    "db/suggestions",
+    "decisions",
+    "server/note",
+    "texts/compare",
+    "texts/paragraphs"
+  ],
+  "texts": ["server"],
   "toolboxes": ["packages/catalog", "work/tools"],
   "work": [
     "access/permissions",

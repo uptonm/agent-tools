@@ -27,14 +27,13 @@ export const tasks = pgTable(
     /** Linear's own ID of the issue, which stays when it moves to another team. */
     issueId: text("issue_id").notNull(),
     needs: json("needs").$type<Needs>().notNull(),
-    /** Set when only this agent may take it. */
-    forAgentId: uuid("for_agent_id").references(() => agents.id, {
-      onDelete: "set null",
-    }),
-    /** The agent that added it. Null when it was anybody else. */
-    addedByAgentId: uuid("added_by_agent_id").references(() => agents.id, {
-      onDelete: "set null",
-    }),
+    /**
+     * Set when only this agent may take it. An agent's row can't be deleted
+     * while a task is for it: without it, the task would be for everyone.
+     */
+    forAgentId: uuid("for_agent_id").references(() => agents.id),
+    /** The agent that added it. Null when it was no agent, so this is never emptied either. */
+    addedByAgentId: uuid("added_by_agent_id").references(() => agents.id),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [uniqueIndex().on(table.userId, table.issueId)],

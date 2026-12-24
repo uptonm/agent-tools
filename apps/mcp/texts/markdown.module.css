@@ -1,0 +1,159 @@
+/* To read, and nothing in it can cover what's around it. */
+.text {
+  max-width: 660px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 15px;
+  /* Or "-->" would look like an arrow. */
+  font-variant-ligatures: none;
+  line-height: 24px;
+}
+
+.text > :first-child,
+.text > :first-child > :first-child {
+  margin-top: 0;
+}
+
+.text > :last-child {
+  margin-bottom: 0;
+}
+
+.text :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--space-24) 0 var(--space-8);
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+/* So a link to it doesn't end under the bar on top. */
+.text [id] {
+  scroll-margin-top: 64px;
+}
+
+.text h1 {
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.text h2 {
+  margin-top: var(--space-32);
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.text :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 var(--space-12);
+}
+
+/* One with long numbers says how much room it needs, or they'd be cut off. */
+.text :is(ul, ol) {
+  padding-inline-start: 24px;
+}
+
+.text li {
+  margin: var(--space-6) 0;
+}
+
+.text li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+
+.text li::marker {
+  color: var(--text-muted);
+}
+
+.text strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.text a {
+  color: var(--link);
+}
+
+.text hr {
+  margin: var(--space-24) 0;
+  border: 0;
+  border-top: var(--hairline) solid var(--border-strong);
+}
+
+.text blockquote {
+  padding-inline-start: var(--space-12);
+  border-inline-start: 3px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.text code {
+  padding: 1px 5px;
+  border-radius: var(--radius-4);
+  background: var(--bg-control-raised);
+  font: 13px / 20px var(--font-mono);
+}
+
+.text pre {
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-8);
+  background: var(--bg-control-raised);
+  white-space: pre-wrap;
+}
+
+.text pre code {
+  padding: 0;
+  background: none;
+}
+
+.wide {
+  margin: 0 0 var(--space-16);
+  overflow-x: auto;
+}
+
+.text table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.text :is(th, td) {
+  min-width: 80px;
+  padding: var(--space-8) var(--space-12) var(--space-8) 0;
+  border-bottom: var(--hairline) solid var(--border-strong);
+  text-align: left;
+  vertical-align: top;
+}
+
+.text th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.text mark {
+  border-radius: var(--radius-4);
+  background: var(--warning-tint);
+  color: var(--warning-text);
+}
+
+.address,
+.note,
+.language {
+  color: var(--text-muted);
+}
+
+.note,
+.language {
+  font-size: 12px;
+}
+
+.language {
+  display: block;
+}
+
+.written {
+  margin: 0 0 var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-8);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  white-space: pre-wrap;
+}
