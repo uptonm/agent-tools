@@ -80,7 +80,7 @@ function link(
       )}
     </>
   );
-  if (!href || showing.isInLink) return all;
+  if (!href || showing.isInLink || showing.isInert) return all;
   if (!isOutside) return <a href={href}>{all}</a>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow">
@@ -409,11 +409,20 @@ export const namesIn = (paragraphs: readonly Paragraph[]) =>
  * that Markdown would hide some of is shown as it's written. When `isTooLong`,
  * the end is missing, and nobody may say yes to the text.
  */
-export function Markdown({ text, linkTo }: { text: string; linkTo?: LinkTo }) {
+export function Markdown({
+  text,
+  linkTo,
+  isInert,
+}: {
+  text: string;
+  linkTo?: LinkTo;
+  /** Where nothing of theirs may lead anywhere. A link then only says where it would go. */
+  isInert?: boolean;
+}) {
   const start = text.slice(0, MOST_CHARACTERS);
   const missing = text.length - start.length;
   const paragraphs = paragraphsOf(start);
-  const page = { linkTo, names: namesIn(paragraphs) };
+  const page = { linkTo, isInert, names: namesIn(paragraphs) };
   return (
     <div className={styles.text} dir="auto">
       {paragraphs.length === 0 && <mark>[empty]</mark>}

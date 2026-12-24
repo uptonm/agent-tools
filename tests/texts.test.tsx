@@ -223,6 +223,27 @@ test("a link can't hide a word, or where it goes", () => {
   ]);
 });
 
+test("where nothing may lead anywhere, a link only says where it would go", () => {
+  const inert = (text: string) =>
+    renderToStaticMarkup(
+      <Markdown text={text} linkTo={() => "/specs/a"} isInert />,
+    ).replaceAll(/ (class|dir)="[^"]*"/g, "");
+  for (const [text, shown] of [
+    ["[a](https://example.com/x)", "a<span> (https://example.com/x)</span>"],
+    ["<https://example.com>", "https://example.com"],
+    ["<a@example.com>", "a@example.com"],
+    [
+      "![a](https://example.com/x)",
+      "Picture: a<span> (https://example.com/x)</span>",
+    ],
+    ["[a](b.md)", "a<span> (b.md)</span>"],
+  ] as const) {
+    expect(html(text, () => "/specs/a")).toContain("<a href=");
+    expect(inert(text)).toBe(`<div><p>${shown}</p></div>`);
+  }
+  expect(inert("# A\n\n[a](#a)")).not.toContain("<a");
+});
+
 test("a picture isn't loaded", () => {
   expect(html("![the *graph*](https://example.com/a.png)")).toBe(
     `<p><a href="https://example.com/a.png" ${OUT}>Picture: the *graph*<span> (https://example.com/a.png)</span></a></p>`,
