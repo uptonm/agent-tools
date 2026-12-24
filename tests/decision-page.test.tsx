@@ -528,6 +528,42 @@ test("no button takes a press at once when the page opened by itself", async () 
   app.endJump();
 });
 
+test("one that can't be read has a line, and nothing to press but Drop it", async () => {
+  const id = await ask();
+  await database.query("update decisions set about = 'privately'");
+  for (const html of [await open(), await open(id)]) {
+    const text = read(html);
+    expect(text).toContain("|Suggestions|1|");
+    // In the list, and beside it.
+    expect(text.match(/\|One request can't be shown\|/g)).toHaveLength(2);
+    expect(text).toContain("|Agent Tools can't read this any more,");
+    expect(text).toContain("|Drop it|");
+    expect(text).not.toMatch(
+      /Backups|privately|Muse|Nothing is waiting|\|(Deny|Approve|Try again)\|/,
+    );
+  }
+  app.noteJump();
+  expect(await open(id)).toMatch(/data-action-bar="true" inert="">/);
+  app.endJump();
+
+  expect(await press("dropUnread", id)).toBe(`/approvals/${id}`);
+  const text = await see(id);
+  expect(text).toContain("|One request can't be shown|");
+  expect(text).toContain(
+    "|You dropped this. You can be asked the same again.|",
+  );
+  expect(text).not.toContain("|Drop it|");
+  expect(await see()).toContain("|Nothing is waiting for you.|");
+  expect(done).toEqual([]);
+
+  // One that can be read stays as it is.
+  const next = await ask();
+  expect(await press("dropUnread", next)).toBe(
+    `/approvals/${next}?notSaved=changed`,
+  );
+  expect(await see(next)).toContain("|Deny|Approve|");
+});
+
 test("doesn't look done until it is", async () => {
   const id = await ask();
   whileDoing = fails(new ToolError("upstream", "GitHub is down."));

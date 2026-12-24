@@ -78,9 +78,10 @@ const decide = (kind: string, about: string) =>
   app.ask(OWNER, { kind, about, notice: { title: about, text: "Asks." } });
 
 const order = async () =>
-  (await app.listWaiting(OWNER)).map((each) =>
-    "request" in each ? each.request.input : each.decision.about,
-  );
+  (await app.listWaiting(OWNER)).map((each) => {
+    if ("request" in each) return each.request.input;
+    return each.decision.isUnreadable ? each.id : each.decision.about;
+  });
 
 const comment = (body: string) => expect.objectContaining({ body });
 
@@ -104,8 +105,18 @@ test("puts requests first, then decisions by kind, each with the newest first", 
   expect(await app.listWaiting("user_other")).toEqual([]);
   expect(await app.countWaiting("user_other")).toBe(0);
 
-  const { seen = "" } = (await app.findDecision(OWNER, gate)) ?? {};
-  await app.answer(OWNER, gate, seen, { answer: "yes" });
+  const found = await app.findDecision(OWNER, gate);
+  if (!found || found.isUnreadable) throw new Error("No such decision.");
+  await app.answer(OWNER, gate, found.seen ?? "", { answer: "yes" });
   expect(await order()).toEqual(all.filter((each) => each !== "Try the app"));
+  expect(await app.countWaiting(OWNER)).toBe(all.length - 1);
+
+  // One that can't be read is in its place too, or the number would be wrong.
+  const { rows } = await database.query(
+    "update decisions set about = 'something else' where kind = 'gate' and status = 'waiting' returning id",
+  );
+  expect(await order()).toEqual([
+    ...[comment("two"), comment("one"), rows[0].id, "Which color?"],
+  ]);
   expect(await app.countWaiting(OWNER)).toBe(all.length - 1);
 });

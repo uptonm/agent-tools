@@ -68,6 +68,7 @@ export const PAGES: readonly PagePlan[] = [
     { name: "Agents", path: "/agents" },
     { name: "Home Connection", path: "/home-connection" },
     { name: "Machines", path: "/machines" },
+    { name: "Notifications", path: "/notifications" },
   ].map((page) => ({
     ...page,
     name: `${page.name}, before anything is set up`,
@@ -144,6 +145,7 @@ export const PAGES: readonly PagePlan[] = [
   })),
   { name: "Home Connection", path: "/home-connection", state: "in use" },
   { name: "Machines", path: "/machines", state: "in use" },
+  { name: "Notifications", path: "/notifications", state: "in use" },
 
   {
     name: "Connectors, with some that don't work",
