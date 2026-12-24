@@ -1,5 +1,6 @@
 import { catalog } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
+import { attempt } from "./attempt";
 import { recordCall } from "./db/activity";
 import { neonKeyStore } from "./db/key-store";
 
@@ -8,24 +9,16 @@ export interface Caller {
   readonly machineId: string;
 }
 
-async function run(
+function run(
   userId: string,
   name: string,
   input: unknown,
 ): Promise<ToolResult> {
-  try {
+  return attempt(async () => {
     const tool = catalog.find((candidate) => candidate.name === name);
     if (!tool) throw new ToolError("invalid_input", "No such tool.");
-    const output = await tool.run(input, { userId, keys: neonKeyStore });
-    return { ok: true, output };
-  } catch (error) {
-    if (error instanceof ToolError) {
-      return { ok: false, error: { code: error.code, message: error.message } };
-    }
-    console.error(error);
-    const message = "The hosted app failed. Its logs say why.";
-    return { ok: false, error: { code: "internal", message } };
-  }
+    return tool.run(input, { userId, keys: neonKeyStore });
+  });
 }
 
 /** Files and long text don't belong in the log. */

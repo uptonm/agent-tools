@@ -10,9 +10,10 @@ apps/mcp           the hosted app, on Next.js
   db/              the only code that talks to Neon: schema, migrations, keys, machines, activity
   call-tool.ts     the one way to run a tool, so every call is logged
   settings.ts      the only file that reads the environment
-packages/internal  defineTool, KeyStore, the CLI's contract with the hosted app, HTTP, errors
-packages/catalog   the one list of tools
+packages/internal  defineTool, connector fields, KeyStore, the CLI's contract with the hosted app, HTTP, errors
+packages/catalog   the one list of connectors and their tools
 packages/linear    client.ts (the only file that talks to Linear), operations/, tools/
+scripts            writes docs/parity.md, the list of what's ported from home
 lint               the Biome rule that keeps connectors from reading keys themselves
 tests              end-to-end tests, and the local stack they run on
 ```
@@ -53,13 +54,16 @@ vercel oidc-policies create --name agent-tools-main --project agent-tools --comm
 ```
 
 6. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy.
-7. **Use it.** Open the app, add your Linear key under Connectors, then run:
+7. **Use it.** Open the app, add your Linear key under Connectors, and a default team if you want one. Then run:
 
 ```sh
 bun run build:cli
 dist/agent-tools login --app https://tools.uptonm.dev
+dist/agent-tools status
 dist/agent-tools linear list-my-issues --limit 5
 ```
+
+Commands that change something need `--confirm`. A flag set to `-` takes its text from what you pipe in: `cat body.md | agent-tools linear comment-on-issue --issue ENG-1 --body - --confirm`.
 
 MCP clients connect to `/api/mcp` with a machine's token as the bearer, until agents have their own sign-in.
 
@@ -79,10 +83,6 @@ gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --
 chmod +x agent-tools
 ```
 
-## Add a tool
+## Add a tool or a connector
 
-Define it with `defineTool` in its connector's `tools/` and add it to the connector's list. The hosted app picks it up from the catalog, and the CLI gets its commands from the hosted app. A tool gets keys only from `context.keys`; reading the environment anywhere but `settings.ts` fails lint.
-
-A tool that returns a file sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
-
-After changing `apps/mcp/db/schema.ts`, run `bun run --cwd apps/mcp db:generate`. The next deploy applies the new migration.
+[AGENTS.md](AGENTS.md) has the recipe.

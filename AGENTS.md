@@ -1,0 +1,35 @@
+# Working on agent-tools
+
+`bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
+
+## Add a connector
+
+`packages/linear` is the one to copy. Say you're adding `acme`:
+
+1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`.
+2. **Declare what it needs** in `packages/acme/connect.ts`: one entry in `fields` for each value the user has to give.
+   - `kind: "secret"` is never shown again once saved. `kind: "setting"` is.
+   - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
+   - The Connectors page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
+3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `postJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
+4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
+5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
+6. **Export a `Connector`** from `index.ts`, with its `tools` and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. `runsOn` is `"hosted"` for now; the type says what the others are for.
+7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
+8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends.
+9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`.
+
+## Rules for tools
+
+- **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
+- **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. MCP clients see this as annotations and may ask the user first.
+- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen.
+- **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
+- **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.
+- **Files:** a tool that returns one sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
+- **Errors** are shown as they are and kept in the activity log, so never put a key in one.
+- **Keys** come only from `readFields`. Reading the environment fails lint.
+
+## Change the database
+
+Edit `apps/mcp/db/schema.ts`, then run `bun run --cwd apps/mcp db:generate`. The old version keeps serving while a migration runs, and a rollback brings it back, so add first and remove in a later pull request.

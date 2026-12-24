@@ -1,7 +1,9 @@
 import {
   type CatalogTool,
+  type ConnectorStatus,
   catalogSchema,
   cliSignInSchema,
+  connectorStatusesSchema,
   machineTokenSchema,
   ToolError,
   type ToolResult,
@@ -10,8 +12,8 @@ import {
 import type { z } from "zod";
 import { type SavedLogin, SIGNED_OUT } from "./saved-login";
 
-// Longer than the hosted app gives a connector, so its error arrives first.
-const TIMEOUT_MS = 30_000;
+// Longer than a tool that makes several calls should take, so its error arrives first.
+const TIMEOUT_MS = 60_000;
 
 /** The only file that talks to the hosted app. */
 async function send<Schema extends z.ZodType>(
@@ -70,6 +72,18 @@ export async function getCatalog(login: SavedLogin): Promise<CatalogTool[]> {
     token: login.token,
   });
   return tools;
+}
+
+export async function getConnectorStatuses(
+  login: SavedLogin,
+): Promise<ConnectorStatus[]> {
+  const { connectors } = await send(
+    login.app,
+    "/api/connectors",
+    connectorStatusesSchema,
+    { token: login.token },
+  );
+  return connectors;
 }
 
 export function callTool(

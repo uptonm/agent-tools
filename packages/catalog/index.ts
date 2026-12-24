@@ -1,5 +1,10 @@
-import type { Tool } from "@agent-tools/internal";
-import { linearTools } from "@agent-tools/linear";
+import type { Connector, Tool } from "@agent-tools/internal";
+import { linear } from "@agent-tools/linear";
 
-/** Every tool, listed once. The CLI and the MCP server both read this. */
-export const catalog: readonly Tool[] = [...linearTools];
+/** Every connector, listed once. The Connectors page and the status check read this. */
+export const connectors: readonly Connector[] = [linear];
+
+/** Every tool. The CLI and the MCP server both read this. */
+export const catalog: readonly Tool[] = connectors.flatMap(
+  ({ tools }) => tools,
+);

@@ -1,52 +1,60 @@
 import { z } from "zod";
 import type { LinearClient } from "../client";
+import { collect, pageOf } from "../pages";
+import { CLOSED, inActionableOrder } from "./actionable-order";
+import { findStateIds } from "./find/state";
+import { ISSUE_ROW, issueRowSchema, toIssueRow } from "./issue-row";
 
-const LIST_MY_ISSUES = `
-  query ListMyIssues($limit: Int!) {
+const MY_ISSUES = `
+  query MyIssues($filter: IssueFilter, $first: Int!, $after: String) {
     viewer {
-      assignedIssues(
-        first: $limit
-        orderBy: updatedAt
-        filter: { state: { type: { nin: ["completed", "canceled", "duplicate"] } } }
-      ) {
-        nodes { identifier title url priorityLabel dueDate updatedAt state { name } }
-        pageInfo { hasNextPage }
+      assignedIssues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) {
+        nodes { ${ISSUE_ROW} }
+        pageInfo { hasNextPage endCursor }
       }
     }
   }
 `;
 
 const myIssuesSchema = z.object({
-  viewer: z.object({
-    assignedIssues: z.object({
-      nodes: z.array(
-        z.object({
-          identifier: z.string(),
-          title: z.string(),
-          url: z.url(),
-          priorityLabel: z.string(),
-          dueDate: z.string().nullable(),
-          updatedAt: z.string(),
-          state: z.object({ name: z.string() }),
-        }),
-      ),
-      pageInfo: z.object({ hasNextPage: z.boolean() }),
-    }),
-  }),
+  viewer: z.object({ assignedIssues: pageOf(issueRowSchema) }),
 });
 
-export async function listMyIssues(client: LinearClient, limit: number) {
-  const { viewer } = await client.query(
-    LIST_MY_ISSUES,
-    { limit },
-    myIssuesSchema,
+/** Linear can't sort by what to do next, so that sorts this many recent issues. */
+export const SORTED_AT_MOST = 100;
+
+export const ORDERS = ["updated", "actionable"] as const;
+
+interface MyIssuesQuery {
+  state?: string;
+  order: (typeof ORDERS)[number];
+  limit: number;
+}
+
+export async function listMyIssues(client: LinearClient, query: MyIssuesQuery) {
+  const { state, order, limit } = query;
+  const filter = {
+    state: state
+      ? { id: { in: await findStateIds(client, undefined, state) } }
+      : { type: { nin: CLOSED } },
+  };
+  const { nodes, hasMore } = await collect(
+    order === "actionable" ? SORTED_AT_MOST : limit,
+    async (page) => {
+      const variables = { filter, ...page };
+      return (await client.query(MY_ISSUES, variables, myIssuesSchema)).viewer
+        .assignedIssues;
+    },
   );
-  const { nodes, pageInfo } = viewer.assignedIssues;
+  const rows = nodes.map(toIssueRow);
+  const sorted = order === "actionable" ? inActionableOrder(rows) : rows;
   return {
-    issues: nodes.map(({ state, ...issue }) => ({
+    // `state` was a plain name before the other tools came, and stays one.
+    issues: sorted.slice(0, limit).map((issue) => ({
       ...issue,
-      state: state.name,
+      state: issue.state.name,
+      stateType: issue.state.type,
     })),
-    hasMore: pageInfo.hasNextPage,
+    hasMore: hasMore || sorted.length > limit,
   };
 }

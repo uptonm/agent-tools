@@ -3,8 +3,14 @@ import { type CatalogTool, ToolError } from "@agent-tools/internal";
 import { readFileFlag } from "./files";
 
 interface Flag {
+  /** The tool's input: `targetDate`. */
   name: string;
+  /** What to type for it: `target-date`. */
+  flag: string;
   type: "string" | "number" | "integer" | "boolean" | "file";
+  required: boolean;
+  /** The only values it takes, if it's that kind. */
+  choices?: string[];
 }
 
 /** Reads flags, reporting a wrong one as a ToolError. */
@@ -21,52 +27,77 @@ export function readFlags<
 
 /** For a tool that returns a file. The CLI acts on these itself. */
 const FILE_FLAGS: Flag[] = [
-  { name: "out", type: "string" },
-  { name: "stdout", type: "boolean" },
+  { name: "out", flag: "out", type: "string", required: false },
+  { name: "stdout", flag: "stdout", type: "boolean", required: false },
 ];
 
+const toFlag = (name: string) =>
+  name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+function typeOf(tool: CatalogTool, name: string): Flag["type"] {
+  const schema = tool.inputSchema.properties?.[name];
+  if (schema?.contentEncoding === "base64") return "file";
+  switch (schema?.type) {
+    case "string":
+    case "number":
+    case "integer":
+    case "boolean":
+      return schema.type;
+    default:
+      throw new Error(`${tool.name}: --${name} cannot be a flag yet.`);
+  }
+}
+
 export function flagsOf(tool: CatalogTool): Flag[] {
-  const flags = Object.entries(tool.inputSchema.properties ?? {}).map(
-    ([name, schema]): Flag => {
-      const { type } = schema;
-      if (schema.contentEncoding === "base64") return { name, type: "file" };
-      switch (type) {
-        case "string":
-        case "number":
-        case "integer":
-        case "boolean":
-          return { name, type };
-        default:
-          throw new Error(`${tool.name}: --${name} cannot be a flag yet.`);
-      }
-    },
-  );
+  const { properties = {}, required = [] } = tool.inputSchema;
+  const flags = Object.entries(properties).map(([name, schema]) => ({
+    name,
+    flag: toFlag(name),
+    type: typeOf(tool, name),
+    required: required.includes(name),
+    choices: schema.enum?.map(String),
+  }));
   return tool.returnsFile ? [...flags, ...FILE_FLAGS] : flags;
 }
 
-/** Turns flags into raw tool input. The tool itself validates the values. */
+/** How to write a flag, for the help: `[--limit <integer>]`. */
+export function usageOf({ flag, type, required, choices }: Flag): string {
+  const value = type === "boolean" ? "" : ` <${choices?.join("|") ?? type}>`;
+  return required ? `--${flag}${value}` : `[--${flag}${value}]`;
+}
+
+/**
+ * Turns flags into raw tool input. The tool itself validates the values. A
+ * lone `-` stands for what's piped in, for text that shouldn't end up in the
+ * shell's history.
+ */
 export async function parseFlags(
   tool: CatalogTool,
   argv: string[],
+  readPiped: () => Promise<string>,
 ): Promise<Record<string, unknown>> {
   const flags = flagsOf(tool);
   const values: Record<string, unknown> = readFlags(
     argv,
     Object.fromEntries(
-      flags.map(({ name, type }) => [
-        name,
+      flags.map(({ flag, type }) => [
+        flag,
         { type: type === "boolean" ? "boolean" : "string" } as const,
       ]),
     ),
   );
+  if (Object.values(values).filter((value) => value === "-").length > 1) {
+    throw new ToolError("invalid_input", "Only one flag can be -.");
+  }
 
   const input: Record<string, unknown> = {};
-  for (const { name, type } of flags) {
-    const value = values[name];
+  for (const { name, flag, type } of flags) {
+    const value = values[flag];
     if (value === undefined) continue;
     const isNumber = type === "number" || type === "integer";
-    if (type === "file") input[name] = await readFileFlag(name, String(value));
-    else input[name] = isNumber ? Number(value) : value;
+    if (type === "file") input[name] = await readFileFlag(flag, String(value));
+    else if (isNumber) input[name] = Number(value);
+    else input[name] = value === "-" ? await readPiped() : value;
   }
   return input;
 }

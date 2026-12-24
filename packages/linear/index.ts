@@ -1,4 +1,39 @@
-import type { Tool } from "@agent-tools/internal";
+import type { Connector } from "@agent-tools/internal";
+import { connect, fields } from "./connect";
+import { checkStatus } from "./operations/status";
+import { commentOnIssueTool } from "./tools/comment-on-issue";
+import { createIssueTool } from "./tools/create-issue";
+import { getIssueTool } from "./tools/get-issue";
+import { getProjectTool } from "./tools/get-project";
+import { getSummaryTool } from "./tools/get-summary";
+import { listCyclesTool } from "./tools/list-cycles";
+import { listIssuesTool } from "./tools/list-issues";
 import { listMyIssuesTool } from "./tools/list-my-issues";
+import { listProjectsTool } from "./tools/list-projects";
+import { listTeamsTool } from "./tools/list-teams";
+import { searchIssuesTool } from "./tools/search-issues";
+import { updateIssueTool } from "./tools/update-issue";
+import { updateProjectTool } from "./tools/update-project";
 
-export const linearTools: readonly Tool[] = [listMyIssuesTool];
+export const linear: Connector = {
+  service: "linear",
+  label: "Linear",
+  runsOn: "hosted",
+  fields,
+  tools: [
+    getSummaryTool,
+    listMyIssuesTool,
+    listIssuesTool,
+    searchIssuesTool,
+    getIssueTool,
+    createIssueTool,
+    updateIssueTool,
+    commentOnIssueTool,
+    listProjectsTool,
+    getProjectTool,
+    updateProjectTool,
+    listCyclesTool,
+    listTeamsTool,
+  ],
+  status: async (context) => checkStatus(await connect(context)),
+};

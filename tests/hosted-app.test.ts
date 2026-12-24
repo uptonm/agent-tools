@@ -29,8 +29,9 @@ afterAll(async () => {
 /** A machine of its own: a home folder and the real CLI, in its own process. */
 async function createMachine() {
   const home = await mkdtemp(join(stack.folder, "machine-"));
-  const start = (...argv: string[]) =>
+  const start = (argv: string[], piped = "") =>
     Bun.spawn([process.execPath, CLI, ...argv], {
+      stdin: Buffer.from(piped),
       env: {
         PATH: process.env.PATH,
         HOME: home,
@@ -44,16 +45,19 @@ async function createMachine() {
     stderr: await new Response(child.stderr).text(),
   });
 
+  async function run(argv: string[], piped?: string) {
+    const child = start(argv, piped);
+    const stdout = await new Response(child.stdout).text();
+    return { stdout, ...(await finish(child)) };
+  }
+
   return {
     loginFile: join(home, ".config/agent-tools/login.json"),
-    async run(...argv: string[]) {
-      const child = start(...argv);
-      const stdout = await new Response(child.stdout).text();
-      return { stdout, ...(await finish(child)) };
-    },
+    run: (...argv: string[]) => run(argv),
+    runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
     /** Runs `login` and answers Clerk's approval page once the code appears. */
     async login(answer: Parameters<typeof stack.clerk.decide>[1]) {
-      const child = start("login", "--app", stack.app);
+      const child = start(["login", "--app", stack.app]);
       let stdout = "";
       let isAnswered = false;
       for await (const chunk of child.stdout) {
@@ -109,12 +113,14 @@ function createBrowser(userId?: string) {
   };
 }
 
-const saveLinearKey = (key: string) =>
-  createBrowser(OWNER).submit("/connectors", 'aria-label="linear key"', {
-    key,
-  });
+const saveLinear = (fields: { apiKey?: string; defaultTeam?: string }) =>
+  createBrowser(OWNER).submit("/connectors", 'name="apiKey"', fields);
 
-async function callMcp(token: string, input: Record<string, unknown>) {
+async function callMcp(
+  token: string,
+  input: Record<string, unknown>,
+  name = "linear_list_my_issues",
+) {
   const client = new Client({ name: "test", version: "0.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(new URL("/api/mcp", stack.app), {
@@ -122,10 +128,7 @@ async function callMcp(token: string, input: Record<string, unknown>) {
     }),
   );
   const { tools } = await client.listTools();
-  const result = await client.callTool({
-    name: "linear_list_my_issues",
-    arguments: input,
-  });
+  const result = await client.callTool({ name, arguments: input });
   const [content] = result.content as { text: string }[];
   return { tools, isError: result.isError, text: content?.text ?? "" };
 }
@@ -152,9 +155,9 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect((await stat(machine.loginFile)).mode & 0o777).toBe(0o600);
 
   expect((await listIssues()).stderr).toBe(
-    "missing_key: No linear key yet. Add it on the Connectors page.\n",
+    "missing_key: No linear API key yet. Add it on the Connectors page.\n",
   );
-  expect((await saveLinearKey(FAKE_KEY)).response.status).toBe(200);
+  expect((await saveLinear({ apiKey: FAKE_KEY })).response.status).toBe(200);
 
   const { stdout, exitCode } = await listIssues();
   expect(exitCode).toBe(0);
@@ -165,12 +168,21 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   // MCP runs the same tool through the same path.
   const mcp = await callMcp(token, { limit: 2 });
   expect(JSON.parse(mcp.text)).toEqual(output);
-  expect(mcp.tools).toMatchObject([
-    {
-      name: "linear_list_my_issues",
-      annotations: { readOnlyHint: true, destructiveHint: false },
-    },
-  ]);
+  const hintsOf = (name: string) =>
+    mcp.tools.find((tool) => tool.name === name)?.annotations;
+  expect(mcp.tools).toHaveLength(13);
+  expect(hintsOf("linear_list_my_issues")).toEqual({
+    readOnlyHint: true,
+    destructiveHint: false,
+  });
+  expect(hintsOf("linear_create_issue")).toEqual({
+    readOnlyHint: false,
+    destructiveHint: false,
+  });
+  expect(hintsOf("linear_update_issue")).toEqual({
+    readOnlyHint: false,
+    destructiveHint: true,
+  });
 
   const { rows } = await database.query(
     "select user_id, tool, input, error_code from activity order by created_at",
@@ -190,7 +202,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
 
   // Neither secret can be read out of the database.
   const { rows: stored } = await database.query(
-    `select encrypted_key as value from connector_keys
+    `select encrypted_value as value from connector_fields
      union all select token_hash from machines`,
   );
   expect(stored).toHaveLength(2);
@@ -213,7 +225,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
 test("the CLI and MCP report bad input and a rejected key the same way", async () => {
   const machine = await createSignedInMachine();
   const token = await machine.token();
-  await saveLinearKey("wrong-key");
+  await saveLinear({ apiKey: "wrong-key" });
 
   const badInput = await machine.run(
     "linear",
@@ -235,7 +247,78 @@ test("the CLI and MCP report bad input and a rejected key the same way", async (
     expect(mcp.isError).toBe(true);
     expect(`${mcp.text}\n`).toBe(cli.stderr);
   }
-  await saveLinearKey(FAKE_KEY);
+  await saveLinear({ apiKey: FAKE_KEY });
+});
+
+test("a write needs confirmation over the CLI and MCP, and takes piped text", async () => {
+  const machine = await createSignedInMachine();
+  const token = await machine.token();
+  const flags = ["--title", "From the CLI", "--team", "ENG", "--description"];
+  const create = (...more: string[]) =>
+    machine.runWithInput(
+      "Piped\n",
+      "linear",
+      "create-issue",
+      ...flags,
+      ...more,
+    );
+
+  const refused = await create("-");
+  expect(refused.stderr).toStartWith("confirmation_required:");
+  const viaMcp = await callMcp(
+    token,
+    { title: "From the CLI", team: "ENG" },
+    "linear_create_issue",
+  );
+  expect(`${viaMcp.text}\n`).toBe(refused.stderr);
+
+  const created = await create("-", "--confirm");
+  expect(created.stderr).toBe("");
+  const { identifier } = JSON.parse(created.stdout).issue;
+  const read = await callMcp(token, { issue: identifier }, "linear_get_issue");
+  expect(JSON.parse(read.text).issue).toMatchObject({
+    title: "From the CLI",
+    description: "Piped",
+  });
+});
+
+test("a connector's settings are shown, its secrets never, and both are checked", async () => {
+  const machine = await createSignedInMachine();
+  const openPage = async () =>
+    (await createBrowser(OWNER).open("/connectors")).text();
+  const status = async () => {
+    const { stdout, exitCode } = await machine.run("status");
+    return { exitCode, ...JSON.parse(stdout)[0] };
+  };
+
+  // An empty secret keeps the saved one.
+  await saveLinear({ defaultTeam: "OPS" });
+  expect(await status()).toMatchObject({
+    exitCode: 0,
+    service: "linear",
+    status: {
+      ok: true,
+      output: { organization: "Example", defaultTeam: "OPS" },
+    },
+  });
+  const page = await openPage();
+  expect(page).toContain('value="OPS"');
+  expect(page).toContain("Working. ");
+  expect(page).not.toContain(FAKE_KEY);
+
+  const { stdout } = await machine.run("linear", "list-issues");
+  expect(JSON.parse(stdout).issues).toMatchObject([{ identifier: "OPS-1" }]);
+
+  await saveLinear({ defaultTeam: "NOPE" });
+  expect(await status()).toMatchObject({
+    exitCode: 1,
+    status: { ok: false, error: { code: "not_found" } },
+  });
+  expect(await openPage()).toContain("Not working. ");
+
+  // An empty setting removes it.
+  await saveLinear({ defaultTeam: "" });
+  expect((await status()).status.output.defaultTeam).toBeNull();
 });
 
 test.each([
@@ -323,7 +406,7 @@ test("a stranger can't revoke by replaying the owner's form", async () => {
 
 test("an encrypted key is useless to another user", async () => {
   await database.query(
-    "insert into connector_keys select 'user_other', service, encrypted_key from connector_keys",
+    "insert into connector_fields select 'user_other', service, field, encrypted_value from connector_fields",
   );
   await database.query("update machines set user_id = 'user_other'");
   const machine = await createSignedInMachine();

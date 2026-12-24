@@ -12,12 +12,15 @@
     "build:cli": "bun build apps/cli/index.ts --compile --outfile dist/agent-tools",
     "build:release": "sh apps/cli/build-release.sh",
     "build:mcp": "bun run --cwd apps/mcp build",
-    "local": "bun run build:cli && bun tests/local-stack.ts"
+    "local": "bun run build:cli && bun tests/local-stack.ts",
+    "parity": "bun scripts/parity.ts"
   },
   "devDependencies": {
+    "@agent-tools/catalog": "workspace:*",
     "@biomejs/biome": "2.6.12",
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "zod": "4.6.7"
   }
 }
