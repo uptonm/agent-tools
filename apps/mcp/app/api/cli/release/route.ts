@@ -1,17 +1,17 @@
 import { cliDownloadAskSchema } from "@agent-tools/internal";
 import { attempt } from "../../../../attempt";
-import { resolveMachine, signedOut } from "../../../../auth/caller";
+import { resolveAnyMachine, signedOut } from "../../../../auth/caller";
 import { cliDownload, newestRelease } from "../../../../cli-release";
 
 /** The newest release's number, for a signed-in machine. */
 export async function GET(request: Request): Promise<Response> {
-  if (!(await resolveMachine(request))) return signedOut();
+  if (!(await resolveAnyMachine(request))) return signedOut();
   return Response.json(await attempt(newestRelease));
 }
 
 /** Where a signed-in machine downloads it. */
 export async function POST(request: Request): Promise<Response> {
-  if (!(await resolveMachine(request))) return signedOut();
+  if (!(await resolveAnyMachine(request))) return signedOut();
   const body = await request.json().catch(() => undefined);
   const ask = cliDownloadAskSchema.safeParse(body);
   if (!ask.success) return new Response("Bad request", { status: 400 });

@@ -7,6 +7,7 @@ import type {
 } from "@agent-tools/internal";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -71,6 +72,11 @@ export const machines = pgTable("machines", {
   createdAt: time("created_at").notNull().defaultNow(),
   lastSeenAt: time("last_seen_at"),
   revokedAt: time("revoked_at"),
+  /**
+   * Set once `serve` ran with this sign-in, and never taken back. It isn't the
+   * owner's CLI then, but a service that's always on, so it can't use any tool.
+   */
+  isHomeConnection: boolean("is_home_connection").notNull().default(false),
 });
 
 /** Until the owner answers, once. After ten minutes, nobody can any more. */
