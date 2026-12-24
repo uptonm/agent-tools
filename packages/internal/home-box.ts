@@ -10,10 +10,41 @@ import { seal, unseal } from "./seal";
  * read the connector keys inside.
  */
 
-/** Change this when an older `serve` could no longer understand a request. */
-export const HOME_BOX_PATH = "/v1/ask";
+/**
+ * Where each kind of request goes. An older `serve` refuses a path it doesn't
+ * know, which tells the user to update it. So a new kind gets a path of its
+ * own, and so does a kind that an older `serve` could no longer understand.
+ */
+const PATHS = {
+  hello: "/v1/ask",
+  call: "/v1/ask",
+  check: "/v1/ask",
+  "sign-in": "/v1/sign-in",
+} as const;
+export const homeBoxPathOf = ({ kind }: Pick<HomeBoxAsk, "kind">) =>
+  PATHS[kind];
+export const HOME_BOX_PATHS: ReadonlySet<string> = new Set(
+  Object.values(PATHS),
+);
 
 const savedFields = z.record(z.string(), z.string());
+
+/** One step of a connector's `connection`, for a service on the home network. */
+const signInStepSchema = z.discriminatedUnion("name", [
+  z.object({
+    name: z.literal("exchange"),
+    code: z.string(),
+    issuer: z.string().optional(),
+    verifier: z.string(),
+  }),
+  z.object({ name: z.literal("refresh"), refreshToken: z.string() }),
+  z.object({
+    name: z.literal("revoke"),
+    accessToken: z.string(),
+    refreshToken: z.string().optional(),
+  }),
+]);
+export type SignInStep = z.output<typeof signInStepSchema>;
 
 const askSchema = z.discriminatedUnion("kind", [
   /** Are you there, and which code do you run? */
@@ -34,6 +65,17 @@ const askSchema = z.discriminatedUnion("kind", [
     userId: z.string(),
     service: z.string(),
     saved: savedFields,
+  }),
+  /** The only kind that may hold a refresh token. No tool ever sees it. */
+  z.object({
+    kind: z.literal("sign-in"),
+    service: z.string(),
+    client: z.object({
+      app: savedFields,
+      settings: savedFields,
+      redirectUri: z.string(),
+    }),
+    step: signInStepSchema,
   }),
 ]);
 export type HomeBoxAsk = z.output<typeof askSchema>;

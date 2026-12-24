@@ -1,16 +1,17 @@
 export { attempt } from "./attempt";
-export type {
-  Answer,
-  AppAddresses,
-  AppCreation,
-  Connection,
-  InstalledApp,
-  OAuthClient,
-  OAuthSignIn,
-  ServerApp,
-  SetupStep,
-  Tokens,
-  Values,
+export {
+  type Answer,
+  type AppAddresses,
+  type AppCreation,
+  type Connection,
+  type InstalledApp,
+  type OAuthClient,
+  type OAuthSignIn,
+  type ServerApp,
+  type SetupStep,
+  type Tokens,
+  tokensSchema,
+  type Values,
 } from "./connection";
 export {
   type Connector,
@@ -25,8 +26,10 @@ export {
   type Device,
   type DeviceAnswer,
   type DeviceRequest,
+  deviceAddress,
   deviceSocket,
   selfSignedField,
+  signInDeadline,
 } from "./device";
 export { describeError, ToolError, type ToolErrorCode } from "./errors";
 export {
@@ -37,13 +40,15 @@ export {
 } from "./file";
 export { hideSecrets, hideUrlTokens } from "./hide-secrets";
 export {
-  HOME_BOX_PATH,
+  HOME_BOX_PATHS,
   type HomeBoxAsk,
   type HomeBoxRefusal,
   type HomeBoxReply,
   type HomeBoxRequest,
+  homeBoxPathOf,
   homeBoxRefusalSchema,
   openRequest,
+  type SignInStep,
   sealReply,
   sealRequest,
 } from "./home-box";
