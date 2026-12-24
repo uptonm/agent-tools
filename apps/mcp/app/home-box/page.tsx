@@ -3,7 +3,7 @@ import { requireOwner } from "../../auth/clerk";
 import { findHomeBox } from "../../db/home-box";
 import { listMachines } from "../../db/machines";
 import { EXPLANATIONS } from "../../home-box/problems";
-import { ask, isGuarded } from "../../home-box/send";
+import { ask, findGuard } from "../../home-box/send";
 import { remove } from "./actions";
 import { Parts } from "./parts";
 import { Setup } from "./setup";
@@ -12,10 +12,14 @@ import { Tokens } from "./tokens";
 const UNGUARDED =
   "Cloudflare Access isn't protecting this address: a request without the service token got through. Add the Access application first, as in docs/setup.md.";
 
+const UNKNOWN_GUARD =
+  "Something refused a request without the service token, but it doesn't look like Cloudflare Access, so the token wasn't sent there. Check the address. If it's right, turn off \"401 Response for Service Auth policies\" in the Access application, and any bot protection for this address.";
+
 /** What an action found, from its redirect. Unknown words show nothing. */
 function noticeFor(problem: string | string[] | undefined) {
   if (problem === undefined) return undefined;
   if (problem === "unguarded") return UNGUARDED;
+  if (problem === "unknown-guard") return UNKNOWN_GUARD;
   if (problem === "input") return "Something in the form isn't right.";
   return Object.entries(EXPLANATIONS).find(([name]) => name === problem)?.[1]
     .message;
@@ -54,11 +58,11 @@ async function Saved(props: {
   userId: string;
 }) {
   const { box, userId } = props;
-  const [sent, guarded] = await Promise.all([
+  const [sent, guard] = await Promise.all([
     box.machine.revokedAt
       ? ({ problem: "revoked" } as const)
       : ask(box, { kind: "hello" }),
-    isGuarded(box.address),
+    findGuard(box.address),
   ]);
   return (
     <>
@@ -66,7 +70,7 @@ async function Saved(props: {
         <button type="submit">Check now</button>
       </form>
       <h2>{"reply" in sent ? "Online" : "Home box is offline"}</h2>
-      {!guarded && (
+      {guard === "none" && (
         <p role="alert">
           <strong>Not protected.</strong> {UNGUARDED}
         </p>

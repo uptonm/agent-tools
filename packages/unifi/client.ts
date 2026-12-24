@@ -4,6 +4,7 @@ import {
   type DeviceAnswer,
   type DeviceRequest,
   hideSecrets,
+  pathPart,
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
@@ -82,7 +83,7 @@ export function createUnifiClient({
   }
 
   const sitePath = (path: string) =>
-    `${NETWORK_APP}/api/s/${encodeURIComponent(site)}/${path}`;
+    `${NETWORK_APP}/api/s/${pathPart(site)}/${path}`;
 
   let officialSite: Promise<string> | undefined;
 
@@ -100,7 +101,7 @@ export function createUnifiClient({
       );
     });
     return officialSite.then(
-      (id) => `${OFFICIAL}/sites/${encodeURIComponent(id)}/${path}`,
+      (id) => `${OFFICIAL}/sites/${pathPart(id)}/${path}`,
     );
   }
 
@@ -128,7 +129,7 @@ export function createUnifiClient({
       parse(
         z.array(recordSchema),
         await askNetworkApp({
-          path: `${NETWORK_APP}/v2/api/site/${encodeURIComponent(site)}/system-log/${category}`,
+          path: `${NETWORK_APP}/v2/api/site/${pathPart(site)}/system-log/${category}`,
           method: "POST",
           body: { pageNumber: 0, pageSize: limit },
           effect: "read",

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { HomeBox } from "../db/home-box";
 import type { Problem } from "./problems";
-import { ask, isGuarded, type Sent } from "./send";
+import { ask, findGuard, type Sent } from "./send";
 
-export type Finding = Problem | "unguarded";
+export type Finding = Problem | "unguarded" | "unknown-guard";
 
 /**
  * Checks a tunnel before its box is saved. The box has no token yet, so what
@@ -12,7 +12,10 @@ export type Finding = Problem | "unguarded";
 export async function checkTunnel(
   tunnel: Omit<HomeBox, "token">,
 ): Promise<Finding | undefined> {
-  if (!(await isGuarded(tunnel.address))) return "unguarded";
+  const guard = await findGuard(tunnel.address);
+  if (guard === "no-answer") return "no-answer";
+  if (guard === "none") return "unguarded";
+  if (guard === "unknown") return "unknown-guard";
   const token = randomBytes(32).toString("base64url");
   const sent = await ask({ ...tunnel, token }, { kind: "hello" });
   if ("reply" in sent) return "stranger";

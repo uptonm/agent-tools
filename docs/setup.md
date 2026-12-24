@@ -222,7 +222,7 @@ journalctl -u agent-tools-serve -n 5
 
 It should say `Listening on http://127.0.0.1:8765.` and `Not the home box yet.` Only programs on the same machine can reach that port. For another port, add `--port <number>` to `ExecStart` and use it in step 5 too.
 
-Requests older than a minute are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
+Requests older than a minute, or from more than 2 seconds in the future, are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
 
 ### 3. Make the Cloudflare service token
 
@@ -236,6 +236,7 @@ Pick an address, such as `home-box.<your domain>`.
 
 1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
 2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
+3. Leave **401 Response for Service Auth policies** off. The setup in step 6 only sends the token to an address where it recognizes Cloudflare Access.
 
 ### 5. Make the tunnel
 

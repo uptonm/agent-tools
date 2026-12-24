@@ -27,6 +27,7 @@ export const updateProjectTool = defineLinearTool({
       hasChanges("project"),
       "Nothing to change. Send a name, description, state or targetDate.",
     ),
+  privateInputs: ["description"],
   action: ({ project }) => `update project "${project}"`,
   run: ({ project, ...changes }, { client }) =>
     updateProject(client, project, changes),

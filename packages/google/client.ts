@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { ACCESS, type Access, ALL_ACCESS, accessIn } from "./access";
 import { errorFrom, notGranted } from "./errors";
@@ -196,14 +196,7 @@ export async function grantedAccess(
 }
 
 function urlOf(base: string, { path, query = {} }: GoogleRequest): URL {
-  const parts = path.map((part) => {
-    // The two names that escaping leaves alone and a URL would act on.
-    if (part === "" || part === "." || part === "..") {
-      throw new ToolError("invalid_input", "That is not a valid ID.");
-    }
-    return encodeURIComponent(part);
-  });
-  const url = new URL(`${base}/${parts.join("/")}`);
+  const url = new URL(`${base}/${path.map(pathPart).join("/")}`);
   for (const [name, value] of Object.entries(query)) {
     if (value === undefined) continue;
     for (const each of Array.isArray(value) ? value : [value]) {

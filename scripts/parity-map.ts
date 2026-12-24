@@ -193,7 +193,10 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     note: "One of its fields.",
   },
   "graphite branch create": { tool: "graphite_create_branch" },
-  "graphite branch track": { tool: "graphite_track_branch" },
+  "graphite branch track": {
+    tool: "graphite_track_branch",
+    note: "Destructive, because a branch that is tracked already moves to the new parent.",
+  },
   "graphite repo trunk": {
     tool: "graphite_list_branches",
     note: "The branch with `isTrunk`.",
@@ -252,7 +255,10 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "google_gmail_list_filters",
     note: "The list is called `filters`, not `filter`.",
   },
-  "gmail filters create": { tool: "google_gmail_create_filter" },
+  "gmail filters create": {
+    tool: "google_gmail_create_filter",
+    note: "Destructive, because a filter can put new mail in the trash.",
+  },
   "gmail filters delete": {
     tool: "google_gmail_delete_filter",
     note: "Destructive, because it can't be undone.",

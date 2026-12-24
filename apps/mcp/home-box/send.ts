@@ -98,19 +98,44 @@ export async function ask(box: HomeBox, ask: HomeBoxAsk): Promise<Sent> {
   return { problem: "no-answer" };
 }
 
+/** Cloudflare Access sends visitors to its login page, or says who refuses them. */
+function isFromAccess(response: Response, text: string): boolean {
+  const { status, headers } = response;
+  if (status >= 300 && status < 400) {
+    const login = URL.parse(headers.get("location") ?? "");
+    return (
+      login?.protocol === "https:" &&
+      login.hostname.endsWith(".cloudflareaccess.com")
+    );
+  }
+  if (status !== 401 && status !== 403) return false;
+  const authenticate = headers.get("www-authenticate") ?? "";
+  return /cloudflare.access/i.test(`${authenticate} ${text}`);
+}
+
 /**
- * Whether Cloudflare Access really guards the address: without its token, a
- * request must not get through to `serve`.
+ * Whether Cloudflare Access really guards the address. Asks without its token,
+ * and only a refusal by Access itself will do: the token goes to this address
+ * next, and a mistyped one may belong to somebody else.
  */
-export async function isGuarded(address: string): Promise<boolean> {
-  const response = await fetch(new URL(HOME_BOX_PATH, address), {
-    method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(PATIENCE_MS),
-  }).catch(() => undefined);
-  if (!response) return true;
-  const { status } = response;
-  return (status >= 300 && status < 400) || status === 401 || status === 403
-    ? !homeBoxRefusalSchema.safeParse(parseJson(await response.text())).success
-    : false;
+export async function findGuard(
+  address: string,
+): Promise<"access" | "none" | "unknown" | "no-answer"> {
+  try {
+    const response = await fetch(new URL(HOME_BOX_PATH, address), {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(PATIENCE_MS),
+    });
+    const text = await response.text();
+    if (isFromAccess(response, text)) return "access";
+    const { status } = response;
+    const isRefusal =
+      (status >= 300 && status < 400) || status === 401 || status === 403;
+    // `serve` itself refuses with a 401, so the request got through to it.
+    const isServe = homeBoxRefusalSchema.safeParse(parseJson(text)).success;
+    return isRefusal && !isServe ? "unknown" : "none";
+  } catch {
+    return "no-answer";
+  }
 }

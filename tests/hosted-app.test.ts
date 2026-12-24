@@ -334,20 +334,57 @@ test("an encrypted key is useless to another user", async () => {
   expect(stderr).toBe("internal: The hosted app failed. Its logs say why.\n");
 });
 
-test("long text and files are not kept in the log", async () => {
+test("the log keeps no long, private or misplaced text", async () => {
+  const token = await (await createSignedInMachine()).token();
+  async function logged(tool: string, input: unknown) {
+    await fetch(new URL(`/api/tools/${tool}`, stack.app), {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: JSON.stringify(input),
+    });
+    const { rows } = await database.query(
+      "select input from activity order by created_at desc limit 1",
+    );
+    return rows[0].input;
+  }
+  const long = "x".repeat(5_000);
+  expect(
+    await logged("linear_list_my_issues", { state: long, limit: 2 }),
+  ).toEqual({ state: `${"x".repeat(100)}... (5000 characters)`, limit: 2 });
+
+  const secret = "code 4711";
+  const hidden = "(9 characters)";
+  expect(
+    await logged("linear_comment_on_issue", { issue: "ENG-1", body: secret }),
+  ).toEqual({ issue: "ENG-1", body: hidden });
+  // Private text in the wrong place, as an agent may send it by mistake.
+  const service = "lock.unlock";
+  for (const [tool, input, kept] of [
+    ["assistant_call_service", { service, data: { code: secret } }, "(hidden)"],
+    ["assistant_call_service", { service, data: 4711 }, "(hidden)"],
+    ["assistant_call_service", { service, data: [secret] }, "(hidden)"],
+  ] as const) {
+    expect(await logged(tool, input)).toEqual({ service, data: kept });
+  }
+  expect(await logged("discord_send_message", { txt: secret })).toEqual({
+    txt: hidden,
+  });
+  expect(await logged("discord_send_mesage", { text: secret })).toEqual({
+    text: hidden,
+  });
+  expect(await logged("discord_send_message", secret)).toBe(hidden);
+  expect(await logged("discord_send_message", [secret])).toBe("(hidden)");
+});
+
+test("a blank number is refused, not taken as 0", async () => {
   const machine = await createSignedInMachine();
-  await fetch(new URL("/api/tools/linear_list_my_issues", stack.app), {
-    method: "POST",
-    headers: { authorization: `Bearer ${await machine.token()}` },
-    body: JSON.stringify({ note: "x".repeat(5_000), limit: 2 }),
-  });
-  const { rows } = await database.query(
-    "select input from activity order by created_at desc limit 1",
-  );
-  expect(rows[0].input).toEqual({
-    note: `${"x".repeat(100)}... (5000 characters)`,
-    limit: 2,
-  });
+  for (const blank of ["", " "]) {
+    const flag = `--temperature=${blank}`;
+    const climate = ["--climate", "living", flag, "--confirm"];
+    expect(
+      (await machine.run("assistant", "control-climate", ...climate)).stderr,
+    ).toBe("invalid_input: --temperature needs a number.\n");
+  }
 });
 
 test("calls older than 30 days are dropped", async () => {

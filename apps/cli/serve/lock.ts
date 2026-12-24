@@ -4,8 +4,10 @@ import {
   openRequest,
 } from "@agent-tools/internal";
 
-/** How old a request may be, and how far apart the two clocks. */
+/** How old a request may be, with the box's clock ahead of the hosted app's. */
 const MAX_AGE_MS = 60_000;
+/** How far the hosted app's clock may be ahead of the box's. */
+export const MAX_AHEAD_MS = 2_000;
 /** Junk can't make the box ask for its token more often than this. */
 const REFETCH_MS = 1_000;
 
@@ -18,9 +20,10 @@ type Opened =
  * been replaced.
  */
 export function createLock(fetchToken: () => Promise<string | undefined>) {
-  // Anything sent before this may have been answered by an earlier `serve`.
-  const startedAt = Date.now();
-  const answered = new Map<string, number>();
+  // An earlier `serve` may have seen anything sent before this, by a clock
+  // that was as far ahead as we allow.
+  const earliest = Date.now() + MAX_AHEAD_MS;
+  const seen = new Map<string, number>();
   let token: string | undefined;
   let fetchedAt = Number.NEGATIVE_INFINITY;
   let fetching: Promise<void> | undefined;
@@ -58,15 +61,19 @@ export function createLock(fetchToken: () => Promise<string | undefined>) {
 
       const now = Date.now();
       const { id, sentAt } = opened.request;
-      if (sentAt < startedAt || Math.abs(now - sentAt) > MAX_AGE_MS) {
+      const isRepeated = seen.has(id);
+      seen.set(id, sentAt);
+      for (const [each, time] of seen) {
+        if (now - time > MAX_AGE_MS) seen.delete(each);
+      }
+      if (
+        sentAt < earliest ||
+        sentAt < now - MAX_AGE_MS ||
+        sentAt > now + MAX_AHEAD_MS
+      ) {
         return { refused: "old" };
       }
-      if (answered.has(id)) return { refused: "repeated" };
-      answered.set(id, sentAt);
-      for (const [each, time] of answered) {
-        if (now - time > MAX_AGE_MS) answered.delete(each);
-      }
-      return opened;
+      return isRepeated ? { refused: "repeated" } : opened;
     },
   };
 }

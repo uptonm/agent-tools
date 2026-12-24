@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
 import { queryError, readJson, refusedError } from "./responses";
@@ -96,7 +96,7 @@ export function createAppClient(
 
   /** Fails when the App can't be used there, and says why. */
   async function getInstallation(id: string) {
-    const response = await ask(`/app/installations/${encodeURIComponent(id)}`);
+    const response = await ask(`/app/installations/${pathPart(id)}`);
     if (response.status === 404) throw gone();
     const installation = await read(response, installationSchema);
     if (installation.suspended_at) {
@@ -126,7 +126,7 @@ export function createAppClient(
     },
 
     async createToken(id: string) {
-      const path = `/app/installations/${encodeURIComponent(id)}/access_tokens`;
+      const path = `/app/installations/${pathPart(id)}/access_tokens`;
       const response = await ask(path, "POST");
       if (response.status === 404) throw gone();
       // What GitHub answers for a suspended one.
@@ -224,7 +224,7 @@ export type GithubClient = ReturnType<typeof createGithubClient>;
 
 /** Swaps the one-time code from GitHub's manifest flow for the new App. Needs no sign-in. */
 export async function convertManifestCode(code: string) {
-  const path = `/app-manifests/${encodeURIComponent(code)}/conversions`;
+  const path = `/app-manifests/${pathPart(code)}/conversions`;
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const response = await send(path, { method: "POST", signal });
   if (!response.ok) throw refusedError(response, "new App for that code", {});

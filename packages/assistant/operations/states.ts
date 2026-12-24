@@ -1,3 +1,4 @@
+import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
 
@@ -24,7 +25,7 @@ export async function listStates(
 
 export function getState(client: AssistantClient, entity: string) {
   return client.get(
-    `/api/states/${encodeURIComponent(entity)}`,
+    `/api/states/${pathPart(entity)}`,
     stateSchema,
     `Home Assistant has no entity ${entity}.`,
   );
@@ -57,9 +58,5 @@ export function setState(
   entity: string,
   change: { state: string; attributes?: Record<string, unknown> },
 ) {
-  return client.post(
-    `/api/states/${encodeURIComponent(entity)}`,
-    change,
-    stateSchema,
-  );
+  return client.post(`/api/states/${pathPart(entity)}`, change, stateSchema);
 }

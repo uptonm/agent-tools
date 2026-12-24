@@ -116,6 +116,14 @@ test("a port is power-cycled through the official API when the key can't use the
   expect(fake.changes).toEqual([]);
 });
 
+test.each([".", ".."])("%s as an ID reaches nothing", async (id) => {
+  const input = { id, confirm: true };
+  expect(await refusalOf(call("delete_voucher", input))).toBe(
+    `invalid_input: "${id}" is not a valid ID.`,
+  );
+  expect(fake.changes).toEqual([]);
+});
+
 test("a wrong key, site or voucher is explained", async () => {
   expect(await refusalOf(call("list_devices", {}, { apiKey: "wrong" }))).toBe(
     "unauthorized: UniFi rejected the API key.",

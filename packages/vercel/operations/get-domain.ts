@@ -1,3 +1,4 @@
+import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { VercelClient } from "../client";
 import { eachProject } from "./list-projects";
@@ -30,7 +31,7 @@ async function findOwner(client: VercelClient, name: string) {
 }
 
 export async function getDomain(client: VercelClient, name: string) {
-  const path = `/v6/domains/${encodeURIComponent(name)}/config`;
+  const path = `/v6/domains/${pathPart(name)}/config`;
   const config = await client.get(path, {}, configSchema);
   const project = await findOwner(client, name);
   const attachment =

@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
 import { stateSchema } from "./states";
@@ -22,7 +22,7 @@ export function callService(
   service: string,
   data: Record<string, unknown>,
 ) {
-  const path = service.split(".").map(encodeURIComponent).join("/");
+  const path = service.split(".").map(pathPart).join("/");
   return client.post(`/api/services/${path}`, data, z.array(stateSchema));
 }
 

@@ -67,15 +67,13 @@ test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
     tools.filter((tool) => tool.effect === effect).map((t) => t.name);
   expect(tools).toHaveLength(27);
-  expect(namesWith("write")).toEqual([
-    "google_gmail_create_label",
-    "google_gmail_create_filter",
-  ]);
+  expect(namesWith("write")).toEqual(["google_gmail_create_label"]);
   expect(namesWith("destructive")).toEqual([
     "google_gmail_modify_messages",
     "google_gmail_trash_messages",
     "google_gmail_untrash_messages",
     "google_gmail_delete_label",
+    "google_gmail_create_filter",
     "google_gmail_delete_filter",
   ]);
 });

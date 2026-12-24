@@ -1,3 +1,4 @@
+import { pathPart } from "@agent-tools/internal";
 import type { UnifiClient } from "../client";
 import { textOf } from "../record";
 import { getFromCollection } from "./collections/collection";
@@ -13,6 +14,6 @@ export async function getClientDpi(client: UnifiClient, ref: string) {
   const mac = textOf(await getFromCollection(client, knownClients, ref), "mac");
   return {
     mac,
-    stats: await client.list(`stat/stadpi/${encodeURIComponent(mac)}`),
+    stats: await client.list(`stat/stadpi/${pathPart(mac)}`),
   };
 }

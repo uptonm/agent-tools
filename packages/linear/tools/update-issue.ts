@@ -30,6 +30,7 @@ export const updateIssueTool = defineLinearTool({
       hasChanges("issue"),
       "Nothing to change. Send a title, description, assignee, priority or state.",
     ),
+  privateInputs: ["description"],
   action: ({ issue }) => `update issue ${issue}`,
   run: ({ issue, ...changes }, { client }) =>
     updateIssue(client, issue, changes),

@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
 
@@ -26,7 +26,7 @@ export function listCalendarEvents(
     end: end.toISOString(),
   });
   return client.get(
-    `/api/calendars/${encodeURIComponent(calendar)}?${query}`,
+    `/api/calendars/${pathPart(calendar)}?${query}`,
     z.array(z.looseObject({ summary: z.string().nullish() })),
     `Home Assistant has no calendar ${calendar}.`,
   );

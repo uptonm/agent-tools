@@ -10,6 +10,8 @@ export function startFakeCloudflare(servePort: number) {
   const state = {
     tunnel: "up" as "up" | "down" | "silent" | "drops",
     accessDelayMs: 0,
+    /** How Access refuses: its login page, or a page of its own. */
+    refusal: "login" as "login" | "page",
     /** Turn off to forget to put Access in front. */
     hasAccess: true,
   };
@@ -23,7 +25,11 @@ export function startFakeCloudflare(servePort: number) {
       const secret = headers.get("cf-access-client-secret");
       await Bun.sleep(state.accessDelayMs);
       if (state.hasAccess && (!secret || accessTokens.get(id) !== secret)) {
-        return Response.redirect("https://team.cloudflareaccess.com/login");
+        return state.refusal === "login"
+          ? Response.redirect("https://team.cloudflareaccess.com/login")
+          : new Response("<title>Forbidden ・ Cloudflare Access</title>", {
+              status: 403,
+            });
       }
       if (state.tunnel === "silent") await new Promise(() => {});
       if (state.tunnel === "down") {

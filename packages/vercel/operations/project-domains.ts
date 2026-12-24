@@ -1,3 +1,4 @@
+import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { VercelClient } from "../client";
 import { eachItem, pageSize, paginationSchema, takeItems } from "./pages";
@@ -18,8 +19,7 @@ const pageSchema = z.object({
   pagination: paginationSchema,
 });
 
-const pathOf = (project: string) =>
-  `/v9/projects/${encodeURIComponent(project)}/domains`;
+const pathOf = (project: string) => `/v9/projects/${pathPart(project)}/domains`;
 
 /** The domains attached to one project. */
 export async function listProjectDomains(
@@ -41,6 +41,6 @@ export function getProjectDomain(
   project: string,
   name: string,
 ) {
-  const path = `${pathOf(project)}/${encodeURIComponent(name)}`;
+  const path = `${pathOf(project)}/${pathPart(name)}`;
   return client.get(path, {}, projectDomainSchema);
 }

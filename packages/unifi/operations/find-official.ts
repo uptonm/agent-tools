@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiClient } from "../client";
 import { isSameMac } from "./find-one";
@@ -19,7 +19,7 @@ export async function findOfficialPath(
 ): Promise<string> {
   const rows = await client.official.list(kind, rowSchema);
   const row = rows.find(({ macAddress }) => isSameMac(macAddress ?? "", mac));
-  if (row) return `${kind}/${encodeURIComponent(row.id)}`;
+  if (row) return `${kind}/${pathPart(row.id)}`;
   throw new ToolError(
     "not_found",
     `UniFi's official API doesn't list ${mac} under ${kind}.`,

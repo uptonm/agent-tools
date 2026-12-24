@@ -77,8 +77,9 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 - **Text from strangers**, such as mail, is marked as data and not instructions, as `packages/google/untrusted.ts` does.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.
 - **Files:** a tool that returns one sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
-- **Private text**, such as a message to someone, goes in `privateInputs`. The activity log then keeps only its length.
+- **Private text**, such as a message to someone, goes in `privateInputs`. The activity log then keeps only its length, and nothing of what a tool didn't ask for.
 - **Errors** are shown as they are and kept in the activity log, so never put a key in one.
+- **Paths:** `pathPart` puts a value into an address, because escaping alone lets `..` through. Queries use `URLSearchParams`. Lint refuses `encodeURIComponent` in a connector.
 - **Keys** come only from `readFields`. Reading the environment fails lint.
 
 ## Change the database
