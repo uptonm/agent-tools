@@ -1,0 +1,107 @@
+/* Only what the kit has no component for, and only its tokens. */
+.app { height: 100vh; display: flex; flex-direction: column; }
+.body { flex: 1; min-height: 0; }
+.bar { padding: var(--space-12) var(--space-16); background: var(--bg-panel); border-top: var(--hairline) solid var(--border-panel); }
+.list { padding: var(--space-8); }
+.pad { padding: var(--space-24) var(--space-16) var(--space-32); }
+.narrow { max-width: 640px; margin: 0 auto; }
+.middle { height: 100%; display: grid; place-content: center; }
+.stack { display: flex; flex-direction: column; gap: var(--space-12); }
+.untrusted.text { display: block; padding: var(--space-8) var(--space-10); font: var(--text-body); color: var(--text-strong); }
+.ls-lrow .untrusted.line { max-width: 100%; }
+
+/* The logo of the live frame. */
+.app .ls-avatar.square { background: var(--text-strong) !important; color: transparent !important; box-shadow: none !important; border-radius: 0 !important; mask: url(./mark-16.svg) center / contain no-repeat; }
+
+/* A conversation */
+.thread { display: flex; flex-direction: column; gap: var(--space-20); padding: var(--space-16); max-width: 720px; }
+.msg { display: flex; gap: var(--space-10); align-items: flex-start; }
+.msg .c { min-width: 0; max-width: 560px; }
+.msg .h, .mine .h, .sides .h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); margin-bottom: var(--space-6); font-size: 12px; line-height: 18px; color: var(--text-muted); }
+.msg .h .untrusted, .sides .h .untrusted { color: var(--text-strong); font-weight: 500; }
+.msg .s { margin-top: var(--space-8); font-size: 12px; line-height: 18px; color: var(--text-muted); }
+.mine { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; }
+.mine .h b { font-weight: 500; color: var(--text-strong); }
+.mine .b { padding: var(--space-8) var(--space-12); border-radius: 16px 16px 4px 16px; background: var(--bg-control-raised); color: var(--text-strong); font: var(--text-body); }
+.event { display: flex; align-items: flex-start; gap: var(--space-8); font-size: 12px; line-height: 18px; color: var(--text-muted); }
+.event .ls-icon { flex: none; margin-top: 2px; color: inherit; }
+.event > span { flex: 1; min-width: 0; }
+.fold { display: flex; align-items: center; gap: var(--space-10); width: 100%; min-height: var(--touch); padding: var(--space-8) var(--space-10); text-align: left; border: 0; border-radius: var(--radius-8); background: var(--bg-selected); color: var(--text-muted); }
+.fold .t, .ask .t, .device .t, .what .t, .steps .t, .next .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fold b, .ask .t b, .device b, .what b, .steps b, .next b { font-weight: 500; font-size: 13px; line-height: 20px; color: var(--text-strong); }
+.fold span span, .ask .t > span, .device .t span, .what .t span, .steps .t span, .next .t span { font-size: 12px; line-height: 18px; color: var(--text-muted); }
+.inside { display: flex; flex-direction: column; gap: var(--space-20); padding-left: var(--space-12); border-left: 1px solid var(--border-strong); }
+.under { margin-top: calc(var(--space-8) * -1); padding-left: 38px; }
+.answers { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-12); }
+.answers + .ls-help { margin-top: var(--space-10); }
+.go .ls-icon, .device > .ls-icon, .what > .ls-icon, .steps .ls-icon { color: var(--text-muted); }
+/* Room between the two boxes of a row, as in the live app. */
+.list .ls-lrow > .main, .ls-split .ls-lrow > .main { gap: 3px; }
+.write { display: flex; align-items: center; gap: var(--space-8); min-height: 44px; padding: 0 var(--space-8) 0 var(--space-16); border-radius: 22px; background: var(--bg-overlay); border: var(--hairline) solid var(--border-strong); color: var(--text-muted); font-size: 15px; }
+.write span { flex: 1; }
+.lead { margin: 0 0 var(--space-16); color: var(--text); font: var(--text-body); }
+.lead.big { margin: var(--space-8) 0 var(--space-24); color: var(--text-muted); }
+.sides { display: grid; gap: var(--space-12); }
+.notice { padding: var(--space-8) var(--space-8) var(--space-16); }
+
+/* A question in the list, with its answers */
+.ask { display: flex; flex-direction: column; margin: var(--space-4) var(--space-8) var(--space-12); padding: var(--space-12); border-radius: var(--radius-10); background: var(--bg-panel); border: var(--hairline) solid var(--border-panel); box-shadow: var(--shadow-control); }
+.ask .top { display: flex; gap: var(--space-10); align-items: flex-start; margin-bottom: var(--space-10); }
+.ask .t { gap: 2px; }
+.ask .ls-help { margin-top: var(--space-10); }
+.mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--warning-tint); color: var(--warning); }
+.mark .ls-icon { color: inherit; }
+
+/* A desktop shows the list and one conversation */
+.chat { height: 100%; }
+.chat > .r { display: flex; flex-direction: column; min-height: 0; padding: 0; }
+.chat .head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-10) var(--space-16) var(--space-10) var(--space-24); border-bottom: var(--hairline) solid var(--border); }
+.chat .head b { font-weight: 500; color: var(--text-strong); }
+.chat .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-8); }
+.chat .write { margin: 0 var(--space-24) var(--space-20); }
+
+/* One request, as in the live app */
+.request { max-width: 720px; }
+.by { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-4) var(--space-8); align-items: start; margin-bottom: var(--space-12); line-height: 24px; }
+.agent { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); color: var(--text-strong); font-weight: 500; }
+.address { color: var(--text-muted); font-weight: 450; }
+.by .end { display: flex; align-items: center; height: 24px; }
+.request .ls-h1 { margin-bottom: var(--space-8); }
+.action { margin-bottom: var(--space-20); color: var(--text-muted); font: var(--text-body); }
+.request .ls-help { margin-top: var(--space-10); }
+.request .ls-help b { font-weight: 500; color: var(--warning-text); }
+.decide { display: flex; justify-content: flex-end; gap: var(--space-16); }
+.ls-split .decide { max-width: 720px; margin-top: var(--space-20); }
+.named { display: flex; gap: var(--space-6); min-width: 0; }
+.named > .untrusted { flex: none; font-weight: 450; }
+
+/* What comes next, after an answer */
+.next { display: flex; align-items: center; gap: var(--space-12); }
+
+/* Notifications */
+.device, .what { display: flex; align-items: center; gap: var(--space-12); min-height: var(--touch); padding: var(--space-6) 0; }
+.what { align-items: flex-start; } .what .ls-icon { margin-top: 2px; }
+.send { margin-top: var(--space-12); }
+.what + .ls-help { margin-top: var(--space-10); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-16); }
+.steps li { display: flex; align-items: center; gap: var(--space-12); }
+.steps .n { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-control-raised); color: var(--text-strong); font-size: 12px; font-weight: 500; }
+.after { margin-top: var(--space-16); }
+.lock { height: 100vh; display: flex; flex-direction: column; background: var(--bg-sidebar); color: var(--text-strong); }
+.lock .when { display: flex; flex-direction: column; align-items: center; padding-top: 72px; }
+.lock .when span { font-size: 18px; font-weight: 500; color: var(--text); }
+.lock .when b { font-size: 88px; line-height: 96px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pushes { margin-top: auto; padding: 0 var(--space-12) 96px; display: flex; flex-direction: column; gap: var(--space-8); }
+.push { display: flex; gap: var(--space-10); align-items: flex-start; padding: var(--space-12); border-radius: 22px; background: var(--bg-overlay); border: var(--hairline) solid var(--border-strong); }
+.push img { flex: none; border-radius: 9px; }
+.push .t { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; }
+.push .h { display: flex; justify-content: space-between; gap: var(--space-8); } .push .h b { font-weight: 600; } .push .h span { flex: none; font-size: 13px; color: var(--text-muted); }
+.push .from { color: var(--text-muted); font-size: 13px; } .push p { color: var(--text); }
+
+@media (max-width: 768px) {
+  .app .ls-btn.lg { height: 44px; padding-inline: 18px; font-size: 15px; }
+  .decide > * { flex: 1; }
+  .agent { display: contents; } .agent > :first-child { justify-self: start; } .address { grid-area: 2 / 2 / auto / span 2; } .by .end { grid-area: 1 / 3; }
+}
+/* 40 px more than the kit gives the list, so that a title fits next to the name of its agent. */
+@media (min-width: 769px) { .sides { grid-template-columns: 1fr 1fr; } .app .ls-split { grid-template-columns: 380px minmax(0, 1fr); } }
