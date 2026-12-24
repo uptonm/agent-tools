@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Connectors</title>
+    <link rel="stylesheet" href="a.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="a-connectors.html" style="text-decoration: none">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 4.5v13M5 11h12" fill="none" stroke="var(--text)" stroke-width="2" />
+          <circle cx="5" cy="4.5" r="3" fill="var(--text)" />
+          <circle cx="5" cy="17.5" r="3" fill="var(--text)" />
+          <circle cx="17" cy="11" r="3" fill="var(--live)" />
+        </svg>
+        Agent Tools
+      </a>
+      <nav>
+        <a href="a-connectors.html" aria-current="page">Connectors</a>
+        <a href="a-activity.html">Activity</a>
+        <a href="a-machines.html">Machines</a>
+        <a href="a-server-setup.html">Server setup</a>
+      </nav>
+      <div class="find"><span class="icon i-find"></span>Find a service<kbd>/</kbd></div>
+      <button type="button" class="me" aria-label="Your account">A</button>
+    </header>
+    <main>
+      <div class="head">
+        <div>
+          <h1>Connectors</h1>
+          <p>The services your agents can use.</p>
+        </div>
+        <div class="gauge">
+          <ol aria-hidden="true"><i class="on"></i><i class="on"></i><i class="warn"></i><i class="on"></i><i class="none"></i><i class="none"></i><i class="on"></i><i class="gap"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="none"></i></ol>
+          <ul class="key">
+            <li><span class="mark ok"></span>4 connected</li>
+            <li><span class="mark attention"></span>1 needs you</li>
+            <li><span class="mark cut"></span>5 can't be reached</li>
+            <li><span class="mark empty"></span>3 to connect</li>
+          </ul>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="group">
+          <h2>Cloud</h2>
+          <p>4 of 7 connected</p>
+        </div>
+        <div class="cols on-line"><span>Service</span><span>Connected to</span><span>Last used</span><span>Status</span></div>
+        <ul>
+          <li class="row on-line live">
+            <span class="node"><span class="mark ok" role="img" aria-label="Connected"></span></span>
+            <span class="tile" aria-hidden="true">Gh</span>
+            <h3><a href="a-connector.html">GitHub</a></h3>
+            <p class="to">ada-dev, 14 repos</p>
+            <p class="used">2 min ago</p>
+            <p class="state">Connected</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line live here">
+            <span class="node"><span class="mark ok" role="img" aria-label="Connected"></span></span>
+            <span class="tile" aria-hidden="true">Li</span>
+            <h3><a href="a-connector.html">Linear</a></h3>
+            <p class="to">Fernwood, as Ada Moreno</p>
+            <p class="used">8 min ago</p>
+            <p class="state">Connected</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line warn">
+            <span class="node"><span class="mark attention" role="img" aria-label="Needs attention"></span></span>
+            <span class="tile" aria-hidden="true">Go</span>
+            <h3><a href="a-connector.html">Google</a></h3>
+            <p class="to">ada@example.com</p>
+            <p class="used">Yesterday</p>
+            <p class="state">Sign-in has ended</p>
+            <div class="act"><button type="button" class="button primary">Reconnect</button></div>
+          </li>
+          <li class="row on-line live">
+            <span class="node"><span class="mark ok" role="img" aria-label="Connected"></span></span>
+            <span class="tile" aria-hidden="true">Cf</span>
+            <h3><a href="a-connector.html">Cloudflare</a></h3>
+            <p class="to">fernwood.example, 3 zones</p>
+            <p class="used">3 days ago</p>
+            <p class="state">Connected</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line">
+            <span class="node"><span class="mark empty" role="img" aria-label="Not connected"></span></span>
+            <span class="tile" aria-hidden="true">Di</span>
+            <h3><a href="a-connector.html">Discord</a></h3>
+            <p class="to"></p>
+            <p class="used">Never</p>
+            <p class="state">Not connected</p>
+            <div class="act"><button type="button" class="button primary">Connect</button></div>
+          </li>
+          <li class="row on-line">
+            <span class="node"><span class="mark unset" role="img" aria-label="Not set up"></span></span>
+            <span class="tile" aria-hidden="true">Sp</span>
+            <h3><a href="a-connector.html">Spotify</a></h3>
+            <p class="to"></p>
+            <p class="used">Never</p>
+            <p class="state">Not set up on this server</p>
+            <div class="act"><a class="button" href="a-server-setup.html">Set up</a></div>
+          </li>
+          <li class="row on-line last live">
+            <span class="node"><span class="mark ok" role="img" aria-label="Connected"></span></span>
+            <span class="tile" aria-hidden="true">Ve</span>
+            <h3><a href="a-connector.html">Vercel</a></h3>
+            <p class="to">fernwood, 6 projects</p>
+            <p class="used">Yesterday</p>
+            <p class="state">Connected</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <div class="group">
+          <h2>Home lab</h2>
+          <p>Through your home box</p>
+        </div>
+        <div class="box on-line dead first">
+          <span class="node"><span class="mark failed" role="img" aria-label="Offline"></span></span>
+          <div>
+            <h3 class="is-bad">Home box is offline</h3>
+            <p><span class="long">home-server, last</span><span class="short">Last</span> seen 42 min ago</p>
+          </div>
+          <a class="button" href="a-home-box.html">Fix it</a>
+        </div>
+        <ul>
+          <li class="row on-line dead dim">
+            <span class="node"><span class="mark cut" role="img" aria-label="Can't be reached"></span></span>
+            <span class="tile" aria-hidden="true">Ha</span>
+            <h3><a href="a-connector.html">Home Assistant</a></h3>
+            <p class="to">homeassistant.local</p>
+            <p class="used">46 min ago</p>
+            <p class="state">Can't be reached</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line dead dim">
+            <span class="node"><span class="mark cut" role="img" aria-label="Can't be reached"></span></span>
+            <span class="tile" aria-hidden="true">So</span>
+            <h3><a href="a-connector.html">Sonos</a></h3>
+            <p class="to">6 speakers</p>
+            <p class="used">Yesterday</p>
+            <p class="state">Can't be reached</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line dead dim">
+            <span class="node"><span class="mark cut" role="img" aria-label="Can't be reached"></span></span>
+            <span class="tile" aria-hidden="true">Un</span>
+            <h3><a href="a-connector.html">UniFi</a></h3>
+            <p class="to">192.168.1.1</p>
+            <p class="used">2 days ago</p>
+            <p class="state">Can't be reached</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line dead dim">
+            <span class="node"><span class="mark cut" role="img" aria-label="Can't be reached"></span></span>
+            <span class="tile" aria-hidden="true">Pr</span>
+            <h3><a href="a-connector.html">Protect</a></h3>
+            <p class="to">4 cameras</p>
+            <p class="used">Yesterday</p>
+            <p class="state">Can't be reached</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line dead dim">
+            <span class="node"><span class="mark cut" role="img" aria-label="Can't be reached"></span></span>
+            <span class="tile" aria-hidden="true">Be</span>
+            <h3><a href="a-connector.html">Beszel</a></h3>
+            <p class="to">5 systems</p>
+            <p class="used">1 hr ago</p>
+            <p class="state">Can't be reached</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+          <li class="row on-line dead last dim">
+            <span class="node"><span class="mark empty" role="img" aria-label="Not connected"></span></span>
+            <span class="tile" aria-hidden="true">Ku</span>
+            <h3><a href="a-connector.html">Uptime Kuma</a></h3>
+            <p class="to">Waits for the home box</p>
+            <p class="used">Never</p>
+            <p class="state">Not connected</p>
+            <div class="act"><span class="icon i-go"></span></div>
+          </li>
+        </ul>
+      </section>
+
+      <div class="keys">
+        <span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>Enter</kbd>Open</span><span><kbd>C</kbd>Connect</span><span><kbd>/</kbd>Find</span>
+      </div>
+    </main>
+    <nav class="tabs">
+      <a href="a-connectors.html" aria-current="page"><span class="icon i-plug"></span>Connectors</a>
+      <a href="a-activity.html"><span class="icon i-pulse"></span>Activity</a>
+      <a href="a-machines.html"><span class="icon i-machine"></span>Machines</a>
+      <a href="a-server-setup.html"><span class="icon i-setup"></span>Server setup</a>
+    </nav>
+  </body>
+</html>
