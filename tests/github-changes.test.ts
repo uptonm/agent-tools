@@ -4,6 +4,7 @@ import { rerouteGithub } from "./fake-github";
 import { SETUP } from "./fake-github-changes";
 import { HIDDEN_REPO, REPO, repo as repoData } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { GITHUB_CHANGES } from "./github-cases";
 
 /** Everything that changes something on GitHub, against a stand-in. */
 
@@ -560,30 +561,9 @@ test("builds are started, started again and stopped", async () => {
   }
 });
 
-/** One good call of each tool, and what the App needs for it. */
-const ONE_OF_EACH: [string, object, string][] = [
-  ["create_issue", { title: "A" }, "Issues"],
-  ["update_issue", { issue: "12", title: "A" }, "Issues"],
-  ["comment_on_issue", { issue: "12", body: "A" }, "Issues"],
-  ["label_issue", { item: "12", add: "bug" }, "Issues"],
-  ["assign_issue", { item: "12", add: "mona" }, "Issues"],
-  ["create_pr", { title: "A", head: "feature/x" }, "Pull requests"],
-  ["update_pr", { pr: "4", title: "A" }, "Pull requests"],
-  ["comment_on_pr", { pr: "4", body: "A" }, "Issues"],
-  ["review_pr", { pr: "4", body: "A" }, "Pull requests"],
-  ["merge_pr", { pr: "4" }, "Contents"],
-  ["create_branch", { branch: "a" }, "Contents"],
-  ["write_file", { path: "a", content: "a", message: "A" }, "Contents"],
-  ["create_release", { tag: "v3" }, "Contents"],
-  ["delete_branch", { branch: "old" }, "Contents"],
-  ["start_workflow", { workflow: "deploy.yml" }, "Actions"],
-  ["rerun_workflow", { run: 900 }, "Actions"],
-  ["cancel_workflow", { run: 902 }, "Actions"],
-];
-
 test("an App that may only read shows every change, and says which permission it lacks", async () => {
   const changing = github.tools.filter(({ effect }) => effect !== "read");
-  expect(ONE_OF_EACH.map(([name]) => `github_${name}`).toSorted()).toEqual(
+  expect(GITHUB_CHANGES.map(([name]) => `github_${name}`).toSorted()).toEqual(
     changing.map(({ name }) => name).toSorted(),
   );
   const onlyReads = createApp(
@@ -593,7 +573,7 @@ test("an App that may only read shows every change, and says which permission it
         .map((name) => [name, "read"]),
     ),
   );
-  for (const [name, input, permission] of ONE_OF_EACH) {
+  for (const [name, input, permission] of GITHUB_CHANGES) {
     await previewOf(name, input, onlyReads);
     await expect(change(name, input, onlyReads)).rejects.toMatchObject({
       code: "unauthorized",
@@ -606,14 +586,14 @@ test("an App that may only read shows every change, and says which permission it
 });
 
 test("nothing changes in an archived repo, or in one that the App can't see", async () => {
-  for (const [name, input] of ONE_OF_EACH) {
+  for (const [name, input] of GITHUB_CHANGES) {
     expect(await errorOf(name, { ...input, repo: HIDDEN_REPO })).toBe(
       `not_found: GitHub has no repo ${HIDDEN_REPO}, or the App can't see it.`,
     );
   }
   repoData.archived = true;
   try {
-    for (const [name, input] of ONE_OF_EACH) {
+    for (const [name, input] of GITHUB_CHANGES) {
       expect(await errorOf(name, input)).toBe(
         `invalid_input: ${REPO} is archived, so nothing in it can change.`,
       );

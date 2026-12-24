@@ -8,6 +8,7 @@ import { list } from "../packages/google/tools/inputs";
 import { issueRef, text } from "../packages/linear/tools/inputs";
 import { CLOUDFLARE_CASES } from "./cloudflare-cases";
 import { CONNECTOR_CASES } from "./connector-cases";
+import { GITHUB_CHANGES } from "./github-cases";
 import { changesThroughServers } from "./google-tools";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { callsOf } from "./tool-case";
@@ -135,6 +136,9 @@ const MORE_CALLS: Record<string, object> = {
   cloudflare_update_dns_record: { ...ZONE, proxied: "on", comment: "a" },
   cloudflare_delete_dns_record: ZONE,
   ...callsOf(CLOUDFLARE_CASES),
+  ...Object.fromEntries(
+    GITHUB_CHANGES.map(([name, input]) => [`github_${name}`, input]),
+  ),
 };
 const CALLS: Record<string, object> = Object.assign(
   {},
