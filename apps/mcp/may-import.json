@@ -22,6 +22,7 @@
     "packages/catalog",
     "server"
   ],
+  "clock": ["db/clock", "server"],
   "connect": [
     "calls/check-connector",
     "db",
@@ -59,7 +60,7 @@
     "packages/cloudflare/home-box",
     "server"
   ],
-  "jobs": ["connect/renew", "db"],
+  "jobs": ["clock", "connect/renew", "db"],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],

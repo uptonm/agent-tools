@@ -1,0 +1,67 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { getCache } from "@vercel/functions";
+import { z } from "zod";
+import { note as save } from "../server/note";
+import { codeOf } from "../server/trace";
+
+/**
+ * What a look reads instead of asking the database: when the next job is due.
+ * It's kept outside the database, in Vercel's Runtime Cache, which may forget
+ * it at any time. So nothing depends on it but how soon a job runs.
+ */
+export interface Note {
+  /** The earliest time that a job is due, in milliseconds. Null when nothing waits. */
+  readonly next: number | null;
+  /** When the database was last asked. A note counts for 6 hours from then. */
+  readonly askedAt: number;
+  /** The UTC day that `wakes` counts for, such as "2026-12-24". */
+  readonly day: string;
+  /** How often `clock` woke the database on that day. */
+  readonly wakes: number;
+}
+
+/** As much of Vercel's Runtime Cache as the note needs. Tests give a stand-in. */
+export interface NoteStore {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: unknown, options: { ttl: number }): Promise<void>;
+}
+
+const KEY = "note";
+/** A look must not hang on a cache that doesn't answer. */
+const PATIENCE_MS = 2_000;
+/** A day, so the count of wake-ups outlasts the 6 hours that `next` counts for. */
+const SECONDS_KEPT = 24 * 60 * 60;
+
+const noteSchema = z.object({
+  next: z.number().nullable(),
+  askedAt: z.number(),
+  day: z.string(),
+  wakes: z.number().int().min(0),
+});
+
+/** Vercel's cache for this project. Outside of Vercel, it's kept in memory. */
+export const runtimeCache = (): NoteStore => getCache({ namespace: "clock" });
+
+/** Undefined when there's none, when it isn't a note, and when the cache fails or takes too long. */
+export async function readNote(store: NoteStore): Promise<Note | undefined> {
+  const stop = new AbortController();
+  const tooSlow = sleep(PATIENCE_MS, undefined, { signal: stop.signal }).then(
+    () => undefined,
+    () => undefined,
+  );
+  try {
+    return noteSchema.safeParse(await Promise.race([store.get(KEY), tooSlow]))
+      .data;
+  } catch (error) {
+    console.error(`clock couldn't read its note. Error: ${codeOf(error)}.`);
+    return undefined;
+  } finally {
+    stop.abort();
+  }
+}
+
+/** Never throws, and gives up after 2 seconds. A note that isn't saved only costs a look that asks the database. */
+export const writeNote = (store: NoteStore, note: Note): Promise<void> =>
+  save("the note of clock", () => store.set(KEY, note, { ttl: SECONDS_KEPT }), {
+    patienceMs: PATIENCE_MS,
+  });
