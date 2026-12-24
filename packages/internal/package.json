@@ -2,7 +2,10 @@
   "name": "@agent-tools/internal",
   "private": true,
   "type": "module",
-  "exports": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./program": "./program.ts"
+  },
   "dependencies": {
     "zod": "4.6.7"
   }

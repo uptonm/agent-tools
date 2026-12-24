@@ -1,0 +1,63 @@
+import { access } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { ToolError } from "@agent-tools/internal";
+import { runProgram } from "@agent-tools/internal/program";
+
+const MAX_TEXT = 20_000;
+
+/** What a program said, without colors, and short enough to read. */
+export function readable(text: string): string {
+  const plain = stripVTControlCharacters(text).trim();
+  return plain.length > MAX_TEXT
+    ? `${plain.slice(0, MAX_TEXT)}\n... (${plain.length} characters)`
+    : plain;
+}
+
+export async function git(args: string[]): Promise<string> {
+  const { exitCode, stdout, stderr } = await runProgram("git", args, {
+    install: "Install it from https://git-scm.com.",
+  });
+  if (exitCode !== 0) throw new ToolError("upstream", readable(stderr));
+  return stdout.trim();
+}
+
+/** Any gt command sets Graphite up in a repository that doesn't have it, even one that only looks. */
+async function requireGraphite(): Promise<void> {
+  const folder = await git(["rev-parse", "--git-common-dir"]);
+  await access(join(resolve(folder), ".graphite_repo_config")).catch(() => {
+    throw new ToolError(
+      "not_found",
+      "Graphite isn't set up in this repository. Run `gt init` first.",
+    );
+  });
+}
+
+/**
+ * Runs gt in the current folder. It never asks anything, and nothing here
+ * passes a force flag. Give a value to a flag as `--flag=value`, so it can't
+ * be read as a flag of its own.
+ */
+export async function gt(args: string[], timeoutSeconds?: number) {
+  await requireGraphite();
+  const { exitCode, stdout, stderr } = await runProgram(
+    "gt",
+    [...args, "--no-interactive"],
+    {
+      install:
+        "Get it from https://graphite.com/docs/install-the-cli, then run `gt auth`.",
+      timeoutSeconds,
+    },
+  );
+  // A conflict and what to do about it are on stdout.
+  const output = readable(`${stdout}\n${stderr}`);
+  if (exitCode === 0) return { stdout, output };
+  const isMissing = /could not find branch|untracked branch/i.test(output);
+  throw new ToolError(isMissing ? "not_found" : "upstream", `gt: ${output}`);
+}
+
+/** Runs a gt command that changes something. */
+export async function act(args: string[], timeoutSeconds?: number) {
+  const { output } = await gt(args, timeoutSeconds);
+  return { output };
+}

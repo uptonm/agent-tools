@@ -3,6 +3,7 @@ import { flagsOf, parseFlags, usageOf } from "./args";
 import { fileBytes, saveFile } from "./files";
 import { callTool, getCatalog, getConnectorStatuses } from "./hosted-app";
 import { login } from "./login";
+import { callMachineTool, machineCatalog } from "./machine-tools";
 import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
 
 /** `linear_list_my_issues` becomes `linear list-my-issues`. */
@@ -12,7 +13,7 @@ function commandOf(tool: CatalogTool): string {
 }
 
 function help(catalog: CatalogTool[]): string {
-  const commands = catalog.map((tool) => {
+  const commands = [...machineCatalog, ...catalog].map((tool) => {
     const usage = [commandOf(tool), ...flagsOf(tool).map(usageOf)].join(" ");
     return `  ${usage}\n      ${tool.description}`;
   });
@@ -49,10 +50,35 @@ async function status(saved: SavedLogin): Promise<void> {
   if (statuses.some((each) => !each.status.ok)) process.exitCode = 1;
 }
 
+/** Calls a tool with what the flags say, then prints or saves what it returns. */
+async function runTool(
+  tool: CatalogTool,
+  flags: string[],
+  call: (input: Record<string, unknown>) => Promise<unknown>,
+): Promise<void> {
+  const values = await parseFlags(tool, flags, readPiped);
+  if (!tool.returnsFile) {
+    return console.log(JSON.stringify(await call(values), null, 2));
+  }
+  const { out, stdout, ...input } = values;
+  const output = await call(input);
+  if (stdout) return void (await Bun.write(Bun.stdout, fileBytes(output)));
+  const file = await saveFile(output, out?.toString());
+  console.log(JSON.stringify(file, null, 2));
+}
+
 /** Prints the result of a command. Throws a ToolError when it fails. */
 export async function run(argv: string[]): Promise<void> {
   const [service, action, ...flags] = argv;
   if (service === "login") return login(argv.slice(1));
+
+  const isAsked = (tool: CatalogTool) =>
+    commandOf(tool) === `${service} ${action}`;
+  const machineTool = machineCatalog.find(isAsked);
+  if (machineTool) {
+    const { name } = machineTool;
+    return runTool(machineTool, flags, (input) => callMachineTool(name, input));
+  }
 
   const saved = await readLogin();
   const wantsHelp = service === undefined || service === "--help";
@@ -66,23 +92,12 @@ export async function run(argv: string[]): Promise<void> {
   const catalog = await getCatalog(saved);
   if (wantsHelp) return console.log(help(catalog));
 
-  const tool = catalog.find(
-    (each) => commandOf(each) === `${service} ${action}`,
-  );
+  const tool = catalog.find(isAsked);
   if (!tool) {
     throw new ToolError(
       "invalid_input",
       `No such command.\n\n${help(catalog)}`,
     );
   }
-  const values = await parseFlags(tool, flags, readPiped);
-  if (!tool.returnsFile) {
-    const output = await callOrThrow(saved, tool, values);
-    return console.log(JSON.stringify(output, null, 2));
-  }
-  const { out, stdout, ...input } = values;
-  const output = await callOrThrow(saved, tool, input);
-  if (stdout) return void (await Bun.write(Bun.stdout, fileBytes(output)));
-  const file = await saveFile(output, out?.toString());
-  console.log(JSON.stringify(file, null, 2));
+  return runTool(tool, flags, (input) => callOrThrow(saved, tool, input));
 }
