@@ -15,6 +15,8 @@ import { listReleasesTool } from "./tools/list-releases";
 import { listRunsTool } from "./tools/list-runs";
 import { searchCodeTool } from "./tools/search-code";
 
+export { readRelease } from "./operations/release-files";
+
 export const github: Connector = {
   service: "github",
   label: "GitHub",

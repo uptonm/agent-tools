@@ -4,10 +4,11 @@ import { freePort } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
 
-/** Builds the CLI as a release does, from `repo`. */
-export async function buildCli(outfile: string, repo = REPO) {
+/** Builds the CLI as a release does, from `repo`. With a number, it is that release. */
+export async function buildCli(outfile: string, repo = REPO, release?: number) {
+  const number = release ? ["--define", `RELEASE=${release}`] : [];
   const { exitCode, stderr } = Bun.spawnSync(
-    ["sh", "apps/cli/build.sh", "--outfile", outfile],
+    ["sh", "apps/cli/build.sh", ...number, "--outfile", outfile],
     { cwd: repo, stdout: "ignore", stderr: "pipe" },
   );
   if (exitCode !== 0) throw new Error(stderr.toString());
@@ -66,6 +67,7 @@ export async function startServe(
   return {
     port: onPort,
     waitFor,
+    exited: child.exited,
     /** Everything it printed. */
     output: () => output,
     async stop() {

@@ -19,12 +19,12 @@ interface Attempt {
 const base64url = (value: unknown) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
-/** Clerk's address is always https, so the CLI needs a certificate to trust. */
+/** For the fakes whose address is always https, so the CLI needs a certificate to trust. */
 export function createCertificate(folder: string) {
   const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
   const { exitCode, stderr } = Bun.spawnSync(
     `openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fake-clerk
-      -addext subjectAltName=IP:127.0.0.1,DNS:localhost -keyout ${key} -out ${cert}`.split(
+      -addext subjectAltName=IP:127.0.0.1,DNS:localhost,DNS:release-assets.githubusercontent.com -keyout ${key} -out ${cert}`.split(
       /\s+/,
     ),
   );

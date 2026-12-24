@@ -1,7 +1,7 @@
 import { type HomeBoxAsk, ToolError } from "@agent-tools/internal";
 import { findHomeBox, type HomeBox } from "../db/home-box";
 import { serveCodeId } from "../settings";
-import { EXPLANATIONS, type Problem } from "./problems";
+import { EXPLANATIONS, type Problem, UPGRADE_BOX } from "./problems";
 import { ask } from "./send";
 
 /** After these, nobody knows whether the box had already started. It never got the others, or refused them. */
@@ -41,7 +41,7 @@ export async function askHomeBox(
       if (!known) {
         throw new ToolError(
           "home_box_outdated",
-          `The home box runs an older agent-tools CLI, without this version of ${name}. Update it and restart agent-tools serve.`,
+          `The home box runs an older agent-tools CLI, without this version of ${name}. To update it, run this there: ${UPGRADE_BOX}`,
         );
       }
       if (result.ok) return result.output;

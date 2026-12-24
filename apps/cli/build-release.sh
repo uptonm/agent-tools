@@ -1,14 +1,15 @@
 #!/bin/sh
-# Builds the CLI for every platform into dist/release, with their checksums.
-# The same code and the same Bun give the same bytes, so equal checksums mean
-# the CLI didn't change.
+# Builds release number $1 of the CLI, for every platform, into dist/release,
+# with their checksums. The same number, code and Bun give the same bytes. So if
+# building the last release's number again gives other checksums, the CLI changed.
 set -eu
+number=$1
 
 out=dist/release
 rm -rf "$out"
 
 build() {
-  sh apps/cli/build.sh --target="$2" --outfile "$out/$1"
+  sh apps/cli/build.sh --target="$2" --define "RELEASE=$number" --outfile "$out/$1"
 }
 # "baseline" also runs on processors without AVX2.
 build agent-tools-linux-x64 bun-linux-x64-baseline

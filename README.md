@@ -84,14 +84,18 @@ MCP clients connect to `/api/mcp` with a machine's token as the bearer, until ag
 [`ci.yml`](.github/workflows/ci.yml) runs `bun run check` and builds the CLI on every pull request. On `main` it goes on, one step after the other:
 
 1. **Deploy**, only if the checks passed. Vercel builds the app, runs new migrations and then goes live. If the build or a migration fails, the old version stays up.
-2. **Release**, only if the CLI's bytes differ from the last release. It's numbered `v1`, `v2` and so on, and holds the three binaries and `SHA256SUMS`.
+2. **Release**, only if the CLI changed: CI builds the last release's number again and compares the bytes. It's numbered `v1`, `v2` and so on, and holds the three binaries and `SHA256SUMS`. Each binary knows its number.
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.
 
-To install a release, on Linux x64 for example:
+`agent-tools upgrade` replaces the CLI with the newest release, without a GitHub login, and `agent-tools version` says whether there is one. The hosted app gives a signed-in machine an address on GitHub's own storage that works for a few minutes. It finds it with its GitHub App, which has to be installed on this repo.
+
+`upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
+
+v18 and older have no `upgrade`. To install a release over one of those, on Linux x64 for example:
 
 ```sh
-gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools
+gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools --clobber
 chmod +x agent-tools
 ```
 

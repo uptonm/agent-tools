@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { findHomeBox } from "../../db/home-box";
-import { EXPLANATIONS } from "../../home-box/problems";
+import { EXPLANATIONS, UPGRADE_BOX } from "../../home-box/problems";
 import { isOutdated } from "../../home-box/request";
 import type { Sent } from "../../home-box/send";
 import { ConnectorsAnswering } from "./connectors-answering";
@@ -87,9 +87,8 @@ export function Parts(props: { box: SavedBox; sent: Sent; userId: string }) {
       {isOnline && isOutdated(sent.reply.code) && (
         <p>
           <strong>The home box runs an older CLI than this app.</strong> Calls
-          still work, except for tools it doesn't have yet. To update it,
-          install the latest release there and restart{" "}
-          <code>agent-tools serve</code>.
+          still work, except for tools it doesn't have yet. To update it, run{" "}
+          this there: <code>{UPGRADE_BOX}</code>
         </p>
       )}
       {!isOnline && (

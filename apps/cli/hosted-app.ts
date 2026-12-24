@@ -1,13 +1,15 @@
 import {
   type CatalogTool,
+  type CliPlatform,
   type ConnectorStatus,
   catalogSchema,
+  cliDownloadSchema,
+  cliReleaseSchema,
   cliSignInSchema,
   connectorStatusesSchema,
   homeBoxTokenSchema,
   machineTokenSchema,
   ToolError,
-  type ToolResult,
   toolResultSchema,
 } from "@agent-tools/internal";
 import type { z } from "zod";
@@ -100,14 +102,33 @@ export async function getHomeBoxToken(
   return token ?? undefined;
 }
 
+/** For an answer that is a ToolResult: its output, or its error as ours. */
+async function ask(
+  { app, token }: SavedLogin,
+  path: string,
+  body?: unknown,
+): Promise<unknown> {
+  const result = await send(app, path, toolResultSchema, { token, body });
+  if (result.ok) return result.output;
+  const { code, message, preview } = result.error;
+  throw new ToolError(code, message, { preview });
+}
+
 export function callTool(
   login: SavedLogin,
   name: string,
   input: Record<string, unknown>,
-): Promise<ToolResult> {
-  const path = `/api/tools/${encodeURIComponent(name)}`;
-  return send(login.app, path, toolResultSchema, {
-    token: login.token,
-    body: input,
-  });
+): Promise<unknown> {
+  return ask(login, `/api/tools/${encodeURIComponent(name)}`, input);
+}
+
+/** The number of the newest release. */
+export async function getNewestRelease(login: SavedLogin): Promise<number> {
+  return cliReleaseSchema.parse(await ask(login, "/api/cli/release")).release;
+}
+
+export async function getDownload(login: SavedLogin, platform: CliPlatform) {
+  return cliDownloadSchema.parse(
+    await ask(login, "/api/cli/release", { platform }),
+  );
 }
