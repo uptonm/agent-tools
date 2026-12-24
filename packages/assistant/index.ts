@@ -8,18 +8,20 @@ import { tools } from "./tools";
 export const assistant: HomeBoxConnector = {
   service: "assistant",
   label: "Home Assistant",
-  about: "the home: lights, heating, switches and sensors",
+  about: "the home: lights, heating, switches, locks, sensors and to-do lists",
   cardText: "Lights, climate and automations.",
   group: "home",
   abilities: {
     look: [
       "See lights, sensors and history",
-      "See calendars and camera pictures",
+      "See calendars, lists and camera pictures",
     ],
     change: [
       "Control lights, switches and climate",
+      "Keep to-do lists and calendars",
       "Run scenes, scripts and automations",
-      "Do anything else it can, such as unlock a door",
+      "Open covers and unlock doors",
+      "Send notifications, and all else it can do",
     ],
   },
   runsOn: "home-box",

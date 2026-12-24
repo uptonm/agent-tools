@@ -2,7 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import type { AssistantClient } from "../client";
 import { findEntity, findState } from "./find-entity";
 import { callService } from "./services";
-import { friendlyName } from "./states";
+import { nameOf } from "./states";
 
 export const ACTIONS = ["on", "off", "toggle"] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -42,11 +42,10 @@ export async function describeSwitch(
   { ref, action }: { ref: string; action: Action },
 ): Promise<string> {
   const entity = await findState(client, switchFor(ref));
-  const { entity_id, state } = entity;
-  const name = friendlyName(entity);
+  const { state } = entity;
   const next = action === "toggle" ? { on: "off", off: "on" }[state] : action;
   return [
-    `${name ? `${name} (${entity_id})` : entity_id} is ${state} now.`,
+    `${nameOf(entity)} is ${state} now.`,
     next === state ? "Nothing would change." : next && `Then it's ${next}.`,
   ]
     .filter(Boolean)
