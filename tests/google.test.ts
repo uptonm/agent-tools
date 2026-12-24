@@ -7,6 +7,7 @@ import {
   accessTo,
   approve,
   GOOGLE_CLIENT,
+  OLD_SCOPES,
   SCOPES,
 } from "./fake-google-sign-in";
 
@@ -477,7 +478,7 @@ test("access the user didn't allow is explained, and the rest works", async () =
   expect(await errorOf(call("drive_list_files", {}, some))).toEqual({
     code: "unauthorized",
     message:
-      "Google access doesn't include Google Drive. Disconnect Google on the Connectors page, then connect it again and tick its box.",
+      "Google access doesn't include Google Drive. Connect Google again on the Connectors page and tick every box.",
   });
   const filter = { from: "a", archive: true, confirm };
   expect(
@@ -496,6 +497,24 @@ test("access the user didn't allow is explained, and the rest works", async () =
   expect(await status(everything)).toMatchObject({
     notGranted: null,
     storage: "1.5 GB used of 16.1 GB",
+  });
+});
+
+test("a sign-in from before the longer list does all that it did, and misses nothing", async () => {
+  const before = contextWith(accessTo(OLD_SCOPES));
+  for (const [name, input] of [
+    ["drive_list_files", {}],
+    ["drive_download_file", { file: "Invoice.pdf" }],
+    ["drive_export_file", { file: "Budget", format: "csv" }],
+    ["calendar_list_calendars", {}],
+    ["gmail_list_filters", {}],
+  ] as const) {
+    expect(await call(name, input, before)).toEqual(await call(name, input));
+  }
+  expect(await status(before)).toEqual(await status(everything));
+  expect(await status(before)).toMatchObject({
+    access: "Gmail, Gmail settings and filters, Google Calendar, Google Drive",
+    notGranted: null,
   });
 });
 

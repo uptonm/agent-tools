@@ -103,6 +103,15 @@ test("the old key works until Linear is connected, through every step on the way
   expect(page).not.toContain(OLD);
   expect(page).toContain(">Disconnect Linear<");
 
+  // While it works, connecting again gets a new sign-in, and the old one works until then.
+  const more = approve(
+    await clients.pressConnect(browser, "Linear", "Connect again"),
+  );
+  expect((await callBoth()).exitCode).toBe(0);
+  await browser.open(more.pathname + more.search);
+  expect((await callBoth()).exitCode).toBe(0);
+  expect(stateOn(await see())).toBe("Working");
+
   // When the sign-in ends, the old key doesn't quietly take over.
   await browser.submit("/connectors/linear", ">Disconnect Linear");
   await clients.connectLinear(browser, { isRemoved: true });

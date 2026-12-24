@@ -314,7 +314,7 @@ async function fakeFetch(
   if (!scopes) return refuse(401, "authError", "Invalid Credentials");
   const path = url.pathname.split("/").slice(1).map(decodeURIComponent);
   const [api, , ...rest] = path;
-  const isAllowed = (scope: string) => scopes.includes(scope);
+  const isAllowed = (...any: string[]) => any.some((s) => scopes.includes(s));
   const noAccess = () => refuse(403, "insufficientPermissions");
   const query = url.searchParams;
 
@@ -324,7 +324,9 @@ async function fakeFetch(
       : noAccess();
   }
   if (api === "drive") {
-    return isAllowed(SCOPES.drive) ? drive(rest, query) : noAccess();
+    return isAllowed(SCOPES.drive, `${SCOPES.drive}.readonly`)
+      ? drive(rest, query)
+      : noAccess();
   }
   const isSetting = rest[2] === "settings" && request.method !== "GET";
   return isAllowed(isSetting ? SCOPES.gmailSettings : SCOPES.gmail)
