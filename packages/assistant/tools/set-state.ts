@@ -8,6 +8,7 @@ export const setStateTool = defineAssistantTool({
   description:
     "Overwrite what Home Assistant believes an entity's state is. It doesn't command the device, and lasts until the next update. Automations that watch the entity react to it, and those can do anything. To control a device, use assistant_call_service. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z.strictObject({
     entity: entityId.describe("The entity id, such as sensor.virtual."),
     state: z.string().min(1).describe("The new state."),

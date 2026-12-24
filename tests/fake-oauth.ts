@@ -185,6 +185,7 @@ function createConnection(
 export const createCloudConnector = (url: string): Connector => ({
   ...base,
   service: "linear",
+  access: "read",
   fields: { team: { ...field, label: "team", required: false } },
   connection: {
     ...createConnection(
@@ -207,6 +208,7 @@ export const createCloudConnector = (url: string): Connector => ({
 export const createOwnServerConnector = (): Connector => ({
   ...base,
   service: "assistant",
+  access: "read",
   fields: { address: { ...field, label: "address", isAddress: true } },
   connection: createConnection(
     ({ settings }) => settings.address ?? "",

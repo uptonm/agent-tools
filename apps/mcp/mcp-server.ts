@@ -1,4 +1,4 @@
-import type { Connector, ToolResult } from "@agent-tools/internal";
+import type { Connector, Tool, ToolResult } from "@agent-tools/internal";
 import { Server } from "@modelcontextprotocol/server";
 import { ANSWER_TOOL, getAnswer } from "./approvals/answer";
 import { attempt } from "./attempt";
@@ -13,11 +13,21 @@ import {
   findFor,
   refuse,
 } from "./few-tools";
-import { mayCall } from "./may-call";
+import { mayCall, refusalFor } from "./may-call";
 import { toMcp } from "./mcp-result";
 import { toMcpTool } from "./mcp-tool";
 import { offeredConnectors } from "./offered";
 import { MANY_TOOLS } from "./tool-list";
+
+const ASKS_FIRST = "The owner has to approve each call before it runs.";
+
+/** The tool as this caller sees it, or nothing when it may not call it. */
+function show(caller: Caller, connector: Connector, tool: Tool): Tool[] {
+  const verdict = mayCall(caller, connector, tool);
+  if (verdict === "refuse") return [];
+  if (verdict === "run") return [tool];
+  return [{ ...tool, description: `${tool.description} ${ASKS_FIRST}` }];
+}
 
 /** A machine gets every tool. An agent only gets what it may call, of services that are connected. Services without any are left out. */
 async function connectorsFor(caller: Caller): Promise<Connector[]> {
@@ -26,9 +36,7 @@ async function connectorsFor(caller: Caller): Promise<Connector[]> {
   return (await list(caller.userId))
     .map((connector) => ({
       ...connector,
-      tools: connector.tools.filter(
-        (tool) => mayCall(caller, connector, tool) !== "refuse",
-      ),
+      tools: connector.tools.flatMap((tool) => show(caller, connector, tool)),
     }))
     .filter(({ tools }) => tools.length > 0);
 }
@@ -38,11 +46,18 @@ async function listTools(caller: Caller) {
   const all = connectors.flatMap(({ tools }) => tools);
   if (caller.kind === "machine") return all;
 
-  const { toolList, levels } = caller;
+  const { toolList, isWaiting } = caller;
   const isSearch =
     toolList === "auto" ? all.length > MANY_TOOLS : toolList === "search";
-  const tools = isSearch ? describeFewTools(connectors) : all;
-  const hasToAsk = [...levels.values()].includes("ask");
+  // Many agents read their list only once. With these two, one that waits can
+  // start as soon as it's allowed.
+  const tools =
+    isWaiting || isSearch
+      ? describeFewTools(connectors, refusalFor(caller, "any tool"))
+      : all;
+  const hasToAsk = connectors.some((connector) =>
+    connector.tools.some((tool) => mayCall(caller, connector, tool) === "ask"),
+  );
   return hasToAsk ? [ANSWER_TOOL, ...tools] : tools;
 }
 
@@ -57,7 +72,13 @@ async function call(
 ): Promise<ToolResult> {
   if (name === ANSWER_TOOL.name) return getAnswer(caller, input);
   if (caller.kind === "agent" && name === FIND_TOOLS) {
-    return attempt(async () => findFor(await connectorsFor(caller), input));
+    return attempt(async () =>
+      findFor(
+        await connectorsFor(caller),
+        input,
+        refusalFor(caller, "any tool"),
+      ),
+    );
   }
   if (caller.kind === "agent" && name === CALL_TOOL) {
     const { data, error } = callInput.safeParse(input);
@@ -71,7 +92,11 @@ async function call(
 export function createMcpServer(caller: Caller): Server {
   const server = new Server(
     { name: "agent-tools", version: "0.0.0" },
-    { capabilities: { tools: {} } },
+    {
+      capabilities: { tools: {} },
+      ...(caller.kind === "agent" &&
+        caller.isWaiting && { instructions: refusalFor(caller, "any tool") }),
+    },
   );
   server.setRequestHandler("tools/list", async () => ({
     tools: (await listTools(caller)).map(toMcpTool),

@@ -26,6 +26,7 @@ export const cloudflare: Connector = {
     change: ["Create, change and delete DNS records"],
   },
   runsOn: "hosted",
+  access: "ask",
   fields,
   connection,
   tools: [

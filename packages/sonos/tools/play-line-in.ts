@@ -8,6 +8,7 @@ export const playLineInTool = defineSonosTool({
   description:
     "Play a Sonos speaker's line-in or TV sound in a room, instead of what is on. The room leaves its group. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({
     room,
     source: text()

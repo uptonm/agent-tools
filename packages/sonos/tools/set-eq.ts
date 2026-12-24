@@ -11,6 +11,7 @@ export const setEqTool = defineSonosTool({
   description:
     "Change the sound settings of one Sonos room. Leaves alone what you don't send. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z
     .strictObject({
       room,

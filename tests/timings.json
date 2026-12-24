@@ -1,8 +1,10 @@
 {
   "version": 1,
   "files": {
+    "tests/agent-parts.test.ts": 1680,
     "tests/agent-sign-in.test.ts": 15972,
     "tests/agents.test.ts": 1284,
+    "tests/always-asks.test.ts": 785,
     "tests/approvals-page.test.ts": 14051,
     "tests/approvals.test.ts": 10300,
     "tests/assistant.test.ts": 99,
@@ -35,6 +37,7 @@
     "tests/machine-sign-in.test.ts": 19620,
     "tests/machine-tools.test.ts": 3669,
     "tests/modules.test.ts": 2,
+    "tests/new-agent.test.ts": 1062,
     "tests/oauth.test.ts": 2845,
     "tests/own-hosts.test.ts": 3372,
     "tests/parity.test.ts": 132,

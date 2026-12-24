@@ -8,6 +8,7 @@ export const setPlayModeTool = defineSonosTool({
   description:
     "Change repeat, shuffle or crossfade in a Sonos group. Leaves alone what you don't send. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z
     .strictObject({
       room: optionalRoom,

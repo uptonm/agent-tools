@@ -20,6 +20,7 @@ export const submitStackTool = defineTool({
   description:
     "Push the stack, and open or update its pull requests. Refuses to overwrite a push that isn't here yet.",
   effect: "destructive",
+  alwaysAsks: false,
   input,
   action: () => "push the stack and open or update its pull requests",
   run: ({ draft }) => submit(draft),

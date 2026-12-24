@@ -32,6 +32,7 @@ export const github: Connector = {
     change: [],
   },
   runsOn: "hosted",
+  access: "read",
   fields,
   connection,
   tools: [

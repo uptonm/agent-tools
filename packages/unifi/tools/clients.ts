@@ -35,6 +35,7 @@ export const clientTools = [
     description:
       "Block a client from the UniFi network until it's unblocked. Needs confirm: true.",
     effect: "destructive",
+    alwaysAsks: true,
     input: z.strictObject({ client: clientRef }),
     action: ({ client }) => `block ${client}`,
     run: (input, client) => blockClient(client, input.client),
@@ -44,6 +45,7 @@ export const clientTools = [
     description:
       "Let a blocked client back on the UniFi network. Needs confirm: true.",
     effect: "destructive",
+    alwaysAsks: true,
     input: z.strictObject({ client: clientRef }),
     action: ({ client }) => `unblock ${client}`,
     run: (input, client) => unblockClient(client, input.client),
@@ -53,6 +55,7 @@ export const clientTools = [
     description:
       "Kick a client off the UniFi network so it connects again. Needs confirm: true.",
     effect: "destructive",
+    alwaysAsks: true,
     input: z.strictObject({ client: clientRef }),
     action: ({ client }) => `kick ${client}`,
     run: (input, client) => reconnectClient(client, input.client),
@@ -62,6 +65,7 @@ export const clientTools = [
     description:
       "Let a connected client use the UniFi guest network without a voucher or password. Needs confirm: true.",
     effect: "destructive",
+    alwaysAsks: true,
     input: z.strictObject({
       client: clientRef,
       minutes: z

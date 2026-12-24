@@ -1,3 +1,4 @@
+export { type Level, type Part, type PartId, partsOf } from "./access";
 export { attempt } from "./attempt";
 export {
   type Answer,

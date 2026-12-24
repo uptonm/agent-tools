@@ -5,7 +5,7 @@ import { defineUnifiTool } from "../unifi-tool";
 import { getTool, listTool } from "./collection-tools";
 import { clientRef } from "./inputs";
 
-/** Deep packet inspection: which apps use the network. */
+/** The rules of deep packet inspection (DPI). */
 export const dpiTools = [
   listTool(dpiApps, {
     name: "unifi_list_dpi_apps",
@@ -23,6 +23,10 @@ export const dpiTools = [
     name: "unifi_get_dpi_group",
     description: "Get one app group from UniFi's traffic inspection (DPI).",
   }),
+];
+
+/** What was used, and by whom. */
+export const trafficTools = [
   defineUnifiTool({
     name: "unifi_get_site_dpi",
     description: "Get traffic per app for the whole UniFi site.",

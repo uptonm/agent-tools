@@ -25,18 +25,18 @@ export const callInput = z.strictObject({
     .describe("What this tool takes, as its inputSchema from find_tools says."),
 });
 
-const NOTHING =
-  "You may not use any tool now. The owner can change that on the Agents page.";
-
-/** Both, as an agent with these tools sees them. */
-export function describeFewTools(connectors: readonly Connector[]) {
+/** Both, as an agent with these tools sees them. `whyNone` is for one without any. */
+export function describeFewTools(
+  connectors: readonly Connector[],
+  whyNone: string,
+) {
   const tools = connectors.flatMap((connector) => connector.tools);
   const services = connectors.map(({ label, about }) => `${label} (${about})`);
   const effects = tools.map(({ effect }) => effect);
   return [
     {
       name: FIND_TOOLS,
-      description: `Find the right tool before you call it with call_tool. ${tools.length === 0 ? NOTHING : `There are ${tools.length}, for ${services.join(", ")}.`}`,
+      description: `Find the right tool before you call it with call_tool. ${tools.length === 0 ? whyNone : `There are ${tools.length}, for ${services.join(", ")}.`}`,
       effect: "read" as const,
       inputSchema: z.toJSONSchema(findInput, { io: "input" }),
     },
@@ -60,10 +60,14 @@ export function refuse(error: z.ZodError): never {
 }
 
 /** What `find_tools` answers. */
-export function findFor(connectors: readonly Connector[], input: unknown) {
+export function findFor(
+  connectors: readonly Connector[],
+  input: unknown,
+  whyNone: string,
+) {
   const { data, error } = findInput.safeParse(input);
   if (error) refuse(error);
-  if (connectors.length === 0) throw new ToolError("not_found", NOTHING);
+  if (connectors.length === 0) throw new ToolError("not_allowed", whyNone);
   const { tools, others, notShown } = findTools(connectors, data.query);
   if (tools.length === 0) {
     const services = connectors.map(({ label }) => label).join(", ");

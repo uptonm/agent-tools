@@ -1,12 +1,20 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { connectors } from "@agent-tools/catalog";
-import type { Service, ToolEffect } from "@agent-tools/internal";
+import {
+  type Connector,
+  defineTool,
+  type Level,
+  partsOf,
+  type Service,
+} from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { z } from "zod";
 import type { AgentCaller, Caller } from "../apps/mcp/auth/caller";
-import { type Level, mayCall } from "../apps/mcp/may-call";
+import { mayCall } from "../apps/mcp/may-call";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
+import { levelsOf } from "./part-levels";
 
 // What an agent may do, through the one function that runs tools, on a real Postgres.
 
@@ -29,10 +37,10 @@ beforeAll(async () => {
 
 afterAll(() => stop());
 
-/** A new agent, as the approval saves it. */
+/** An agent that the owner allowed, without any level. */
 async function addAgent(userId = OWNER): Promise<string> {
   const { rows } = await database.query(
-    "insert into agents (user_id, client_id, name, returns_to) values ($1, $2, 'Muse', 'https://agent.example/callback') returning id",
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Muse', 'https://agent.example/callback', now()) returning id",
     [userId, randomBytes(8).toString("hex")],
   );
   return rows[0].id;
@@ -56,41 +64,91 @@ const agentWith = (service: Service, level?: Level): AgentCaller => ({
   kind: "agent",
   userId: OWNER,
   agentId: "agent",
-  levels: new Map(level && [[service, level]]),
+  isWaiting: false,
+  levels: new Map(level && levelsOf(service, level)),
   toolList: "auto",
 });
 
-test.each([
-  ["off", "refuse", "refuse"],
-  ["read", "run", "refuse"],
-  ["ask", "run", "ask"],
-  ["allow", "run", "run"],
+const LEVELS = [
+  ["off", "refuse", "refuse", "refuse"],
+  ["read", "run", "refuse", "refuse"],
+  ["ask", "run", "ask", "ask"],
+  ["allow", "run", "run", "ask"],
   // Such as a connector that was added after the approval.
-  [undefined, "refuse", "refuse"],
+  [undefined, "refuse", "refuse", "refuse"],
   // What a newer version of the app saved, before a rollback.
-  ["all" as Level, "refuse", "refuse"],
-] as const)(
-  "at %p, looking is %p and changing is %p",
-  (level, look, change) => {
-    const caller = agentWith("linear", level);
-    const answerFor = (effect: ToolEffect) =>
-      mayCall(caller, { service: "linear" }, { effect });
-    expect(answerFor("read")).toBe(look);
-    expect(answerFor("write")).toBe(change);
-    expect(answerFor("destructive")).toBe(change);
+  ["all" as Level, "refuse", "refuse", "refuse"],
+] as const;
+
+test.each(LEVELS)(
+  "at %p, looking is %p, changing is %p, and what always asks is %p",
+  (level, look, change, alwaysAsks) => {
+    for (const connector of connectors) {
+      const caller = agentWith(connector.service, level);
+      for (const tool of connector.tools) {
+        const expected =
+          tool.effect === "read" ? look : tool.alwaysAsks ? alwaysAsks : change;
+        const answer = mayCall(caller, connector, tool);
+        expect([tool.name, answer]).toEqual([tool.name, expected]);
+      }
+    }
   },
 );
 
-test("a level counts for its own service only, and never for a machine", () => {
-  const other = agentWith("linear", "allow");
-  expect(mayCall(other, { service: "github" }, { effect: "write" })).toBe(
-    "refuse",
-  );
+test("a level counts for its own part only, and never for a machine", () => {
   const machine = { kind: "machine", userId: OWNER, machineId: "m" } as const;
+  const parts = connectors.flatMap(partsOf);
+  for (const { id } of parts) {
+    const caller: AgentCaller = {
+      ...agentWith("linear"),
+      levels: new Map([[id, "allow"]]),
+    };
+    const usable = connectors.flatMap((connector) =>
+      connector.tools.filter(
+        (tool) => mayCall(caller, connector, tool) !== "refuse",
+      ),
+    );
+    const its = parts.find((part) => part.id === id)?.tools ?? [];
+    expect(usable.map(({ name }) => name).sort()).toEqual(
+      its.map(({ name }) => name).sort(),
+    );
+  }
   for (const connector of connectors) {
     for (const tool of connector.tools) {
       expect(mayCall(machine, connector, tool)).toBe("run");
     }
+  }
+});
+
+test("a connector without a default doesn't build, and neither does a change that doesn't say if it always asks", () => {
+  const [connector] = connectors;
+  if (!connector) throw new Error("There are no connectors.");
+  const { access: _, ...withoutDefault } = connector;
+  // @ts-expect-error: `bun run check:code` fails once this is allowed.
+  const incomplete: Connector = withoutDefault;
+  expect(incomplete.access).toBeUndefined();
+  // @ts-expect-error: the same.
+  defineTool({
+    name: "linear_forget_it",
+    description: "",
+    effect: "write",
+    input: z.strictObject({}),
+    action: () => "do something",
+    run: async () => ({}),
+  });
+});
+
+test("every tool is in one part, of its own service", () => {
+  const parts = connectors.flatMap(partsOf);
+  expect(new Set(parts.map(({ id }) => id)).size).toBe(parts.length);
+  for (const connector of connectors) {
+    const names = partsOf(connector).flatMap(({ id, tools }) => {
+      expect(id.split("/")[0]).toBe(connector.service);
+      return tools.map(({ name }) => name);
+    });
+    expect(names.sort()).toEqual(
+      connector.tools.map(({ name }) => name).sort(),
+    );
   }
 });
 
@@ -99,23 +157,23 @@ test("a changed level and a disconnect count from the next call", async () => {
   const call = async (name: string) => errorOf(await callerFor(id), name);
 
   expect(await call("linear_get_issue")).toBe("not_allowed");
-  await app.setLevel(OWNER, id, "linear", "read");
+  await app.setLevels(OWNER, id, [["linear", "read"]]);
   expect(await call("linear_get_issue")).toBe("invalid_input");
   expect(await call("linear_create_issue")).toBe("not_allowed");
 
-  await app.setLevel(OWNER, id, "linear", "allow");
+  await app.setLevels(OWNER, id, [["linear", "allow"]]);
   expect(await call("linear_create_issue")).toBe("invalid_input");
   // The owner isn't asked about a call that can't work.
-  await app.setLevel(OWNER, id, "linear", "ask");
+  await app.setLevels(OWNER, id, [["linear", "ask"]]);
   expect(await call("linear_create_issue")).toBe("invalid_input");
-  await app.setLevel(OWNER, id, "linear", "off");
+  await app.setLevels(OWNER, id, [["linear", "off"]]);
   expect(await call("linear_get_issue")).toBe("not_allowed");
 
   await app.disconnectAgent(OWNER, id);
   expect(await app.findAgent(OWNER, id)).toBeUndefined();
-  await app.setLevel(OWNER, id, "linear", "allow");
+  await app.setLevels(OWNER, id, [["linear", "allow"]]);
   const { rows } = await database.query(
-    "select level from agent_levels where agent_id = $1",
+    "select level from agent_part_levels where agent_id = $1 and part = 'linear'",
     [id],
   );
   expect(rows).toEqual([{ level: "off" }]);
@@ -124,7 +182,7 @@ test("a changed level and a disconnect count from the next call", async () => {
 test("another user can't find, change or disconnect an agent", async () => {
   const id = await addAgent("user_other");
   expect(await app.findAgent(OWNER, id)).toBeUndefined();
-  await app.setLevel(OWNER, id, "linear", "allow");
+  await app.setLevels(OWNER, id, [["linear", "allow"]]);
   await app.disconnectAgent(OWNER, id);
   expect(await app.findAgent("user_other", id)).toMatchObject({
     agentId: id,
@@ -156,7 +214,7 @@ test("the log says which agent or machine made a call, refused ones too", async 
       agentReturnsTo: "https://agent.example/callback",
       tool: "linear_create_issue",
       errorMessage:
-        "The owner doesn't let this agent use linear_create_issue. They can change that on the Agents page.",
+        "The owner doesn't let this agent use linear_create_issue. They can change that at https://tools.example.com/agents.",
     },
   ]);
 });

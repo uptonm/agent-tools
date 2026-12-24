@@ -15,6 +15,7 @@ export const updateIssueTool = defineLinearTool({
   description:
     "Change a Linear issue's title, description, assignee, priority or state. Replaces what was there, and leaves alone what you don't send. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z
     .strictObject({
       issue: issueRef,

@@ -20,6 +20,7 @@ const tool = defineTool({
   name: "linear_replace_note",
   description: "",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({ note: z.string().min(1) }),
   action: ({ note }) => `replace note ${note}`,
   async preview({ note }) {

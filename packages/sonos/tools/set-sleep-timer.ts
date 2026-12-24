@@ -17,6 +17,7 @@ export const setSleepTimerTool = defineSonosTool({
   description:
     "Set or cancel the sleep timer of a Sonos group. It replaces an earlier one. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({
     room: groupRoom,
     duration: text()

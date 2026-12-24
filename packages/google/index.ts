@@ -2,9 +2,7 @@ import type { Connector } from "@agent-tools/internal";
 import { readAccessToken } from "./connect";
 import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
-import { calendarTools } from "./tools/calendar";
-import { driveTools } from "./tools/drive";
-import { gmailTools } from "./tools/gmail";
+import { parts } from "./parts";
 
 export const google: Connector = {
   service: "google",
@@ -17,8 +15,9 @@ export const google: Connector = {
     change: ["Sort, label and trash email", "Change labels and filters"],
   },
   runsOn: "hosted",
+  access: parts,
   fields: {},
   connection,
-  tools: [...gmailTools, ...calendarTools, ...driveTools],
+  tools: parts.flatMap(({ tools }) => tools),
   status: async (context) => checkStatus(await readAccessToken(context)),
 };

@@ -18,6 +18,8 @@ apps/mcp           the hosted app, on Next.js
   public/logos/    one file for each service
   services/        how the site shows a service: its logo, and whether it's cloud or local
   call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
+  may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
+  levels.ts        what a new agent may do, and what a rollback would let one do
   tool-context.ts  the only values a connector's tools get: their own service's, to read
   settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
@@ -86,7 +88,7 @@ Commands that change something need `--confirm`. A flag set to `-` takes its tex
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-Agents connect to `/api/mcp`. They sign in at Clerk, the owner approves each one there, and `/agents` says what it may do with each service. `docs/setup.md` has the steps. A machine's token works there too, as the bearer, and has no limits.
+Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner allows it on `/agents`, which gives it the defaults that each connector comes with. That page also changes what it may do. `docs/setup.md` has the steps. A machine's token works there too, as the bearer, and has no limits.
 
 ## What happens on a merge
 

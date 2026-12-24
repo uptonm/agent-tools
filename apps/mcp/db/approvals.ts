@@ -326,11 +326,11 @@ export async function fetchAnswer(
   return { status, result: openResult(row) };
 }
 
-/** Ends what an agent still asks for, about one service or all of them. */
+/** Ends what an agent still asks for, with these tools or all of them. */
 export async function cancelRequests(
   database: Pick<ReturnType<typeof db>, "update">,
   agentId: string,
-  service?: Service,
+  tools?: string[],
 ): Promise<void> {
   await database
     .update(approvals)
@@ -343,7 +343,7 @@ export async function cancelRequests(
       and(
         eq(approvals.agentId, agentId),
         eq(approvals.status, "waiting"),
-        service && eq(approvals.service, service),
+        tools && inArray(approvals.tool, tools),
       ),
     );
 }

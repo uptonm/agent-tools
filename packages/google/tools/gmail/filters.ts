@@ -20,6 +20,7 @@ export const createFilterTool = defineGoogleTool("gmailSettings", {
   description:
     "Create a Gmail filter that labels, archives or marks as read new mail. With add: TRASH it throws that mail away. Mail that is already there stays as it is. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z
     .strictObject({
       from: text().optional().describe("The sender: an address or a domain."),
@@ -61,6 +62,7 @@ export const deleteFilterTool = defineGoogleTool("gmailSettings", {
   description:
     "Delete a Gmail filter for good. Mail it already sorted stays as it is. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z.strictObject({ id: text().describe("The filter's ID.") }),
   action: ({ id }) => `delete filter ${id}`,
   async run({ id }, client) {

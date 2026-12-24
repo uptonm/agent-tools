@@ -8,6 +8,7 @@ export const runScriptTool = defineAssistantTool({
   description:
     "Run a Home Assistant script. It can do anything it was made to, unlocking a door included. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: true,
   input: z.strictObject({ script: exactRef("script") }),
   action: ({ script }) => `run the script "${script}"`,
   run: ({ script }, client) => turnOn(client, "script", script),

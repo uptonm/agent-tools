@@ -1,3 +1,4 @@
+import type { Level, Part } from "./access";
 import type { Connection } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
@@ -59,6 +60,11 @@ export interface Connector {
   /** What agents can do with it, for a person who thinks about connecting it. */
   readonly abilities: Abilities;
   readonly runsOn: RunsOn;
+  /**
+   * What a new agent may do with it. Where one level for all tools makes no
+   * sense, the parts that get their own. A tool that's in none of them is off.
+   */
+  readonly access: Level | readonly [Part, ...Part[]];
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;
   /** Set when the Connect button does the rest. */

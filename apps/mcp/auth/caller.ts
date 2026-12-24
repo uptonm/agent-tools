@@ -9,7 +9,12 @@ import type { Levels } from "../may-call";
 import { settings } from "../settings";
 import type { ToolList } from "../tool-list";
 import { findAgentIdentity, readAgentToken } from "./clerk";
-import { AGENT_SCOPE, mcpAddress, signInGuideAddress } from "./mcp-address";
+import {
+  AGENT_SCOPE,
+  agentsPage,
+  mcpAddress,
+  signInGuideAddress,
+} from "./mcp-address";
 
 /** Has no limits. */
 export interface MachineCaller {
@@ -23,6 +28,8 @@ export interface AgentCaller {
   readonly kind: "agent";
   readonly userId: string;
   readonly agentId: string;
+  /** Until the owner allows it on our own page. What they approve at Clerk only says who it is. */
+  readonly isWaiting: boolean;
   readonly levels: Levels;
   readonly toolList: ToolList;
 }
@@ -83,7 +90,7 @@ async function resolveAgent(
   if (!agent || agent === "disconnected") {
     // Not a 401: signing in again wouldn't help.
     return new Response(
-      `The owner disconnected this agent. Only they can let it back in, at ${new URL("/agents", mcpAddress())}.`,
+      `The owner disconnected this agent. Only they can let it back in, at ${agentsPage()}.`,
       { status: 403 },
     );
   }

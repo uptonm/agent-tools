@@ -4,7 +4,7 @@ import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import type { Via } from "./db/schema";
 import { logged } from "./log-call";
-import { mayCall } from "./may-call";
+import { mayCall, refusalFor } from "./may-call";
 import { findTool, runTool } from "./run-tool";
 
 const isConfirmed = (input: unknown) =>
@@ -34,10 +34,7 @@ export function callTool(
         approvalId = request.id;
         throw new ToolError("approval_required", request.message);
       }
-      throw new ToolError(
-        "not_allowed",
-        `The owner doesn't let this agent use ${name}. They can change that on the Agents page.`,
-      );
+      throw new ToolError("not_allowed", refusalFor(caller, name));
     });
     return { result, approvalId };
   });

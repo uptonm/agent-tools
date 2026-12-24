@@ -1,5 +1,10 @@
 import type { Setup } from "@agent-tools/cloudflare/home-box";
-import type { Service, ToolErrorCode } from "@agent-tools/internal";
+import type {
+  Level,
+  PartId,
+  Service,
+  ToolErrorCode,
+} from "@agent-tools/internal";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -14,7 +19,6 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Level } from "../may-call";
 import type { ToolList } from "../tool-list";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -111,7 +115,7 @@ export const wrongMachineCodes = pgTable(
   (table) => [index().on(table.userId, table.triedAt)],
 );
 
-/** Cloud agents that the owner approved. Each is one of Clerk's OAuth clients. */
+/** Cloud agents that the owner approved at Clerk. Each is one of Clerk's OAuth clients. */
 export const agents = pgTable(
   "agents",
   {
@@ -124,6 +128,8 @@ export const agents = pgTable(
     returnsTo: text("returns_to").notNull(),
     toolList: text("tool_list").$type<ToolList>().notNull().default("auto"),
     approvedAt: time("approved_at").notNull().defaultNow(),
+    /** When the owner allowed it on our own page. Null while it waits for that, and then it may do nothing. */
+    allowedAt: time("allowed_at"),
     lastSeenAt: time("last_seen_at"),
     disconnectedAt: time("disconnected_at"),
   },
@@ -148,7 +154,25 @@ export const refusedAgents = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.clientId] })],
 );
 
-/** What an agent may do with each service. Nothing, when there is no row. */
+/** What an agent may do with each part of a service. Nothing, when there is no row. */
+export const agentPartLevels = pgTable(
+  "agent_part_levels",
+  {
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    part: text("part").$type<PartId>().notNull(),
+    level: text("level").$type<Level>().notNull(),
+    /** What was saved in agent_levels with it. Another one there now is from the version before parts. */
+    serviceLevel: text("service_level").$type<Level>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.agentId, table.part] })],
+);
+
+/**
+ * Replaced by agent_part_levels. Still written, because a rollback brings back
+ * the version that reads it: see `levelWithoutParts`.
+ */
 export const agentLevels = pgTable(
   "agent_levels",
   {

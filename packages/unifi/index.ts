@@ -2,14 +2,7 @@ import type { HomeBoxConnector } from "@agent-tools/internal";
 import { isSurelyNetwork } from "./client";
 import { connect, fields } from "./connect";
 import { checkStatus } from "./operations/controller";
-import { clientTools } from "./tools/clients";
-import { controllerTools } from "./tools/controller";
-import { deviceTools } from "./tools/devices";
-import { dpiTools } from "./tools/dpi";
-import { firewallTools } from "./tools/firewall";
-import { networkTools } from "./tools/networks";
-import { profileTools } from "./tools/profiles";
-import { voucherTools } from "./tools/vouchers";
+import { parts } from "./parts";
 
 export const unifi: HomeBoxConnector = {
   service: "unifi",
@@ -30,17 +23,9 @@ export const unifi: HomeBoxConnector = {
     ],
   },
   runsOn: "home-box",
+  access: parts,
   fields,
   find: { addressOn: (host) => `https://${host}`, isAt: isSurelyNetwork },
-  tools: [
-    ...controllerTools,
-    ...deviceTools,
-    ...clientTools,
-    ...voucherTools,
-    ...networkTools,
-    ...firewallTools,
-    ...profileTools,
-    ...dpiTools,
-  ],
+  tools: parts.flatMap(({ tools }) => tools),
   status: async (context) => checkStatus(await connect(context)),
 };

@@ -8,6 +8,7 @@ export const clearQueueTool = defineSonosTool({
   description:
     "Remove everything from the queue of a Sonos group. It can't be undone. Needs confirm: true.",
   effect: "destructive",
+  alwaysAsks: false,
   input: z.strictObject({ room: groupRoom }),
   action: ({ room }) => `clear the queue in ${room}`,
   run: ({ room }, client) => clearQueue(client, room),
