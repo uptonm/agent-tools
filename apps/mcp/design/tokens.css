@@ -66,7 +66,7 @@
   --layer-frame: 110;
 
   /* Where a page starts: below the gap around the panel. */
-  --page-top: calc(var(--space-8) + var(--hairline));
+  --page-top: var(--space-8);
 }
 
 @media (width < 768px) {
