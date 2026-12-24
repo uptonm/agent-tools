@@ -14,6 +14,7 @@ export {
   type Device,
   type DeviceAnswer,
   type DeviceRequest,
+  deviceSocket,
   selfSignedField,
 } from "./device";
 export { ToolError, type ToolErrorCode } from "./errors";

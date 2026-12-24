@@ -278,6 +278,29 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
   "beszel smart get": { tool: "beszel_get_disk_health" },
   "beszel alerts list": { tool: "beszel_list_alerts" },
   "beszel overview": { tool: "beszel_get_overview" },
+  "uptime-kuma pages get": {
+    tool: "uptime-kuma_get_page",
+    note: "Reads the public page whenever its name is known, even with a sign-in, which can't see the page's own settings.",
+  },
+  "uptime-kuma monitors list": {
+    tool: "uptime-kuma_list_monitors",
+    note: "Signs in when a username is saved, and reads the public status page otherwise. home had a setting for it. This goes for all of them.",
+  },
+  "uptime-kuma monitors get": { tool: "uptime-kuma_get_monitor" },
+  "uptime-kuma heartbeats list": {
+    tool: "uptime-kuma_list_checks",
+    note: "since needs a time zone. home read a time without one as the server's own.",
+  },
+  "uptime-kuma certificates list": { tool: "uptime-kuma_list_certificates" },
+  "uptime-kuma incidents list": {
+    tool: "uptime-kuma_list_incidents",
+    note: "With both a sign-in and a status page saved, this reads the page. home showed none when signed in.",
+  },
+  "uptime-kuma maintenances list": { tool: "uptime-kuma_list_maintenances" },
+  "uptime-kuma summary": {
+    tool: "uptime-kuma_get_summary",
+    note: "A monitor in two groups counts once. home counted it twice.",
+  },
 };
 
 const REPLACED_BY_KEY_STORE =

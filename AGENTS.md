@@ -27,7 +27,7 @@ For a device at home, which the hosted app can't reach. The hosted app sends the
 
 1. **Export a `HomeBoxConnector`**, with `runsOn: "home-box"`, and list it in `packages/catalog/home-box.ts` instead of `index.ts`. `serve` is built from that list alone.
 2. **Ask for an `address`**, as a setting. If the device can have a self-signed certificate, add `acceptSelfSigned: selfSignedField`.
-3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and it's the only thing that may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself.
+3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and only it and `deviceSocket` may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself. For a device that needs a socket, `deviceSocket` gives the address and the certificate rule to connect with.
 4. **Test it** by adding a fake device to `tests/home-lab-cases.ts`, instead of `connector-cases.ts` and `FAKES`. Its calls go through the compiled CLI, MCP and the real `serve`.
 
 Nothing in a tool should depend on the box remembering something from an earlier call: `serve` keeps nothing, and may restart. Never print anything in a tool, because `serve`'s output goes to the box's log. A call may take 40 seconds in all.

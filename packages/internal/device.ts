@@ -61,6 +61,17 @@ function tlsOf({ acceptSelfSigned }: Device) {
   return { tls: { rejectUnauthorized: false } };
 }
 
+/**
+ * The same address and certificate rules, for a client that needs a socket to
+ * the device. Pass `rejectUnauthorized` on to it as it is.
+ */
+export function deviceSocket(device: Device) {
+  return {
+    url: urlOf(device, ""),
+    rejectUnauthorized: !("tls" in tlsOf(device)),
+  };
+}
+
 function isCertificateError(error: unknown): boolean {
   return /CERT|SIGNATURE|ISSUER/.test(String(Object(error).code));
 }
