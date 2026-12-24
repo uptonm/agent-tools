@@ -104,17 +104,12 @@ export async function runUnlessAsked(
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { connector, tool } = found;
   const { service, runsOn } = connector;
-  // No question comes from there, and a light shouldn't wait for these lookups.
-  if (runsOn === "home-box") {
-    return {
-      output: await runTool(userId, found, rawInput),
-    };
-  }
   const input = cleanInput(tool, rawInput);
   const [same, connection] = await Promise.all([
     findRequestFor({ agentId, tool: tool.name, input }),
     // Before it runs, so that a question about one account is never answered for another.
-    connectionVersion(userId, service),
+    // None comes from a device at home, and a light shouldn't wait for this.
+    runsOn === "home-box" ? undefined : connectionVersion(userId, service),
   ]);
   if (same) return { request: toAnswer(same) };
   try {
@@ -122,7 +117,7 @@ export async function runUnlessAsked(
       output: await runTool(userId, found, rawInput),
     };
   } catch (error) {
-    if (!(error instanceof ServiceAsks)) throw error;
+    if (!(error instanceof ServiceAsks) || !connection) throw error;
     checkLength(tool, input);
     await tidyRequests();
     const call = {

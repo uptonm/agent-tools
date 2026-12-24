@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { catalog, connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
 import type { Caller } from "../apps/mcp/auth/caller";
 import { describeFewTools } from "../apps/mcp/calls/few-tools";
 import { findTools } from "../apps/mcp/calls/find-tools";
@@ -70,7 +71,7 @@ beforeEach(async () => {
     [clientId],
   );
   agentId = rows[0].id;
-  await app.allowAgent(OWNER, agentId);
+  await app.allowAgent(OWNER, agentId, standard());
   // Many tools, and none of them has to be approved.
   await app.resetPermissions(
     OWNER,

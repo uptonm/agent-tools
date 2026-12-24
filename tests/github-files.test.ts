@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { standard } from "../apps/mcp/access/presets";
 import { startInProcess } from "./app-in-process";
 import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
@@ -55,7 +56,7 @@ beforeAll(async () => {
   await app.addAgent(OWNER, agent);
   const { rows } = await database.query("select id from agents");
   agentId = rows[0].id;
-  await app.allowAgent(OWNER, agentId);
+  await app.allowAgent(OWNER, agentId, standard());
 }, 60_000);
 
 afterAll(async () => {

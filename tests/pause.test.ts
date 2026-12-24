@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
+import { standard } from "../apps/mcp/access/presets";
 import { startInProcess } from "./app-in-process";
 import { columnsOf } from "./columns-of";
 import { FAKE_KEY } from "./fake-linear";
@@ -74,7 +75,7 @@ async function letIn(): Promise<string> {
     "select id from agents where client_id = $1",
     [clientId],
   );
-  await app.allowAgent(owner, rows[0].id);
+  await app.allowAgent(owner, rows[0].id, standard());
   await app.changePermissions(
     owner,
     rows[0].id,

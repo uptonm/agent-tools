@@ -25,7 +25,6 @@ import {
   OFF,
   type Permissions,
 } from "../access/permissions";
-import { standard } from "../access/presets";
 import type { ToolList } from "../access/tool-list";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
@@ -290,7 +289,7 @@ export async function addAgent(
 export async function allowAgent(
   userId: string,
   agentId: string,
-  permissions: Permissions = standard(),
+  permissions: Permissions,
 ): Promise<void> {
   await db().transaction(async (transaction) => {
     const [agent] = await transaction

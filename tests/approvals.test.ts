@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Setting } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
 import { columnsOf } from "./columns-of";
@@ -463,7 +464,7 @@ test.each([
     "disconnected, let back in and set to ask again",
     async (id: string) => {
       await app.disconnectAgent(OWNER, id);
-      await app.allowAgent(OWNER, id);
+      await app.allowAgent(OWNER, id, standard());
       const agent = await app.findAgent(OWNER, id);
       // Linear is connected, and starts with this. It's for changes, too.
       expect(agent?.permissions.columns.get("linear")?.writes).toBe("allow");
@@ -491,7 +492,7 @@ test("a call that was on its way during a disconnect isn't saved", async () => {
   expect(await comment(agent)).toMatchObject({
     error: { code: "not_allowed" },
   });
-  await app.allowAgent(OWNER, agent.agentId);
+  await app.allowAgent(OWNER, agent.agentId, standard());
   expect(await app.listRequests(OWNER, ["waiting"])).toEqual([]);
 });
 

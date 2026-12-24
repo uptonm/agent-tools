@@ -83,7 +83,7 @@ async function callerFor(id: string): Promise<AgentCaller> {
 
 async function signInAndAllow() {
   const id = await signIn();
-  await app.allowAgent(OWNER, id);
+  await app.allowAgent(OWNER, id, standard());
   return id;
 }
 
@@ -149,7 +149,7 @@ test("the list an agent got while it waited still fits after the press", async (
     readOnlyHint: false,
     destructiveHint: true,
   });
-  await app.allowAgent(OWNER, id);
+  await app.allowAgent(OWNER, id, standard());
   const call = async (name: string, input: object) => {
     expect([...kept.keys()]).toContain(name);
     return callAs(await callerFor(id), name, input);
@@ -187,7 +187,7 @@ test("an agent that waits can't be given anything but the way in", async () => {
     ...columnsOf("linear", "allow", "allow"),
   );
   await app.resetPermissions(OWNER, id, standard());
-  await app.allowAgent("user_other", id);
+  await app.allowAgent("user_other", id, standard());
   expect(await callerFor(id)).toMatchObject({
     isWaiting: true,
     permissions: NOTHING,
@@ -282,7 +282,7 @@ test("an app that a later version brings is off until the owner says otherwise",
     id,
     ...columnsOf("linear", "allow", "off"),
   );
-  await app.allowAgent(OWNER, id);
+  await app.allowAgent(OWNER, id, standard());
   expect(await read()).toEqual({ reads: "off", writes: "off" });
   await app.resetPermissions(OWNER, id, standard());
   expect(await read()).toEqual({ reads: "allow", writes: "ask" });
@@ -328,14 +328,17 @@ test("a new agent can't bury the owner in requests, whatever it asks for and how
 
 test("two presses count once, and a late one changes nothing", async () => {
   const id = await signIn();
-  await Promise.all([app.allowAgent(OWNER, id), app.allowAgent(OWNER, id)]);
+  await Promise.all([
+    app.allowAgent(OWNER, id, standard()),
+    app.allowAgent(OWNER, id, standard()),
+  ]);
   const allowedAt = async () =>
     (await database.query("select allowed_at from agents where id = $1", [id]))
       .rows[0].allowed_at;
   const first = await allowedAt();
   expect(first).toBeInstanceOf(Date);
   await app.changePermissions(OWNER, id, ...columnsOf("linear", "off", "off"));
-  await app.allowAgent(OWNER, id);
+  await app.allowAgent(OWNER, id, standard());
   const { permissions } = await callerFor(id);
   expect(permissions.columns.get("linear")).toEqual({
     reads: "off",
@@ -359,7 +362,7 @@ test("a disconnected agent doesn't come back as one that waits", async () => {
       returnsTo: "https://agent.example",
     });
     expect(await app.seeAgent(OWNER, clientId)).toBe("disconnected");
-    await app.allowAgent(OWNER, id);
+    await app.allowAgent(OWNER, id, standard());
     expect(await callerFor(id)).toMatchObject({ isWaiting: false });
   }
 });

@@ -551,11 +551,16 @@ test("a new preset is there for the next agent", async () => {
     owner().submit("/agents/presets/new", ">Create preset<", {
       name: "Researcher",
       about: "Reads and takes notes",
-      linear: "read",
+      "tool:linear_list_teams": "allow",
     });
   const { response } = await create();
   expect(response.headers.get("location")).toBe("/agents");
-  expect(await readPage("/agents")).toContain("Reads and takes notes");
+  const list = await readPage("/agents");
+  expect(list).toContain("Reads and takes notes");
+  // Both columns are off, and that isn't all.
+  expect(list).toContain(
+    "<span>Reads Off</span><span>Writes Off</span><span>1 custom</span>",
+  );
   expect(visible(await (await create()).response.text())).toContain(
     "There's already a preset with this name.",
   );
