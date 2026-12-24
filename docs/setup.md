@@ -726,10 +726,6 @@ A disconnected agent stays out, even if you approve it on Clerk's page again. **
 
 1. Run `agent-tools status`. Every connector you set up should say that it works. The command ends with an error while any connector isn't set up, which is fine if you left some out.
 2. Delete the file with `home`'s secrets: `rm ~/home-secrets.json`.
-3. Delete what's left of the deploy rehearsal in Vercel. It's free and holds only test data, but a person has to delete it:
-   - the project `agent-tools-rehearsal`, under its **Settings**. Don't confuse it with `agent-tools`, the real one.
-   - the Neon database `agent-tools-rehearsal-db`, under **Storage**.
-   - the trust rule `agent-tools-rehearsal`: run `vercel oidc-policies list`, then `vercel oidc-policies delete` with its ID.
 
 ## Home Connection by hand
 
@@ -851,6 +847,5 @@ Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, an
 
 **Left to clean up,** once it has run well for a while:
 
-1. In [Clerk's dashboard](https://dashboard.clerk.com), under **Users**, delete the second user that was only there to test that others stay out.
-2. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
-3. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.
+1. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
+2. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.
