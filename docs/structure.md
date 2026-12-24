@@ -2,14 +2,14 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January, and the first one in December if there are enough minutes. Three threads build at once.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January. Three threads build at once.
 
 ## Rules
 
 1. **A module has one job, and it's named after that job.** "Specs" or "Memory" isn't a module but a page, put together from several.
-2. **Imports only go down:** `packages/internal` ← `packages/<service>` ← `apps/mcp/db/<module>` ← shared modules ← modules of the parts ← pages, tools and routes.
+2. **Imports only go down:** `packages/internal` ← `packages/<service>` ← `apps/mcp/db/<module>` ← shared modules ← modules of the parts ← pages, tools and routes. `db/agents.ts` and `db/presets.ts` still use `access`, from before this page. Nothing new does.
 3. **Sideways only as the tables below say.** They're written down in `apps/mcp/may-import.json`, and a test fails at any other import. Whoever adds a module adds its line.
-4. **Each table in the database has one file that reads and writes it.**
+4. **Each new table in the database has one file that reads and writes it.** Some that we have are read in two.
 5. **One adapter for each outside service.** Tasks uses `packages/linear`, Specs uses `packages/github`. Neither gets a second client.
 6. **Three lists join it all, as the catalog does for connectors:** `toolboxes.ts` (what has a level, with its tools), `decision-kinds.ts` (what a yes and a no do, and comes with `decisions`), `jobs.ts` (what runs by itself). So a shared module never knows who uses it.
 
@@ -113,18 +113,19 @@ Claims don't add to this. One only runs out while an agent works, and then the d
 
 All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number.
 
-| Number       | Adds                                                                             | After a rollback                                                         |
-| ------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live           | As told with each                                                        |
-| 0018         | `decisions`, `suggestions`, `devices`, `jobs`                                    | What waits stays saved. Nobody can answer it until we're back            |
-| 0019         | `repo_texts`, `tasks`, `tries`, `made`                                           | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| 0020         | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
-| 0021         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
-| 0022         | `schedules`, `starts`, `who_does_what`                                           | Nothing starts by itself                                                 |
+| Number       | Adds                                                                                  | After a rollback                                                         |
+| ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                | As told with each                                                        |
+| 0018         | What each agent may do with each tool: Reads, Writes, and the tools set by themselves | No agent may do more than before the update                              |
+| 0019         | `decisions`, `suggestions`, `devices`, `jobs`                                         | What waits stays saved. Nobody can answer it until we're back            |
+| 0020         | `repo_texts`, `tasks`, `tries`, `made`                                                | The tasks are in Linear and the specs in their repos, so nothing is lost |
+| 0021         | `agent_sign_ins`, and the kind of a machine                                           | An agent with such a sign-in is signed out. It never becomes Mike        |
+| 0022         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions`      | Agents get no rules and no notes. Files stay stored                      |
+| 0023         | `schedules`, `starts`, `who_does_what`                                                | Nothing starts by itself                                                 |
 
 New levels need no migration: they have a name of their own in the table we have, and an older version treats one it doesn't know as Off.
 
-**One thing a rollback of 0020 does undo:** on a Guarded machine, a call without a name counts as Mike again, as it does today. Starting work comes later, so nothing starts by itself in such a version.
+**One thing a rollback of 0021 does undo:** on a Guarded machine, a call without a name counts as Mike again, as it does today. Starting work comes later, so nothing starts by itself in such a version.
 
 ## Order
 
@@ -152,12 +153,13 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 
 ## Going live
 
-- **Go-live 1 may come in December, if at least 200 Actions minutes are left after it.** Otherwise it waits for January 1, when it's 2,000 again. 247 were left on December 24, after pull request 75. Each pull request takes about 42. **So there's room for exactly one more before January, and only if it's green at the first try.**
-- **Everything after go-live 1 is January.**
+- **December has room for exactly one more pull request.** 247 Actions minutes were left on December 24, each pull request takes about 42, and 200 have to stay. On January 1 it's 2,000 again.
+- **That one is for the permissions of each tool,** which Mike asked for on December 24, together with what's on `next` already: the folders, the button "Add to Claude" and the command for pull requests.
+- **Go-live 1 waits for January 1.** Its modules are collected on the branch `go-live-1`, so `next` can go up at any time. If all of it is ready early, it may ride along. It holds nothing up.
 - **A go-live costs about 40 minutes:** one pull request and one deploy. Five are 200, and with one fix each 400.
-- **Until then, everything goes to a branch `next`.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here, under the lock.
+- **Until then, everything goes to `next` or `go-live-1`.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here, under the lock.
 - **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
-- **Each part gets a review by a fresh Claude Fable 5.2** before it goes into `next`.
+- **Each part gets a review by a fresh Claude Fable 5.2** before it's merged there.
 - **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
 - **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `wake`, who gets which note, and the closed box for pages in Artifacts.
 

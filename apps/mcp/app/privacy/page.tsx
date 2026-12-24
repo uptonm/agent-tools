@@ -8,7 +8,7 @@ export const dynamic = "error";
 /**
  * Services that agent-tools is registered with ask for its address. Everything
  * here is what the code does, so change it together with the code: what is
- * saved is in db/schema.ts, and for how long in db/activity.ts and
+ * saved is in db/schema/, and for how long in db/activity.ts and
  * db/approvals.ts.
  */
 export default function Privacy() {

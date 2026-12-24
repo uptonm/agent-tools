@@ -4,6 +4,7 @@ import {
   Card,
   CopyField,
   DescriptionList,
+  ExternalLinkButton,
   GroupedList,
   InlineCode,
   ListRow,
@@ -22,6 +23,7 @@ import { ago } from "../../../server/time";
 import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
 import { disconnect, pause } from "./actions";
+import { addToClaude } from "./add-to-claude";
 import { type Agent, isIn, isWaiting, itemsOf } from "./levels";
 import styles from "./page.module.css";
 import { Paused } from "./paused";
@@ -197,6 +199,13 @@ const Connect = ({ isFirst = false }: { isFirst?: boolean }) => (
       <ol>
         <li>
           <b>Give it this address</b>
+          <p>For Claude, one button does it. Claude shows you what it adds.</p>
+          <div className={styles.add}>
+            <ExternalLinkButton href={addToClaude()}>
+              Add to Claude
+            </ExternalLinkButton>
+          </div>
+          <p>For all others, copy it.</p>
           <CopyField label="Address" value={mcpAddress()} />
         </li>
         <li>
