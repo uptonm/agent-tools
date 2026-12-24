@@ -213,6 +213,12 @@ async function rowOf({ id }: { id: string }) {
 /** What's tried again by itself is tried now. */
 const goOn = async () => app.runDue((await app.nextTime()) ?? new Date());
 
+/** For the texts' home, which isn't asked each time that an agent asks. */
+const tenMinutesLater = () =>
+  database.query(
+    "update suggestions set looked_at = looked_at - interval '10 minutes'",
+  );
+
 test("the owner sees a suggestion, says yes, and it's saved once", async () => {
   const atlas = await addAgent("Atlas");
   const suggested = await suggest(atlas, NIGHTLY, LATER);
@@ -357,7 +363,7 @@ test("a new text, and only while there's none", async () => {
   expect(shown).toMatchObject({
     title: "Add a new spec",
     details: {
-      newName: place,
+      theirName: place,
       before: "",
       suggestions: [{ after: "# New\n\nHi.\n" }],
     },
@@ -728,10 +734,10 @@ test("one that no longer fits is gone, and its agent hears why", async () => {
   home.text = TEXT;
   expect(await statusOf(atlas, again)).toBe("outdated");
   expect(await app.countWaiting(OWNER)).toBe(1);
-  await fake.textChanged(OWNER, PLACE);
+  await fake.textsChanged(OWNER, (place) => place === PLACE);
   expect(await app.countWaiting(OWNER)).toBe(1);
   home.put(PLACE, undefined);
-  await fake.textChanged(OWNER, PLACE);
+  await fake.textsChanged(OWNER, (place) => place === PLACE);
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await statusOf(atlas, other)).toBe("outdated");
 });
@@ -902,7 +908,7 @@ test("a text that changed has changed, also when a request can't be taken away",
     "alter table decisions add constraint never_gone check (status <> 'gone') not valid",
   );
   try {
-    await fake.textChanged(OWNER, PLACE);
+    await fake.textsChanged(OWNER, (place) => place === PLACE);
     expect(quiet).toHaveBeenCalledTimes(1);
   } finally {
     await database.query("alter table decisions drop constraint never_gone");
@@ -1034,9 +1040,101 @@ test("as long as nobody can tell whether it was saved, nothing is", async () => 
   });
   expect(await statusOf(atlas, suggested)).toBe("saving");
   isSaved.mockRestore();
+  // Its agent has just made the site ask, so it hears what was known then.
+  expect(await statusOf(atlas, suggested)).toBe("saving");
+  await tenMinutesLater();
   expect(await statusOf(atlas, suggested)).toBe("saved");
   await goOn();
   expect((await open()).status).toBe("done");
+  quiet.mockRestore();
+});
+
+test("an agent that asks all the time makes the site ask once, and a yes always does", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  const isSaved = spyOn(home, "isSaved");
+  home.fails = "before";
+  await press();
+  isSaved.mockClear();
+  const askTwice = () =>
+    Promise.all([statusOf(atlas, suggested), statusOf(atlas, suggested)]);
+  await askTwice();
+  await askTwice();
+  expect(isSaved).toHaveBeenCalledTimes(1);
+  await tenMinutesLater();
+  await askTwice();
+  expect(isSaved).toHaveBeenCalledTimes(2);
+  // Each try asks, and after it there's something new to hear.
+  home.fails = "after";
+  await goOn();
+  expect(isSaved).toHaveBeenCalledTimes(3);
+  expect(await askTwice()).toContain("saved");
+  expect(isSaved).toHaveBeenCalledTimes(4);
+  isSaved.mockRestore();
+  quiet.mockRestore();
+});
+
+test("one that nobody can read any more ends, and stops none of the others", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const spoil = ({ id }: { id: string }) =>
+    database.query(
+      "update suggestions set encrypted_change = 'spoiled' where id = $1",
+      [id],
+    );
+  // Two for the same paragraph: the owner decides about the other one.
+  const spoiled = await suggest(atlas, NIGHTLY, LATER);
+  const good = await suggest(muse, NIGHTLY, LONGER);
+  await spoil(spoiled);
+  const { shown } = await look();
+  expect(shown).toMatchObject({ version: good.id, from: { name: "Muse" } });
+  expect(shown?.choices).toBeUndefined();
+  expect(await press()).toBe("done");
+  expect(home.text).toContain(LONGER);
+  // Its agent hears that it's over, and can suggest it again.
+  expect(await statusOf(atlas, spoiled)).toBe("outdated");
+  expect(await app.countWaiting(OWNER)).toBe(0);
+
+  // The only one: its decision goes with it, also before the owner looks.
+  home.text = TEXT;
+  const alone = await suggest(atlas, NIGHTLY, LATER);
+  await spoil(alone);
+  expect((await open()).status).toBe("gone");
+  expect((await rowOf(alone)).status).toBe("outdated");
+  const again = await suggest(atlas, NIGHTLY, LATER);
+  expect(again.id).not.toBe(alone.id);
+  await spoil(again);
+  expect(await statusOf(atlas, again)).toBe("outdated");
+  expect(await app.countWaiting(OWNER)).toBe(0);
+
+  // It doesn't count for the limit.
+  for (let n = 0; n < 10; n++) {
+    await suggest(muse, undefined, `${n}`, { place: `docs/specs/${n}.md` });
+  }
+  const more = () => suggest(muse, NIGHTLY, LATER);
+  await expect(more()).rejects.toThrow("too many");
+  await database.query(
+    "update suggestions set encrypted_change = 'spoiled' where status = 'waiting'",
+  );
+  expect(await more()).toMatchObject({ status: "waiting" });
+  expect(await app.countWaiting(OWNER)).toBe(1);
+
+  // Spoiled after a yes that couldn't be saved.
+  home.fails = "before";
+  await press();
+  const [{ id = "" } = {}] = (
+    await database.query("select id from suggestions where status = 'saving'")
+  ).rows;
+  await spoil({ id });
+  const request = await last();
+  await goOn();
+  expect(await open(request)).toMatchObject({
+    status: "stuck",
+    problem: { text: expect.stringContaining("can't read"), isOurs: true },
+  });
+  expect(await app.drop(OWNER, request.id)).toBe("dropped");
+  expect((await rowOf({ id })).status).toBe("dropped");
   quiet.mockRestore();
 });
 
@@ -1046,7 +1144,7 @@ test("a look never ends one that the owner said yes to", async () => {
     agent: (agent: Agent, id: string) => fake.outcome(agent.agentId, id),
     owner: (_: Agent, __: string, request: Asked) =>
       fake.decision.show(request),
-    home: () => fake.textChanged(OWNER, PLACE),
+    home: () => fake.textsChanged(OWNER, (place) => place === PLACE),
   };
   for (const look of Object.values(looks)) {
     home.text = TEXT;
@@ -1106,13 +1204,13 @@ test("the name of a new text is the agent's, and never in our words", async () =
     await Bun.sleep(20);
   }
   expect(phone.shown()).toMatchObject([
-    { title: "Suggestion: New spec", body: "“Atlas” suggests a new one." },
+    { title: "Suggestion: new spec", body: "“Atlas” suggests a new one." },
   ]);
   const { title, shown } = await open();
-  expect(title).toBe(`Suggestion: New spec: “${name}”`);
+  expect(title).toBe(`Suggestion: new spec: “${name}”`);
   expect(shown).toMatchObject({
     title: "Add a new spec",
-    details: { newName: name },
+    details: { theirName: name },
   });
 
   for (const place of [
@@ -1135,7 +1233,10 @@ test("the name of a new text is the agent's, and never in our words", async () =
   // One that's there already may have any name.
   home.put("Über uns.md", "a\n");
   await suggest(atlas, "a", "b", { place: "Über uns.md" });
-  expect((await open()).shown?.title).toBe("Change Über uns.md");
+  expect((await open()).shown).toMatchObject({
+    title: "Change a spec",
+    details: { theirName: "Über uns.md" },
+  });
 });
 
 test("one agent can't keep the owner from answering another one", async () => {
@@ -1763,4 +1864,25 @@ test("half a character is checked as it's saved", async () => {
   expect(one?.after).toContain("One \uFFFD.");
   await yes(answered);
   expect(home.text).toBe(one?.after ?? "");
+});
+
+test("one that has to be taken over somewhere else says where, and the others go on", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  home.link = "https://github.example/pull/7";
+  await press({ answer: "choice", choice: first.id });
+  expect(home.text).toBe(TEXT);
+  expect(await fake.outcome(atlas.agentId, first.id)).toMatchObject({
+    ...{ status: "proposed", link: home.link },
+  });
+  expect(await requests()).toHaveLength(2);
+  expect((await look()).shown).toMatchObject({ version: second.id });
+
+  // The same answer, carried out again.
+  const [asked] = await requests();
+  if (!asked) throw new Error("Nothing was asked.");
+  await choose({ ...asked, version: `${first.id} ${second.id}` }, first.id);
+  expect(await requests()).toHaveLength(2);
+  expect((await rowOf(first)).status).toBe("proposed");
 });

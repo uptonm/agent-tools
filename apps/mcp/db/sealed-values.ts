@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { seal, unseal, type Values } from "@agent-tools/internal";
 import { z } from "zod";
 import { settings } from "../server/settings";
@@ -12,3 +13,9 @@ export const openValues = (label: string, sealed: string): Values =>
   valuesSchema.parse(
     JSON.parse(unseal(settings().KEY_ENCRYPTION_KEY, label, sealed)),
   );
+
+/** The same for the same words. Without the key, nobody can try out what they were, or make one. */
+export const digestOf = (...words: (string | null)[]): string =>
+  createHmac("sha256", settings().KEY_ENCRYPTION_KEY)
+    .update(JSON.stringify(words))
+    .digest("base64url");

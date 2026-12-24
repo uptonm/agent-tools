@@ -5,6 +5,7 @@ import type {
   Home,
   MaybeSaved,
   NextText,
+  Proposed,
 } from "../apps/mcp/suggestions/home";
 
 /** Texts in memory. It does what `home.ts` promises, and no more. */
@@ -18,6 +19,8 @@ export class FakeHome implements Home {
   /** What goes wrong with the next save: before it's done, or after. */
   fails: "before" | "after" | "for good" | undefined;
   isDown = false;
+  /** Where the next ones wait to be taken over, instead of being saved. */
+  link: string | undefined;
   /** Nobody hears whether something was saved. */
   isSilent = false;
   /** Each look and save takes up to this many milliseconds. */
@@ -31,9 +34,10 @@ export class FakeHome implements Home {
 
   constructor(readonly names: Readonly<Record<string, string>> = {}) {}
 
-  /** As a repo does it: by the file's name, unless the text says how it's called. */
+  /** Without a name of its own, it's the one that somebody gave its file. */
   async nameOf(_: string, place: string) {
-    return this.names[place] ?? place;
+    const known = this.names[place];
+    return { name: known ?? place, isApproved: known !== undefined };
   }
 
   /** Undefined when there's none. */
@@ -75,7 +79,11 @@ export class FakeHome implements Home {
     return this.saved.some((one) => one.id === id);
   }
 
-  async save(_: string, place: string, next: NextText) {
+  async save(
+    _: string,
+    place: string,
+    next: NextText,
+  ): Promise<boolean | Proposed> {
     const { fails, afterSaving } = this;
     this.fails = undefined;
     this.afterSaving = undefined;
@@ -87,6 +95,7 @@ export class FakeHome implements Home {
       throw new NotAgain("The repo is archived.", "ours");
     }
     if (this.#in(place).version !== next.version) return false;
+    if (this.link) return { link: this.link };
     this.saved.push(next);
     this.put(place, next.text);
     await afterSaving?.();

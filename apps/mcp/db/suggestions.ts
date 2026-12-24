@@ -1,16 +1,18 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import { and, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
-import { settings } from "../server/settings";
+import { traceOf } from "../server/trace";
 import { db } from "./client";
 import { agents } from "./schema/agents";
 import { type SuggestionStatus, suggestions } from "./schema/suggestions";
-import { openValues, sealValues } from "./sealed-values";
+import { digestOf, openValues, sealValues } from "./sealed-values";
 
 /** For each agent. */
 const MOST_WAITING = 10;
 /** Also for each agent, with those that replace its earlier ones. */
 const MOST_AN_HOUR = 30;
+/** An agent can ask in a loop, and a service such as GitHub only answers so often in an hour. */
+const MINUTES_BETWEEN_LOOKS = 10;
 /** Longer than the owner's yes is tried again. */
 const DAYS_TO_SAVE = 2;
 /** What came of it, for the agent. As long as an approval. */
@@ -61,7 +63,10 @@ export type OneRequest = Pick<Row, "userId" | "kind" | "request">;
 
 /** The owner said yes to these, and they can still be saved. */
 const CHOSEN: SuggestionStatus[] = ["saving", "failed"];
-const OPEN: SuggestionStatus[] = ["waiting", ...CHOSEN];
+export const OPEN: SuggestionStatus[] = ["waiting", ...CHOSEN];
+
+/** How one ends that waits, without the owner: its paragraph isn't there any more, or the place of the whole text isn't. */
+type Over = "outdated" | "gone";
 
 const now = sql`now()`;
 const daysAgo = (days: number) => sql`now() - ${`${days} days`}::interval`;
@@ -87,22 +92,24 @@ function sealChange(
   });
 }
 
-function openChange(row: Names, sealed: string) {
-  const {
-    place = "",
-    before,
-    after = "",
-    section = "",
-    why = "",
-  } = openValues(labelOf(row, "change"), sealed);
-  return { place, change: { before, after, section, why } };
+/** Undefined for what nobody can read any more, such as after a change by hand or with another key. */
+function open(row: Names, what: "change" | "answer", sealed: string) {
+  try {
+    return openValues(labelOf(row, what), sealed);
+  } catch (error) {
+    console.error(
+      `A suggestion's ${what} can't be read, ${row.id}: ${traceOf(error)}`,
+    );
+    return undefined;
+  }
 }
 
-/** The same for the same words. Without the key, nobody can try out what they were. */
-const digestOf = (...words: (string | null)[]): string =>
-  createHmac("sha256", settings().KEY_ENCRYPTION_KEY)
-    .update(JSON.stringify(words))
-    .digest("base64url");
+function openChange(row: Names, sealed: string) {
+  const values = open(row, "change", sealed);
+  if (!values) return undefined;
+  const { place = "", before, after = "", section = "", why = "" } = values;
+  return { place, change: { before, after, section, why } };
+}
 
 const textDigestOf = ({ userId, kind, place }: TextPlace): string =>
   digestOf("suggestions for", userId, kind, place);
@@ -118,7 +125,7 @@ const changeDigestOf = ({ agentId, change, ...text }: NewSuggestion): string =>
     change.after,
   );
 
-/** With what's in them. What was decided has nothing in it any more. */
+/** With what's in them. What was decided has nothing in it any more. One that can't be read is left out, so it never stops the others. */
 async function listOpen(
   database: Pick<Transaction, "select">,
   condition: ReturnType<typeof and>,
@@ -133,27 +140,23 @@ async function listOpen(
     .innerJoin(agents, eq(agents.id, suggestions.agentId))
     .where(condition)
     .orderBy(suggestions.createdAt, suggestions.id);
-  return rows.flatMap(({ row, ...agent }) =>
-    row.encryptedChange === null
-      ? []
-      : { ...row, ...agent, ...openChange(row, row.encryptedChange) },
-  );
+  return rows.flatMap(({ row, ...agent }) => {
+    const { encryptedChange: sealed } = row;
+    const opened = sealed === null ? undefined : openChange(row, sealed);
+    return opened ? { ...row, ...agent, ...opened } : [];
+  });
 }
 
-/** All that the owner decides about at once, in the order they came in. */
-export const listRequest = (
-  userId: string,
-  kind: string,
-  request: string,
-): Promise<OpenSuggestion[]> =>
-  listOpen(
-    db(),
-    and(
-      eq(suggestions.userId, userId),
-      eq(suggestions.kind, kind),
-      eq(suggestions.request, request),
-    ),
+const isIn = ({ userId, kind, request }: OneRequest) =>
+  and(
+    eq(suggestions.userId, userId),
+    eq(suggestions.kind, kind),
+    eq(suggestions.request, request),
   );
+
+/** All that the owner decides about at once, in the order they came in. */
+export const listRequest = (request: OneRequest): Promise<OpenSuggestion[]> =>
+  listOpen(db(), isIn(request));
 
 /** What an agent calls itself. */
 export async function readAgentName(
@@ -169,24 +172,26 @@ export async function readAgentName(
 }
 
 /** Only one of this request, whatever ID somebody comes with. */
-const oneOf = ({ userId, kind, request }: OneRequest, id: string) =>
-  and(
-    eq(suggestions.id, id),
-    eq(suggestions.userId, userId),
-    eq(suggestions.kind, kind),
-    eq(suggestions.request, request),
-  );
+const oneOf = (request: OneRequest, id: string) =>
+  and(eq(suggestions.id, id), isIn(request));
 
-/** One that has nothing in it any more has a status still. */
-export async function readStatus(
-  request: OneRequest,
-  id: string,
-): Promise<SuggestionStatus | undefined> {
-  const [row] = await db()
-    .select({ status: suggestions.status })
-    .from(suggestions)
-    .where(oneOf(request, id));
-  return row?.status;
+/** With what came of it: the owner's sentence, or where a proposed one is. */
+function toResult(row: Row): {
+  status: SuggestionStatus;
+  answer?: string;
+  link?: string;
+} {
+  const { status, encryptedAnswer } = row;
+  return {
+    status,
+    ...(encryptedAnswer && open(row, "answer", encryptedAnswer)),
+  };
+}
+
+/** One that has nothing in it any more has a result still. */
+export async function readResult(request: OneRequest, id: string) {
+  const [row] = await db().select().from(suggestions).where(oneOf(request, id));
+  return row && toResult(row);
 }
 
 /**
@@ -242,7 +247,7 @@ export async function addSuggestion(
           inArray(suggestions.status, ["waiting", "saving"]),
           // Until the agent has heard it, the owner's answer still counts.
           and(
-            inArray(suggestions.status, ["saved", "denied"]),
+            inArray(suggestions.status, ["saved", "proposed", "denied"]),
             isNull(suggestions.fetchedAt),
           ),
         ),
@@ -347,7 +352,7 @@ export const noteSaving = (chosen: Names): Promise<boolean> =>
     await lockText(transaction, chosen);
     const noted = await transaction
       .update(suggestions)
-      .set({ status: "saving", changedAt: now })
+      .set({ status: "saving", lookedAt: null, changedAt: now })
       .where(
         and(eq(suggestions.id, chosen.id), inArray(suggestions.status, OPEN)),
       )
@@ -367,7 +372,12 @@ export async function noteSaved({
     await lockText(transaction, suggestion);
     await transaction
       .update(suggestions)
-      .set({ status: "saved", encryptedChange: null, changedAt: now })
+      .set({
+        status: "saved",
+        encryptedChange: null,
+        encryptedAnswer: null,
+        changedAt: now,
+      })
       .where(eq(suggestions.id, id));
     await transaction
       .update(suggestions)
@@ -382,6 +392,29 @@ export async function noteSaved({
   });
 }
 
+/**
+ * It isn't in the text, and nothing more can be done here for it. So another
+ * one for the same paragraph still fits. It keeps what it's about, to see
+ * later whether it got there.
+ */
+export const noteProposed = (chosen: Names, link: string): Promise<void> =>
+  db().transaction(async (transaction) => {
+    await lockText(transaction, chosen);
+    await transaction
+      .update(suggestions)
+      .set({
+        status: "proposed",
+        encryptedAnswer: sealValues(labelOf(chosen, "answer"), { link }),
+        changedAt: now,
+      })
+      .where(
+        and(
+          eq(suggestions.id, chosen.id),
+          inArray(suggestions.status, [...CHOSEN, "dropped"]),
+        ),
+      );
+  });
+
 /** The owner said yes, and it can't be saved. It stays readable, in case they try again. */
 export async function noteFailed(
   request: OneRequest,
@@ -394,16 +427,11 @@ export async function noteFailed(
 }
 
 /** They don't try again. From now on, no try starts any more. */
-export async function noteDropped(ids: readonly string[]): Promise<void> {
+export async function noteDropped(request: OneRequest): Promise<void> {
   await db()
     .update(suggestions)
     .set({ status: "dropped", encryptedChange: null, changedAt: now })
-    .where(
-      and(
-        inArray(suggestions.id, [...ids]),
-        inArray(suggestions.status, CHOSEN),
-      ),
-    );
+    .where(and(isIn(request), inArray(suggestions.status, CHOSEN)));
 }
 
 /** With the lock. */
@@ -411,11 +439,12 @@ async function markOutdated(
   transaction: Transaction,
   outdated: readonly Names[],
   statuses: SuggestionStatus[],
+  status: Over = "outdated",
 ): Promise<void> {
   const ids = outdated.map(({ id }) => id);
   await transaction
     .update(suggestions)
-    .set({ status: "outdated", encryptedChange: null, changedAt: now })
+    .set({ status, encryptedChange: null, changedAt: now })
     .where(
       and(inArray(suggestions.id, ids), inArray(suggestions.status, statuses)),
     );
@@ -470,13 +499,7 @@ export async function noteDenied(
 }
 
 /** What came of an agent's own suggestion. In the same step, it notes that the agent heard it, once it's over. */
-export async function fetchOutcome(
-  kind: string,
-  agentId: string,
-  id: string,
-): Promise<
-  { status: SuggestionStatus; answer: string | undefined } | undefined
-> {
+export async function fetchOutcome(kind: string, agentId: string, id: string) {
   const { fetchedAt } = suggestions;
   const isOver = notInArray(suggestions.status, OPEN);
   const [row] = await db()
@@ -492,17 +515,33 @@ export async function fetchOutcome(
       ),
     )
     .returning();
-  if (!row) return undefined;
-  const { status, encryptedAnswer } = row;
-  return {
-    status,
-    answer: encryptedAnswer
-      ? openValues(labelOf(row, "answer"), encryptedAnswer).answer
-      : undefined,
-  };
+  return row && toResult(row);
 }
 
-/** One of an agent's own that still waits, or that the owner said yes to. */
+/**
+ * Whether the home may be asked about one again because its agent asks. True
+ * at most once in a while, also for several at the same moment. A new try
+ * starts that over, because then there's something new to hear.
+ */
+export async function takeLook({ id }: Pick<Row, "id">): Promise<boolean> {
+  const { lookedAt } = suggestions;
+  const taken = await db()
+    .update(suggestions)
+    .set({ lookedAt: now })
+    .where(
+      and(
+        eq(suggestions.id, id),
+        or(
+          isNull(lookedAt),
+          sql`${lookedAt} < now() - make_interval(mins => ${MINUTES_BETWEEN_LOOKS})`,
+        ),
+      ),
+    )
+    .returning({ id: suggestions.id });
+  return taken.length > 0;
+}
+
+/** One of an agent's own that still waits, or that the owner said yes to and that wasn't in the text so far. */
 export async function findOwnOpen(
   kind: string,
   agentId: string,
@@ -514,7 +553,7 @@ export async function findOwnOpen(
       eq(suggestions.id, id),
       eq(suggestions.agentId, agentId),
       eq(suggestions.kind, kind),
-      inArray(suggestions.status, OPEN),
+      inArray(suggestions.status, [...OPEN, "proposed"]),
     ),
   );
   return own;
@@ -539,39 +578,38 @@ async function emptyOf(
 /** The same while the owner isn't looking. Returns the requests with nothing left in them, for `withdrawEmpty`. */
 export async function endOutdated(
   outdated: readonly OpenSuggestion[],
+  status?: Over,
 ): Promise<OneRequest[]> {
   const [first] = outdated;
   if (!first) return [];
   return db().transaction(async (transaction) => {
     await lockText(transaction, first);
-    await markOutdated(transaction, outdated, ["waiting"]);
+    await markOutdated(transaction, outdated, ["waiting"], status);
     return emptyOf(transaction, outdated);
   });
 }
 
-/** All that still waits for one text. */
-export const listWaiting = (text: TextPlace): Promise<OpenSuggestion[]> =>
+/** All that still waits, for any text of this kind. */
+export const listWaiting = (
+  userId: string,
+  kind: string,
+): Promise<OpenSuggestion[]> =>
   listOpen(
     db(),
     and(
-      eq(suggestions.textDigest, textDigestOf(text)),
+      eq(suggestions.userId, userId),
+      eq(suggestions.kind, kind),
       eq(suggestions.status, "waiting"),
     ),
   );
 
-/**
- * Ends what an agent still suggests. What the owner said yes to is still
- * saved. The caller has locked the agent, so it can't suggest more meanwhile.
- * Returns the requests with nothing left in them, for `withdrawEmpty`.
- */
-export async function cancelSuggestions(
+/** Returns the requests with nothing left in them, for `withdrawEmpty`. */
+async function endWaiting(
   transaction: Transaction,
-  agentId: string,
+  which: ReturnType<typeof and>,
+  status: SuggestionStatus,
 ): Promise<OneRequest[]> {
-  const isWaiting = and(
-    eq(suggestions.agentId, agentId),
-    eq(suggestions.status, "waiting"),
-  );
+  const isWaiting = and(which, eq(suggestions.status, "waiting"));
   const { textDigest } = suggestions;
   const texts = await transaction
     .selectDistinct({ textDigest })
@@ -580,13 +618,58 @@ export async function cancelSuggestions(
     // Always in the same order, so two of these never wait for each other.
     .orderBy(textDigest);
   for (const each of texts) await lockText(transaction, each);
-  const cancelled = await transaction
+  const ended = await transaction
     .update(suggestions)
-    .set({ status: "cancelled", encryptedChange: null, changedAt: now })
+    .set({ status, encryptedChange: null, changedAt: now })
     .where(isWaiting)
     .returning();
-  return emptyOf(transaction, cancelled);
+  return emptyOf(transaction, ended);
 }
+
+/**
+ * Ends what an agent still suggests. What the owner said yes to is still
+ * saved. The caller has locked the agent, so it can't suggest more meanwhile.
+ */
+export const cancelSuggestions = (transaction: Transaction, agentId: string) =>
+  endWaiting(transaction, eq(suggestions.agentId, agentId), "cancelled");
+
+/** The same for all texts of one kind, when the site can't get to them any more. */
+export const endSuggestionsFor = (
+  transaction: Transaction,
+  userId: string,
+  kind: string,
+) =>
+  endWaiting(
+    transaction,
+    and(eq(suggestions.userId, userId), eq(suggestions.kind, kind)),
+    "gone",
+  );
+
+/**
+ * Ends what waits and can't be read any more: nobody can decide about it, and
+ * it would count as waiting forever. All of one agent's, or all in one request.
+ */
+export const endUnreadable = (
+  of: Pick<Row, "agentId"> | OneRequest,
+): Promise<OneRequest[]> =>
+  db().transaction(async (transaction) => {
+    const rows = await transaction
+      .select()
+      .from(suggestions)
+      .where(
+        and(
+          "agentId" in of ? eq(suggestions.agentId, of.agentId) : isIn(of),
+          eq(suggestions.status, "waiting"),
+        ),
+      );
+    const unreadable = rows.filter(
+      (row) =>
+        row.encryptedChange !== null && !openChange(row, row.encryptedChange),
+    );
+    if (unreadable.length === 0) return [];
+    const ids = unreadable.map(({ id }) => id);
+    return endWaiting(transaction, inArray(suggestions.id, ids), "outdated");
+  });
 
 /** Deletes what's over for long enough. What the owner can still decide about stays for as long as it takes. */
 export async function tidySuggestions(): Promise<void> {

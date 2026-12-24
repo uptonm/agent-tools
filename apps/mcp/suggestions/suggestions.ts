@@ -3,6 +3,7 @@ import { ToolError } from "@agent-tools/internal";
 import {
   addSuggestion,
   endOutdated,
+  endUnreadable,
   fetchOutcome,
   findOwnOpen,
   joinRequest,
@@ -14,12 +15,16 @@ import {
   noteDropped,
   noteFailed,
   noteOutdated,
+  noteProposed,
   noteSaved,
   noteSaving,
   noteTooLate,
+  type OneRequest,
+  OPEN,
   type OpenSuggestion,
   readAgentName,
-  readStatus,
+  readResult,
+  takeLook,
 } from "../db/suggestions";
 import { ask } from "../decisions/ask";
 import {
@@ -39,13 +44,13 @@ import {
   type Reading,
   readingOf,
 } from "./change";
-import type { Home } from "./home";
+import type { Home, Proposed } from "./home";
 import { withdrawEmpty } from "./withdraw";
 
 /** What the page shows. The owner's answer counts for exactly this. */
 export interface SuggestionDetails {
-  /** What a new text would be called. The agent picked that, so the page shows it as the agent's words. */
-  readonly newName?: string;
+  /** What the text is called, when the owner hasn't approved that name: such as a new one's. The page shows it as an agent's words. */
+  readonly theirName?: string;
   /** The whole text as it is now, or only the paragraph once the owner said yes to it. Empty when there's none yet. */
   readonly before: string;
   /** More than one when agents want something else for the same paragraph. */
@@ -63,6 +68,8 @@ const OUTCOMES = {
     "The owner hasn't decided yet. They can take as long as they like, so check again later, and don't suggest it again.",
   saving: "The owner said yes, and it's being saved.",
   saved: "The owner said yes, and it's in the text.",
+  proposed:
+    "The owner said yes, and it waits in a pull request, because the repo takes changes only that way. It's in the text once that's merged. Don't suggest it again.",
   failed:
     "The owner said yes, but it couldn't be saved. They know that, and can try again.",
   dropped:
@@ -72,6 +79,7 @@ const OUTCOMES = {
     "The text has changed since, so this no longer fits. Read it again, and suggest it again if it's still needed.",
   replaced: "You suggested something else for the same paragraph since.",
   cancelled: "It ended when the owner disconnected you.",
+  gone: "Nothing can be saved there any more, so it ended. The owner disconnected the place where the text is, or it's gone.",
 } as const;
 
 export interface Outcome {
@@ -80,6 +88,8 @@ export interface Outcome {
   readonly message: string;
   /** What the owner wrote with a no. */
   readonly answer?: string;
+  /** Of the pull request, when it's in one. */
+  readonly link?: string;
 }
 
 type Saved = Pick<Outcome, "id" | "status">;
@@ -99,22 +109,37 @@ const NOT_THERE = "There was no such suggestion. Nothing was saved.";
 const NOBODY_HEARD =
   "What you said no to was gone by then, so no agent got your answer.";
 
+const UNREADABLE =
+  "Agent Tools can't read this suggestion any more, so it can't save it.";
+
 /** Why the one that the owner said yes to was over before anybody could save it. */
 const ENDED_BEFORE: Partial<Record<Outcome["status"], string>> = {
   replaced:
     "The agent has suggested something else since. Nothing was saved, and the new one waits for you.",
   cancelled:
     "You disconnected the agent that suggested this. Nothing was saved.",
+  gone: "Nothing can be saved there any more. Nothing was saved.",
 };
 
 /** As Postgres takes them. An agent can send anything. */
 const ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
-const outcomeOf = ({ id, status }: Saved, answer?: string): Outcome => ({
+const outcomeOf = ({
+  id,
+  status,
+  answer,
+  link,
+}: Omit<Outcome, "message">): Outcome => ({
   id,
   status,
   message: OUTCOMES[status],
   ...(answer && { answer }),
+  ...(link && { link }),
+});
+
+/** The ID of a request is what its decision is about. */
+const requestOf = ({ userId, about }: Asked, kind: string): OneRequest => ({
+  ...{ userId, kind, request: about },
 });
 
 /** Of these, what still fits the text, where it goes, and the whole text with it. */
@@ -144,11 +169,22 @@ function idsFor(asked: Asked, said: Answered): string[] {
 
 /**
  * Suggested changes to the texts of one home. `suggest` and `outcome` are for
- * its tools, `textChanged` is for itself, and `decision` is its entry in
+ * its tools, `textsChanged` is for itself, and `decision` is its entry in
  * `decision-kinds.ts`.
  */
 export function suggestionsFor(home: Home) {
   const { kind } = home;
+
+  /** For a title, which never has an agent's words in it. What isn't approved is in `theirs`. */
+  async function nameOf(userId: string, place: string, isNew: boolean) {
+    const { name, isApproved, within } = await home.nameOf(userId, place);
+    const known = isApproved && !isNew ? name : undefined;
+    const about = known ?? `${isNew ? "new" : "a"} ${home.noun}`;
+    return {
+      ours: within ? `${about} in ${within}` : about,
+      ...(known === undefined && { theirs: name }),
+    };
+  }
 
   /** Puts something in front of the owner. It has no end, because waiting does no harm. */
   async function askAbout(
@@ -158,15 +194,13 @@ export function suggestionsFor(home: Home) {
     save: NonNullable<Parameters<typeof ask>[2]>,
   ): Promise<void> {
     const isNew = change.before === undefined;
-    const name = await home.nameOf(userId, place);
+    const { ours, theirs } = await nameOf(userId, place, isNew);
     const notice = {
-      title: `Suggestion: ${isNew ? `New ${home.noun}` : name}`,
+      title: `Suggestion: ${ours}`,
       from: agentName,
       text: isNew ? "suggests a new one." : "suggests a change.",
     };
-    // The name of a new one is the agent's own words, and a title is ours.
-    const named = isNew ? name : undefined;
-    await ask(userId, { kind, about: request, notice, named }, save);
+    await ask(userId, { kind, about: request, notice, named: theirs }, save);
   }
 
   /** The first one for its paragraph: saved together with the decision about it, or not at all. */
@@ -206,6 +240,8 @@ export function suggestionsFor(home: Home) {
     checkResult(reading, applyChange(reading, spot, checked));
 
     const suggestion = { userId, agentId, kind, place, change: checked };
+    // Or they'd count for this agent's limit forever.
+    await withdrawEmpty(await endUnreadable({ agentId }));
     const name = await readAgentName(userId, agentId);
     const pick: PickRequest = (waiting) =>
       fitting(reading, waiting).find(
@@ -236,7 +272,7 @@ export function suggestionsFor(home: Home) {
   async function lookAfter(own: OpenSuggestion): Promise<void> {
     if (own.status !== "waiting") {
       // The last try may have worked, though its answer got lost.
-      if (await isSaved(own)) await noteSaved(own);
+      if ((await takeLook(own)) && (await isSaved(own))) await noteSaved(own);
       return;
     }
     const current = await home.read(own.userId, own.place);
@@ -253,25 +289,35 @@ export function suggestionsFor(home: Home) {
     // While the home can't be reached, what was noted last is still true. The
     // owner reads what's wrong with it.
     if (own) await lookAfter(own).catch(() => {});
+    else await withdrawEmpty(await endUnreadable({ agentId }));
     const found = await fetchOutcome(kind, agentId, id);
     if (!found) throw missing;
-    return outcomeOf({ id, status: found.status }, found.answer);
+    return outcomeOf({ id, ...found });
   }
 
   /**
-   * For whoever has the texts, when one has changed: what no longer fits leaves
-   * Approvals at once, and not only when the owner looks.
+   * For whoever has the texts, when some have changed: what no longer fits
+   * leaves Approvals at once, and not only when the owner looks. The same for
+   * all in a place that's gone, where nothing can be saved any more.
    */
-  async function textChanged(userId: string, place: string): Promise<void> {
-    const waiting = await listWaiting({ userId, kind, place });
-    if (waiting.length === 0) return;
-    const reading = readingOf((await home.read(userId, place)).text);
-    const outdated = waiting.filter(({ change }) => !placeOf(reading, change));
-    await withdrawEmpty(await endOutdated(outdated));
+  async function textsChanged(
+    userId: string,
+    isChanged: (place: string) => boolean,
+    isGone: (place: string) => boolean = () => false,
+  ): Promise<void> {
+    const waiting = await listWaiting(userId, kind);
+    for (const [place, own] of Map.groupBy(waiting, (one) => one.place)) {
+      if (isGone(place)) await withdrawEmpty(await endOutdated(own, "gone"));
+      else if (isChanged(place)) {
+        const reading = readingOf((await home.read(userId, place)).text);
+        const outdated = own.filter(({ change }) => !placeOf(reading, change));
+        await withdrawEmpty(await endOutdated(outdated));
+      }
+    }
   }
 
-  const listWaitingIn = async ({ userId, about }: Asked) =>
-    (await listRequest(userId, kind, about)).filter(
+  const listWaitingIn = async (asked: Asked) =>
+    (await listRequest(requestOf(asked, kind))).filter(
       ({ status }) => status === "waiting",
     );
 
@@ -280,7 +326,10 @@ export function suggestionsFor(home: Home) {
     for (;;) {
       const waiting = await listWaitingIn(asked);
       const [first] = waiting;
-      if (!first) return undefined;
+      if (!first) {
+        await endUnreadable(requestOf(asked, kind));
+        return undefined;
+      }
       const current = await home.read(asked.userId, first.place);
       const reading = readingOf(current.text);
       const fits = fitting(reading, waiting).filter(({ after }) =>
@@ -298,7 +347,7 @@ export function suggestionsFor(home: Home) {
   /** What an answer is for, without what's over: the one that they said yes to, or all that they can still refuse. */
   async function listAnswered(asked: Asked, said: Answered) {
     const ids = idsFor(asked, said);
-    const open = await listRequest(asked.userId, kind, asked.about);
+    const open = await listRequest(requestOf(asked, kind));
     return open.filter(
       ({ id, status }) =>
         ids.includes(id) && (said.answer !== "no" || status === "waiting"),
@@ -347,8 +396,9 @@ export function suggestionsFor(home: Home) {
     const [first, ...others] = fits;
     if (!first) return undefined;
 
-    const isNew = first.suggestion.change.before === undefined;
-    const name = await home.nameOf(asked.userId, first.suggestion.place);
+    const { place, change } = first.suggestion;
+    const isNew = change.before === undefined;
+    const { ours, theirs } = await nameOf(asked.userId, place, isNew);
     const choices = fits.map(({ suggestion }) => ({
       value: suggestion.id,
       from: {
@@ -358,11 +408,11 @@ export function suggestionsFor(home: Home) {
       words: suggestion.change.why,
     }));
     return {
-      title: isNew ? `Add a new ${home.noun}` : `Change ${name}`,
+      title: isNew ? `Add a ${ours}` : `Change ${ours}`,
       version:
         version ?? idsOf(fits.map(({ suggestion }) => suggestion)).join(" "),
       details: {
-        ...(isNew && { newName: name }),
+        ...(theirs !== undefined && { theirName: theirs }),
         before,
         suggestions: fits.map(({ suggestion: { id }, after }) => ({
           id,
@@ -421,14 +471,20 @@ export function suggestionsFor(home: Home) {
     }
   }
 
-  /** Saves it once, however often it's called and wherever it stopped before. */
-  async function save(chosen: OpenSuggestion): Promise<void> {
+  /**
+   * Saves it once, however often it's called and wherever it stopped before.
+   * Returns where it is when it isn't in the text yet.
+   */
+  async function save(chosen: OpenSuggestion): Promise<Proposed | undefined> {
     const { userId, id, place, change } = chosen;
     for (let left = TRIES; left > 0; left--) {
       // In this order: a save that comes after the look makes another version,
       // and then the one below saves nothing.
       const { text: before, version } = await home.read(userId, place);
-      if (await isSaved(chosen, version)) return noteSaved(chosen);
+      if (await isSaved(chosen, version)) {
+        await noteSaved(chosen);
+        return undefined;
+      }
       const reading = readingOf(before);
       const spot = placeOf(reading, change);
       if (!spot) {
@@ -438,31 +494,47 @@ export function suggestionsFor(home: Home) {
       // Once more, because the owner may have dropped it meanwhile.
       if (!(await noteSaving(chosen))) throw new NotAgain(HAS_CHANGED, "ours");
       const text = applyChange(reading, spot, change);
-      if (await home.save(userId, place, { id, text, version })) {
-        return noteSaved(chosen);
+      const saved = await home.save(userId, place, { id, text, version });
+      if (saved === false) continue;
+      if (saved === true) {
+        await noteSaved(chosen);
+        return undefined;
       }
+      await noteProposed(chosen, saved.link);
+      return saved;
     }
     throw new ToolError("upstream", "Others are changing this text right now.");
   }
 
-  async function approve(asked: Asked, id: string): Promise<void> {
-    const { userId, about } = asked;
+  /** Returns where it is when it isn't in the text yet, and the same each time. */
+  async function approve(
+    asked: Asked,
+    id: string,
+  ): Promise<Proposed | undefined> {
+    const request = requestOf(asked, kind);
     try {
-      const open = await listRequest(userId, kind, about);
-      const chosen = open.find((one) => one.id === id);
+      const chosen = (await listRequest(request)).find((one) => one.id === id);
+      if (!chosen) {
+        const { status } = (await readResult(request, id)) ?? {};
+        const isOpen = status !== undefined && OPEN.includes(status);
+        throw new NotAgain(isOpen ? UNREADABLE : HAS_CHANGED, "ours");
+      }
       // From here on, only this and the owner can end it.
-      if (!chosen || !(await noteSaving(chosen))) {
+      if (!(await noteSaving(chosen))) {
         throw new NotAgain(HAS_CHANGED, "ours");
       }
-      await save(chosen);
+      const proposed = await save(chosen);
+      // The text is as it was, so the owner still decides about the others.
+      if (proposed) await askAboutRest(asked);
+      return proposed;
     } catch (error) {
       if (!(error instanceof NotAgain)) throw error;
-      const request = { userId, kind, request: about };
-      const status = await readStatus(request, id);
+      const { status, link } = (await readResult(request, id)) ?? {};
       // By an earlier run of this, or by one at the same moment.
-      if (status === "saved") return;
+      if (status === "saved") return undefined;
       await noteFailed(request, id);
       await askAboutRest(asked);
+      if (status === "proposed" && link) return { link };
       const why = status && ENDED_BEFORE[status];
       throw why ? new NotAgain(why, "ours") : error;
     }
@@ -500,16 +572,17 @@ export function suggestionsFor(home: Home) {
       );
       await askAboutRest(asked);
       // By this try, or by an earlier one.
-      const { userId, about } = asked;
-      const request = { userId, kind, request: about };
-      const all = await Promise.all(ids.map((id) => readStatus(request, id)));
-      if (!all.includes("denied")) throw new NotAgain(NOBODY_HEARD, "ours");
+      const request = requestOf(asked, kind);
+      const all = await Promise.all(ids.map((id) => readResult(request, id)));
+      if (!all.some((one) => one?.status === "denied"))
+        throw new NotAgain(NOBODY_HEARD, "ours");
     },
     async dropped(asked) {
-      const open = await listRequest(asked.userId, kind, asked.about);
+      const request = requestOf(asked, kind);
+      const open = await listRequest(request);
       const chosen = open.filter(({ status }) => status !== "waiting");
       // First, so that no other try starts.
-      await noteDropped(idsOf(chosen));
+      await noteDropped(request);
       for (const one of chosen) {
         // Or nobody knows, and its agent hears that.
         if (await isSaved(one).catch(() => false)) await noteSaved(one);
@@ -518,5 +591,5 @@ export function suggestionsFor(home: Home) {
     },
   } satisfies DecisionKind<SuggestionDetails>;
 
-  return { suggest, outcome, textChanged, decision };
+  return { suggest, outcome, textsChanged, decision };
 }

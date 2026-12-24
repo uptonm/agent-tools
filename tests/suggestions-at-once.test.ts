@@ -139,7 +139,10 @@ async function round(seed: number): Promise<string[]> {
       if (status === "outdated") refused.add(id);
     },
     clock: async () => app.runDue((await app.nextTime()) ?? new Date()),
-    change: () => fake.textChanged(OWNER, somewhere()),
+    async change() {
+      const changed = somewhere();
+      await fake.textsChanged(OWNER, (place) => place === changed);
+    },
     async leave() {
       const agent = pick(agents);
       if (!agent) return;

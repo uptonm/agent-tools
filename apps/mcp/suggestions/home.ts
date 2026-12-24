@@ -32,18 +32,37 @@ export interface MaybeSaved {
   readonly version?: string;
 }
 
+/** How the owner finds one text among the others. */
+export interface TextName {
+  /** What it's called, such as "Backups". */
+  readonly name: string;
+  /**
+   * Whether the owner has approved that name. Anybody can have written another
+   * one, such as an agent that suggests a new text, so it's only shown as an
+   * agent's words.
+   */
+  readonly isApproved: boolean;
+  /** Which of several places it's in, such as the repo "octo/basement". */
+  readonly within?: string;
+}
+
+/** It isn't in the text yet: somebody has to take it over there first, such as by merging a pull request. */
+export interface Proposed {
+  readonly link: string;
+}
+
 /** Where some texts live, such as in a repo. Whoever has them says how to read and save one. */
 export interface Home {
   /** Its name in `decision-kinds.ts`. Never changes. */
   readonly kind: string;
   /** What the owner calls one of its texts, such as "spec". */
   readonly noun: string;
+  nameOf(userId: string, place: string): Promise<TextName>;
   /**
-   * What the owner calls this text, such as "Backups". While there's none, it's
-   * made from what an agent picked, and is only shown as the agent's words.
+   * Throws when it can't tell, and a `ToolError` for a place where no text may
+   * be. Agents make this run as often as they like, so it reads a copy when the
+   * text is at a service with limits.
    */
-  nameOf(userId: string, place: string): Promise<string>;
-  /** Throws when it can't tell, and a `ToolError` for a place where no text may be. */
   read(userId: string, place: string): Promise<CurrentText>;
   /**
    * Whether this suggestion was ever saved there, whatever became of the text
@@ -62,5 +81,9 @@ export interface Home {
    * stops it. Throws `NotAgain` when it surely isn't saved, and it's no use to
    * try another time.
    */
-  save(userId: string, place: string, next: NextText): Promise<boolean>;
+  save(
+    userId: string,
+    place: string,
+    next: NextText,
+  ): Promise<boolean | Proposed>;
 }
