@@ -10,7 +10,7 @@ import type { ApprovalStatus, Via } from "../../../db/schema";
 import { ServiceTile } from "../../../services/service-tile";
 import { deedOf } from "../../../services/words";
 import { ago, durationOf } from "../../../time";
-import { Untrusted } from "../../untrusted";
+import { Untrusted, UntrustedLine } from "../../untrusted";
 import styles from "./call-row.module.css";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
@@ -51,8 +51,7 @@ export function CallRow({ call, hasTwin }: Props) {
   );
   const deed = connector
     ? deedOf(connector.service, call.tool)
-    : // As it was called, and no tool that exists.
-      { verb: "call", past: "called", what: <Untrusted text={call.tool} /> };
+    : { verb: "call", past: "called", what: "an unknown tool" };
   return (
     <ListRow
       {...(asked === "waiting" && { href: `/approvals/${approvalId}` })}
@@ -64,35 +63,44 @@ export function CallRow({ call, hasTwin }: Props) {
         )
       }
       title={
-        <>
-          {call.machine ?? <Untrusted text={call.agent ?? ""} />}{" "}
-          {hasTwin && (
-            <>
-              <span className="ls-muted">at</span>{" "}
-              <Untrusted text={call.agentReturnsTo ?? ""} />{" "}
-            </>
-          )}
-          <span className="ls-muted">
-            {asked
-              ? `asked to ${deed.verb}`
-              : failure === null
-                ? deed.past
-                : `tried to ${deed.verb}`}
-          </span>{" "}
-          {deed.what}
-        </>
+        <span className={styles.line}>
+          {call.machine ? (
+            <span className="ls-trunc">{call.machine}</span>
+          ) : (
+            <UntrustedLine text={call.agent ?? ""} />
+          )}{" "}
+          <span className="ls-trunc">
+            <span className="ls-muted">
+              {asked
+                ? `asked to ${deed.verb}`
+                : failure === null
+                  ? deed.past
+                  : `tried to ${deed.verb}`}
+            </span>{" "}
+            {deed.what}
+          </span>
+        </span>
       }
       subtitle={
         <span className={styles.notes}>
-          {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
-          {asked && ASKED[asked]}
-          {!asked && approval && <span>You approved</span>}
-          {!asked &&
-            (failure === null ? (
-              durationOf(call.durationMs)
-            ) : (
-              <Untrusted text={failure} shown={SHOWN_CHARACTERS} />
-            ))}
+          <span className={hasTwin ? styles.twin : styles.line}>
+            {hasTwin && (
+              <>
+                <span className="ls-sr">at</span>{" "}
+                <UntrustedLine text={call.agentReturnsTo ?? ""} />{" "}
+              </>
+            )}
+            {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}
+            {asked && <span className="ls-trunc">{ASKED[asked]}</span>}
+            {!asked && approval && (
+              <span className="ls-trunc">You approved</span>
+            )}
+            {!asked && failure === null && durationOf(call.durationMs)}
+          </span>
+          {!connector && <Untrusted text={call.tool} />}
+          {failure !== null && (
+            <Untrusted text={failure} shown={SHOWN_CHARACTERS} />
+          )}
         </span>
       }
       trail={
