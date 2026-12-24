@@ -608,7 +608,7 @@ test.each(["jwt", "opaque"] as const)(
       "This command was used already, or it's too old. Make a new one on the Machines page.\n",
     ]);
     // These are for everybody. One answers nothing, and the others tell a CLI
-    // up to v28 that it's too old.
+    // up to v29 that it's too old.
     const cleanUp = await ask("/api/clean-up", token, get);
     expect([cleanUp.status, await cleanUp.text()]).toEqual([204, ""]);
     expect(await (await ask("/api/cli/sign-in", token, get)).json()).toEqual({

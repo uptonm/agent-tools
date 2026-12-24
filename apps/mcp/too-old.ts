@@ -1,7 +1,7 @@
 import { ownAddress } from "./own-address";
 
 /**
- * For CLIs up to v28, which signed in at Clerk. They show nobody's words but
+ * For CLIs up to v29, which signed in at Clerk. They show nobody's words but
  * those of the sign-in server that this app names. So the app names itself, and
  * says there what to do. Can go once no machine has such a CLI any more.
  */

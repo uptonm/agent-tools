@@ -634,3 +634,19 @@ Pick an address, such as `home-connection.<your domain>`.
 1. Open https://tools.uptonm.dev/home-connection and then **Set it up by hand**. Choose the machine under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
+
+## The sign-in that Agent Tools shares
+
+Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, and signing in happens at https://auth.uptonm.dev.
+
+- **Sign out** in Agent Tools signs you out of the other sites too.
+- If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
+- The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
+- **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, and starts with the defaults. If its old entry is still there, open that and select **Disconnect**.
+
+**Left to clean up,** once it has run well for a while:
+
+1. In [Clerk's dashboard](https://dashboard.clerk.com), under **Users**, delete the second user that was only there to test that others stay out.
+2. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
+3. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.

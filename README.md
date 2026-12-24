@@ -100,13 +100,15 @@ Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves ea
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.
 
+To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`.
+
 `agent-tools upgrade` replaces the CLI with the newest release, without a GitHub login, and `agent-tools version` says whether there is one. The hosted app gives a signed-in machine an address on GitHub's own storage that works for a few minutes. It finds it with its GitHub App, which has to be installed on this repo.
 
 `upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
 
-To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v28 or older that is signed out: those signed in at Clerk, and now say that they're too old.
+To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v29 or older that is signed out: those signed in at Clerk, and now say that they're too old.
 
-A machine signs in without Clerk. It makes its own token and sends only a hash of it. The app answers with a code, and the owner compares it on the page `/device` and presses **Connect**. So a page on another site that shares the Clerk app can't let a machine in, and whoever sees the link or the code gets nothing from it.
+A machine signs in without Clerk. It makes its own token, and the app only saves a hash of it. The token opens nothing until the owner says yes. The app answers with a code, and the owner compares it on the page `/device` and presses **Connect**. So a page on another site that shares the Clerk app can't let a machine in, and whoever sees the link or the code gets nothing from it.
 
 Coding agents find it through a short [skill file](apps/cli/skill/SKILL.md) that names the services and points to `--help`. `login` writes it for Claude Code and Codex, if they're on the machine, and `upgrade` keeps it current. `agent-tools skill` writes it again, for an agent you installed later. To opt out, delete the file: `upgrade` doesn't bring it back.
 
