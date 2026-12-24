@@ -355,7 +355,7 @@ test("Home Assistant's own page comes after its address, and leads back", async 
   const last = await browser.open(done.headers.get("location") ?? "");
   const text = visible(await last.text());
   expect(text).toContain("Home Assistant is connected");
-  expect(text).toContain("Next: Beszel");
+  expect(text).toContain("Next: UniFi");
   expect((await box.run("assistant", "get-config")).stderr).toBe("");
 });
 
