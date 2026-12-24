@@ -14,12 +14,12 @@ import {
 import { attempt } from "../../../../server/attempt";
 import type { NotSaved } from "./outcome";
 
-/** Only the owner gets here, with their own sign-in. Then the decision's own page shows what became of it. */
+/** Does what the owner pressed. Then the decision's own page shows what became of it. */
 async function press(
+  userId: string,
   form: FormData,
   act: (userId: string, id: string) => Promise<Outcome>,
 ): Promise<never> {
-  const userId = await requireOwner();
   const id = z.uuid().parse(form.get("id"));
   let notSaved: NotSaved | undefined = "refused";
   await attempt(async () => {
@@ -31,27 +31,29 @@ async function press(
   redirect(`/approvals/${id}${notSaved ? `?notSaved=${notSaved}` : ""}`);
 }
 
-const say = (form: FormData, said: Said) =>
-  press(form, (userId, id) =>
+const say = (userId: string, form: FormData, said: Said) =>
+  press(userId, form, (userId, id) =>
     answer(userId, id, String(form.get("seen")), said),
   );
 
 export async function sayYes(form: FormData) {
-  await say(form, { answer: "yes" });
+  await say(await requireOwner(), form, { answer: "yes" });
 }
 
 export async function choose(form: FormData) {
-  await say(form, { answer: "choice", choice: String(form.get("choice")) });
+  const choice = String(form.get("choice"));
+  await say(await requireOwner(), form, { answer: "choice", choice });
 }
 
 export async function sayNo(form: FormData) {
-  await say(form, { answer: "no", why: String(form.get("why") ?? "") });
+  const why = String(form.get("why") ?? "");
+  await say(await requireOwner(), form, { answer: "no", why });
 }
 
 export async function tryItAgain(form: FormData) {
-  await press(form, tryAgain);
+  await press(await requireOwner(), form, tryAgain);
 }
 
 export async function dropIt(form: FormData) {
-  await press(form, drop);
+  await press(await requireOwner(), form, drop);
 }
