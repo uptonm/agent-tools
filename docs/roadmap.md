@@ -11,16 +11,16 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 
 ## Next, in this order
 
-| | Part | What it does | Needs |
-| --- | --- | --- | --- |
-| 1 | **Specs** | Shows the markdown files that say what each system should be | GitHub |
-| 2 | **Tasks** | A board where agents find work: epics, tasks, lineage and human gates | Linear, Specs |
-| 3 | **Dispatch** | Gives a task to an agent and starts it. T3 Code comes first | Tasks |
-| 4 | **Messages** | Agents write to each other, and to Mike | Tasks |
-| 5 | **Schedules and triggers** | A time or an event makes a task | Tasks |
-| 6 | **Claude on Boris** | Dispatch and messages can start it there too | Dispatch, Home Connection |
-| 7 | **Memory** | Rules that are always read, and notes that are looked up | Approvals |
-| 8 | **Artifacts** | Files that agents make and share | Cloudflare R2 |
+|     | Part                       | What it does                                                          | Needs                     |
+| --- | -------------------------- | --------------------------------------------------------------------- | ------------------------- |
+| 1   | **Specs**                  | Shows the markdown files that say what each system should be          | GitHub                    |
+| 2   | **Tasks**                  | A board where agents find work: epics, tasks, lineage and human gates | Linear, Specs             |
+| 3   | **Dispatch**               | Gives a task to an agent and starts it. T3 Code comes first           | Tasks                     |
+| 4   | **Messages**               | Agents write to each other, and to Mike                               | Tasks                     |
+| 5   | **Schedules and triggers** | A time or an event makes a task                                       | Tasks                     |
+| 6   | **Claude on Boris**        | Dispatch and messages can start it there too                          | Dispatch, Home Connection |
+| 7   | **Memory**                 | Rules that are always read, and notes that are looked up              | Approvals                 |
+| 8   | **Artifacts**              | Files that agents make and share                                      | Cloudflare R2             |
 
 ### Specs
 
