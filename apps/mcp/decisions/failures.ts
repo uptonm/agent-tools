@@ -44,14 +44,28 @@ export async function inTime<T>(
   }
 }
 
+/**
+ * This version can't do it any more, such as after an older one is back. It
+ * doesn't help to try that every few hours. But a newer version may be able to,
+ * so it isn't final.
+ */
+export class NotInThisVersion extends NotAgain {
+  constructor() {
+    super("Agent Tools can't do this any more.", "ours");
+  }
+}
+
 /** What the owner may read about an error, and in whose words. The rest is only for the server's log. */
 export function problemOf(error: unknown, what: string): Problem {
   if (error instanceof TookTooLong || error instanceof NotNow) {
     return ours(error.message);
   }
   if (error instanceof NotAgain) {
-    const isOurs = error.whose === "ours";
-    return { text: error.message, isOurs, isFinal: true };
+    return {
+      text: error.message,
+      isOurs: error.whose === "ours",
+      isFinal: !(error instanceof NotInThisVersion),
+    };
   }
   // It can have what a service answered in it.
   if (error instanceof ToolError) return { text: error.message, isOurs: false };

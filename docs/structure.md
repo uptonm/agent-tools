@@ -80,9 +80,9 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 | After a yes   | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out. Repeated until it worked, but not forever   |
 
 - **Every kind of decision has to notice that it's done already.** For a spec, that's the file having the new text. Otherwise repeating it isn't safe.
-- **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**. When it's about something else by now, **Try again** is only there if the answer still counts.
+- **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**. When it's about something else by now, **Try again** is only there if the answer still counts. The same goes for one with nothing left to decide, once its kind has said that trying again can't help.
 - **It comes back at once when trying again can't help,** such as when the file is gone, the text no longer fits, or the service says that it isn't allowed.
-- **Until it worked, it doesn't look done.** The page says "Not finished yet" and when it's tried next.
+- **Until it worked, it doesn't look done.** The page says "Not finished yet" and when it's tried next. When a kind just has to wait, such as while others are changing the text, it says why in our own words.
 - **An answer counts for what Mike saw, and for nothing else.** When something has changed since he opened the page, he has to look again. One case is different: an agent that keeps changing its own suggestion doesn't stop him from answering another agent's. Each kind of decision says when that's so, and compares once more before it changes anything.
 - **Approvals shows everything in one order:** what agents want to do, gates, suggestions, questions, conversations that stopped, and tasks that failed twice.
 
