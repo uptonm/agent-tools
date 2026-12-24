@@ -3,9 +3,10 @@ import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { catalog, connectors } from "@agent-tools/catalog";
 import { Pool } from "pg";
-import { createClients } from "./clients";
+import { createClients, githubFields } from "./clients";
 import { CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
+import { PERMISSIONS } from "./fake-github-server";
 import { approve, GOOGLE_CLIENT } from "./fake-google-sign-in";
 import { FAKE_KEY } from "./fake-linear";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -261,12 +262,16 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     return { exitCode, ...JSON.parse(stdout)[0] };
   };
 
-  // `status` fails while any connector isn't set up, and Google needs a browser.
+  // `status` fails while any connector isn't set up. Google needs a browser, and GitHub an App.
   const browser = createBrowser(OWNER);
   await browser.submit("/connectors", "Google Auth Platform", GOOGLE_CLIENT);
   const consent = await browser.submit("/connectors", "Connect Google");
   const consentUrl = consent.response.headers.get("location") ?? "";
   await browser.open(approve(consentUrl));
+  const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
+  app.isInstalled = true;
+  const githubApp = githubFields({ appId: String(app.id), pastedKey: pem });
+  await browser.submit("/connectors", 'name="keyFile"', githubApp);
 
   // An empty secret keeps the saved one.
   await saveLinear({ defaultTeam: "OPS" });

@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { startFakeClerk } from "./fake-clerk";
+import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
 
 const REPO = join(import.meta.dir, "..");
 const HOSTED_APP = join(REPO, "apps/mcp");
 /** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
-const FAKES = ["linear", "vercel", "discord", "spotify", "google"];
+const FAKES = ["linear", "vercel", "discord", "spotify", "google", "github"];
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
@@ -64,6 +65,7 @@ export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
 export async function startLocalStack() {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
   const clerk = startFakeClerk(folder);
+  const github = startFakeGithub();
   const postgres = await startPostgres(folder);
   const port = await freePort();
   // Not 127.0.0.1: Next rewrites that to localhost and then can't find itself.
@@ -84,6 +86,7 @@ export async function startLocalStack() {
         ...process.env,
         ...env,
         PORT: String(port),
+        FAKE_GITHUB_URL: github.url,
         NODE_OPTIONS: FAKES.map(
           (name) => `--import=${join(REPO, `tests/fake-${name}.ts`)}`,
         ).join(" "),
@@ -105,24 +108,31 @@ export async function startLocalStack() {
   return {
     app,
     clerk,
+    github,
     databaseUrl: postgres.url,
     /** For temporary files. Deleted on stop. */
     folder,
     async stop() {
       server.kill();
       await server.exited;
-      await Promise.all([postgres.stop(), clerk.stop()]);
+      await Promise.all([postgres.stop(), clerk.stop(), github.stop()]);
       rmSync(folder, { recursive: true });
     },
   };
 }
 
 if (import.meta.main) {
-  const { app, clerk, databaseUrl } = await startLocalStack();
+  const { app, clerk, databaseUrl, folder, github } = await startLocalStack();
+  const { app: githubApp, pem } = github.register({ permissions: PERMISSIONS });
+  githubApp.isInstalled = true;
+  const keyFile = join(folder, "github.pem");
+  await Bun.write(keyFile, pem);
   console.log(`Hosted app  ${app}
 Database    ${databaseUrl}
 Linear key  ${FAKE_KEY}
+GitHub App  ID ${githubApp.id}, with its key in ${keyFile}
 Sign in     NODE_EXTRA_CA_CERTS=${clerk.certificate} dist/agent-tools login --app ${app}
 
-Clerk and the services behind the tools are fakes. Stop with ctrl-c.`);
+Clerk and the services behind the tools are fakes. Stop with ctrl-c.
+"Create the App on GitHub" does open the real GitHub, so leave that button alone.`);
 }

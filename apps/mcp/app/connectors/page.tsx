@@ -13,6 +13,7 @@ import {
   saveField,
 } from "../../db/key-store";
 import { ConnectorForm } from "./form";
+import { GithubSetup } from "./github/setup";
 import { noticePath, readNotice } from "./notice";
 import { SignIn } from "./sign-in";
 import { Status } from "./status";
@@ -29,6 +30,8 @@ async function save(form: FormData) {
   const { service, fields, signIn } = connectorIn(form);
   for (const [key, { kind }] of Object.entries(fields)) {
     if (key === signIn?.field) continue;
+    // A form may show only some of the fields.
+    if (!form.has(key)) continue;
     const value = String(form.get(key) ?? "").trim();
     if (value) await saveField(userId, service, key, value);
     // The page never shows a secret, so an empty one means "keep it".
@@ -75,7 +78,8 @@ export default async function Connectors({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const notice = readNotice(userId, (await searchParams).notice);
+  const search = await searchParams;
+  const notice = readNotice(userId, search.notice);
   const saved = await listSavedFields(userId);
   const rows = await Promise.all(
     connectors.map(async (connector) => ({
@@ -95,23 +99,35 @@ export default async function Connectors({
       {rows.map(({ connector, settings, savedAt }) => (
         <section key={connector.service}>
           <h2>{connector.label}</h2>
-          {savedAt.size > 0 && (
-            <Suspense fallback={<p>Checking...</p>}>
-              <Status connector={connector} userId={userId} />
-            </Suspense>
+          {connector.service === "github" ? (
+            <GithubSetup
+              userId={userId}
+              settings={settings}
+              savedAt={savedAt}
+              save={save}
+              page={search.repos}
+            />
+          ) : (
+            <>
+              {savedAt.size > 0 && (
+                <Suspense fallback={<p>Checking...</p>}>
+                  <Status connector={connector} userId={userId} />
+                </Suspense>
+              )}
+              <SignIn
+                connector={connector}
+                savedAt={savedAt}
+                connect={connect}
+                disconnect={disconnect}
+              />
+              <ConnectorForm
+                connector={connector}
+                settings={settings}
+                savedAt={savedAt}
+                save={save}
+              />
+            </>
           )}
-          <SignIn
-            connector={connector}
-            savedAt={savedAt}
-            connect={connect}
-            disconnect={disconnect}
-          />
-          <ConnectorForm
-            connector={connector}
-            settings={settings}
-            savedAt={savedAt}
-            save={save}
-          />
         </section>
       ))}
     </>

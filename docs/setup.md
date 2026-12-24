@@ -49,6 +49,30 @@ What the boxes allow:
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use. To use another account, select **Disconnect Google** first.
 
+## GitHub
+
+The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
+
+| Field        | Where it comes from                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| App ID       | The App's settings page on GitHub                                                         |
+| private key  | New. A .pem file that GitHub makes for the App                                            |
+| default repo | Optional. `home` may have it: `defaultRepo`, under `github`. You can add it after the App |
+
+**With the App you already have,** which works from a phone:
+
+1. Open https://github.com/settings/apps/uptonm-agent-tools and note the App ID.
+2. Go to **Credentials**, then **Key pairs**, and select **New key**. GitHub downloads a `.pem` file, once.
+3. Open https://tools.uptonm.dev/connectors. Under GitHub, enter the App ID and choose the file, or paste all of its text.
+4. Select **Check and save**. GitHub is asked first, and nothing is saved unless it accepts them. The page then lists the repos the App can read.
+5. Delete the downloaded file.
+
+**With a new App:** select **Create the App on GitHub** on the same page, confirm on GitHub, and pick the repos. GitHub sends you back, and there's nothing to copy.
+
+The App needs these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. It needs no webhook, callback URL or setup URL. When a permission is missing, the tool that needs it names it.
+
+To replace the key, make a new one the same way, save it under **Replace the App or its key**, then delete the old one on GitHub.
+
 ## Vercel
 
 | Field           | Where it comes from                                                                                     |

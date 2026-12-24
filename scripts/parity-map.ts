@@ -5,6 +5,36 @@ const DESTRUCTIVE_STACK = "Destructive, because it rewrites commits.";
  * `note` says what the tool does differently on purpose.
  */
 export const PORTED: Record<string, { tool: string; note?: string }> = {
+  "github summary": {
+    tool: "github_get_summary",
+    note: 'Takes a username, because the App has no "me". Reruns of a check no longer count as failures.',
+  },
+  "github repos get": { tool: "github_get_repo" },
+  "github prs list": {
+    tool: "github_list_prs",
+    note: "Like the other lists, also says whether there are more.",
+  },
+  "github prs get": { tool: "github_get_pr" },
+  "github prs checks": { tool: "github_get_pr_checks" },
+  "github prs diff": {
+    tool: "github_get_pr_diff",
+    note: "Names up to 1,000 changed files. home cut that list at 256 KB of names.",
+  },
+  "github runs list": { tool: "github_list_runs" },
+  "github runs get": {
+    tool: "github_get_run",
+    note: "Lists up to 100 jobs, and says when there are more.",
+  },
+  "github issues list": { tool: "github_list_issues" },
+  "github issues get": { tool: "github_get_issue" },
+  "github releases list": {
+    tool: "github_list_releases",
+    note: "Published ones only. GitHub shows drafts to people who can write.",
+  },
+  "github search code": {
+    tool: "github_search_code",
+    note: "Finds private code only in repos the App is installed on.",
+  },
   "linear issues list": {
     tool: "linear_list_issues",
     note: "An unknown state or project is refused. home returned an empty list.",
@@ -191,6 +221,8 @@ const REMOVED_BY_SPOTIFY =
 export const NOT_PORTED: Record<string, string> = {
   "google logout":
     "Disconnect on the Connectors page does this, and ends the sign-in at Google too. Tools can't change saved keys.",
+  "github notifications list":
+    "GitHub only gives a person's inbox to that person's own classic token. The App has no inbox and can't ask for one.",
   "vercel config push": REPLACED_BY_KEY_STORE,
   "vercel config pull": REPLACED_BY_KEY_STORE,
   "vercel config diff": REPLACED_BY_KEY_STORE,

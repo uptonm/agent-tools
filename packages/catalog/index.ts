@@ -1,4 +1,5 @@
 import { discord } from "@agent-tools/discord";
+import { github } from "@agent-tools/github";
 import { google } from "@agent-tools/google";
 import type { Connector, Tool } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
@@ -12,6 +13,7 @@ export const connectors: readonly Connector[] = [
   discord,
   spotify,
   google,
+  github,
 ];
 
 /** Every tool. The CLI and the MCP server both read this. */
