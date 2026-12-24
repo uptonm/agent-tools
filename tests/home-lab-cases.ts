@@ -111,7 +111,7 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       assistant_switch_automation: { automation: "Leak warning", action: "on" },
       assistant_create_calendar_event: {
         calendar: "calendar.home",
-        title: "Dinner",
+        title: "Dinner, privately",
         start: "2026-12-31T18:30",
         end: "2026-12-31T21:00",
         description: "Only us, privately",

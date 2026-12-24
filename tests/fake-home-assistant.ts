@@ -143,7 +143,9 @@ export function startFakeHomeAssistant(
       if (!query.get("filter_entity_id")) {
         return refuse(400, "filter_entity_id is missing");
       }
-      return Response.json(isTold(query) ? [HISTORY] : []);
+      const entity = query.get("filter_entity_id");
+      const past = HISTORY.filter(({ entity_id }) => entity_id === entity);
+      return Response.json(isTold(query) ? [past] : []);
     },
     "GET /api/logbook/.+": ({ query }) =>
       Response.json(isTold(query) ? LOGBOOK : []),

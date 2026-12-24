@@ -90,7 +90,7 @@ test("anything that changes something says so and asks first", async () => {
 });
 
 test("states are listed by domain and found by any part of a name", async () => {
-  expect(await call("list_states")).toHaveLength(25);
+  expect(await call("list_states")).toHaveLength(26);
   const lights = await call("list_states", { domain: "light" });
   expect(lights).toHaveLength(3);
   expect(await call("search_states", { query: "GATE" })).toEqual([
@@ -261,7 +261,7 @@ test("a service call says when it's unknown, failed, or broke something", async 
 test("history and the logbook reach from then until now", async () => {
   const input = { entity: "sensor.outside", since: "7d" };
   expect(await call("get_history", input)).toHaveLength(2);
-  expect(await call("list_logbook", { since: "2026-12-20" })).toHaveLength(1);
+  expect(await call("list_logbook", { since: "2026-12-20" })).toHaveLength(4);
   const [history, logbook] = fake.calls.map(({ path }) => path);
   const start = decodeURIComponent(
     history?.match(/period\/([^?]+)/)?.[1] ?? "",
@@ -270,6 +270,28 @@ test("history and the logbook reach from then until now", async () => {
   expect(Math.abs(Date.parse(start) + week - Date.now())).toBeLessThan(5_000);
   expect(logbook).toStartWith("/api/logbook/2026-12-20T00%3A00%3A00.000Z?end");
   expect(logbook).not.toContain("entity=");
+});
+
+test("a password stays hidden in history and in the logbook", async () => {
+  const statesOf = async (entity: string) =>
+    (await call("get_history", { entity })).map(
+      ({ state }: { state: string }) => state,
+    );
+  expect(await statesOf("input_text.pin")).toEqual(["[hidden]"]);
+  expect(await statesOf("text.wifi")).toEqual(["[hidden]"]);
+  // Nobody can say any more what this one was.
+  expect(await statesOf("input_text.gone")).toEqual(["[hidden]"]);
+  // This one was a password only at first.
+  expect(await statesOf("input_text.note")).toEqual(["[hidden]", "Hello"]);
+
+  const logbook = await call("list_logbook");
+  expect(logbook).toMatchObject([
+    { message: "was locked" },
+    { name: "Pin", state: "[hidden]" },
+    { name: "Hall ceiling", state: "on", context_state: "[hidden]" },
+    { name: "Note", state: "Hello" },
+  ]);
+  expect(JSON.stringify(logbook)).not.toContain(HIDE_ME);
 });
 
 test("calendars show the coming week, and none is an empty list", async () => {

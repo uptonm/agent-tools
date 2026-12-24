@@ -42,6 +42,7 @@ export const createStates = () => [
   withMore("input_select.mode", "Home", "Mode", { options: ["Home", "Away"] }),
   withMore("input_text.note", "Hello", "Note", { min: 0, max: 10 }),
   withMore("input_text.pin", HIDE_ME, "Pin", { mode: "password" }),
+  withMore("text.wifi", HIDE_ME, "Wi-Fi", { mode: "password" }),
   withMore("input_datetime.wake", "07:00:00", "Wake up", {
     has_date: false,
     has_time: true,
@@ -151,6 +152,24 @@ export const HISTORY = [
     state: "21.5",
     last_changed: "2026-12-24T09:00:00+00:00",
   },
+  // Home Assistant leaves the attributes out when it's asked for less.
+  ...["input_text.pin", "text.wifi", "input_text.gone"].map((entity_id) => ({
+    entity_id,
+    state: HIDE_ME,
+    last_changed: "2026-12-24T09:00:00+00:00",
+  })),
+  {
+    entity_id: "input_text.note",
+    state: HIDE_ME,
+    attributes: { mode: "password" },
+    last_changed: "2026-12-24T08:00:00+00:00",
+  },
+  {
+    entity_id: "input_text.note",
+    state: "Hello",
+    attributes: { mode: "text" },
+    last_changed: "2026-12-24T09:00:00+00:00",
+  },
 ];
 
 export const LOGBOOK = [
@@ -159,6 +178,26 @@ export const LOGBOOK = [
     name: "Front door",
     message: "was locked",
     entity_id: "lock.front_door",
+  },
+  {
+    when: "2026-12-24T09:01:00+00:00",
+    name: "Pin",
+    state: HIDE_ME,
+    entity_id: "input_text.pin",
+  },
+  {
+    when: "2026-12-24T09:01:01+00:00",
+    name: "Hall ceiling",
+    state: "on",
+    entity_id: "light.hall",
+    context_entity_id: "input_text.pin",
+    context_state: HIDE_ME,
+  },
+  {
+    when: "2026-12-24T09:02:00+00:00",
+    name: "Note",
+    state: "Hello",
+    entity_id: "input_text.note",
   },
 ];
 
