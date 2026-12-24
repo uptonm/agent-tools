@@ -15,7 +15,7 @@ export const getPageTool = defineKumaTool({
       .min(1)
       .optional()
       .describe(
-        "The page's name in its address: home, for /status/home. Defaults to the one on the Connectors page.",
+        "The page's name in its address: home, for /status/home. uptime-kuma_list_pages has them. Defaults to the one on the Connectors page.",
       ),
   }),
   run: async ({ slug }, { pageSettings }) => ({

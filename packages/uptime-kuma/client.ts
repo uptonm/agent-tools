@@ -95,27 +95,70 @@ async function withSocket<Result>(
   }
 }
 
+/** Asks for something by the name of Kuma's event. Gives the whole answer, and throws when Kuma refuses. */
+export type Ask = (event: string, ...args: unknown[]) => Promise<unknown>;
+
 /**
- * Signs in and hands over what Kuma sends on its own. There is nothing to ask
- * for: it sends every monitor's state right after a sign-in.
+ * Signs in and hands over what Kuma sends on its own. Then `run` can ask for
+ * more, on the same socket.
  */
-export const collectSignedIn = (
+export const runSignedIn = <Result>(
   settings: SignedInSettings,
   collector: EventCollector,
-): Promise<void> =>
+  run: (ask: Ask) => Promise<Result>,
+): Promise<Result> =>
   withSocket(
     settings,
     async (socket) => {
       await signIn(socket, settings.login);
       const deadline = Date.now() + COLLECT_MS;
       while (!collector.isComplete() && Date.now() < deadline) await sleep(25);
-      await sleep(TRAILING_MS);
+      return run((event, ...args) => ask(socket, event, args));
     },
     (socket) =>
       socket.onAny((event: string, ...args: unknown[]) =>
         collector.receive(event, args),
       ),
   );
+
+/** For reading there is nothing to ask for: Kuma sends every monitor's state right after a sign-in. */
+export const collectSignedIn = (
+  settings: SignedInSettings,
+  collector: EventCollector,
+): Promise<void> => runSignedIn(settings, collector, () => sleep(TRAILING_MS));
+
+const answerSchema = z.looseObject({
+  ok: z.boolean(),
+  msg: z.string().optional(),
+});
+
+/** Kuma's own words, unless they're from its database: those repeat what was sent, with passwords. */
+const reasonIn = (msg = "") =>
+  msg.length < 200 && !/[`\\]|SQL|insert |update |select /i.test(msg)
+    ? msg
+    : "";
+
+async function ask(
+  socket: Socket,
+  event: string,
+  args: unknown[],
+): Promise<unknown> {
+  const reply: unknown = await socket
+    .timeout(TIMEOUT_MS)
+    .emitWithAck(event, ...args)
+    .catch(() => {
+      throw new ToolError(
+        "upstream",
+        "Uptime Kuma did not answer. The change may have been made, so check before trying again.",
+      );
+    });
+  const answer = parseKuma(answerSchema, reply);
+  if (answer.ok) return answer;
+  throw new ToolError(
+    "upstream",
+    `Uptime Kuma refused it. ${reasonIn(answer.msg)}`.trim(),
+  );
+}
 
 /** Gets a token for a password, and with two-factor sign-in for the code of the moment too. */
 export const logIn = (
@@ -221,7 +264,7 @@ export function parseKuma<Schema extends z.ZodType>(
   if (parsed.success) return parsed.data;
   throw new ToolError(
     "upstream",
-    "Uptime Kuma sent an unexpected response. This was written for version 1.23.",
+    "Uptime Kuma sent an unexpected response. This was written for versions 1.23 and 2.x.",
     { cause: parsed.error },
   );
 }
@@ -238,4 +281,5 @@ function unreachable(url: string, cause: unknown): ToolError {
   );
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));

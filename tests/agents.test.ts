@@ -183,7 +183,6 @@ const WITHOUT_ASKING = [
   "linear_create_project",
   "linear_link_issues",
   "linear_restore_issue",
-  "linear_update_comment",
   "linear_update_document",
   "linear_update_issue",
   "linear_update_project",
@@ -243,6 +242,7 @@ const PRIVATE_LOOKS = [
   "assistant_get_camera_snapshot",
   "assistant_get_error_log",
   "assistant_render_template",
+  "beszel_get_container_logs",
   "protect_take_snapshot",
 ];
 

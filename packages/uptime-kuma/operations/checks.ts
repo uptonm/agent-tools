@@ -3,7 +3,7 @@ import { summarizeLatency } from "./beats";
 import { type Board, freshnessOf } from "./board";
 import { findMonitor } from "./monitors";
 
-const needsSignIn = () =>
+export const needsSignIn = () =>
   new ToolError(
     "invalid_input",
     "The public status page doesn't have this. It takes a sign-in: sign in on the Connectors page.",

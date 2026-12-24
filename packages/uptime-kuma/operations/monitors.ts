@@ -1,6 +1,6 @@
-import { ToolError } from "@agent-tools/internal";
 import { type MonitorStatus, summarizeLatency } from "./beats";
 import { type Board, freshnessOf } from "./board";
+import { pickOne } from "./pick-one";
 
 /** Every monitor once, with its latest check. */
 function monitorsOf({ groups, beats, uptime }: Board) {
@@ -18,32 +18,13 @@ function monitorsOf({ groups, beats, uptime }: Board) {
   });
 }
 
-/** Finds a monitor by its exact id, or by name in any case. Never guesses. */
-export function findMonitor(board: Board, ref: string) {
-  const monitors = monitorsOf(board);
-  const wanted = ref.trim();
-  const byId = monitors.find(({ id }) => id === wanted);
-  if (byId) return byId;
-
-  const matches = monitors.filter(
-    ({ name }) => name.toLowerCase() === wanted.toLowerCase(),
+export const findMonitor = (board: Board, ref: string) =>
+  pickOne(
+    "monitor",
+    monitorsOf(board),
+    ref,
+    ({ id, group }) => `${id} in ${group}`,
   );
-  const [match] = matches;
-  if (!match) {
-    throw new ToolError(
-      "not_found",
-      `No monitor has the id or exact name "${wanted}".`,
-    );
-  }
-  if (matches.length > 1) {
-    const ids = matches.map(({ id, group }) => `${id} in ${group}`).join(", ");
-    throw new ToolError(
-      "ambiguous",
-      `Several monitors are called "${wanted}": ${ids}. Use the id.`,
-    );
-  }
-  return match;
-}
 
 export function listMonitors(board: Board, status?: MonitorStatus) {
   const monitors = monitorsOf(board);
