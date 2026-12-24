@@ -109,6 +109,8 @@ export async function startLocalStack() {
     app,
     clerk,
     github,
+    /** The hosted app's settings, for running its scripts. */
+    env,
     databaseUrl: postgres.url,
     /** For temporary files. Deleted on stop. */
     folder,

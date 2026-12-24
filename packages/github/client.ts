@@ -22,15 +22,13 @@ const appSchema = z.object({
   owner: z.object({ id: z.int() }),
 });
 
-const installationsSchema = z.array(
-  z.object({
-    id: z.int(),
-    account: z.object({ id: z.int() }).nullable(),
-    html_url: z.url(),
-    suspended_at: z.string().nullable(),
-    permissions: z.record(z.string(), z.string()).default({}),
-  }),
-);
+const installationSchema = z.object({
+  id: z.int(),
+  app_slug: z.string(),
+  account: z.object({ id: z.int(), login: z.string() }).nullable(),
+  suspended_at: z.string().nullable(),
+  permissions: z.record(z.string(), z.string()).default({}),
+});
 
 const tokenSchema = z.object({
   token: z.string(),
@@ -64,22 +62,29 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   }
 }
 
-/** The only file that talks to GitHub. Make one client for each tool call. */
-export function createGithubClient(credential: AppCredential) {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+const gone = () =>
+  new ToolError(
+    "missing_key",
+    "The GitHub App isn't installed there any more. Connect GitHub again on the Connectors page.",
+  );
 
-  async function asApp<Schema extends z.ZodType>(
-    path: string,
-    schema: Schema,
-    method = "GET",
-  ): Promise<z.output<Schema>> {
-    const authorization = `Bearer ${createAppJwt(credential)}`;
-    const response = await send(path, {
+/** Talks to GitHub as the App itself, which can only see where it's installed. */
+export function createAppClient(
+  credential: AppCredential,
+  signal = AbortSignal.timeout(TIMEOUT_MS),
+) {
+  const ask = (path: string, method = "GET") =>
+    send(path, {
       method,
-      headers: { authorization },
+      headers: { authorization: `Bearer ${createAppJwt(credential)}` },
       signal,
     });
-    if (response.status === 401 || response.status === 404) {
+
+  async function read<Schema extends z.ZodType>(
+    response: Response,
+    schema: Schema,
+  ): Promise<z.output<Schema>> {
+    if (response.status === 401) {
       throw new ToolError(
         "unauthorized",
         "GitHub rejected the App's ID or private key.",
@@ -89,35 +94,65 @@ export function createGithubClient(credential: AppCredential) {
     return readJson(response, schema);
   }
 
-  /** The App on its owner's account. If the App is public, other accounts don't count. */
-  async function findInstallation() {
-    const [app, installations] = await Promise.all([
-      asApp("/app", appSchema),
-      asApp("/app/installations?per_page=100", installationsSchema),
-    ]);
-    const installation = installations.find(
-      ({ account }) => account?.id === app.owner.id,
-    );
-    return { slug: app.slug, installation };
-  }
-
-  async function createToken() {
-    const { installation } = await findInstallation();
-    if (!installation || installation.suspended_at) {
-      const state = installation ? "suspended" : "not installed on any repo";
+  /** Fails when the App can't be used there, and says why. */
+  async function getInstallation(id: string) {
+    const response = await ask(`/app/installations/${encodeURIComponent(id)}`);
+    if (response.status === 404) throw gone();
+    const installation = await read(response, installationSchema);
+    if (installation.suspended_at) {
       throw new ToolError(
         "missing_key",
-        `The GitHub App is ${state}. Fix that on the Connectors page.`,
+        "The GitHub App is suspended. Unsuspend it at https://github.com/settings/installations.",
       );
     }
-    const path = `/app/installations/${installation.id}/access_tokens`;
-    return asApp(path, tokenSchema, "POST");
+    return installation;
   }
 
+  return {
+    getApp: async () => read(await ask("/app"), appSchema),
+    listInstallations: async () =>
+      read(
+        await ask("/app/installations?per_page=100"),
+        z.array(installationSchema),
+      ),
+    getInstallation,
+
+    /** GitHub doesn't tell the App itself. It shows a public one to anybody, and hides a private one. */
+    async isPublic(slug: string): Promise<boolean> {
+      const response = await send(`/apps/${slug}`, { signal });
+      if (response.ok) return true;
+      if (response.status === 404) return false;
+      throw refusedError(response, "App", {});
+    },
+
+    async createToken(id: string) {
+      const path = `/app/installations/${encodeURIComponent(id)}/access_tokens`;
+      const response = await ask(path, "POST");
+      if (response.status === 404) throw gone();
+      // What GitHub answers for a suspended one.
+      if (response.status === 403) await getInstallation(id);
+      return read(response, tokenSchema);
+    },
+  };
+}
+
+export type AppClient = ReturnType<typeof createAppClient>;
+
+/**
+ * Talks to GitHub as the App on one account, with what the user allowed there.
+ * Make one for each tool call.
+ */
+export function createGithubClient(
+  credential: AppCredential,
+  installationId: string,
+) {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const app = createAppClient(credential, signal);
+
   // Lives for this tool call only. GitHub ends it after an hour.
-  let created: ReturnType<typeof createToken> | undefined;
+  let created: ReturnType<AppClient["createToken"]> | undefined;
   const installationToken = () => {
-    created ??= createToken();
+    created ??= app.createToken(installationId);
     return created;
   };
 
@@ -137,7 +172,7 @@ export function createGithubClient(credential: AppCredential) {
   }
 
   return {
-    findInstallation,
+    getInstallation: () => app.getInstallation(installationId),
 
     async get<Schema extends z.ZodType>(
       request: Request<Schema>,

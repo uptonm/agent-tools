@@ -16,6 +16,10 @@ export type Service =
   | "protect";
 
 export interface KeyStore {
-  /** Everything this user saved for a service, by field. Use `readFields` for typed values. */
+  /**
+   * What a connector's tools may use, by field: what the user saved, and for
+   * a connected service also the connection and what the client needs of the
+   * server's app. Use `readFields` for typed values.
+   */
   read(userId: string, service: Service): Promise<Record<string, string>>;
 }

@@ -1,3 +1,4 @@
+import type { Connection } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
 import type { Tool, ToolContext } from "./tool";
@@ -10,6 +11,8 @@ export interface ConnectorField {
   readonly required: boolean;
   /** Where to find it, or what it does. */
   readonly help: string;
+  /** Server setup then takes it as a file, too. */
+  readonly isFile?: true;
 }
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;
@@ -60,7 +63,10 @@ export interface Connector {
   readonly service: Service;
   readonly label: string;
   readonly runsOn: RunsOn;
+  /** What the user types in. With a `connection`, only optional settings. */
   readonly fields: ConnectorFields;
+  /** Set when the Connect button does the rest. */
+  readonly connection?: Connection;
   readonly tools: readonly Tool[];
   readonly signIn?: BrowserSignIn;
   /**

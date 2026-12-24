@@ -2,8 +2,8 @@ import { catalog, connectors } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { attempt } from "./attempt";
 import { recordCall } from "./db/activity";
-import { neonKeyStore } from "./db/key-store";
 import { callOnHomeBox } from "./home-box/call";
+import { toolContext } from "./tool-context";
 
 export interface Caller {
   readonly userId: string;
@@ -26,7 +26,7 @@ function run(
     if (connector.runsOn === "home-box") {
       return callOnHomeBox(userId, connector, tool, input);
     }
-    return tool.run(input, { userId, keys: neonKeyStore });
+    return tool.run(input, toolContext(userId, connector));
   });
 }
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { checkApp, github } from "@agent-tools/github";
+import { github } from "@agent-tools/github";
 import { rerouteGithub } from "./fake-github";
 import { HIDDEN_REPO, REPO } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
@@ -18,10 +18,14 @@ afterAll(async () => {
 function createApp(permissions: Record<string, string> = PERMISSIONS) {
   const { app, pem } = fake.register({ permissions });
   app.isInstalled = true;
-  const saved = { appId: String(app.id), privateKey: pem, defaultRepo: REPO };
-  return { app, saved };
+  const credential = { appId: String(app.id), privateKey: pem };
+  const installationId = String(app.id * 10);
+  const saved = { ...credential, installationId, defaultRepo: REPO };
+  return { app, credential, saved };
 }
 const { saved: working } = createApp();
+const { connection } = github;
+if (!connection) throw new Error("GitHub has no Connect button.");
 
 async function call(name: string, input: object = {}, saved: object = working) {
   const tool = github.tools.find((each) => each.name === `github_${name}`);
@@ -342,7 +346,7 @@ test.each([
 });
 
 test("an App that isn't usable says why, without quoting the key or GitHub", async () => {
-  const { app, saved } = createApp();
+  const { app, credential, saved } = createApp();
   const other = createApp().saved;
   const repo = (fields: object) =>
     errorOf(call("get_repo", {}, { ...saved, ...fields }));
@@ -358,9 +362,12 @@ test("an App that isn't usable says why, without quoting the key or GitHub", asy
   app.isSuspended = true;
   expect(await repo({})).toContain("is suspended");
   app.isInstalled = false;
-  expect(await repo({})).toContain("is not installed on any repo");
+  expect(await repo({})).toStartWith(
+    "missing_key: The GitHub App isn't installed there any more.",
+  );
   // The key itself is fine, so it can be saved before the App is installed.
-  await checkApp({ appId: saved.appId, privateKey: saved.privateKey });
+  await connection.app.check(credential);
+  expect(await connection.find(credential)).toBeUndefined();
 });
 
 test("rate limits and refused searches", async () => {
@@ -381,10 +388,31 @@ test("a request is tried twice when GitHub is down", async () => {
   );
 });
 
-test("status says which App it is and how many repos it can read", async () => {
+test("only a private App's installation on its owner's account is taken", async () => {
+  const { app, credential, saved } = createApp();
+  // The fake lists a stranger's installation first.
+  expect(await connection.find(credential)).toEqual({
+    installationId: saved.installationId,
+  });
+  // When GitHub doesn't say, it isn't taken for a private one.
+  fake.goDown(1);
+  expect(await errorOf(connection.find(credential))).toStartWith(
+    "rate_limited:",
+  );
+  app.isPublic = true;
+  expect(await errorOf(connection.find(credential))).toStartWith(
+    "unauthorized: This GitHub App is public",
+  );
+});
+
+test("status says whose account it is and how many repos it can read", async () => {
   const status = (saved: Record<string, string>) =>
     github.status({ userId: "user_owner", keys: { read: async () => saved } });
-  expect(await status(working)).toEqual({ app: "app-1000", repos: "35" });
+  expect(await status(working)).toEqual({
+    account: "octo",
+    app: "app-1000",
+    repos: "35 repos",
+  });
 
   const { contents, checks, ...rest } = PERMISSIONS;
   expect(await errorOf(status(createApp(rest).saved))).toBe(

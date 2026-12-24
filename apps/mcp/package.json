@@ -10,7 +10,7 @@
     "build": "NEXT_PUBLIC_SERVE_CODE_ID=$(bun ../cli/serve/print-code-id.ts) && export NEXT_PUBLIC_SERVE_CODE_ID && next build",
     "start": "next start --hostname localhost",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun db/migrate.ts"
+    "db:migrate": "bun db/migrate.ts && bun db/move-github-app.ts"
   },
   "dependencies": {
     "@agent-tools/catalog": "workspace:*",

@@ -1,18 +1,21 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { join } from "node:path";
 import { github } from "@agent-tools/github";
+import { seal, unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
-import { createClients, findForm, githubFields, visible } from "./clients";
+import { createClients, findForm, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { REPO } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
+/** GitHub from an empty server to every tool: its App, the Connect button, and the move of an App saved the old way. */
+
 let stack: LocalStack;
 let database: Pool;
-
 let clients: Awaited<ReturnType<typeof createClients>>;
 
-const createBrowser = (userId?: string) => clients.createBrowser(userId);
+type Browser = ReturnType<typeof clients.createBrowser>;
 
 beforeAll(async () => {
   stack = await startLocalStack();
@@ -25,157 +28,328 @@ afterAll(async () => {
   await stack.stop();
 }, 20_000);
 
-const openPage = async (path = "/connectors") =>
-  (await createBrowser(OWNER).open(path)).text();
-const see = async (path?: string) => visible(await openPage(path));
+beforeEach(async () => {
+  await database.query("delete from server_apps");
+  await database.query("delete from connections");
+  await database.query("delete from connector_fields");
+});
 
-const saveApp = async (fields: Record<string, string | File>) => {
-  const { response } = await createBrowser(OWNER).submit(
-    "/connectors",
-    'name="keyFile"',
-    githubFields(fields),
-  );
-  const page = await response.text();
-  expect(page).not.toContain("PRIVATE KEY");
-  return visible(page);
-};
+const createBrowser = (userId = OWNER) => clients.createBrowser(userId);
 
-const forgetApp = () =>
-  database.query("delete from connector_fields where service = 'github'");
+const see = async (path = "/connectors", browser = createBrowser()) =>
+  visible(await (await browser.open(path)).text());
 
-const savedFields = async (): Promise<string[]> => {
-  const { rows } = await database.query(
-    "select field from connector_fields where service = 'github' order by field",
-  );
-  return rows.map(({ field }) => field);
-};
+/** Follows one address in a browser. Returns where it leads. */
+async function goTo(browser: Browser, url: URL) {
+  const response = await browser.open(url.pathname + url.search);
+  return new URL(response.headers.get("location") ?? "", stack.app);
+}
 
-test("an App made by hand is checked first, saved from a file, and never shown", async () => {
-  await forgetApp();
+const seeAt = (url: URL, browser?: Browser) =>
+  see(url.pathname + url.search, browser);
+
+/** Presses Connect, and returns what the page then says or where GitHub's page is. */
+const connect = (browser: Browser) => clients.pressConnect(browser, "GitHub");
+
+const count = async (table: "server_apps" | "connections") =>
+  (await database.query(`select count(*)::int as n from ${table}`)).rows[0].n;
+
+function registerApp() {
   const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
-  const appId = String(app.id);
+  return { app, pem, appId: String(app.id) };
+}
 
-  expect(await saveApp({ appId: "abc", pastedKey: pem })).toContain(
-    "The App ID is a number.",
+const keyOfServer = () => Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+
+test("the server's App is checked first, saved from a file, and never shown", async () => {
+  const { app, pem, appId } = registerApp();
+  const save = async (fields: Record<string, string | File>) => {
+    const page = await clients.saveGithubApp(createBrowser(), fields);
+    expect(page).not.toContain("PRIVATE KEY");
+    return page;
+  };
+  expect(await see()).toContain("This server has no GitHub app yet.");
+
+  expect(visible(await save({ appId: "abc", privateKey: pem }))).toContain(
+    "Not saved. The App ID is a number.",
   );
-  expect(await saveApp({ appId })).toContain(
-    "Choose the key's file, or paste it.",
+  expect(visible(await save({ appId }))).toContain("Add the private key.");
+  const refused = await save({ appId: "424242", privateKey: pem });
+  expect(visible(refused)).toContain(
+    "GitHub rejected the App's ID or private key.",
   );
-  const refused = await saveApp({ appId: "424242", pastedKey: pem });
-  expect(refused).toContain("GitHub rejected the App's ID or private key.");
-  // What was typed stays. The key isn't sent back.
+  // What was typed stays, but not the key.
   expect(refused).toContain('value="424242"');
-  expect(await savedFields()).toEqual([]);
+  expect(await count("server_apps")).toBe(0);
 
-  const keyFile = new File([pem], "app.2026-01-01.private-key.pem");
-  const before = await saveApp({ appId, keyFile });
-  expect(before).toContain(`${app.slug} isn't installed.`);
-  expect(await savedFields()).toEqual(["appId", "privateKey"]);
+  const privateKeyFile = new File([pem], "app.2026-01-01.private-key.pem");
+  await save({ appId, privateKeyFile });
+  const setup = await see("/server-setup");
+  expect(setup).toContain("Set up. Saved ");
+  expect(setup).not.toContain(appId);
+  expect(await see()).toContain("Not connected.");
 
-  // Its installation is found without being asked for.
-  app.isInstalled = true;
-  const page = await see();
-  expect(page).toContain(`Working. ${app.slug} can read 35 repos.`);
-  expect(page).toContain(REPO);
-  expect(page).toContain(`https://github.com/settings/apps/${app.slug}`);
-  const source = await openPage();
-  expect(source).not.toContain("PRIVATE KEY");
-  expect(source).not.toContain(pem.split("\n")[1]);
-
-  // 35 repos, 30 on a page.
-  expect(page).toContain("octo/repo-28");
-  expect(page).not.toContain("octo/repo-29");
-  expect(await see("/connectors?repos=2")).toContain("octo/repo-33");
-
-  // A wrong key doesn't replace one that works.
-  const other = stack.github.register({ permissions: PERMISSIONS });
-  await saveApp({ appId, pastedKey: other.pem });
-  expect(await see()).toContain("Working.");
-
-  const { rows } = await database.query(
-    "select encrypted_value as value from connector_fields where service = 'github'",
+  // An empty field keeps what is saved, and a wrong key doesn't replace a good one.
+  const other = registerApp();
+  expect(visible(await save({ privateKey: other.pem }))).toContain(
+    "GitHub rejected the App's ID or private key.",
   );
-  for (const { value } of rows) {
-    const bytes = Buffer.from(value, "base64").toString();
-    expect(bytes).not.toContain("PRIVATE KEY");
+  app.isInstalled = true;
+  await connect(createBrowser());
+  expect(await see()).toContain(`Working. octo, ${app.slug}, 35 repos`);
+
+  const { rows } = await database.query("select * from server_apps");
+  const [{ encrypted_values }] = rows;
+  expect(Buffer.from(encrypted_values, "base64").toString()).not.toContain(
+    "PRIVATE KEY",
+  );
+  // Neither the user's label nor another service's opens it.
+  const key = keyOfServer();
+  expect(unseal(key, "server/app/github", encrypted_values)).toContain(appId);
+  for (const label of [`${OWNER}/connection/github`, "server/app/google"]) {
+    expect(() => unseal(key, label, encrypted_values)).toThrow();
   }
 });
 
-test("one button makes the App, installs it, and comes back", async () => {
-  await forgetApp();
-  const { action, hidden } = findForm(await openPage(), 'name="manifest"');
+test("Connect finds an App that's installed already, and Disconnect only forgets it", async () => {
+  const browser = createBrowser();
+  const { app } = await clients.setUpGithub(browser);
+  const page = await see();
+  expect(page).toContain(`Working. octo, ${app.slug}, 35 repos`);
+  expect(page).toContain("Only forgets it here.");
+  expect(page).toContain("https://github.com/settings/installations");
+
+  const { response } = await browser.submit(
+    "/connectors",
+    ">Disconnect GitHub",
+  );
+  const back = new URL(response.headers.get("location") ?? "", stack.app);
+  expect(await seeAt(back, browser)).toContain(
+    "GitHub is disconnected here. The app is still installed on GitHub, until you remove it there.",
+  );
+  expect(app.isInstalled).toBe(true);
+  expect(await count("connections")).toBe(0);
+  expect(await count("server_apps")).toBe(1);
+  // It isn't picked up again by looking at the page.
+  expect(await see("/connectors", browser)).toContain("Not connected.");
+
+  const machine = await clients.createSignedInMachine();
+  expect((await machine.run("github", "get-repo")).stderr).toBe(
+    "missing_key: GitHub isn't connected. Connect it on the Connectors page.\n",
+  );
+  await database.query("delete from server_apps");
+  expect((await machine.run("github", "get-repo")).stderr).toBe(
+    "missing_key: This server has no GitHub app yet. The owner adds it on the Server setup page.\n",
+  );
+});
+
+test("without a Setup URL, the page picks up the installation when the user comes back", async () => {
+  const { app, pem, appId } = registerApp();
+  const browser = createBrowser();
+  await clients.saveGithubApp(browser, { appId, privateKey: pem });
+
+  const install = await connect(browser);
+  expect(install.origin + install.pathname).toBe(
+    `https://github.com/apps/${app.slug}/installations/new`,
+  );
+  // Back too early: nothing to pick up yet.
+  expect(await see("/connectors", browser)).toContain("Not connected.");
+  expect(stack.github.install(install)).toBeUndefined();
+
+  // A browser that didn't press Connect isn't connected by looking.
+  expect(await see()).toContain("Not connected.");
+  expect(await count("connections")).toBe(0);
+  expect(await see("/connectors", browser)).toContain("Working. octo");
+  expect(await count("connections")).toBe(1);
+
+  // Once disconnected, it stays that way in this browser too.
+  await browser.submit("/connectors", ">Disconnect GitHub");
+  expect(await see("/connectors", browser)).toContain("Not connected.");
+
+  // The App was removed on GitHub: the page says so and offers a way out.
+  await connect(browser);
+  app.isInstalled = false;
+  const page = await see();
+  expect(page).toContain("isn't installed there any more");
+  expect(page).toContain("Reconnect GitHub");
+});
+
+test("a public App isn't connected to", async () => {
+  const { app, pem, appId } = registerApp();
+  app.isInstalled = true;
+  app.isPublic = true;
+  const browser = createBrowser();
+  await clients.saveGithubApp(browser, { appId, privateKey: pem });
+  expect(await seeAt(await connect(browser), browser)).toContain(
+    "This GitHub App is public",
+  );
+  expect(await count("connections")).toBe(0);
+});
+
+test("one button makes the App, a second one connects it", async () => {
+  const browser = createBrowser();
+  const page = await (await browser.open("/server-setup")).text();
+  const { action, hidden } = findForm(page, 'name="manifest"');
   const manifest = Object.fromEntries(hidden).manifest ?? "";
   expect(JSON.parse(manifest)).toMatchObject({
     public: false,
     default_permissions: PERMISSIONS,
     hook_attributes: { active: false },
+    setup_url: `${stack.app}/connectors/github/callback`,
   });
-
-  const browser = createBrowser(OWNER);
-  const goTo = async (url: URL) => {
-    const response = await browser.open(url.pathname + url.search);
-    return new URL(response.headers.get("location") ?? "", stack.app);
-  };
 
   const created = stack.github.createFromManifest(action, manifest);
-  expect(created.origin).toBe(stack.app);
-  const install = await goTo(created);
-  expect(await savedFields()).toEqual(["appId", "privateKey"]);
-  const installed = stack.github.install(install);
-  const back = await goTo(installed);
-  expect(back.pathname + back.search).toBe("/connectors");
-  expect(await see()).toContain("Working.");
+  expect(await seeAt(await goTo(browser, created), browser)).toContain(
+    "The GitHub app is ready. Now press Connect GitHub.",
+  );
+  const installed = stack.github.install(await connect(browser));
+  if (!installed) throw new Error("GitHub didn't come back.");
+  const done = await seeAt(await goTo(browser, installed), browser);
+  expect(done).toContain("GitHub is connected.");
+  expect(done).toContain("Working. octo");
 
   // The code works once. A second try keeps the App that was made.
-  const retried = await goTo(created);
-  const after = await see(retried.pathname + retried.search);
-  expect(after).toContain("GitHub didn't hand over the new App.");
-  expect(after).toContain("Working.");
+  const again = await seeAt(await goTo(browser, created), browser);
+  expect(again).toContain("GitHub didn't hand over the new app.");
+  expect(again).toContain("Working. octo");
 });
 
-test("a way back from GitHub that this app didn't start is refused", async () => {
-  await forgetApp();
-  const { action, hidden } = findForm(await openPage(), 'name="manifest"');
+test("a way back from GitHub that this browser didn't start is refused", async () => {
+  const { app, pem, appId } = registerApp();
+  const browser = createBrowser();
+  await clients.saveGithubApp(browser, { appId, privateKey: pem });
+  const install = await connect(browser);
+  app.isInstalled = true;
+  const state = install.searchParams.get("state") ?? "";
+  const callback = (query: string) =>
+    new URL(`/connectors/github/callback?${query}`, stack.app);
+
+  // Made-up installation IDs, without the state that this app gave out.
+  const other = createBrowser();
+  for (const [query, from] of [
+    ["installation_id=1", other],
+    ["installation_id=1&state=", other],
+    [`installation_id=1&state=${state}`, other],
+    [`installation_id=1&state=${state.slice(0, -4)}AAAA`, browser],
+  ] as const) {
+    const back = await goTo(from, callback(query));
+    expect(await see(back.pathname + back.search, other)).toContain(
+      "This sign-in was not started here",
+    );
+  }
+  expect(await count("connections")).toBe(0);
+
+  // With the right state, the ID in the address still doesn't matter.
+  const right = await connect(browser);
+  expect(right.pathname).toBe("/connectors");
+  const { rows } = await database.query(
+    "select encrypted_values from connections",
+  );
+  expect(
+    unseal(
+      keyOfServer(),
+      `${OWNER}/connection/github`,
+      rows[0].encrypted_values,
+    ),
+  ).toBe(JSON.stringify({ installationId: String(app.id * 10) }));
+
+  // Making an App needs a state from Server setup.
+  const page = await (await browser.open("/server-setup")).text();
+  const { action, hidden } = findForm(page, 'name="manifest"');
   const manifest = Object.fromEntries(hidden).manifest ?? "";
-  const state = new URL(action).searchParams.get("state") ?? "";
-  const attacker = stack.github.createFromManifest(action, manifest);
-  const code = attacker.searchParams.get("code") ?? "";
-
-  const owner = createBrowser(OWNER);
-  const altered = `${state.slice(0, -4)}AAAA`;
-  for (const path of [
-    `/connectors/github/created?code=${code}`,
-    `/connectors/github/created?code=${code}&state=`,
-    `/connectors/github/created?code=${code}&state=${altered}`,
-    "/connectors/github/installed?installation_id=1",
-    // Made for the first step, so it doesn't work for the second.
-    `/connectors/github/installed?installation_id=1&state=${state}`,
+  const created = stack.github.createFromManifest(action, manifest);
+  const code = created.searchParams.get("code") ?? "";
+  const before = await database.query("select * from server_apps");
+  for (const query of [
+    `code=${code}`,
+    `code=${code}&state=${state}`,
+    `code=${code}&state=${created.searchParams.get("state")?.slice(0, -4)}AAAA`,
   ]) {
-    const response = await owner.open(path);
-    const back = response.headers.get("location") ?? "";
-    expect(back).toStartWith("/connectors?notice=");
-    expect(await see(back)).toContain("come from a button on this page");
+    const url = new URL(`/server-setup/github/created?${query}`, stack.app);
+    expect(await seeAt(await goTo(browser, url), browser)).toContain(
+      "That didn't come from a button on Server setup",
+    );
+  }
+  // The state is right, but the browser isn't the owner's.
+  for (const stranger of [
+    clients.createBrowser(),
+    createBrowser("user_stranger"),
+  ]) {
+    const { pathname, search } = await goTo(stranger, created);
+    expect(pathname + search).not.toContain("notice");
+  }
+  expect((await database.query("select * from server_apps")).rows).toEqual(
+    before.rows,
+  );
+});
+
+test("an App saved the old way is moved by the deploy, once, and keeps working", async () => {
+  const move = async () => {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        `--preload=${join(import.meta.dir, "fake-github.ts")}`,
+        "db/move-github-app.ts",
+      ],
+      {
+        cwd: join(import.meta.dir, "../apps/mcp"),
+        env: {
+          ...process.env,
+          ...stack.env,
+          FAKE_GITHUB_URL: stack.github.url,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const output = await new Response(child.stdout).text();
+    const errors = await new Response(child.stderr).text();
+    expect(output + errors).not.toContain("PRIVATE KEY");
+    return { exitCode: await child.exited, output };
+  };
+  const NOTHING = { exitCode: 0, output: "GitHub App: Nothing to move.\n" };
+  expect(await move()).toEqual(NOTHING);
+
+  const { app, pem, appId } = registerApp();
+  app.isInstalled = true;
+  const old = { appId, privateKey: pem, defaultRepo: REPO };
+  for (const [field, value] of Object.entries(old)) {
+    const sealed = seal(keyOfServer(), `${OWNER}/github/${field}`, value);
+    await database.query(
+      "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, 'github', $2, $3)",
+      [OWNER, field, sealed],
+    );
   }
 
-  // The state is right, but the browser isn't the owner's.
-  for (const browser of [createBrowser(), createBrowser("user_stranger")]) {
-    const path = `/connectors/github/created?code=${code}&state=${state}`;
-    const response = await browser.open(path);
-    expect(response.status).not.toBe(200);
-    expect(response.headers.get("location") ?? "").not.toContain("github.com");
-  }
-  expect(await savedFields()).toEqual([]);
-});
+  // GitHub doesn't answer well: the deploy stops, and nothing is half done.
+  stack.github.goDown(1);
+  expect((await move()).exitCode).not.toBe(0);
+  expect(await count("server_apps")).toBe(0);
+
+  const DONE = { exitCode: 0, output: "GitHub App: Moved and connected.\n" };
+  expect(await move()).toEqual(DONE);
+  const machine = await clients.createSignedInMachine();
+  const repo = await machine.run("github", "get-repo");
+  expect(JSON.parse(repo.stdout).content.nameWithOwner).toBe(REPO);
+  expect(await see()).toContain(`Working. octo, ${app.slug}`);
+  const { rows } = await database.query(
+    "select field from connector_fields order by field",
+  );
+  expect(rows.map(({ field }) => field)).toEqual(Object.keys(old).toSorted());
+
+  // Later deploys don't connect someone who disconnected, or bring back an old App.
+  await createBrowser().submit("/connectors", ">Disconnect GitHub");
+  expect(await move()).toEqual(NOTHING);
+  expect(await see()).toContain("Not connected.");
+}, 30_000);
 
 test("every tool gives the same answer in the compiled CLI and over MCP", async () => {
-  const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
-  app.isInstalled = true;
-  await saveApp({ appId: String(app.id), pastedKey: pem });
-  await createBrowser(OWNER).submit("/connectors", 'name="defaultRepo"', {
+  const browser = createBrowser();
+  await clients.setUpGithub(browser);
+  await browser.submit("/connectors", 'name="defaultRepo"', {
     defaultRepo: REPO,
   });
-  // That form doesn't show the App, and must not touch it either.
-  expect(await savedFields()).toEqual(["appId", "defaultRepo", "privateKey"]);
+  expect(await see()).toContain("Working. octo");
 
   const machine = await clients.createSignedInMachine();
   const token = await machine.token();

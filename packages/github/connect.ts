@@ -3,23 +3,38 @@ import { createGithubClient, type GithubClient } from "./client";
 import { parseRepo, type Repo } from "./refs";
 
 export const fields = {
-  appId: {
-    label: "App ID",
-    kind: "setting",
-    required: true,
-    help: "A number on the App's settings page on GitHub.",
-  },
-  privateKey: {
-    label: "private key",
-    kind: "secret",
-    required: true,
-    help: "The .pem file GitHub gives you under Credentials, Key pairs.",
-  },
   defaultRepo: {
     label: "default repo",
     kind: "setting",
     required: false,
     help: "As owner/name. Tools use it when no repo is given.",
+  },
+} as const;
+
+/** The server's GitHub App. */
+export const appFields = {
+  appId: {
+    label: "App ID",
+    kind: "setting",
+    required: true,
+    help: "A number on the App's settings page: https://github.com/settings/apps, then Edit.",
+  },
+  privateKey: {
+    label: "private key",
+    kind: "secret",
+    required: true,
+    isFile: true,
+    help: "On the same page: Credentials, Key pairs, New key. GitHub downloads a .pem file.",
+  },
+} as const;
+
+/** Where the user installed the App. The Connect button finds it. */
+const connectionFields = {
+  installationId: {
+    label: "installation",
+    kind: "setting",
+    required: true,
+    help: "Press Connect.",
   },
 } as const;
 
@@ -30,13 +45,13 @@ export interface GithubContext {
 }
 
 export async function connect(context: ToolContext): Promise<GithubContext> {
-  const { defaultRepo, ...credential } = await readFields(
+  const { defaultRepo, installationId, ...credential } = await readFields(
     "github",
-    fields,
+    { ...fields, ...appFields, ...connectionFields },
     context,
   );
   return {
-    client: createGithubClient(credential),
+    client: createGithubClient(credential, installationId),
     repoFrom(asked) {
       const repo = asked ?? defaultRepo;
       if (repo) return parseRepo(repo);

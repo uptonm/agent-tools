@@ -1,18 +1,28 @@
 import { ToolError } from "@agent-tools/internal";
+import { z } from "zod";
 import type { GithubContext } from "../connect";
-import { getInstallation } from "./get-installation";
+import { missingPermissions } from "../permissions";
 
-const fail = (problem: string) =>
-  new ToolError("missing_key", `The GitHub App ${problem}`);
+const reposSchema = z.object({ total_count: z.int() });
 
-/** Whether the App works, and on how many repos. */
+/** Whose account the App is on, and how many repos it can read there. */
 export async function checkStatus({ client }: GithubContext) {
-  const { slug, installation } = await getInstallation(client);
-  if (!installation) throw fail("isn't installed on any repo yet.");
-  if (installation.isSuspended) throw fail("is suspended on GitHub.");
-  const { missingPermissions, repoCount } = installation;
-  if (missingPermissions.length > 0) {
-    throw fail(`is missing permissions: ${missingPermissions.join(", ")}.`);
+  const { app_slug, account, permissions } = await client.getInstallation();
+  const missing = missingPermissions(permissions);
+  if (missing.length > 0) {
+    throw new ToolError(
+      "missing_key",
+      `The GitHub App is missing permissions: ${missing.join(", ")}.`,
+    );
   }
-  return { app: slug, repos: String(repoCount) };
+  const { total_count } = await client.get({
+    path: "/installation/repositories?per_page=1",
+    what: "list of the App's repos",
+    response: reposSchema,
+  });
+  return {
+    account: account?.login ?? null,
+    app: app_slug,
+    repos: `${total_count} ${total_count === 1 ? "repo" : "repos"}`,
+  };
 }

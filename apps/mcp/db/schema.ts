@@ -28,6 +28,25 @@ export const connectorFields = pgTable(
   ],
 );
 
+/** What identifies this server to each service. One for all users. */
+export const serverApps = pgTable("server_apps", {
+  service: text("service").$type<Service>().primaryKey(),
+  encryptedValues: text("encrypted_values").notNull(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+/** What each user approved on a service's own page. */
+export const connections = pgTable(
+  "connections",
+  {
+    userId: text("user_id").notNull(),
+    service: text("service").$type<Service>().notNull(),
+    encryptedValues: text("encrypted_values").notNull(),
+    connectedAt: time("connected_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.service] })],
+);
+
 /** Replaced by connector_fields. Unused, and kept only so that a rollback finds its keys. */
 export const connectorKeys = pgTable(
   "connector_keys",

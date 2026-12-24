@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildCli } from "./cli-binary";
 import { OWNER } from "./fake-clerk";
+import { PERMISSIONS } from "./fake-github-server";
 import type { LocalStack } from "./local-stack";
 
 /** The name and value of `name=value; Path=/`. */
@@ -35,13 +36,6 @@ export function findForm(page: string, marker: string) {
   );
   return { action: attribute(html, "action"), hidden };
 }
-
-/** Fills in the form for a GitHub App made by hand. */
-export const githubFields = (fields: Record<string, string | File>) => ({
-  pastedKey: "",
-  keyFile: new File([], ""),
-  ...fields,
-});
 
 /** Everything that talks to the hosted app: machines, browsers and agents. */
 export async function createClients(stack: LocalStack) {
@@ -162,8 +156,49 @@ export async function createClients(stack: LocalStack) {
     return { tools, isError, content, text: content[0]?.text ?? "" };
   }
 
+  type Browser = ReturnType<typeof createBrowser>;
+
+  /** Adds an App made by hand on Server setup. Returns what the page then says. */
+  async function saveGithubApp(
+    browser: Browser,
+    fields: Record<string, string | File>,
+  ) {
+    const { response } = await browser.submit(
+      "/server-setup",
+      'name="privateKeyFile"',
+      {
+        appId: "",
+        privateKey: "",
+        privateKeyFile: new File([], ""),
+        ...fields,
+      },
+    );
+    return response.text();
+  }
+
+  /** Presses Connect and returns where the browser is sent. */
+  async function pressConnect(browser: Browser, label: string): Promise<URL> {
+    const { response } = await browser.submit(
+      "/connectors",
+      `>Connect ${label}<`,
+    );
+    return new URL(response.headers.get("location") ?? "", stack.app);
+  }
+
+  /** A server with a GitHub App that is installed, and a user who is connected to it. */
+  async function setUpGithub(browser: Browser) {
+    const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
+    app.isInstalled = true;
+    await saveGithubApp(browser, { appId: String(app.id), privateKey: pem });
+    await pressConnect(browser, "GitHub");
+    return { app, pem };
+  }
+
   return {
     cli,
+    pressConnect,
+    saveGithubApp,
+    setUpGithub,
     createMachine,
     createSignedInMachine,
     createBrowser,

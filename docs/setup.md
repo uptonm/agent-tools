@@ -48,25 +48,28 @@ To make a key: in Linear, open **Settings**, **Security & access**, **Personal A
 
 The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
 
-| Field        | Where it comes from                                                                       |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| App ID       | The App's settings page on GitHub                                                         |
-| private key  | New. A .pem file that GitHub makes for the App                                            |
-| default repo | Optional. `home` may have it: `defaultRepo`, under `github`. You can add it after the App |
+**Connect:** open https://tools.uptonm.dev/connectors and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may read. If GitHub doesn't send you back afterwards, open the Connectors page again in the same browser, within an hour. It finds the installation by itself.
 
-**With the App you already have,** which works from a phone:
+A **default repo** is optional, under **Settings**. `home` may have it: `defaultRepo`, under `github`.
 
-1. Open https://github.com/settings/apps/uptonm-agent-tools and note the App ID.
-2. Go to **Credentials**, then **Key pairs**, and select **New key**. GitHub downloads a `.pem` file, once.
-3. Open https://tools.uptonm.dev/connectors. Under GitHub, enter the App ID and choose the file, or paste all of its text.
-4. Select **Check and save**. GitHub is asked first, and nothing is saved unless it accepts them. The page then lists the repos the App can read.
-5. Delete the downloaded file.
+**Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
-**With a new App:** select **Create the App on GitHub** on the same page, confirm on GitHub, and pick the repos. GitHub sends you back, and there's nothing to copy.
+### The server's GitHub App
 
-The App needs these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. It needs no webhook, callback URL or setup URL. When a permission is missing, the tool that needs it names it.
+The server needs one App, which only the owner sets up, at https://tools.uptonm.dev/server-setup. There are two ways:
 
-To replace the key, make a new one the same way, save it under **Replace the App or its key**, then delete the old one on GitHub.
+- **Make a new one:** select **Create the app on GitHub** and confirm on GitHub. There's nothing to copy.
+- **Use one you have,** which works from a phone:
+  1. Open https://github.com/settings/apps, select **Edit** next to the App, and note the App ID.
+  2. Go to **Credentials**, then **Key pairs**, and select **New key**. GitHub downloads a `.pem` file, once.
+  3. On Server setup, enter the App ID and choose the file, or paste all of its text. Select **Check and save**. Nothing is saved unless GitHub accepts it.
+  4. Delete the downloaded file.
+
+The App must be private, or Connect refuses it: anyone could install a public one. It needs these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. When one is missing, the tool that needs it names it. It needs no webhook and no callback URL.
+
+**Optional:** set the App's **Setup URL** to `https://tools.uptonm.dev/connectors/github/callback`. GitHub then sends people back here after they install it. An App made with the button has it already.
+
+To replace the key, make a new one the same way and save it under **Replace the app or its key**. The App ID can stay empty. Then delete the old key on GitHub.
 
 ## Discord
 

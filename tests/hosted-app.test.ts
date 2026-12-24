@@ -291,16 +291,19 @@ test("a browser session can't add a machine or call a tool", async () => {
   }
 });
 
-test.each(["/connectors", "/home-box", "/machines", "/activity"])(
-  "%s is only for the owner",
-  async (path) => {
-    const signedOut = await createBrowser().open(path);
-    expect(signedOut.headers.get("location")).toContain("/sign-in");
+test.each([
+  "/connectors",
+  "/server-setup",
+  "/home-box",
+  "/machines",
+  "/activity",
+])("%s is only for the owner", async (path) => {
+  const signedOut = await createBrowser().open(path);
+  expect(signedOut.headers.get("location")).toContain("/sign-in");
 
-    const stranger = await createBrowser("user_stranger").open(path);
-    expect(stranger.headers.get("location")).toBe("/not-allowed");
-  },
-);
+  const stranger = await createBrowser("user_stranger").open(path);
+  expect(stranger.headers.get("location")).toBe("/not-allowed");
+});
 
 test("a stranger can't revoke by replaying the owner's form", async () => {
   const machine = await createSignedInMachine();

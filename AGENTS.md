@@ -11,7 +11,7 @@
    - `kind: "secret"` is never shown again once saved. `kind: "setting"` is. `kind: "switch"` is a checkbox, and `"yes"` when it's on.
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
    - The Connectors page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
-   - A service that is connected on its own page, with OAuth, also exports a `signIn`, as `packages/google/sign-in.ts` does. The page then gets a Connect button, and the hosted app checks the state and saves the result.
+   - Ask for a key only when the service has no page where a user can approve access. Otherwise, connect it with a button: see below.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
 5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
@@ -20,6 +20,24 @@
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
 10. **Say how to set it up** in `docs/setup.md`: the exact clicks, and which values `home` already has. Add it to the list at the top too.
+
+## Connect a service with a button
+
+`packages/github/connection.ts` is the one to copy. Three kinds of values are involved, and each has one place:
+
+| What                                                       | Who sets it                            | Declared in                    | Saved in           |
+| ---------------------------------------------------------- | -------------------------------------- | ------------------------------ | ------------------ |
+| The server's app: what identifies agent-tools to a service | The owner, once, on Server setup       | `connection.app.fields`        | `server_apps`      |
+| A connection: what one user approved                       | The Connect button. Nobody types it    | what `connection.find` returns | `connections`      |
+| Settings, such as a default repo                           | Each user, if they like, on Connectors | `fields`, all optional         | `connector_fields` |
+
+1. **Export a `connection`** and put it on the `Connector`. Its type, in `packages/internal/connection.ts`, says what each part is for. The hosted app does the rest for every service alike: both pages, the state, the callback at `/connectors/<service>/callback`, encryption, and Disconnect. Nothing under `apps/mcp` should name your service.
+2. **Name what the tools need** in `app.forTools`. Only those fields of the server's app reach your tools, through `readFields`, next to the connection and the settings. Leave out a client secret that only signing in uses.
+3. **Prove where the app is installed.** `find` has to ask the service, with the app's own credential or with the one-time code. An ID from the address can be made up. If anyone could have installed the app, refuse.
+4. **Check the app** in `app.check`, with a call that fails for a wrong ID or key. Nothing is saved until it passes.
+5. **Test the whole way,** as `tests/github-setup.test.ts` does: Server setup, Connect, a forged way back, a tool, Disconnect.
+
+A connector that asks for keys today has values saved. Move them as `apps/mcp/db/move-github-app.ts` does, in the deploy, so nobody has to enter them again. Keep the old rows until the new ones are proven live.
 
 ## Add a connector that runs on the home box
 

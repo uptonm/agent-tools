@@ -6,8 +6,8 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { findHomeBox, markHomeBoxSeen } from "../db/home-box";
-import { neonKeyStore } from "../db/key-store";
 import { serveCodeId } from "../settings";
+import { toolContext } from "../tool-context";
 import { EXPLANATIONS, type Problem } from "./problems";
 import { ask } from "./send";
 
@@ -23,11 +23,10 @@ function fail(problem: Problem, isRead: boolean): never {
 
 /** Everything saved for the connector. It travels with the call and isn't kept on the box. */
 async function readSaved(connector: Connector, userId: string) {
-  await readFields(connector.service, connector.fields, {
-    userId,
-    keys: neonKeyStore,
-  });
-  return neonKeyStore.read(userId, connector.service);
+  const { service, fields } = connector;
+  const context = toolContext(userId, connector);
+  await readFields(service, fields, context);
+  return context.keys.read(userId, service);
 }
 
 /** Whether the box was built from other code than this app. Older, since a CLI release follows each deploy. */
