@@ -285,14 +285,14 @@ test("an old sign-in keeps working, and connecting again replaces it without end
   // Google would end both, so the old one is left alone.
   const { encrypted_values } = await savedSignIn();
   expect(encrypted_values).not.toBe(old.encrypted_values);
-  const useValues = (values: string) =>
+  const putValues = (values: string) =>
     database.query(
       "update connections set encrypted_values = $1 where service = 'google'",
       [values],
     );
-  await useValues(old.encrypted_values);
+  await putValues(old.encrypted_values);
   expect(await listFiles()).toBe(0);
-  await useValues(encrypted_values);
+  await putValues(encrypted_values);
 });
 
 /** One call of every tool. The order matters: changes are undone further down. */

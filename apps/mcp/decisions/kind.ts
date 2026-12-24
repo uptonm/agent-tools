@@ -16,26 +16,41 @@ export interface Asked {
   readonly version?: string;
 }
 
+/** The agent that asks. It named itself. */
+export interface Asker {
+  readonly name: string;
+  readonly returnsTo: string;
+}
+
+/** One of the answers that a decision offers, such as one of two suggestions for a paragraph. */
+export interface Choice {
+  readonly value: string;
+  /** In Agent Tools' own words. Without one, it's shown by who suggests it. */
+  readonly label?: string;
+  readonly from?: Asker;
+  /** Why, in the agent's words. */
+  readonly words?: string;
+}
+
 /** What the owner is shown, as things are now. An answer only counts for exactly this. */
 export interface Shown<Details = unknown> {
   /** In Agent Tools' own words, such as "Change Backups". Nothing here is an agent's. */
   readonly title: string;
   /** Which agent asks. Left out when none does. */
-  readonly from?: { readonly name: string; readonly returnsTo: string };
+  readonly from?: Asker;
+  /** One line for the list, in Agent Tools' own words: where it belongs, such as "Gate in New design". Without one, the list has the agent's words. */
+  readonly line?: string;
   /** Why, in the agent's words. The page marks them as somebody else's. */
   readonly words?: string;
-  /** Instead of a yes, one of these. Two suggestions for one paragraph are two choices. */
-  readonly choices?: readonly {
-    readonly value: string;
-    readonly label: string;
-  }[];
+  /** Instead of a yes, one of these. */
+  readonly choices?: readonly Choice[];
   /**
    * Says exactly what this is, for a kind that has to know it once the owner
    * answered: such as the IDs of the suggestions that they were shown. More of
    * them can come before the answer is carried out.
    */
   readonly version?: string;
-  /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. */
+  /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. Its view, next to the Approvals page, shows it. */
   readonly details?: Details;
 }
 

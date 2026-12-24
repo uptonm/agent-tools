@@ -45,7 +45,7 @@ const seenOf = ({ id }: Decision, shown: Shown): string =>
     .update(JSON.stringify([id, shown]))
     .digest("hex");
 
-/** Looks up what a decision is about. When there's nothing left to decide, that ends it. */
+/** Looks up what a decision is about, unless it's over. When there's nothing left to decide, that ends it. */
 export async function lookUp(decision: Decision): Promise<LookedUp> {
   const kind = kindOf(decision);
   const { endsAt } = decision;
@@ -54,11 +54,13 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
     decision.status === "waiting" && !!endsAt && endsAt <= new Date();
   const isWaiting = decision.status === "waiting" && !isLate;
   const isStuck = decision.status === "stuck" && kind !== undefined;
+  const isOpen = isWaiting || isStuck || decision.status === "answered";
   let { problem } = decision;
   let status = isLate ? "late" : decision.status;
   let shown: Shown | undefined;
   try {
-    const show = async () => kind?.show(askedOf(decision));
+    const show = async () =>
+      isOpen ? kind?.show(askedOf(decision)) : undefined;
     shown = await inTime(show(), PATIENCE_TO_SHOW_MS);
     const isGone = kind !== undefined && !shown && isWaiting;
     // Unless the owner answered at this moment.

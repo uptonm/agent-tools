@@ -30,6 +30,11 @@
   grid-row: 1 / span 3;
 }
 
+/* Not everything comes from an agent. */
+.list :global(.ls-lrow):not(:has(.from)) > :first-child {
+  grid-row: 1 / span 2;
+}
+
 .list :global(.ls-lrow > .main > .t) {
   grid-area: 1 / 2;
 }

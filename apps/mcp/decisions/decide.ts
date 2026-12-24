@@ -18,7 +18,7 @@ import { type LookedUp, lookUp } from "./look";
  * or the CLI: a test sees to that.
  */
 
-const LONGEST_SENTENCE = 2_000;
+export const LONGEST_SENTENCE = 2_000;
 
 /** Where a decision is after the owner pressed something. */
 export type Outcome =

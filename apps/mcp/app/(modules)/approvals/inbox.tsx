@@ -17,6 +17,7 @@ import {
   tidyRequests,
 } from "../../../db/approvals";
 import { readPause } from "../../../db/pause";
+import { findDecision, listAnswered, listOver } from "../../../decisions/look";
 import { PageHeader } from "../../../design/page-header";
 import { listWaiting } from "../../../inbox/list";
 import { seen } from "../../../notify/notify";
@@ -24,38 +25,58 @@ import { agoAfter } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { Address, Name, UntrustedLine } from "../../untrusted";
+import { OneDecision } from "./decisions/one";
+import type { NotSaved } from "./decisions/outcome";
+import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
+import { viewOf } from "./decisions/views";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";
 import { NoNotifications } from "./no-notifications";
 import { type NotRun, outcomeOf } from "./outcome";
 import { Request, TimeLeft } from "./request";
 
-/** What agents asked for, and beside it one request in full. */
+/** As many as the list has of what's over. */
+const MOST_DECIDED = 10;
+
+/** Everything that needs the owner, and beside it one of them in full. */
 export async function Inbox({
   userId,
   chosen,
   notRun,
+  notSaved,
 }: {
   userId: string;
-  /** The request that the page is about. Without one, it's the first in the list. */
+  /** The request or the decision that the page is about. Without one, it's the first in the list. */
   chosen?: string;
   notRun?: NotRun | undefined;
+  notSaved?: NotSaved | undefined;
 }) {
   // With that, the owner has looked: the next notification makes a sound again.
   await Promise.all([seen(userId), tidyRequests()]);
-  // The first kind of decision brings its row and its page along.
-  const waiting = (await listWaiting(userId)).flatMap((each) =>
+  const all = await listWaiting(userId);
+  const waiting = all.flatMap((each) =>
     "request" in each ? [each.request] : [],
   );
-  const [unsure, ended, pausedSince] = await Promise.all([
+  const decisions = all.flatMap((each) =>
+    "decision" in each ? [each.decision] : [],
+  );
+  const [unsure, ended, answered, over, pausedSince] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),
     listEnded(userId),
+    listAnswered(userId),
+    listOver(userId),
     readPause(userId),
   ]);
-  const id = chosen ?? [...waiting, ...unsure, ...ended][0]?.id;
+  const id =
+    chosen ?? [...all, ...answered, ...unsure, ...ended, ...over][0]?.id;
   const request = id ? await readRequest(userId, id) : undefined;
-  if (chosen && !request) notFound();
-  if (!request) {
+  const decision =
+    id && !request
+      ? ([...decisions, ...answered].find((each) => each.id === id) ??
+        (await findDecision(userId, id)))
+      : undefined;
+  if (chosen && !request && !decision) notFound();
+  if (!request && !decision) {
     return (
       <>
         <PageHeader title="Approvals" />
@@ -102,29 +123,31 @@ export async function Inbox({
       <UntrustedLine text={action} />
     );
   };
-  const groups: GroupedListProps["groups"] = [
-    {
-      title: "Waiting",
+  const isEmpty = waiting.length === 0;
+  const groups: GroupedListProps["groups"] = [];
+  if (!isEmpty || decisions.length === 0) {
+    groups.push({
+      title: decisions.length === 0 ? "Waiting" : "Approvals",
       count: waiting.length,
-      children:
-        waiting.length === 0 ? (
-          <p className={styles.none}>Nothing is waiting for you.</p>
-        ) : (
-          waiting.map((each) =>
-            row(each, {
-              subtitle: each.question ? (
-                <>
-                  {each.question.from} asks you: {aboutOf(each)}
-                </>
-              ) : (
-                aboutOf(each)
-              ),
-              trail: <TimeLeft request={each} />,
-            }),
-          )
-        ),
-    },
-  ];
+      children: isEmpty ? (
+        <p className={styles.none}>Nothing is waiting for you.</p>
+      ) : (
+        waiting.map((each) =>
+          row(each, {
+            subtitle: each.question ? (
+              <>
+                {each.question.from} asks you: {aboutOf(each)}
+              </>
+            ) : (
+              aboutOf(each)
+            ),
+            trail: <TimeLeft request={each} />,
+          }),
+        )
+      ),
+    });
+  }
+  groups.push(...waitingGroups(decisions, id), ...answeredGroups(answered, id));
   if (unsure.length > 0) {
     groups.push({
       title: "No answer yet",
@@ -142,23 +165,33 @@ export async function Inbox({
       ),
     });
   }
-  if (ended.length > 0) {
+  const decided = [
+    ...ended.map((each) => ({
+      at: each.changedAt,
+      row: row(each, {
+        subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
+        trail: each.status === "done" && <HowItWent ending={each.ending} />,
+      }),
+    })),
+    ...over.map((each) => ({
+      at: each.changedAt,
+      row: <OverRow key={each.id} decision={each} isChosen={each.id === id} />,
+    })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, MOST_DECIDED);
+  if (decided.length > 0) {
     groups.push({
       title: "Decided",
-      count: ended.length,
-      children: ended.map((each) =>
-        row(each, {
-          subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
-          trail: each.status === "done" && <HowItWent ending={each.ending} />,
-        }),
-      ),
+      count: decided.length,
+      children: decided.map((each) => each.row),
     });
   }
   const isAlone = chosen !== undefined;
   return (
     <>
       <PageHeader
-        title={isAlone ? "Request" : "Approvals"}
+        title={!isAlone ? "Approvals" : nameOf(decision)}
         {...(isAlone && {
           parents: [{ label: "Approvals", href: "/approvals", icon: "inbox" }],
         })}
@@ -171,15 +204,22 @@ export async function Inbox({
           <GroupedList groups={groups} />
         </div>
         <div className={styles.one}>
-          <Request
-            {...{ request, notRun, isAlone }}
-            isPaused={pausedSince !== undefined}
-          />
+          {request && (
+            <Request
+              {...{ request, notRun, isAlone }}
+              isPaused={pausedSince !== undefined}
+            />
+          )}
+          {decision && <OneDecision {...{ decision, notSaved, isAlone }} />}
         </div>
       </div>
     </>
   );
 }
+
+/** What the page of one thing is called. */
+const nameOf = (decision?: { kind: string }) =>
+  decision ? viewOf(decision.kind).name : "Request";
 
 /** Of one that ran. The usual says nothing. */
 function HowItWent({ ending }: Pick<SavedRequest, "ending">) {
