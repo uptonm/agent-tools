@@ -194,7 +194,7 @@ export async function readRequest(
   return row && openRequest(row);
 }
 
-/** With these statuses, oldest first, for as long as their values are kept. */
+/** With these statuses, newest first, for as long as their values are kept. */
 export async function listRequests(
   userId: string,
   statuses: ApprovalStatus[],
@@ -207,7 +207,7 @@ export async function listRequests(
         isNotNull(approvals.encryptedInput),
       ),
     )
-    .orderBy(approvals.createdAt);
+    .orderBy(desc(approvals.createdAt));
   return rows.map(openRequest);
 }
 
@@ -215,13 +215,16 @@ export async function listRequests(
 export const countWaiting = (userId: string): Promise<number> =>
   db().$count(approvals, and(eq(approvals.userId, userId), isWaiting));
 
+const ENDED = ["done", "denied", "expired", "cancelled"] as const;
+
 /** What ended in the last day, newest first, and why the tool refused if it did. */
 export function listEnded(userId: string) {
   return db()
     .select({
       id: approvals.id,
+      service: approvals.service,
       tool: approvals.tool,
-      status: approvals.status,
+      status: sql<(typeof ENDED)[number]>`${approvals.status}`,
       changedAt: approvals.changedAt,
       agentName: agents.name,
       errorMessage: activity.errorMessage,
@@ -238,7 +241,7 @@ export function listEnded(userId: string) {
     .where(
       and(
         eq(approvals.userId, userId),
-        inArray(approvals.status, ["done", "denied", "expired", "cancelled"]),
+        inArray(approvals.status, ENDED),
         gt(approvals.changedAt, ago(1, "days")),
       ),
     )

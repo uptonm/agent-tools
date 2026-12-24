@@ -359,7 +359,7 @@ test("an agent's sound file and its call to the house wait for the owner, then g
   const notify = await agent.ask("sonos_notify", { room: "Kitchen", file });
   const page = await readPage("/approvals");
   expect(page).toContain("nobody looked up what is there now");
-  expect(page).toContain("Not shown in full above: file.");
+  expect(page).toContain("Not shown in full above: File.");
   expect(page).toContain("A file of 201 KB. Its type is mp3.");
   expect(page).not.toContain(file.slice(0, 40));
   const [path = ""] = page.match(/\/approvals\/[^"]+\/file\/file/) ?? [];

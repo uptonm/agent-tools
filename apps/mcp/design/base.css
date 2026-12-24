@@ -64,12 +64,14 @@ body {
   }
 
   .ls-btn:not(.lg, .touch),
-  .ls-crumbs a {
+  .ls-crumbs a,
+  .ls-group-head {
     position: relative;
   }
 
   .ls-btn:not(.lg, .touch)::after,
-  .ls-crumbs a::after {
+  .ls-crumbs a::after,
+  .ls-group-head::after {
     content: "";
     position: absolute;
     inset: 50% 0 auto;
