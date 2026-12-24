@@ -1,14 +1,15 @@
-import type { Service } from "@agent-tools/internal";
+import type { OwnPart, Service } from "@agent-tools/internal";
 import { listConnections } from "../db/connections";
 import { listSavedFields } from "../db/key-store";
 
 /**
  * Changes when the owner connects the service again, disconnects it or saves
- * its settings. What was asked for one account must not run on another.
+ * its settings. What was asked for one account must not run on another. A part
+ * of Agent Tools itself has nothing to connect, so its version never changes.
  */
 export async function connectionVersion(
   userId: string,
-  service: Service,
+  service: Service | OwnPart,
 ): Promise<string> {
   const [connected, saved] = await Promise.all([
     listConnections(userId),
@@ -18,5 +19,6 @@ export async function connectionVersion(
     .filter((each) => each.service === service)
     .map(({ field, updatedAt }) => `${field} ${updatedAt.toISOString()}`)
     .sort();
-  return JSON.stringify([connected.get(service) ?? null, ...settings]);
+  const connections = new Map<string, unknown>(connected);
+  return JSON.stringify([connections.get(service) ?? null, ...settings]);
 }

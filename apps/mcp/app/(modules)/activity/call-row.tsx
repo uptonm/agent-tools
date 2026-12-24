@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import {
   AppIconTile,
   Badge,
@@ -10,8 +9,9 @@ import { type listCalls, NO_END } from "../../../db/activity";
 import type { Via } from "../../../db/schema/activity";
 import type { ApprovalStatus } from "../../../db/schema/approvals";
 import { ago, durationOf } from "../../../server/time";
-import { ServiceTile } from "../../../services/service-tile";
+import { ToolboxTile } from "../../../services/toolbox-tile";
 import { deedOf, wordsOf } from "../../../services/words";
+import { toolboxes } from "../../../toolboxes";
 import { Address, Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
 
@@ -61,18 +61,18 @@ export function CallRow({ call }: { call: Call }) {
   const asked = errorCode === "approval_required" ? approval : null;
   const failure = asked ? null : errorMessage;
   const isUnfinished = errorCode === "unfinished";
-  const { connector, tool } = findToolIn(connectors, call.tool) ?? {};
+  const { toolbox, tool } = findToolIn(toolboxes, call.tool) ?? {};
   // Which one was read says little, and which one was changed says it all.
   const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
-  const deed = connector
-    ? deedOf(connector.service, call.tool)
+  const deed = toolbox
+    ? deedOf(toolbox.service, call.tool)
     : { verb: "call", past: "called", what: "an unknown tool" };
   return (
     <ListRow
       {...(asked === "waiting" && { href: `/approvals/${approvalId}` })}
       lead={
-        connector ? (
-          <ServiceTile service={connector.service} size={32} />
+        toolbox ? (
+          <ToolboxTile service={toolbox.service} size={32} />
         ) : (
           <AppIconTile name="Unknown" icon="activity" size={32} />
         )
@@ -108,7 +108,7 @@ export function CallRow({ call }: { call: Call }) {
             )}
             {!asked && failure === null && durationOf(call.durationMs)}
           </span>
-          {!connector && <Untrusted text={call.tool} />}
+          {!toolbox && <Untrusted text={call.tool} />}
           {given && <Text text={given} />}
           {failure !== null && (
             <span className={styles.failure}>

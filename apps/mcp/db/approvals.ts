@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import {
+  type OwnPart,
   type Question,
   type Service,
   type ServiceAsks,
@@ -46,7 +47,7 @@ const MOST_WAITING = 10;
 export interface AskedCall {
   readonly userId: string;
   readonly agentId: string;
-  readonly service: Service;
+  readonly service: Service | OwnPart;
   readonly tool: string;
   readonly input: unknown;
   readonly connection: string;

@@ -1,10 +1,11 @@
 import { resolveMachine } from "../../../auth/caller";
-import { offeredConnectors } from "../../../calls/offered";
+import { offeredToolboxes } from "../../../calls/run-tool";
 
 export async function GET(request: Request): Promise<Response> {
   const caller = await resolveMachine(request);
   if (caller instanceof Response) return caller;
-  const offered = await offeredConnectors(caller.userId);
+  // A machine is its owner, so it gets every tool, also of Agent Tools itself.
+  const offered = await offeredToolboxes(caller.userId);
   return Response.json({
     tools: offered
       .flatMap(({ tools }) => tools)

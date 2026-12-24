@@ -1,7 +1,8 @@
 import type { ToolSummary } from "@agent-tools/internal";
 import type { FoundTool } from "../calls/run-tool";
-import { toolContext } from "../calls/tool-context";
+import { type CalledBy, ownContext, toolContext } from "../calls/tool-context";
 import { previewOnHomeBox } from "../home-box/call";
+import { isOwn } from "../toolboxes";
 import { refuseUnreadable } from "./readable";
 
 /**
@@ -10,18 +11,21 @@ import { refuseUnreadable } from "./readable";
  * the page shows its name and what it asks for.
  */
 export async function describeCall(
-  userId: string,
-  { connector, tool }: FoundTool,
+  caller: CalledBy,
+  { toolbox, tool }: FoundTool,
   input: unknown,
 ): Promise<Partial<ToolSummary>> {
   if (!tool.describe || !tool.actionOf) return {};
+  const { userId } = caller;
+  const context = () =>
+    isOwn(toolbox) ? ownContext(caller) : toolContext(userId, toolbox);
   const summary =
-    connector.runsOn === "home-box"
+    !isOwn(toolbox) && toolbox.runsOn === "home-box"
       ? {
           action: tool.actionOf(input),
-          preview: await previewOnHomeBox(userId, connector, tool, input),
+          preview: await previewOnHomeBox(userId, toolbox, tool, input),
         }
-      : await tool.describe(input, toolContext(userId, connector));
+      : await tool.describe(input, context());
   refuseUnreadable(summary.preview ?? "");
   return summary;
 }

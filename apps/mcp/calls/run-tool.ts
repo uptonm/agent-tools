@@ -1,27 +1,36 @@
-import type { Connector, Tool, ToolContext } from "@agent-tools/internal";
+import type { Tool, ToolContext } from "@agent-tools/internal";
 import { callOnHomeBox } from "../home-box/call";
+import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
-import { toolContext } from "./tool-context";
+import { type CalledBy, ownContext, toolContext } from "./tool-context";
 
 export interface FoundTool {
-  readonly connector: Connector;
+  readonly toolbox: AnyToolbox;
   readonly tool: Tool;
 }
 
 export function findToolIn(
-  connectors: readonly Connector[],
+  toolboxes: readonly AnyToolbox[],
   name: string,
 ): FoundTool | undefined {
-  for (const connector of connectors) {
-    const tool = connector.tools.find((each) => each.name === name);
-    if (tool) return { connector, tool };
+  for (const toolbox of toolboxes) {
+    const tool = toolbox.tools.find((each) => each.name === name);
+    if (tool) return { toolbox, tool };
   }
 }
 
-/** Finds a tool of the connectors that this user can have. */
+/** What this user can have tools of: the connectors that this server offers them, and every part of Agent Tools itself. */
+export const offeredToolboxes = async (
+  userId: string,
+): Promise<readonly AnyToolbox[]> => [
+  ...(await offeredConnectors(userId)),
+  ...ownToolboxes,
+];
+
+/** Finds a tool of what this user can have. */
 export const findTool = async (userId: string, name: string) =>
-  findToolIn(await offeredConnectors(userId), name);
+  findToolIn(await offeredToolboxes(userId), name);
 
 /**
  * Runs a tool and marks its answer. Only for callTool, and for what the owner
@@ -29,16 +38,20 @@ export const findTool = async (userId: string, name: string) =>
  * exact call.
  */
 export async function runTool(
-  userId: string,
-  { connector, tool }: FoundTool,
+  caller: CalledBy,
+  { toolbox, tool }: FoundTool,
   input: unknown,
   answer?: ToolContext["answer"],
 ): Promise<unknown> {
+  const { userId } = caller;
+  if (isOwn(toolbox)) {
+    return markOutside(await tool.run(input, ownContext(caller)));
+  }
   const output =
-    connector.runsOn === "home-box"
-      ? await callOnHomeBox(userId, connector, tool, input)
+    toolbox.runsOn === "home-box"
+      ? await callOnHomeBox(userId, toolbox, tool, input)
       : await tool.run(input, {
-          ...toolContext(userId, connector),
+          ...toolContext(userId, toolbox),
           ...(answer && { answer }),
         });
   return markOutside(output);

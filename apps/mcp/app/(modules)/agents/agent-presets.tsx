@@ -95,6 +95,14 @@ export function SaveAsPreset({ agentId }: { agentId: string }) {
   );
 }
 
+/** "2 connectors change". A part of Agent Tools itself is no connector, so with one among them it's rows. */
+function changedTitle(changes: readonly Pick<PermissionItem, "group">[]) {
+  const [one, more] = changes.some(({ group }) => group === "own")
+    ? ["row changes", "rows change"]
+    : ["connector changes", "connectors change"];
+  return `${changes.length} ${changes.length === 1 ? one : more}`;
+}
+
 /** Replaces all that an agent may do with a preset, and says before what that changes. */
 export function StartOver({
   agentId,
@@ -163,12 +171,12 @@ export function StartOver({
               <p className={styles.title}>
                 {changes.length === 0
                   ? "Nothing changes: it has these settings already"
-                  : `${changes.length} ${changes.length === 1 ? "connector changes" : "connectors change"}`}
+                  : changedTitle(changes)}
               </p>
               <ul>
-                {changes.map(({ id, service, label, columns, tools }) => (
+                {changes.map(({ id, service, icon, label, columns, tools }) => (
                   <li key={id}>
-                    <ServiceTile service={service} size={20} />
+                    <ServiceTile service={service} icon={icon} size={20} />
                     <span>{label}</span>
                     <div>
                       {columns.map(({ label, before, after }) => (

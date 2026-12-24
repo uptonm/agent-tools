@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import {
   Avatar,
   CountdownLabel,
@@ -7,7 +6,6 @@ import {
   InlineCode,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { Connector } from "@agent-tools/internal";
 import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
 import { describeRequest } from "../../../approvals/decide";
@@ -21,8 +19,9 @@ import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { attempt } from "../../../server/attempt";
 import { ago, lengthOf } from "../../../server/time";
-import { ServiceTile } from "../../../services/service-tile";
+import { iconOf, ToolboxTile } from "../../../services/toolbox-tile";
 import { titleOf } from "../../../services/words";
+import { type AnyToolbox, isOwn, toolboxes } from "../../../toolboxes";
 import { Address, isFolded, Name, Untrusted } from "../../untrusted";
 import { labelOf } from "../agents/permission-words";
 import { alwaysAllowRequest, approveRequest } from "./actions";
@@ -62,7 +61,7 @@ interface Props {
 
 /** One request: everything the owner has to know about it, and then what they can do. */
 export async function Request({ request, notRun, isPaused, isAlone }: Props) {
-  const found = findToolIn(connectors, request.tool);
+  const found = findToolIn(toolboxes, request.tool);
   if (request.status !== "waiting") {
     return <Ended {...{ request, found, isAlone }} />;
   }
@@ -136,7 +135,8 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       />
       {tried.ok ? (
         <InlineAlert tone="neutral">
-          {found.connector.runsOn === "home-box" &&
+          {!isOwn(found.toolbox) &&
+            found.toolbox.runsOn === "home-box" &&
             preview === undefined &&
             "It runs at home, and nobody looked up what is there now. "}
           {found.tool.effect === "destructive" &&
@@ -258,7 +258,7 @@ async function readSetting(
 ) {
   const agent = await findAgent(userId, agentId);
   if (!agent || agent.isWaiting || !found) return undefined;
-  const verdict = mayCall(agent, found.connector, found.tool);
+  const verdict = mayCall(agent, found.toolbox, found.tool);
   return ({ refuse: "off", ask: "ask", run: "allow" } as const)[verdict];
 }
 
@@ -290,7 +290,7 @@ function Setting({
 function Details({
   title = "What will happen",
   request: { tool, createdAt, status },
-  found: { connector },
+  found: { toolbox },
   inputs: { short, long, leftOut },
   preview,
   setting,
@@ -308,7 +308,7 @@ function Details({
         <DescriptionList
           labelWidth={104}
           items={[
-            connectorFact(connector),
+            toolboxFact(toolbox),
             ...short,
             ...aboutFacts(tool, createdAt),
             {
@@ -352,14 +352,15 @@ function Details({
   );
 }
 
-const connectorFact = ({
+/** What the tool belongs to: a connector, or a part of Agent Tools itself. */
+const toolboxFact = ({
   service,
   label,
-}: Pick<Connector, "service" | "label">) => ({
-  label: "Connector",
+}: Pick<AnyToolbox, "service" | "label">) => ({
+  label: iconOf(service) ? "Agent Tools" : "Connector",
   value: (
     <>
-      <ServiceTile service={service} size={20} />
+      <ToolboxTile service={service} size={20} />
       {label}
     </>
   ),
@@ -379,7 +380,7 @@ async function Ended({
   const { service, tool, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);
-  const label = found?.connector.label ?? service;
+  const label = found?.toolbox.label ?? service;
   const setting = await readSetting(request, found);
   return (
     <Frame
@@ -419,7 +420,7 @@ async function Ended({
           <DescriptionList
             labelWidth={104}
             items={[
-              connectorFact({ service, label }),
+              toolboxFact({ service, label }),
               ...aboutFacts(tool, createdAt),
             ]}
           />

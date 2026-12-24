@@ -1,7 +1,7 @@
-import type { Connector } from "@agent-tools/internal";
 import { readRequest } from "../db/approvals";
 import { notify } from "../notify/notify";
 import { titleOf } from "../services/words";
+import type { AnyToolbox } from "../toolboxes";
 
 /**
  * Tells the owner about a request that was just saved. It says which tool, and
@@ -10,7 +10,7 @@ import { titleOf } from "../services/words";
 export function tellOwner(
   userId: string,
   id: string,
-  { label }: Pick<Connector, "label">,
+  { label }: Pick<AnyToolbox, "label">,
 ): void {
   notify(userId, async () => {
     const request = await readRequest(userId, id);
