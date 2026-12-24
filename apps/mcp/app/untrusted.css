@@ -64,7 +64,7 @@
   white-space: normal;
 }
 
-:is(.untrusted, .own-name, .own-address) mark {
+:is(.untrusted, .own-name, .own-address, .own-words) mark {
   border-radius: var(--radius-4);
   background: var(--warning-tint);
   color: var(--warning-text);
