@@ -48,6 +48,8 @@ New adapters: `packages/t3-code`, and `packages/file-store` once it's settled wh
 ### What changes in what we have
 
 - **Levels.** A connector becomes one kind of "group", and Tasks, Memory, Specs and Artifacts are the other. Both have a name, tools and a level. So the lines, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
+- **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in go-live 2, together with Tasks.
+- **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in the storage.
 - **A note about a person needs nothing new either.** It's a tool that always asks, with today's 24 hours.
 - **`may-call.ts` stays the only place that decides.** It gets one more input: the levels of the agents whose messages the caller has read for its task.
 - **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
@@ -129,4 +131,3 @@ With 8 GB, the order and the go-lives stay the same. Only the waiting gets longe
 3. **Starting a thread in T3 Code from outside.** Nobody has tried it. One try with a real sign-in, before `packages/t3-code` is written.
 4. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
 5. **Where files are kept: R2 or Vercel Blob.** Only `packages/file-store` waits for it.
-6. **The phone's bar.** The pictures don't agree on its five places. My pick: Approvals, Tasks, Connectors, Agents, More. Activity goes under More.
