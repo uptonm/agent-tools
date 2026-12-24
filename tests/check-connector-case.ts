@@ -1,4 +1,6 @@
 import { expect } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
 import type { createClients } from "./clients";
@@ -29,11 +31,12 @@ export async function checkConnectorCase(
     const [, ...action] = name.split("_");
     const flags = Object.entries(input).flatMap(([key, value]) => {
       const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
-      return value === true ? [flag] : [flag, String(value)];
+      // With =, because a value may start with a dash.
+      return value === true ? [flag] : [`${flag}=${value}`];
     });
     const command = [service, action.join("-"), ...flags];
-    const isRead =
-      connector?.tools.find((tool) => tool.name === name)?.effect === "read";
+    const tool = connector?.tools.find((each) => each.name === name);
+    const isRead = tool?.effect === "read";
     if (!isRead) {
       const refused = await machine.run(...command);
       expect(refused.stderr).toStartWith("confirmation_required:");
@@ -41,11 +44,20 @@ export async function checkConnectorCase(
       expect(`${text}\n`).toBe(refused.stderr);
       command.push("--confirm");
     }
+    if (tool?.returnsFile) command.push("--out", join(machine.home, name));
     const viaCli = await machine.run(...command);
     expect({ name, stderr: viaCli.stderr }).toEqual({ name, stderr: "" });
     const confirmed = isRead ? input : { ...input, confirm: true };
     const viaMcp = await callMcp(token, name, confirmed);
     expect(viaMcp.isError).toBe(false);
+    if (tool?.returnsFile) {
+      const bytes = await readFile(JSON.parse(viaCli.stdout).path);
+      expect(viaMcp.content[1]).toMatchObject({
+        type: "image",
+        data: bytes.toString("base64"),
+      });
+      continue;
+    }
     const [fromMcp, fromCli] = [viaMcp.text, viaCli.stdout].map((text) =>
       JSON.parse(text),
     );

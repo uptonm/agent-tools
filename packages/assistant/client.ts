@@ -20,8 +20,13 @@ export interface AssistantClient {
     path: string,
     body: unknown,
     schema: Data,
-    missing?: string,
   ): Promise<z.output<Data>>;
+  getText(path: string, missing?: string): Promise<string>;
+  /** Has Home Assistant work something out. Changes nothing. */
+  render(path: string, body: unknown): Promise<string>;
+  getImage(
+    path: string,
+  ): Promise<{ mimeType: string; bytes: DeviceAnswer["bytes"] }>;
 }
 
 const refusalSchema = z.object({ message: z.string().min(1) });
@@ -38,27 +43,28 @@ function jsonOf(answer: DeviceAnswer): unknown {
   }
 }
 
-/** Home Assistant says in a 400 what's wrong with the input. Other bodies are never shown. */
+/** Home Assistant says what's wrong in `message`. Any other body is never shown. */
 function toToolError(answer: DeviceAnswer, missing?: string): ToolError {
   const { status } = answer;
-  if (status === 401 || status === 403) {
-    return new ToolError("unauthorized", `${LABEL} rejected the token.`);
+  const refusal = refusalSchema.safeParse(jsonOf(answer));
+  const why = refusal.success ? `: ${refusal.data.message.slice(0, 300)}` : ".";
+  switch (status) {
+    case 401:
+    case 403:
+      return new ToolError(
+        "unauthorized",
+        `${LABEL} rejected the token, or its user isn't allowed to do this.`,
+      );
+    case 404:
+      return new ToolError(
+        "not_found",
+        missing ?? `${LABEL} doesn't offer this. Check its address.`,
+      );
+    case 400:
+      return new ToolError("invalid_input", `${LABEL} refused the input${why}`);
+    default:
+      return new ToolError("upstream", `${LABEL} returned ${status}${why}`);
   }
-  if (status === 404) {
-    return new ToolError(
-      "not_found",
-      missing ?? `${LABEL} doesn't offer this. Check its address.`,
-    );
-  }
-  if (status === 400) {
-    const refusal = refusalSchema.safeParse(jsonOf(answer));
-    const why = refusal.success ? refusal.data.message.slice(0, 300) : "";
-    return new ToolError(
-      "invalid_input",
-      `${LABEL} refused the input${why && `: ${why}`}`,
-    );
-  }
-  return new ToolError("upstream", `${LABEL} returned ${status}.`);
 }
 
 /** The only file that talks to Home Assistant. */
@@ -91,10 +97,22 @@ export function createAssistantClient(
   return {
     get: async (path, schema, missing) =>
       parse(await send({ path, effect: "read" }, missing), schema),
-    post: async (path, body, schema, missing) =>
+    post: async (path, body, schema) =>
       parse(
-        await send({ path, method: "POST", body, effect: "write" }, missing),
+        await send({ path, method: "POST", body, effect: "write" }),
         schema,
       ),
+    getText: async (path, missing) =>
+      textOf(await send({ path, effect: "read" }, missing)),
+    render: async (path, body) =>
+      textOf(await send({ path, method: "POST", body, effect: "read" })),
+    async getImage(path) {
+      const { headers, bytes } = await send({ path, effect: "read" });
+      const [mimeType = ""] = (headers.get("content-type") ?? "").split(";");
+      if (!mimeType.startsWith("image/")) {
+        throw new ToolError("upstream", `${LABEL} didn't send an image.`);
+      }
+      return { mimeType, bytes };
+    },
   };
 }

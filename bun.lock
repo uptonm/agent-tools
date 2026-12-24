@@ -140,6 +140,7 @@
     "tests": {
       "name": "@agent-tools/tests",
       "dependencies": {
+        "@agent-tools/assistant": "workspace:*",
         "@agent-tools/beszel": "workspace:*",
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/discord": "workspace:*",
