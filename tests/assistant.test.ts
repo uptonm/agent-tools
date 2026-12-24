@@ -574,6 +574,24 @@ test("a helper is set with its own service, and a password is never shown", asyn
   expect(JSON.stringify([said, ...shown])).not.toContain(HIDE_ME);
 });
 
+test("an automation that ran in between can still be switched", async () => {
+  // An approval only counts while the preview is word for word the same.
+  const leak = fake.states.find(
+    ({ entity_id }) => entity_id === "automation.leak",
+  );
+  if (!leak) throw new Error("There is no such automation.");
+  const input = { automation: "Leak warning", action: "off" };
+  const before = await previewOf("switch_automation", input);
+  const { attributes } = leak;
+  const last_triggered = "2026-12-24T17:00:00+00:00";
+  Object.assign(leak, { attributes: { ...attributes, last_triggered } });
+  try {
+    expect(await previewOf("switch_automation", input)).toBe(before);
+  } finally {
+    leak.attributes = attributes;
+  }
+});
+
 test("what opens, unlocks or stops warning says how it is now", async () => {
   expect(
     await previewOf("control_cover", { cover: "Garage door", action: "open" }),
@@ -595,7 +613,7 @@ test("what opens, unlocks or stops warning says how it is now", async () => {
       action: "off",
     }),
   ).toBe(
-    "Leak warning (automation.leak) is on now. It last ran at 2026-12-01T08:00:00+00:00. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
+    "Leak warning (automation.leak) is on now. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
   );
   expect(services()).toEqual([]);
 
