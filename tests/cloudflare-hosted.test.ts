@@ -147,7 +147,8 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
     stack.cloudflare.restore();
     const name = `cloudflare_${command.replaceAll("-", "_")}`;
     const flags = Object.entries(input).map(
-      ([key, value]) => `--${key}=${value}`,
+      ([key, value]) =>
+        `--${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}=${value}`,
     );
     const run = (...more: string[]) =>
       machine.run("cloudflare", command, ...flags, ...more);
