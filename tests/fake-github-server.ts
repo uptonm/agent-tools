@@ -21,6 +21,7 @@ interface App {
   publicKey: string;
   permissions: Permissions;
   setupUrl?: string;
+  isPublic: boolean;
   isInstalled: boolean;
   isSuspended: boolean;
 }
@@ -265,6 +266,7 @@ export function startFakeGithub() {
       id,
       slug: `app-${id}`,
       publicKey,
+      isPublic: false,
       isInstalled: false,
       isSuspended: false,
     };
@@ -296,6 +298,7 @@ export function startFakeGithub() {
   const toInstallation = (app: App) => ({
     permissions: app.permissions,
     id: app.id * 10,
+    app_slug: app.slug,
     account: OWNER,
     html_url: `https://github.com/settings/installations/${app.id * 10}`,
     suspended_at: app.isSuspended ? "2026-01-01T00:00:00Z" : null,
@@ -316,6 +319,16 @@ export function startFakeGithub() {
         return json({ id, slug, pem: created.pem }, 201);
       }
 
+      const slug = pathname.match(/^\/apps\/([\w-]+)$/)?.[1];
+      if (slug) {
+        if (failures > 0) {
+          failures--;
+          return json({ message: "SECRET-DETAIL" }, 429);
+        }
+        const app = [...apps.values()].find((each) => each.slug === slug);
+        return app?.isPublic ? json({ slug }) : notFound();
+      }
+
       if (pathname === "/app" || pathname.startsWith("/app/")) {
         const app = appOf(request);
         if (!app) return json({ message: "SECRET-DETAIL" }, 401);
@@ -325,17 +338,20 @@ export function startFakeGithub() {
           const stranger = {
             ...toInstallation(app),
             id: 1,
-            account: { id: 2 },
+            account: { id: 2, login: "stranger" },
           };
           return json([
             stranger,
             ...(app.isInstalled ? [toInstallation(app)] : []),
           ]);
         }
+        const own = `/app/installations/${app.id * 10}`;
+        if (!app.isInstalled) return notFound();
+        if (pathname === own) return json(toInstallation(app));
         const isToken =
-          request.method === "POST" &&
-          pathname === `/app/installations/${app.id * 10}/access_tokens`;
-        if (!isToken || !app.isInstalled) return notFound();
+          request.method === "POST" && pathname === `${own}/access_tokens`;
+        if (!isToken) return notFound();
+        if (app.isSuspended) return json({ message: "SECRET-DETAIL" }, 403);
         const token = `ghs_${randomBytes(20).toString("hex")}`;
         tokens.set(token, app);
         return json({ token, permissions: app.permissions }, 201);
@@ -382,16 +398,17 @@ export function startFakeGithub() {
       next.searchParams.set("state", address.searchParams.get("state") ?? "");
       return next;
     },
-    /** Picks the repo and presses "Install" at an install address. Returns where GitHub goes next. */
-    install(address: URL): URL {
+    /** Picks the repos and presses "Install". Returns where GitHub goes next, if the App says so. */
+    install(address: URL): URL | undefined {
       const slug = address.pathname.match(
         /^\/apps\/([\w-]+)\/installations\/new$/,
       )?.[1];
       const app = [...apps.values()].find((each) => each.slug === slug);
-      if (address.origin !== "https://github.com" || !app?.setupUrl) {
+      if (address.origin !== "https://github.com" || !app) {
         throw new Error(`Can't install at ${address}.`);
       }
       app.isInstalled = true;
+      if (!app.setupUrl) return undefined;
       const next = new URL(app.setupUrl);
       next.searchParams.set("installation_id", String(app.id * 10));
       next.searchParams.set("setup_action", "install");

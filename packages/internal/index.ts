@@ -1,4 +1,12 @@
 export { attempt } from "./attempt";
+export type {
+  Answer,
+  AppCreation,
+  Connection,
+  InstalledApp,
+  ServerApp,
+  Values,
+} from "./connection";
 export {
   type BrowserSignIn,
   type Connector,

@@ -16,6 +16,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <Link href="/connectors">Connectors</Link>
             <Link href="/machines">Machines</Link>
             <Link href="/activity">Activity</Link>
+            <Link href="/server-setup">Server setup</Link>
             <UserButton />
           </nav>
           <main>{children}</main>
