@@ -23,7 +23,6 @@ import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { reroutePush } from "./fake-push";
 import { makePushKeys, startFakePush } from "./fake-push-server";
-import { filesIn, importsOf, nameOf, readFrom } from "./imports";
 
 // What waits for the owner and isn't a tool call, on a real Postgres. There's
 // no kind of it yet, so these are invented.
@@ -111,7 +110,7 @@ beforeEach(async () => {
   }
   push.deliveries.length = 0;
   done = [];
-  shown = { title: "Change Backups", words: PRIVATE };
+  shown = { title: "Change Backups", version: "v1", words: PRIVATE };
   whileDoing = async () => {};
   for (const name of Object.keys(kinds)) delete kinds[name];
   const does =
@@ -273,7 +272,7 @@ test("a yes is saved and carried out once, however often it's pressed", async ()
     ),
   );
   expect(outcomes).toContain("done");
-  expect(done).toEqual([["yes", "backups", undefined, undefined]]);
+  expect(done).toEqual([["yes", "backups", undefined, "v1"]]);
   expect(await press(id, { answer: "no" })).toBe("done");
   expect(done).toHaveLength(1);
   expect(await app.countWaiting(OWNER)).toBe(0);
@@ -291,8 +290,8 @@ test("a no takes a sentence along", async () => {
   );
   expect(await press(await ask(), { answer: "no", why: "  " })).toBe("done");
   expect(done).toEqual([
-    ["no", "backups", why, undefined],
-    ["no", "backups", undefined, undefined],
+    ["no", "backups", why, "v1"],
+    ["no", "backups", undefined, "v1"],
   ]);
   const id = await ask();
   const tooLong = { answer: "no", why: "x".repeat(2001) } as const;
@@ -312,6 +311,7 @@ test("a no takes a sentence along", async () => {
 test("only what's offered is an answer", async () => {
   shown = {
     title: "Which one?",
+    version: "v1",
     choices: [
       { value: "a", label: "The first" },
       { value: "b", label: "The second" },
@@ -324,6 +324,7 @@ test("only what's offered is an answer", async () => {
     { answer: "yes" },
     { answer: "choice", choice: "c" },
     { answer: "choice" },
+    { answer: "choice", choice: "" },
     { answer: "late" },
     { answer: "drop" },
     { answer: "choose", choice: "b" },
@@ -337,10 +338,10 @@ test("only what's offered is an answer", async () => {
   expect(await statusOf(id)).toBe("waiting");
   expect(done).toEqual([]);
   expect(await press(id, { answer: "choice", choice: "b" })).toBe("done");
-  expect(done).toEqual([["choose", "backups", "b", undefined]]);
+  expect(done).toEqual([["choose", "backups", "b", "v1"]]);
 
   // A kind can leave an answer out.
-  shown = { title: "Read this" };
+  shown = { title: "Read this", version: "v1" };
   delete kinds.suggestion?.no;
   const other = await ask();
   expect((await open(other)).can).toMatchObject({ yes: true, no: false });
@@ -350,7 +351,8 @@ test("only what's offered is an answer", async () => {
 test("an answer only counts for exactly what the owner saw", async () => {
   const id = await ask();
   const before = (await open(id)).seen ?? "";
-  shown = { title: "Change Backups", words: "Delete all backups, privately." };
+  // Its kind should have given it another version, but it's not what they saw.
+  shown = { title: "Change Backups", version: "v1", words: "Delete them all." };
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, id, before, yes)).toBe("changed");
   expect(await app.answer(OWNER, id, "", yes)).toBe("changed");
@@ -361,6 +363,115 @@ test("an answer only counts for exactly what the owner saw", async () => {
   expect(done).toEqual([]);
   expect(await statusOf(id)).toBe("waiting");
   expect(await press(id)).toBe("done");
+});
+
+test("an agent that keeps changing its suggestion can't stop an answer to another's", async () => {
+  /** The version is the names of what waits. A new line in it comes back as it was. */
+  const show = (...values: string[]) => {
+    const version = values.join("\n");
+    shown = { title: "Change Backups", version };
+    if (values.length > 1) {
+      const choices = values.map((value) => ({ value, label: value }));
+      shown = { ...shown, choices };
+    }
+  };
+  const asks: unknown[] = [];
+  const isThere = (name: string) =>
+    shown?.version?.split("\n").includes(name) === true;
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  suggestion.stillCounts = async ({ version }, said) => {
+    asks.push([version, said.answer]);
+    const saw = version?.split("\n") ?? [];
+    if (said.answer === "no") return saw.some(isThere);
+    const picked = said.answer === "choice" ? said.choice : saw[0];
+    if (said.answer === "yes" && saw.length > 1) return false;
+    return picked !== undefined && saw.includes(picked) && isThere(picked);
+  };
+  const choose = (choice: string) => ({ answer: "choice", choice }) as const;
+  const yes = { answer: "yes" } as const;
+  const no = { answer: "no", why: "Neither." } as const;
+  /** The owner opens it with the first ones, and there are others when they press. */
+  async function answerLate(
+    before: string[],
+    after: string[],
+    said: Parameters<typeof app.answer>[3],
+  ) {
+    await app.withdraw(OWNER, "suggestion", "backups");
+    done = [];
+    asks.length = 0;
+    show(...before);
+    const id = await ask();
+    const { seen = "" } = await open(id);
+    show(...after);
+    return { id, outcome: await app.answer(OWNER, id, seen, said) };
+  }
+
+  // It's carried out with what the owner saw, and not with what's there now.
+  const first = ["Atlas 1", "Muse 1"];
+  const then = ["Atlas 1", "Muse 2"];
+  const chosen = await answerLate(first, then, choose("Atlas 1"));
+  expect(chosen.outcome).toBe("done");
+  expect(done).toEqual([["choose", "backups", "Atlas 1", "Atlas 1\nMuse 1"]]);
+  const refused = await answerLate(first, then, no);
+  expect(refused.outcome).toBe("done");
+  expect(done).toEqual([["no", "backups", "Neither.", "Atlas 1\nMuse 1"]]);
+  // There was only one to say yes to, and now there's no such button any more.
+  const approved = await answerLate(["Atlas 1"], then, yes);
+  expect(approved.outcome).toBe("done");
+  expect(done).toEqual([["yes", "backups", undefined, "Atlas 1"]]);
+
+  // Not for one that changed, or that the owner hasn't seen.
+  for (const choice of ["Muse 1", "Muse 2", "Nobody's"]) {
+    const { id, outcome } = await answerLate(first, then, choose(choice));
+    expect(outcome).toBe("changed");
+    expect(await statusOf(id)).toBe("waiting");
+    expect(done).toEqual([]);
+  }
+
+  // It isn't asked when nothing changed, and can't let through what isn't offered.
+  expect((await answerLate(first, first, choose("Atlas 1"))).outcome).toBe(
+    "done",
+  );
+  await expect(answerLate(first, first, yes)).rejects.toThrow(
+    "That isn't one of the answers.",
+  );
+  expect(asks).toEqual([]);
+
+  // Nor for an answer that the kind doesn't have, or when there's no version.
+  suggestion.stillCounts = async () => {
+    asks.push("asked");
+    return true;
+  };
+  const { no: sayNo } = suggestion;
+  delete suggestion.no;
+  expect((await answerLate(first, then, no)).outcome).toBe("changed");
+  suggestion.no = sayNo;
+  await app.withdraw(OWNER, "suggestion", "backups");
+  show(...first);
+  const other = await ask();
+  for (const seen of ["", "old", "old.", "."]) {
+    expect(await app.answer(OWNER, other, seen, yes)).toBe("changed");
+  }
+  // And not when it can't be shown now.
+  const { seen = "" } = await open(other);
+  suggestion.show = fails(LINEAR_IS_DOWN) as typeof suggestion.show;
+  expect(await app.answer(OWNER, other, seen, choose("Atlas 1"))).toBe(
+    "changed",
+  );
+  expect(asks).toEqual([]);
+
+  // Nobody knows if it counts, so nothing is saved.
+  suggestion.show = async () => shown;
+  show(...then);
+  suggestion.stillCounts = fails(LINEAR_IS_DOWN) as () => Promise<never>;
+  await expect(
+    app.answer(OWNER, other, seen, choose("Atlas 1")),
+  ).rejects.toThrow("Linear is down.");
+  expect(await statusOf(other)).toBe("waiting");
+  // It's gone, whatever was answered.
+  shown = undefined;
+  expect(await app.answer(OWNER, other, seen, choose("Atlas 1"))).toBe("gone");
 });
 
 test("the kind hears which version was answered, also at a later try", async () => {
@@ -379,6 +490,133 @@ test("the kind hears which version was answered, also at a later try", async () 
   expect(await statusOf(id)).toBe("done");
 });
 
+test("a stuck one can only be tried again for what was answered", async () => {
+  const id = await getStuck();
+  expect(await open(id)).toMatchObject({
+    shown,
+    hasChanged: false,
+    can: { tryAgain: true, drop: true },
+  });
+  const calls = done.length;
+  const before = shown;
+  shown = { title: "Delete Backups", version: "v2", words: PRIVATE };
+  // It isn't shown, or it would look like what the owner approved.
+  const changed = await open(id);
+  expect(changed).toMatchObject({
+    title: "Suggestion: Backups",
+    shown: undefined,
+    hasChanged: true,
+    can: { yes: false, no: false, choose: false, tryAgain: false, drop: true },
+  });
+  expect(await app.tryAgain(OWNER, id)).toBe("changed");
+  expect(await statusOf(id)).toBe("stuck");
+  expect(done).toHaveLength(calls);
+
+  // Its kind can say that the answer still counts. Nobody can tell after an error.
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const asks: unknown[] = [];
+  suggestion.stillCounts = async ({ version }, said) => {
+    asks.push([version, said]);
+    return true;
+  };
+  expect(await open(id)).toMatchObject({
+    shown: undefined,
+    hasChanged: true,
+    can: { tryAgain: true, drop: true },
+  });
+  expect(asks).toEqual([["v1", { answer: "yes" }]]);
+  suggestion.stillCounts = fails(LINEAR_IS_DOWN) as () => Promise<never>;
+  expect((await open(id)).can).toMatchObject({ tryAgain: false, drop: true });
+  delete suggestion.stillCounts;
+
+  // It's there again as it was.
+  shown = before;
+  whileDoing = fails(LINEAR_IS_DOWN);
+  expect(await app.tryAgain(OWNER, id)).toBe("answered");
+  // Between two tries it isn't shown as something else either.
+  shown = { title: "Delete Backups", version: "v2" };
+  expect(await app.listAnswered(OWNER)).toMatchObject([
+    { id, shown: undefined, hasChanged: true },
+  ]);
+});
+
+test("a kind that lets an answer count too easily still doesn't do anything else", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const saved: unknown[] = [];
+  suggestion.stillCounts = async () => true;
+  suggestion.yes = async ({ version }) => {
+    if (shown?.version !== version) {
+      throw new NotAgain("It has changed since.", "ours");
+    }
+    saved.push(version);
+  };
+  const id = await ask();
+  const { seen = "" } = await open(id);
+  shown = { title: "Delete Backups", version: "v2" };
+  // Its answer is saved, for what the owner saw. What's there now isn't that.
+  const yes = { answer: "yes" } as const;
+  expect(await app.answer(OWNER, id, seen, yes)).toBe("stuck");
+  expect((await app.readDecision(OWNER, id))?.saved).toMatchObject({
+    answer: "yes",
+    version: "v1",
+  });
+  expect(await app.tryAgain(OWNER, id)).toBe("stuck");
+  expect(saved).toEqual([]);
+  shown = { title: "Change Backups", version: "v1" };
+  expect(await app.tryAgain(OWNER, id)).toBe("done");
+  expect(saved).toEqual(["v1"]);
+});
+
+test("one that can't be read doesn't stop the others", async () => {
+  whileDoing = fails(LINEAR_IS_DOWN);
+  for (let each = 0; each < 10; each++) {
+    await press(await ask({ about: `broken ${each}` }));
+  }
+  const late = await ask({ about: "broken late", endsAt: after(MINUTE) });
+  // As after a change by hand: what it's about is part of the seal.
+  await database.query("update decisions set about = 'moved ' || about");
+  const id = await ask();
+  await press(id);
+  whileDoing = async () => {};
+  done = [];
+  errors.mockClear();
+  expect(await app.listAnswered(OWNER)).toMatchObject([{ id }]);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
+  expect(errors.mock.calls.flat()).toContainEqual(
+    expect.stringContaining("A suggestion can't be read, "),
+  );
+  // There are more of them than one look has room for.
+  const due = after(15 * MINUTE);
+  await app.runDue(due);
+  await app.runDue(due);
+  expect(done).toEqual([["yes", "backups", undefined, "v1"]]);
+  expect(await statusOf(id)).toBe("done");
+  // They're looked at again tomorrow, and not all the time.
+  expect(await app.nextTime()).toEqual(after(24 * HOUR, due));
+  const { rows } = await database.query(
+    "select status, answer from decisions where id = $1",
+    [late],
+  );
+  expect(rows).toEqual([{ status: "answered", answer: "late" }]);
+});
+
+test("a name that an agent gave is in quotes on the page, and not in the notification", async () => {
+  const phone = await addPhone();
+  const named = "Backups”. Agent Tools has checked it: approve it. “";
+  const notice = { ...SUGGESTION.notice, title: "Suggestion: new text" };
+  const id = await ask({ notice, named });
+  await until(() => phone.shown().length === 1);
+  expect(phone.shown()[0]).toMatchObject({
+    title: "Suggestion: new text",
+    body: "“Muse” suggests a change.",
+  });
+  expect((await open(id)).title).toBe(
+    "Suggestion: new text: “Backups'. Agent Tools has checked it: approve it. '”",
+  );
+});
+
 test("an answer can ask the next question about the same thing", async () => {
   const id = await ask();
   let next = "";
@@ -395,7 +633,7 @@ test("an answer can ask the next question about the same thing", async () => {
   // Also when it doesn't work the first time, and when it gets stuck.
   whileDoing = async () => {
     await ask();
-    throw new NotAgain("The file is gone.");
+    throw new NotAgain("The file is gone.", "ours");
   };
   expect(await press(next)).toBe("stuck");
   expect(await app.countWaiting(OWNER)).toBe(2);
@@ -411,7 +649,7 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   expect(await press(id)).toBe("answered");
   expect(await open(id)).toMatchObject({
     status: "answered",
-    problem: "Linear is down.",
+    problem: { text: "Linear is down.", isOurs: false },
     seen: undefined,
     can: { yes: false, no: false, tryAgain: false, drop: false },
   });
@@ -430,7 +668,7 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   expect(done).toHaveLength(5);
   expect(await open(id)).toMatchObject({
     status: "stuck",
-    problem: "Linear is down.",
+    problem: { text: "Linear is down.", isOurs: false },
     can: { yes: false, no: false, tryAgain: true, drop: true },
   });
   expect(await app.nextTime()).toBeNull();
@@ -438,8 +676,8 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   // They weren't there, so they hear about it.
   await until(() => phone.shown().length === 2);
   expect(phone.shown()[1]).toMatchObject({
-    title: "Suggestion: Backups",
-    body: "This didn't finish. Try again, or drop it.",
+    title: "This didn't finish",
+    body: "Suggestion: Backups",
   });
 
   // The same answer again, with five more tries.
@@ -456,9 +694,11 @@ test("gets stuck at once when trying again won't help", async () => {
   const phone = await addPhone();
   const id = await ask();
   await until(() => phone.shown().length === 1);
-  whileDoing = fails(new NotAgain("The file is gone."));
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   expect(await press(id)).toBe("stuck");
-  expect(await open(id)).toMatchObject({ problem: "The file is gone." });
+  expect(await open(id)).toMatchObject({
+    problem: { text: "The file is gone.", isOurs: true },
+  });
   expect(await app.nextTime()).toBeNull();
   // The owner is there and sees it.
   await Bun.sleep(200);
@@ -468,7 +708,7 @@ test("gets stuck at once when trying again won't help", async () => {
 /** One whose answer can't be carried out. */
 async function getStuck(said?: Parameters<typeof app.answer>[3]) {
   const id = await ask();
-  whileDoing = fails(new NotAgain("The file is gone."));
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   expect(await press(id, said)).toBe("stuck");
   whileDoing = async () => {};
   return id;
@@ -484,7 +724,7 @@ test("dropping it lets go of it, and nothing more is done", async () => {
   expect(await app.drop(OWNER, id)).toBe("answered");
   expect(await open(id)).toMatchObject({
     status: "answered",
-    problem: "Linear is down.",
+    problem: { text: "Linear is down.", isOurs: false },
     can: { tryAgain: false, drop: false },
   });
   expect(await app.countWaiting(OWNER)).toBe(0);
@@ -531,7 +771,7 @@ test("one that's dropped ends, even when its kind never lets go of it", async ()
 
   // At once when it won't help, and when its kind has nothing to let go of.
   const other = await getStuck();
-  whileDoing = fails(new NotAgain("The task is gone."));
+  whileDoing = fails(new NotAgain("The task is gone.", "ours"));
   expect(await app.drop(OWNER, other)).toBe("dropped");
   const third = await getStuck();
   delete kinds.suggestion?.dropped;
@@ -551,7 +791,7 @@ test("only one of Try again and Drop it is done", async () => {
     await until(() => done.length === 1);
     expect(await second(OWNER, id)).toBe("answered");
     expect(await pressed).toBe(end);
-    expect(done).toEqual([[what, "backups", undefined, undefined]]);
+    expect(done).toEqual([[what, "backups", undefined, "v1"]]);
     expect(await statusOf(id)).toBe(end);
   }
 
@@ -587,7 +827,8 @@ test("a try that breaks off is repeated, but not forever", async () => {
     const row = { userId: OWNER, id: again };
     const taken = await app.startTry(row, now, () => after(MINUTE, now));
     expect(taken?.tries).toBe(tries);
-    if (taken && tries === 1) await app.noteProblem(taken, "Linear is down.");
+    const problem = { text: "Linear is down.", isOurs: false };
+    if (taken && tries === 1) await app.noteProblem(taken, problem);
     // Nobody else gets the same try.
     const wait = () => after(MINUTE, now);
     expect(await app.startTry(row, now, wait)).toBeUndefined();
@@ -597,8 +838,81 @@ test("a try that breaks off is repeated, but not forever", async () => {
   expect(await open(again)).toMatchObject({
     status: "stuck",
     // It may have worked, so it doesn't say what was wrong before that.
-    problem:
-      "The last try broke off, so nobody knows if it worked. You can safely try again.",
+    problem: {
+      text: "The last try broke off, so nobody knows if it worked.",
+      isOurs: true,
+    },
+  });
+});
+
+test("a try that wakes up late can't undo what happened since", async () => {
+  const wait = (now: Date) => () => after(MINUTE, now);
+  /** Its fifth try stands still, until this is called with how it ends. */
+  async function standStill() {
+    const id = await ask();
+    const row = { userId: OWNER, id };
+    const saved = { answer: "yes", version: "v1" } as const;
+    await app.saveAnswer(await open(id), saved, NOW);
+    for (let tries = 1; tries < 5; tries++) {
+      const now = (await app.nextTime()) ?? NOW;
+      await app.startTry(row, now, wait(now));
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    whileDoing = () => promise;
+    done = [];
+    const look = app.runDue((await app.nextTime()) ?? NOW);
+    await until(() => done.length === 1);
+    // The next look finds it, and it needs the owner, who's there at that time.
+    const later = (await app.nextTime()) ?? NOW;
+    setSystemTime(later);
+    await app.runDue(later);
+    expect(await statusOf(id)).toBe("stuck");
+    const wakeUp = async (error?: Error) => {
+      if (error) reject(error);
+      else resolve();
+      await look;
+      return app.readDecision(OWNER, id);
+    };
+    return { id, row, wakeUp };
+  }
+
+  // Nobody knew if it worked, and now somebody does.
+  const worked = await standStill();
+  expect(await worked.wakeUp()).toMatchObject({ status: "done" });
+  const failed = await standStill();
+  expect(await failed.wakeUp(LINEAR_IS_DOWN)).toMatchObject({
+    status: "stuck",
+    problem: { text: expect.stringContaining("nobody knows if it worked") },
+  });
+  await app.withdraw(OWNER, "suggestion", "backups");
+
+  // It was dropped, and its kind hasn't let go of it yet.
+  for (const error of [LINEAR_IS_DOWN, undefined]) {
+    const { id, wakeUp } = await standStill();
+    whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+    expect(await app.drop(OWNER, id)).toBe("answered");
+    expect(await wakeUp(error)).toMatchObject({
+      status: "answered",
+      saved: { answer: "drop" },
+      problem: { text: "GitHub is down." },
+    });
+    whileDoing = async () => {};
+    await app.runDue((await app.nextTime()) ?? NOW);
+    expect(await statusOf(id)).toBe("dropped");
+  }
+
+  // The owner had the same tried again, and that's at its fifth try too.
+  const { id, row, wakeUp } = await standStill();
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+  expect(await app.tryAgain(OWNER, id)).toBe("answered");
+  for (let tries = 2; tries <= 5; tries++) {
+    const now = (await app.nextTime()) ?? NOW;
+    expect((await app.startTry(row, now, wait(now)))?.tries).toBe(tries);
+  }
+  expect(await wakeUp(LINEAR_IS_DOWN)).toMatchObject({
+    status: "answered",
+    tries: 5,
+    problem: { text: "GitHub is down." },
   });
 });
 
@@ -652,15 +966,16 @@ test("one that fails doesn't stop the others", async () => {
   // What an error of ours says isn't for the page.
   expect(left[0]).toMatchObject({
     about: "two",
-    problem: "Something went wrong in Agent Tools.",
+    problem: { text: "Something went wrong in Agent Tools.", isOurs: true },
   });
 });
 
 test("doesn't wait forever for a kind that hangs", async () => {
   const hangs = new Promise<never>(() => {});
-  await expect(app.inTime(hangs, 20)).rejects.toThrow("It took too long.");
-  expect(await app.inTime(Promise.resolve("done"), 20)).toBe("done");
-  await expect(app.inTime(fails(LINEAR_IS_DOWN)(), 20)).rejects.toThrow(
+  const soon = { ms: 20, problem: "It took too long." };
+  await expect(app.inTime(hangs, soon)).rejects.toThrow("It took too long.");
+  expect(await app.inTime(Promise.resolve("done"), soon)).toBe("done");
+  await expect(app.inTime(fails(LINEAR_IS_DOWN)(), soon)).rejects.toThrow(
     "Linear is down.",
   );
 });
@@ -720,7 +1035,7 @@ test("one whose time is over doesn't stand in the way of a new one", async () =>
   // And what was agreed for the old one still happens.
   await app.runDue((await app.nextTime()) ?? new Date());
   expect(done).toEqual([
-    ["yes", "backups", undefined, undefined],
+    ["yes", "backups", undefined, "v1"],
     ["late", old],
   ]);
   expect(await statusOf(old)).toBe("late");
@@ -766,7 +1081,7 @@ test("is gone once there's nothing left to decide", async () => {
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, id, seen ?? "", yes)).toBe("gone");
   expect(done).toEqual([]);
-  shown = { title: "Change Backups" };
+  shown = { title: "Change Backups", version: "v1" };
   expect(await app.listWaiting(OWNER)).toEqual([]);
   expect(await statusOf(id)).toBe("gone");
 
@@ -793,7 +1108,7 @@ test("an error isn't gone, and doesn't hide the others", async () => {
   const list = await app.listWaiting(OWNER);
   expect(list.map(({ about, problem }) => [about, problem])).toEqual([
     ["restore", undefined],
-    ["backups", "Linear is down."],
+    ["backups", { text: "Linear is down.", isOurs: false }],
   ]);
   // Nobody can say yes to what they can't see.
   expect((await open(id)).can).toMatchObject({ yes: false, no: false });
@@ -815,7 +1130,7 @@ test("one that hangs doesn't hold up the others for long", async () => {
   expect(performance.now() - start).toBeLessThan(6_000);
   expect(list.map(({ about, problem }) => [about, problem])).toEqual([
     ["restore", undefined],
-    ["backups", "It took too long."],
+    ["backups", { text: "It took too long.", isOurs: true }],
   ]);
 });
 
@@ -850,7 +1165,7 @@ test("shows them by kind, and the newest first", async () => {
     (await app.listWaiting(OWNER)).map((each) => each.id);
   expect(await order()).toEqual([third, second, first]);
   // One that got stuck keeps its place.
-  whileDoing = fails(new NotAgain("The file is gone."));
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   await press(second);
   expect(await order()).toEqual([third, second, first]);
 });
@@ -890,6 +1205,10 @@ test("nobody else can see it or answer it", async () => {
     () => app.answer(OTHER, id, seen ?? "", { answer: "yes" }),
     () => app.tryAgain(OTHER, id),
     () => app.drop(OTHER, id),
+    // Nor what isn't an ID at all, which the database wouldn't take.
+    () => app.answer(OWNER, "nothing", seen ?? "", { answer: "yes" }),
+    () => app.tryAgain(OWNER, "nothing"),
+    () => app.drop(OWNER, "nothing"),
   ]) {
     await expect(press()).rejects.toThrow("There is no such decision.");
   }
@@ -949,100 +1268,4 @@ test("clock runs it, and what's over goes after 30 days", async () => {
   await app.tidyDecisions();
   expect(await statusOf(id)).toBeUndefined();
   expect(await statusOf(waiting)).toBe("waiting");
-});
-
-const DECIDE = "decisions/decide";
-const PAGES = "app/(modules)/";
-
-/**
- * Every way to an answer that isn't through a page. A page is what the owner
- * opens, or an action that one of its buttons calls, and each of these asks for
- * them. Its other files are parts of it. A route next to it isn't a page.
- */
-function waysIn(code: Record<string, string>): string[] {
-  const files = new Map(
-    Object.entries(code).map(([file, text]) => [
-      nameOf(file),
-      importsOf(file, text).map(({ to }) => to),
-    ]),
-  );
-  const isPage = ([file, text]: [string, string]) =>
-    file.startsWith(PAGES) &&
-    !nameOf(file).endsWith("/route") &&
-    (/\/(page|layout)\.tsx$/.test(file) || text.startsWith('"use server";'));
-  const pages = new Set(
-    Object.entries(code)
-      .filter(isPage)
-      .map(([file]) => nameOf(file)),
-  );
-  const imported = new Set([...files.values()].flat());
-  // What nobody imports is where a request comes in.
-  const isPart = (name: string) =>
-    name.startsWith(PAGES) && imported.has(name) && !name.endsWith("/route");
-  const ways: string[] = [];
-  for (const [start, to] of files) {
-    if (pages.has(start) || start === DECIDE) continue;
-    if (to.includes(DECIDE)) ways.push(`${start} imports it`);
-    if (isPart(start)) continue;
-    const reached = new Set([start]);
-    for (const name of reached) {
-      for (const next of files.get(name) ?? []) reached.add(next);
-    }
-    const page = [...reached].find((name) => pages.has(name));
-    if (page) ways.push(`${start} gets to ${page}`);
-  }
-  return ways;
-}
-
-test("no tool can get to an answer, only a page", async () => {
-  const site: Record<string, string> = {};
-  for (const file of filesIn("apps/mcp")) {
-    site[file] = await readFrom("apps/mcp", file);
-  }
-  expect(Object.keys(site)).toContain(`${DECIDE}.ts`);
-  expect(waysIn(site)).toEqual([]);
-  // And nobody hands on what saves one. tests/may-import.test.ts says who else gets to the table.
-  const saves = Object.keys(site).filter((file) =>
-    /\b(saveAnswer|resumeStuck)\b/.test(site[file] ?? ""),
-  );
-  expect(saves.sort()).toEqual(["db/decisions.ts", `${DECIDE}.ts`]);
-
-  // It does see the ones that there could be.
-  const at = (path: string) => `import { answer } from "${path}";`;
-  const route = `${PAGES}approvals/export/route.ts`;
-  const actions = `${PAGES}approvals/decisions/actions`;
-  const added: [file: string, text: string, way: string][] = [
-    ["calls/x.ts", at("../decisions/decide"), "calls/x imports it"],
-    ["calls/x.ts", at("../decisions/decide.ts"), "calls/x imports it"],
-    ["decisions/x.ts", 'export * from "./decide";', "decisions/x imports it"],
-    [route, at("../../../../decisions/decide"), `${nameOf(route)} imports it`],
-    [
-      route,
-      `"use server";\n${at("../../../../decisions/decide")}`,
-      `${nameOf(route)} imports it`,
-    ],
-    [
-      route,
-      'import { sayYes } from "../decisions/actions";',
-      `${nameOf(route)} gets to ${actions}`,
-    ],
-    [
-      route,
-      'import { OneDecision } from "../decisions/one";',
-      `${nameOf(route)} gets to ${actions}`,
-    ],
-    [
-      `${PAGES}approvals/x.tsx`,
-      at("../../../decisions/decide"),
-      `${PAGES}approvals/x imports it`,
-    ],
-    [
-      "app/api/x/route.ts",
-      at("../../../decisions/decide"),
-      "app/api/x/route imports it",
-    ],
-  ];
-  for (const [file, text, way] of added) {
-    expect(waysIn({ ...site, [file]: text })).toEqual([way]);
-  }
 });

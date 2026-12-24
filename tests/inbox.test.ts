@@ -11,7 +11,7 @@ import { FAKE_KEY } from "./fake-linear";
 // kind of decision yet, so these are invented.
 
 const kind: DecisionKind = {
-  show: async ({ about }) => ({ title: about }),
+  show: async ({ about }) => ({ title: about, version: "1" }),
   yes: async () => {},
 };
 /** In the order of the page. */

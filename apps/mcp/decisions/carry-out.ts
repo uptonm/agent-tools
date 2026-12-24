@@ -2,12 +2,13 @@ import { waitUntil } from "@vercel/functions";
 import { somethingIsDue } from "../clock/tell";
 import {
   type Decision,
-  endDecision,
+  endAnswered,
   endUnanswered,
   listDue,
   markStuck,
   nextDue,
   noteProblem,
+  type Problem,
   readDecision,
   startTry,
 } from "../db/decisions";
@@ -15,7 +16,7 @@ import type { DecisionStatus } from "../db/schema/decisions";
 import { notify } from "../notify/notify";
 import { note } from "../server/note";
 import { traceOf } from "../server/trace";
-import { inTime, problemOf } from "./failures";
+import { inTime, ours, problemOf, TO_DO } from "./failures";
 import { type Asked, type DecisionKind, NotAgain } from "./kind";
 import { askedOf, kindNames, kindOf } from "./kinds";
 
@@ -32,13 +33,12 @@ const MOST_TRIES = WAITS_MS.length + 1;
 /** How many `clock` has carried out in one go. The others are next. */
 const MOST_AT_ONCE = 10;
 /** The last try was counted, and never came back. */
-const BROKE_OFF =
-  "The last try broke off, so nobody knows if it worked. You can safely try again.";
+const BROKE_OFF = ours("The last try broke off, so nobody knows if it worked.");
 
 /** Throws when this version can't do it any more. Nothing happened then, so it isn't done. */
 function mustHave<Do>(what: Do | undefined): Do {
   if (what !== undefined) return what;
-  throw new NotAgain("Agent Tools can't do this any more.");
+  throw new NotAgain("Agent Tools can't do this any more.", "ours");
 }
 
 async function doIt(
@@ -60,16 +60,25 @@ function endOf({ saved }: Decision) {
   return saved?.answer === "late" ? "late" : "done";
 }
 
-/** Nothing more happens after this. */
+const statusNow = async ({
+  userId,
+  id,
+}: Pick<Decision, "userId" | "id">): Promise<DecisionStatus> =>
+  (await readDecision(userId, id))?.status ?? "gone";
+
+/** Nothing more happens after this, unless the owner has dropped it meanwhile. */
 async function end(decision: Decision): Promise<DecisionStatus> {
   const status = endOf(decision);
   // If that can't be saved, the next try notices that it's done already.
+  let hasEnded = true;
   await note(
     `that a ${decision.kind} is ${status}`,
-    async () => void (await endDecision(decision, "answered", status)),
+    async () => {
+      hasEnded = await endAnswered(decision, status);
+    },
     { tries: 3 },
   );
-  return status;
+  return hasEnded ? status : statusNow(decision);
 }
 
 /**
@@ -79,7 +88,7 @@ async function end(decision: Decision): Promise<DecisionStatus> {
  */
 async function giveUp(
   decision: Decision,
-  problem: string,
+  problem: Problem,
   isOwnerHere: boolean,
 ): Promise<DecisionStatus> {
   const { userId, id, kind, title, saved } = decision;
@@ -87,10 +96,12 @@ async function giveUp(
     console.error(`A ${kind} is dropped, and \`dropped\` failed: ${id}`);
     return end(decision);
   }
-  if ((await markStuck(decision, problem)) && !isOwnerHere) {
+  if (!(await markStuck(decision, problem))) return statusNow(decision);
+  if (!isOwnerHere) {
     notify(userId, async () => ({
-      title,
-      text: "This didn't finish. Try again, or drop it.",
+      title: "This didn't finish",
+      // An agent's words in it are in quotes.
+      text: title,
       path: `/approvals/${id}`,
     }));
   }
@@ -105,11 +116,8 @@ export async function carryOut(
   before: Pick<Decision, "userId" | "id" | "kind">,
   { now, isOwnerHere }: { now: Date; isOwnerHere: boolean },
 ): Promise<DecisionStatus> {
-  const { userId, id } = before;
   const kind = kindOf(before);
-  const statusNow = async () =>
-    (await readDecision(userId, id))?.status ?? "gone";
-  if (!kind) return statusNow();
+  if (!kind) return statusNow(before);
   // From the start of this minute. The clock's looks come anywhere within
   // theirs, and one mustn't miss a try by a few seconds.
   const minute = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
@@ -118,7 +126,7 @@ export async function carryOut(
 
   // Counted, and the next one set, before anything happens.
   const decision = await startTry(before, now, nextTry);
-  if (!decision) return statusNow();
+  if (!decision) return statusNow(before);
   // Before the try, because this server can stop in the middle of it. Nobody
   // waits for that: it can take 4 seconds, and never throws.
   if (decision.nextTryAt) waitUntil(somethingIsDue(decision.nextTryAt));
@@ -127,7 +135,7 @@ export async function carryOut(
   }
   try {
     const work = async () => doIt(kind, decision, askedOf(decision));
-    await inTime(work());
+    await inTime(work(), TO_DO);
   } catch (error) {
     const problem = problemOf(error, `A ${decision.kind}`);
     if (error instanceof NotAgain || decision.tries === MOST_TRIES) {

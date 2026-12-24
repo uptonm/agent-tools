@@ -15,7 +15,7 @@ export interface Asked {
   readonly id: string;
   /** What it's about, by the ID that its module gave it. */
   readonly about: string;
-  /** `Shown.version` of what the owner answered. Left out until they did, and when it had none. */
+  /** `Shown.version` of what the owner answered. Left out until they did, and when nobody answered. */
   readonly version?: string;
 }
 
@@ -26,19 +26,30 @@ export interface Asker {
 }
 
 /** One of the answers that a decision offers, such as one of two suggestions for a paragraph. */
-export interface Choice {
+export type Choice = {
+  /** Never empty: that's what the page sends when nothing is picked. */
   readonly value: string;
-  /** In Agent Tools' own words. Without one, it's shown by who suggests it. */
-  readonly label?: string;
-  readonly from?: Asker;
   /** Why, in the agent's words. */
   readonly words?: string;
-}
+} & (
+  | {
+      /** In Agent Tools' own words. Without one, it's shown by who suggests it. */
+      readonly label: string;
+      readonly from?: Asker;
+    }
+  | { readonly label?: undefined; readonly from: Asker }
+);
+
+/** What the owner answers. A `choice` is the `value` of one of `Shown.choices`. */
+export type Answered =
+  | { readonly answer: "yes" | "no" }
+  | { readonly answer: "choice"; readonly choice: string };
 
 /**
  * What the owner is shown, as things are now. An answer only counts for
- * exactly this. So as long as nothing changed, `show` returns exactly the same
- * each time, in the same order. With "2 hours ago" in it, no answer would ever count.
+ * exactly this, unless `stillCounts` says otherwise. So as long as nothing
+ * changed, `show` returns exactly the same each time, in the same order. With
+ * "2 hours ago" in it, no answer would ever count.
  */
 export interface Shown<Details = unknown> {
   /** In Agent Tools' own words, such as "Change Backups". An agent's words don't belong here. If it's the name of something that an agent made, its view says so in `theirs`. */
@@ -53,10 +64,12 @@ export interface Shown<Details = unknown> {
   readonly choices?: readonly Choice[];
   /**
    * Says exactly what this is, such as the IDs of the suggestions that the
-   * owner is shown. Everything that can change needs one: its kind gets it
-   * back with the answer, and has to compare it.
+   * owner is shown. Another one means that it's something else now: its kind
+   * gets it back with the answer and has to compare it, and the page no longer
+   * shows this as what they answered. The same for as long as nothing changes
+   * that an answer depends on.
    */
-  readonly version?: string;
+  readonly version: string;
   /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. Its view, next to the Approvals page, shows it. */
   readonly details?: Details;
 }
@@ -76,7 +89,9 @@ export interface Shown<Details = unknown> {
  * 2. Otherwise, what the owner answered can be different by now. It can change
  *    between `show` and the moment when the answer is saved, and before each
  *    try. So `yes`, `choose` and `no` compare `asked.version` with what's there,
- *    and throw `NotAgain` when it isn't the same.
+ *    and throw `NotAgain` when it isn't the same. For a kind with
+ *    `stillCounts`, more can be there than the version has. That's no reason to
+ *    stop, but nobody has answered it: a `no` only refuses what's in the version.
  * 3. Two can run at the same time. A try is given up after 30 seconds, and what
  *    it started goes on, next to the following one. So look and change in one
  *    step, such as a commit onto the version that was looked at.
@@ -87,9 +102,27 @@ export interface Shown<Details = unknown> {
 export interface DecisionKind<Details = unknown> {
   /** Undefined only once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. After an error it stays, and says what's wrong. It has 5 seconds. */
   show(asked: Asked): Promise<Shown<Details> | undefined>;
+  /**
+   * Whether an answer still counts, although `show` returns something else by
+   * now, such as one more choice. Without this, an agent that keeps changing
+   * its part would stop the owner from answering another agent's. True only
+   * when what they answered is still there, exactly as they saw it.
+   *
+   * `asked.version` is what they saw, and is saved with the answer. Only that
+   * comes back from the page, so it has to stand for everything that matters.
+   * It can be anything, and so can a choice. An ID in it counts only if it
+   * belongs to this user and this decision, and still waits. The buttons that
+   * it has now don't count, so a yes can still count when there are choices by
+   * now. It has 5 seconds, and after an error nothing is saved.
+   *
+   * This only decides whether the answer is saved, and later whether the owner
+   * can have a stuck one tried again. `yes`, `choose` and `no` compare the same
+   * thing once more before they change anything.
+   */
+  stillCounts?(asked: Asked, said: Answered): Promise<boolean>;
   /** Left out when the owner can't just say yes. */
   yes?(asked: Asked): Promise<void>;
-  /** For `Shown.choices`. The choice was one of them when the owner answered. */
+  /** For `Shown.choices`. The choice was one of them when the owner answered, or `stillCounts` said that it counts. */
   choose?(asked: Asked, choice: string): Promise<void>;
   /** With the owner's own sentence, if they wrote one: `LONGEST_SENTENCE` at most. Left out when they can't say no. */
   no?(asked: Asked, why: string | undefined): Promise<void>;
@@ -105,7 +138,18 @@ export interface DecisionKind<Details = unknown> {
 }
 
 /** Why it can't be carried out, however often it's tried. The owner reads the message. */
-export class NotAgain extends Error {}
+export class NotAgain extends Error {
+  /**
+   * `ours` for Agent Tools' own words, with no word of an agent or a service in
+   * them, not even a name. `theirs` for anything else: the page puts it in a box.
+   */
+  constructor(
+    message: string,
+    readonly whose: "ours" | "theirs",
+  ) {
+    super(message);
+  }
+}
 
 /** What a module says when it puts something in front of the owner. */
 export interface NewDecision {
@@ -113,8 +157,15 @@ export interface NewDecision {
   readonly kind: string;
   /** The module's own ID for it, and not a name or a path. While one waits, asking about the same again changes nothing. */
   readonly about: string;
-  /** For the notification. `Notice` says what each part is, such as `from` for the agent's name. The title starts with what it is: "Suggestion: Backups". */
+  /**
+   * For the notification. `Notice` says what each part is, such as `from` for
+   * the agent's name. The title starts with what it is: "Suggestion: Backups".
+   * It also stands on the page when that can't show the decision, or when it's
+   * over, and has no word of an agent in it.
+   */
   readonly notice: Pick<Notice, "title" | "from" | "text">;
+  /** What an agent called it, such as the name of a new text. On the page, it stands after that title in quotes. It isn't in this notification. */
+  readonly named?: string;
   /** When its time is over. Without one, it waits for as long as it takes. */
   readonly endsAt?: Date;
 }

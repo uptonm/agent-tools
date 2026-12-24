@@ -10,7 +10,13 @@ import type { DecisionStatus } from "../db/schema/decisions";
 import { carryOut } from "./carry-out";
 import { LONGEST_SENTENCE } from "./kind";
 import { kindOf } from "./kinds";
-import { type LookedUp, lookUp, statusOf } from "./look";
+import {
+  type LookedUp,
+  lookUp,
+  statusOf,
+  stillCounts,
+  versionIn,
+} from "./look";
 
 /**
  * The one place where the owner answers. Whoever calls this has checked that
@@ -31,7 +37,10 @@ const saidSchema = z.discriminatedUnion(
   "answer",
   [
     z.object({ answer: z.literal("yes") }),
-    z.object({ answer: z.literal("choice"), choice: z.string(NOT_OFFERED) }),
+    z.object({
+      answer: z.literal("choice"),
+      choice: z.string(NOT_OFFERED).min(1, NOT_OFFERED),
+    }),
     /** With a sentence for whoever asked, if they wrote one. */
     z.object({
       answer: z.literal("no"),
@@ -74,8 +83,12 @@ function isOffered({ can, shown }: LookedUp, said: Said): boolean {
 }
 
 /**
- * Saves the owner's answer to exactly what they were shown, and then carries
- * it out. `answered` means that it's saved, didn't work yet, and is tried again.
+ * Saves the owner's answer to what they were shown, and then carries it out.
+ * `answered` means that it's saved, didn't work yet, and is tried again.
+ *
+ * It counts for exactly what they saw. If something else is there by now, only
+ * its kind can say that it still does. Then it's saved with the version that
+ * they saw, and never with the one that's there now.
  */
 export async function answer(
   userId: string,
@@ -88,11 +101,16 @@ export async function answer(
   const said = check(pressed);
   const lookedUp = await lookUp(decision);
   if (lookedUp.status !== "waiting") return lookedUp.status;
-  if (lookedUp.seen === undefined || lookedUp.seen !== seen) return "changed";
-  if (!isOffered(lookedUp, said)) {
+  if (lookedUp.seen === undefined) return "changed";
+  const isSame = lookedUp.seen === seen;
+  if (isSame && !isOffered(lookedUp, said)) {
     throw new ToolError("invalid_input", NOT_OFFERED);
   }
-  const version = lookedUp.shown?.version;
+  const version = isSame ? lookedUp.shown?.version : versionIn(seen);
+  if (!isSame) {
+    if (version === undefined) return "changed";
+    if (!(await stillCounts(decision, version, said))) return "changed";
+  }
   const saved = { answer: said.answer, words: wordsOf(said), version };
   // Only now: looking it up can take seconds, and its time can end meanwhile.
   const now = new Date();
@@ -103,12 +121,8 @@ export async function answer(
 }
 
 /** Only one press gets a stuck one to go on, whichever button it was. */
-async function goOn(
-  userId: string,
-  id: string,
-  instead?: "drop",
-): Promise<Outcome> {
-  const decision = await mustFind(userId, id);
+async function goOn(decision: Decision, instead?: "drop"): Promise<Outcome> {
+  const { userId, id } = decision;
   const now = new Date();
   if (await resumeStuck(decision, now, instead)) {
     return carryOut(decision, { now, isOwnerHere: true });
@@ -116,13 +130,17 @@ async function goOn(
   return statusOf(await mustFind(userId, id));
 }
 
-/** For one that got stuck: the same answer again, with as many tries as at first. */
-export const tryAgain = (userId: string, id: string): Promise<Outcome> =>
-  goOn(userId, id);
+/** For one that got stuck: the same answer again, with as many tries as at first. Not when it's for something that isn't there any more. */
+export async function tryAgain(userId: string, id: string): Promise<Outcome> {
+  const decision = await mustFind(userId, id);
+  if (decision.status !== "stuck") return statusOf(decision);
+  if (!(await lookUp(decision)).can.tryAgain) return "changed";
+  return goOn(decision);
+}
 
 /**
  * For one that got stuck: from now on, its answer isn't carried out any more.
  * Its kind is told so, with as many tries as for an answer.
  */
-export const drop = (userId: string, id: string): Promise<Outcome> =>
-  goOn(userId, id, "drop");
+export const drop = async (userId: string, id: string): Promise<Outcome> =>
+  goOn(await mustFind(userId, id), "drop");

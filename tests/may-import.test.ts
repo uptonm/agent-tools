@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import mayImport from "../apps/mcp/may-import.json";
-import { filesIn, type Import, importsIn, importsOf, nameOf } from "./imports";
+import {
+  codeIn,
+  filesIn,
+  type Import,
+  importsOf,
+  nameOf,
+  UNKNOWN,
+} from "./imports";
 
 /**
  * What each folder of the site may import, from `apps/mcp/may-import.json`. An
@@ -26,12 +35,13 @@ const partOf = (path: string) => nameOf(path.split("/")[0] ?? "");
 const allows = (entry: string, to: string) =>
   to === entry || (to.startsWith(`${entry}/`) && !ONLY_BY_NAME.includes(to));
 
-const site = await importsIn("apps/mcp");
+const site = await importsOf(await codeIn("apps/mcp"));
 const parts = new Set(filesIn("apps/mcp").map(partOf));
 parts.delete("app");
 
-/** Whether it crosses from one part of the site to another, to a package, or out of the site by a path. `internal` is for everyone. */
+/** Whether it crosses from one part of the site to another, to a package, or out of the site by a path. `internal` is for everyone, and nobody can say where a path leads that isn't written down. */
 function crosses({ file, to }: Import): boolean {
+  if (to === UNKNOWN) return true;
   if (ONLY_BY_NAME.includes(to)) return nameOf(file) !== "db/decisions";
   return (
     partOf(file) !== "app" &&
@@ -56,9 +66,11 @@ test("a folder of the site only imports what it's listed with", () => {
   expect(refusedIn(site)).toEqual([]);
 });
 
-test("only decisions and jobs get to what saves an answer", () => {
-  const from = (file: string, name: string) =>
-    refusedIn(importsOf(file, `import { saveAnswer } from "${name}";`));
+test("only decisions and jobs get to what saves an answer", async () => {
+  const from = async (file: string, name: string) =>
+    refusedIn(
+      await importsOf({ [file]: `import { saveAnswer } from "${name}";` }),
+    );
   for (const [file, name] of [
     ["calls/run-tool.ts", "../db/decisions"],
     ["calls/run-tool.ts", "../db/decisions.ts"],
@@ -66,19 +78,87 @@ test("only decisions and jobs get to what saves an answer", () => {
     // `db` has other files that everybody may import.
     ["db/agents.ts", "./decisions"],
     ["inbox/list.ts", "../db/decisions.js"],
+    ["calls/run-tool.mts", "../db/decisions.ts?owner"],
+    ["calls/run-tool.ts", "../db/\\u0064ecisions"],
     ["app/api/mcp/route.ts", "../../../db/decisions"],
     ["app/(modules)/approvals/inbox.tsx", "../../../db/decisions"],
   ] as const) {
-    expect([file, name, from(file, name)]).toEqual([
+    expect([file, name, await from(file, name)]).toEqual([
       file,
       name,
       [expect.stringContaining("decisions")],
     ]);
   }
-  expect(from("jobs.ts", "./db/decisions")).toEqual([]);
-  expect(from("calls/run-tool.ts", "../db/approvals.ts")).toEqual([]);
+  expect(await from("jobs.ts", "./db/decisions")).toEqual([]);
+  expect(await from("calls/run-tool.ts", "../db/approvals.ts")).toEqual([]);
   // One that nobody listed is refused however it's written.
-  expect(from("server/time.ts", "../access/index.ts")).toHaveLength(1);
+  expect(await from("server/time.ts", "../access/index.ts")).toHaveLength(1);
+});
+
+test("sees an import however it's written, and refuses what it can't read", async () => {
+  const seen = async (text: string) =>
+    (await importsOf({ "calls/x.ts": text })).map(({ to }) => to);
+  for (const text of [
+    'import { x } from /* the table */ "../db/decisions";',
+    'import {\n  x, // from "nowhere"\n} from "../db/decisions";',
+    "import * as store from '../db/decisions';",
+    'import "../db/decisions";',
+    'import type { X } from "../db/decisions";',
+    'import store = require("../db/decisions");',
+    'export * from "../db/decisions";',
+    'export { x as y } from "../db/decisions";',
+    'const x = () => import("../db/decisions");',
+    "const x = () => import(/* later */ `../db/decisions`);",
+    'const x = require("../db/decisions");',
+    'let x: import("../db/decisions").X;',
+  ]) {
+    expect([text, await seen(text)]).toEqual([text, ["db/decisions"]]);
+  }
+  for (const text of [
+    'const where = ["..", "db"].join("/"); await import(where);',
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: it's code
+    "await import(`../db/${name}`);",
+    'await import("../db/" + name);',
+    "require(where);",
+    'const load = require; load("../db/decisions");',
+    'const load = import.meta.require; load("../db/decisions");',
+  ]) {
+    expect([text, await seen(text)]).toEqual([text, [UNKNOWN]]);
+    for (const file of ["calls/x.ts", "app/(modules)/x.tsx", "jobs.ts"]) {
+      expect(refusedIn(await importsOf({ [file]: text }))).toEqual([
+        `${file} imports ${UNKNOWN}`,
+      ]);
+    }
+  }
+  // Another way to get a `require`.
+  expect(
+    await seen(
+      'import { createRequire } from "node:module";\ncreateRequire(here)(where);',
+    ),
+  ).toContain(UNKNOWN);
+  // It's not an import when it's only written about.
+  expect(await seen('// import "x"\nconst x = \'import "x"\';')).toEqual([]);
+});
+
+test("skips no file of ours", async () => {
+  const root = await mkdtemp(join(tmpdir(), "imports-"));
+  try {
+    const ours = [
+      "app/api/design-kit/export/route.ts",
+      "app/design-kit/built/page.tsx",
+      "app/.next/route.js",
+      "calls/x.mts",
+      "calls/x.cts",
+      "calls/x.jsx",
+    ];
+    const others = [".next/x.js", "node_modules/a/x.js", "next-env.d.ts"];
+    for (const file of [...ours, ...others]) {
+      await Bun.write(join(root, "apps/mcp", file), "");
+    }
+    expect(filesIn("apps/mcp", root).sort()).toEqual(ours.sort());
+  } finally {
+    await rm(root, { recursive: true });
+  }
 });
 
 test("the list names every folder, and nothing that isn't used", () => {
@@ -102,7 +182,9 @@ test("a package imports no other package than internal, except the catalog", asy
   for await (const path of packages) {
     const name = dirname(path);
     if (name === "catalog") continue;
-    for (const { file, to } of await importsIn(`packages/${name}`)) {
+    for (const { file, to } of await importsOf(
+      await codeIn(`packages/${name}`),
+    )) {
       const isOwn = !to.startsWith("packages/") && !to.startsWith("..");
       const isInternal = name !== "internal" && allows("packages/internal", to);
       if (!isOwn && !isInternal) refused.push(`${name}/${file} imports ${to}`);

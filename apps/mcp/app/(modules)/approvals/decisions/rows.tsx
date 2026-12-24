@@ -107,7 +107,7 @@ function OpenRow({
 /** What stands at the end of the row of one that needs the owner. */
 function Need({ decision }: { decision: LookedUp }) {
   if (decision.status === "stuck") {
-    return <StatusIndicator tone="danger">Not saved</StatusIndicator>;
+    return <StatusIndicator tone="danger">Not finished</StatusIndicator>;
   }
   if (!decision.shown) {
     return <StatusIndicator tone="warning">Can't be shown</StatusIndicator>;
@@ -147,7 +147,7 @@ export const answeredGroups = (
     ? []
     : [
         {
-          title: "Not saved yet",
+          title: "Not finished yet",
           count: answered.length,
           children: answered.map((each) => (
             <OpenRow

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import {
@@ -20,7 +20,8 @@ async function press(
   form: FormData,
   act: (userId: string, id: string) => Promise<Outcome>,
 ): Promise<never> {
-  const id = z.uuid().parse(form.get("id"));
+  const { data: id } = z.uuid().safeParse(form.get("id"));
+  if (!id) notFound();
   let notSaved: NotSaved | undefined = "refused";
   await attempt(async () => {
     const outcome = await act(userId, id);
@@ -31,9 +32,15 @@ async function press(
   redirect(`/approvals/${id}${notSaved ? `?notSaved=${notSaved}` : ""}`);
 }
 
+/** Empty when the form doesn't have it. */
+function textIn(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+}
+
 const say = (userId: string, form: FormData, said: Said) =>
   press(userId, form, (userId, id) =>
-    answer(userId, id, String(form.get("seen")), said),
+    answer(userId, id, textIn(form, "seen"), said),
   );
 
 export async function sayYes(form: FormData) {
@@ -41,12 +48,13 @@ export async function sayYes(form: FormData) {
 }
 
 export async function choose(form: FormData) {
-  const choice = String(form.get("choice"));
+  // Nothing was picked when it's empty, and that's none of the answers.
+  const choice = textIn(form, "choice");
   await say(await requireOwner(), form, { answer: "choice", choice });
 }
 
 export async function sayNo(form: FormData) {
-  const why = String(form.get("why") ?? "");
+  const why = textIn(form, "why");
   await say(await requireOwner(), form, { answer: "no", why });
 }
 

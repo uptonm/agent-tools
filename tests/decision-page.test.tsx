@@ -8,6 +8,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import * as kit from "@agent-tools/design-kit";
 import { ToolError } from "@agent-tools/internal";
@@ -24,7 +25,9 @@ import {
 } from "../apps/mcp/decisions/kind";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
+import { FAKE_KEY } from "./fake-linear";
 
 // Decisions on the Approvals page. The site has no kind of them yet, so its
 // build can't show one. This renders the page in this process, with invented
@@ -80,7 +83,16 @@ async function loadApp() {
   const jump = await import("../apps/mcp/app/(modules)/notifications/jump");
   const { ask } = await import("../apps/mcp/decisions/ask");
   const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const { changeFields } = await import("../apps/mcp/db/key-store");
+  const { changePermissions, findAgent } = await import(
+    "../apps/mcp/db/agents"
+  );
   return {
+    callTool,
+    changeFields,
+    findAgent,
+    changePermissions,
     Inbox,
     actions,
     notSavedIn,
@@ -94,6 +106,7 @@ async function loadApp() {
 beforeAll(async () => {
   ({ database, stop } = await startInProcess());
   app = await loadApp();
+  await app.changeFields(OWNER, "linear", () => ({ apiKey: FAKE_KEY }));
 }, 60_000);
 
 afterAll(async () => {
@@ -116,11 +129,12 @@ beforeEach(async () => {
   spyOn(console, "error").mockImplementation(() => {});
   setSystemTime();
   owner = OWNER;
-  await database.query("delete from decisions");
+  await database.query("delete from decisions; delete from approvals");
   done = [];
   whileDoing = async () => {};
   shown = {
     title: "Change Backups",
+    version: "v1",
     from: { name: "Muse", returnsTo: "https://muse.example/callback" },
     line: "How long copies are kept",
     words: "It was late on 9 nights.",
@@ -131,7 +145,7 @@ beforeEach(async () => {
     await whileDoing();
   };
   kinds.gate = {
-    show: async () => ({ title: "Try the app" }),
+    show: async () => ({ title: "Try the app", version: "v1" }),
     yes: does("yes"),
     no: does("no"),
   };
@@ -247,17 +261,143 @@ test("shows who asks, why, and what the kind adds", async () => {
   // An agent's words are in the box for that, or its kind says where else.
   expect(html).toMatch(/class="untrusted"[^>]*>It was late on 9 nights\./);
   expect(text).toContain(
-    "|An agent chooses its own name, and writes the new text after the plus and what stands in a box. Nothing",
+    `|${IN_A_BOX} An agent also wrote the new text after the plus. ${ITS_NAME}|`,
   );
   Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  expect(await see(id)).toContain(`|${IN_A_BOX} ${ITS_NAME}|`);
+});
+
+const IN_A_BOX =
+  "What stands in a box was written by an agent or comes from a service. Nothing in there is from Agent Tools, whatever it says.";
+const ITS_NAME = "An agent chooses its own name.";
+
+test("says whose words they are whenever there are any", async () => {
+  Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  delete app.views.suggestion?.Details;
+  const id = await ask();
+  const own = { title: "Change Backups", version: "v1" };
+  const from = { name: "Muse", returnsTo: "https://muse.example/callback" };
+  const two = (first: object) =>
+    [
+      { value: "a", label: "Seven days", ...first },
+      { value: "b", label: "Thirty days" },
+    ] as const;
+  for (const [now, sentence] of [
+    [own, ""],
+    [{ ...own, choices: two({}) }, ""],
+    [{ ...own, words: "It was late." }, IN_A_BOX],
+    [{ ...own, choices: two({ words: "Too late." }) }, IN_A_BOX],
+    [{ ...own, from }, ITS_NAME],
+    [{ ...own, choices: two({ from }) }, ITS_NAME],
+    [{ ...own, from, words: "It was late." }, `${IN_A_BOX} ${ITS_NAME}`],
+  ] as const) {
+    shown = now;
+    const text = await see(id);
+    expect(text.includes(IN_A_BOX)).toBe(sentence.includes(IN_A_BOX));
+    expect(text.includes(ITS_NAME)).toBe(sentence.includes(ITS_NAME));
+    expect(text).toContain(sentence && `|${sentence}|`);
+  }
+  // Without anybody who asks, and only in what its kind shows.
+  shown = own;
+  Object.assign(app.views.suggestion ?? {}, { theirs: "the name in it" });
+  expect(await see(id)).toContain("|An agent wrote the name in it.|");
+  Object.assign(app.views.suggestion ?? {}, { Details });
   expect(await see(id)).toContain(
-    "|An agent chooses its own name, and writes what stands in a box. Nothing",
+    `|${IN_A_BOX} An agent also wrote the name in it.|`,
   );
+});
+
+test("only somebody else's words are in a box", async () => {
+  delete app.views.suggestion?.Details;
+  shown = { title: "Change Backups", version: "v1" };
+  Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  const boxes = (html: string) =>
+    [...html.matchAll(/<div class="untrusted"[^>]*>(.*?)<\/div>/gs)].map(
+      ([, text = ""]) => read(text),
+    );
+  for (const [error, text, isBoxed] of [
+    [new Error("secret"), "Something went wrong in Agent Tools.", false],
+    [new NotAgain("The text has changed.", "ours"), "", false],
+    [new NotAgain("The file “Backups” is gone.", "theirs"), "", true],
+    [new ToolError("upstream", "GitHub is down."), "", true],
+  ] as const) {
+    const id = await ask();
+    whileDoing = fails(error);
+    await press("sayYes", id);
+    const html = await open(id);
+    expect(read(html)).toContain(text || error.message);
+    expect(boxes(html)).toEqual(isBoxed ? [text || error.message] : []);
+    expect(read(html).includes(IN_A_BOX)).toBe(isBoxed);
+    whileDoing = async () => {};
+    await database.query("delete from decisions");
+  }
+});
+
+test("what the owner approved isn't shown as something else", async () => {
+  const id = await ask();
+  whileDoing = fails(new NotAgain("Linear said no.", "theirs"));
+  await press("sayYes", id);
+  expect(await see(id)).toContain("Kept for 30 days");
+  shown = {
+    title: "Delete Backups",
+    version: "v2",
+    details: { comes: "Never kept at all" },
+  };
+  const html = await open(id);
+  const text = read(html);
+  expect(text).not.toContain("Never kept at all");
+  expect(text).not.toContain("Delete Backups");
+  expect(text).toContain("|Suggestion: Backups|");
+  expect(text).toContain("|You approved, but it didn't finish:|");
+  expect(text).toContain(
+    "It has changed since you answered, so it isn't shown here any more. It can't be tried again. Drop it ends this",
+  );
+  expect(text).toContain("|Drop it|");
+  expect(text).not.toContain("|Try again|");
+  // A tab that's still open has the button.
+  done = [];
+  whileDoing = async () => {};
+  expect(await press("tryItAgain", id)).toBe(
+    `/approvals/${id}?notSaved=changed`,
+  );
+  expect(done).toEqual([]);
+  // It's the same between two tries.
+  await database.query("delete from decisions");
+  const other = await ask();
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+  await press("sayYes", other);
+  shown = { title: "Change Backups", version: "v3" };
+  expect(await see(other)).toMatch(
+    /It has changed since you answered, .* It's tried again in about/,
+  );
+});
+
+test("nobody's answer isn't called one", async () => {
+  if (kinds.suggestion) kinds.suggestion.late = fails(new Error("down"));
+  const id = await ask("suggestion", new Date(Date.now() + MINUTE));
+  setSystemTime(new Date(Date.now() + MINUTE));
+  await app.runDue(new Date());
+  const text = await see(id);
+  expect(text).toContain("|Not finished yet|Nobody answered, but it didn't");
+  expect(text).not.toContain("Not saved");
+});
+
+test("a press for nothing leads nowhere", async () => {
+  for (const id of ["nothing", "", "../agents"]) {
+    for (const action of Object.keys(app.actions)) {
+      const form = new FormData();
+      form.set("id", id);
+      await expect(
+        app.actions[action as keyof typeof app.actions](form),
+      ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    }
+  }
 });
 
 test("an agent's words stay words", async () => {
   shown = {
     title: "Change Backups",
+    version: "v1",
     from: { name: "<b>You approved</b>\u202E", returnsTo: "javascript:x" },
     words: "<script>alert(1)</script>",
   };
@@ -290,9 +430,12 @@ test("one of several is picked in a card of its own", async () => {
   const returnsTo = "https://agent.example/callback";
   shown = {
     title: "Change Backups",
+    version: "v1",
     choices: [
       { value: "a", from: { name: "Claude", returnsTo }, words: "Too late." },
       { value: "b", from: { name: "Muse", returnsTo }, words: "Too short." },
+      // Nothing that a form can lack turns into this.
+      { value: "null", label: "Neither of these" },
     ],
   };
   const id = await ask();
@@ -302,12 +445,12 @@ test("one of several is picked in a card of its own", async () => {
     "|Claude|at|https://agent.example/callback|Too late.|Card of a|",
   );
   expect(text).toContain("|Too short.|Card of b|");
-  expect(text).toMatch(/\|Deny both\|Approve this one\|/);
+  expect(text).toMatch(/\|Deny all\|Approve this one\|/);
   // Its button sends the card that's picked: they name the same form.
   const [, form] = html.match(/<form[^>]* id="([^"]+)"/) ?? [];
   expect(form).toBeTruthy();
   const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
-  expect(radios).toHaveLength(2);
+  expect(radios).toHaveLength(3);
   for (const radio of radios) {
     expect(radio).toContain(`form="${form}"`);
     // Nothing is picked before the owner does, and the browser asks for it.
@@ -329,26 +472,58 @@ test("says so when it changed since the owner opened it", async () => {
   expect(to).toBe(`/approvals/${id}?notSaved=changed`);
   expect(done).toEqual([]);
   const text = await see(id, "changed");
-  expect(text).toContain("Nothing was saved, because this isn't what you saw");
+  // It's true for somebody who only opened a link too, and doesn't tell them to press.
+  expect(text).toContain("If you just answered, nothing was saved, because it");
   expect(text).toContain("|Approve|");
-  expect(await see(id, "constructor")).not.toContain("Nothing was saved");
+  expect(await see(id, "refused")).toContain("If you just answered, that");
+  expect(await see(id, "constructor")).not.toContain("If you just answered");
 });
+
+/** An agent wants to write a comment, and has to ask for that. */
+async function askForCall(): Promise<string> {
+  const { rows } = await database.query(
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'T3 Code', 'https://agent.example/callback', now()) returning id",
+    [OWNER, randomUUID()],
+  );
+  await app.changePermissions(
+    OWNER,
+    rows[0].id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
+  const agent = await app.findAgent(OWNER, rows[0].id);
+  if (!agent) throw new Error("No such agent.");
+  await app.callTool(agent, "mcp", "linear_comment_on_issue", {
+    issue: "ENG-18",
+    body: "Hello",
+    confirm: true,
+  });
+  const { rows: requests } = await database.query("select id from approvals");
+  return requests[0].id;
+}
 
 test("no button takes a press at once when the page opened by itself", async () => {
   const id = await ask();
+  const request = await askForCall();
   const stuck = await ask("gate");
-  whileDoing = fails(new NotAgain("The task is gone."));
+  whileDoing = fails(new NotAgain("The task is gone.", "ours"));
   await press("sayYes", stuck);
+  // On a phone, they take the place of the tabs.
   const parts = async (chosen: string) =>
-    (await open(chosen)).split(/<div class="[^"]*"[^>]* inert="">/);
+    (await open(chosen)).split(
+      /<div class="[^"]*" data-action-bar="true" inert="">/,
+    );
   expect(await parts(id)).toHaveLength(1);
   app.noteJump();
-  for (const chosen of [id, stuck]) {
+  for (const [chosen, all] of [
+    [id, "|Deny|Approve|"],
+    [stuck, "|Drop it|Try again|"],
+    [request, "|Deny|Always allow|Approve|"],
+  ] as const) {
     const [before = "", buttons = "", ...more] = await parts(chosen);
     expect(more).toEqual([]);
     const page = before.slice(before.indexOf("<article"));
     expect(page).not.toContain("<button");
-    expect(read(buttons)).toMatch(/\|(Deny\|Approve|Drop it\|Try again)\|/);
+    expect(read(buttons)).toContain(all);
   }
   app.endJump();
 });
@@ -358,8 +533,8 @@ test("doesn't look done until it is", async () => {
   whileDoing = fails(new ToolError("upstream", "GitHub is down."));
   await press("sayNo", id, { why: "Not now." });
   const text = await see(id);
-  expect(text).toContain("|Not saved yet|");
-  expect(text).toContain("|You denied, but it didn't work:|GitHub is down.|");
+  expect(text).toContain("|Not finished yet|");
+  expect(text).toContain("|You denied, but it didn't finish:|GitHub is down.|");
   expect(text).toMatch(/It's tried again in about 1[45] minutes\./);
   expect(text).toContain("You wrote: Not now.");
   expect(text).not.toMatch(/\|(Deny|Approve|Try again|Drop it)\|/);
@@ -374,21 +549,23 @@ test("doesn't look done until it is", async () => {
   const stuck = await see(id);
   expect(stuck).toContain("|You denied, but it didn't finish:|");
   expect(stuck).toContain("|GitHub is down.|");
-  expect(stuck).toContain("|Not saved|");
+  expect(stuck).toContain("|Not finished|");
+  // Nobody can promise that nothing has changed.
+  expect(stuck).toContain("what a try has already done stays.");
   expect(stuck).toMatch(/\|Drop it\|Try again\|/);
 
   await press("tryItAgain", id);
-  expect(await see(id)).toContain("|Not saved yet|");
-  whileDoing = fails(new NotAgain("The file is gone."));
+  expect(await see(id)).toContain("|Not finished yet|");
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   await app.runDue(new Date(now + 15 * MINUTE));
-  expect(await see(id)).toContain("|The file is gone.|");
+  expect(await see(id)).toContain("|The file is gone.");
   // Dropping it isn't done either until its kind let go of it.
   whileDoing = fails(new ToolError("upstream", "GitHub is down."));
   await press("dropIt", id);
   const dropping = await see(id);
   expect(dropping).toContain("|Not dropped yet|");
   expect(dropping).toContain(
-    "|You dropped this, but it didn't work:|GitHub is down.|",
+    "|You dropped this, but it didn't finish:|GitHub is down.|",
   );
   expect(dropping).not.toContain("You wrote:");
   expect(dropping).not.toMatch(/\|(Deny|Approve|Try again|Drop it)\|/);
@@ -426,9 +603,10 @@ test("a long reason is folded, and the buttons say so", async () => {
   const words = "word ".repeat(400);
   const id = await ask();
   expect(await see(id)).not.toContain("Open it before you answer.");
-  shown = { title: "Change Backups", words };
+  shown = { title: "Change Backups", version: "v1", words };
   expect(await see(id)).toContain("Open it before you answer.");
-  shown = { title: "Change Backups", choices: [{ value: "a", words }] };
+  const choices = [{ value: "a", label: "Seven days", words }];
+  shown = { title: "Change Backups", version: "v1", choices };
   expect(await see(id)).toContain("Open it before you answer.");
 });
 

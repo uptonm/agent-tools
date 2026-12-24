@@ -39,7 +39,7 @@ export function OneDecision({
   const formId = useId();
   const { id, kind, title, shown, createdAt } = decision;
   const { from, line, words, choices, details } = shown ?? {};
-  const { Details, name, theirs } = viewOf(kind);
+  const { Details, name } = viewOf(kind);
   const Title = isAlone ? "h1" : "h2";
   const buttons = <Buttons decision={decision} formId={formId} />;
   const canPress = Object.values(decision.can).some(Boolean);
@@ -102,13 +102,7 @@ export function OneDecision({
             }
           </Choices>
         )}
-        {(from || choices?.some((each) => each.from)) && (
-          <p className="ls-help">
-            An agent chooses its own name, and writes{" "}
-            {theirs && `${theirs} and `}what stands in a box. Nothing in there
-            is from Agent Tools.
-          </p>
-        )}
+        <WhoseWords decision={decision} />
       </Stack>
       {canPress && (
         <Deciding key={id} isAlone={isAlone}>
@@ -126,6 +120,35 @@ export function OneDecision({
   );
 }
 
+/** Says which words on the page aren't Agent Tools' own, if there are any. */
+function WhoseWords({ decision }: { decision: LookedUp }) {
+  const { kind, shown, problem } = decision;
+  const { Details, theirs } = viewOf(kind);
+  const choices = shown?.choices ?? [];
+  const hasBox =
+    shown?.words !== undefined ||
+    choices.some(({ words }) => words !== undefined) ||
+    // Its view can have boxes of its own.
+    (shown && Details) ||
+    (problem && !problem.isOurs);
+  const hasName = shown?.from || choices.some(({ from }) => from);
+  const sentences = [
+    hasBox &&
+      "What stands in a box was written by an agent or comes from a service. Nothing in there is from Agent Tools, whatever it says.",
+    shown && theirs && `An agent ${hasBox ? "also " : ""}wrote ${theirs}.`,
+    hasName && "An agent chooses its own name.",
+  ].filter(Boolean);
+  return (
+    sentences.length > 0 && <p className="ls-help">{sentences.join(" ")}</p>
+  );
+}
+
+/** Why something didn't work. Only somebody else's words are in a box. */
+function Why({ problem }: Pick<LookedUp, "problem">) {
+  if (!problem) return "Nobody knows why.";
+  return problem.isOurs ? problem.text : <Untrusted text={problem.text} />;
+}
+
 /** At the end of the first line. */
 function State({ decision }: { decision: LookedUp }) {
   const { status, endsAt, changedAt } = decision;
@@ -141,12 +164,16 @@ function State({ decision }: { decision: LookedUp }) {
   );
 }
 
+/** The page has nothing of it then: it would look like what the owner answered. */
+const CHANGED =
+  "It has changed since you answered, so it isn't shown here any more.";
+
 const isGoingOn = ({ status }: LookedUp) =>
   status === "waiting" || status === "answered" || status === "stuck";
 
 /** Where it is, unless it just waits for an answer. */
 function HowItIs({ decision }: { decision: LookedUp }) {
-  const { status, problem, saved, shown } = decision;
+  const { status, problem, saved, shown, hasChanged, can } = decision;
   const said = saidOf(decision);
   const theirWords = saved?.answer === "no" && saved.words && (
     <p className={request.next}>You wrote: {saved.words}</p>
@@ -155,7 +182,7 @@ function HowItIs({ decision }: { decision: LookedUp }) {
     return (
       !shown && (
         <InlineAlert tone="danger" title="It can't be shown right now:">
-          <Untrusted text={problem ?? "Nobody knows why."} />
+          <Why problem={problem} />
           <p className={request.next}>
             It still waits for you. Open this page again in a few minutes.
           </p>
@@ -167,12 +194,15 @@ function HowItIs({ decision }: { decision: LookedUp }) {
     return (
       <InlineAlert
         tone="warning"
-        title={saved?.answer === "drop" ? "Not dropped yet" : "Not saved yet"}
+        title={
+          saved?.answer === "drop" ? "Not dropped yet" : "Not finished yet"
+        }
       >
         {said}
-        {problem === undefined ? ". " : ", but it didn't work: "}
-        {problem !== undefined && <Untrusted text={problem} />}
+        {problem ? ", but it didn't finish: " : ". "}
+        {problem && <Why problem={problem} />}
         <p className={request.next}>
+          {hasChanged && `${CHANGED} `}
           {nextTryOf(decision)} You don't have to do anything.
         </p>
         {theirWords}
@@ -182,10 +212,13 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   if (status === "stuck") {
     return (
       <InlineAlert tone="danger" title={`${said}, but it didn't finish:`}>
-        <Untrusted text={problem ?? "Nobody knows why."} />
+        <Why problem={problem} />
         <p className={request.next}>
-          Nothing more happens by itself. Try again does the same once more.
-          Drop it leaves everything as it is.
+          {hasChanged && `${CHANGED} `}
+          {can.tryAgain
+            ? "It isn't tried again by itself. Try again does the same once more, and nothing happens twice."
+            : "It can't be tried again."}{" "}
+          Drop it ends this, and what a try has already done stays.
         </p>
         {theirWords}
       </InlineAlert>
