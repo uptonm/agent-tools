@@ -6,6 +6,7 @@ import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
+import { endQuiet, nextQuiet } from "./work/quiet";
 
 /**
  * What the site does by itself, each when it's due: `clock` runs them. Anybody
@@ -21,4 +22,6 @@ export const jobs: readonly Job[] = [
   daily("tidy-decisions", tidyDecisions),
   daily("tidy-suggestions", tidySuggestions),
   { name: "decisions", due: nextTime, run: runDue },
+  // Takes a task back from a holder that went quiet for 30 minutes.
+  { name: "quiet-tasks", due: nextQuiet, run: endQuiet },
 ];

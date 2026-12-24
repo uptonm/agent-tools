@@ -615,7 +615,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
   expect(names.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name))).toBe(true);
 });
 
-test("the site's own jobs are the daily ones and the decisions", async () => {
+test("the site's own jobs are the daily ones, the decisions and the quiet tasks", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "tidy-requests",
     "tidy-machine-requests",
@@ -623,6 +623,7 @@ test("the site's own jobs are the daily ones and the decisions", async () => {
     "tidy-decisions",
     "tidy-suggestions",
     "decisions",
+    "quiet-tasks",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
   try {
@@ -665,11 +666,13 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
       expect([refused.status, await refused.text()]).toEqual([204, ""]);
       expect(await ran()).toBe(0);
 
-      // Something is due: the daily ones run, once. No decision waits.
+      // Something is due: the daily ones run, once. No decision waits, and nobody holds a task.
       await cache.set("note", due, { ttl: 60 });
       const answer = await route.GET();
       expect([answer.status, await answer.text()]).toEqual([204, ""]);
-      const others = clock.jobs.filter(({ name }) => name !== "decisions");
+      const others = clock.jobs.filter(
+        ({ name }) => !["decisions", "quiet-tasks"].includes(name),
+      );
       expect(await ran()).toBe(others.length);
       await database.query("delete from jobs");
       await route.GET();

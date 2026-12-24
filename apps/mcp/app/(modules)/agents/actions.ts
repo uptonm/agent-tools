@@ -17,6 +17,7 @@ import {
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
+import { settleSoon } from "../../../work/held";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
@@ -91,5 +92,7 @@ export async function resume() {
 
 export async function disconnect(form: FormData) {
   await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
+  // A task that it held is free again, and Linear doesn't know yet.
+  settleSoon();
   show();
 }

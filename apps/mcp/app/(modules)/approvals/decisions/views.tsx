@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { FAILED_TWICE, type FailedTwice } from "../../../../work/failed-twice";
+import { FailedTwiceDetails } from "./failed-twice";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
@@ -60,7 +62,26 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
   own as DecisionView;
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
-export const decisionViews: Readonly<Record<string, DecisionView>> = {};
+export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  [FAILED_TWICE]: view<FailedTwice>({
+    group: "Failed twice",
+    name: "Task that failed twice",
+    icon: "checklist",
+    words: {
+      yes: "Try again",
+      no: "Drop it",
+      saidYes: "You said to try again",
+      saidNo: "You dropped the task",
+      why: {
+        title: "Drop the task?",
+        about:
+          "It's canceled in Linear, where you can bring it back. You can note why.",
+      },
+    },
+    theirs: "the name in the line of each try",
+    Details: FailedTwiceDetails,
+  }),
+};
 
 /** For a kind without one, which a test doesn't let in. */
 const PLAIN: DecisionView = {

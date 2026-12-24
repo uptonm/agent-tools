@@ -1,23 +1,19 @@
-import { type PartId, partsOf, ToolError } from "@agent-tools/internal";
-import { findAgent } from "../db/agents";
+import { ToolError } from "@agent-tools/internal";
+import { findAgent, listAgents } from "../db/agents";
 import {
-  type KnownTask,
+  type Taker as Holder,
   knownTasks,
-  type Needs,
+  type TaskNow,
+  triesOf,
   UNKNOWN_TASK,
 } from "../db/work";
-import { toolboxes } from "../toolboxes";
-import { couldTake, type Taker } from "./could-take";
-import { isReady, listReady, readIssue, type TaskIssue } from "./linear";
-
-/** Whose call it is, as a tool of Tasks gets it. */
-export type Who = { readonly userId: string } & (
-  | { readonly agentId: string }
-  | { readonly machineId: string }
-);
+import { couldTake, mayClaim, type Taker } from "./could-take";
+import { holderOf, issueOrNone, MOST_TRIES, stillHeld, type Who } from "./held";
+import { isReady, listReady, type TaskIssue, type TaskText } from "./linear";
+import { needsInWords } from "./needs";
 
 /** What an agent may do is read again for each call, so a changed setting counts at once. */
-async function takerOf(who: Who): Promise<Taker> {
+export async function takerOf(who: Who): Promise<Taker> {
   if ("machineId" in who) return who;
   const agent = await findAgent(who.userId, who.agentId);
   // It was there a moment ago, when the call came in.
@@ -27,21 +23,54 @@ async function takerOf(who: Who): Promise<Taker> {
   return { agentId: who.agentId, permissions: agent.permissions };
 }
 
-const labelOf = (part: PartId) =>
-  toolboxes.flatMap((toolbox) => partsOf(toolbox)).find(({ id }) => id === part)
-    ?.label ?? part;
+const isSame = (one: Holder, other: Holder) =>
+  "agentId" in one
+    ? "agentId" in other && one.agentId === other.agentId
+    : "machineId" in other && one.machineId === other.machineId;
 
-/** "writes in GitHub, reads in Vercel". Undefined for a task that needs nothing. */
-function needsInWords({ columns, tools }: Needs): string | undefined {
-  const words = [
-    ...columns.map(({ part, column }) => `${column} in ${labelOf(part)}`),
-    ...tools.map((name) => `the tool ${name}`),
-  ];
-  return words.length > 0 ? words.join(", ") : undefined;
+/**
+ * Says for each task whether this caller is offered it: it's ready in Linear,
+ * comes after nothing that's still open, nobody holds it, it has a try left,
+ * and the caller could take it. A second try goes to a different agent if
+ * there is one that could.
+ */
+export async function offering(who: Who) {
+  const taker = await takerOf(who);
+  const me = holderOf(who);
+  let agents: ReturnType<typeof listAgents> | undefined;
+  /** Whether another agent that the owner let in could take it, and may claim at all. */
+  async function anotherCould(task: TaskNow): Promise<boolean> {
+    agents ??= listAgents(who.userId);
+    return (await agents).some(
+      ({ id, allowedAt, disconnectedAt, permissions }) => {
+        const other = { agentId: id, permissions };
+        return (
+          allowedAt !== null &&
+          disconnectedAt === null &&
+          !isSame(other, me) &&
+          mayClaim(other) &&
+          couldTake(other, task)
+        );
+      },
+    );
+  }
+  async function isOffered(issue: TaskIssue, task: TaskNow): Promise<boolean> {
+    const isFree =
+      isReady(issue) &&
+      issue.waitsFor.length === 0 &&
+      !task.heldBy &&
+      !task.isSettling &&
+      task.tried.length < MOST_TRIES &&
+      couldTake(taker, task);
+    if (!isFree) return false;
+    const [first] = task.tried;
+    return !(first && isSame(first, me) && (await anotherCould(task)));
+  }
+  return { taker, isOffered };
 }
 
 /** What a caller gets to know about a task in a list. Everything but `needs` is Linear's. */
-function toTask(issue: TaskIssue, { needs }: KnownTask) {
+export function toTask(issue: TaskIssue, { needs }: Pick<TaskNow, "needs">) {
   return {
     task: issue.identifier,
     title: issue.title,
@@ -53,19 +82,58 @@ function toTask(issue: TaskIssue, { needs }: KnownTask) {
   };
 }
 
-/** The tasks that are ready and that this caller could take, the most urgent first. */
-export async function listOffered(who: Who, limit: number) {
-  const taker = await takerOf(who);
+/** Its "Done when:" line, also in bold. Left out, it's the title. */
+function doneWhenOf({ title, description }: TaskText) {
+  const line = description?.match(/^[ \t]*\**done when\**:\**[ \t]*(\S.*)$/im);
+  return line?.[1]?.trim() ?? title;
+}
+
+/** A task with its text, and what those who tried it before said at the end. */
+export async function wholeTask(
+  userId: string,
+  issue: TaskText,
+  task: TaskNow,
+) {
+  const before = (await triesOf(userId, issue.id)).filter(
+    ({ ending, report }) => ending !== null && report !== undefined,
+  );
+  return {
+    ...toTask(issue, task),
+    description: issue.description,
+    doneWhen: doneWhenOf(issue),
+    ...(before.length > 0 && {
+      triedBefore: before.map(({ ending, report }) => ({ ending, report })),
+    }),
+  };
+}
+
+/**
+ * The tasks that are ready and that this caller could take, the most urgent
+ * first, and what it holds now.
+ */
+export async function listOffered(who: Who, limit: number, now = new Date()) {
+  const { taker, isOffered } = await offering(who);
+  const { held, lost } = await stillHeld(who, taker, now);
   const { issues, hasMore } = await listReady(who.userId);
   const known = await knownTasks(
     who.userId,
     issues.map(({ id }) => id),
   );
-  const offered = issues.flatMap((issue) => {
+  const offered = [];
+  for (const issue of issues) {
     const task = known.get(issue.id) ?? UNKNOWN_TASK;
-    return couldTake(taker, task) ? [toTask(issue, task)] : [];
-  });
+    if (await isOffered(issue, task)) offered.push(toTask(issue, task));
+  }
   return {
+    ...(held.length > 0 && {
+      holding: held.map(({ tried, issue }) => ({
+        task: issue.identifier,
+        title: issue.title,
+        since: tried.startedAt.toISOString(),
+        lastHeard: tried.heardAt.toISOString(),
+      })),
+    }),
+    ...(lost.length > 0 && { changed: lost.map(({ why }) => why) }),
     tasks: offered.slice(0, limit),
     // Also when Linear has more ready issues than it gives at once.
     hasMore: hasMore || offered.length > limit,
@@ -73,40 +141,23 @@ export async function listOffered(who: Who, limit: number) {
 }
 
 /** The same answer for a task that isn't there, and for one that this caller doesn't get to see. */
-const noSuchTask = () => new ToolError("not_found", "There's no such task.");
+export const noSuchTask = () =>
+  new ToolError("not_found", "There's no such task.");
 
-/** Linear's answer, or undefined when it has no such issue. Anything else that goes wrong is thrown. */
-async function issueOrNone(userId: string, ref: string) {
-  try {
-    return await readIssue(userId, ref);
-  } catch (error) {
-    if (error instanceof ToolError && error.code === "not_found") return;
-    throw error;
-  }
-}
-
-/** One task with its text, if it's ready and this caller could take it. */
-export async function readOffered(who: Who, ref: string) {
-  const taker = await takerOf(who);
+/** One task with its text, if this caller holds it, or it's ready and the caller could take it. */
+export async function readOffered(who: Who, ref: string, now = new Date()) {
+  const { taker, isOffered } = await offering(who);
+  const { held } = await stillHeld(who, taker, now);
   const issue = await issueOrNone(who.userId, ref);
-  if (!issue || !isReady(issue)) throw noSuchTask();
+  if (!issue) throw noSuchTask();
   const task =
     (await knownTasks(who.userId, [issue.id])).get(issue.id) ?? UNKNOWN_TASK;
-  if (!couldTake(taker, task)) throw noSuchTask();
+  const isHeld = held.some((each) => each.issue.id === issue.id);
+  if (!isHeld && !(await isOffered(issue, task))) throw noSuchTask();
   return {
     task: {
-      ...toTask(issue, task),
-      description: issue.description,
-      doneWhen: doneWhenOf(issue),
+      ...(await wholeTask(who.userId, issue, task)),
+      ...(isHeld && { youHoldIt: true }),
     },
   };
-}
-
-/** Its "Done when:" line, also in bold. Left out, it's the title. */
-function doneWhenOf({
-  title,
-  description,
-}: Awaited<ReturnType<typeof readIssue>>) {
-  const line = description?.match(/^[ \t]*\**done when\**:\**[ \t]*(\S.*)$/im);
-  return line?.[1]?.trim() ?? title;
 }
