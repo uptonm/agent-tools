@@ -8,7 +8,7 @@
     "tests"
   ],
   "scripts": {
-    "check": "tsc --noEmit && biome check . && bun test",
+    "check": "tsc --noEmit && biome check . && bun test --isolate",
     "build:cli": "sh apps/cli/build.sh --outfile dist/agent-tools",
     "build:release": "sh apps/cli/build-release.sh",
     "build:mcp": "bun run --cwd apps/mcp build",

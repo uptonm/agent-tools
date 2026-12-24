@@ -1,6 +1,6 @@
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { db } from "./client";
-import { activity, machines } from "./schema";
+import { activity, agents, machines } from "./schema";
 
 const KEPT_DAYS = 30;
 
@@ -27,13 +27,16 @@ export function listCalls(userId: string) {
     .select({
       id: activity.id,
       machine: machines.name,
+      agent: agents.name,
+      agentReturnsTo: agents.returnsTo,
       tool: activity.tool,
       errorMessage: activity.errorMessage,
       durationMs: activity.durationMs,
       createdAt: activity.createdAt,
     })
     .from(activity)
-    .innerJoin(machines, eq(machines.id, activity.machineId))
+    .leftJoin(machines, eq(machines.id, activity.machineId))
+    .leftJoin(agents, eq(agents.id, activity.agentId))
     .where(eq(activity.userId, userId))
     .orderBy(desc(activity.createdAt))
     .limit(100);

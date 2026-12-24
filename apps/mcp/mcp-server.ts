@@ -6,7 +6,8 @@ import {
   ListToolsRequestSchema,
   type ToolAnnotations,
 } from "@modelcontextprotocol/sdk/types.js";
-import { type Caller, callTool } from "./call-tool";
+import type { Caller } from "./auth/caller";
+import { callTool } from "./call-tool";
 import { toMcp } from "./mcp-result";
 
 const ANNOTATIONS: Record<ToolEffect, ToolAnnotations> = {

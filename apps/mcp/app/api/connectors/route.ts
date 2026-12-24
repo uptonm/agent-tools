@@ -1,10 +1,10 @@
 import { connectors } from "@agent-tools/catalog";
 import type { ConnectorStatus } from "@agent-tools/internal";
-import { resolveCaller, signedOut } from "../../../auth/caller";
+import { resolveMachine, signedOut } from "../../../auth/caller";
 import { checkConnector } from "../../../check-connector";
 
 export async function GET(request: Request): Promise<Response> {
-  const caller = await resolveCaller(request);
+  const caller = await resolveMachine(request);
   if (!caller) return signedOut();
 
   const statuses = await Promise.all(
