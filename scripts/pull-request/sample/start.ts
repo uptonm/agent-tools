@@ -5,7 +5,7 @@ import { startServe } from "../../../tests/cli-binary";
 import { createClients } from "../../../tests/clients";
 import { appsOfCases, CONNECTOR_CASES } from "../../../tests/connector-cases";
 import { OWNER } from "../../../tests/fake-clerk";
-import { clockSettings } from "../../../tests/fake-clock";
+import { type Clock, clockSettings } from "../../../tests/fake-clock";
 import { startFakeCloudflare } from "../../../tests/fake-cloudflare";
 import { CLOUDFLARE_CLIENT } from "../../../tests/fake-cloudflare-server";
 import { PERMISSIONS } from "../../../tests/fake-github-server";
@@ -26,12 +26,16 @@ import { fillWithData } from "./data";
 const FAKE_CLOCK = join(import.meta.dir, "../../../tests/fake-clock.ts");
 
 /**
- * `serve` takes no request from the first two seconds after it started, and
- * asks for its token once a second at most. So its clock is almost two seconds
- * behind, and it gets a second of this slow time before anybody needs it.
+ * `serve` asks for its token once a second at most, and the setup waits for
+ * that. So it gets a clock of the usual speed until it's set up.
  */
+const usualClock = () => ({
+  shows: Date.now(),
+  from: performance.timeOrigin + performance.now(),
+  slower: 1,
+});
+/** Later it needs the same one as the site, or it takes a request for an old one. It refuses everything from its first two seconds, so it's almost that far behind. */
 const SERVE_CLOCK = { ...CLOCK, shows: CLOCK.shows - 1_900 };
-const A_SECOND = 1_100 * CLOCK.slower;
 
 /** Its lock on Cloudflare, as the fake there knows it. */
 const LOCK = { accessId: "first.access", accessSecret: "first-secret" };
@@ -140,12 +144,13 @@ export async function startSample(repo: string) {
     const port = await freePort();
     tunnel = startFakeCloudflare(port);
     const box = await clients.createSignedInMachine({ env });
-    const serve = await startServe(clients.cli, {
-      ...{ home: box.home, port },
-      env: { ...env, ...clockSettings(SERVE_CLOCK) },
-    });
-    stops.push(serve.stop, tunnel.stop);
-    await Bun.sleep(A_SECOND);
+    const start = (clock: Clock) =>
+      startServe(clients.cli, {
+        ...{ home: box.home, port },
+        env: { ...env, ...clockSettings(clock) },
+      });
+    const first = await start(usualClock());
+    stops.push(tunnel.stop, first.stop);
     const { rows } = await database.query("select id from machines");
     await newBrowser().submit("/home-connection", "Check and save", {
       machineId: rows[0].id,
@@ -153,6 +158,9 @@ export async function startSample(repo: string) {
       ...LOCK,
       accessExpiresOn: "2027-12-24",
     });
+    await first.stop();
+    const serve = await start(SERVE_CLOCK);
+    stops.push(serve.stop);
     // It looks for speakers whenever a page asks how it's doing.
     await connectDevice("sonos");
   }
