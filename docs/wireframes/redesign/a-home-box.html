@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Home box</title>
+    <link rel="stylesheet" href="a.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="a-connectors.html" style="text-decoration: none">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 4.5v13M5 11h12" fill="none" stroke="var(--text)" stroke-width="2" />
+          <circle cx="5" cy="4.5" r="3" fill="var(--text)" />
+          <circle cx="5" cy="17.5" r="3" fill="var(--text)" />
+          <circle cx="17" cy="11" r="3" fill="var(--live)" />
+        </svg>
+        Agent Tools
+      </a>
+      <nav>
+        <a href="a-connectors.html" aria-current="page">Connectors</a>
+        <a href="a-activity.html">Activity</a>
+        <a href="a-machines.html">Machines</a>
+        <a href="a-server-setup.html">Server setup</a>
+      </nav>
+      <div class="find"><span class="icon i-find"></span>Find a service<kbd>/</kbd></div>
+      <button type="button" class="me" aria-label="Your account">A</button>
+    </header>
+    <main>
+      <a class="back" href="a-connectors.html"><span class="icon i-back"></span>Connectors</a>
+      <div class="head">
+        <div>
+          <h1>Home box</h1>
+          <p>Calls to your home lab go through this machine.</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="box flat">
+          <span class="node"><span class="mark failed"></span></span>
+          <div>
+            <h2 class="is-bad">Offline</h2>
+            <p>Last seen 42 min ago. Checked just now.</p>
+          </div>
+        </div>
+        <ol class="route">
+          <li class="part on-line first">
+            <span class="node"><span class="mark ok" role="img" aria-label="Working"></span></span>
+            <div>
+              <h3>Agent Tools</h3><p class="is-ok">Working</p>
+              <p class="detail">tools.uptonm.dev</p>
+            </div>
+          </li>
+          <li class="part on-line lastlive">
+            <span class="node"><span class="mark ok" role="img" aria-label="Working"></span></span>
+            <div>
+              <h3>Cloudflare Tunnel</h3><p class="is-ok">Working</p>
+              <p class="detail">home.fernwood.example</p>
+            </div>
+          </li>
+          <li class="part on-line dead">
+            <span class="node"><span class="mark failed" role="img" aria-label="Stopped"></span></span>
+            <div>
+              <h3>agent-tools serve</h3><p class="is-bad">Stopped</p>
+              <p class="detail">home-server</p>
+              <div class="fix">
+                <h3>Start it again</h3>
+                <p>The box answers, but <code>agent-tools serve</code> has stopped. On home-server, run:</p>
+                <div class="copy"><code>agent-tools serve</code><button type="button" class="button"><span class="icon i-copy"></span>Copy</button></div>
+                <button type="button" class="button primary wide">Check again</button>
+              </div>
+            </div>
+          </li>
+          <li class="part on-line dead last">
+            <span class="node"><span class="mark cut" role="img" aria-label="Can't be reached"></span></span>
+            <div>
+              <h3>Home lab</h3><p class="muted">Can't be reached</p>
+              <p class="detail">Home Assistant, Sonos, UniFi, Protect, Beszel</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <p class="note">Until it's back, home lab calls fail and say why. Your cloud services still work.</p>
+
+      <section class="panel">
+        <div class="group"><h2>Access</h2></div>
+        <ul>
+          <li class="machine token"><div><h3>Cloudflare service token</h3><p class="muted">Expires in 12 months</p></div><button type="button" class="button" aria-label="Replace the Cloudflare service token">Replace</button></li>
+          <li class="machine token"><div><h3>Agent Tools token</h3><p class="muted">Doesn't expire</p></div><button type="button" class="button" aria-label="Replace the Agent Tools token">Replace</button></li>
+        </ul>
+      </section>
+
+      <section class="end">
+        <button type="button" class="button danger wide">Remove home box</button>
+        <p>Home lab tools stop right away. The tunnel stays on Cloudflare until you delete it there.</p>
+      </section>
+    </main>
+    <nav class="tabs">
+      <a href="a-connectors.html" aria-current="page"><span class="icon i-plug"></span>Connectors</a>
+      <a href="a-activity.html"><span class="icon i-pulse"></span>Activity</a>
+      <a href="a-machines.html"><span class="icon i-machine"></span>Machines</a>
+      <a href="a-server-setup.html"><span class="icon i-setup"></span>Server setup</a>
+    </nav>
+  </body>
+</html>

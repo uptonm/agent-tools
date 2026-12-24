@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Machines</title>
+    <link rel="stylesheet" href="a.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="a-connectors.html" style="text-decoration: none">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 4.5v13M5 11h12" fill="none" stroke="var(--text)" stroke-width="2" />
+          <circle cx="5" cy="4.5" r="3" fill="var(--text)" />
+          <circle cx="5" cy="17.5" r="3" fill="var(--text)" />
+          <circle cx="17" cy="11" r="3" fill="var(--live)" />
+        </svg>
+        Agent Tools
+      </a>
+      <nav>
+        <a href="a-connectors.html">Connectors</a>
+        <a href="a-activity.html">Activity</a>
+        <a href="a-machines.html" aria-current="page">Machines</a>
+        <a href="a-server-setup.html">Server setup</a>
+      </nav>
+      <div class="find"><span class="icon i-find"></span>Find a machine<kbd>/</kbd></div>
+      <button type="button" class="me" aria-label="Your account">A</button>
+    </header>
+    <main>
+      <div class="head">
+        <div>
+          <h1>Machines</h1>
+          <p>Each one can use every connector until you revoke it.</p>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="group"><h2>Signed in</h2><p>4</p></div>
+        <ul>
+          <li class="machine">
+            <span class="tile"><span class="icon i-machine"></span></span>
+            <div>
+              <h3>macbook-pro</h3>
+              <p class="soft">macOS</p>
+              <p class="muted">Seen 2 min ago</p>
+            </div>
+            <button type="button" class="button" aria-label="Revoke macbook-pro">Revoke</button>
+          </li>
+          <li class="machine">
+            <span class="tile"><span class="icon i-machine"></span></span>
+            <div>
+              <h3>home-server</h3>
+              <p class="soft">Linux, runs the home box</p>
+              <p class="muted">Seen 42 min ago</p>
+            </div>
+            <button type="button" class="button" aria-label="Revoke home-server">Revoke</button>
+          </li>
+          <li class="machine">
+            <span class="tile"><span class="icon i-machine"></span></span>
+            <div>
+              <h3>dev-vps</h3>
+              <p class="soft">Linux</p>
+              <p class="muted">Seen 1 hr ago</p>
+            </div>
+            <button type="button" class="button" aria-label="Revoke dev-vps">Revoke</button>
+          </li>
+          <li class="machine">
+            <span class="tile"><span class="icon i-machine"></span></span>
+            <div>
+              <h3>old-thinkpad</h3>
+              <p class="soft">Linux</p>
+              <p class="is-warn">Not seen for 4 months</p>
+            </div>
+            <button type="button" class="button" aria-label="Revoke old-thinkpad">Revoke</button>
+          </li>
+        </ul>
+        <p class="foot">Revoked: studio-imac, 12 November</p>
+      </section>
+
+      <section class="panel pad">
+        <h2>Add a machine</h2>
+        <ol class="steps">
+          <li class="on-line first">
+            <span class="node num">1</span>
+            <div><p>Run this on the new machine.</p><div class="copy tall"><code>agent-tools login <span>--app https://tools.uptonm.dev</span></code><button type="button" class="button"><span class="icon i-copy"></span>Copy</button></div></div>
+          </li>
+          <li class="on-line ">
+            <span class="node num">2</span>
+            <div><p>Open the link it prints, on any device.</p></div>
+          </li>
+          <li class="on-line last">
+            <span class="node num">3</span>
+            <div><p>Check that the name is right, then approve.</p></div>
+          </li>
+        </ol>
+        <p class="after">No <code>agent-tools</code> on it yet? <a class="link" href="../../setup.md">Install it first</a></p>
+      </section>
+    </main>
+    <nav class="tabs">
+      <a href="a-connectors.html"><span class="icon i-plug"></span>Connectors</a>
+      <a href="a-activity.html"><span class="icon i-pulse"></span>Activity</a>
+      <a href="a-machines.html" aria-current="page"><span class="icon i-machine"></span>Machines</a>
+      <a href="a-server-setup.html"><span class="icon i-setup"></span>Server setup</a>
+    </nav>
+  </body>
+</html>

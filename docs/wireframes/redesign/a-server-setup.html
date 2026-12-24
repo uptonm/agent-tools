@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Set up Spotify</title>
+    <link rel="stylesheet" href="a.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="a-connectors.html" style="text-decoration: none">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 4.5v13M5 11h12" fill="none" stroke="var(--text)" stroke-width="2" />
+          <circle cx="5" cy="4.5" r="3" fill="var(--text)" />
+          <circle cx="5" cy="17.5" r="3" fill="var(--text)" />
+          <circle cx="17" cy="11" r="3" fill="var(--live)" />
+        </svg>
+        Agent Tools
+      </a>
+      <nav>
+        <a href="a-connectors.html">Connectors</a>
+        <a href="a-activity.html">Activity</a>
+        <a href="a-machines.html">Machines</a>
+        <a href="a-server-setup.html" aria-current="page">Server setup</a>
+      </nav>
+      <div class="find"><span class="icon i-find"></span>Find a service<kbd>/</kbd></div>
+      <button type="button" class="me" aria-label="Your account">A</button>
+    </header>
+    <main>
+      <a class="back" href="a-server-setup.html"><span class="icon i-back"></span>Server setup</a>
+      <div class="title">
+        <span class="tile big" aria-hidden="true">Sp</span>
+        <div>
+          <h1>Set up Spotify</h1>
+          <p class="state muted"><span class="mark unset"></span>Not set up on this server</p>
+        </div>
+      </div>
+      <p class="lead">Spotify needs to know this server before anyone can connect. You do this once.</p>
+
+      <section class="panel pad">
+        <h2>On Spotify</h2>
+        <ol class="steps">
+          <li class="on-line first">
+            <span class="node num">1</span>
+            <div><p>Open your dashboard and select <b>Create app</b>. Any name and description will do.</p><a class="button wide" href="https://developer.spotify.com/dashboard">Open developer.spotify.com<span class="icon i-out"></span></a></div>
+          </li>
+          <li class="on-line ">
+            <span class="node num">2</span>
+            <div><p>Under <b>Redirect URIs</b>, add exactly this address.</p><div class="copy tall"><code>https://tools.uptonm.dev/<wbr />connectors/spotify/callback</code><button type="button" class="button"><span class="icon i-copy"></span>Copy</button></div></div>
+          </li>
+          <li class="on-line ">
+            <span class="node num">3</span>
+            <div><p>Tick <b>Web API</b>, then select <b>Save</b>.</p></div>
+          </li>
+          <li class="on-line last">
+            <span class="node num">4</span>
+            <div><p>Open <b>Settings</b>. Copy the client ID, then select <b>View client secret</b> and copy that too.</p><p class="secret"><span class="icon i-lock"></span>Holds a secret, so do this yourself</p></div>
+          </li>
+        </ol>
+      </section>
+
+      <section class="panel pad">
+        <h2>Bring back</h2>
+        <div class="field">
+          <label for="id">Client ID</label>
+          <input id="id" placeholder="32 letters and numbers" />
+        </div>
+        <div class="field">
+          <label for="secret">Client secret</label>
+          <input id="secret" type="password" />
+          <p>Encrypted when saved, and never shown again.</p>
+        </div>
+        <button type="button" class="button primary wide">Check and save</button>
+        <p class="after">Nothing is saved unless Spotify accepts both.</p>
+      </section>
+    </main>
+    <nav class="tabs">
+      <a href="a-connectors.html"><span class="icon i-plug"></span>Connectors</a>
+      <a href="a-activity.html"><span class="icon i-pulse"></span>Activity</a>
+      <a href="a-machines.html"><span class="icon i-machine"></span>Machines</a>
+      <a href="a-server-setup.html" aria-current="page"><span class="icon i-setup"></span>Server setup</a>
+    </nav>
+  </body>
+</html>

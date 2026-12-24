@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Activity</title>
+    <link rel="stylesheet" href="a.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="a-connectors.html" style="text-decoration: none">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 4.5v13M5 11h12" fill="none" stroke="var(--text)" stroke-width="2" />
+          <circle cx="5" cy="4.5" r="3" fill="var(--text)" />
+          <circle cx="5" cy="17.5" r="3" fill="var(--text)" />
+          <circle cx="17" cy="11" r="3" fill="var(--live)" />
+        </svg>
+        Agent Tools
+      </a>
+      <nav>
+        <a href="a-connectors.html">Connectors</a>
+        <a href="a-activity.html" aria-current="page">Activity</a>
+        <a href="a-machines.html">Machines</a>
+        <a href="a-server-setup.html">Server setup</a>
+      </nav>
+      <div class="find"><span class="icon i-find"></span>Find a tool<kbd>/</kbd></div>
+      <button type="button" class="me" aria-label="Your account">A</button>
+    </header>
+    <main>
+      <div class="head">
+        <div>
+          <h1>Activity</h1>
+          <p>Every call your agents made. Kept for 30 days.</p>
+        </div>
+        <div class="chips">
+          <a href="a-activity.html" aria-current="true">All <span>100</span></a>
+          <a href="a-activity.html">Failed <span>3</span></a>
+        </div>
+      </div>
+
+      <section class="panel pulse">
+        <div class="strip" aria-hidden="true"><i style="--h: 18%"></i><i style="--h: 18%"></i><i style="--h: 35%"></i><i style="--h: 20%"></i><i style="--h: 25%"></i><i style="--h: 61%"></i><i style="--h: 22%"></i><i style="--h: 25%"></i><i style="--h: 29%"></i><i style="--h: 20%"></i><i style="--h: 35%"></i><i style="--h: 18%"></i><i style="--h: 20%"></i><i style="--h: 61%"></i><i style="--h: 18%"></i><i style="--h: 20%"></i><i style="--h: 20%"></i><i style="--h: 22%"></i><i style="--h: 25%"></i><i style="--h: 35%"></i><i style="--h: 25%"></i><i style="--h: 22%"></i><i style="--h: 23%"></i><i style="--h: 29%"></i><i style="--h: 46%"></i><i style="--h: 25%"></i><i style="--h: 20%"></i><i style="--h: 35%"></i><i style="--h: 16%"></i><i style="--h: 35%"></i><i style="--h: 18%"></i><i style="--h: 61%"></i><i style="--h: 29%"></i><i style="--h: 18%"></i><i style="--h: 22%"></i><i style="--h: 20%"></i><i style="--h: 46%"></i><i style="--h: 35%"></i><i style="--h: 35%"></i><i style="--h: 18%"></i><i style="--h: 18%"></i><i style="--h: 46%"></i><i style="--h: 29%"></i><i style="--h: 20%"></i><i style="--h: 35%"></i><i style="--h: 18%"></i><i style="--h: 29%"></i><i style="--h: 18%"></i><i style="--h: 23%"></i><i style="--h: 20%"></i><i style="--h: 18%"></i><i style="--h: 29%"></i><i style="--h: 16%"></i><i style="--h: 20%"></i><i style="--h: 16%"></i><i style="--h: 23%"></i><i style="--h: 35%"></i><i style="--h: 35%"></i><i style="--h: 16%"></i><i style="--h: 35%"></i><i style="--h: 46%"></i><i style="--h: 46%"></i><i style="--h: 20%"></i><i style="--h: 18%"></i><i style="--h: 35%"></i><i style="--h: 16%"></i><i style="--h: 23%"></i><i style="--h: 29%"></i><i style="--h: 18%"></i><i style="--h: 20%"></i><i style="--h: 18%"></i><i style="--h: 23%"></i><i style="--h: 23%"></i><i style="--h: 18%"></i><i style="--h: 16%"></i><i style="--h: 20%"></i><i style="--h: 29%"></i><i style="--h: 16%"></i><i style="--h: 35%"></i><i style="--h: 22%"></i><i style="--h: 18%"></i><i style="--h: 29%"></i><i style="--h: 18%"></i><i style="--h: 16%"></i><i style="--h: 46%"></i><i style="--h: 23%"></i><i style="--h: 18%"></i><i style="--h: 22%"></i><i style="--h: 22%"></i><i class="x" style="--h: 100%"></i><i style="--h: 58%"></i><i style="--h: 16%"></i><i style="--h: 25%"></i><i class="x" style="--h: 22%"></i><i style="--h: 46%"></i><i style="--h: 29%"></i><i style="--h: 18%"></i><i class="x" style="--h: 16%"></i><i style="--h: 20%"></i><i style="--h: 23%"></i></div>
+        <p><span>Last 100 calls. Taller took longer.</span><span class="is-bad"><span class="mark failed"></span>3 failed</span></p>
+      </section>
+
+      <section class="panel calls">
+        <div class="cols"><span></span><span>Tool</span><span>From</span><span>Result</span><span>Took</span><span>When</span></div>
+        <h2 class="day">Today</h2>
+        <ul>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>github_get_pr_checks</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>macbook-pro</p>
+            <p class="result">Done</p>
+            <p class="took">0.6 s</p>
+            <p class="when">2 min ago</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>linear_update_issue</code></a></h3>
+            <p class="who"><span class="icon i-spark"></span>Claude on phone</p>
+            <p class="result">Done</p>
+            <p class="took">0.4 s</p>
+            <p class="when">8 min ago</p>
+          </li>
+          <li class="call bad">
+            <span class="mark failed" role="img" aria-label="Failed"></span>
+            <h3><a href="a-activity.html"><code>assistant_control_light</code></a></h3>
+            <p class="who"><span class="icon i-spark"></span>Claude on phone</p>
+            <p class="result is-bad">Failed</p>
+            <p class="took">0.2 s</p>
+            <p class="when">31 min ago</p>
+            <p class="why">Home box offline: agent-tools serve isn't running on it.</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>assistant_get_state</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>home-server</p>
+            <p class="result">Done</p>
+            <p class="took">0.3 s</p>
+            <p class="when">46 min ago</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>beszel_get_overview</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>dev-vps</p>
+            <p class="result">Done</p>
+            <p class="took">0.9 s</p>
+            <p class="when">1 hr ago</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>github_search_code</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>macbook-pro</p>
+            <p class="result">Done</p>
+            <p class="took">1.8 s</p>
+            <p class="when">2 hr ago</p>
+          </li>
+        </ul>
+        <h2 class="day">Yesterday</h2>
+        <ul>
+          <li class="call bad">
+            <span class="mark failed" role="img" aria-label="Failed"></span>
+            <h3><a href="a-activity.html"><code>google_gmail_list_threads</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>macbook-pro</p>
+            <p class="result is-bad">Failed</p>
+            <p class="took">0.5 s</p>
+            <p class="when">9:14 pm</p>
+            <p class="why">Google has ended this sign-in. Connect Google again on the Connectors page.</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>google_calendar_get_agenda</code></a></h3>
+            <p class="who"><span class="icon i-spark"></span>Claude on phone</p>
+            <p class="result">Done</p>
+            <p class="took">0.7 s</p>
+            <p class="when">6:02 pm</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>sonos_get_now_playing</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>home-server</p>
+            <p class="result">Done</p>
+            <p class="took">0.2 s</p>
+            <p class="when">5:47 pm</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>protect_take_snapshot</code></a></h3>
+            <p class="who"><span class="icon i-spark"></span>Claude on phone</p>
+            <p class="result">Done</p>
+            <p class="took">2.4 s</p>
+            <p class="when">5:31 pm</p>
+          </li>
+          <li class="call bad">
+            <span class="mark failed" role="img" aria-label="Failed"></span>
+            <h3><a href="a-activity.html"><code>vercel_list_deployments</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>dev-vps</p>
+            <p class="result is-bad">Failed</p>
+            <p class="took">10 s</p>
+            <p class="when">11:20 am</p>
+            <p class="why">Vercel didn't answer within 10 seconds. Nothing was changed.</p>
+          </li>
+          <li class="call">
+            <span class="mark done" role="img" aria-label="Done"></span>
+            <h3><a href="a-activity.html"><code>linear_create_issue</code></a></h3>
+            <p class="who"><span class="icon i-machine"></span>macbook-pro</p>
+            <p class="result">Done</p>
+            <p class="took">0.5 s</p>
+            <p class="when">10:58 am</p>
+          </li>
+        </ul>
+      </section>
+      <p class="more"><button type="button" class="button">Show older calls</button></p>
+    </main>
+    <nav class="tabs">
+      <a href="a-connectors.html"><span class="icon i-plug"></span>Connectors</a>
+      <a href="a-activity.html" aria-current="page"><span class="icon i-pulse"></span>Activity</a>
+      <a href="a-machines.html"><span class="icon i-machine"></span>Machines</a>
+      <a href="a-server-setup.html"><span class="icon i-setup"></span>Server setup</a>
+    </nav>
+  </body>
+</html>

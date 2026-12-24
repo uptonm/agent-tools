@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Direction A system</title>
+    <link rel="stylesheet" href="a.css" />
+    <style>
+      body { display: grid; grid-template-columns: 1fr 1fr; }
+      .half { padding: 44px 44px 48px; }
+      .half h2 { margin: 32px 0 2px; }
+      .half h2 + ul, .half h2 + dl, .half h2 + div, .half p + ul, .half p + div { margin-top: 12px; }
+      .half .line + p { margin-top: 10px; }
+      .sw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px 10px; }
+      .sw li { display: grid; font-size: 13px; line-height: 18px; }
+      .sw i { height: 44px; margin-bottom: 7px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-strong); }
+      .sw b, .st b { font-weight: 560; }
+      .sw code { color: var(--muted); font-size: 12px; line-height: 17px; }
+      .type div { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
+      .type dd { color: var(--muted); font-size: 13px; }
+      .space, .line { display: flex; align-items: end; gap: 18px; }
+      .line { align-items: center; gap: 10px; }
+      .space li { display: grid; justify-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+      .space i { border-radius: 3px; background: var(--line-strong); }
+      .st li { display: grid; grid-template-columns: 16px 150px 1fr; gap: 10px; align-items: center; height: 32px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .panel.lines { margin: 0; }
+      .lines li { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 16px; }
+      .focus { outline: 2px solid var(--text); outline-offset: 2px; }
+      .button.busy { background: transparent; color: var(--muted); }
+      .fields .field { margin: 0; align-content: start; }
+      .field .wrong { border-color: var(--bad); }
+      .field .wrongtext { display: flex; align-items: center; gap: 6px; color: var(--bad); }
+      .lab { font-weight: 560; }
+      .half .sw2 + p { margin-top: 0; }
+      .sw2 { height: 48px; }
+      .switch { position: relative; width: 42px; height: 26px; border-radius: 13px; box-shadow: inset 0 0 0 1.5px var(--field-line); }
+      .switch::after { position: absolute; top: 5px; left: 5px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); content: ""; }
+      .switch.on { background: var(--press); box-shadow: none; }
+      .switch.on::after { left: 21px; background: var(--on-press); }
+      .switch:not(.on) { margin-left: 10px; }
+    </style>
+  </head>
+  <body>
+    <section class="dark half">
+      <h1>Dark</h1>
+
+      <h2>Colour</h2>
+      <p class="muted">Colour only means state. Things you press stay neutral.</p>
+      <ul class="sw"><li><i style="background: var(--ground)"></i><b>Page</b><code>#0c0e0f</code></li><li><i style="background: var(--panel)"></i><b>Panel</b><code>#14171a</code></li><li><i style="background: var(--raised)"></i><b>Raised</b><code>#1d2226</code></li><li><i style="background: var(--line)"></i><b>Hairline</b><code>#262b2f</code></li><li><i style="background: var(--text)"></i><b>Text</b><code>#eef1f2</code></li><li><i style="background: var(--soft)"></i><b>Second text</b><code>#b9c1c6</code></li><li><i style="background: var(--muted)"></i><b>Quiet text</b><code>#929ca3</code></li><li><i style="background: var(--live)"></i><b>Live</b><code>#56dfb0</code></li><li><i style="background: var(--warn)"></i><b>Needs you</b><code>#f2c14e</code></li><li><i style="background: var(--bad)"></i><b>Failed</b><code>#ff8087</code></li></ul>
+
+      <h2>Type</h2>
+      <dl class="type">
+        <div><dt style="font-size: 28px; font-weight: 560; line-height: 34px; letter-spacing: -0.028em">Connectors</dt><dd>Title, 28/34</dd></div>
+        <div><dt style="font-size: 15px; font-weight: 600">Home lab</dt><dd>Section, 15/20</dd></div>
+        <div><dt style="font-weight: 560">Home Assistant</dt><dd>Row, 14/20. Phone 15.5/21</dd></div>
+        <div><dt class="soft">Fernwood, as Ada Moreno</dt><dd>Text, 14/20. Phone 15/21</dd></div>
+        <div><dt><code>linear_create_issue</code></dt><dd>Commit Mono, 12.5/20</dd></div>
+      </dl>
+
+      <h2>Spacing</h2>
+      <ul class="space"><li><i style="width: 4px; height: 4px"></i>4</li><li><i style="width: 8px; height: 8px"></i>8</li><li><i style="width: 12px; height: 12px"></i>12</li><li><i style="width: 16px; height: 16px"></i>16</li><li><i style="width: 20px; height: 20px"></i>20</li><li><i style="width: 24px; height: 24px"></i>24</li><li><i style="width: 36px; height: 36px"></i>36</li></ul>
+
+      <h2>Buttons</h2>
+      <div class="line"><button type="button" class="button primary">Connect</button><a class="button" href="a-server-setup.html">Set up</a><button type="button" class="button danger">Disconnect</button><button type="button" class="button primary focus">Focused</button><span class="button busy">Checking</span></div>
+      <p class="muted">34 px tall with a mouse, 44 px to the finger.</p>
+
+      <h2>Statuses</h2>
+      <ul class="st">
+        <li><span class="mark ok"></span><b class="is-ok">Connected</b><span class="muted">It answered</span></li>
+        <li><span class="mark attention"></span><b class="is-warn">Needs attention</b><span class="muted">Something only you can fix</span></li>
+        <li><span class="mark failed"></span><b class="is-bad">Failed or offline</b><span class="muted">With the reason beside it</span></li>
+        <li><span class="mark empty"></span><b class="">Not connected</b><span class="muted">Ready for you to connect</span></li>
+        <li><span class="mark unset"></span><b class="">Not set up</b><span class="muted">This server needs its app first</span></li>
+        <li><span class="mark cut"></span><b class="">Can't be reached</b><span class="muted">Something in front of it is down</span></li>
+      </ul>
+
+      <h2>The line</h2>
+      <p class="muted">Lit where calls get through, dashed where they don't.</p>
+      <div class="two">
+        <ul class="panel lines">
+          <li class="on-line first"><span class="node"><span class="mark ok"></span></span>Tunnel</li>
+          <li class="on-line"><span class="node"><span class="mark ok"></span></span>Home box</li>
+          <li class="on-line last"><span class="node"><span class="mark ok"></span></span>Sonos</li>
+        </ul>
+        <ul class="panel lines">
+          <li class="on-line first"><span class="node"><span class="mark ok"></span></span>Tunnel</li>
+          <li class="on-line dead"><span class="node"><span class="mark failed"></span></span>Home box</li>
+          <li class="on-line dead last"><span class="node"><span class="mark cut"></span></span>Sonos</li>
+        </ul>
+      </div>
+
+      <h2>Form fields</h2>
+      <div class="two fields">
+        <div class="field"><label for="d1">Default team <span class="muted">Optional</span></label><input id="d1" value="ENG" /><p>Used when an agent doesn't name a team.</p></div>
+        <div class="field"><label for="d2">Client ID</label><input id="d2" class="focus" placeholder="32 letters and numbers" /><p>With the cursor in it.</p></div>
+        <div class="field"><label for="d3">Client secret</label><input id="d3" type="password" value="notarealone" class="wrong" /><p class="is-bad wrongtext"><span class="mark failed"></span>Spotify didn't accept this secret.</p></div>
+        <div class="field"><span class="lab">Accept a self-signed certificate</span><div class="line sw2"><span class="switch on"></span>On<span class="switch"></span>Off</div><p>Only for a device you trust at home.</p></div>
+      </div>
+    </section>
+    <section class="light half">
+      <h1>Light</h1>
+
+      <h2>Colour</h2>
+      <p class="muted">Colour only means state. Things you press stay neutral.</p>
+      <ul class="sw"><li><i style="background: var(--ground)"></i><b>Page</b><code>#f1f3f3</code></li><li><i style="background: var(--panel)"></i><b>Panel</b><code>#ffffff</code></li><li><i style="background: var(--raised)"></i><b>Raised</b><code>#f0f2f3</code></li><li><i style="background: var(--line)"></i><b>Hairline</b><code>#dfe4e6</code></li><li><i style="background: var(--text)"></i><b>Text</b><code>#14181a</code></li><li><i style="background: var(--soft)"></i><b>Second text</b><code>#3d474d</code></li><li><i style="background: var(--muted)"></i><b>Quiet text</b><code>#59646a</code></li><li><i style="background: var(--live)"></i><b>Live</b><code>#08774f</code></li><li><i style="background: var(--warn)"></i><b>Needs you</b><code>#835600</code></li><li><i style="background: var(--bad)"></i><b>Failed</b><code>#bb2637</code></li></ul>
+
+      <h2>Type</h2>
+      <dl class="type">
+        <div><dt style="font-size: 28px; font-weight: 560; line-height: 34px; letter-spacing: -0.028em">Connectors</dt><dd>Title, 28/34</dd></div>
+        <div><dt style="font-size: 15px; font-weight: 600">Home lab</dt><dd>Section, 15/20</dd></div>
+        <div><dt style="font-weight: 560">Home Assistant</dt><dd>Row, 14/20. Phone 15.5/21</dd></div>
+        <div><dt class="soft">Fernwood, as Ada Moreno</dt><dd>Text, 14/20. Phone 15/21</dd></div>
+        <div><dt><code>linear_create_issue</code></dt><dd>Commit Mono, 12.5/20</dd></div>
+      </dl>
+
+      <h2>Spacing</h2>
+      <ul class="space"><li><i style="width: 4px; height: 4px"></i>4</li><li><i style="width: 8px; height: 8px"></i>8</li><li><i style="width: 12px; height: 12px"></i>12</li><li><i style="width: 16px; height: 16px"></i>16</li><li><i style="width: 20px; height: 20px"></i>20</li><li><i style="width: 24px; height: 24px"></i>24</li><li><i style="width: 36px; height: 36px"></i>36</li></ul>
+
+      <h2>Buttons</h2>
+      <div class="line"><button type="button" class="button primary">Connect</button><a class="button" href="a-server-setup.html">Set up</a><button type="button" class="button danger">Disconnect</button><button type="button" class="button primary focus">Focused</button><span class="button busy">Checking</span></div>
+      <p class="muted">34 px tall with a mouse, 44 px to the finger.</p>
+
+      <h2>Statuses</h2>
+      <ul class="st">
+        <li><span class="mark ok"></span><b class="is-ok">Connected</b><span class="muted">It answered</span></li>
+        <li><span class="mark attention"></span><b class="is-warn">Needs attention</b><span class="muted">Something only you can fix</span></li>
+        <li><span class="mark failed"></span><b class="is-bad">Failed or offline</b><span class="muted">With the reason beside it</span></li>
+        <li><span class="mark empty"></span><b class="">Not connected</b><span class="muted">Ready for you to connect</span></li>
+        <li><span class="mark unset"></span><b class="">Not set up</b><span class="muted">This server needs its app first</span></li>
+        <li><span class="mark cut"></span><b class="">Can't be reached</b><span class="muted">Something in front of it is down</span></li>
+      </ul>
+
+      <h2>The line</h2>
+      <p class="muted">Lit where calls get through, dashed where they don't.</p>
+      <div class="two">
+        <ul class="panel lines">
+          <li class="on-line first"><span class="node"><span class="mark ok"></span></span>Tunnel</li>
+          <li class="on-line"><span class="node"><span class="mark ok"></span></span>Home box</li>
+          <li class="on-line last"><span class="node"><span class="mark ok"></span></span>Sonos</li>
+        </ul>
+        <ul class="panel lines">
+          <li class="on-line first"><span class="node"><span class="mark ok"></span></span>Tunnel</li>
+          <li class="on-line dead"><span class="node"><span class="mark failed"></span></span>Home box</li>
+          <li class="on-line dead last"><span class="node"><span class="mark cut"></span></span>Sonos</li>
+        </ul>
+      </div>
+
+      <h2>Form fields</h2>
+      <div class="two fields">
+        <div class="field"><label for="l1">Default team <span class="muted">Optional</span></label><input id="l1" value="ENG" /><p>Used when an agent doesn't name a team.</p></div>
+        <div class="field"><label for="l2">Client ID</label><input id="l2" class="focus" placeholder="32 letters and numbers" /><p>With the cursor in it.</p></div>
+        <div class="field"><label for="l3">Client secret</label><input id="l3" type="password" value="notarealone" class="wrong" /><p class="is-bad wrongtext"><span class="mark failed"></span>Spotify didn't accept this secret.</p></div>
+        <div class="field"><span class="lab">Accept a self-signed certificate</span><div class="line sw2"><span class="switch on"></span>On<span class="switch"></span>Off</div><p>Only for a device you trust at home.</p></div>
+      </div>
+    </section>
+  </body>
+</html>
