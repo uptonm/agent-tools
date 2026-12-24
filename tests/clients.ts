@@ -12,6 +12,36 @@ function splitCookie(cookie: string): [string, string] {
   return [name, value.join("=")];
 }
 
+const decodeHtml = (html: string) =>
+  html
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&");
+
+/** What a page shows, without its scripts. */
+export const visible = (page: string) =>
+  decodeHtml(page.replace(/<script.*?<\/script>|<!--.*?-->/gs, ""));
+
+/** The first form on a page that contains `marker`: its HTML, and its hidden fields. */
+export function findForm(page: string, marker: string) {
+  const forms = page.match(/<form.*?<\/form>/gs) ?? [];
+  const html = forms.find((form) => form.includes(marker));
+  if (!html) throw new Error(`No form with ${marker}.`);
+  const attribute = (tag: string, name: string) =>
+    decodeHtml(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "");
+  const hidden = [...html.matchAll(/<input[^>]*type="hidden"[^>]*>/g)].map(
+    ([input]) => [attribute(input, "name"), attribute(input, "value")] as const,
+  );
+  return { action: attribute(html, "action"), hidden };
+}
+
+/** Fills in the form for a GitHub App made by hand. */
+export const githubFields = (fields: Record<string, string | File>) => ({
+  pastedKey: "",
+  keyFile: new File([], ""),
+  ...fields,
+});
+
 /** Everything that talks to the hosted app: machines, browsers and agents. */
 export async function createClients(stack: LocalStack) {
   // The CLI as people get it: one compiled file.
@@ -95,21 +125,18 @@ export async function createClients(stack: LocalStack) {
     return {
       open,
       /** Fills in and sends the first form that contains `marker`. */
-      async submit(path: string, marker: string, fields = {}) {
+      async submit(
+        path: string,
+        marker: string,
+        fields: Record<string, string | File> = {},
+      ) {
         const page = await (await open(path)).text();
-        const forms = page.match(/<form.*?<\/form>/gs) ?? [];
-        const form = forms.find((html) => html.includes(marker));
-        if (!form) throw new Error(`No form with ${marker} on ${path}.`);
         const body = new FormData();
-        for (const [input] of form.matchAll(
-          /<input[^>]*type="hidden"[^>]*>/g,
-        )) {
-          const attribute = (name: string) =>
-            input.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "";
-          body.append(attribute("name"), attribute("value"));
+        for (const [name, value] of findForm(page, marker).hidden) {
+          body.append(name, value);
         }
         for (const [name, value] of Object.entries(fields)) {
-          body.append(name, String(value));
+          body.append(name, value);
         }
         return { body, response: await open(path, { method: "POST", body }) };
       },

@@ -26,6 +26,7 @@
       "name": "@agent-tools/mcp",
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
+        "@agent-tools/github": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@clerk/nextjs": "7.15.3",
         "@clerk/shared": "4.55.0",
@@ -48,6 +49,7 @@
       "name": "@agent-tools/catalog",
       "dependencies": {
         "@agent-tools/discord": "workspace:*",
+        "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
         "@agent-tools/graphite": "workspace:*",
         "@agent-tools/internal": "workspace:*",
@@ -59,6 +61,13 @@
     },
     "packages/discord": {
       "name": "@agent-tools/discord",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "packages/github": {
+      "name": "@agent-tools/github",
       "dependencies": {
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
@@ -117,6 +126,7 @@
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/discord": "workspace:*",
+        "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
@@ -138,6 +148,8 @@
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],
 
     "@agent-tools/discord": ["@agent-tools/discord@workspace:packages/discord"],
+
+    "@agent-tools/github": ["@agent-tools/github@workspace:packages/github"],
 
     "@agent-tools/google": ["@agent-tools/google@workspace:packages/google"],
 

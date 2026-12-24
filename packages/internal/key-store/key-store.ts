@@ -1,6 +1,13 @@
 /** Every connector. Each tool's name starts with one of these. */
 export type Service =
-  "linear" | "vercel" | "discord" | "spotify" | "graphite" | "tts" | "google";
+  | "linear"
+  | "vercel"
+  | "discord"
+  | "spotify"
+  | "graphite"
+  | "tts"
+  | "google"
+  | "github";
 
 export interface KeyStore {
   /** Everything this user saved for a service, by field. Use `readFields` for typed values. */

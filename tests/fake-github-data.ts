@@ -1,0 +1,194 @@
+/** What the fake GitHub holds: one private repo that the App is installed on. */
+export const REPO = "octo/widgets";
+/** Exists, but the App isn't installed on it. Must look the same as a repo that doesn't exist. */
+export const HIDDEN_REPO = "octo/secret";
+
+/** More than one page of them. */
+export const installedRepos = [
+  REPO,
+  ...Array.from({ length: 34 }, (_, index) => `octo/repo-${index}`),
+].map((full_name) => ({ full_name }));
+
+const time = (minute: number) =>
+  `2026-01-01T00:${String(minute).padStart(2, "0")}:00Z`;
+const user = (login: string) => ({ __typename: "User", login });
+const page = <T>(nodes: T[], hasNextPage = false) => ({
+  nodes,
+  pageInfo: { hasNextPage, endCursor: hasNextPage ? "next" : null },
+});
+
+const run = (name: string, conclusion: string | null, minute: number) => ({
+  __typename: "CheckRun",
+  name,
+  status: conclusion ? "COMPLETED" : "IN_PROGRESS",
+  conclusion,
+  startedAt: time(minute),
+  detailsUrl: `https://github.com/${REPO}/runs/${minute}`,
+  checkSuite: {
+    workflowRun: { event: "pull_request", workflow: { name: "CI" } },
+  },
+});
+
+/** Two pages, so a reader that stops after one misses the failing status. */
+export const checkPages = [
+  page(
+    [
+      run("test", "FAILURE", 1),
+      run("test", "SUCCESS", 2),
+      run("lint", "FAILURE", 3),
+      run("docs", "SKIPPED", 4),
+      run("build", null, 5),
+      run("e2e", "CANCELLED", 6),
+    ],
+    true,
+  ),
+  page([
+    {
+      __typename: "StatusContext",
+      context: "deploy",
+      state: "ERROR",
+      targetUrl: null,
+      createdAt: time(7),
+    },
+  ]),
+];
+
+const pr = (number: number, author: object | null, fields = {}) => ({
+  number,
+  title: `Pull request ${number}`,
+  state: "OPEN",
+  isDraft: false,
+  author,
+  headRefName: `branch-${number}`,
+  baseRefName: "main",
+  url: `https://github.com/${REPO}/pull/${number}`,
+  createdAt: time(number),
+  updatedAt: time(number),
+  body: "",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  reviewDecision: null,
+  additions: 1,
+  deletions: 0,
+  changedFiles: 1,
+  mergedAt: null,
+  closedAt: null,
+  latestReviews: { nodes: [] },
+  labels: { nodes: [] },
+  reviewRequests: [] as string[],
+  statusCheckRollup: null as { contexts: unknown } | null,
+  ...fields,
+});
+
+const link = (number: number) => `https://github.com/${REPO}/pull/${number}`;
+
+export const prs = [
+  pr(
+    4,
+    { __typename: "Bot", login: "dependabot" },
+    { reviewRequests: ["mona"] },
+  ),
+  pr(3, user("mona"), {
+    body: `Stack: ${link(2)} ${link(3)} ${link(2)}\n${"x".repeat(20_000)}`,
+    reviewDecision: "CHANGES_REQUESTED",
+    latestReviews: {
+      nodes: [
+        {
+          author: user("hubot"),
+          state: "CHANGES_REQUESTED",
+          submittedAt: time(9),
+        },
+      ],
+    },
+    labels: { nodes: [{ name: "bug" }] },
+    statusCheckRollup: { contexts: checkPages[0] },
+  }),
+  pr(2, user("hubot"), { state: "MERGED", mergedAt: time(8) }),
+  pr(1, null, { state: "CLOSED", closedAt: time(8) }),
+];
+
+export const PATCH = "diff --git a/a.ts b/a.ts\n+added\n";
+/** For PR 4. The cap falls in the middle of a two-byte character. */
+export const LONG_PATCH = `+${"é".repeat(200_000)}`;
+export const files = Array.from({ length: 101 }, (_, index) => ({
+  filename: `file-${index}.ts`,
+}));
+
+const issue = (number: number, state: string, labels: string[]) => ({
+  number,
+  title: `Issue ${number}`,
+  state,
+  author: user("mona"),
+  createdAt: time(number),
+  updatedAt: time(number),
+  url: `https://github.com/${REPO}/issues/${number}`,
+  labels: { nodes: labels.map((name) => ({ name })) },
+  assignees: { nodes: [{ login: "hubot" }] },
+  body: "It broke.",
+  closedAt: state === "CLOSED" ? time(9) : null,
+  stateReason: state === "CLOSED" ? "COMPLETED" : null,
+  milestone: { title: "v2" },
+  comments: Array.from({ length: number === 11 ? 25 : 0 }, (_, index) => ({
+    author: user("hubot"),
+    createdAt: time(index),
+    body: index === 24 ? "y".repeat(5_000) : `Comment ${index}`,
+  })),
+});
+
+export const issues = [
+  issue(12, "OPEN", []),
+  issue(11, "OPEN", ["bug"]),
+  issue(10, "CLOSED", ["bug"]),
+];
+
+export const runs = [
+  { id: 900, branch: "main", status: "completed", conclusion: "failure" },
+  { id: 901, branch: "main", status: "completed", conclusion: "success" },
+  { id: 902, branch: "dev", status: "in_progress", conclusion: null },
+].map(({ id, branch, ...state }) => ({
+  id,
+  run_number: id - 890,
+  name: "CI",
+  display_title: `Run ${id}`,
+  head_branch: branch,
+  event: "push",
+  ...state,
+  created_at: time(1),
+  updated_at: time(3),
+  html_url: `https://github.com/${REPO}/actions/runs/${id}`,
+  run_attempt: 2,
+  run_started_at: time(1),
+  head_sha: "abc123",
+}));
+
+export const jobs = [
+  {
+    name: "test",
+    status: "completed",
+    conclusion: "failure",
+    started_at: time(1),
+    completed_at: time(2),
+    html_url: `https://github.com/${REPO}/actions/runs/900/job/1`,
+  },
+];
+
+export const releases = ["v2.0.0-rc.1", "v1.0.0"].map((tag) => ({
+  tag_name: tag,
+  name: null,
+  published_at: time(1),
+  prerelease: tag.includes("rc"),
+  draft: false,
+  html_url: `https://github.com/${REPO}/releases/tag/${tag}`,
+}));
+
+export const repo = {
+  name: "widgets",
+  full_name: REPO,
+  description: null,
+  default_branch: "main",
+  visibility: "private",
+  archived: false,
+  fork: false,
+  html_url: `https://github.com/${REPO}`,
+  pushed_at: time(1),
+};
