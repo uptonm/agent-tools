@@ -298,6 +298,12 @@ test("a name that Agent Tools looks up at home can't be changed there", async ()
   expect(await messageOf("delete_dns_name", { id: "dns-own" })).toStartWith(
     "Agent Tools itself needs tools.example.com",
   );
+  for (const leadsTo of ["10.0.20.300", "10.0.20", "a b", "nas/x"]) {
+    const input = { name: "new.home.arpa", leadsTo };
+    expect(await messageOf("create_dns_name", input)).toContain(
+      "Must be an IP address, or a name",
+    );
+  }
   expect(await messageOf("create_dns_name", create("nas.home.arpa"))).toBe(
     "That name leads somewhere already: A nas.home.arpa → 10.0.20.4. Delete that one first.",
   );

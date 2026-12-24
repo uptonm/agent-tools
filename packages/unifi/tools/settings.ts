@@ -63,6 +63,12 @@ const wifiTools = [
 const HOST_NAME =
   /^(?=.{1,127}$)([a-z0-9_]([a-z0-9_-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?\.?$/i;
 
+/** One kind of input, because a CLI flag can't be of several. */
+const isPlace = (place: string) =>
+  /^[\d.]+$/.test(place)
+    ? z.ipv4().safeParse(place).success
+    : z.ipv6().safeParse(place).success || HOST_NAME.test(place);
+
 const nameTools = [
   defineUnifiTool({
     name: "unifi_list_dns_names",
@@ -82,8 +88,8 @@ const nameTools = [
       name: text()
         .regex(HOST_NAME, "A full name, such as nas.home.arpa.")
         .describe("The full name, such as nas.home.arpa."),
-      leadsTo: z
-        .union([z.ipv4(), z.ipv6(), text().regex(HOST_NAME)])
+      leadsTo: text()
+        .refine(isPlace, "Must be an IP address, or a name such as nas.lan.")
         .describe("An IP address, or another name."),
     }),
     action: ({ name, leadsTo }) => `make ${name} lead to ${leadsTo} at home`,

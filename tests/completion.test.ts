@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { catalog } from "@agent-tools/catalog";
+import { flagsOf } from "../apps/cli/args";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
 
@@ -125,4 +127,8 @@ test("it says which shells it knows", () => {
     stderr:
       "invalid_input: Say for which shell: agent-tools completion <bash|zsh|fish>\n",
   });
+});
+
+test("every tool's inputs can be flags", () => {
+  for (const tool of catalog) expect(() => flagsOf(tool)).not.toThrow();
 });
