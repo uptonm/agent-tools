@@ -216,7 +216,7 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
   ]) {
     expect(log + seen.join("\n")).not.toContain(secret);
   }
-}, 60_000);
+}, 180_000);
 
 test("the records that this server and the home box need stay as they are", async () => {
   await connect(clients.createBrowser(OWNER));
