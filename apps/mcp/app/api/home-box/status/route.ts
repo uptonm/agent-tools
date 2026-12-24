@@ -1,11 +1,11 @@
 import type { HomeBoxStatus } from "@agent-tools/internal";
-import { resolveMachine, signedOut } from "../../../../auth/caller";
+import { resolveAnyMachine, signedOut } from "../../../../auth/caller";
 import { findUsableMachine } from "../../../../home-box/setup/plan";
 import { homeBoxStatus } from "../../../../home-box/status";
 
 /** Whether Home Connection works. The CLI asks, on the machine at home and on any other of the owner's. */
 export async function GET(request: Request): Promise<Response> {
-  const caller = await resolveMachine(request);
+  const caller = await resolveAnyMachine(request);
   const you =
     caller && (await findUsableMachine(caller.userId, caller.machineId));
   if (!you) return signedOut();

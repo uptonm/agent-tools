@@ -1,9 +1,9 @@
-import { resolveMachine, signedOut } from "../../../auth/caller";
+import { resolveMachine } from "../../../auth/caller";
 import { offeredConnectors } from "../../../offered";
 
 export async function GET(request: Request): Promise<Response> {
   const caller = await resolveMachine(request);
-  if (!caller) return signedOut();
+  if (caller instanceof Response) return caller;
   const offered = await offeredConnectors(caller.userId);
   return Response.json({
     tools: offered

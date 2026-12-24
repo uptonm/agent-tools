@@ -30,6 +30,7 @@ This works on Linux and on a Mac with Apple silicon, without sudo and without a 
 
 - Changing something needs `--confirm`. That stops a slip, and nobody who means it.
 - https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
+- **Home Connection's own sign-in is different.** It belongs to a service that's always on, so it can't use any tool. All it can do is get its own keys, ask whether Home Connection works, and get a newer CLI. The Machines page says which one it is. If you run `agent-tools serve` as your own user, that sign-in is limited in the same way, until you run `agent-tools login` again.
 - So sign in only machines where you trust everything that runs as your user. To take a machine's access away, press **Revoke** at https://tools.uptonm.dev/machines. It counts right away.
 
 ## Get the values `home` already has
@@ -234,11 +235,25 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 ## GitHub
 
-The tools act as a GitHub App of their own, never as you. On GitHub, the App may read and write contents, pull requests, issues, Actions and workflows. What an agent may do with that is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
+The tools act as a GitHub App of their own, never as you: what they write, GitHub shows as the App's. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
 A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
+
+These permissions of the App are for the tools that change something:
+
+| GitHub's permission, on **Read and write** | What the tools do with it                                                                           |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Issues                                     | Open, change, label and assign issues, and comment on them                                          |
+| Pull requests                              | Open and change pull requests, comment on them and review them                                      |
+| Contents                                   | Merge a pull request, add and delete branches, write one file as a commit, and publish a release    |
+| Actions                                    | Start, repeat and stop builds                                                                       |
+| Workflows                                  | Write a file that says what a build does. GitHub refuses that without it, and everything else works |
+
+If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
+
+On Allow, only labels and new branches don't wait for you. Everything else that changes something asks you each time. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
 **Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
@@ -252,16 +267,21 @@ The tools act as a bot, in the one server that you connect. They refuse every ot
 
 ## Vercel
 
-So far, the tools only read. `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
+The tools look at your projects and change them. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
 
-**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. On Vercel's page, select **Connect Account**, then **All Projects**. If you pick only some projects, the tools don't see the others. If Vercel opens a window for this, leave it open until it closes by itself: people report that Vercel undoes the installation otherwise. Then go back to the page on Agent Tools. You have 15 minutes for all of this. Vercel shows every permission that the integration asks for, and most of them are for reading and changing. Today's tools use four, and only to read:
+**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. On Vercel's page, select **Connect Account**, then **All Projects**. If you pick only some projects, the tools don't see the others. If Vercel opens a window for this, leave it open until it closes by itself: people report that Vercel undoes the installation otherwise. Then go back to the page on Agent Tools. You have 15 minutes for all of this. Vercel shows every permission that the integration asks for. The tools use these:
 
-| Vercel's permission | What the tools do with it                                       |
-| ------------------- | --------------------------------------------------------------- |
-| Deployments         | List deployments, and show their details and build logs         |
-| Projects            | List projects, and show their details and domains               |
-| Domains             | List the team's domains, and check whether each is set up right |
-| Teams               | Show which team is connected                                    |
+| Vercel's permission           | To look                                                         | To change                                                              |
+| ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Deployments                   | List deployments, and show their details and build logs         | Build one again, take it live, go back to an earlier one, stop, delete |
+| Projects                      | List projects, and show their details and domains               | Add, change, pause and delete projects, and give them domains          |
+| Project Environment Variables | List their names, and where they count                          | Set and delete them                                                    |
+| Domains                       | List the team's domains, and check whether each is set up right | Give a project a domain, and take it away                              |
+| Teams                         | Show which team is connected                                    | nothing                                                                |
+
+- **You approve every change,** also on Allow. The page shows what is there now and what would change.
+- **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
+- **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
@@ -289,7 +309,7 @@ To make the token:
 4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
 5. Copy the token now. Vercel shows it once.
 
-Such a token can't be read-only: it can change the team's projects. So far, the tools only read.
+Such a token can't be read-only: it can change the team's projects, and so can the tools.
 
 ## Google
 
@@ -347,7 +367,7 @@ Every change to DNS needs `--confirm`. Without it, the tool shows the record as 
 - A record that clashes with one that's there.
 - A change to a record that Agent Tools needs itself: for its own address, for signing in, or for Home Connection. Do those in Cloudflare's dashboard.
 
-For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
+For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and on Vercel, and say so.
 
 ## Home Connection
 
@@ -553,14 +573,16 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
 
-With that one press it gets the defaults, which the page shows you first. Each service has its own: lights and music are on Allow, for example, most of what can change something is on Ask me, and mail and cameras are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+With that one press it gets the defaults, which the page shows you first. Each service has its own: Home Assistant, Sonos and Linear are on Allow, for example, most others on Ask me, and Gmail, Drive and Protect are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
 
-On the same page you can disconnect an agent, and choose a level for each service. Some services have parts with a level each: Google has Gmail, Calendar and Drive. All of it counts from the agent's next call.
+On the same page you can disconnect an agent, and choose a level for each service. Google has three, for Gmail, Calendar and Drive. All of it counts from the agent's next call. When a newer Agent Tools can do more with a service, the level you chose counts for that too.
 
 - **Off:** it can't use the service, and doesn't see its tools.
 - **Read:** it looks and changes nothing.
 - **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking. A few tools still ask you each time, such as sending a message or changing a DNS record. The page names them.
+- **Allow:** it looks and changes, without asking.
+
+Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Read too. The page names them all.
 
 **Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
 

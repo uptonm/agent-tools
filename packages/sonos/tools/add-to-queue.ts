@@ -8,7 +8,7 @@ export const addToQueueTool = defineSonosTool({
   description:
     "Add something to the queue of a Sonos group, at the end or after the current track. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  alwaysAsks: true,
   input: z.strictObject({
     room: groupRoom,
     uri,

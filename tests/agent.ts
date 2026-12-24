@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { catalog } from "@agent-tools/catalog";
 import type { Service } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { OWNER } from "./fake-clerk";
@@ -7,7 +8,7 @@ import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
 import { levelsOf } from "./part-levels";
 
 /**
- * Agents that have to ask before they change something. They never sign in:
+ * Agents on Ask. They never sign in:
  * their calls run through the app's own code in this process, on the stack's
  * database and with its settings and `apps`. What the owner approves runs in
  * the stack's server. For one that signs in, see agent-client.ts.
@@ -44,8 +45,12 @@ export async function createAgents(
       return agent;
     }
     return {
-      call: async (tool: string, input: object) =>
-        callTool(await caller(), "mcp", tool, { ...input, confirm: true }),
+      async call(tool: string, input: object) {
+        const isLook =
+          catalog.find(({ name }) => name === tool)?.effect === "read";
+        const sent = isLook ? input : { ...input, confirm: true };
+        return callTool(await caller(), "mcp", tool, sent);
+      },
       /** Calls a tool that has to be approved. Returns the request's ID. */
       async ask(tool: string, input: object): Promise<string> {
         const result = await this.call(tool, input);

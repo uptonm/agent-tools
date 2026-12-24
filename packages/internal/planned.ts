@@ -31,11 +31,12 @@ export function definePlannedTool<Input extends z.ZodObject, Context>(
   { plan, ...definition }: PlannedTool<Input, Context>,
   connect: (context: ToolContext) => Promise<Context>,
 ): Tool {
-  return defineTool<Input>({
+  const tool: PreviewedTool<Input> = {
     ...definition,
     preview: async (input, context) =>
       (await plan(input, await connect(context))).description,
     run: async (input, context) =>
       (await plan(input, await connect(context))).apply(),
-  });
+  };
+  return defineTool<Input>(tool);
 }

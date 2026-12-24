@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { metaSchema } from "./commit";
 import { readyStateSchema } from "./deployment-state";
 import { timestampSchema } from "./timestamp";
 
@@ -20,6 +21,7 @@ const targetSchema = z
     url: z.string().nullish(),
     alias: z.array(z.string()).optional(),
     createdAt: timestampSchema,
+    meta: metaSchema,
   })
   .nullish();
 

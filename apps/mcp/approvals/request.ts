@@ -26,12 +26,12 @@ function checkLength({ inputSchema }: Tool, input: unknown): void {
   if (length <= MOST_CHARACTERS) return;
   throw new ToolError(
     "invalid_input",
-    `The owner has to read this before they approve it, and ${length} characters are too many. The limit is ${MOST_CHARACTERS}. Nothing was changed.`,
+    `The owner has to read this before they approve it, and ${length} characters are too many. The limit is ${MOST_CHARACTERS}. It didn't run.`,
   );
 }
 
 /**
- * Saves a confirmed call for the owner to decide about. Nothing runs. Throws
+ * Saves a call for the owner to decide about. Nothing runs. Throws
  * when the call can't work anyway, so the owner only sees what they can approve.
  */
 export async function requestApproval(
@@ -63,7 +63,7 @@ export async function requestApproval(
   if (!request) {
     throw new ToolError(
       "rate_limited",
-      "The owner still has too many of your requests to decide about, so this one wasn't saved. Nothing was changed. Wait until they have decided.",
+      "The owner still has too many of your requests to decide about, so this one wasn't saved and didn't run. Wait until they have decided.",
     );
   }
   const { id, status } = request;
@@ -72,7 +72,7 @@ export async function requestApproval(
     id,
     message:
       status === "waiting"
-        ? `The owner has to approve this first. Nothing was changed yet. To get the answer, ${getAnswer}. They have ${HOURS_TO_DECIDE} hours and may take a while, so tell them it's waiting, and check again later. Don't send this call again.`
+        ? `The owner has to approve this first, so it didn't run yet. To get the answer, ${getAnswer}. They have ${HOURS_TO_DECIDE} hours and may take a while, so tell them it's waiting, and check again later. Don't send this call again.`
         : `You sent this same call before, and the owner has decided. To get the answer, ${getAnswer}. Don't send this call again.`,
   };
 }

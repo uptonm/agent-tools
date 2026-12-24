@@ -14,8 +14,20 @@ export async function findMachine(token: string) {
     .where(
       and(eq(machines.tokenHash, hashOf(token)), isNull(machines.revokedAt)),
     )
-    .returning({ id: machines.id, userId: machines.userId });
+    .returning({
+      id: machines.id,
+      userId: machines.userId,
+      isHomeConnection: machines.isHomeConnection,
+    });
   return machine;
+}
+
+/** From now on, its sign-in is only good for Home Connection. Another sign-in on the same machine isn't touched. */
+export async function limitToHomeConnection(id: string): Promise<void> {
+  await db()
+    .update(machines)
+    .set({ isHomeConnection: true })
+    .where(and(eq(machines.id, id), eq(machines.isHomeConnection, false)));
 }
 
 export function listMachines(userId: string) {
@@ -27,6 +39,7 @@ export function listMachines(userId: string) {
       createdAt: machines.createdAt,
       lastSeenAt: machines.lastSeenAt,
       revokedAt: machines.revokedAt,
+      isHomeConnection: machines.isHomeConnection,
     })
     .from(machines)
     .where(eq(machines.userId, userId))

@@ -1,4 +1,4 @@
-import type { Connector } from "@agent-tools/internal";
+import { type Connector, partsOf } from "@agent-tools/internal";
 import { listLastCalls } from "../../../db/activity";
 import { listAgents } from "../../../db/agents";
 
@@ -17,13 +17,13 @@ export async function readUsage(
     listLastCalls(userId),
   ]);
   const connected = agents.filter(({ disconnectedAt }) => !disconnectedAt);
-  return ({ service, tools }) => ({
-    agents: connected.filter(
-      ({ levels }) => (levels.get(service) ?? "off") !== "off",
+  return (connector) => ({
+    agents: connected.filter(({ levels }) =>
+      partsOf(connector).some(({ id }) => (levels.get(id) ?? "off") !== "off"),
     ).length,
     // The newest call comes first.
     lastUsedAt: lastCalls.find(({ tool }) =>
-      tools.some(({ name }) => name === tool),
+      connector.tools.some(({ name }) => name === tool),
     )?.lastAt,
   });
 }

@@ -42,11 +42,6 @@ async function call(name: string, input: object = {}, fields = {}) {
 const idsIn = (output: { deployments: { id: string }[] }) =>
   output.deployments.map(({ id }) => id);
 
-test("every tool only reads", () => {
-  expect(vercel.tools).toHaveLength(7);
-  for (const { effect } of vercel.tools) expect(effect).toBe("read");
-});
-
 test("list_projects says when there are more", async () => {
   const first = await call("list_projects", { limit: 2 });
   expect(first).toEqual({
@@ -238,11 +233,14 @@ const ONE_OF_EACH: [string, object][] = [
   ["list_domains", {}],
   ["list_domains", { project: "site" }],
   ["get_domain", { domain: "www.example.com" }],
+  ["list_env_vars", { project: "site" }],
 ];
 
-test("every tool answers the same through the button as with a token", async () => {
+// Those that change something are in vercel-changes.test.ts.
+test("every tool that looks answers the same through the button as with a token", async () => {
   const names = new Set(ONE_OF_EACH.map(([name]) => `vercel_${name}`));
-  expect(names).toEqual(new Set(vercel.tools.map(({ name }) => name)));
+  const looks = vercel.tools.filter(({ effect }) => effect === "read");
+  expect(names).toEqual(new Set(looks.map(({ name }) => name)));
   for (const [name, input] of ONE_OF_EACH) {
     const before = countTokens();
     const answer = await run(name, input, connectedTo(FAKE_INSTALLATION));
@@ -269,7 +267,7 @@ test("the status check names the team, and only hints at a missing permission", 
   expect(await vercel.status(limited)).toEqual({
     team: FAKE_VERCEL_TEAM,
     warning:
-      "Vercel may be missing permissions: Domains. Each needs at least Read.",
+      "Vercel may be missing permissions: Domains. Each needs at least Read. Agent Tools may not change these on Vercel: Deployments, Project Environment Variables. Tools that do need Read and write for them.",
   });
   expect(await vercel.status(connectedTo(WITHOUT_TEAM_NAME))).toEqual({
     team: "team_1",

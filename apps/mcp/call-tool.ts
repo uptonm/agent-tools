@@ -31,7 +31,8 @@ export function callTool(
       const verdict = mayCall(caller, found.connector, found.tool);
       if (verdict === "run") return runTool(userId, found, input);
       if (verdict === "ask" && caller.kind === "agent") {
-        if (!isConfirmed(input)) {
+        // One that only looks takes no confirmation.
+        if (found.tool.effect !== "read" && !isConfirmed(input)) {
           // Set again, so that this can only ever be the tool's own refusal.
           return runTool(userId, found, { ...Object(input), confirm: false });
         }

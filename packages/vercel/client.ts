@@ -8,7 +8,9 @@ import { z } from "zod";
 
 const API = "https://api.vercel.com";
 
-const refusalSchema = z.object({ error: z.object({ message: z.string() }) });
+const refusalSchema = z.object({
+  error: z.object({ code: z.string().optional(), message: z.string() }),
+});
 
 type Query = Record<string, string | undefined>;
 
@@ -19,8 +21,19 @@ export interface VercelAccess {
   readonly team: Team;
   /** Asked for with each request, so it has to remember its answer. */
   token(): Promise<string>;
-  /** What it means when Vercel forbids something. Left out when only the token can be wrong. */
+  /** What it means when Vercel doesn't show something. Left out when only the token can be wrong. */
   readonly whenForbidden?: string;
+}
+
+interface Change<Data extends z.ZodType> {
+  method: "POST" | "PATCH" | "DELETE";
+  path: string;
+  query?: Query;
+  body?: object;
+  /** Left out when the answer says nothing. */
+  response?: Data;
+  /** The permissions that it takes, by their names on Vercel's pages. */
+  needs: string;
 }
 
 export interface VercelClient {
@@ -29,44 +42,91 @@ export interface VercelClient {
     query: Query,
     response: Data,
   ): Promise<z.output<Data>>;
+  /** Sent once. Without an answer, nobody knows whether it went through. */
+  change<Data extends z.ZodType = z.ZodUnknown>(
+    change: Change<Data>,
+  ): Promise<z.output<Data>>;
 }
 
-/** Talks to Vercel for the tools. It can only read. */
+/** Refusals in which Vercel says what's wrong with the request. */
+const EXPLAINED = [400, 402, 404, 409, 410, 422, 428];
+
+/** Talks to Vercel for the tools. */
 export function createVercelClient(access: VercelAccess): VercelClient {
+  /** What Vercel says about a refusal. */
+  function readRefusal(token: string, body: unknown) {
+    const { data } = refusalSchema.safeParse(body);
+    const { code, message = "" } = data?.error ?? {};
+    return { code, reason: message.replaceAll(token, "[token]") };
+  }
+
   function explain(
     token: string,
     body: unknown,
     status: number,
   ): ToolError | undefined {
-    if (status === 403 && access.whenForbidden) {
-      return new ToolError("unauthorized", access.whenForbidden);
-    }
-    if (status !== 404 && status !== 400) return undefined;
-    const refusal = refusalSchema.safeParse(body);
-    if (!refusal.success) return undefined;
-    const reason = refusal.data.error.message.replaceAll(token, "[token]");
+    const { reason } = readRefusal(token, body);
+    if (!reason || !EXPLAINED.includes(status)) return undefined;
     return new ToolError(
       status === 404 ? "not_found" : "invalid_input",
       `Vercel: ${reason}`,
     );
   }
 
+  function addressOf(path: string, query: Query = {}): string {
+    const url = new URL(path, API);
+    for (const [name, value] of Object.entries({ ...access.team, ...query })) {
+      if (value !== undefined) url.searchParams.set(name, value);
+    }
+    return url.href;
+  }
+
   return {
     async get(path, query, response) {
-      const url = new URL(path, API);
-      for (const [name, value] of Object.entries({
-        ...access.team,
-        ...query,
-      })) {
-        if (value !== undefined) url.searchParams.set(name, value);
-      }
       const token = await access.token();
       return requestJson({
-        url: url.href,
+        url: addressOf(path, query),
         headers: { authorization: `Bearer ${token}` },
         response,
         effect: "read",
-        explain: (body, status) => explain(token, body, status),
+        explain: (body, status) =>
+          status === 403 && access.whenForbidden
+            ? new ToolError("unauthorized", access.whenForbidden)
+            : explain(token, body, status),
+      });
+    },
+
+    async change<Data extends z.ZodType = z.ZodUnknown>({
+      method,
+      path,
+      query,
+      body,
+      response,
+      needs,
+    }: Change<Data>): Promise<z.output<Data>> {
+      const token = await access.token();
+      return requestJson({
+        url: addressOf(path, query),
+        headers: { authorization: `Bearer ${token}` },
+        effect: "write",
+        // Vercel wants a body with a POST, also when there's nothing to say.
+        ...(method === "POST" ? { body: body ?? {} } : { method, body }),
+        // biome-ignore lint/suspicious/noExplicitAny: nobody reads an answer without a schema.
+        response: response ?? (z.unknown() as any),
+        explain(refused, status) {
+          if (status !== 403) return explain(token, refused, status);
+          const { code, reason } = readRefusal(token, refused);
+          // It also says 403 for a domain or a variable that it won't take.
+          if (reason && code !== "forbidden") {
+            return new ToolError("unauthorized", `Vercel: ${reason}`);
+          }
+          return new ToolError(
+            "unauthorized",
+            access.whenForbidden
+              ? `Vercel doesn't let Agent Tools change that. On Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.`
+              : "Vercel doesn't let this access token change that.",
+          );
+        },
       });
     },
   };

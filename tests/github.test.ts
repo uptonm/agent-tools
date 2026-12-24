@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
-import { partsOf } from "@agent-tools/internal";
 import { rerouteGithub } from "./fake-github";
 import { HIDDEN_REPO, REPO } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
@@ -48,15 +47,15 @@ async function errorOf(running: Promise<unknown>): Promise<string> {
 const numbersIn = (rows: { number: number }[]) =>
   rows.map(({ number }) => number);
 
-test("whatever looks is in the part that was there before, and only that", () => {
-  const [first, ...others] = partsOf(github);
-  expect(first).toMatchObject({ id: "github", startsWith: "read" });
-  expect(first?.tools).toHaveLength(12);
-  for (const { effect } of first?.tools ?? []) expect(effect).toBe("read");
-  for (const { startsWith, tools } of others) {
-    expect(startsWith).toBe("ask");
-    for (const { effect } of tools) expect(effect).not.toBe("read");
-  }
+test("the owner approves every change but two, whatever the agent may do", () => {
+  const free = github.tools.filter(
+    ({ effect, alwaysAsks }) => effect !== "read" && !alwaysAsks,
+  );
+  // Both are harmless, and easy to undo.
+  expect(free.map(({ name }) => name).toSorted()).toEqual([
+    "github_create_branch",
+    "github_label_issue",
+  ]);
 });
 
 test("get_repo", async () => {

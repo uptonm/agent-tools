@@ -2,7 +2,7 @@ import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
-import { parts } from "./parts";
+import { tools } from "./tools";
 
 export { readRelease } from "./operations/release-files";
 
@@ -25,9 +25,9 @@ export const github: Connector = {
     ],
   },
   runsOn: "hosted",
-  access: parts,
+  access: "ask",
   fields,
   connection,
-  tools: parts.flatMap(({ tools }) => tools),
+  tools,
   status: async (context) => checkStatus(await connect(context)),
 };
