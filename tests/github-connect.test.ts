@@ -2,13 +2,15 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
 import { unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
-import { createClients, visible } from "./clients";
+import { createClients, factsOn, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { REPO } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** GitHub from the Connect button to every tool. */
+
+const PAGE = "/connectors/github";
 
 let stack: LocalStack;
 let database: Pool;
@@ -34,7 +36,7 @@ beforeEach(async () => {
 
 const createBrowser = (userId = OWNER) => clients.createBrowser(userId);
 
-const see = async (path = "/connectors", browser = createBrowser()) =>
+const see = async (path = PAGE, browser = createBrowser()) =>
   visible(await (await browser.open(path)).text());
 
 /** Follows one address in a browser. Returns where it leads. */
@@ -66,14 +68,16 @@ test("Connect finds an App that's installed already, and Disconnect only forgets
   const browser = createBrowser();
   const { app } = await clients.setUpGithub(browser);
   const page = await see();
-  expect(page).toContain(`Working. octo, ${app.slug}, 35 repos`);
-  expect(page).toContain("Only forgets it here.");
+  expect(stateOn(page)).toBe("Working");
+  expect(factsOn(page)).toMatchObject({
+    Account: "octo",
+    App: app.slug,
+    Repos: "35 repos",
+  });
+  expect(page).toContain("Disconnecting only forgets it here.");
   expect(page).toContain("https://github.com/settings/installations");
 
-  const { response } = await browser.submit(
-    "/connectors",
-    ">Disconnect GitHub",
-  );
+  const { response } = await browser.submit(PAGE, ">Disconnect GitHub");
   const back = new URL(response.headers.get("location") ?? "", stack.app);
   expect(await seeAt(back, browser)).toContain(
     "GitHub is disconnected here. The app is still installed on GitHub, until you remove it there.",
@@ -81,7 +85,7 @@ test("Connect finds an App that's installed already, and Disconnect only forgets
   expect(app.isInstalled).toBe(true);
   expect(await countConnections()).toBe(0);
   // It isn't picked up again by looking at the page.
-  expect(await see("/connectors", browser)).toContain("Not connected.");
+  expect(await see(PAGE, browser)).toContain(">Connect GitHub<");
 
   const machine = await clients.createSignedInMachine();
   expect((await machine.run("github", "get-repo")).stderr).toBe(
@@ -99,25 +103,25 @@ test("without a Setup URL, the page picks up the installation when the user come
     `https://github.com/apps/${app.slug}/installations/new`,
   );
   // Back too early: nothing to pick up yet.
-  expect(await see("/connectors", browser)).toContain("Not connected.");
+  expect(await see(PAGE, browser)).toContain(">Connect GitHub<");
   expect(stack.github.install(install)).toBeUndefined();
 
   // A browser that didn't press Connect isn't connected by looking.
-  expect(await see()).toContain("Not connected.");
+  expect(await see()).toContain(">Connect GitHub<");
   expect(await countConnections()).toBe(0);
-  expect(await see("/connectors", browser)).toContain("Working. octo");
+  expect(factsOn(await see(PAGE, browser)).Account).toBe("octo");
   expect(await countConnections()).toBe(1);
 
   // Once disconnected, it stays that way in this browser too.
-  await browser.submit("/connectors", ">Disconnect GitHub");
-  expect(await see("/connectors", browser)).toContain("Not connected.");
+  await browser.submit(PAGE, ">Disconnect GitHub");
+  expect(await see(PAGE, browser)).toContain(">Connect GitHub<");
 
   // The App was removed on GitHub: the page says so and offers a way out.
   await connect(browser);
   app.isInstalled = false;
   const page = await see();
   expect(page).toContain("isn't installed there any more");
-  expect(page).toContain("Reconnect GitHub");
+  expect(page).toContain(">Connect again<");
 });
 
 test("a public App isn't connected to", async () => {
@@ -143,7 +147,7 @@ test("GitHub sends the user back when the App has a Setup URL", async () => {
   if (!installed) throw new Error("GitHub didn't come back.");
   const done = await seeAt(await goTo(browser, installed), browser);
   expect(done).toContain("GitHub is connected.");
-  expect(done).toContain("Working. octo");
+  expect(factsOn(done).Account).toBe("octo");
 });
 
 test("a way back from GitHub that this browser didn't start is refused", async () => {
@@ -173,7 +177,7 @@ test("a way back from GitHub that this browser didn't start is refused", async (
 
   // With the right state, the ID in the address still doesn't matter.
   const right = await connect(browser);
-  expect(right.pathname).toBe("/connectors");
+  expect(right.pathname).toBe(PAGE);
   const { rows } = await database.query(
     "select encrypted_values from connections",
   );
@@ -189,10 +193,10 @@ test("a way back from GitHub that this browser didn't start is refused", async (
 test("every tool gives the same answer in the compiled CLI and over MCP", async () => {
   const browser = createBrowser();
   await clients.setUpGithub(browser);
-  await browser.submit("/connectors", 'name="defaultRepo"', {
+  await browser.submit(PAGE, 'name="defaultRepo"', {
     defaultRepo: REPO,
   });
-  expect(await see()).toContain("Working. octo");
+  expect(factsOn(await see()).Account).toBe("octo");
 
   const machine = await clients.createSignedInMachine();
   const token = await machine.token();

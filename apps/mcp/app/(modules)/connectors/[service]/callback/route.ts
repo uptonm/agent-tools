@@ -3,6 +3,8 @@ import { attempt } from "../../../../../attempt";
 import { requireOwner } from "../../../../../auth/clerk";
 import { findConnector } from "../../../../../check-connector";
 import { wayOf } from "../../../../../connect/connect";
+import { offeredConnectors } from "../../../../../offered";
+import { pathOf } from "../../draft";
 import { noticePath } from "../../notice";
 
 /** Where a service sends the browser back to after its own sign-in page. */
@@ -19,10 +21,15 @@ export async function GET(
 
   const answer = new URL(request.url).searchParams;
   const result = await attempt(() => way.finish(userId, connector, answer));
+  // One that this server doesn't offer has no page of its own.
+  const hasPage = (await offeredConnectors(userId)).includes(connector);
   redirect(
     noticePath(
       userId,
-      result.ok ? `${connector.label} is connected.` : result.error.message,
+      hasPage ? pathOf(connector.service) : "/connectors",
+      result.ok
+        ? { text: `${connector.label} is connected.` }
+        : { text: result.error.message, tone: "danger" },
     ),
   );
 }

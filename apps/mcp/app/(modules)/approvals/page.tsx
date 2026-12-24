@@ -6,9 +6,9 @@ import {
   readRequest,
   tidyRequests,
 } from "../../../db/approvals";
+import { lengthOf } from "../../../time";
 import { PlainPage } from "../../plain-page";
 import { Untrusted } from "../../untrusted";
-import { lengthOf } from "./length-of";
 import { Outcome } from "./outcome";
 import { UnsureRequest, WaitingRequest } from "./request";
 

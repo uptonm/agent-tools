@@ -14,9 +14,9 @@ export async function checkStatus({ client, defaultTeam }: LinearContext) {
   const { viewer, organization } = await client.query(WHO, {}, whoSchema);
   const team = await findTeamIfGiven(client, defaultTeam);
   return {
+    organization: organization.name,
     user: viewer.name,
     email: viewer.email,
-    organization: organization.name,
     defaultTeam: team?.key ?? null,
   };
 }

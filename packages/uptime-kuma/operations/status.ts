@@ -6,12 +6,12 @@ import { summarize } from "./monitors";
 export async function checkStatus(settings: KumaSettings) {
   const { monitors, worst } = summarize(await readBoard(settings));
   return {
+    monitors: String(monitors.total),
+    down: String(monitors.down),
+    worst,
     access:
       settings.mode === "signed-in"
         ? `signed in as ${settings.username}`
         : `status page ${settings.slug}`,
-    monitors: String(monitors.total),
-    down: String(monitors.down),
-    worst,
   };
 }

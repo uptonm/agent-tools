@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { seal, ToolError } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
 import { Pool } from "pg";
-import { createClients, visible } from "./clients";
+import { createClients, factsOn, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 import { approve, LINEAR_APP } from "./fake-linear-sign-in";
@@ -30,12 +30,9 @@ beforeEach(async () => {
   await database.query("delete from connector_fields");
 });
 
-const see = async (path = "/connectors") =>
+/** What Linear's own page shows. */
+const see = async (path = "/connectors/linear") =>
   visible(await (await clients.createBrowser(OWNER).open(path)).text());
-
-/** Linear's part of a page. */
-const seeLinear = async (path?: string) =>
-  (await see(path)).match(/<section id="linear">.*?<\/section>/s)?.[0] ?? "";
 
 /** As the form saved it before there was a Connect button. */
 async function saveOldKey() {
@@ -67,17 +64,16 @@ test("the old key works until Linear is connected, through every step on the way
 
   // This server has no Linear app, so there is nothing to connect. The key still works.
   expect((await callBoth()).exitCode).toBe(0);
-  // The status comes in after the rest, at the end of the page.
-  const WORKING = "Working. Ada Owner";
-  expect(await see()).toContain(WORKING);
-  let page = await seeLinear();
+  let page = await see();
+  expect(stateOn(page)).toBe("Working");
+  expect(factsOn(page)).toMatchObject({ Organization: "Example" });
   expect(page).not.toContain(">Connect Linear<");
   expect(page).not.toContain(OLD);
   expect(page).not.toContain('name="apiKey"');
 
   await stack.deploy({ linear: LINEAR_APP });
   expect((await callBoth()).exitCode).toBe(0);
-  page = await seeLinear();
+  page = await see();
   expect(page).toContain(OLD);
   expect(page).toContain(">Connect Linear<");
 
@@ -87,31 +83,32 @@ test("the old key works until Linear is connected, through every step on the way
   await browser.open(
     `/connectors/linear/callback?error=access_denied&state=${state}`,
   );
-  expect(await seeLinear()).toContain(OLD);
+  expect(await see()).toContain(OLD);
 
   await clients.connectLinear(browser);
   expect((await callBoth()).exitCode).toBe(0);
-  expect(await see()).toContain(WORKING);
-  page = await seeLinear();
+  page = await see();
+  expect(stateOn(page)).toBe("Working");
+  expect(factsOn(page)).toMatchObject({ Organization: "Example" });
   expect(page).not.toContain(OLD);
   expect(page).toContain(">Disconnect Linear<");
 
   // When the sign-in ends, the old key doesn't quietly take over.
-  await browser.submit("/connectors", ">Disconnect Linear");
+  await browser.submit("/connectors/linear", ">Disconnect Linear");
   await clients.connectLinear(browser, { isRemoved: true });
   expect((await callBoth()).stderr).toBe(
     "unauthorized: Linear doesn't accept this sign-in. Connect Linear again on the Connectors page.\n",
   );
   const back = approve(
-    await clients.pressConnect(browser, "Linear", "Reconnect"),
+    await clients.pressConnect(browser, "Linear", "Sign in again"),
   );
   await browser.open(back.pathname + back.search);
   expect((await callBoth()).exitCode).toBe(0);
 
   // Disconnecting goes back to it, and the page says so.
-  await browser.submit("/connectors", ">Disconnect Linear");
+  await browser.submit("/connectors/linear", ">Disconnect Linear");
   expect((await callBoth()).exitCode).toBe(0);
-  expect(await seeLinear()).toContain(OLD);
+  expect(await see()).toContain(OLD);
 });
 
 test("only this browser's own sign-in connects, and Disconnect ends it at Linear", async () => {
@@ -147,9 +144,9 @@ test("only this browser's own sign-in connects, and Disconnect ends it at Linear
   const create = ["create-issue", "--title=Hi", "--team=ENG", "--confirm"];
   expect((await machine.run("linear", ...create)).stderr).toBe("");
 
-  await browser.submit("/connectors", ">Disconnect Linear");
+  await browser.submit("/connectors/linear", ">Disconnect Linear");
   expect(await savedConnection()).toBeUndefined();
-  expect(await seeLinear()).toContain("Not connected.");
+  expect(await see()).toContain(">Connect Linear<");
   expect((await machine.run("linear", "list-teams")).stderr).toBe(
     "missing_key: Linear isn't connected. Connect it on the Connectors page.\n",
   );
@@ -163,7 +160,7 @@ test("only this browser's own sign-in connects, and Disconnect ends it at Linear
     "unauthorized: Linear doesn't accept this sign-in.",
   );
   // It's gone at Linear already, so this only forgets it here.
-  await browser.submit("/connectors", ">Disconnect Linear");
+  await browser.submit("/connectors/linear", ">Disconnect Linear");
   expect(await savedConnection()).toBeUndefined();
 });
 

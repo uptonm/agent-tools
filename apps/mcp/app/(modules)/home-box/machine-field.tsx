@@ -1,23 +1,29 @@
+import { SelectField } from "../../../design/field";
+
 export interface MachineChoice {
   id: string;
   name: string;
   system: string;
 }
 
-export function MachineField({ machines }: { machines: MachineChoice[] }) {
+export function MachineField({
+  machines,
+  chosen,
+}: {
+  machines: MachineChoice[];
+  chosen?: string | undefined;
+}) {
+  const first = machines.find(({ id }) => id === chosen) ?? machines[0];
   return (
-    <p>
-      <label>
-        Machine{" "}
-        <select name="machineId" required>
-          {machines.map(({ id, name, system }) => (
-            <option key={id} value={id}>
-              {name} ({system})
-            </option>
-          ))}
-        </select>
-      </label>{" "}
-      <small>Only this machine can get the agent-tools token.</small>
-    </p>
+    <SelectField
+      label="Machine"
+      help="Only this machine can get the agent-tools token."
+      name="machineId"
+      defaultValue={first?.id ?? ""}
+      options={machines.map(({ id, name, system }) => ({
+        value: id,
+        label: `${name} (${system})`,
+      }))}
+    />
   );
 }

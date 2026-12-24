@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { createAgent } from "./agent-client";
 import { startServe } from "./cli-binary";
-import { createClients, visible } from "./clients";
+import { createClients, stateOn, visible } from "./clients";
 import { APP_HOST, CLERK_OWNER, OWNER, startFakeClerk } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { startFakeHomeAssistant } from "./fake-home-assistant";
@@ -99,11 +99,14 @@ async function checkEverythingWorks() {
     expect({ command, exitCode, stderr }).toMatchObject({ exitCode: 0 });
   }
 
-  const page = await see("/connectors");
-  expect(page).toContain("Disconnect Linear");
-  expect(page).toContain("Disconnect Home Assistant");
+  for (const [service, button] of [
+    ["linear", "Disconnect Linear"],
+    ["assistant", "Disconnect Home Assistant"],
+  ] as const) {
+    expect(await see(`/connectors/${service}`)).toContain(button);
+  }
   expect(await see("/machines")).toContain(">Revoke<");
-  expect(await see("/home-box")).toContain("<h2>Online</h2>");
+  expect(stateOn(await see("/home-box"))).toStartWith("Online");
   expect(await see("/agents")).toContain("Muse");
 
   const waiting = await askToComment("Asked before the owner looks");

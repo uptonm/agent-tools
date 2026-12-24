@@ -19,6 +19,12 @@ export const cloudflare: Connector = {
   service: "cloudflare",
   label: "Cloudflare",
   about: "domains, DNS and tunnels",
+  cardText: "DNS, tunnels and access.",
+  group: "infrastructure",
+  abilities: {
+    look: ["See domains and DNS records", "See tunnels and who has access"],
+    change: ["Create, change and delete DNS records"],
+  },
   runsOn: "hosted",
   fields,
   connection,

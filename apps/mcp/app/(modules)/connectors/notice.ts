@@ -7,18 +7,19 @@ const noticeSchema = z.object({
   text: z.string(),
   /** Where to go on, at the service. */
   link: z.url().optional(),
+  /** `bad` when what the user wanted didn't happen. */
+  tone: z.enum(["success", "info", "danger"]).default("success"),
 });
 export type Notice = z.output<typeof noticeSchema>;
 
 /** A page with a message. Sealed, so a link from elsewhere can't put words on it. */
 export function noticePath(
   userId: string,
-  text: string,
-  link?: string,
-  page: "/connectors" | "/home-box" = "/connectors",
+  page: string,
+  notice: z.input<typeof noticeSchema>,
 ) {
-  const notice = seal(userId, PURPOSE, JSON.stringify({ text, link }));
-  return `${page}?${new URLSearchParams({ notice })}`;
+  const sealed = seal(userId, PURPOSE, JSON.stringify(notice));
+  return `${page}?${new URLSearchParams({ notice: sealed })}`;
 }
 
 export function readNotice(

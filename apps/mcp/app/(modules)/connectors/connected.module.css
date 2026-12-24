@@ -1,0 +1,80 @@
+.room {
+  container-type: inline-size;
+}
+
+.name,
+.state {
+  display: flex;
+  align-items: center;
+}
+
+.name {
+  gap: var(--space-12);
+  font-weight: 500;
+}
+
+.name > :last-child:not(a) {
+  margin-left: calc(var(--space-6) * -1);
+}
+
+.state {
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.name a {
+  color: var(--text-strong);
+  text-decoration: none;
+}
+
+/* All of the row is the link. */
+.table tbody tr {
+  position: relative;
+}
+
+.name a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.name a:focus-visible {
+  outline: none;
+}
+
+.name a:focus-visible::after {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.table td:not(:first-child, :last-child) {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.rows {
+  /* A row has room of its own. */
+  margin: 0 calc(var(--space-8) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.room:first-child > .rows {
+  margin-top: calc(var(--space-16) * -1);
+}
+
+.bad {
+  color: var(--danger-text);
+}
+
+@container (width >= 700px) {
+  .rows {
+    display: none;
+  }
+}
+
+@container (width < 700px) {
+  .table {
+    display: none;
+  }
+}

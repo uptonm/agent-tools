@@ -1,0 +1,102 @@
+/* The kit has no gap in it, because a page of its own is only one part. */
+.page {
+  width: 100%;
+}
+
+.top {
+  padding-bottom: var(--space-24);
+}
+
+.rest {
+  padding-top: 0;
+}
+
+.rail {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 var(--space-32) var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* Where there's room for the kit's rail, next to a page that is still wide enough to read. */
+@media (width >= 1100px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto 1fr;
+    gap: 0 var(--space-8);
+  }
+
+  .rail {
+    grid-area: 1 / 2 / span 2;
+    padding: var(--space-8) var(--space-8) var(--space-8) 0;
+  }
+}
+
+.title {
+  margin-bottom: var(--space-24);
+}
+
+.title > :last-child {
+  margin-bottom: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.stack > :global(.ls-ihead):not(:last-child) {
+  margin-bottom: var(--space-12);
+}
+
+.action {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (width <= 768px) {
+  .rail {
+    padding: 0 var(--space-16) var(--space-12);
+  }
+
+  .action {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--layer-header);
+    padding: var(--space-12) var(--space-16)
+      calc(var(--space-12) + env(safe-area-inset-bottom));
+    border-top: var(--hairline) solid var(--border-panel);
+    background: var(--bg-panel);
+  }
+
+  /* The kit's own place for it would stay empty. */
+  :global(.ls-ihead .a):has(> .action) {
+    display: contents;
+  }
+
+  .action > *,
+  .action :global(.ls-btn) {
+    flex: 1;
+  }
+
+  .action > form {
+    display: flex;
+  }
+
+  /* What the bar covers. */
+  :global(.ls-shell):has(.action) .page:last-child {
+    padding-bottom: calc(
+      var(--touch) +
+      2 *
+      var(--space-12) +
+      var(--space-24) +
+      env(safe-area-inset-bottom)
+    );
+  }
+}

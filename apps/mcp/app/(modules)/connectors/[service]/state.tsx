@@ -1,0 +1,93 @@
+import { Button, InlineAlert } from "@agent-tools/design-kit";
+import type { Connector } from "@agent-tools/internal";
+import { hasServerApp } from "../../../../connect/saved";
+import { SubmitButton } from "../../../../design/submit-button";
+import { connect } from "../actions";
+import { check } from "../check";
+import { CheckState } from "../check-state";
+import { HomeProblem } from "../home";
+
+interface Props {
+  connector: Connector;
+  userId: string;
+}
+
+/** How the connector is doing. */
+export async function State({ connector, userId }: Props) {
+  const result = await check(connector, userId);
+  return <CheckState connector={connector} result={result} />;
+}
+
+/** What's wrong, and the one thing to do about it. Nothing when it works. */
+export async function Problem({ connector, userId }: Props) {
+  const result = await check(connector, userId);
+  if (result.ok) return null;
+  const { label } = connector;
+  const { code, message } = result.error;
+  // Without its app on this server, only an old key works, and nothing can be connected.
+  const connection = hasServerApp(connector) ? connector.connection : undefined;
+  const isSignIn = connection?.kind === "oauth";
+  const again = connection && (
+    <Again
+      connector={connector}
+      verb={isSignIn ? "Sign in again" : "Connect again"}
+    />
+  );
+  switch (code) {
+    case "home_box_offline":
+      return <HomeProblem userId={userId} />;
+    case "home_box_outdated":
+      return (
+        <InlineAlert
+          tone="danger"
+          title="The machine at home needs an update"
+          actions={
+            <Button href="/home-box" variant="primary">
+              Fix Home Connection
+            </Button>
+          }
+        >
+          {message}
+        </InlineAlert>
+      );
+    case "unauthorized":
+      if (!connection) break;
+      return (
+        <InlineAlert
+          tone="danger"
+          title={
+            isSignIn
+              ? `${label} signed you out`
+              : `${label} doesn't let Agent Tools in any more`
+          }
+          actions={again}
+        >
+          <p>{`Your agents can't use it until you ${isSignIn ? "sign in" : "connect"} again. Your settings stay.`}</p>
+          {connection.pageNote && <p>{connection.pageNote}</p>}
+        </InlineAlert>
+      );
+  }
+  return (
+    <InlineAlert tone="danger" title={`${label} doesn't work`} actions={again}>
+      {message}
+    </InlineAlert>
+  );
+}
+
+/** A press on it changes nothing until the service says yes. */
+export function Again({
+  connector,
+  verb,
+}: {
+  connector: Connector;
+  verb: string;
+}) {
+  return (
+    <form action={connect}>
+      <input type="hidden" name="service" value={connector.service} />
+      <SubmitButton variant="primary" iconEnd="external" working="Connecting…">
+        {verb}
+      </SubmitButton>
+    </form>
+  );
+}

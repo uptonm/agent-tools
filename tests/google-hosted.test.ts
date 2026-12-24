@@ -3,7 +3,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Pool } from "pg";
 import { connectService } from "./check-connector-case";
-import { createClients } from "./clients";
+import { createClients, factsOn } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PDF } from "./fake-google-data";
 import { approve, GOOGLE_CLIENT, SCOPES } from "./fake-google-sign-in";
@@ -28,19 +28,25 @@ afterAll(async () => {
 
 type Browser = ReturnType<typeof clients.createBrowser>;
 
+const PAGE = "/connectors/google";
+/** The first message on a page. */
+const NOTICE =
+  /<div class="ls-alert[^>]*>.*?<\/svg><div class="ls-grow"><div class="b">(.*?)<\/div>/;
+
 const locationOf = (response: Response) =>
   response.headers.get("location") ?? "";
 
 /** Presses Connect, and returns the address of Google's page. */
 async function pressConnect(browser: Browser): Promise<string> {
-  const { response } = await browser.submit("/connectors", ">Connect Google<");
+  const { response } = await browser.submit(PAGE, ">Connect Google<");
   return locationOf(response);
 }
 
-/** Follows a redirect to the Connectors page and reads the message on it. */
+/** Follows a redirect to a page and reads the message on it. */
 async function noticeAfter(browser: Browser, response: Response) {
   const page = await browser.open(locationOf(response));
-  return (await page.text()).match(/<p role="status">(.*?)<\/p>/)?.[1];
+  const [, text] = (await page.text()).match(NOTICE) ?? [];
+  return text;
 }
 
 /** Presses Connect and allows it, on Google's page. */
@@ -50,7 +56,7 @@ async function connect(browser: Browser, granted?: string[]) {
 }
 
 const disconnect = (browser: Browser) =>
-  browser.submit("/connectors", ">Disconnect Google");
+  browser.submit(PAGE, ">Disconnect Google");
 
 const savedSignIn = async () =>
   (await database.query("select * from connections where service = 'google'"))
@@ -97,8 +103,11 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
   expect(JSON.parse((await profile()).stdout).emailAddress).toBe(
     "me@example.com",
   );
-  const page = await (await browser.open("/connectors")).text();
-  expect(page).toContain("me@example.com, Gmail, Gmail settings and filters");
+  const page = await (await browser.open(PAGE)).text();
+  expect(factsOn(page)).toMatchObject({
+    Account: "me@example.com",
+    Access: expect.stringContaining("Gmail, Gmail settings and filters"),
+  });
 
   // Encrypted in the database, and never in a page.
   const row = await savedSignIn();
@@ -109,10 +118,7 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
   }
   expect(page).not.toContain(GOOGLE_CLIENT.clientSecret);
 
-  const { response } = await browser.submit(
-    "/connectors",
-    ">Disconnect Google",
-  );
+  const { response } = await disconnect(browser);
   expect(await noticeAfter(browser, response)).toBe("Google is disconnected.");
   expect(await savedSignIn()).toBeUndefined();
   expect((await profile()).stderr).toStartWith("missing_key:");
@@ -184,15 +190,29 @@ test("the callback and its message are only for the owner", async () => {
     404,
   );
   // A link can't put its own words on the page.
-  const page = await owner.open("/connectors?notice=Send+your+password");
-  expect(await page.text()).not.toContain('role="status"');
+  for (const path of ["/connectors", PAGE]) {
+    const page = await owner.open(`${path}?notice=Send+your+password`);
+    const text = await page.text();
+    expect(text).not.toMatch(NOTICE);
+    expect(text).not.toContain("Send your password");
+  }
+});
+
+test("only Google's page says that Google warns about this app", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const read = async (path: string) => (await owner.open(path)).text();
+  const warning = "hasn&#x27;t verified this app";
+  await disconnect(owner);
+  expect(await read(PAGE)).toContain(warning);
+  expect(await read("/connectors/unifi")).not.toContain(warning);
+  await connect(owner);
 });
 
 test("access that wasn't allowed is shown, and explained to the caller", async () => {
   const browser = clients.createBrowser(OWNER);
   await disconnect(browser);
   await connect(browser, [SCOPES.gmail]);
-  const page = await (await browser.open("/connectors")).text();
+  const page = await (await browser.open(PAGE)).text();
   expect(page).toContain(
     "Not allowed: Gmail settings and filters, Google Calendar, Google Drive",
   );

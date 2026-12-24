@@ -16,6 +16,12 @@ export const beszel: HomeBoxConnector = {
   service: "beszel",
   label: "Beszel",
   about: "servers: CPU, memory, disk and containers",
+  cardText: "Server health and alerts.",
+  group: "infrastructure",
+  abilities: {
+    look: ["See CPU, memory and disk use", "See containers", "See alerts"],
+    change: [],
+  },
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },

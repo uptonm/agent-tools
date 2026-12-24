@@ -1,0 +1,128 @@
+import { Button, InlineAlert, StatusIndicator } from "@agent-tools/design-kit";
+import { addressFields, type Connector } from "@agent-tools/internal";
+import { Suspense } from "react";
+import { MainAction } from "../../../../design/page";
+import { SubmitButton } from "../../../../design/submit-button";
+import { TitledCard } from "../../../../design/titled-card";
+import { readHomeBox } from "../../../../home-box/state";
+import { connect } from "../actions";
+import type { Draft } from "../draft";
+import { HomeProblem } from "../home";
+import styles from "./connect.module.css";
+import { FieldsForm } from "./fields-form";
+
+/** Goes to the service's own page. Nothing has to be entered first. */
+export function ConnectButton({ connector }: { connector: Connector }) {
+  const { service, label } = connector;
+  return (
+    <MainAction>
+      <form action={connect}>
+        <input type="hidden" name="service" value={service} />
+        <SubmitButton
+          size="lg"
+          variant="primary"
+          iconEnd="external"
+          working="Connecting…"
+        >
+          {`Connect ${label}`}
+        </SubmitButton>
+      </form>
+    </MainAction>
+  );
+}
+
+/** For a local connector without a Home Connection. */
+export function SetUpHome() {
+  return (
+    <MainAction>
+      <Button href="/home-box" size="lg" variant="primary" icon="home">
+        Set up Home Connection
+      </Button>
+    </MainAction>
+  );
+}
+
+export const NeedsHome = ({ label }: { label: string }) => (
+  <InlineAlert>
+    {`${label} is on your home network, so it needs your Home Connection first. You set that up once.`}
+  </InlineAlert>
+);
+
+interface Props {
+  connector: Connector;
+  /** Saved values that may be shown, by field. */
+  settings: Record<string, string>;
+  draft: Draft | undefined;
+}
+
+/** What has to be entered before it's connected. */
+export function Connect({ userId, ...props }: Props & { userId: string }) {
+  if (props.connector.runsOn === "hosted") return <ConnectForms {...props} />;
+  return (
+    <Suspense
+      fallback={
+        <TitledCard title="Connect">
+          <StatusIndicator busy>Checking your Home Connection…</StatusIndicator>
+        </TitledCard>
+      }
+    >
+      <AtHome userId={userId} {...props} />
+    </Suspense>
+  );
+}
+
+/** Nothing can be connected before the Home Connection is there. */
+async function AtHome({ userId, ...props }: Props & { userId: string }) {
+  const home = await readHomeBox(userId);
+  if (!home?.isOnline) return <HomeProblem userId={userId} />;
+  return <ConnectForms {...props} />;
+}
+
+/** A form, or one for each address that a search found. */
+export function ConnectForms({ connector, settings, draft }: Props) {
+  const { label, fields, connection } = connector;
+  const [address = ""] = addressFields(fields);
+  const { found = [], entered = {}, trusted = "", mayForget } = draft ?? {};
+  const forms =
+    found.length > 0
+      ? found.map(({ address: at, isTrusted }) => ({
+          // Accepting a certificate is for one address, so it doesn't come along.
+          values: { ...settings, acceptSelfSigned: "", [address]: at },
+          found: { isTrusted },
+        }))
+      : [
+          {
+            values: { ...settings, ...entered },
+            found:
+              trusted && trusted === entered[address]
+                ? { isTrusted: true }
+                : undefined,
+          },
+        ];
+  const button = (
+    <SubmitButton
+      size="lg"
+      variant="primary"
+      {...(connection && { iconEnd: "external" })}
+      working="Connecting…"
+    >
+      {`Connect ${label}`}
+    </SubmitButton>
+  );
+  return forms.map((form) => (
+    <TitledCard key={form.values[address]} title="Connect">
+      <FieldsForm
+        connector={connector}
+        action={connect}
+        mayForget={mayForget}
+        {...form}
+      >
+        {forms.length === 1 ? (
+          <MainAction>{button}</MainAction>
+        ) : (
+          <div className={styles.end}>{button}</div>
+        )}
+      </FieldsForm>
+    </TitledCard>
+  ));
+}

@@ -9,7 +9,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
-import { createClients, findForm } from "./clients";
+import { createClients, findForm, stateOn } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
@@ -43,7 +43,7 @@ afterAll(async () => {
 }, 20_000);
 
 const saveDefaultTeam = (defaultTeam: string) =>
-  createBrowser(OWNER).submit("/connectors", 'name="defaultTeam"', {
+  createBrowser(OWNER).submit("/connectors/linear", 'name="defaultTeam"', {
     defaultTeam,
   });
 
@@ -219,7 +219,7 @@ test("the CLI and MCP report bad input and a sign-in that ended the same way", a
   const machine = await createSignedInMachine();
   const token = await machine.token();
   const disconnect = () =>
-    createBrowser(OWNER).submit("/connectors", ">Disconnect Linear");
+    createBrowser(OWNER).submit("/connectors/linear", ">Disconnect Linear");
   await disconnect();
   await connectLinear({ isRemoved: true });
 
@@ -287,7 +287,7 @@ test.each(CONNECTOR_CASES)(
 test("a connector's settings are shown, its secrets never, and both are checked", async () => {
   const machine = await createSignedInMachine();
   const openPage = async () =>
-    (await createBrowser(OWNER).open("/connectors")).text();
+    (await createBrowser(OWNER).open("/connectors/linear")).text();
   const status = async () => {
     const { stdout, exitCode } = await machine.run("status");
     return { exitCode, ...JSON.parse(stdout)[0] };
@@ -304,7 +304,7 @@ test("a connector's settings are shown, its secrets never, and both are checked"
   });
   const page = await openPage();
   expect(page).toContain('value="OPS"');
-  expect(page).toContain("Working. ");
+  expect(stateOn(page)).toBe("Working");
   expect(page).not.toContain("lin_");
 
   const { stdout } = await machine.run("linear", "list-issues");
@@ -315,7 +315,7 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     exitCode: 1,
     status: { ok: false, error: { code: "not_found" } },
   });
-  expect(await openPage()).toContain("Not working. ");
+  expect(stateOn(await openPage())).toBe("Not working");
 
   // An empty setting removes it.
   await saveDefaultTeam("");
@@ -630,6 +630,42 @@ test.each([
   ],
 ])("an action that's %s doesn't slip past that", (_, code) => {
   expect(() => actionsIn(code)).toThrow("can't read");
+});
+
+test("the icons and what a shared link shows load without signing in", async () => {
+  const page = await (await createBrowser().open("/not-allowed")).text();
+  const tags = page.match(/<(?:link|meta)[^>]*>/g) ?? [];
+  /** The address in the first tag with these words. */
+  const addressIn = (words: string) =>
+    tags
+      .find((tag) => tag.includes(words))
+      ?.match(/(?:href|content)="([^"]+)"/)?.[1] ?? "";
+  const open = async (address: string) => {
+    const { pathname, search } = new URL(address, stack.app);
+    const response = await fetch(new URL(pathname + search, stack.app), {
+      redirect: "manual",
+    });
+    expect([address, response.status]).toEqual([address, 200]);
+    return response;
+  };
+  for (const [words, type] of [
+    ['href="/favicon.ico', "image/x-icon"],
+    ['type="image/svg+xml"', "image/svg+xml"],
+    ['rel="apple-touch-icon"', "image/png"],
+    ['property="og:image"', "image/png"],
+  ] as const) {
+    const { headers } = await open(addressIn(words));
+    expect(headers.get("content-type")).toBe(type);
+  }
+  expect(addressIn('property="og:title"')).toBe("Agent Tools");
+  expect(addressIn('property="og:description"')).toBe(
+    "One set of tools for every agent.",
+  );
+  const manifest = await (await open(addressIn('rel="manifest"'))).json();
+  expect(manifest.icons).toHaveLength(3);
+  for (const { src, type } of manifest.icons) {
+    expect((await open(src)).headers.get("content-type")).toBe(type);
+  }
 });
 
 test("no other site can show our pages in a frame, or press a button on them", async () => {

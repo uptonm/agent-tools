@@ -3,6 +3,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  setDefaultTimeout,
   setSystemTime,
   test,
 } from "bun:test";
@@ -21,7 +22,7 @@ import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
-import { createClients } from "./clients";
+import { createClients, findForm, pageOf, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
@@ -36,6 +37,9 @@ import { freePort } from "./postgres";
  * The whole way: the compiled CLI or an MCP client, the hosted app, a stand-in
  * for Cloudflare, the real `serve`, and a fake Home Assistant.
  */
+// The page asks every device, and without speakers Sonos looks for 3 seconds.
+setDefaultTimeout(20_000);
+
 let stack: Awaited<ReturnType<typeof startLocalStack>>;
 let database: Pool;
 let clients: Awaited<ReturnType<typeof createClients>>;
@@ -62,12 +66,12 @@ const saveAssistant = (fields: Record<string, string>) =>
     address: assistant.address,
     ...fields,
   });
-/** Signs in at a fake Home Assistant. Returns what the Connectors page then says. */
+/** Signs in at a fake Home Assistant. Returns what its page then says. */
 const connectAssistant = ({ signIn } = assistant) =>
   clients.connect(createBrowser(OWNER), "Home Assistant", signIn.approve);
 const disconnectAssistant = async () => {
   const { response } = await createBrowser(OWNER).submit(
-    "/connectors",
+    pageOf("Home Assistant"),
     ">Disconnect Home Assistant<",
   );
   return readPage(response.headers.get("location") ?? "");
@@ -164,10 +168,19 @@ test("before setup, home lab calls say what's missing", async () => {
   expect((await getConfig()).stderr).toBe(
     "missing_key: Home Assistant isn't connected. Connect it on the Connectors page.\n",
   );
-  expect(await connectAssistant()).toContain("No assistant address yet.");
-  await saveAssistant({});
+  // Its page has nothing to press yet, so this comes from another one's.
+  expect(await readPage(pageOf("Home Assistant"))).not.toContain("<form");
+  const connect = async (fields: Record<string, string>) => {
+    const { response } = await createBrowser(OWNER).submit(
+      pageOf("Linear"),
+      ">Connect Linear<",
+      { service: "assistant", ...fields },
+    );
+    return visible(await readPage(response.headers.get("location") ?? ""));
+  };
+  expect(await connect({})).toContain("No assistant address yet.");
   // Before the user goes and signs in for nothing.
-  expect(await connectAssistant()).toContain(
+  expect(await connect({ address: assistant.address })).toContain(
     "There's no Home Connection yet. Set it up on the Home Connection page.",
   );
 });
@@ -232,10 +245,9 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   await setUp();
   expect(await connectAssistant()).toContain("Home Assistant is connected.");
   const page = await readPage();
-  expect(page).toContain("<h2>Online</h2>");
-  expect(page).toContain("same version as this app");
-  expect(page).toContain("1 answering");
-  expect(page).toContain("2027-12-24");
+  expect(stateOn(page)).toBe("Online, 1 connector uses it");
+  expect(page).toContain("Same as this app");
+  expect(page).toContain("Dec 24, 2027");
   assistant.calls.length = 0;
 
   const { stdout, stderr } = await getConfig();
@@ -302,7 +314,7 @@ test.each(HOME_LAB_CASES)(
 
 test("a sound file goes through the box to a speaker, and nowhere else", async () => {
   const house = startFakeSonos();
-  await createBrowser(OWNER).submit("/connectors", 'value="sonos"', {
+  await createBrowser(OWNER).submit("/connectors/sonos", ">Save<", {
     subnet: FAKE_SUBNET,
   });
   const sound = Buffer.from(`ID3 dinner is ready ${"la".repeat(100_000)}`);
@@ -339,7 +351,7 @@ test("a sound file goes through the box to a speaker, and nowhere else", async (
 test("an agent's sound file and its call to the house wait for the owner, then go through the box once", async () => {
   const house = startFakeSonos();
   const owner = createBrowser(OWNER);
-  await owner.submit("/connectors", 'value="sonos"', { subnet: FAKE_SUBNET });
+  await owner.submit("/connectors/sonos", ">Save<", { subnet: FAKE_SUBNET });
   const addAgent = await createAgents(stack, database);
   const agent = await addAgent(["sonos", "assistant"]);
   const sound = Buffer.from(`ID3 the agent's sound ${"la".repeat(100_000)}`);
@@ -428,9 +440,28 @@ test("a box that's offline can't end a sign-in, so it stays", async () => {
   expect(await disconnectAssistant()).toContain(
     "Still connected. Home Connection offline: its Cloudflare Tunnel is down.",
   );
-  // Nobody is sent to sign in for nothing.
-  expect(await connectAssistant()).toContain("Home Connection offline");
+  // Its page leads to what has to be fixed first, and to no sign-in.
+  const page = await readPage(pageOf("Home Assistant"));
+  expect(page).toContain(">Fix Home Connection<");
+  expect(page).not.toMatch(
+    />(Connect Home Assistant|(Sign in|Connect) again)</,
+  );
+
+  // Nobody is sent to sign in for nothing, not even by a page that was opened before.
   cloudflare.state.tunnel = "up";
+  await disconnectAssistant();
+  const path = pageOf("Home Assistant");
+  const form = findForm(await readPage(path), ">Connect Home Assistant<");
+  const body = new FormData();
+  for (const [name, value] of form.untouched) body.append(name, value);
+  cloudflare.state.tunnel = "down";
+  const browser = createBrowser(OWNER);
+  const { headers } = await browser.open(path, { method: "POST", body });
+  expect(await readPage(headers.get("location") ?? "")).toContain(
+    "Home Connection offline",
+  );
+  cloudflare.state.tunnel = "up";
+  expect(await connectAssistant()).toContain("Home Assistant is connected.");
   expect((await getConfig()).stderr).toBe("");
 });
 
@@ -564,9 +595,8 @@ test("bad input and a missing confirmation never reach the box", async () => {
 
 test("replacing our token works without a restart, and ends the old one", async () => {
   const { token: old } = await homeBoxToken(await box.token());
-  expect(await submit('aria-label="Replace agent-tools token"')).toContain(
-    "<h2>Online</h2>",
-  );
+  const replaced = await submit(">Replace Agent Tools&#x27; own<");
+  expect(stateOn(replaced)).toStartWith("Online");
   const { token } = await homeBoxToken(await box.token());
   expect(token).not.toBe(old);
   expect((await getConfig()).stderr).toBe("");
@@ -582,7 +612,7 @@ test("replacing the Cloudflare token keeps the old one until the new one works",
     accessExpiresOn: "",
   };
   expect(await submit("Check and replace", second)).toContain(
-    "Not saved.</strong> Cloudflare refused",
+    "Cloudflare refused",
   );
   expect((await getConfig()).stderr).toBe("");
 
@@ -623,7 +653,7 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
     "home_box_offline: Home Connection offline: agent-tools serve isn't running on the machine at home.\n",
   );
   const page = await readPage();
-  expect(page).toContain("<h2>Home Connection is offline</h2>");
+  expect(stateOn(page)).toBe("Offline");
   expect(page).toContain("Last seen");
   expect(page).toContain("Can&#x27;t be reached");
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
@@ -712,8 +742,8 @@ test("an older box says so, and still runs the tools it has", async () => {
   );
   // Nor can it search.
   const searched = await createBrowser(OWNER).submit(
-    "/connectors",
-    ">Find Beszel on my network<",
+    pageOf("Beszel"),
+    " on my network</span>",
   );
   expect(
     await readPage(searched.response.headers.get("location") ?? ""),
@@ -741,7 +771,7 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
   });
   const replaceToken = await owner.submit(
     "/home-box",
-    'aria-label="Replace agent-tools token"',
+    ">Replace Agent Tools&#x27; own<",
   );
   const remove = await owner.submit("/home-box", "Remove Home Connection");
   expect(await savedBox()).toEqual([]);

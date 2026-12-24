@@ -13,5 +13,5 @@ export const getConfig = (client: AssistantClient) =>
 /** Whether the address and token work, and what they lead to. */
 export async function checkStatus(client: AssistantClient) {
   const { version, location_name, time_zone } = await getConfig(client);
-  return { version, location: location_name, timeZone: time_zone };
+  return { location: location_name, version, timeZone: time_zone };
 }

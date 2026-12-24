@@ -1,0 +1,30 @@
+.legend {
+  display: flex;
+  gap: var(--space-6);
+  padding: var(--space-12) var(--space-2) 0;
+}
+
+/* In the middle of the first line. */
+.legend > svg {
+  margin-top: 2px;
+}
+
+.end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.narrow {
+  display: none;
+}
+
+@media (width <= 768px) {
+  .wide,
+  :global(.ls-ihead .a):has(> .wide) {
+    display: none;
+  }
+
+  .narrow {
+    display: revert;
+  }
+}

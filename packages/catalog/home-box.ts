@@ -12,9 +12,9 @@ import { uptimeKuma } from "@agent-tools/uptime-kuma";
  */
 export const homeBoxConnectors: readonly HomeBoxConnector[] = [
   assistant,
+  unifi,
+  protect,
+  sonos,
   beszel,
   uptimeKuma,
-  unifi,
-  sonos,
-  protect,
 ];

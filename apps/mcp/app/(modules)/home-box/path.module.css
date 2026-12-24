@@ -1,0 +1,5 @@
+/* A name can be longer than the kit's part has room for. */
+.path :global(.ls-diagram .node > div) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

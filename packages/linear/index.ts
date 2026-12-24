@@ -20,6 +20,12 @@ export const linear: Connector = {
   service: "linear",
   label: "Linear",
   about: "issues, tickets and projects",
+  cardText: "Issues, projects and comments.",
+  group: "work",
+  abilities: {
+    look: ["Read issues, projects and comments", "See teams and cycles"],
+    change: ["Create and update issues", "Write comments", "Update projects"],
+  },
   runsOn: "hosted",
   fields,
   connection,

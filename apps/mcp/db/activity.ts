@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, max, sql } from "drizzle-orm";
 import { db } from "./client";
 import { activity, agents, approvals, machines, type Via } from "./schema";
 
@@ -47,4 +47,18 @@ export function listCalls(userId: string, { via }: { via?: Via } = {}) {
     )
     .orderBy(desc(activity.createdAt))
     .limit(100);
+}
+
+/** When each tool last worked, the newest first. One that isn't here didn't in the days that are kept. */
+export async function listLastCalls(
+  userId: string,
+): Promise<{ tool: string; lastAt: Date }[]> {
+  const lastAt = max(activity.createdAt);
+  const rows = await db()
+    .select({ tool: activity.tool, lastAt })
+    .from(activity)
+    .where(and(eq(activity.userId, userId), isNull(activity.errorCode)))
+    .groupBy(activity.tool)
+    .orderBy(desc(lastAt));
+  return rows.flatMap(({ tool, lastAt }) => (lastAt ? [{ tool, lastAt }] : []));
 }
