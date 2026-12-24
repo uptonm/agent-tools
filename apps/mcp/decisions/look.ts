@@ -73,15 +73,20 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
   };
 }
 
-/** What waits for the owner, and what they answered that isn't carried out yet. Newest first. */
-export async function listOpen(userId: string): Promise<LookedUp[]> {
-  const open = await listDecisions(userId, kindNames(), [
-    "waiting",
-    "answered",
-    "stuck",
-  ]);
+/** What needs the owner: it waits for an answer, or got stuck. By kind, as `decision-kinds.ts` has them, and newest first in each. */
+export async function listWaiting(userId: string): Promise<LookedUp[]> {
+  const kinds = kindNames();
+  const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
   const lookedUp = await Promise.all(open.map(lookUp));
-  return lookedUp.filter(({ status }) => status !== "gone");
+  return lookedUp
+    .filter(({ status }) => status !== "gone")
+    .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+}
+
+/** What the owner answered and isn't carried out yet, newest first. */
+export async function listAnswered(userId: string): Promise<LookedUp[]> {
+  const answered = await listDecisions(userId, kindNames(), ["answered"]);
+  return Promise.all(answered.map(lookUp));
 }
 
 /** What ended in the last day, newest first. */

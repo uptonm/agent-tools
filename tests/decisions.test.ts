@@ -222,7 +222,7 @@ test("is saved together with what its module saves, or not at all", async () => 
     (await database.query("select id from invented")).rows.map(({ id }) => id);
   const phone = await addPhone();
   expect(save("first", new Error("No room."))).rejects.toThrow("No room.");
-  await until(async () => (await app.listOpen(OWNER)).length === 0);
+  await until(async () => (await app.listWaiting(OWNER)).length === 0);
   expect(await names()).toEqual([]);
   await save("second");
   expect(await names()).toEqual(["second"]);
@@ -353,7 +353,7 @@ test("an answer can ask the next question about the same thing", async () => {
   expect(await press(id)).toBe("done");
   expect(next).not.toBe(id);
   expect(await statusOf(next)).toBe("waiting");
-  expect((await app.listOpen(OWNER)).map((each) => each.id)).toEqual([next]);
+  expect((await app.listWaiting(OWNER)).map((each) => each.id)).toEqual([next]);
 
   // Also when it doesn't work the first time, and when it gets stuck.
   whileDoing = async () => {
@@ -379,7 +379,8 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   });
   // It doesn't need the owner now.
   expect(await app.countWaiting(OWNER)).toBe(0);
-  expect(await app.listOpen(OWNER)).toHaveLength(1);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
+  expect(await app.listAnswered(OWNER)).toMatchObject([{ id, tries: 1 }]);
 
   const waits: number[] = [];
   while ((await statusOf(id)) === "answered") {
@@ -501,10 +502,10 @@ test("one that fails doesn't stop the others", async () => {
   };
   await app.runDue(now);
   expect(done).toHaveLength(3);
-  const open_ = await app.listOpen(OWNER);
-  expect(open_).toHaveLength(1);
+  const left = await app.listAnswered(OWNER);
+  expect(left).toHaveLength(1);
   // What an error of ours says isn't for the page.
-  expect(open_[0]).toMatchObject({
+  expect(left[0]).toMatchObject({
     about: "two",
     problem: "Something went wrong in Agent Tools.",
   });
@@ -578,7 +579,7 @@ test("is gone once there's nothing left to decide", async () => {
   expect(await app.answer(OWNER, id, seen ?? "", yes)).toBe("gone");
   expect(done).toEqual([]);
   shown = { title: "Change Backups" };
-  expect(await app.listOpen(OWNER)).toEqual([]);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
   expect(await statusOf(id)).toBe("gone");
 
   // An answer that waits for its next try isn't.
@@ -586,7 +587,7 @@ test("is gone once there's nothing left to decide", async () => {
   whileDoing = fails(LINEAR_IS_DOWN);
   await press(other);
   shown = undefined;
-  expect(await app.listOpen(OWNER)).toMatchObject([
+  expect(await app.listAnswered(OWNER)).toMatchObject([
     { id: other, status: "answered", shown: undefined },
   ]);
 });
@@ -601,7 +602,7 @@ test("an error isn't gone, and doesn't hide the others", async () => {
       return shown;
     };
   }
-  const list = await app.listOpen(OWNER);
+  const list = await app.listWaiting(OWNER);
   expect(list.map(({ about, problem }) => [about, problem])).toEqual([
     ["restore", undefined],
     ["backups", "Linear is down."],
@@ -636,11 +637,25 @@ test("its module can take it away, also as part of something bigger", async () =
   expect(await statusOf(other)).toBe("answered");
 });
 
+test("shows them by kind, and the newest first", async () => {
+  if (kinds.suggestion) kinds.question = kinds.suggestion;
+  const first = await ask({ kind: "question" });
+  const second = await ask();
+  const third = await ask({ about: "restore" });
+  const order = async () =>
+    (await app.listWaiting(OWNER)).map((each) => each.id);
+  expect(await order()).toEqual([third, second, first]);
+  // One that got stuck keeps its place.
+  whileDoing = fails(new NotAgain("The file is gone."));
+  await press(second);
+  expect(await order()).toEqual([third, second, first]);
+});
+
 test("leaves a kind alone that this version doesn't know", async () => {
   const id = await ask({ endsAt: after(HOUR) });
   const suggestion = kinds.suggestion;
   delete kinds.suggestion;
-  expect(await app.listOpen(OWNER)).toEqual([]);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
   expect(await app.countWaiting(OWNER)).toBe(0);
   expect(await app.nextTime()).toBeNull();
   await app.runDue(after(2 * HOUR));
@@ -655,9 +670,9 @@ test("leaves a kind alone that this version doesn't know", async () => {
   expect(await statusOf(id)).toBe("waiting");
   // A name that every object has isn't a kind.
   await ask({ kind: "toString" });
-  expect(await app.listOpen(OWNER)).toEqual([]);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
   if (suggestion) kinds.suggestion = suggestion;
-  expect(await app.listOpen(OWNER)).toHaveLength(1);
+  expect(await app.listWaiting(OWNER)).toHaveLength(1);
 });
 
 test("nobody else can see it or answer it", async () => {
@@ -665,7 +680,7 @@ test("nobody else can see it or answer it", async () => {
   const { seen } = await open(id);
   const OTHER = "user_other";
   expect(await app.findDecision(OTHER, id)).toBeUndefined();
-  expect(await app.listOpen(OTHER)).toEqual([]);
+  expect(await app.listWaiting(OTHER)).toEqual([]);
   expect(await app.countWaiting(OTHER)).toBe(0);
   for (const press of [
     app.answer(OTHER, id, seen ?? "", { answer: "yes" }),
