@@ -12,6 +12,7 @@ import {
 import { ToolError } from "@agent-tools/internal";
 import { toolContext } from "../calls/tool-context";
 import {
+  branchFor,
   changeCopy,
   type FilePlace,
   type Folder,
@@ -77,8 +78,8 @@ export interface NewText {
   readonly title: string;
   /** The same for the lines below it. */
   readonly lines: readonly string[];
-  /** For a pull request, in case the repo takes no commit. Another one for each new text. */
-  readonly branch: string;
+  /** What it's saved for, in words of our own. The same when it's tried again, and another one for each new text. */
+  readonly reason: string;
 }
 
 /**
@@ -95,7 +96,7 @@ export interface NewText {
 export async function saveInRepo(
   shelf: Shelf,
   { repoId, path }: FilePlace,
-  { onto, from, text, title, lines, branch }: NewText,
+  { onto, from, text, title, lines, reason }: NewText,
 ): Promise<boolean | Proposed> {
   const repo = await openRepo(shelf, repoId);
   const context = toolContext(shelf.userId, github);
@@ -108,7 +109,7 @@ export async function saveInRepo(
       // Only now, because the App may do the rest without being allowed to open one.
       const proposing = await connect(context, toProposeIn(repoId));
       const link = await proposeText(proposing.client, repo.name, head, {
-        ...{ ...file, branch },
+        ...{ ...file, branch: branchFor(shelf, { repoId, path }, reason) },
         about:
           "The owner said yes to this in Agent Tools. It's here because this repo takes no commits on its main branch.",
       });
@@ -174,7 +175,7 @@ export async function putBack(
       title: commitTitle("Put back", approvedHeading(copy), "text"),
       lines: [],
       // The same for a second press, and another one after the next change.
-      branch: `agent-tools/put-back-${copy.changedIn ?? copy.approvedBlob}`,
+      reason: `put back ${copy.changedIn ?? copy.approvedBlob}`,
     });
     if (isBack !== false) return isBack;
     await refresh();

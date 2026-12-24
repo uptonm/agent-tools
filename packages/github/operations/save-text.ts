@@ -137,7 +137,7 @@ export async function saveText(
 const pullSchema = z.object({ html_url: z.url() });
 
 export interface TextToPropose extends TextToSave {
-  /** Only for this one text, so a second try finds what the first one made. */
+  /** Only for this one text, so a second try finds what the first one made. Nobody else may know it before: what's there already is taken for ours. */
   readonly branch: string;
   /** Of the pull request, which has the same title as its commit. */
   readonly about: string;
@@ -146,7 +146,8 @@ export interface TextToPropose extends TextToSave {
 /**
  * For a repo that takes no commits on its main branch: one commit on a branch
  * of its own, and a pull request for it. Returns that one's address, also when
- * it was there already.
+ * it was there already. From then on, whoever can write in the repo can add to
+ * that branch, and GitHub shows it there.
  */
 export async function proposeText(
   client: GithubClient,

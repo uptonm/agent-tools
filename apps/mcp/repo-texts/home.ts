@@ -88,7 +88,7 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
           ? commitTitle("Change", approvedHeading(copy), noun)
           : `Add a ${noun}`,
         lines: [`Suggestion: ${id}`, proofLine(shelf, at, id)],
-        branch: `agent-tools/${id}`,
+        reason: `suggestion ${id}`,
       });
       if (isSaved === false) await refresh(userId, at.repoId);
       return isSaved;

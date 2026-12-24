@@ -167,6 +167,19 @@ export const proofOf = (
   digestOf("saved in a repo", userId, `${repoId}`, path, suggestionId);
 
 /**
+ * The branch for one text that waits in a pull request, by what it's saved
+ * for. The same each time, and nobody can work it out: whoever can write in
+ * the repo could open a pull request from it first, and the owner would be
+ * sent to that one after their yes.
+ */
+export const branchFor = (
+  { userId }: Shelf,
+  { repoId, path }: FilePlace,
+  reason: string,
+): string =>
+  `agent-tools/${digestOf("a branch in a repo", userId, `${repoId}`, path, reason)}`;
+
+/**
  * Takes the right to change the copy from whoever has it. With `afterSeconds`,
  * only if nobody looked for that long, and undefined when somebody did. With
  * `isPartial`, it's for one repo, and the others are still to be looked at.

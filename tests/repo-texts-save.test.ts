@@ -500,6 +500,67 @@ test("a commit that GitHub refuses once is made a moment later", async () => {
   expect(repo.pulls).toEqual([]);
 });
 
+/** The name of a branch that nobody can work out. */
+const SIGNED = expect.stringMatching(/^agent-tools\/[\w-]{43}$/);
+
+/** An agent that can write in the repo opens a pull request from a branch with this name. */
+function openFirst(name: string) {
+  const sha = repo.last?.sha;
+  repo.change("POST", "git/refs", { ref: `refs/heads/${name}`, sha });
+  repo.push({ [BACKUPS]: "Theirs.\n" }, {}, repo.branches.get(name));
+  const asked = { title: "Theirs", body: "", head: name, base: "main" };
+  expect(repo.change("POST", "pulls", asked).status).toBe(201);
+}
+
+test("an agent's own pull request never takes the place of the approved one", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  const [request] = await requests();
+  const known = [
+    suggested.id,
+    request?.id,
+    repo.last?.sha,
+    repo.blobOf(BACKUPS),
+  ];
+  for (const name of known) openFirst(`agent-tools/${name}`);
+  await sayYes();
+  const own = repo.pulls.slice(known.length);
+  expect(own).toMatchObject([{ title: "Change Backups", head: SIGNED }]);
+  const { link } = await app.specs.outcome(atlas.agentId, suggested.id);
+  expect(link).toBe(own[0]?.html_url);
+  const made = repo.branches.get(own[0]?.head ?? "")?.at(-1);
+  expect(made?.files.get(BACKUPS)?.bytes.toString()).toBe(SECOND);
+  // Also not by the line in its commit, which everybody can read.
+  const proof = made?.message.match(/^Approval: (.+)$/m)?.[1];
+  expect(proof).toBeString();
+  expect(own[0]?.head).not.toContain(proof);
+});
+
+test("the same goes for a text that's put back", async () => {
+  const put = async (path: string) =>
+    app.putSpecBack(OWNER, placeOf(path), repo.blobOf(path) ?? null);
+  repo.push({ [BACKUPS]: SECOND, [PHOTOS]: null });
+  await lookAgain();
+  repo.isProtected = true;
+  const known = [repo.last?.sha, repo.blobOf(BACKUPS)];
+  for (const name of known) openFirst(`agent-tools/put-back-${name}`);
+
+  const first = await put(BACKUPS);
+  const own = repo.pulls.slice(known.length);
+  expect(own).toMatchObject([{ title: "Put back Backups", head: SIGNED }]);
+  expect(first).toHaveProperty("link", own[0]?.html_url);
+  // A second press finds the same one, and another text gets its own.
+  expect(await put(BACKUPS)).toEqual(first);
+  expect(await put(PHOTOS)).not.toEqual(first);
+  expect(repo.pulls).toHaveLength(known.length + 2);
+
+  // After the next change, it's about something else.
+  repo.push({ [BACKUPS]: `${SECOND}\nMore.\n` });
+  await lookAgain();
+  expect(await put(BACKUPS)).not.toEqual(first);
+  expect(repo.pulls).toHaveLength(known.length + 3);
+});
+
 test("where no commit is allowed, it waits in one pull request", async () => {
   const muse = await addAgent("Muse");
   repo.isProtected = true;
@@ -521,10 +582,10 @@ test("where no commit is allowed, it waits in one pull request", async () => {
   fake.repos.before = undefined;
   await goOn();
 
-  const branch = `agent-tools/${suggested.id}`;
   expect(repo.pulls).toMatchObject([
-    { title: "Change Backups", head: branch, base: "main" },
+    { title: "Change Backups", head: SIGNED, base: "main" },
   ]);
+  const branch = repo.pulls[0]?.head ?? "";
   expect(JSON.stringify(repo.pulls)).not.toMatch(/SECRET|Atlas/);
   const made = repo.branches.get(branch) ?? [];
   expect(made).toHaveLength(2);
