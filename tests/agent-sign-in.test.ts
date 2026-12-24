@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
 import { Pool } from "pg";
 import { createAgent, MCP_ADDRESS, MUSE_CALLBACK } from "./agent-client";
-import { createClients, findForm, visible, waysOn } from "./clients";
+import { createClients, factsOn, findForm, visible, waysOn } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -57,10 +57,19 @@ const agentRow = async (clientId: string) =>
     ])
   ).rows[0];
 
-/** Presses a button on the Agents page, for one agent. */
-async function press(button: string, clientId: string, fields = {}) {
-  const { id } = await agentRow(clientId);
-  await owner().submit("/agents", [`value="${id}"`, `>${button}<`], fields);
+const agentPage = async (clientId: string) =>
+  `/agents/${(await agentRow(clientId)).id}`;
+
+/** Presses a button on an agent's page. */
+async function press(button: string, clientId: string) {
+  await owner().submit(await agentPage(clientId), `>${button}<`);
+}
+
+/** Chooses a level for a part, or how the agent gets to its tools. Each is a form of its own, which can say more. */
+async function choose(clientId: string, fields: Record<string, string>) {
+  const [first] = Object.keys(fields);
+  const page = await agentPage(clientId);
+  return owner().submit(page, `name="${first}"`, fields);
 }
 
 /** An agent that signed in, and that the owner then allowed here. */
@@ -175,12 +184,9 @@ test.each(["registers", "describes itself in a document"])(
 
     // Linear is the only service that's connected.
     const preview = await readPage("/agents");
-    expect(preview).toContain(
-      "<strong>Allow: looks and changes</strong><br/>Linear</li>",
-    );
-    expect(preview).toContain(
-      "Once you connect them: Allow for Home Assistant, Lights and scenes; ",
-    );
+    expect(preview).toContain("<dt>Looks and changes</dt><dd>Linear</dd>");
+    expect(preview).toContain("once you connect them");
+    expect(preview).toContain("<dd>Home Assistant (Lights and scenes), ");
     await press("Allow", agent.clientId);
     expect(await agent.toolNames()).toEqual(namesOf("linear"));
     expect(await agent.call("linear_list_teams")).toMatchObject({
@@ -231,7 +237,7 @@ test("only the owner lets an agent in, at this very site", async () => {
   await allow(owner());
   expect((await agent.call("linear_list_teams")).isError).toBe(false);
   // The same page is still open in another tab.
-  await press("Save", agent.clientId, { linear: "off" });
+  await choose(agent.clientId, { linear: "off" });
   await allow(owner());
   expect((await agent.call("linear_list_teams")).isError).toBe(true);
 });
@@ -246,8 +252,10 @@ test("an agent that the owner doesn't allow stays out, and doesn't wait again", 
   await agent.signIn();
   await expect(agent.connect()).rejects.toThrow(DISCONNECTED);
   const { id } = await agentRow(agent.clientId);
-  const page = await (await owner().open("/agents")).text();
-  expect(() => findForm(page, id, ">Allow<")).toThrow("No form");
+  const list = await (await owner().open("/agents")).text();
+  expect(() => findForm(list, id)).toThrow("No form");
+  const page = await (await owner().open(`/agents/${id}`)).text();
+  expect(() => findForm(page, ">Allow<")).toThrow("No form");
   expect(findForm(page, id, ">Let it back in<")).toBeDefined();
 });
 
@@ -273,22 +281,22 @@ test("each level counts from the next call, for the list and for a call by name"
   const look = () => agent.call("linear_list_teams");
   const change = () => agent.call("linear_create_issue", CHANGE);
 
-  await press("Save", agent.clientId, { linear: "off" });
+  await choose(agent.clientId, { linear: "off" });
   expect(await agent.toolNames()).toEqual([]);
   expect((await look()).text).toStartWith("not_allowed:");
   expect((await change()).text).toStartWith("not_allowed:");
 
-  await press("Save", agent.clientId, { linear: "allow" });
+  await choose(agent.clientId, { linear: "allow" });
   expect(await agent.toolNames()).toEqual(namesOf("linear"));
   expect((await look()).isError).toBe(false);
   expect((await change()).isError).toBe(false);
 
-  await press("Save", agent.clientId, { linear: "read" });
+  await choose(agent.clientId, { linear: "read" });
   expect(await agent.toolNames()).toEqual(namesOf("linear", true));
   expect((await look()).isError).toBe(false);
   expect((await change()).text).toStartWith("not_allowed:");
 
-  await press("Save", agent.clientId, { linear: "ask" });
+  await choose(agent.clientId, { linear: "ask" });
   expect(await agent.toolNames()).toEqual([
     "get_approval_result",
     ...namesOf("linear"),
@@ -297,10 +305,35 @@ test("each level counts from the next call, for the list and for a call by name"
   expect((await change()).text).toStartWith("approval_required:");
 });
 
+test("a connector's page says who may use it, and changes that", async () => {
+  const agent = await signInAndAllow({ name: "Allowed already" });
+  const waiting = createAgent(stack, { name: "Not let in yet" });
+  await waiting.signIn();
+  const page = await readPage("/connectors/linear");
+  expect(page).toContain("Allowed already");
+  expect(page).not.toContain("Not let in yet");
+
+  const { id } = await agentRow(agent.clientId);
+  const form = [`value="${id}"`, 'name="linear"'];
+  await owner().submit("/connectors/linear", form, { linear: "ask" });
+  const asked = await agent.call("linear_create_issue", CHANGE);
+  expect(asked.text).toStartWith("approval_required:");
+  await agent.call("linear_list_teams");
+  expect(factsOn(await readPage(`/agents/${id}`))).toMatchObject({
+    Calls: "1",
+    "Asked you": "1",
+    Denied: "0",
+  });
+  const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
+  expect(await readPage(`/approvals/${request}`)).toContain(
+    "When it asked, this agent was on Ask me.",
+  );
+});
+
 /** An agent that signed in and has to ask before it changes anything in Linear. */
 async function signInToAsk() {
   const agent = await signInAndAllow();
-  await press("Save", agent.clientId, { linear: "ask" });
+  await choose(agent.clientId, { linear: "ask" });
   return {
     ...agent,
     clientId: agent.clientId,
@@ -361,7 +394,7 @@ test("what an agent asked for before it was disconnected never runs", async () =
   await press("Disconnect", agent.clientId);
   await approve();
   await press("Let it back in", agent.clientId);
-  await press("Save", agent.clientId, { linear: "ask" });
+  await choose(agent.clientId, { linear: "ask" });
   await approve();
   expect((await agent.answer(request)).text).toContain('"cancelled"');
   expect(await agent.countIssues(title)).toBe(0);
@@ -369,9 +402,9 @@ test("what an agent asked for before it was disconnected never runs", async () =
 
 test("the page takes no level that isn't one", async () => {
   const agent = await signInAndAllow();
-  await press("Save", agent.clientId, { linear: "read" });
-  await press("Save", agent.clientId, { linear: "everything" });
-  await press("Save", agent.clientId, { linear: "allow", toolList: "none" });
+  await choose(agent.clientId, { linear: "read" });
+  await choose(agent.clientId, { linear: "everything" });
+  await choose(agent.clientId, { linear: "allow", toolList: "none" });
   const { rows } = await database.query(
     "select level from agent_part_levels where agent_id = $1 and part = 'linear'",
     [(await agentRow(agent.clientId)).id],
@@ -381,7 +414,7 @@ test("the page takes no level that isn't one", async () => {
 
 test("the owner can give an agent a search instead of its tools", async () => {
   const agent = await signInAndAllow();
-  await press("Save", agent.clientId, { linear: "read", toolList: "search" });
+  await choose(agent.clientId, { linear: "read", toolList: "search" });
   expect(await agent.toolNames()).toEqual(["find_tools", "call_tool"]);
 
   const found = await agent.call("find_tools", { query: "teams in Linear" });
@@ -392,7 +425,7 @@ test("the owner can give an agent a search instead of its tools", async () => {
     direct,
   );
 
-  await press("Save", agent.clientId, { toolList: "all" });
+  await choose(agent.clientId, { toolList: "all" });
   expect(await agent.toolNames()).toEqual(namesOf("linear", true));
 });
 
@@ -401,7 +434,7 @@ test("a disconnected agent stays out until the owner lets it back in", async () 
   const other = await signInAndAllow({ name: "Another" });
   const connected = await agent.connect();
   const callAgain = () => connected.callTool({ name: "linear_list_teams" });
-  await press("Save", agent.clientId, { linear: "allow" });
+  await choose(agent.clientId, { linear: "allow" });
   expect((await callAgain()).isError).toBe(false);
 
   await press("Disconnect", agent.clientId);
@@ -605,7 +638,7 @@ test.each(["jwt", "opaque"] as const)(
     );
 
     // One of its own requests has a file, which only the owner can get.
-    await press("Save", id, { "sonos/links": "ask" });
+    await choose(id, { "sonos/links": "ask" });
     const sound = Buffer.from("ID3 a sound").toString("base64");
     const notify = { room: "Kitchen", file: sound, confirm: true };
     const params = { name: "sonos_notify", arguments: notify };
@@ -626,6 +659,7 @@ test.each(["jwt", "opaque"] as const)(
       "connectors/linear/callback?code=x&state=x",
       "machines",
       "agents",
+      (await agentPage(id)).slice(1),
       "activity",
       "approvals",
       file,
@@ -641,14 +675,9 @@ test.each(["jwt", "opaque"] as const)(
       expect(text).not.toContain("<h1");
       expect(text).not.toContain("a sound");
     }
-    await press("Save", id, { linear: "off" });
-    const { body } = await owner().submit(
-      "/agents",
-      [`value="${(await agentRow(id)).id}"`, ">Save<"],
-      { linear: "off" },
-    );
+    const { body } = await choose(id, { linear: "off" });
     body.set("linear", "allow");
-    await fetch(new URL("/agents", stack.app), {
+    await fetch(new URL(await agentPage(id), stack.app), {
       method: "POST",
       body,
       redirect: "manual",

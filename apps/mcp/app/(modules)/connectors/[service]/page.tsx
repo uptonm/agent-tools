@@ -39,6 +39,7 @@ import {
 import { FieldsForm } from "./fields-form";
 import styles from "./page.module.css";
 import { Again, Problem, State } from "./state";
+import { WhoMayUseIt } from "./who-may-use-it";
 
 interface Props {
   params: Promise<{ service: string }>;
@@ -275,6 +276,7 @@ async function Connected({ connector, userId, draft, settings, news }: Shared) {
               </FieldsForm>
             </TitledCard>
           )}
+          <WhoMayUseIt connector={connector} userId={userId} />
           {canDisconnect && (
             <div className={styles.narrow}>
               {disconnectWith(`Disconnect ${label}`, {

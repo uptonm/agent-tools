@@ -1,151 +1,147 @@
+import {
+  AppIconTile,
+  Button,
+  DescriptionList,
+  Icon,
+  InlineAlert,
+  TextLink,
+} from "@agent-tools/design-kit";
 import { z } from "zod";
 import { requireOwner } from "../../auth/clerk";
-import { readCode, readMachineRequest } from "../../db/machine-requests";
-import "../plain.css";
+import { readMachineRequest } from "../../db/machine-requests";
+import { LonePage } from "../../design/lone-page";
+import { AccountEmail } from "../../frame/account-actions";
+import { readCode } from "../../machine-code";
+import { systemName } from "../../system-name";
 import { Untrusted } from "../untrusted";
-import { answerRequest, findRequest } from "./actions";
-import { ConnectButton } from "./connect-button";
-import { PROBLEMS, problemIn } from "./problems";
+import { answerRequest } from "./actions";
+import { AnswerButton, ConnectButton } from "./answer-button";
+import { CodeStep } from "./code-step";
+import { type Next, NextField, readNext } from "./next-step";
 
 export const metadata = { title: "Connect a machine" };
 
 type Asked = NonNullable<Awaited<ReturnType<typeof readMachineRequest>>>;
 
-function EnterCode({ problem }: { problem?: string }) {
-  return (
-    <>
-      <h1>Connect a machine</h1>
-      <form action={findRequest}>
-        <label>
-          The code that your machine shows
-          <input
-            name="code"
-            placeholder="XXXX-XXXX"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={20}
-            required
-          />
-        </label>
-        {problem && <p role="alert">{problem}</p>}
-        <button type="submit">Continue</button>
-      </form>
-    </>
-  );
-}
+/** What it gets, and what it never does. */
+const GETS = [
+  {
+    icon: "layers",
+    title: "Use every tool you connected",
+    detail: "Also to change things, without asking first",
+  },
+  {
+    icon: "clock",
+    title: "Stay signed in",
+    detail: "Until you revoke it",
+  },
+  { icon: "ban", title: "Can't see the keys of your connectors" },
+];
 
-/** A code from a link is only shown: somebody else may have sent the link. */
-function CompareCode({ code }: { code: string }) {
-  return (
-    <>
-      <h1>Does this match your machine?</h1>
-      <p>
-        <strong>
-          <code>{code}</code>
-        </strong>
-      </p>
-      <p>Your machine shows the same code, if you started this.</p>
-      <form action={findRequest} className="decision">
-        <input type="hidden" name="code" value={code} />
-        <button type="submit" name="matches" value="no">
-          No match
-        </button>
-        <button type="submit" name="matches" value="yes">
-          It matches
-        </button>
-      </form>
-    </>
-  );
-}
-
-function Question({ request }: { request: Asked }) {
+function Question({ request, next }: { request: Asked; next: Next }) {
   const { id, code, name, system, minutesAgo } = request;
   return (
-    <>
-      <h1>Connect this machine?</h1>
-      <dl>
-        <dt>It calls itself</dt>
-        <dd>
-          <Untrusted text={name} />
-        </dd>
-        <dt>System</dt>
-        <dd>
-          <Untrusted text={system} />
-        </dd>
-        <dt>Asked</dt>
-        <dd>
-          {minutesAgo < 1
-            ? "Less than a minute ago"
-            : `${minutesAgo} ${minutesAgo === 1 ? "minute" : "minutes"} ago`}
-        </dd>
-        <dt>Code</dt>
-        <dd>
-          <code>{code}</code>
-        </dd>
-      </dl>
-      <p>
-        <strong>
-          Did you just start this? If someone sent you the code, don't connect.
-        </strong>
-      </p>
-      <p>
-        It can use every tool you connected, also to change things, without
-        asking first. It stays signed in until you revoke it in Machines.
-      </p>
-      <form action={answerRequest} className="decision">
-        <input type="hidden" name="id" value={id} />
-        <button type="submit" name="answer" value="denied">
-          Don't connect
-        </button>
-        <ConnectButton />
-      </form>
-    </>
+    <LonePage
+      className="consent"
+      label="Permission request"
+      mark={
+        <div className="pair">
+          <AppIconTile name="Machine" icon="terminal" size={44} />
+          <Icon name="arrow-right" />
+          <AppIconTile name="Agent Tools" src="/mark.svg" size={44} />
+        </div>
+      }
+      title="Connect this machine?"
+      description={
+        <>
+          Signed in as <AccountEmail />
+        </>
+      }
+      foot={
+        <>
+          <form action={answerRequest} className="btns">
+            <input type="hidden" name="id" value={id} />
+            <NextField next={next} />
+            <AnswerButton name="answer" value="denied" variant="raised">
+              Don't connect
+            </AnswerButton>
+            <ConnectButton />
+          </form>
+          <p>Revoke it any time in Machines.</p>
+        </>
+      }
+    >
+      <DescriptionList
+        items={[
+          { label: "It calls itself", value: <Untrusted text={name} /> },
+          { label: "System", value: <Untrusted text={systemName(system)} /> },
+          { label: "Code", value: code },
+          {
+            label: "Asked",
+            value:
+              minutesAgo < 1
+                ? "Less than a minute ago"
+                : `${minutesAgo} ${minutesAgo === 1 ? "minute" : "minutes"} ago`,
+          },
+        ]}
+      />
+      <InlineAlert tone="warning">
+        Did you just start this? If someone sent you the code, don't connect.
+      </InlineAlert>
+      <ul>
+        {GETS.map(({ icon, title, detail }) => (
+          <li key={title} className={icon === "ban" ? "no" : undefined}>
+            <Icon name={icon} />
+            <div>
+              <b>{title}</b>
+              {detail && <span>{detail}</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </LonePage>
   );
 }
 
-function Outcome({ request }: { request: Asked }) {
-  if (request.status === "connected") {
-    return (
-      <>
-        <h1>Connected</h1>
-        <p>Go back to your terminal. You can close this page.</p>
-        <p>
-          <a href="/machines">Machines</a>
-        </p>
-      </>
-    );
-  }
-  return (
-    <>
-      <h1>Nothing was connected</h1>
-      <p>The code no longer works. You can close this page.</p>
-    </>
-  );
-}
-
-async function Step({
-  user_code: linked,
-  request: id,
-  problem,
-}: Record<string, string | string[] | undefined>) {
-  const { data: requestId } = z.uuid().safeParse(id);
-  if (requestId) {
-    const request = await readMachineRequest(requestId);
-    if (request && request.status !== "waiting") {
-      return <Outcome request={request} />;
-    }
-    return request?.isInTime ? (
-      <Question request={request} />
-    ) : (
-      <EnterCode problem={request ? PROBLEMS.expired : PROBLEMS.gone} />
-    );
-  }
-  const code = typeof linked === "string" ? readCode(linked) : undefined;
-  return code ? (
-    <CompareCode code={code} />
+function Outcome({ request, next }: { request: Asked; next: Next }) {
+  return request.status === "connected" ? (
+    <LonePage
+      icon="check"
+      tone="success"
+      title="Connected"
+      description={
+        next
+          ? "The next step is on the Home Connection page."
+          : "Go back to your terminal. You can close this page."
+      }
+      foot={
+        <TextLink tone="quiet" href="/machines">
+          See all machines
+        </TextLink>
+      }
+    >
+      {next && (
+        <Button
+          href={`/home-box?machine=${request.machineId}`}
+          variant="primary"
+          size="touch"
+          block
+        >
+          Go on to Home Connection
+        </Button>
+      )}
+    </LonePage>
   ) : (
-    <EnterCode problem={problemIn(problem)} />
+    <LonePage
+      icon="ban"
+      title="Nothing was connected"
+      description="The code no longer works. You can close this page."
+      foot={
+        <TextLink tone="quiet" href="/device">
+          Enter another code
+        </TextLink>
+      }
+    />
   );
 }
 
@@ -156,5 +152,24 @@ export default async function Device({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireOwner();
-  return <main className="plain">{await Step(await searchParams)}</main>;
+  const { user_code: linked, request: id, for: purpose } = await searchParams;
+  const next = readNext(purpose);
+  const { data: requestId } = z.uuid().safeParse(id);
+  if (requestId) {
+    const request = await readMachineRequest(requestId);
+    if (request && request.status !== "waiting") {
+      return <Outcome request={request} next={next} />;
+    }
+    return request?.isInTime ? (
+      <Question request={request} next={next} />
+    ) : (
+      <CodeStep problem={request ? "expired" : "gone"} next={next} />
+    );
+  }
+  return (
+    <CodeStep
+      linked={typeof linked === "string" ? readCode(linked) : undefined}
+      next={next}
+    />
+  );
 }

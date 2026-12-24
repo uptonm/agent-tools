@@ -78,6 +78,18 @@ declare module "./built/kit" {
     id?: string;
   }
   interface TextLinkProps extends Pick<ComponentProps<"a">, "download"> {}
+  interface CodeInputProps extends Pick<Input, "id" | "name"> {
+    "aria-describedby"?: string;
+  }
+  interface AuthCardProps {
+    className?: string;
+    /** For screen readers, beside the title. */
+    label?: string;
+  }
+  interface ListRowProps {
+    /** As high as a row with a subtitle, also without one. */
+    two?: boolean;
+  }
   interface EmptyStateProps {
     heading?: "h1" | "h2" | "h3";
   }

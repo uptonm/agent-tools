@@ -1,0 +1,15 @@
+.rows > * + * {
+  border-top: var(--hairline) solid var(--border-panel);
+}
+
+/* Its name says little about who an agent is. The address stays in one piece where it can. */
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+
+.address {
+  color: var(--text-muted);
+  font-weight: 450;
+}

@@ -1,0 +1,19 @@
+/* The kit draws each letter with a script. Without one, the field shows them itself. */
+@media (scripting: none) {
+  .code :global(.cells) {
+    visibility: hidden;
+  }
+
+  .code input {
+    padding: 0 var(--space-16);
+    border-radius: var(--radius-12);
+    box-shadow: inset 0 0 0 1px var(--ring-control-hover);
+    color: var(--text-strong);
+    caret-color: var(--focus);
+    text-transform: uppercase;
+  }
+
+  .code input:focus {
+    box-shadow: inset 0 0 0 2px var(--focus);
+  }
+}

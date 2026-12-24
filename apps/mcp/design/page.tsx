@@ -26,16 +26,20 @@ export function PageWithRail({
   rail,
   children,
 }: {
-  /** The page's title, and what's urgent. */
+  /** The page's title, and what's urgent. All of the page when the facts can wait. */
   top: ReactNode;
   rail: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className={styles.columns}>
       <div className={`ls-page ${styles.page} ${styles.top}`}>{top}</div>
       <aside className={styles.rail}>{rail}</aside>
-      <div className={`ls-page ${styles.page} ${styles.rest}`}>{children}</div>
+      {children && (
+        <div className={`ls-page ${styles.page} ${styles.rest}`}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,19 @@
+/* The kit's links at the foot are as high as their text. A thumb needs more. */
+.page :global(.foot > .ls-link) {
+  position: relative;
+}
+
+.page :global(.foot > .ls-link)::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: var(--touch);
+  transform: translateY(-50%);
+}
+
+/* Else a long name could push the warning behind the buttons. */
+@media (max-height: 600px) {
+  .page :global(.ls-authcard.consent > .foot) {
+    position: static;
+  }
+}

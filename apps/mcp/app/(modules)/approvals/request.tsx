@@ -105,7 +105,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
       }
     >
       {notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>}
-      <Details {...{ request, found, inputs, action, preview }} />
+      <Details {...{ request, found, inputs, action, preview }} isWaiting />
       {tried.ok ? (
         <InlineAlert tone="neutral">
           {found.connector.runsOn === "home-box" &&
@@ -171,13 +171,16 @@ function Frame({
 
 function Details({
   title = "What will happen",
+  isWaiting,
   request: { tool, createdAt },
-  found: { connector },
+  found: { connector, tool: foundTool },
   inputs: { short, long, leftOut },
   action,
   preview,
 }: {
   title?: string;
+  /** Whether there's still something to decide. */
+  isWaiting?: boolean;
   request: SavedRequest;
   found: FoundTool;
   inputs: Inputs;
@@ -196,6 +199,16 @@ function Details({
               : [{ label: "Wants to", value: <Untrusted text={action} /> }]),
             ...short,
             ...aboutFacts(tool, createdAt),
+            ...(isWaiting
+              ? [
+                  {
+                    label: "Why it asks",
+                    value: foundTool.alwaysAsks
+                      ? "This tool always asks first, also on Allow."
+                      : "When it asked, this agent was on Ask me.",
+                  },
+                ]
+              : []),
           ]}
         />
         <p className={`ls-help ${styles.note}`}>

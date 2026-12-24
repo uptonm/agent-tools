@@ -9,6 +9,8 @@ export const PROBLEMS = {
 
 export type Problem = keyof typeof PROBLEMS;
 
-/** Only ever a text of ours, whatever the address says. */
-export const problemIn = (name: unknown): string | undefined =>
-  Object.entries(PROBLEMS).find(([problem]) => problem === name)?.[1];
+/** A code that led nowhere, to correct it. */
+export interface Tried {
+  code?: string;
+  problem?: Problem;
+}

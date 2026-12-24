@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, max, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, lt, max, sql } from "drizzle-orm";
 import { db } from "./client";
 import { activity, agents, approvals, machines, type Via } from "./schema";
 
@@ -20,6 +20,39 @@ export async function recordCall(
         ),
       ),
     );
+}
+
+/** What one agent did in the last seven days. A call that only asked for approval isn't one yet. */
+export async function countWeek(userId: string, agentId: string) {
+  const weekAgo = sql`now() - interval '7 days'`;
+  const [calls, [requests]] = await Promise.all([
+    db().$count(
+      activity,
+      and(
+        eq(activity.userId, userId),
+        eq(activity.agentId, agentId),
+        gt(activity.createdAt, weekAgo),
+        sql`${activity.errorCode} is distinct from 'approval_required'`,
+      ),
+    ),
+    db()
+      .select({
+        asked: count(),
+        denied:
+          sql`count(*) filter (where ${approvals.status} = 'denied')`.mapWith(
+            Number,
+          ),
+      })
+      .from(approvals)
+      .where(
+        and(
+          eq(approvals.userId, userId),
+          eq(approvals.agentId, agentId),
+          gt(approvals.createdAt, weekAgo),
+        ),
+      ),
+  ]);
+  return { calls, asked: requests?.asked ?? 0, denied: requests?.denied ?? 0 };
 }
 
 /** The last 100 calls, or the last 100 that came in one way. */

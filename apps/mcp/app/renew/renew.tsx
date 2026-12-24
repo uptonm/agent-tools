@@ -1,7 +1,9 @@
 "use client";
 
+import { Button } from "@agent-tools/design-kit";
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
+import { LonePage } from "../../design/lone-page";
 
 /** Longer than Clerk's script needs, even on a slow phone. */
 const PATIENCE_MS = 15_000;
@@ -55,30 +57,47 @@ export function Renew({
     return () => window.removeEventListener("focus", tryIt);
   }, [isLoaded, isSignedIn, clerk, page, markedPage, step]);
 
-  if (step === "renewing") return <p role="status">One moment</p>;
+  if (step === "renewing") {
+    return (
+      <LonePage
+        title="One moment"
+        description={<span role="status">Signing you in to Agent Tools.</span>}
+      />
+    );
+  }
   if (step === "asking") {
     return (
-      <>
-        <h1>Sign in to Agent Tools</h1>
-        <p>
-          You came here with a sign-in from another site. It doesn't count here.
-        </p>
-        <button type="button" onClick={() => setStep("renewing")}>
+      <LonePage
+        icon="lock"
+        title="Sign in to Agent Tools"
+        description="You came here with a sign-in from another site. It doesn't count here."
+      >
+        <Button
+          variant="primary"
+          size="touch"
+          block
+          onClick={() => setStep("renewing")}
+        >
           Sign in here
-        </button>
-      </>
+        </Button>
+      </LonePage>
     );
   }
   return (
-    <>
-      <h1>Signing in didn't work</h1>
-      <p>
-        Agent Tools can't tell that you signed in here. Sign out, then sign in
-        again. If that doesn't help, try again in a few minutes.
-      </p>
-      <button type="button" onClick={() => clerk.signOut({ redirectUrl: "/" })}>
+    <LonePage
+      icon="alert"
+      tone="danger"
+      title="Signing in didn't work"
+      description="Agent Tools can't tell that you signed in here. Sign out, then sign in again. If that doesn't help, try again in a few minutes."
+    >
+      <Button
+        variant="primary"
+        size="touch"
+        block
+        onClick={() => void clerk.signOut({ redirectUrl: "/" })}
+      >
         Sign out
-      </button>
-    </>
+      </Button>
+    </LonePage>
   );
 }
