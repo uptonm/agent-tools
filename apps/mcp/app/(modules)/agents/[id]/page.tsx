@@ -16,7 +16,7 @@ import { PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
-import { ago, agoAfter, dayOf } from "../../../../time";
+import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { Address } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";

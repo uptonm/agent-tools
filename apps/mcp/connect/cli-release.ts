@@ -1,6 +1,6 @@
 import { github, readRelease } from "@agent-tools/github";
 import { type CliPlatform, ToolError } from "@agent-tools/internal";
-import { serverAppOf } from "./connect/saved";
+import { serverAppOf } from "./saved";
 
 /** The only repo whose files this app hands out. */
 const REPO = "uptonm/agent-tools";

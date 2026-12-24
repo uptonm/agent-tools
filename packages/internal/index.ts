@@ -105,10 +105,14 @@ export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
 export {
+  ALREADY,
+  count,
   describeChanges,
   type FieldChange,
+  lines,
   type Plan,
   planned,
+  refuse,
 } from "./plan";
 export { definePlannedTool, type PlannedTool } from "./planned";
 export {

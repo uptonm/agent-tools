@@ -4,12 +4,12 @@ import {
   type InstalledApp,
   ToolError,
 } from "@agent-tools/internal";
-import { attempt } from "../attempt";
 import {
   readConnection,
   removeConnection,
   saveConnection,
 } from "../db/connections";
+import { attempt } from "../server/attempt";
 import {
   createPending,
   forgetPending,

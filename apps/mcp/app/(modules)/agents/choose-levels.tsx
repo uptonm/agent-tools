@@ -3,7 +3,7 @@
 import { SegmentedControl } from "@agent-tools/design-kit";
 import type { Level, PartId } from "@agent-tools/internal";
 import { useState } from "react";
-import type { Levels } from "../../../may-call";
+import type { Levels } from "../../../access/may-call";
 import { type LevelItem, LevelRow, LevelRows } from "./level-rows";
 import { LEVELS, labelOf } from "./level-words";
 

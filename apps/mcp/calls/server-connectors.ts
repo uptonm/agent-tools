@@ -1,6 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector } from "@agent-tools/internal";
-import { hasServerApp } from "./connect/saved";
+import { hasServerApp } from "../connect/saved";
 
 /** The connectors that can do without their Connect button, as they are without it. */
 const byHand = new Map(

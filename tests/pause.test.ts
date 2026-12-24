@@ -32,7 +32,7 @@ async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const pause = await import("../apps/mcp/db/pause");
   const requests = await import("../apps/mcp/db/approvals");
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { approve, deny, describeRequest } = await import(
     "../apps/mcp/approvals/decide"

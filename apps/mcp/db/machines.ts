@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "./client";
 import { hashOf } from "./hash";
-import { machines } from "./schema";
+import { machines } from "./schema/machines";
 
 /** Tells our own tokens from Clerk's. The CLI makes them. */
 export const isMachineToken = (token: string) => token.startsWith("atm_");

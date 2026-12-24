@@ -1,9 +1,9 @@
-import { type Plan, pathPart } from "@agent-tools/internal";
+import { type Plan, pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../../client";
 import { type ItemRef, nameOf, pathOf, type Repo } from "../../refs";
 import { compareNames, quote } from "./describe";
-import { openRepo, refuse } from "./open-repo";
+import { openRepo } from "./open-repo";
 
 /** GitHub counts pull requests as issues here: they share their numbers, labels, assignees and comments. */
 

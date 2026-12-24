@@ -2,7 +2,6 @@
 
 import type { Connector } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
-import { attempt } from "../../../attempt";
 import { requireOwner } from "../../../auth/clerk";
 import { wayOf } from "../../../connect/connect";
 import {
@@ -15,6 +14,7 @@ import {
 import { forgetSignIn } from "../../../connect/password";
 import { changeFields } from "../../../db/key-store";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
+import { attempt } from "../../../server/attempt";
 import { connectorIn } from "./connector-in";
 import { draftPath, pathOf, TRUSTED } from "./draft";
 import { noticePath } from "./notice";

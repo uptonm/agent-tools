@@ -7,7 +7,6 @@ import {
   type Values,
 } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
-import { attempt } from "../../../attempt";
 import { requireOwner } from "../../../auth/clerk";
 import { wayOf } from "../../../connect/connect";
 import {
@@ -25,6 +24,7 @@ import {
 import { settingsOf } from "../../../connect/saved";
 import { findSharedKey } from "../../../connect/shared-key";
 import { changeFields } from "../../../db/key-store";
+import { attempt } from "../../../server/attempt";
 import { locate } from "./address";
 import { factsOf } from "./answer";
 import { connectorIn } from "./connector-in";

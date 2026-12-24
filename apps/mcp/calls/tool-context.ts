@@ -4,10 +4,10 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
-import { readSignIn } from "./connect/oauth-tokens";
-import { pick, serverAppOf, settingsOf } from "./connect/saved";
-import { readConnection } from "./db/connections";
-import { neonKeyStore } from "./db/key-store";
+import { readSignIn } from "../connect/oauth-tokens";
+import { pick, serverAppOf, settingsOf } from "../connect/saved";
+import { readConnection } from "../db/connections";
+import { neonKeyStore } from "../db/key-store";
 import { ownHosts } from "./own-hosts";
 
 /** What the user approved. Of a sign-in, tools get only its access token. */

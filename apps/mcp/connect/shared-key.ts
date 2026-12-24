@@ -3,7 +3,7 @@ import {
   type Connector,
   type Values,
 } from "@agent-tools/internal";
-import { findConnector } from "../check-connector";
+import { findConnector } from "../calls/check-connector";
 import { pick, settingsOf } from "./saved";
 
 /** The key of another service on the same device, which may work for this one too. */

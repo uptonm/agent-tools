@@ -1,7 +1,7 @@
 import type { HomeBoxStatus } from "@agent-tools/internal";
 import { findHomeBox, markHomeBoxSeen } from "../db/home-box";
 import { readSetup } from "../db/home-box-setups";
-import { note } from "../note";
+import { note } from "../server/note";
 import { EXPLANATIONS, type Problem } from "./problems";
 import { isOutdated } from "./request";
 import { ask } from "./send";

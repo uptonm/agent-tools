@@ -14,7 +14,7 @@ import {
   planPortForwardDeletion,
   planPortForwardUpdate,
 } from "../operations/port-forwards";
-import { definePlannedTool, defineUnifiTool } from "../unifi-tool";
+import { defineUnifiChange, defineUnifiTool } from "../unifi-tool";
 import { ipv4, isPortRange, list, newName, onOff, text } from "./inputs";
 
 const policyRef = text().describe(
@@ -49,7 +49,7 @@ const policyTools = [
     input: z.strictObject({ policy: policyRef }),
     run: ({ policy }, client) => getPolicy(client, policy),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_create_firewall_policy",
     description:
       "Add a UniFi firewall policy that allows or stops traffic between two zones. One that stops traffic only stops new connections. Needs confirm: true.",
@@ -80,7 +80,7 @@ const policyTools = [
       `create the firewall policy ${name}: ${action} ${fromZone} to ${toZone}`,
     plan: (input, context) => planPolicy(context, input),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_switch_firewall_policy",
     description: "Turn a UniFi firewall policy on or off. Needs confirm: true.",
     effect: "destructive",
@@ -91,7 +91,7 @@ const policyTools = [
     plan: ({ policy, state }, context) =>
       planPolicySwitch(context, policy, state),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_delete_firewall_policy",
     description:
       "Delete a UniFi firewall policy. This can't be undone. Needs confirm: true.",
@@ -126,7 +126,7 @@ const forward = {
 };
 
 const forwardTools = [
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_create_port_forward",
     description:
       "Pass a port from the internet on to a device at home. Anyone on the internet can then reach it there. Needs confirm: true.",
@@ -140,7 +140,7 @@ const forwardTools = [
       `open port ${port} from the internet to ${to}, as ${name}`,
     plan: (input, context) => planPortForward(context, input),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_update_port_forward",
     description:
       "Change a UniFi port forward, or turn it on or off. What's left out stays as it is. Needs confirm: true.",
@@ -159,7 +159,7 @@ const forwardTools = [
     plan: ({ forward, ...changes }, context) =>
       planPortForwardUpdate(context, forward, changes),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_delete_port_forward",
     description:
       "Delete a UniFi port forward. This can't be undone. Needs confirm: true.",

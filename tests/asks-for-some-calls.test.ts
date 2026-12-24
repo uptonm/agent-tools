@@ -28,7 +28,7 @@ async function loadApp() {
   );
   const { saveConnection } = await import("../apps/mcp/db/connections");
   const { changeFields } = await import("../apps/mcp/db/key-store");
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   return {
     ...{ ...agents, ...decide, listRequests, readRequest },
     ...{ saveConnection, changeFields, callTool },

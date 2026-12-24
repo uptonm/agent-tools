@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { definePlannedTool } from "../cloudflare-tool";
+import { defineCloudflareChange } from "../cloudflare-tool";
 import { planDeletion } from "../operations/dns/change";
 import { recordId, zoneRef } from "./inputs";
 
-export const deleteDnsRecordTool = definePlannedTool({
+export const deleteDnsRecordTool = defineCloudflareChange({
   name: "cloudflare_delete_dns_record",
   description:
     "Delete one DNS record, named by its ID. Refuses to touch a record that Agent Tools itself needs. Without confirm: true, it shows the record that would be deleted.",

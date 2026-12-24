@@ -1,6 +1,6 @@
 import type { Connector, ToolResult } from "@agent-tools/internal";
 import { cache } from "react";
-import { checkConnector } from "../../../check-connector";
+import { checkConnector } from "../../../calls/check-connector";
 
 /** Asks the service, once for each page. */
 export const check = cache(checkConnector);

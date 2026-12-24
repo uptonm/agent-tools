@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { seal, unseal } from "@agent-tools/internal";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 import { db } from "./client";
-import { homeBoxes, machines } from "./schema";
+import { homeBoxes } from "./schema/home-box";
+import { machines } from "./schema/machines";
 
 /** How the hosted app reaches the home box, and the two secrets that get it in. */
 export interface HomeBox {

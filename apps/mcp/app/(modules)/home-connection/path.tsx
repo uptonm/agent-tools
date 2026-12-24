@@ -2,7 +2,7 @@ import { ConnectionDiagram } from "@agent-tools/design-kit";
 import { Suspense } from "react";
 import { TitledCard } from "../../../design/titled-card";
 import type { HomeBoxState } from "../../../home-box/state";
-import { settings } from "../../../settings";
+import { settings } from "../../../server/settings";
 import { askAll } from "./devices";
 import styles from "./path.module.css";
 

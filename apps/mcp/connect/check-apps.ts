@@ -1,6 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import { AppBlocked, AppRefused, type Connector } from "@agent-tools/internal";
-import { readServerApp, settingNamesOf } from "./connect/saved";
+import { readServerApp, settingNamesOf } from "./saved";
 
 /**
  * Asks each service whether this server's app there is set right. The deploy

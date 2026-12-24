@@ -1,4 +1,4 @@
-import { pathPart } from "@agent-tools/internal";
+import { lines, type Plan, pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareContext } from "../connect";
 import {
@@ -11,7 +11,6 @@ import {
 } from "./access";
 import { guardOwnToken } from "./own";
 import { pickOne } from "./pick-one";
-import { lines, type Plan } from "./plan";
 
 /** Service tokens: what a program opens an application with. Nothing here ever has its secret. */
 

@@ -1,10 +1,10 @@
+import { ALREADY, lines, type Plan, refuse } from "@agent-tools/internal";
 import type { UnifiContext } from "../context";
 import { textOf, type UnifiRecord } from "../record";
 import { findExactly } from "./collections/collection";
 import { devices } from "./collections/devices";
 import { portProfiles } from "./collections/profiles";
 import { guardOwnPort } from "./own-path";
-import { ALREADY, lines, type Plan, refuse } from "./plan";
 import { findPort } from "./port-table";
 
 /** What each port of a switch does. The controller keeps that in one list for the whole switch. */

@@ -5,7 +5,7 @@ import {
   type Values,
 } from "@agent-tools/internal";
 import { neonKeyStore } from "../db/key-store";
-import { appSetting } from "../settings";
+import { appSetting } from "../server/settings";
 
 /** Only the named values. The others stay out of a connector's reach. */
 export const pick = (values: Values, names: readonly string[]): Values =>

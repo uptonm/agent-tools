@@ -197,7 +197,7 @@ export async function startLocalStack(
         ? [join(REPO, "tests/fake-answer.ts")]
         : FAKE_SERVICES;
       const preloads = paths.map((path) => `--preload=${path}`);
-      const child = Bun.spawn(["bun", ...preloads, "check-apps.ts"], {
+      const child = Bun.spawn(["bun", ...preloads, "connect/check-apps.ts"], {
         cwd: HOSTED_APP,
         env: {
           PATH: process.env.PATH,

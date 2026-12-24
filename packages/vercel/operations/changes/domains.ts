@@ -1,8 +1,14 @@
-import { type Plan, pathPart, ToolError } from "@agent-tools/internal";
+import {
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { VercelContext } from "../../connect";
-import { lines, listed } from "./describe";
-import { openProject, projectPath, refuse } from "./open-project";
+import { listed } from "./describe";
+import { openProject, projectPath } from "./open-project";
 
 const NEEDS = "Projects and Domains";
 

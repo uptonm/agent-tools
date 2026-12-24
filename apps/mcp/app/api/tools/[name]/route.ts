@@ -1,5 +1,5 @@
 import { resolveMachine } from "../../../../auth/caller";
-import { callTool } from "../../../../call-tool";
+import { callTool } from "../../../../calls/call-tool";
 
 export async function POST(
   request: Request,

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { db } from "./client";
 import { hashOf } from "./hash";
-import { installCodes } from "./schema";
+import { installCodes } from "./schema/machines";
 
 export const INSTALL_CODE_MINUTES = 10;
 

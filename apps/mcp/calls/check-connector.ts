@@ -1,6 +1,6 @@
 import type { Connector, ToolResult } from "@agent-tools/internal";
-import { attempt } from "./attempt";
-import { checkOnHomeBox } from "./home-box/call";
+import { checkOnHomeBox } from "../home-box/call";
+import { attempt } from "../server/attempt";
 import { serverConnectors } from "./server-connectors";
 import { toolContext } from "./tool-context";
 

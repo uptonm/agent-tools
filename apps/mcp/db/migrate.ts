@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { migrationUrl } from "../settings";
+import { migrationUrl } from "../server/settings";
 
 const db = drizzle(migrationUrl());
 await migrate(db, {

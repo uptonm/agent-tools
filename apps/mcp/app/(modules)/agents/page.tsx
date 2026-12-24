@@ -18,7 +18,7 @@ import { Page, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { ago } from "../../../time";
+import { ago } from "../../../server/time";
 import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
 import { disconnect, pause } from "./actions";

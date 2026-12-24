@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { refuse } from "@agent-tools/internal";
 import type { GoogleClient } from "../../client";
 import { exportFormat } from "./export-formats";
 import { type FoundFile, findFile } from "./find-file";
@@ -8,8 +8,6 @@ const MAX_BYTES = 3_000_000;
 
 const GOOGLE_TYPE = "application/vnd.google-apps.";
 const FOLDER = `${GOOGLE_TYPE}folder`;
-
-const refuse = (message: string) => new ToolError("invalid_input", message);
 
 type Known = Pick<FoundFile, "mimeType" | "size" | "webViewLink">;
 

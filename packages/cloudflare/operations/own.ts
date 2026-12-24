@@ -3,7 +3,7 @@ import type { Application } from "./access";
 import { traceHost } from "./dns/answers";
 import { recordReader } from "./dns/records";
 import { isAtOrUnder, plainName } from "./names";
-import { refuseOwn } from "./plan";
+import { refuseOwn } from "./refuse-own";
 import { eachZone, type Zone } from "./zones";
 
 /**

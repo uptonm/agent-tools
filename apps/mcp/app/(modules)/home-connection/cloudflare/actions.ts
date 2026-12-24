@@ -1,9 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { attempt } from "../../../../attempt";
 import { requireOwner } from "../../../../auth/clerk";
 import { startRun } from "../../../../home-box/setup/run";
+import { attempt } from "../../../../server/attempt";
 import { noticePath } from "../../connectors/notice";
 
 /** Goes to Cloudflare's sign-in, for exactly the plan that was shown. */

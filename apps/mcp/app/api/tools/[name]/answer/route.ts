@@ -1,6 +1,6 @@
 import { answeredCallSchema } from "@agent-tools/internal";
 import { resolveMachine } from "../../../../../auth/caller";
-import { callTool } from "../../../../../call-tool";
+import { callTool } from "../../../../../calls/call-tool";
 
 /** The same call again, after somebody at the terminal answered a service's question about it. */
 export async function POST(

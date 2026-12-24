@@ -4,7 +4,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import { resolveMcpCaller } from "../../../auth/caller";
-import { createMcpServer } from "../../../mcp-server";
+import { createMcpServer } from "../../../calls/mcp-server";
 
 /** As much as Vercel lets through. The SDK's own limit is too low for a 3 MB file in base64. */
 const maxRequestBodySize = 4_500_000;

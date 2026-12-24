@@ -848,4 +848,4 @@ Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, an
 **Left to clean up,** once it has run well for a while:
 
 1. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
-2. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.
+2. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `server/settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.

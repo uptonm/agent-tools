@@ -1,5 +1,5 @@
 import { getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/server";
-import { ownAddress } from "../own-address";
+import { ownAddress } from "../server/own-address";
 
 /** Where agents connect to. Their tokens have to name exactly this address. */
 export const mcpAddress = () => `${ownAddress()}/api/mcp`;

@@ -1,8 +1,8 @@
+import { refuse } from "@agent-tools/internal";
 import type { UnifiContext } from "../context";
 import { textOf, type UnifiRecord } from "../record";
 import { connectedClients } from "./collections/devices";
 import { isSameMac } from "./find-one";
-import { refuse } from "./plan";
 
 /**
  * Keeps the machine at home connected. Agent Tools reaches everything there

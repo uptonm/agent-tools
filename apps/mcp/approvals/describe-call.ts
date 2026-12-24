@@ -1,7 +1,7 @@
 import type { ToolSummary } from "@agent-tools/internal";
+import type { FoundTool } from "../calls/run-tool";
+import { toolContext } from "../calls/tool-context";
 import { previewOnHomeBox } from "../home-box/call";
-import type { FoundTool } from "../run-tool";
-import { toolContext } from "../tool-context";
 import { refuseUnreadable } from "./readable";
 
 /** What a call would do as things are now, for whoever approves it. Throws when it couldn't run. */

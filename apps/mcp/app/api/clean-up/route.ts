@@ -1,15 +1,7 @@
-import { renewSignIns } from "../../../connect/renew";
-import { tidyRequests } from "../../../db/approvals";
-import { tidyMachineRequests } from "../../../db/machine-requests";
+import { dailyJobs } from "../../../jobs";
 
-/**
- * Vercel calls this once a day: see vercel.json. Requests are also tidied
- * whenever one is used, so this is for when nobody does. Anyone may call it,
- * because it only deletes what is past its time, and renews what is due.
- */
+/** Vercel calls this once a day: see vercel.json. */
 export async function GET(): Promise<Response> {
-  await tidyRequests();
-  await tidyMachineRequests();
-  await renewSignIns();
+  for (const run of dailyJobs) await run();
   return new Response(null, { status: 204 });
 }

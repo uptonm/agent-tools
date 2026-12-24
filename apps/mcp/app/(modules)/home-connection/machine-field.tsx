@@ -1,5 +1,5 @@
 import { SelectField } from "../../../design/field";
-import { systemName } from "../../../system-name";
+import { systemName } from "../../../server/system-name";
 
 export interface MachineChoice {
   id: string;

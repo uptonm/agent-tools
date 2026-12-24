@@ -1,10 +1,10 @@
 import type { Keys, Setup } from "@agent-tools/cloudflare/home-box";
 import { seal, unseal } from "@agent-tools/internal";
 import { and, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 import { db } from "./client";
 import { saveHomeBox } from "./home-box";
-import { homeBoxes, homeBoxSetups, type SetupSignIn } from "./schema";
+import { homeBoxes, homeBoxSetups, type SetupSignIn } from "./schema/home-box";
 
 /** Longer than Vercel lets a request run, so a run that died can't block the next one for good. */
 const BUSY_FOR = sql`now() + interval '6 minutes'`;

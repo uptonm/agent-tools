@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "./client";
-import { pauses } from "./schema";
+import { pauses } from "./schema/agents";
 
 /** Since when none of this user's agents may use anything. Undefined while they may. */
 export async function readPause(userId: string): Promise<Date | undefined> {

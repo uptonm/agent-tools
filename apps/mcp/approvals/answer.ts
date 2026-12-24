@@ -1,10 +1,10 @@
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { z } from "zod";
-import { attempt } from "../attempt";
+import { isStopped, refusalFor } from "../access/may-call";
 import type { Caller } from "../auth/caller";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
-import type { ApprovalStatus } from "../db/schema";
-import { isStopped, refusalFor } from "../may-call";
+import type { ApprovalStatus } from "../db/schema/approvals";
+import { attempt } from "../server/attempt";
 
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),

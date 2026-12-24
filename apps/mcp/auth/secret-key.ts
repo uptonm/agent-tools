@@ -1,4 +1,4 @@
-import { giveClerkItsKey } from "../settings";
+import { giveClerkItsKey } from "../server/settings";
 
 /**
  * TEMPORARY, see clerkApi in settings.ts. Whoever loads Clerk's server code

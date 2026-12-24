@@ -1,5 +1,5 @@
 import type { Connector } from "@agent-tools/internal";
-import { checkConnector } from "../../../check-connector";
+import { checkConnector } from "../../../calls/check-connector";
 import { factsOf } from "./answer";
 import { pathOf } from "./draft";
 import { noticePath } from "./notice";

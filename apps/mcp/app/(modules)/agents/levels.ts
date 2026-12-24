@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import {
   type Level,
   type Part,
@@ -6,10 +5,11 @@ import {
   partsOf,
 } from "@agent-tools/internal";
 import { z } from "zod";
+import { MANY_TOOLS, type ToolList } from "../../../access/tool-list";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { GROUPS } from "../../../services/groups";
-import { MANY_TOOLS, type ToolList } from "../../../tool-list";
+import { toolboxes } from "../../../toolboxes";
 import type { Entry } from "../connectors/entries";
 import type { LevelItem } from "./level-rows";
 import { LEVELS } from "./level-words";
@@ -56,7 +56,7 @@ export const levelOf = ({ levels }: Agent, { id }: Part): Level =>
 
 /** The levels that the form names, for the connectors there are. Throws for a level that there isn't. */
 export function readLevels(form: FormData): [PartId, Level][] {
-  return connectors
+  return toolboxes
     .flatMap(partsOf)
     .filter(({ id }) => form.has(id))
     .map(({ id }) => {

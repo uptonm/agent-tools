@@ -1,4 +1,4 @@
-import { NeedsApproval } from "./errors";
+import { NeedsApproval, ToolError } from "./errors";
 import type { ToolContext } from "./tool";
 
 /**
@@ -6,7 +6,10 @@ import type { ToolContext } from "./tool";
  * for whoever has to confirm it, and again right before it's done.
  */
 export interface Plan {
-  /** What is there now, and what would change. */
+  /**
+   * What is there now, and what would change. An approved call only runs while
+   * this is still the same, so it leaves out what moves by itself.
+   */
   readonly description: string;
   /**
    * Why the owner has to approve it each time, also on Allow. For what only
@@ -40,6 +43,20 @@ export const planned = <Context, Input>(
 /** Anything but a clear yes is a no, also a context that knows nothing about it. */
 const isApproved = (context: unknown): boolean =>
   (Object(context) as Partial<ToolContext>).isApproved === true;
+
+/** Stops a plan that can't or mustn't be carried out. `preview` is for whoever decides what to do instead. */
+export const refuse = (message: string, preview?: string) =>
+  new ToolError("invalid_input", message, { preview });
+
+export const ALREADY = "It's already like that. Nothing was changed.";
+
+/** A description, one line for each part that there is. */
+export const lines = (...parts: (string | false | undefined)[]): string =>
+  parts.filter((part) => part !== undefined && part !== false).join("\n");
+
+/** "1 client", "2 clients". */
+export const count = (number: number, what: string): string =>
+  `${number} ${what}${number === 1 ? "" : "s"}`;
 
 /** What a field holds. `null` and an empty text are both "none". */
 type Shown = string | number | boolean | null;

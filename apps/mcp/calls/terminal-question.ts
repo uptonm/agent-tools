@@ -7,10 +7,10 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
-import { connectionVersion } from "./approvals/connection-version";
-import type { MachineCaller } from "./auth/caller";
+import { connectionVersion } from "../approvals/connection-version";
+import type { MachineCaller } from "../auth/caller";
+import { open, seal } from "../server/sealed";
 import type { FoundTool } from "./run-tool";
-import { open, seal } from "./sealed";
 
 /**
  * A service's own question, for the person who runs the CLI. Nothing is saved

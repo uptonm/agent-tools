@@ -4,6 +4,7 @@ import { partsOf } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
+import { offeredConnectors } from "../../../calls/offered";
 import {
   allowAgent,
   disconnectAgent,
@@ -14,7 +15,6 @@ import {
 } from "../../../db/agents";
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
-import { offeredConnectors } from "../../../offered";
 import { readLevels, readToolList } from "./levels";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 

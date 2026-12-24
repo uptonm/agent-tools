@@ -1,4 +1,10 @@
-import { pathPart } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+} from "@agent-tools/internal";
 import type { UnifiContext } from "../context";
 import { firstText, textOf, type UnifiRecord } from "../record";
 import { devices } from "./collections/devices";
@@ -8,7 +14,6 @@ import { isReservation, reservations } from "./collections/reservation";
 import { describeClient, type FoundClient, findKnown } from "./find-client";
 import { isSameMac } from "./find-one";
 import { guardOwnAddress, guardOwnClient } from "./own-machine";
-import { ALREADY, lines, type Plan, refuse } from "./plan";
 
 /** What the controller remembers about a client: its name and its fixed address. */
 

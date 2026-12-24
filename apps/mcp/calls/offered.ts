@@ -1,6 +1,6 @@
 import type { Connector } from "@agent-tools/internal";
-import { hasServerApp } from "./connect/saved";
-import { listSavedFields } from "./db/key-store";
+import { hasServerApp } from "../connect/saved";
+import { listSavedFields } from "../db/key-store";
 import { serverConnectors } from "./server-connectors";
 
 /**

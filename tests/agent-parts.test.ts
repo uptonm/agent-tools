@@ -38,7 +38,7 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 /** After the settings are in place. */
 async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
-  const { mayCall } = await import("../apps/mcp/may-call");
+  const { mayCall } = await import("../apps/mcp/access/may-call");
   return { ...agents, mayCall };
 }
 

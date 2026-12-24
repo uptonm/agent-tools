@@ -1,9 +1,15 @@
-import { type Plan, pathPart, ToolError } from "@agent-tools/internal";
+import {
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import type { z } from "zod";
 import type { VercelContext } from "../../connect";
 import { projectSchema, summarizeProject } from "../project";
-import { lines, listed } from "./describe";
-import { openedSchema, openProject, projectPath, refuse } from "./open-project";
+import { listed } from "./describe";
+import { openedSchema, openProject, projectPath } from "./open-project";
 
 /** What people call each of them. */
 const SETTINGS = {

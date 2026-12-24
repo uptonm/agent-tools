@@ -9,6 +9,7 @@ import {
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { listWaiting } from "../../../approvals/decide";
+import { findToolIn } from "../../../calls/run-tool";
 import {
   listEnded,
   listRequests,
@@ -18,10 +19,9 @@ import {
 } from "../../../db/approvals";
 import { readPause } from "../../../db/pause";
 import { PageHeader } from "../../../design/page-header";
-import { findToolIn } from "../../../run-tool";
+import { agoAfter } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
-import { agoAfter } from "../../../time";
 import { Address, Name, UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";

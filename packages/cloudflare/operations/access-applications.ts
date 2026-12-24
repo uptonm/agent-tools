@@ -1,4 +1,10 @@
-import { pathPart } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareContext } from "../connect";
 import {
@@ -14,7 +20,6 @@ import {
 import type { Account } from "./accounts";
 import { addressesOf, guardOwnLocks, hostOf, locksOn } from "./own";
 import { pickOne } from "./pick-one";
-import { ALREADY, lines, type Plan, refuse } from "./plan";
 import { zoneAround } from "./zones";
 
 /** Access applications: each stands in front of an address, and its policies say who gets past. */

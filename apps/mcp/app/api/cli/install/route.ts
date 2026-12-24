@@ -1,8 +1,8 @@
 import { cliDownloadAskSchema, cliDownloadSchema } from "@agent-tools/internal";
 import { z } from "zod";
-import { attempt } from "../../../../attempt";
-import { cliDownload } from "../../../../cli-release";
+import { cliDownload } from "../../../../connect/cli-release";
 import { isInstallCode, spendInstallCode } from "../../../../db/install-codes";
+import { attempt } from "../../../../server/attempt";
 
 const askSchema = cliDownloadAskSchema.extend({
   code: z.string().regex(/^[0-9a-f]{40}$/),

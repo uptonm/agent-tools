@@ -67,7 +67,7 @@
   "plugins": [
     {
       "path": "./lint/no-direct-key-read.grit",
-      "includes": ["**", "!apps/mcp/settings.ts", "!tests/**"]
+      "includes": ["**", "!apps/mcp/server/settings.ts", "!tests/**"]
     }
   ]
 }

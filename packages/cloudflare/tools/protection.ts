@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { defineCloudflareTool, definePlannedTool } from "../cloudflare-tool";
+import {
+  defineCloudflareChange,
+  defineCloudflareTool,
+} from "../cloudflare-tool";
 import {
   planApplication,
   planApplicationChange,
@@ -78,7 +81,7 @@ const firewallTools = [
     input: z.strictObject({ zone: zoneRef }),
     run: ({ zone }, context) => listFirewallRules(context, zone),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_create_firewall_rule",
     description:
       "Block visitors to a zone or one of its addresses, or make them prove that they're people. All conditions that you send have to fit. The addresses that Agent Tools needs are always left out. Needs confirm: true.",
@@ -90,7 +93,7 @@ const firewallTools = [
     plan: ({ zone, ...values }, context) =>
       planFirewallRule(context, zone, { ...values, isOn: true }),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_update_firewall_rule",
     description:
       "Change a firewall rule, or turn it on or off. Leaves alone what you don't send, and an empty list takes a condition out. Without confirm: true, it shows the rule as it is now and as it would be.",
@@ -113,7 +116,7 @@ const firewallTools = [
         given({ ...values, isOn: isOn(state) }),
       ),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_firewall_rule",
     description:
       "Delete a firewall rule. Whoever it stopped can get through again. Without confirm: true, it shows the rule that would be deleted.",
@@ -163,7 +166,7 @@ const applicationInput = {
 };
 
 const applicationTools = [
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_create_access_application",
     description:
       "Put Cloudflare Access in front of an address, so only who a policy lets in can open it. Refuses an address that Agent Tools itself needs. Needs confirm: true.",
@@ -177,7 +180,7 @@ const applicationTools = [
       `put the Access application ${name} in front of ${address}`,
     plan: (input, context) => planApplication(context, input),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_update_access_application",
     description:
       "Change an Access application: its name, its address, who gets in, or how long a login lasts. Leaves alone what you don't send. Without confirm: true, it shows it as it is now and as it would be.",
@@ -195,7 +198,7 @@ const applicationTools = [
     plan: ({ application, ...changes }, context) =>
       planApplicationChange(context, application, given(changes)),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_access_application",
     description:
       "Delete an Access application. Nothing guards its address after that. Without confirm: true, it shows what would be open to anybody.",
@@ -250,7 +253,7 @@ const peopleInput = {
 };
 
 const policyTools = [
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_create_access_policy",
     description:
       "Create a policy that Access applications can share: who gets in. Somebody only has to fit one of the lists. It does nothing until an application has it. Needs confirm: true.",
@@ -261,7 +264,7 @@ const policyTools = [
       `create the Access policy ${name}, with the decision ${decision}`,
     plan: (input, context) => planPolicy(context, input),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_update_access_policy",
     description:
       "Change who an Access policy is about, or what it decides. A list that you send replaces the one that's there, and an empty one takes it out. Without confirm: true, it shows the policy as it is now and as it would be, and which applications have it.",
@@ -278,7 +281,7 @@ const policyTools = [
     plan: ({ policy, application, ...changes }, context) =>
       planPolicyChange(context, { policy, application }, given(changes)),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_access_policy",
     description:
       "Delete an Access policy. Without confirm: true, it shows the policy and which applications have it.",
@@ -296,7 +299,7 @@ const tokenRef = text().describe(
 );
 
 const tokenTools = [
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_extend_access_service_token",
     description:
       "Let an Access service token last longer, from today. Its secret stays the same. Needs confirm: true.",
@@ -306,7 +309,7 @@ const tokenTools = [
     action: ({ token }) => `let the service token ${token} last longer`,
     plan: ({ token }, context) => planTokenExtension(context, token),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_access_service_token",
     description:
       "Delete an Access service token. Whatever uses it is locked out at once. Refuses the one that Agent Tools itself needs. Needs confirm: true.",

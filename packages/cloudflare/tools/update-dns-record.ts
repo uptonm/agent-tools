@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { definePlannedTool } from "../cloudflare-tool";
+import { defineCloudflareChange } from "../cloudflare-tool";
 import { planUpdate } from "../operations/dns/change";
 import {
   priority,
@@ -11,7 +11,7 @@ import {
   zoneRef,
 } from "./inputs";
 
-export const updateDnsRecordTool = definePlannedTool({
+export const updateDnsRecordTool = defineCloudflareChange({
   name: "cloudflare_update_dns_record",
   description:
     "Change one DNS record, named by its ID. Leaves alone what you don't send. Refuses to touch a record that Agent Tools itself needs. Without confirm: true, it shows the record as it is now and what would change.",

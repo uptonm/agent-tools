@@ -6,10 +6,10 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import { ownHosts } from "../calls/own-hosts";
+import { toolContext } from "../calls/tool-context";
 import { markHomeBoxSeen } from "../db/home-box";
-import { note } from "../note";
-import { ownHosts } from "../own-hosts";
-import { toolContext } from "../tool-context";
+import { note } from "../server/note";
 import { askHomeBox, openHomeBox } from "./request";
 
 /** The host names that this app needs, for a tool that could break one. Without them, such a tool refuses. */

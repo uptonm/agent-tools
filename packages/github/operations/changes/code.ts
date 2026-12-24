@@ -1,10 +1,10 @@
-import { type Plan, pathPart } from "@agent-tools/internal";
+import { count, type Plan, pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../../client";
 import { contentsPath, nameOf, pathOf, type Repo } from "../../refs";
 import { foundSchema, readText } from "../file";
-import { compareLines, count } from "./describe";
-import { openRepo, refuse } from "./open-repo";
+import { compareLines } from "./describe";
+import { openRepo } from "./open-repo";
 
 const commitSchema = z.object({
   sha: z.string(),

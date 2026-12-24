@@ -23,7 +23,7 @@ const sent: string[] = [];
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const decide = await import("../apps/mcp/approvals/decide");
   const requests = await import("../apps/mcp/db/approvals");

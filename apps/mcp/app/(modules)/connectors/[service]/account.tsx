@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { listRequests } from "../../../../db/approvals";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
-import { ago, dayOf } from "../../../../time";
+import { ago, dayOf } from "../../../../server/time";
 import { factsOf, notGrantedIn } from "../answer";
 import { check } from "../check";
 import { shareKey } from "../guide-actions";

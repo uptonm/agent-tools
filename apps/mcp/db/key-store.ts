@@ -6,9 +6,9 @@ import {
   type Values,
 } from "@agent-tools/internal";
 import { and, eq, sql } from "drizzle-orm";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 import { db } from "./client";
-import { connectorFields } from "./schema";
+import { connectorFields } from "./schema/connections";
 
 /** `apiKey` has no field in its label: keys from before there were fields were saved so. */
 const labelOf = (userId: string, service: Service, field: string) =>

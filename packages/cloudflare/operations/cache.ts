@@ -1,8 +1,7 @@
-import { pathPart } from "@agent-tools/internal";
+import { lines, type Plan, pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareContext } from "../connect";
 import { isAtOrUnder } from "./names";
-import { lines, type Plan, refuse } from "./plan";
 import { findZone } from "./zones";
 
 /** Clears what Cloudflare keeps of a site: some addresses, or all of the zone. */

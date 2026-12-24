@@ -1,6 +1,6 @@
 import { foundSchema } from "@agent-tools/internal";
 import { z } from "zod";
-import { open, seal } from "../../../sealed";
+import { open, seal } from "../../../server/sealed";
 
 const PURPOSE = "draft";
 

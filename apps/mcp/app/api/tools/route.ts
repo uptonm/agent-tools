@@ -1,5 +1,5 @@
 import { resolveMachine } from "../../../auth/caller";
-import { offeredConnectors } from "../../../offered";
+import { offeredConnectors } from "../../../calls/offered";
 
 export async function GET(request: Request): Promise<Response> {
   const caller = await resolveMachine(request);

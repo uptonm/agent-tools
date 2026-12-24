@@ -5,7 +5,7 @@ import {
   SwitchField,
   TextField,
 } from "../../../../design/field";
-import { dayOf } from "../../../../time";
+import { dayOf } from "../../../../server/time";
 
 interface Props {
   name: string;

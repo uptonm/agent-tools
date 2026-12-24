@@ -1,3 +1,4 @@
+import { count } from "@agent-tools/internal";
 import { cut } from "../../text";
 
 /** How a change reads in a refusal, for the person who has to say yes to it. */
@@ -5,9 +6,6 @@ import { cut } from "../../text";
 /** More than this of a text doesn't help anyone decide. */
 const MAX_TEXT = 600;
 const MAX_LINES = 60;
-
-export const count = (number: number, noun: string) =>
-  `${number} ${noun}${number === 1 ? "" : "s"}`;
 
 /** A text on lines of its own, cut when it's long. */
 export function quote(text: string | null): string {

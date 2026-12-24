@@ -9,8 +9,10 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import { attempt } from "../attempt";
+import { mayCall } from "../access/may-call";
 import type { AgentCaller } from "../auth/caller";
+import { logged } from "../calls/log-call";
+import { type FoundTool, findTool, runTool } from "../calls/run-tool";
 import { findAgent } from "../db/agents";
 import {
   endRequest,
@@ -22,12 +24,10 @@ import {
   tidyRequests,
 } from "../db/approvals";
 import { readPause } from "../db/pause";
-import type { ApprovalStatus } from "../db/schema";
+import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
-import { logged } from "../log-call";
-import { mayCall } from "../may-call";
-import { note } from "../note";
-import { type FoundTool, findTool, runTool } from "../run-tool";
+import { attempt } from "../server/attempt";
+import { note } from "../server/note";
 import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
 
