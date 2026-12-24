@@ -55,8 +55,26 @@ export const readFile = (
     fileSchema,
   );
 
-/** Drive's IDs are long and have no spaces or dots, unlike most names. */
-const LOOKS_LIKE_ID = /^[A-Za-z0-9_-]{20,}$/;
+const drivesSchema = z.object({
+  sharedDrives: z
+    .array(
+      z.looseObject({
+        id: z.string(),
+        name: z.string().optional(),
+        hidden: z.boolean().default(false),
+      }),
+    )
+    .default([]),
+  nextPageToken: z.string().optional(),
+});
+
+export const listSharedDrives = (
+  google: GoogleServers,
+  page: { pageSize: number; pageToken?: string | undefined },
+) => google.read("drive", "list_shared_drives", page, drivesSchema);
+
+/** Drive's IDs are long and have no spaces or dots, unlike most names. A shared drive's are the shortest. */
+const LOOKS_LIKE_ID = /^[A-Za-z0-9_-]{19,}$/;
 
 export const quote = (text: string) =>
   `'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;

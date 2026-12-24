@@ -235,6 +235,13 @@ function ownPlaylist(id: string | undefined) {
   return { found, contents: mine.contents[found.id] as string[] };
 }
 
+/** The IDs of what the user saved of one kind. */
+const savedOf = (kind: string) =>
+  [...mine.library].flatMap((uri) => {
+    const [, found, id] = uri.split(":");
+    return found === kind && id ? [id] : [];
+  });
+
 function urisIn(query: URLSearchParams, kinds: string): string[] {
   const uris = (query.get("uris") ?? "").split(",").filter(Boolean);
   const form = new RegExp(`^spotify:(${kinds}):[A-Za-z0-9]{22}$`);
@@ -353,6 +360,25 @@ const OWN: Record<string, Answer> = {
       query,
       50,
     ),
+  "GET me/albums": (query) =>
+    page(
+      savedOf("album").map((id) => ({
+        added_at: "2026-12-02T10:00:00Z",
+        album: find(albums, id),
+      })),
+      query,
+      50,
+    ),
+  "GET me/following": (query) => {
+    if (query.get("type") !== "artist") throw new Refusal(400, "Invalid type");
+    const all = savedOf("artist").map((id) => find([radio, cover], id));
+    const after = query.get("after");
+    const start = all.findIndex(({ id }) => id === after) + 1;
+    const items = all.slice(start, start + Number(query.get("limit") ?? 20));
+    const hasMore = start + items.length < all.length;
+    const cursors = { after: hasMore ? items.at(-1)?.id : null };
+    return { artists: { items, total: all.length, cursors } };
+  },
   "GET me/library/contains": (query) =>
     urisIn(query, SAVABLE).map((uri) => mine.library.has(uri)),
   "PUT me/library": (query) => {
@@ -408,7 +434,8 @@ function permissionFor(route: string): string | undefined {
   if (path.startsWith("me/player")) {
     return `user-${isRead ? "read" : "modify"}-playback-state`;
   }
-  if (path.startsWith("me/tracks") || path.startsWith("me/library")) {
+  if (path === "me/following") return "user-follow-read";
+  if (/^me\/(tracks|albums|library)/.test(path)) {
     return `user-library-${isRead ? "read" : "modify"}`;
   }
   if (path === "me/playlists" || path.startsWith("playlists")) {

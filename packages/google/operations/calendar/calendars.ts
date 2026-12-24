@@ -11,6 +11,8 @@ const calendarSchema = z.object({
   accessRole: z.string().optional(),
   primary: z.boolean().default(false),
   deleted: z.boolean().default(false),
+  /** The user took it off the list in Google Calendar. */
+  hidden: z.boolean().default(false),
 });
 
 const pageSchema = z.object({
@@ -23,7 +25,7 @@ export const MAX_CALENDARS = 250;
 
 export async function listCalendars(
   client: GoogleClient,
-  query: { maxResults: number; pageToken?: string },
+  query: { maxResults: number; pageToken?: string; showHidden?: boolean },
 ) {
   const { items, nextPageToken } = await client.json(
     { path: ["users", "me", "calendarList"], query },

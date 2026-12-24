@@ -73,7 +73,7 @@ const refusal = (status: number, reason: string) =>
 test("each tool says what it does to the world", () => {
   const namesWith = (effect: string) =>
     tools.filter((tool) => tool.effect === effect).map((t) => t.name);
-  expect(tools).toHaveLength(53);
+  expect(tools).toHaveLength(55);
   expect(namesWith("write")).toEqual([
     "google_gmail_create_label",
     "google_gmail_create_draft",
@@ -531,6 +531,8 @@ test("a sign-in from before the longer list does all that it did, and says what'
   const before = contextWith(accessTo(OLD_SCOPES));
   for (const [name, input] of [
     ["drive_list_files", {}],
+    ["drive_list_folders", {}],
+    ["drive_list_shared_drives", {}],
     ["drive_download_file", { file: "Invoice.pdf" }],
     ["drive_export_file", { file: "Budget", format: "csv" }],
     ["calendar_list_calendars", {}],

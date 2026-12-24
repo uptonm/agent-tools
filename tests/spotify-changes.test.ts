@@ -59,8 +59,8 @@ beforeEach(resetSpotify);
 
 const CHANGING = spotify.tools.filter(({ effect }) => effect !== "read");
 
-test("13 tools look and 13 change something, and what takes away or is public always asks", () => {
-  expect(spotify.tools).toHaveLength(26);
+test("15 tools look and 13 change something, and what takes away or is public always asks", () => {
+  expect(spotify.tools).toHaveLength(28);
   expect(CHANGING).toHaveLength(13);
   expect(
     CHANGING.filter(({ alwaysAsks }) => alwaysAsks).map(({ name }) => name),

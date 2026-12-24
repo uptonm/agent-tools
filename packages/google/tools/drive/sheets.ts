@@ -69,7 +69,9 @@ export const appendRowsTool = defineServerTool("driveFiles", {
     rows,
     sheet: text()
       .optional()
-      .describe("The exact name of the sheet. The first one by default."),
+      .describe(
+        "The exact name of the sheet, from google_drive_read_sheet. The first one by default.",
+      ),
   }),
   privateInputs: ["rows"],
   action: ({ file }) => `add rows to ${file}`,

@@ -18,10 +18,13 @@ import { exportFileTool } from "./export-file";
 import { getFileTool } from "./get-file";
 import { listFileAccessTool } from "./list-file-access";
 import { listFilesTool } from "./list-files";
+import { listFoldersTool, listSharedDrivesTool } from "./list-places";
 import { appendRowsTool, readSheetTool, writeCellsTool } from "./sheets";
 
 export const driveTools: readonly Tool[] = [
   ...listFilesTool,
+  listFoldersTool,
+  listSharedDrivesTool,
   ...getFileTool,
   ...downloadFileTool,
   ...exportFileTool,

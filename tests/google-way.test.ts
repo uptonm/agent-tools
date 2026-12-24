@@ -73,8 +73,8 @@ afterAll(() => {
 
 test("only the two tools that Google's servers can't do are gone", () => {
   const names = google.tools.map(({ name }) => name);
-  expect(names).toHaveLength(51);
-  expect(new Set(names).size).toBe(51);
+  expect(names).toHaveLength(53);
+  expect(new Set(names).size).toBe(53);
   expect(names).not.toContain("google_gmail_delete_label");
   expect(names).not.toContain("google_gmail_delete_filter");
 });
@@ -96,7 +96,12 @@ test("mail and drafts come with their text, marked as somebody else's", async ()
     id: "d1",
     message: { text: "Maybe.", bcc: "boss@example.com" },
   });
-  expect((await call("gmail_list_drafts")).drafts).toHaveLength(2);
+  expect((await call("gmail_list_drafts")).content.drafts).toHaveLength(2);
+  const listed = await call("gmail_list_drafts", { details: true });
+  expect(listed.content.drafts[0]).toMatchObject({
+    id: "d1",
+    message: { id: "m-d1", to: "stranger@example.com", subject: "Re: Grüße" },
+  });
   expect((await errorOf(call("gmail_get_message", { id: "x" }))).code).toBe(
     "not_found",
   );
