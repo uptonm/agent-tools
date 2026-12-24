@@ -134,6 +134,15 @@ test("without a sign-in, an agent learns where to get one", async () => {
   });
 });
 
+test("one button hands Claude this server's name and address", async () => {
+  const page = await (await owner().open("/agents")).text();
+  const link = page.match(/href="(https:\/\/claude\.ai\/[^"]*)"/)?.[1] ?? "";
+  // Claude's guide names these three, and wants the address encoded.
+  expect(link.replaceAll("&amp;", "&")).toBe(
+    `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Agent%20Tools&connectorUrl=${encodeURIComponent(MCP_ADDRESS)}`,
+  );
+});
+
 test("as long as Clerk has registration turned off, an agent can't sign in", async () => {
   await expect(createAgent(stack).connect()).rejects.toThrow(
     /dynamic client registration/i,
