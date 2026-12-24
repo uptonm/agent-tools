@@ -2,7 +2,10 @@
   "name": "@agent-tools/sonos",
   "private": true,
   "type": "module",
-  "exports": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./serve": "./serve.ts"
+  },
   "dependencies": {
     "@agent-tools/internal": "workspace:*",
     "fast-xml-parser": "5.12.1",
