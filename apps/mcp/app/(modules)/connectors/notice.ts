@@ -5,7 +5,7 @@ const PURPOSE = "notice";
 
 const noticeSchema = z.object({
   text: z.string(),
-  /** Where to go on, at the service. */
+  /** Where to go on, at the service. It may be part of the text already. */
   link: z.url().optional(),
   /** `bad` when what the user wanted didn't happen. */
   tone: z.enum(["success", "info", "danger"]).default("success"),

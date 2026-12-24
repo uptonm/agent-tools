@@ -148,6 +148,8 @@ export async function finishRun(
     const ending = warning ?? "The sign-in there has ended.";
     if (result.ok) return `Everything is made on Cloudflare. ${ending}`;
     const { code: why, message, preview } = result.error;
+    // The activity log only has calls of tools, so this is the only trace. Without Cloudflare's own words.
+    console.warn(`The Home Connection setup failed. ${why}: ${message}`);
     throw new ToolError(
       why,
       // Cloudflare's own words come last: they may not end in a full stop.
