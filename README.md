@@ -32,6 +32,7 @@ packages/<service> one connector each: client.ts (the only file that talks to th
 docs/setup.md      the steps to connect everything, in order
 docs/roadmap.md    what comes next, in order
 scripts            writes docs/parity.md, the list of what's ported from home
+  pull-request/    makes the text of a pull request: what changed, in pictures and in numbers
 lint               the Biome rule that keeps connectors from reading keys themselves
 tests              end-to-end tests, and the local stack they run on
 ```
@@ -124,4 +125,4 @@ It completes from the tools it saw at the last command, so a new tool shows up a
 
 ## Add a tool or a connector
 
-[AGENTS.md](AGENTS.md) has the recipe.
+[AGENTS.md](AGENTS.md) has the recipe, and [CONTRIBUTING.md](CONTRIBUTING.md) says what a pull request needs.

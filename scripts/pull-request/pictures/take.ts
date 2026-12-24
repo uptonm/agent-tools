@@ -6,35 +6,12 @@ import { useClock } from "../../../tests/fake-clock";
 import { CHANCE } from "../chance";
 import { type Sample, STATES } from "../sample/start";
 import { PAGES, type PagePlan } from "./pages";
+import { type Piece, SCALE, type Shot, SIZES, type Size } from "./shot";
 
 /** Photographs every page of one version that runs, on a desktop and on a phone. */
 
-export const SIZES = {
-  desktop: { width: 1280, height: 800 },
-  phone: { width: 390, height: 844 },
-} as const;
-export type Size = keyof typeof SIZES;
-/** Twice as sharp, as on most screens. */
-export const SCALE = 2;
 /** In CSS pixels. No page is longer, or something is wrong with it. */
 const MOST_HEIGHT = 8_000;
-
-/** One thing on a page that somebody can see: a text, a picture or something to press. In CSS pixels. */
-export interface Piece {
-  kind: "text" | "picture" | "control";
-  text: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface Shot {
-  name: string;
-  size: Size;
-  /** Undefined when this version has no such page. */
-  picture?: { file: string; pieces: Piece[]; isNotFound: boolean };
-}
 
 /** Runs in the page. */
 function findPieces(): Piece[] {

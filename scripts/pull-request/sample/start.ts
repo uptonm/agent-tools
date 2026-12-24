@@ -5,7 +5,7 @@ import { startServe } from "../../../tests/cli-binary";
 import { createClients } from "../../../tests/clients";
 import { appsOfCases, CONNECTOR_CASES } from "../../../tests/connector-cases";
 import { OWNER } from "../../../tests/fake-clerk";
-import { clockSettings, useClock } from "../../../tests/fake-clock";
+import { clockSettings } from "../../../tests/fake-clock";
 import { startFakeCloudflare } from "../../../tests/fake-cloudflare";
 import { CLOUDFLARE_CLIENT } from "../../../tests/fake-cloudflare-server";
 import { PERMISSIONS } from "../../../tests/fake-github-server";
@@ -14,6 +14,7 @@ import { LINEAR_APP } from "../../../tests/fake-linear-sign-in";
 import { HOME_LAB_CASES } from "../../../tests/home-lab-cases";
 import { startLocalStack } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
+import { CLOCK } from "./clock";
 import { fillWithData } from "./data";
 
 /**
@@ -22,10 +23,6 @@ import { fillWithData } from "./data";
  * account.
  */
 
-/** Every version starts at this moment. */
-const STARTS_AT = Date.parse("2027-01-14T15:20:00Z");
-/** So slow that all of it happens within seconds, however long it really takes. */
-const SLOWER = 50;
 const FAKE_CLOCK = join(import.meta.dir, "../../../tests/fake-clock.ts");
 
 /** Its lock on Cloudflare, as the fake there knows it. */
@@ -44,14 +41,12 @@ const labelOf = (service: string) =>
 export type Sample = Awaited<ReturnType<typeof startSample>>;
 
 export async function startSample(repo: string) {
-  const clock = { shows: STARTS_AT, from: Date.now(), slower: SLOWER };
-  useClock(clock);
   /** The compiled CLI is Bun, which takes its flags from here. */
   const env = {
     BUN_OPTIONS: `--preload=${FAKE_CLOCK}`,
-    ...clockSettings(clock),
+    ...clockSettings(CLOCK),
   };
-  const stack = await startLocalStack({}, { repo, clock });
+  const stack = await startLocalStack({}, { repo, clock: CLOCK });
   const { app: github, pem } = stack.github.register({
     permissions: PERMISSIONS,
   });
@@ -96,7 +91,9 @@ export async function startSample(repo: string) {
         const page = await clients.pressConnect(browser, labelOf(service));
         await clients.comeBack(browser, service, way.approve(page));
       }
-      if (later) await clients.saveSettings(browser, service, later);
+      // All of them, because an older version may want them at once.
+      if (later)
+        await clients.saveSettings(browser, service, { ...fields, ...later });
     });
 
   async function connectOnline() {
@@ -175,8 +172,8 @@ export async function startSample(repo: string) {
 
   return {
     app: stack.app,
+    clock: CLOCK,
     cookies: stack.clerk.sessionCookies(OWNER),
-    clock,
     database,
     states,
     problems,

@@ -7,6 +7,8 @@ export const CHANCE: readonly (readonly [string, string])[] = [
   ["(localhost|127\\.0\\.0\\.1):\\d{4,5}", "$1:8000"],
   // The end of a key that Agent Tools made up.
   ["••••[\\w-]{4}", "••••abcd"],
+  // What the setup makes on Cloudflare has a name of its own each time.
+  ["(agent-tools-[a-z-]*)[0-9a-f]{16}\\b", "$1abcdef0123456789"],
   ["[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<id>"],
   // It all happens in the same minute, but not in the same second.
   ["(\\dT\\d\\d:\\d\\d):\\d\\d(\\.\\d+)?", "$1:00"],

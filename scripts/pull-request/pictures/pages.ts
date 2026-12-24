@@ -28,6 +28,14 @@ async function preset(database: Pool) {
   return rows[0] && `/agents/presets/${rows[0].id}`;
 }
 
+/** What the setup would do on Cloudflare, for the machine at home. */
+async function setup(database: Pool) {
+  const { rows } = await database.query(
+    "select id from machines where revoked_at is null order by created_at limit 1",
+  );
+  return rows[0] && `/home-connection/cloudflare?machineId=${rows[0].id}`;
+}
+
 /** The connectors with a page that's unlike the others', to connect them. */
 const TO_CONNECT = {
   Linear: "linear",
@@ -78,6 +86,8 @@ export const PAGES: readonly PagePlan[] = [
     path: "/connectors/add",
     state: "home only",
   },
+
+  { name: "Set up Home Connection", path: setup, state: "home only" },
 
   // Opening Agents is what gives the owner the first presets.
   { name: "Agents", path: "/agents", state: "in use" },

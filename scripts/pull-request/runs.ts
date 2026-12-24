@@ -2,7 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { $ } from "bun";
 import type { Printed } from "./output/run";
-import type { Shot } from "./pictures/take";
+import type { Shot } from "./pictures/shot";
 import { CACHE, checkOut, type Versions } from "./versions";
 
 /** Runs both versions, each in a process of its own and without a network. */

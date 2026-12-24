@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { type Block, keptFile } from "../blocks";
 import { count } from "../words";
 import type { Comparison, Difference } from "./compare";
-import type { Size } from "./take";
+import type { Size } from "./shot";
 
 /** Writes about pictures, with before next to after. */
 

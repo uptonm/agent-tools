@@ -2,6 +2,8 @@
 
 `bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
 
+Every pull request shows what it changes and that it works. `bun run pull-request` makes its text, and [CONTRIBUTING.md](CONTRIBUTING.md) says what's in it.
+
 ## What it's for
 
 Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do, with `off`, `read`, `ask` and `allow`.
@@ -16,7 +18,7 @@ Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm
 
 - **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
 - **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
-- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in what they hand over.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in the pull request.
 - **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
 
 ## Add a connector

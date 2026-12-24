@@ -1,0 +1,342 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { layOut, pageOf, withAddresses } from "../scripts/pull-request/blocks";
+import { withoutChance } from "../scripts/pull-request/chance";
+import { problemsOf } from "../scripts/pull-request/check";
+import {
+  changedLines,
+  compareLines,
+} from "../scripts/pull-request/coverage/compare";
+import { linesOf } from "../scripts/pull-request/coverage/lines";
+import { rangesOf } from "../scripts/pull-request/coverage/write";
+import {
+  anchorOf,
+  findSection,
+  issuesIn,
+  placesIn,
+  writeLinks,
+} from "../scripts/pull-request/links";
+import { compareOutput } from "../scripts/pull-request/output/compare";
+import { cutFor, joinClose } from "../scripts/pull-request/pictures/compare";
+import { PAGES } from "../scripts/pull-request/pictures/pages";
+import { writeComparison } from "../scripts/pull-request/pictures/write";
+import { sameOrder } from "../scripts/pull-request/same-order";
+import {
+  fill,
+  PARTS,
+  readText,
+  type Text,
+  writeText,
+} from "../scripts/pull-request/template";
+
+const REPO = join(import.meta.dir, "..");
+const COMMIT = "1111111111111111111111111111111111111111";
+const LATER = "2222222222222222222222222222222222222222";
+
+const PRESETS = findSection("docs/specs/agent-identities.md#presets");
+const LINKS = writeLinks(
+  [PRESETS],
+  [
+    { id: "UPT-81", title: "Agents have presets" },
+    { id: "UPT-83", title: "Another" },
+  ],
+  COMMIT,
+);
+
+const complete = (commit = COMMIT): Text => ({
+  links: fill("", LINKS, commit),
+  changes: "An agent starts with a preset.",
+  pictures: fill("", "49 pages compared: all the same.", commit),
+  coverage: fill("", "86%", commit),
+});
+
+test("the template has the four parts, in the order that somebody reads them", async () => {
+  expect(PARTS.map(({ id }) => id)).toEqual([
+    "links",
+    "changes",
+    "pictures",
+    "coverage",
+  ]);
+  for (const { hint } of PARTS) expect(hint.length).toBeGreaterThan(20);
+  const template = await Bun.file(
+    join(REPO, ".github/pull_request_template.md"),
+  ).text();
+  // As it is when somebody opens a pull request and writes nothing.
+  const problems = problemsOf(template, COMMIT);
+  expect(problems).toHaveLength(4);
+  for (const { title } of PARTS) {
+    expect(problems.join("\n")).toContain(`"${title}" is missing`);
+  }
+});
+
+test("a complete text passes, and it stays the same when it's read and written again", () => {
+  const body = writeText(complete());
+  expect(problemsOf(body, COMMIT)).toEqual([]);
+  expect(writeText(readText(body))).toBe(body);
+  // As GitHub returns what somebody typed into its page.
+  expect(problemsOf(body.replaceAll("\n", "\r\n"), COMMIT)).toEqual([]);
+});
+
+test("the check names each part that's missing", () => {
+  for (const { id, title } of PARTS) {
+    const body = writeText({ ...complete(), [id]: "<!-- nothing yet -->" });
+    const [problem, ...others] = problemsOf(body, COMMIT);
+    expect(problem).toStartWith(`"${title}" is missing.`);
+    expect(others).toEqual([]);
+  }
+  expect(problemsOf("", COMMIT)).toHaveLength(4);
+});
+
+test("the check wants a section and an issue that exist", () => {
+  const withLinks = (links: string) =>
+    problemsOf(writeText({ ...complete(), links }), COMMIT).join("\n");
+  expect(withLinks("UPT-81")).toContain("no link to a section of a spec");
+  expect(withLinks("UPT-81")).toContain("no link to an issue");
+  expect(withLinks(LINKS.replace("#presets", "#nothing"))).toContain(
+    'docs/specs/agent-identities.md has no section "nothing"',
+  );
+  expect(withLinks(LINKS.replace("agent-identities.md#", "none.md#"))).toMatch(
+    /none\.md isn't a spec/,
+  );
+  // By hand, without what the command writes around it.
+  expect(withLinks(LINKS)).toBe("");
+});
+
+test("the check notices when the proof is for an older commit", () => {
+  const problems = problemsOf(writeText(complete()), LATER);
+  expect(problems).toHaveLength(3);
+  expect(problems[0]).toContain("was made for 1111111, and this is 2222222");
+});
+
+test("the step in CI fails without a part, before anything is installed", async () => {
+  const check = async (body: string | null) => {
+    const child = Bun.spawn(
+      ["bun", join(REPO, "scripts/pull-request/check.ts")],
+      {
+        cwd: REPO,
+        stdin: Buffer.from(JSON.stringify({ body, head: { sha: COMMIT } })),
+        stdout: "pipe",
+      },
+    );
+    return {
+      code: await child.exited,
+      text: await new Response(child.stdout).text(),
+    };
+  };
+  expect(await check(writeText(complete()))).toEqual({ code: 0, text: "" });
+  const { code, text } = await check(null);
+  expect(code).toBe(1);
+  expect(text.match(/^::error::/gm)).toHaveLength(4);
+
+  const ci = await Bun.file(join(REPO, ".github/workflows/ci.yml")).text();
+  expect(ci.indexOf("pull-request/check.ts")).toBeGreaterThan(0);
+  expect(ci.indexOf("pull-request/check.ts")).toBeLessThan(
+    ci.indexOf("bun ci"),
+  );
+});
+
+test("the command replaces only what it made itself", () => {
+  const first = `Before it.\n\n${fill("", "Old", COMMIT)}\n\nAfter it.`;
+  const second = fill(first, "New", LATER);
+  expect(second).toStartWith("Before it.");
+  expect(second).toEndWith("After it.");
+  expect(second).toContain("New");
+  expect(second).not.toContain("Old");
+  // A part that somebody wrote by hand stays, below what the command made.
+  expect(fill("<!-- pictures: … -->\nBy hand", "Made", COMMIT)).toMatch(
+    /Made[\s\S]+By hand$/,
+  );
+  // Headings that the template doesn't have, also in a block of code.
+  const { changes } = readText(
+    "Hello\n\n## What changes\n\nThis\n\n## Notes\n\n```\n## Spec and issues\n```\n",
+  );
+  expect(changes).toContain("Hello");
+  expect(changes).toContain("## Notes\n\n```\n## Spec and issues\n```");
+});
+
+test("the links lead to the section at that commit, and never close an issue", () => {
+  expect(LINKS).toContain(
+    `https://github.com/uptonm/agent-tools/blob/${COMMIT}/docs/specs/agent-identities.md#presets`,
+  );
+  expect(LINKS).toContain("https://linear.app/uptonm/issue/UPT-81");
+  expect(LINKS).not.toMatch(/\b(fix|close|resolve)/i);
+  expect(issuesIn(LINKS)).toEqual(["UPT-81", "UPT-83"]);
+  expect(placesIn(LINKS)).toEqual(["docs/specs/agent-identities.md#presets"]);
+  expect(anchorOf("What's new, in 2 words?")).toBe("whats-new-in-2-words");
+  expect(findSection("CONTRIBUTING.md#make-it-with-one-command").title).toBe(
+    "Make it with one command",
+  );
+  for (const place of ["AGENTS.md#track-the-work", "docs/specs/../setup.md#x"])
+    expect(() => findSection(place)).toThrow("isn't a spec");
+});
+
+test("every page of the site is in the pictures", async () => {
+  const app = join(REPO, "apps/mcp/app");
+  const routes = [...new Bun.Glob("**/page.tsx").scanSync(app)].map(
+    (file) =>
+      `/${file
+        .replace(/\/?page\.tsx$/, "")
+        .split("/")
+        .filter((part) => !part.startsWith("("))
+        .join("/")}`,
+  );
+  /** Any row will do, because only the form of the address counts. */
+  const database = { query: async () => ({ rows: [{ id: "x" }] }) };
+  const paths = await Promise.all(
+    PAGES.map(({ path }) =>
+      typeof path === "string" ? path : path(database as never),
+    ),
+  );
+  const shown = paths.map((path) => path?.split("?")[0] ?? "");
+  const missing = routes.filter((route) => {
+    const form = new RegExp(`^${route.replaceAll(/\[[^\]]+\]/g, "[^/]+")}$`);
+    return !shown.some((path) => form.test(path));
+  });
+  // These two only lead on to another page.
+  expect(missing.toSorted()).toEqual(["/", "/connected"]);
+  expect(new Set(PAGES.map(({ name }) => name)).size).toBe(PAGES.length);
+});
+
+test("chance is taken out, and nothing else", () => {
+  expect(withoutChance("http://127.0.0.1:38881 and localhost:3000/a")).toBe(
+    "http://127.0.0.1:8000 and localhost:8000/a",
+  );
+  expect(withoutChance("2027-01-14T15:20:33.123Z")).toBe(
+    "2027-01-14T15:20:00Z",
+  );
+  expect(withoutChance("Port 8443, 3 min ago")).toBe("Port 8443, 3 min ago");
+});
+
+test("two lists share what's in the same order", () => {
+  expect(sameOrder(["a", "b", "c"], ["b", "x", "c"])).toEqual([
+    [1, 0],
+    [2, 2],
+  ]);
+  expect(sameOrder([], ["a"])).toEqual([]);
+});
+
+test("the CLI's changes are shown once, however many commands have them", () => {
+  const help = (tool: string, text: string) => ({
+    [`agent-tools ${tool} --help`]: `Does ${tool}\n${text}`,
+  });
+  const before = {
+    ...help("linear get-issue", "--confirm  Yes"),
+    ...help("linear old-one", "--confirm  Yes"),
+    ...help("github get-pull", "--confirm  Yes"),
+  };
+  const after = {
+    ...help("linear get-issue", "--confirm  Do it"),
+    ...help("github get-pull", "--confirm  Do it"),
+    ...help("google send-mail", "--confirm  Do it"),
+  };
+  const { summary, blocks } = compareOutput(before, after);
+  expect(summary).toContain("2 commands of the CLI compared");
+  expect(summary).toContain("2 print something else");
+  expect(blocks.map(({ title }) => title)).toEqual([
+    "1 new tool",
+    "1 tool gone",
+    "<code>agent-tools linear get-issue --help</code> and 1 other command",
+  ]);
+  expect(blocks[2]?.text).toContain("- --confirm  Yes\n+ --confirm  Do it");
+  expect(compareOutput(before, before).summary).toContain("all the same");
+});
+
+test("the pictures say how many pages are the same", () => {
+  expect(writeComparison({ pages: 41, differences: [] })).toEqual({
+    summary:
+      "**41 pages compared, each on a desktop and on a phone, with made-up data: all the same.**",
+    blocks: [],
+  });
+  const { summary, blocks } = writeComparison({
+    pages: 41,
+    differences: [
+      { name: "Moved", size: "phone", kind: "moved", share: 0, before: "a" },
+      { name: "New", size: "phone", kind: "new", share: 1, after: "b.webp" },
+      {
+        ...{ name: "Agents", size: "desktop", kind: "changed", share: 0.2 },
+        ...{ before: "c.webp", after: "d.webp" },
+      },
+    ],
+  });
+  expect(summary).toContain("1 looks different, 1 is new");
+  expect(summary).toContain("38 look the same");
+  expect(summary).toContain("Things only moved on: Moved.");
+  expect(blocks.map(({ title }) => title)).toEqual(["Agents", "New"]);
+});
+
+test("marks next to each other become one, and the cut has them all", () => {
+  const box = (x: number, y: number) => ({ x, y, width: 10, height: 10 });
+  const marks = joinClose([box(0, 0), box(200, 0), box(15, 0)]);
+  expect(marks).toHaveLength(2);
+  const page = { width: 1280, height: 5000 };
+  const cut = cutFor({ marks: [box(600, 2000)], near: [] }, page, "desktop");
+  expect(cut).toMatchObject({ y: 1910, height: 190 });
+  expect(cutFor({ marks: [], near: [] }, page, "phone")?.height).toBe(900);
+});
+
+test("what doesn't fit goes on a page of its own", () => {
+  const blocks = ["a", "b", "c"].map((title) => ({
+    title,
+    text: `![](kept:${title}.webp)`,
+  }));
+  const { text, rest } = layOut(blocks, { open: 1, most: 400 });
+  expect(text).toStartWith("#### a");
+  expect(text).toContain("<summary>b</summary>");
+  expect(rest.map(({ title }) => title)).toEqual(["c"]);
+  expect(pageOf(rest)).toContain("![](c.webp)");
+  expect(withAddresses(text, (file) => `https://x/${file}`)).toContain(
+    "![](https://x/a.webp)",
+  );
+});
+
+test("a line of code is tested when its own part ran", () => {
+  const text = `import { a } from "a";
+// A comment.
+export const b = a
+  ? "yes"
+  : "no";
+`;
+  const at = (line: number, column: number, endLine: number, end: number) => ({
+    start: { line, column },
+    end: { line: endLine, column: end },
+  });
+  const map = {
+    statementMap: { "0": at(3, 17, 5, 8) },
+    branchMap: { "0": { locations: [at(4, 4, 4, 9), at(5, 4, 5, 8)] } },
+  };
+  expect(linesOf(text, map, new Set(["0", "0.0"]))).toEqual({
+    tested: [4],
+    untested: [5],
+  });
+  expect(rangesOf([3, 4, 5, 9])).toEqual([
+    [3, 5],
+    [9, 9],
+  ]);
+});
+
+test("only changed lines of code count for the first number", () => {
+  const diff = `--- a/packages/x/a.ts
++++ b/packages/x/a.ts
+@@ -1 +1,3 @@
+@@ -9,2 +11 @@
+@@ -20,2 +20,0 @@
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1 @@
+`;
+  const changed = changedLines(diff);
+  expect([...(changed.get("packages/x/a.ts") ?? [])]).toEqual([1, 2, 3, 11]);
+  const change = compareLines(
+    { "packages/x/a.ts": { tested: [1], untested: [9] } },
+    { "packages/x/a.ts": { tested: [1, 2, 5], untested: [11, 12] } },
+    changed,
+  );
+  expect(change.changed).toEqual({ tested: 2, total: 3 });
+  expect(change.files[0]?.untested).toEqual([11]);
+  expect(change.areas).toEqual([
+    {
+      ...{ name: "packages/x" },
+      ...{ before: { tested: 1, total: 2 }, after: { tested: 3, total: 5 } },
+    },
+  ]);
+});

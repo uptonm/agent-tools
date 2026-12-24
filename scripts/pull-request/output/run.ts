@@ -60,7 +60,7 @@ export async function runCommands(sample: Sample): Promise<Printed> {
     const text = withoutChance(stdout + stderr)
       .replaceAll(machine.home, "~")
       .trim();
-    printed[["agent-tools", ...as].join(" ")] = text;
+    printed[withoutChance(["agent-tools", ...as].join(" "))] = text;
   }
 
   // Which tools there are is up to this version, and not to the one that this runs in.

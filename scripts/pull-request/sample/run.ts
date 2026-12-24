@@ -1,3 +1,6 @@
+// First, because the tests' cases take the time when they're loaded.
+import "./clock";
+
 import { join } from "node:path";
 import { runCommands } from "../output/run";
 import { launchBrowser } from "../pictures/browser";

@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { inParallel } from "../in-parallel";
 import { sameOrder } from "../same-order";
-import { type Piece, SCALE, type Shot, type Size } from "./take";
+import { type Piece, SCALE, type Shot, type Size } from "./shot";
 
 /** Finds what differs between two pictures of a page, marks it, and cuts out where it is. */
 
