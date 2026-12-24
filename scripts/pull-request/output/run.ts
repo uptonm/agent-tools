@@ -37,6 +37,12 @@ const CALLS: Record<string, Input> = Object.assign(
 const flagOf = (name: string) =>
   `--${name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
 
+/** As somebody types it: `--text="Hello there"`. */
+const asTyped = (argument: string) =>
+  /\s/.test(argument)
+    ? argument.replace(/^(--[a-z-]+=)?(.*)$/s, '$1"$2"')
+    : argument;
+
 /** The flags for a tool's input. A file is Base64 there, and a path here. */
 async function flagsFor(machine: Machine, input: Input, files: Set<string>) {
   const flags: string[] = [];
@@ -60,7 +66,8 @@ export async function runCommands(sample: Sample): Promise<Printed> {
     const text = withoutChance(stdout + stderr)
       .replaceAll(machine.home, "~")
       .trim();
-    printed[withoutChance(["agent-tools", ...as].join(" "))] = text;
+    const command = ["agent-tools", ...as.map(asTyped)].join(" ");
+    printed[withoutChance(command)] = text;
   }
 
   // Which tools there are is up to this version, and not to the one that this runs in.

@@ -223,24 +223,30 @@ test("the CLI's changes are shown once, however many commands have them", () => 
     [`agent-tools ${tool} --help`]: `Does ${tool}\n${text}`,
   });
   const before = {
+    "agent-tools linear": "Three tools",
+    "agent-tools linear list-teams": "None",
     ...help("linear get-issue", "--confirm  Yes"),
     ...help("linear old-one", "--confirm  Yes"),
     ...help("github get-pull", "--confirm  Yes"),
   };
   const after = {
+    "agent-tools linear": "Two tools",
+    "agent-tools linear list-teams": "[]",
     ...help("linear get-issue", "--confirm  Do it"),
     ...help("github get-pull", "--confirm  Do it"),
     ...help("google send-mail", "--confirm  Do it"),
   };
   const { summary, blocks } = compareOutput(before, after);
-  expect(summary).toContain("2 commands of the CLI compared");
-  expect(summary).toContain("2 print something else");
+  expect(summary).toContain("4 commands of the CLI compared");
+  expect(summary).toContain("4 print something else");
   expect(blocks.map(({ title }) => title)).toEqual([
     "1 new tool",
     "1 tool gone",
+    "<code>agent-tools linear list-teams</code>",
     "<code>agent-tools linear get-issue --help</code> and 1 other command",
+    "<code>agent-tools linear</code>",
   ]);
-  expect(blocks[2]?.text).toContain("- --confirm  Yes\n+ --confirm  Do it");
+  expect(blocks[3]?.text).toContain("- --confirm  Yes\n+ --confirm  Do it");
   expect(compareOutput(before, before).summary).toContain("all the same");
 });
 
@@ -261,10 +267,10 @@ test("the pictures say how many pages are the same", () => {
       },
     ],
   });
-  expect(summary).toContain("1 looks different, 1 is new");
+  expect(summary).toContain("1 is new, 1 looks different");
   expect(summary).toContain("38 look the same");
   expect(summary).toContain("Things only moved on: Moved.");
-  expect(blocks.map(({ title }) => title)).toEqual(["Agents", "New"]);
+  expect(blocks.map(({ title }) => title)).toEqual(["New", "Agents"]);
 });
 
 test("marks next to each other become one, and the cut has them all", () => {

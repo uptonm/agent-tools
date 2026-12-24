@@ -72,6 +72,12 @@ function listTools(tools: string[]) {
   }).join("\n");
 }
 
+/** What a call gives comes first, then a tool's help, and then a service's list of tools. */
+function rankOf(command: string) {
+  if (command.endsWith("--help")) return 1;
+  return command.split(" ").length > 2 ? 0 : 2;
+}
+
 export function compareOutput(
   before: Printed,
   after: Printed,
@@ -103,7 +109,11 @@ export function compareOutput(
   }
 
   const blocks: Block[] = [...changes.values()]
-    .sort((one, other) => other.commands.length - one.commands.length)
+    .sort(
+      (one, other) =>
+        rankOf(one.commands[0] ?? "") - rankOf(other.commands[0] ?? "") ||
+        other.commands.length - one.commands.length,
+    )
     .map(({ commands: [first = "", ...others], lines }) => {
       const name = `<code>${Bun.escapeHTML(first)}</code>`;
       const more = count(others.length, "other command");
@@ -136,12 +146,14 @@ export function compareOutput(
   const parts = [
     `${count(same.filter((each) => before[each] !== after[each]).length, "prints", "print")} something else`,
     `${count(added.length, "tool is", "tools are")} new`,
-    `${count(gone.length, "is", "are")} gone`,
+    gone.length > 0
+      ? `${count(gone.length, "is", "are")} gone`
+      : "none is gone",
   ];
   return {
     summary: [
       blocks.length > 0
-        ? `**${compared}.** ${parts.join(", ")}.`
+        ? `**${compared}.** ${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}.`
         : `**${compared}: all the same.**`,
       uncalled > 0 &&
         `Of ${count(uncalled, "tool")}, only the help is compared, because the tests have no call for them.`,

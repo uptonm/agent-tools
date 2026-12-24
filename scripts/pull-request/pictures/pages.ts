@@ -36,7 +36,19 @@ async function setup(database: Pool) {
   return rows[0] && `/home-connection/cloudflare?machineId=${rows[0].id}`;
 }
 
-/** The connectors with a page that's unlike the others', to connect them. */
+/** The connectors with a page that's unlike the others', once they're connected. */
+const CONNECTED = {
+  Linear: "linear",
+  GitHub: "github",
+  Vercel: "vercel",
+  Google: "google",
+  Cloudflare: "cloudflare",
+  UniFi: "unifi",
+  "Home Assistant": "assistant",
+  Sonos: "sonos",
+};
+
+/** The same, to connect them. */
 const TO_CONNECT = {
   Linear: "linear",
   Google: "google",
@@ -89,21 +101,21 @@ export const PAGES: readonly PagePlan[] = [
 
   { name: "Set up Home Connection", path: setup, state: "home only" },
 
-  // Opening Agents is what gives the owner the first presets.
+  // First, because opening it is what gives the owner the presets.
   { name: "Agents", path: "/agents", state: "in use" },
-  { name: "An agent", path: `/agents/${ASSISTANT}`, state: "in use" },
+  { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
   {
-    name: "An agent for code",
+    name: "One agent, for code",
     path: `/agents/${CODER}`,
     state: "in use",
   },
   {
-    name: "An agent that waits to be let in",
+    name: "Letting an agent in",
     path: `/agents/${NEWCOMER}`,
     state: "in use",
   },
   {
-    name: "An agent that was disconnected",
+    name: "A disconnected agent",
     path: `/agents/${FORMER}`,
     state: "in use",
   },
@@ -120,17 +132,8 @@ export const PAGES: readonly PagePlan[] = [
   },
   { name: "Connectors", path: "/connectors", state: "in use" },
   { name: "Add a connector", path: "/connectors/add", state: "in use" },
-  ...[
-    "linear",
-    "github",
-    "vercel",
-    "google",
-    "cloudflare",
-    "unifi",
-    "assistant",
-    "sonos",
-  ].map((service) => ({
-    name: `The connector ${service}`,
+  ...Object.entries(CONNECTED).map(([label, service]) => ({
+    name: `${label}, connected`,
     path: `/connectors/${service}`,
     state: "in use" as const,
   })),

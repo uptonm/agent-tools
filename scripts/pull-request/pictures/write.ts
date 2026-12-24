@@ -76,8 +76,8 @@ export async function useReady(folder: string, out: string): Promise<Block[]> {
   }));
 }
 
-/** The most different ones first, then what's new, then what's gone. */
-const ORDER = ["changed", "new", "gone", "moved"] as const;
+/** What's new first, then what changed, with the most different ones at the top. */
+const ORDER = ["new", "changed", "gone", "moved"] as const;
 
 export function writeComparison({ pages, differences }: Comparison): {
   summary: string;
@@ -99,10 +99,10 @@ export function writeComparison({ pages, differences }: Comparison): {
   );
   const of = (kind: Difference["kind"]) =>
     all.filter((each) => each.kind === kind);
-  const [changed, added, gone, moved] = ORDER.map((kind) => of(kind).length);
+  const [added, changed, gone, moved] = ORDER.map((kind) => of(kind).length);
   const parts = [
-    changed && `${count(changed, "looks", "look")} different`,
     added && `${count(added, "is", "are")} new`,
+    changed && `${count(changed, "looks", "look")} different`,
     gone && `${count(gone, "is", "are")} gone`,
     moved && `on ${moved}, things only moved`,
   ].filter(Boolean);

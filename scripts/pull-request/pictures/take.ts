@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { useClock } from "../../../tests/fake-clock";
 import { CHANCE } from "../chance";
+import { inParallel } from "../in-parallel";
 import { type Sample, STATES } from "../sample/start";
 import { PAGES, type PagePlan } from "./pages";
 import { type Piece, SCALE, type Shot, SIZES, type Size } from "./shot";
@@ -12,6 +13,7 @@ import { type Piece, SCALE, type Shot, SIZES, type Size } from "./shot";
 
 /** In CSS pixels. No page is longer, or something is wrong with it. */
 const MOST_HEIGHT = 8_000;
+const AT_ONCE = 4;
 
 /** Runs in the page. */
 function findPieces(): Piece[] {
@@ -145,25 +147,37 @@ export async function takePictures(
 ): Promise<Shot[]> {
   await mkdir(folder, { recursive: true });
   const context = await newContext(browser, sample);
-  const page = await context.newPage();
+  const windows = await Promise.all(
+    Array.from({ length: AT_ONCE }, () => context.newPage()),
+  );
+  async function take(
+    page: Page,
+    { plan, size }: { plan: PagePlan; size: Size },
+  ): Promise<Shot> {
+    const { name } = plan;
+    const path = await pathOf(plan, sample.database);
+    if (!path) return { name, size };
+    const isNotFound = await open(page, sample.app + path, size);
+    const file = join(folder, `${fileNameOf(name)}-${size}.png`);
+    const pieces = await page.evaluate(findPieces);
+    await page.screenshot({ path: file, animations: "disabled" });
+    return { name, size, picture: { file, pieces, isNotFound } };
+  }
   const shots: Shot[] = [];
   for (const state of STATES) {
     await sample.states[state]();
-    for (const plan of PAGES.filter((each) => each.state === state)) {
-      const { name } = plan;
-      for (const size of ["desktop", "phone"] as const) {
-        const path = await pathOf(plan, sample.database);
-        if (!path) {
-          shots.push({ name, size });
-          continue;
-        }
-        const isNotFound = await open(page, sample.app + path, size);
-        const file = join(folder, `${fileNameOf(name)}-${size}.png`);
-        const pieces = await page.evaluate(findPieces);
-        await page.screenshot({ path: file, animations: "disabled" });
-        shots.push({ name, size, picture: { file, pieces, isNotFound } });
-      }
-    }
+    const all = PAGES.filter((plan) => plan.state === state).flatMap((plan) =>
+      (["desktop", "phone"] as const).map((size) => ({ plan, size })),
+    );
+    // One alone, because opening a page can change what's on the others.
+    const [first, ...others] = all;
+    const [page] = windows;
+    if (first && page) shots.push(await take(page, first));
+    shots.push(
+      ...(await inParallel(others, AT_ONCE, (each, worker) =>
+        take(windows[worker] as Page, each),
+      )),
+    );
   }
   await context.close();
   return shots;
