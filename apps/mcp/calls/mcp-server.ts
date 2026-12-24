@@ -60,10 +60,9 @@ async function listTools(caller: Caller) {
     isWaiting || isSearch
       ? describeFewTools(connectors, refusalFor(caller, "any tool"))
       : all;
-  const hasToAsk = connectors.some((connector) =>
-    connector.tools.some((tool) => mayCall(caller, connector, tool) === "ask"),
-  );
-  return isWaiting || hasToAsk ? [ANSWER_TOOL, ...tools] : tools;
+  // Also with nothing on Ask: a tool may just have gone to Allow while its
+  // answer is still there, and a service can ask the owner by itself.
+  return isWaiting || all.length > 0 ? [ANSWER_TOOL, ...tools] : tools;
 }
 
 /**

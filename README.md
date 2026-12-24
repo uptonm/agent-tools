@@ -7,11 +7,12 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   home-connection/ sets up the machine at home that `serve` runs on, and looks after it
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
-  toolboxes.ts     the one list of what an agent gets with a level: today, every connector
+  toolboxes.ts     the one list of what has Reads and Writes for an agent: today, every connector
   jobs.ts          the one list of what runs by itself once a day
-  access/          who may do what: levels, presets, and which tools an agent sees
+  access/          who may do what: permissions, presets, and which tools an agent sees
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
-    levels.ts        what a new agent may do, and what a rollback would let one do
+    permissions.ts   Off, Ask or Allow, for each column and for a tool by itself
+    older-levels.ts  what the version before this one had, so that a rollback lets no agent do more
   app/             pages, and the API the CLI and MCP clients call. Those in (modules) are inside the frame
   approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
   auth/            clerk.ts (the only file that asks Clerk who someone is), machine tokens
@@ -93,7 +94,7 @@ Commands that change something need `--confirm`. A flag set to `-` takes its tex
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the levels of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
+Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the settings of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
 
 ## What happens on a merge
 

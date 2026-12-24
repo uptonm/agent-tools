@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { openRequest, sealReply } from "@agent-tools/internal";
 import { answer } from "../apps/cli/serve/answer";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { aMinuteLater, OWN_MAC, startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { callAs } from "./mcp-caller";
@@ -69,7 +70,11 @@ beforeAll(async () => {
   const { rows } = await database.query("select id from agents");
   agentId = rows[0].id;
   await app.allowAgent(OWNER, agentId);
-  await app.setLevels(OWNER, agentId, [["unifi", "allow"]]);
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("unifi", "allow", "ask"),
+  );
 }, 60_000);
 
 afterAll(async () => {

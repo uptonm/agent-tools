@@ -106,7 +106,7 @@ beforeAll(async () => {
   muse = await (await createAgents(stack, database, apps))(["linear"]);
 
   // Two agents that signed in at Clerk, and that the owner allowed. By
-  // default they'd change things in Linear without asking. These only look.
+  // default they'd change things in Linear without asking. These only read.
   for (const { agents } of [development, production]) {
     const all = { registration: true, documents: true, audience: true };
     Object.assign(agents.settings, all);
@@ -123,7 +123,11 @@ beforeAll(async () => {
     await agent.call("linear_list_teams");
     await press("Allow", agent.clientId);
     const { id } = await agentRow(agent.clientId);
-    await owner().submit(`/agents/${id}`, 'name="linear"', { linear: "read" });
+    const page = `/agents/${id}?open=linear`;
+    // Some of its writes are on Ask by themselves.
+    await owner().submit(page, "back<");
+    const off = { "writes:linear": "off" };
+    await owner().submit(page, 'name="writes:linear"', off);
     expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
     await expectNoChange(agent);
   }
@@ -353,7 +357,7 @@ test("an agent that registered itself is refused, and starts over once it's adde
   expect((await again.call("linear_list_teams")).isError).toBeFalsy();
 }, 60_000);
 
-test("an agent that a document describes keeps its levels once it's added again", async () => {
+test("an agent that a document describes keeps its permissions once it's added again", async () => {
   await expect(described.call("linear_list_teams")).rejects.toThrow("401");
 
   const again = createAgent(stack, DESCRIBED);

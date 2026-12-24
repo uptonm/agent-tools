@@ -154,7 +154,7 @@ const Waiting = ({
         </SubmitButton>
       </form>
       <Button size="lg" variant="primary" href={`/agents/${id}`}>
-        Choose what it may do
+        Choose settings
       </Button>
     </div>
   </Card>

@@ -180,8 +180,9 @@ export function StartOver({
                       ))}
                       {tools > 0 && (
                         <span>
-                          <b>{tools}</b> {tools === 1 ? "tool" : "tools"} by{" "}
-                          {tools === 1 ? "itself" : "themselves"}
+                          {tools === 1
+                            ? "1 tool changes"
+                            : `${tools} tools change`}
                         </span>
                       )}
                     </div>

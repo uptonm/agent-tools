@@ -57,6 +57,10 @@ interface ChangingTool<Input extends z.ZodObject, Context>
    * name: "Sends to other people", "Deletes", "Opens a lock". For what other
    * people see, what can lock the owner out or let somebody in, and what's hard
    * to undo. It decides nothing. False when there's nothing to say.
+   *
+   * If one gets words that ran on Allow while levels were still there, the test
+   * of the older levels fails: put it in `RAN_ON_ALLOW` in `older-levels.ts`,
+   * or a rollback would give an agent more.
    */
   readonly careful: string | false;
   /**

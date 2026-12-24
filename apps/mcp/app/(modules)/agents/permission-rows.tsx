@@ -231,8 +231,22 @@ function Tools({
   const found = tools.filter(({ title, careful = "" }) =>
     `${title} ${careful}`.toLowerCase().includes(words),
   );
+  const isSet = (column: Column, ...settings: Setting[]) =>
+    tools.some(
+      (tool) =>
+        tool.column === column &&
+        settings.includes(settingOf(permissions, id, column, tool.name)),
+    );
+  const isKeptOut =
+    isSet("writes", "ask", "allow") && isSet("reads", "off", "ask");
   return (
     <div className={styles.tools}>
+      {isKeptOut && (
+        <p className={styles.hint}>
+          It only hears whether a write worked, and nothing else about it,
+          because not every read is on Allow.
+        </p>
+      )}
       {(tools.length > MANY || own.length > 1) && (
         <div className={styles.bar}>
           {tools.length > MANY && (

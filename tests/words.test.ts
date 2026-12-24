@@ -21,7 +21,10 @@ test.each([
   ["cloudflare_delete_dns_record", "Delete DNS record"],
   ["google_gmail_delete_filter", "Delete Gmail filter"],
   ["google_calendar_list_calendars", "List calendars"],
-  ["sonos_pause", "Pause Sonos"],
+  ["spotify_search", "Search Spotify"],
+  // Its own.
+  ["sonos_pause", "Pause"],
+  ["google_gmail_reply", "Reply to a mail"],
 ])("%s has a title that starts with what it does", (tool, title) => {
   const [service] = tool.split("_") as [Service];
   expect(titleOf(service, tool)).toBe(title);

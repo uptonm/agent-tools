@@ -1,6 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import { partsOf, type Service, type Setting } from "@agent-tools/internal";
-import type { Change } from "../apps/mcp/access/permissions";
+import type { Change, Permissions } from "../apps/mcp/access/permissions";
 
 function connectorOf(service: Service) {
   const connector = connectors.find((each) => each.service === service);
@@ -17,4 +17,16 @@ export const columnsOf = (
   partsOf(connectorOf(service)).flatMap(({ id }): Change[] => [
     { part: id, column: "reads", setting: reads },
     { part: id, column: "writes", setting: writes },
+  ]);
+
+/** "allow/ask" for each connector that isn't off, by its Reads and its Writes, and what each tool was set to by itself. */
+export const inShort = ({
+  columns,
+  tools,
+}: Permissions): Record<string, string> =>
+  Object.fromEntries([
+    ...[...columns]
+      .map(([id, { reads, writes }]) => [id, `${reads}/${writes}`])
+      .filter(([, both]) => both !== "off/off"),
+    ...tools,
   ]);

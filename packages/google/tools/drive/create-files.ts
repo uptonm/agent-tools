@@ -7,7 +7,7 @@ import { createFile, FOLDER } from "../../servers/files";
 import { typeOf } from "../file-types";
 import { folder, name } from "./inputs";
 
-/** What makes something new in Drive. Nobody else sees it, so none of these always asks. */
+/** What makes something new in Drive. Nobody else sees it, so there's nothing to be careful with. */
 
 export const uploadFileTool = defineServerTool("driveFiles", {
   name: "google_drive_upload_file",

@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
-import { type Level, type PartId, partsOf } from "@agent-tools/internal";
+import { type PartId, partsOf } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { change, NOTHING } from "../apps/mcp/access/permissions";
 import { startInProcess } from "./app-in-process";
+import { columnsOf, inShort } from "./columns-of";
 import { FAKE_KEY } from "./fake-linear";
 import { callAs } from "./mcp-caller";
 
@@ -91,11 +93,8 @@ async function callerFor(id: string) {
   return caller;
 }
 
-/** Without what's off. */
-const given = (levels: ReadonlyMap<PartId, Level>) =>
-  Object.fromEntries([...levels].filter(([, level]) => level !== "off"));
-
-const levelsOf = async (id: string) => given((await callerFor(id)).levels);
+const settingsOf = async (id: string) =>
+  inShort((await callerFor(id)).permissions);
 
 async function presetNamed(name: string) {
   const presets = await app.listPresets(me());
@@ -114,7 +113,11 @@ const goesBack = (action: Promise<unknown>) =>
 
 test("no button does anything for somebody who isn't the owner", async () => {
   const id = await signIn();
-  await app.allowAgent(me(), id, new Map([["linear", "ask"]]));
+  await app.allowAgent(
+    me(),
+    id,
+    change(NOTHING, ...columnsOf("linear", "allow", "ask")),
+  );
   const preset = await presetNamed("Builder");
   const before = [await callerFor(id), await names()];
   const user = me();
@@ -125,7 +128,13 @@ test("no button does anything for somebody who isn't the owner", async () => {
     name: "Theirs",
     about: "",
     toolList: "all",
-    ...Object.fromEntries(PARTS.map((part) => [part, "allow"])),
+    ...Object.fromEntries(
+      PARTS.flatMap((part) => [
+        [`reads:${part}`, "allow"],
+        [`writes:${part}`, "allow"],
+      ]),
+    ),
+    "tool:linear_delete_issue": "allow",
   });
   const { savePreset, ...others } = app.presetActions;
   const actions = [
@@ -143,42 +152,98 @@ test("no button does anything for somebody who isn't the owner", async () => {
   expect(await app.readPause(me())).toBeUndefined();
 });
 
-test("Allow gives exactly the levels that the page shows, and the rest is off", async () => {
+test("Allow gives exactly what the page shows, and the rest is off", async () => {
   const id = await signIn();
-  await app.actions.allow(formOf({ id, linear: "ask", sonos: "allow" }));
-  expect(await levelsOf(id)).toEqual({ linear: "ask", sonos: "allow" });
-  expect((await callerFor(id)).levels.size).toBe(PARTS.length);
+  await app.actions.allow(
+    formOf({
+      id,
+      "reads:linear": "allow",
+      "writes:linear": "ask",
+      "writes:sonos": "allow",
+      "tool:linear_delete_issue": "off",
+      "tool:sonos_get_volume": "ask",
+      // The preset has it on Ask, and the owner put it back.
+      "tool:linear_delete_document": "",
+    }),
+  );
+  expect(await settingsOf(id)).toEqual({
+    linear: "allow/ask",
+    sonos: "off/allow",
+    linear_delete_issue: "off",
+    sonos_get_volume: "ask",
+  });
+  const { columns } = (await callerFor(id)).permissions;
+  expect(columns.size).toBe(PARTS.length);
+});
+
+test("a press on the page changes one thing, and a tool can go back to its column", async () => {
+  const id = await signIn();
+  const both = { "reads:linear": "allow", "writes:linear": "ask" };
+  await app.actions.allow(formOf({ id, ...both }));
+  const press = (fields: Record<string, string>) =>
+    app.actions.choose(formOf({ id, ...fields }));
+  await press({ "tool:linear_create_issue": "allow" });
+  await press({ "tool:linear_delete_issue": "off" });
+  await press({ "writes:linear": "off" });
+  expect(await settingsOf(id)).toEqual({
+    linear: "allow/off",
+    linear_create_issue: "allow",
+    linear_delete_issue: "off",
+  });
+  await press({ "tool:linear_create_issue": "" });
+  expect(await settingsOf(id)).toEqual({
+    linear: "allow/off",
+    linear_delete_issue: "off",
+  });
+  await press({ "tool:linear_delete_issue": "", "reads:linear": "ask" });
+  expect(await settingsOf(id)).toEqual({ linear: "ask/off" });
 });
 
 test("a second press on Allow does nothing", async () => {
   const id = await signIn();
-  const form = formOf({ id, linear: "allow" });
+  const form = formOf({
+    id,
+    "reads:linear": "allow",
+    "writes:linear": "allow",
+  });
   await app.actions.allow(form);
-  await app.actions.choose(formOf({ id, linear: "read" }));
+  await app.actions.choose(formOf({ id, "writes:linear": "off" }));
   await app.actions.allow(form);
-  expect(await levelsOf(id)).toEqual({ linear: "read" });
+  expect(await settingsOf(id)).toEqual({ linear: "allow/off" });
 });
 
-test("a form with a level that there isn't, or with none, lets nobody in", async () => {
+test("a form with a setting that there isn't, or with none, lets nobody in", async () => {
   const id = await signIn();
   const forms: Record<string, string>[] = [
-    { linear: "ask", sonos: "everything" },
-    { linear: "" },
-    { nothing: "allow" },
+    { "reads:linear": "ask", "writes:sonos": "everything" },
+    // What the versions before called it.
+    { "reads:linear": "read" },
+    { linear: "allow" },
+    { "reads:linear": "" },
+    { "tool:linear_delete_issue": "always" },
+    { "reads:nothing": "allow", "tool:nothing": "allow" },
     {},
   ];
-  for (const levels of forms) {
+  for (const settings of forms) {
     await expect(
-      app.actions.allow(formOf({ id, ...levels })),
+      app.actions.allow(formOf({ id, ...settings })),
     ).rejects.toThrow();
   }
   expect((await callerFor(id)).isWaiting).toBe(true);
 });
 
-test("starting over replaces every level with the preset's, and ends what no longer fits", async () => {
+test("starting over replaces everything with the preset's, and ends what no longer fits", async () => {
   await app.changeFields(me(), "linear", () => ({ apiKey: FAKE_KEY }));
   const id = await signIn();
-  await app.actions.allow(formOf({ id, linear: "ask", protect: "allow" }));
+  await app.actions.allow(
+    formOf({
+      id,
+      "reads:linear": "allow",
+      "writes:linear": "ask",
+      "writes:protect": "allow",
+      "tool:sonos_set_volume": "off",
+    }),
+  );
   const comment = { issue: "ENG-18", body: "Hello", confirm: true };
   const asked = await callAs(
     await callerFor(id),
@@ -189,10 +254,18 @@ test("starting over replaces every level with the preset's, and ends what no lon
 
   const { id: presetId } = await presetNamed("Assistant");
   // The form can't say what the preset gives.
-  const form = formOf({ id, presetId, linear: "allow" });
+  const form = formOf({ id, presetId, "writes:linear": "allow" });
   expect(await app.actions.startOver(form)).toBe(true);
-  // Its three from Google aren't offered here, so the page didn't show them.
-  expect(await levelsOf(id)).toEqual({ assistant: "allow", sonos: "allow" });
+  // Google and Spotify aren't offered here, so the page didn't show them.
+  expect(await settingsOf(id)).toEqual({
+    assistant: "allow/allow",
+    sonos: "allow/allow",
+    assistant_control_lock: "ask",
+    assistant_control_cover: "ask",
+    assistant_call_service: "ask",
+    assistant_run_script: "ask",
+    assistant_trigger_automation: "ask",
+  });
   expect(await app.listRequests(me(), ["waiting"])).toEqual([]);
 });
 
@@ -202,18 +275,25 @@ test("starting over from a preset that's gone, or for an agent that waits, chang
   await app.actions.startOver(formOf({ id, presetId }));
   expect((await callerFor(id)).isWaiting).toBe(true);
 
-  await app.actions.allow(formOf({ id, linear: "read" }));
+  await app.actions.allow(formOf({ id, "reads:linear": "allow" }));
   await app.deletePreset(me(), presetId);
   expect(await app.actions.startOver(formOf({ id, presetId }))).toBe(false);
-  expect(await levelsOf(id)).toEqual({ linear: "read" });
+  expect(await settingsOf(id)).toEqual({ linear: "allow/off" });
 });
 
-test("an agent's levels become a preset, by a name that's free", async () => {
+test("what an agent may do becomes a preset, by a name that's free", async () => {
   const id = await signIn();
   const named = (name: string) => formOf({ id, name, about: " For  papers " });
   await expect(app.actions.saveAsPreset(named("Mine"))).rejects.toThrow();
 
-  await app.actions.allow(formOf({ id, linear: "read", sonos: "ask" }));
+  await app.actions.allow(
+    formOf({
+      id,
+      "reads:linear": "allow",
+      "writes:sonos": "ask",
+      "tool:linear_create_issue": "ask",
+    }),
+  );
   expect(await app.actions.saveAsPreset(named(" builder "))).toBe(
     "There's already a preset with this name.",
   );
@@ -224,9 +304,13 @@ test("an agent's levels become a preset, by a name that's free", async () => {
   expect(await names()).toHaveLength(4);
 
   expect(await app.actions.saveAsPreset(named("Mine"))).toBeUndefined();
-  const { about, levels, newer } = await presetNamed("Mine");
+  const { about, permissions, newer } = await presetNamed("Mine");
   expect(about).toBe("For papers");
-  expect(given(levels)).toEqual({ linear: "read", sonos: "ask" });
+  expect(inShort(permissions)).toEqual({
+    linear: "allow/off",
+    sonos: "off/ask",
+    linear_create_issue: "ask",
+  });
   expect(newer).toEqual([]);
 
   const other = owner;
@@ -239,23 +323,41 @@ test("a preset is made and changed on its page, and keeps what the page doesn't 
   const { savePreset, removePreset } = app.presetActions;
   const save = (fields: Record<string, string>) =>
     savePreset(undefined, formOf(fields));
-  await goesBack(save({ name: "Mine", about: "", linear: "allow" }));
-  expect(given((await presetNamed("Mine")).levels)).toEqual({
-    linear: "allow",
+  const mine = { name: "Mine", about: "" };
+  await goesBack(
+    save({ ...mine, "writes:linear": "allow", "tool:linear_get_issue": "ask" }),
+  );
+  expect(inShort((await presetNamed("Mine")).permissions)).toEqual({
+    linear: "off/allow",
+    linear_get_issue: "ask",
   });
-  expect(await save({ name: "mine", about: "", linear: "ask" })).toBe(
+  expect(await save({ ...mine, name: "mine" })).toBe(
     "There's already a preset with this name.",
   );
 
-  const { id, levels } = await presetNamed("Standard");
-  await goesBack(save({ id, name: "Usual", about: "", linear: "off" }));
+  const { id, permissions } = await presetNamed("Standard");
+  expect(permissions.tools.get("linear_delete_issue")).toBe("ask");
+  await goesBack(
+    save({
+      ...{ id, name: "Usual", about: "" },
+      "writes:linear": "off",
+      "tool:linear_delete_issue": "",
+    }),
+  );
   const changed = await presetNamed("Usual");
   expect(changed.id).toBe(id);
-  expect(changed.levels.get("linear")).toBe("off");
+  expect(changed.permissions.columns.get("linear")).toEqual({
+    reads: "allow",
+    writes: "off",
+  });
+  const { tools } = changed.permissions;
+  expect(tools.has("linear_delete_issue")).toBe(false);
+  expect(tools.get("linear_delete_document")).toBe("ask");
   for (const part of NOT_OFFERED) {
-    expect(changed.levels.get(part)).toBe(levels.get(part) as Level);
+    expect(changed.permissions.columns.get(part)).toEqual(
+      permissions.columns.get(part),
+    );
   }
-  expect(changed.levels.get("spotify")).toBe("ask");
 
   await goesBack(removePreset(formOf({ id })));
   await goesBack(removePreset(formOf({ id })));

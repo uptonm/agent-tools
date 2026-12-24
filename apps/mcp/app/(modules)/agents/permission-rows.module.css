@@ -227,6 +227,13 @@
   transform: rotate(180deg);
 }
 
+.hint {
+  max-width: 60ch;
+  padding-block: var(--space-4) var(--space-8);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
 .nothing {
   padding-block: var(--space-8);
   color: var(--text-muted);

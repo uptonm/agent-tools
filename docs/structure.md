@@ -11,7 +11,7 @@ For Claude and the threads that build them. What each part does is in [its spec]
 3. **Sideways only as the tables below say.** They're written down in `apps/mcp/may-import.json`, and a test fails at any other import. Whoever adds a module adds its line.
 4. **Each new table in the database has one file that reads and writes it.** Some that we have are read in two.
 5. **One adapter for each outside service.** Tasks uses `packages/linear`, Specs uses `packages/github`. Neither gets a second client.
-6. **Three lists join it all, as the catalog does for connectors:** `toolboxes.ts` (what has a level, with its tools), `decision-kinds.ts` (what a yes and a no do, and comes with `decisions`), `jobs.ts` (what runs by itself). So a shared module never knows who uses it.
+6. **Three lists join it all, as the catalog does for connectors:** `toolboxes.ts` (what has Reads and Writes, with its tools), `decision-kinds.ts` (what a yes and a no do, and comes with `decisions`), `jobs.ts` (what runs by itself). So a shared module never knows who uses it.
 
 ## Modules
 
@@ -57,11 +57,11 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 
 ### What changes in what we have
 
-- **Levels.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name, tools and a level. So the lines, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
+- **Permissions.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name and tools, and each tool is under Reads or Writes. So the rows, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
 - **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in go-live 2, together with Tasks.
 - **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in Vercel Blob. The limits are ours, because Vercel only warns: 50 MB for one file, 200 MB and 1,000 files a day, and 3 GB for what Mike keeps. `files` counts before it gives out an address, and that address takes no more than the size it was asked for.
-- **A note about a person needs nothing new either.** It's a tool that always asks, with today's 24 hours.
-- **`may-call.ts` stays the only place that decides.** It gets one more input: the levels of the agents whose messages the caller has read for its task.
+- **A note about a person needs nothing new either.** It's a tool of its own that starts on Ask, with today's 24 hours.
+- **`may-call.ts` stays the only place that decides.** It gets one more input: the settings of the agents whose messages the caller has read for its task.
 - **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
 - **The loose files in `apps/mcp` are in three folders now,** `access`, `calls` and `server`, and `schema.ts` is one file for each module. That came first, because it touches what everybody touches.
 - **One way to plan a change, in `packages/internal/plan.ts`.** Four threads each wrote their own, for Cloudflare, UniFi, Vercel with GitHub, and the rest. They became one in that same step. Uptime Kuma keeps its own, because its plan needs an open socket.
@@ -123,7 +123,7 @@ All of them only add. One for each go-live, made by the lead after the branches 
 | 0022         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions`      | Agents get no rules and no notes. Files stay stored                      |
 | 0023         | `schedules`, `starts`, `who_does_what`                                                | Nothing starts by itself                                                 |
 
-New levels need no migration: they have a name of their own in the table we have, and an older version treats one it doesn't know as Off.
+The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
 **One thing a rollback of 0021 does undo:** on a Guarded machine, a call without a name counts as Mike again, as it does today. Starting work comes later, so nothing starts by itself in such a version.
 
