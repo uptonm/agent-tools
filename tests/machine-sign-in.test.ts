@@ -322,7 +322,7 @@ test("an answer after ten minutes connects nothing, and the page says so", async
   await wait(10);
   await ask();
   expect(await (await browser.open(question)).text()).toContain(
-    "This code is too old. Look at your machine.",
+    "This code is too old. Run the command again, unless your machine is connected.",
   );
 });
 
@@ -536,7 +536,8 @@ test("a code is found however it's typed, and trying many is stopped", async () 
       "We don't know this code. Check it on your machine.",
     );
   }
-  const stopped = "That's too many tries. Wait ten minutes.";
+  const stopped =
+    "That's too many tries. Wait ten minutes, then run the command again for a new code.";
   expect(await problemWith(wrong)).toBe(stopped);
   expect(await problemWith(code)).toBe(stopped);
   await database.query(

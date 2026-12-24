@@ -275,6 +275,7 @@ function Ended({
   const { service, tool, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);
+  const label = found?.connector.label ?? service;
   return (
     <Frame
       request={request}
@@ -284,12 +285,17 @@ function Ended({
       {ending?.ok === false ? (
         <InlineAlert tone="danger" title="Approved, but it didn't work:">
           <Untrusted text={ending.message} />
+          <p className={styles.next}>
+            {`Look in ${label} whether something changed anyway. To try it again, the agent has to ask again.`}
+          </p>
         </InlineAlert>
       ) : (
         <InlineAlert tone={tone}>
           {text}
           {status === "running" &&
             ` It started ${lengthOf(Date.now() - changedAt.getTime())} ago. If the server stopped, this page will say so in a few minutes.`}
+          {status === "unknown" &&
+            ` Look in ${label} before you let the agent try again.`}
         </InlineAlert>
       )}
       {found && input !== undefined ? (
@@ -304,10 +310,7 @@ function Ended({
           <DescriptionList
             labelWidth={104}
             items={[
-              connectorFact({
-                service,
-                label: found?.connector.label ?? service,
-              }),
+              connectorFact({ service, label }),
               ...aboutFacts(tool, createdAt),
             ]}
           />

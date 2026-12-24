@@ -95,7 +95,7 @@ function CodeFields({ tried }: { tried: Tried }) {
           aria-describedby={NOTE}
         />
       </div>
-      <div className="note" id={NOTE}>
+      <div className={`note ${styles.note}`} id={NOTE}>
         {problem ? (
           <InlineValidation>{PROBLEMS[problem]}</InlineValidation>
         ) : (

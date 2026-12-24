@@ -45,7 +45,7 @@ const OUTCOMES: Record<
     short: "You approved",
   },
   unknown: {
-    text: "You approved this, but the server stopped before it had an answer. It may have been done, so check that first.",
+    text: "You approved this, but the server stopped before it had an answer. It may have been done.",
     tone: "warning",
     short: "You approved",
   },

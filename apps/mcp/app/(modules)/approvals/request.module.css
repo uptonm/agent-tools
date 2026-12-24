@@ -46,6 +46,10 @@
   margin-top: var(--space-8);
 }
 
+.next {
+  margin-top: var(--space-8);
+}
+
 /* To read, and as wide as its card. */
 .text > :global(.untrusted) {
   display: block;

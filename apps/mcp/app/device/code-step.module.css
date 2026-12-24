@@ -1,3 +1,8 @@
+/* On two lines, the words stay next to their icon. */
+.note :global(.ls-valid) {
+  text-align: left;
+}
+
 /* The kit draws each letter with a script. Without one, the field shows them itself. */
 @media (scripting: none) {
   .code :global(.cells) {

@@ -5,6 +5,7 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { connect } from "../actions";
 import { check } from "../check";
 import { CheckState } from "../check-state";
+import { pathOf } from "../draft";
 import { HomeProblem } from "../home";
 
 interface Props {
@@ -22,7 +23,7 @@ export async function State({ connector, userId }: Props) {
 export async function Problem({ connector, userId }: Props) {
   const result = await check(connector, userId);
   if (result.ok) return null;
-  const { label } = connector;
+  const { service, label, runsOn } = connector;
   const { code, message } = result.error;
   // Without its app on this server, only an old key works, and nothing can be connected.
   const connection = hasServerApp(connector) ? connector.connection : undefined;
@@ -68,8 +69,23 @@ export async function Problem({ connector, userId }: Props) {
       );
   }
   return (
-    <InlineAlert tone="danger" title={`${label} doesn't work`} actions={again}>
-      {message}
+    <InlineAlert
+      tone="danger"
+      title={`${label} doesn't work`}
+      actions={
+        again ?? (
+          <Button href={pathOf(service)} variant="primary">
+            Check again
+          </Button>
+        )
+      }
+    >
+      <p>{message}</p>
+      <p>
+        {again
+          ? `Open this page again in a few minutes. If that doesn't help, ${isSignIn ? "sign in" : "connect"} again.`
+          : `Look whether ${runsOn === "home-box" ? `${label} is running` : `${label} works`} and the settings below are right. Then check again.`}
+      </p>
     </InlineAlert>
   );
 }
