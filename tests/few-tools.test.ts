@@ -111,7 +111,7 @@ const namesOf = (service: string) =>
     .map(({ name }) => name);
 
 test("an agent with many tools gets two, unless the owner says otherwise", async () => {
-  expect(await listNames()).toEqual(FEW_AND_ANSWER);
+  expect(await listNames()).toEqual(FEW);
 
   await app.setToolList(OWNER, agentId, "all");
   expect((await listNames()).length).toBeGreaterThan(50);
