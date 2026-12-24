@@ -434,20 +434,21 @@ export async function noteDropped(request: OneRequest): Promise<void> {
     .where(and(isIn(request), inArray(suggestions.status, CHOSEN)));
 }
 
-/** With the lock. */
+/** With the lock. Returns those that it ended, as they are now: they may have another status or request than when somebody read them. */
 async function markOutdated(
   transaction: Transaction,
   outdated: readonly Names[],
   statuses: SuggestionStatus[],
   status: Over = "outdated",
-): Promise<void> {
+): Promise<OneRequest[]> {
   const ids = outdated.map(({ id }) => id);
-  await transaction
+  return transaction
     .update(suggestions)
     .set({ status, encryptedChange: null, changedAt: now })
     .where(
       and(inArray(suggestions.id, ids), inArray(suggestions.status, statuses)),
-    );
+    )
+    .returning();
 }
 
 /**
@@ -584,8 +585,11 @@ export async function endOutdated(
   if (!first) return [];
   return db().transaction(async (transaction) => {
     await lockText(transaction, first);
-    await markOutdated(transaction, outdated, ["waiting"], status);
-    return emptyOf(transaction, outdated);
+    const waiting: SuggestionStatus[] = ["waiting"];
+    return emptyOf(
+      transaction,
+      await markOutdated(transaction, outdated, waiting, status),
+    );
   });
 }
 

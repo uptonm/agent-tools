@@ -51,7 +51,7 @@ import { withdrawEmpty } from "./withdraw";
 export interface SuggestionDetails {
   /** What the text is called, when the owner hasn't approved that name: such as a new one's. The page shows it as an agent's words. */
   readonly theirName?: string;
-  /** The whole text as it is now, or only the paragraph once the owner said yes to it. Empty when there's none yet. */
+  /** The whole text as it is now, or only the paragraph once the owner answered. Empty when there's none yet. */
   readonly before: string;
   /** More than one when agents want something else for the same paragraph. */
   readonly suggestions: readonly {
@@ -66,7 +66,9 @@ export interface SuggestionDetails {
 const OUTCOMES = {
   waiting:
     "The owner hasn't decided yet. They can take as long as they like, so check again later, and don't suggest it again.",
-  saving: "The owner said yes, and it's being saved.",
+  // Also once all tries have failed, until the owner has another go or drops it.
+  saving:
+    "The owner said yes. As far as Agent Tools knows, it isn't in the text yet, so check again later.",
   saved: "The owner said yes, and it's in the text.",
   proposed:
     "The owner said yes, and it waits in a pull request, because the repo takes changes only that way. It's in the text once that's merged. Don't suggest it again.",
@@ -114,8 +116,7 @@ const UNREADABLE =
 
 /** Why the one that the owner said yes to was over before anybody could save it. */
 const ENDED_BEFORE: Partial<Record<Outcome["status"], string>> = {
-  replaced:
-    "The agent has suggested something else since. Nothing was saved, and the new one waits for you.",
+  replaced: "The agent has suggested something else since. Nothing was saved.",
   cancelled:
     "You disconnected the agent that suggested this. Nothing was saved.",
   gone: "Nothing can be saved there any more. Nothing was saved.",
@@ -354,23 +355,25 @@ export function suggestionsFor(home: Home) {
     );
   }
 
-  /** What the page has of an answer that isn't carried out yet. */
+  /**
+   * What the page has of an answer that isn't carried out yet. That's only the
+   * paragraph, because the rest of the text can be another one by now, and the
+   * owner hasn't seen that. It may even have the change already.
+   */
   async function readAnswered(asked: Asked, said: Answered) {
     const answered = await listAnswered(asked, said);
     const [first] = answered;
     if (!first) return undefined;
-    if (said.answer === "no") {
-      const { text } = await home.read(asked.userId, first.place);
-      const reading = readingOf(text);
-      return { before: reading.text, fits: fitting(reading, answered) };
-    }
-    // The text may have it already, or something else in its place. It's still
-    // the one that they said yes to, whatever became of the others.
-    const { before, after } = first.change;
     return {
-      before,
-      fits: [{ suggestion: first, after }],
-      version: asked.version,
+      // The same for all of them: they're about one paragraph.
+      before: first.change.before,
+      fits: answered.map((suggestion) => ({
+        suggestion,
+        after: suggestion.change.after,
+      })),
+      // What they said yes to is the same, whatever became of the others. With
+      // a no, it's all that's left of what they saw, and that can be less.
+      version: said.answer === "no" ? undefined : asked.version,
     };
   }
 
