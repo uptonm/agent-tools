@@ -20,6 +20,8 @@ export class FakeHome implements Home {
   isDown = false;
   /** Nobody hears whether something was saved. */
   isSilent = false;
+  /** Without a version, it doesn't know yet of what was saved. */
+  isBehind = false;
   /** Each look and save takes up to this many milliseconds. */
   slow = 0;
   /** Runs in the middle of the next look at a text. */
@@ -72,7 +74,7 @@ export class FakeHome implements Home {
     await this.#work();
     if (this.isSilent) throw new Error("The repo doesn't say.");
     if (version) return this.#savedUpTo.get(version)?.has(id) ?? false;
-    return this.saved.some((one) => one.id === id);
+    return !this.isBehind && this.saved.some((one) => one.id === id);
   }
 
   async save(_: string, place: string, next: NextText) {
