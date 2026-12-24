@@ -1,5 +1,5 @@
 /** Every connector. Each tool's name starts with one of these. */
-export type Service = "linear" | "vercel" | "discord";
+export type Service = "linear" | "vercel" | "discord" | "spotify";
 
 export interface KeyStore {
   /** Everything this user saved for a service, by field. Use `readFields` for typed values. */

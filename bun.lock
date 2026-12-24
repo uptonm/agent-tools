@@ -49,6 +49,7 @@
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
+        "@agent-tools/spotify": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
       },
     },
@@ -72,6 +73,13 @@
         "zod": "4.6.7",
       },
     },
+    "packages/spotify": {
+      "name": "@agent-tools/spotify",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "packages/vercel": {
       "name": "@agent-tools/vercel",
       "dependencies": {
@@ -86,6 +94,7 @@
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
+        "@agent-tools/spotify": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
         "@modelcontextprotocol/sdk": "1.32.3",
         "zod": "4.6.7",
@@ -109,6 +118,8 @@
     "@agent-tools/linear": ["@agent-tools/linear@workspace:packages/linear"],
 
     "@agent-tools/mcp": ["@agent-tools/mcp@workspace:apps/mcp"],
+
+    "@agent-tools/spotify": ["@agent-tools/spotify@workspace:packages/spotify"],
 
     "@agent-tools/tests": ["@agent-tools/tests@workspace:tests"],
 

@@ -37,3 +37,18 @@ If the token is lost, or for a new bot:
 4. For a new bot: under **OAuth2**, tick `bot`, then **View Channels**, **Send Messages** and **Read Message History**. Open the address it makes and add the bot to the server.
 
 Leave out the **Mention Everyone** permission unless the bot should be able to notify the whole server.
+
+## Spotify
+
+| Field         | Where it comes from                                |
+| ------------- | -------------------------------------------------- |
+| client ID     | `home` has it: `clientId`, under `spotify`         |
+| client secret | `home` has it, as a secret: `spotify:clientSecret` |
+
+The same app can serve both. Spotify requires the app's owner to have Premium.
+
+For a new app:
+
+1. Open https://developer.spotify.com/dashboard and select **Create app**.
+2. Enter a name and description, `http://127.0.0.1:3000` as the redirect URI (it's never used), and tick **Web API**.
+3. Under **Settings**, copy the client ID, then select **View client secret** and copy that.

@@ -50,14 +50,38 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "discord_send_message",
     note: "Needs confirmation. @everyone, @here and roles notify nobody unless `allowMassMentions` is set.",
   },
+  "spotify search": {
+    tool: "spotify_search",
+    note: "An artist's track comes from a search for their name, since Spotify removed top tracks. A failure to find one is `trackError`.",
+  },
+  "spotify track get": { tool: "spotify_get_track" },
+  "spotify album get": { tool: "spotify_get_album" },
+  "spotify artist get": {
+    tool: "spotify_get_artist",
+    note: "Spotify no longer sends personal apps an artist's genres, popularity and followers.",
+  },
+  "spotify playlist get": { tool: "spotify_get_playlist" },
+  "spotify album tracks": { tool: "spotify_list_album_tracks" },
+  "spotify artist albums": { tool: "spotify_list_artist_albums" },
+  "spotify playlist tracks": {
+    tool: "spotify_list_playlist_tracks",
+    note: "Uses Spotify's new address for this. Podcast episodes are left out; home listed them as tracks.",
+  },
 };
 
 const REPLACED_BY_KEY_STORE =
   "It synced home's own settings between machines. Every machine now uses the settings saved on the Connectors page.";
+
+const REMOVED_BY_SPOTIFY =
+  "Spotify removed it for personal apps in February 2026. Only registered businesses still have it.";
 
 /** The commands that won't get a tool, and why. */
 export const NOT_PORTED: Record<string, string> = {
   "vercel config push": REPLACED_BY_KEY_STORE,
   "vercel config pull": REPLACED_BY_KEY_STORE,
   "vercel config diff": REPLACED_BY_KEY_STORE,
+  "spotify artist top-tracks": REMOVED_BY_SPOTIFY,
+  "spotify new-releases": REMOVED_BY_SPOTIFY,
+  "spotify categories list": REMOVED_BY_SPOTIFY,
+  "spotify categories get": REMOVED_BY_SPOTIFY,
 };

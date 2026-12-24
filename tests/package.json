@@ -7,6 +7,7 @@
     "@agent-tools/discord": "workspace:*",
     "@agent-tools/internal": "workspace:*",
     "@agent-tools/linear": "workspace:*",
+    "@agent-tools/spotify": "workspace:*",
     "@agent-tools/vercel": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "zod": "4.6.7"

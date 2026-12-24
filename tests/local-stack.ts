@@ -11,7 +11,7 @@ import { FAKE_KEY } from "./fake-linear";
 const REPO = join(import.meta.dir, "..");
 const HOSTED_APP = join(REPO, "apps/mcp");
 /** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
-const FAKES = ["linear", "vercel", "discord"];
+const FAKES = ["linear", "vercel", "discord", "spotify"];
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");

@@ -1,0 +1,29 @@
+import type { Connector } from "@agent-tools/internal";
+import { connect, fields } from "./connect";
+import { checkStatus } from "./operations/status";
+import { getAlbumTool } from "./tools/get-album";
+import { getArtistTool } from "./tools/get-artist";
+import { getPlaylistTool } from "./tools/get-playlist";
+import { getTrackTool } from "./tools/get-track";
+import { listAlbumTracksTool } from "./tools/list-album-tracks";
+import { listArtistAlbumsTool } from "./tools/list-artist-albums";
+import { listPlaylistTracksTool } from "./tools/list-playlist-tracks";
+import { searchTool } from "./tools/search";
+
+export const spotify: Connector = {
+  service: "spotify",
+  label: "Spotify",
+  runsOn: "hosted",
+  fields,
+  tools: [
+    searchTool,
+    getTrackTool,
+    getAlbumTool,
+    getArtistTool,
+    getPlaylistTool,
+    listAlbumTracksTool,
+    listArtistAlbumsTool,
+    listPlaylistTracksTool,
+  ],
+  status: async (context) => checkStatus(await connect(context)),
+};
