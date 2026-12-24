@@ -6,7 +6,7 @@ import {
   NEWEST,
   projectDomains,
   Refusal,
-} from "./fake-vercel-data";
+} from "./fake-vercel-data.ts";
 
 /**
  * What the fake Vercel does for tools that change something. It checks each
