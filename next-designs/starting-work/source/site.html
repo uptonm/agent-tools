@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- A made-up site, only for the before and after pictures in a result. -->
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="kit.css">
+<style>
+body{margin:0;background:var(--bg-base);color:var(--text);font:var(--text-body);overflow:hidden}
+header{padding:20px 20px 12px;font-weight:600;color:var(--text-strong)}h1{font-size:30px;line-height:36px;margin:12px 20px 20px;color:var(--text-strong)}
+.r{display:grid;padding:14px 0;border-top:1px solid var(--border)}.r b{color:var(--text-strong);font-weight:600}.r span{color:var(--text-muted)}
+.before{width:640px;margin:0 20px}.before .r{grid-template-columns:150px 230px 1fr;font-size:17px}
+.after{margin:0 20px}.after .r{grid-template-columns:1fr auto;row-gap:2px;font-size:17px}.after .r span{grid-row:2}.after .r i{font-style:normal;font-weight:600}
+.r i{font-style:normal}
+</style></head><body><header>Harbor Coffee</header><h1>Menu</h1><div id="m"></div>
+<script>const v=new URLSearchParams(location.search).get("v");const m=document.getElementById("m");m.className=v;
+m.innerHTML=[["Flat white","Two shots, silky milk","$4.50"],["Cortado","Equal parts, in a glass","$4.00"],["Pour over","Beans change weekly","$5.25"],["Cold brew","Steeped for 18 hours","$4.75"],["Chai","Black tea, fresh ginger","$4.50"]].map(([a,b,c])=>`<div class="r"><b>${a}</b><span>${b}</span><i>${c}</i></div>`).join("")</script></body></html>
