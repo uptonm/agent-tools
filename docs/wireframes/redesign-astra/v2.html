@@ -1,185 +1,1418 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connectors · Agent Tools</title>
-<style>
-@font-face {font-family:manrope;src:url('assets/manrope.woff2') format('woff2');font-weight:100 900;font-display:swap}
-*{box-sizing:border-box}
-body,h1,h2,p{margin:0}
-body{font:14px/1.4 var(--sans),sans-serif;color:var(--ink);background:var(--bg);letter-spacing:-.014em}
-button{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;padding:0;cursor:pointer;white-space:nowrap}
-button,nav,.brand,.account span{display:flex;align-items:center;justify-content:center}
-button,svg{flex-shrink:0}
-.brand{font-size:17px;letter-spacing:-.045em;font-weight:660;gap:8px}
-.account{gap:6px;min-width:44px;min-height:44px}
-.account span{width:30px;height:30px;border-radius:50%;background:#e5e1fa;color:#483982;font-size:13px;font-weight:620}
-nav button{gap:8px}
-h1,h2{line-height:1.2}
-@media(max-width:700px){
-button{min-width:44px;min-height:44px}
-nav button{flex-direction:column;font-size:11.5px;gap:5px;flex:1;font-weight:520}
-nav button svg{width:20px;height:20px}
-}
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Connectors · Agent Tools</title>
+    <style>
+      @font-face {
+        font-family: manrope;
+        src: url("assets/manrope.woff2") format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      body {
+        font:
+          14px/1.4 var(--sans),
+          sans-serif;
+        color: var(--ink);
+        background: var(--bg);
+        letter-spacing: -0.014em;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        letter-spacing: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button,
+      nav,
+      .brand,
+      .account span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      button,
+      svg {
+        flex-shrink: 0;
+      }
+      .brand {
+        font-size: 17px;
+        letter-spacing: -0.045em;
+        font-weight: 660;
+        gap: 8px;
+      }
+      .account {
+        gap: 6px;
+        min-width: 44px;
+        min-height: 44px;
+      }
+      .account span {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #e5e1fa;
+        color: #483982;
+        font-size: 13px;
+        font-weight: 620;
+      }
+      nav button {
+        gap: 8px;
+      }
+      h1,
+      h2 {
+        line-height: 1.2;
+      }
+      @media (max-width: 700px) {
+        button {
+          min-width: 44px;
+          min-height: 44px;
+        }
+        nav button {
+          flex-direction: column;
+          font-size: 11.5px;
+          gap: 5px;
+          flex: 1;
+          font-weight: 520;
+        }
+        nav button svg {
+          width: 20px;
+          height: 20px;
+        }
+      }
 
-:root{--sans:manrope;--bg:#1b2034;--ink:#f4f6ff;--muted:#b5bdd6;--hi:#c4b7ff;--line:#343a51}
-body{display:flex;min-height:100vh;font-weight:520}
-aside{display:flex;flex-direction:column;align-items:stretch;background:#151b2d;width:204px;padding:36px 15px 22px}
-.brand{justify-content:flex-start;font-size:18px;font-weight:750;margin:0 0 45px 12px;gap:10px}
-.mark{color:var(--hi)}
-nav{flex-direction:column;gap:6px;align-items:stretch;color:var(--muted)}
-nav button{justify-content:start;border-radius:9px;height:41px;gap:12px;padding:0 13px;font-weight:590}
-nav button[aria-current]{background:#302f50;color:#ddd5ff}
-.account{margin-top:auto;color:var(--muted);gap:10px;padding:0 10px}
-.account span{background:#403d60;color:#d9d3ff;font-weight:700}
-.account b{font-size:14px;font-weight:620;color:var(--ink);margin-right:auto}
-main{flex:1;max-width:1200px;padding:0 4.2vw 46px;margin:0 auto}
-header,.bar,.summary,.grid,.heading,.row,.status,.iconBg,.via,h2,.action span{display:flex;align-items:center}
-header{display:none}
-.bar{justify-content:space-between;margin:53px 0 34px}
-h1{font-size:38px;font-weight:650;letter-spacing:-.05em}
-.summary{gap:8px;color:var(--muted);font-size:14px}
-.summary svg{color:var(--hi)}
-.grid{align-items:flex-start;gap:4vw}
-section{flex:1}
-.heading{height:50px;justify-content:space-between;border-bottom:1px solid #525771}
-h2{font-size:18px;font-weight:665;letter-spacing:-.026em;gap:10px}
-h2 svg{color:var(--hi)}
-.via{font-size:12.5px;gap:6px;color:#c1c9df}
-.via svg{color:#b9b0ff}
-.row{gap:14px;height:78px;border-bottom:1px solid var(--line)}
-.iconBg{justify-content:center;width:36px;height:36px;border-radius:50%;background:#2c334c;color:#c3cdeb}
-.name{font-size:15.5px;font-weight:650;letter-spacing:-.018em}
-.status{font-size:13px;color:var(--muted);margin-top:2px;font-weight:490}
-.end{margin-left:auto}
-.tick{display:flex;align-items:center;gap:14px;color:#a5baff}
-.tick svg:last-child{color:#929bb8}
-.expired .status{color:#ffc0b8}
-.action span{height:32px;padding:0 15px;border-radius:30px;background:#343954;border:1px solid #515875;font-size:13px;font-weight:670}
-.expired .action span{background:var(--hi);border-color:var(--hi);color:#201739}
-.setup .action span{color:#d1c8ff;padding:0;font-weight:630;gap:4px;background:none;border:none}
-footer{display:none}
-@media(max-width:1080px){
- aside{width:106px;padding:32px 5px}
- aside .brand{font-size:0;justify-content:center;gap:0;margin:0 0 30px}
- aside nav button{flex-direction:column;justify-content:center;height:70px;font-size:12px;gap:5px;padding:0}
- aside .account b{display:none}
- main{padding:0 3vw 25px}
- .grid{gap:3vw}
-}
-@media(max-width:870px){.grid{display:block}section+section{margin-top:25px}}
-@media(max-width:700px){
- aside{display:none}
- body{display:block}
- main{padding:0 18px}
- header,footer{display:flex}
- header{height:50px;justify-content:space-between}
- .brand{margin:0;font-size:15px;gap:7px}
- .mark{width:21px}
- .account{padding:0;gap:4px;margin:0}
- .account span{width:27px;height:27px;font-size:12px}
- .bar{height:55px;margin:0}
- h1{font-size:25px}
- .summary{font-size:12px;gap:5px}
- .summary svg{width:15px}
- .heading{height:41px}
- h2{font-size:14px;color:#d2caff;gap:7px}
- h2 svg{width:17px}
- .via{font-size:12px}
- .row{height:44px;gap:9px;border:none;box-shadow:inset 0 -1px var(--line)}.row:last-child{box-shadow:none}
- .iconBg{width:auto;height:auto;background:none;color:#acb7d5}
- .iconBg svg{width:16px;height:16px}
- .name{font-size:14px;font-weight:635}
- .labels{display:flex;align-items:center;justify-content:space-between;flex:1;gap:7px}
- .status{font-size:12.5px;margin:0}
- .tick svg:first-child{width:15px}
- .tick svg:last-child{display:none}
- .row:has(.action) .labels{justify-content:start;gap:12px}
- .row:has(.action) .status{font-size:12px}
- .action span{height:29px;padding:0 12px;font-size:12.5px}
- .setup .action span{gap:2px;font-size:12px}
- section+section{margin-top:10px}
- .row:last-child{border:none}
- footer{margin-top:8px;background:#161c30;border-top:1px solid var(--line);padding:8px 4px 12px}
- footer nav{width:100%;flex-direction:row;gap:0}
- footer nav button{justify-content:center;gap:4px;padding:0;height:46px;font-size:11.5px}
- footer nav [aria-current]{background:none;color:var(--hi)}
-}
-@media(max-width:369px){.row:has(.action) .labels{display:block}.row{height:49px}.name{font-size:13px}.row:has(.action) .status{font-size:11.5px}}
-
-</style>
-</head>
-<body>
-<aside><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 28 28" width="26" height="26" fill="currentColor"><path d="M.7 23.5 10.6 4.8Q11.3 3.4 13 3.4h5L7.1 23.5Z"/><path d="m10.1 23.5 9.7-18.1 7.7 18.1h-6.4L19 18.1l-3 5.4Z"/></svg>Agent Tools</div><nav><button aria-current="page"><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
-  <rect x="14" y="2" width="8" height="8" rx="1" /></svg>Connectors</button><button ><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></svg>Activity</button><button ><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2" />
-  <line x1="8" x2="16" y1="21" y2="21" />
-  <line x1="12" x2="12" y1="17" y2="21" /></svg>Machines</button><button ><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5" />
-  <path d="M19 7h-9" />
-  <circle cx="17" cy="17" r="3" />
-  <circle cx="7" cy="7" r="3" /></svg>Server setup</button></nav><button class="account" aria-label="Account menu"><span>M</span><b>Mike</b><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></button></aside>
-<main><header><div class="brand"><svg class="mark" aria-hidden="true" viewBox="0 0 28 28" width="26" height="26" fill="currentColor"><path d="M.7 23.5 10.6 4.8Q11.3 3.4 13 3.4h5L7.1 23.5Z"/><path d="m10.1 23.5 9.7-18.1 7.7 18.1h-6.4L19 18.1l-3 5.4Z"/></svg>Agent Tools</div><button class="account" aria-label="Account menu"><span>M</span><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg></button></header>
-<div class="bar"><h1>Connectors</h1><div class="summary"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" />
-  <path d="m16 9-5.5 5.5L8 12" /></svg>9 of 13 connected</div></div>
-<div class="grid"><section><div class="heading"><h2><svg aria-hidden="true" class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9" /></svg>Cloud</h2><div class="via">4 of 7 connected</div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3" />
-  <circle cx="18" cy="6" r="3" />
-  <circle cx="6" cy="18" r="3" /></svg></div><div class="labels"><div class="name">GitHub</div><div class="status">octo-dev · 14 repos</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
-  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
-  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></svg></div><div class="labels"><div class="name">Linear</div><div class="status">Fernwood</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row expired"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" />
-  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-  <path d="M2 12h20" /></svg></div><div class="labels"><div class="name">Google</div><div class="status">Sign-in expired</div></div><button class="action end"><span>Reconnect</span></button></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2" />
-  <path d="m4.93 4.93 1.41 1.41" />
-  <path d="M20 12h2" />
-  <path d="m19.07 4.93-1.41 1.41" />
-  <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" />
-  <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" /></svg></div><div class="labels"><div class="name">Cloudflare</div><div class="status">3 zones</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row disconnected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-  <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1" /></svg></div><div class="labels"><div class="name">Discord</div><div class="status">Not connected</div></div><button class="action end"><span>Connect</span></button></div>
-<div class="row setup"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3" />
-  <path d="M6 6v11" />
-  <path d="M10 3v18" />
-  <path d="M14 8v7" />
-  <path d="M18 5v13" />
-  <path d="M22 10v3" /></svg></div><div class="labels"><div class="name">Spotify</div><div class="status">Needs server setup</div></div><button class="action end"><span>Set up<svg aria-hidden="true" class="icon " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10" />
-  <path d="M7 17 17 7" /></svg></span></button></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg></div><div class="labels"><div class="name">Vercel</div><div class="status">6 projects</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div></section><section><div class="heading"><h2><svg aria-hidden="true" class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-  <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>Home lab</h2><div class="via"><svg aria-hidden="true" class="icon " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16.247 7.761a6 6 0 0 1 0 8.478" />
-  <path d="M19.075 4.933a10 10 0 0 1 0 14.134" />
-  <path d="M4.925 19.067a10 10 0 0 1 0-14.134" />
-  <path d="M7.753 16.239a6 6 0 0 1 0-8.478" />
-  <circle cx="12" cy="12" r="2" /></svg>Home box online</div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-  <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></div><div class="labels"><div class="name">Home Assistant</div><div class="status">Connected</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" />
-  <path d="M12 6h.01" />
-  <circle cx="12" cy="14" r="4" />
-  <path d="M12 14h.01" /></svg></div><div class="labels"><div class="name">Sonos</div><div class="status">6 speakers</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01" />
-  <path d="M2 8.82a15 15 0 0 1 20 0" />
-  <path d="M5 12.859a10 10 0 0 1 14 0" />
-  <path d="M8.5 16.429a5 5 0 0 1 7 0" /></svg></div><div class="labels"><div class="name">UniFi</div><div class="status">Connected</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97" />
-  <path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z" />
-  <path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15" />
-  <path d="M2 21v-4" />
-  <path d="M7 9h.01" /></svg></div><div class="labels"><div class="name">Protect</div><div class="status">4 cameras</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row connected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6" />
-  <path d="M12 21V3" />
-  <path d="M19 21V9" /></svg></div><div class="labels"><div class="name">Beszel</div><div class="status">Connected</div></div><div class="end tick" aria-label="Connected"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg><svg aria-hidden="true" class="icon " width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></div></div>
-<div class="row disconnected"><div class="iconBg"><svg aria-hidden="true" class="icon " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />
-  <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" /></svg></div><div class="labels"><div class="name">Uptime Kuma</div><div class="status">Not connected</div></div><button class="action end"><span>Connect</span></button></div></section></div>
-</main><footer><nav><button aria-current="page"><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2" />
-  <rect x="14" y="2" width="8" height="8" rx="1" /></svg>Connectors</button><button ><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></svg>Activity</button><button ><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2" />
-  <line x1="8" x2="16" y1="21" y2="21" />
-  <line x1="12" x2="12" y1="17" y2="21" /></svg>Machines</button><button ><svg aria-hidden="true" class="icon " width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5" />
-  <path d="M19 7h-9" />
-  <circle cx="17" cy="17" r="3" />
-  <circle cx="7" cy="7" r="3" /></svg>Server setup</button></nav></footer>
-</body>
+      :root {
+        --sans: manrope;
+        --bg: #1b2034;
+        --ink: #f4f6ff;
+        --muted: #b5bdd6;
+        --hi: #c4b7ff;
+        --line: #343a51;
+      }
+      body {
+        display: flex;
+        min-height: 100vh;
+        font-weight: 520;
+      }
+      aside {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        background: #151b2d;
+        width: 204px;
+        padding: 36px 15px 22px;
+      }
+      .brand {
+        justify-content: flex-start;
+        font-size: 18px;
+        font-weight: 750;
+        margin: 0 0 45px 12px;
+        gap: 10px;
+      }
+      .mark {
+        color: var(--hi);
+      }
+      nav {
+        flex-direction: column;
+        gap: 6px;
+        align-items: stretch;
+        color: var(--muted);
+      }
+      nav button {
+        justify-content: start;
+        border-radius: 9px;
+        height: 41px;
+        gap: 12px;
+        padding: 0 13px;
+        font-weight: 590;
+      }
+      nav button[aria-current] {
+        background: #302f50;
+        color: #ddd5ff;
+      }
+      .account {
+        margin-top: auto;
+        color: var(--muted);
+        gap: 10px;
+        padding: 0 10px;
+      }
+      .account span {
+        background: #403d60;
+        color: #d9d3ff;
+        font-weight: 700;
+      }
+      .account b {
+        font-size: 14px;
+        font-weight: 620;
+        color: var(--ink);
+        margin-right: auto;
+      }
+      main {
+        flex: 1;
+        max-width: 1200px;
+        padding: 0 4.2vw 46px;
+        margin: 0 auto;
+      }
+      header,
+      .bar,
+      .summary,
+      .grid,
+      .heading,
+      .row,
+      .status,
+      .iconBg,
+      .via,
+      h2,
+      .action span {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        display: none;
+      }
+      .bar {
+        justify-content: space-between;
+        margin: 53px 0 34px;
+      }
+      h1 {
+        font-size: 38px;
+        font-weight: 650;
+        letter-spacing: -0.05em;
+      }
+      .summary {
+        gap: 8px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .summary svg {
+        color: var(--hi);
+      }
+      .grid {
+        align-items: flex-start;
+        gap: 4vw;
+      }
+      section {
+        flex: 1;
+      }
+      .heading {
+        height: 50px;
+        justify-content: space-between;
+        border-bottom: 1px solid #525771;
+      }
+      h2 {
+        font-size: 18px;
+        font-weight: 665;
+        letter-spacing: -0.026em;
+        gap: 10px;
+      }
+      h2 svg {
+        color: var(--hi);
+      }
+      .via {
+        font-size: 12.5px;
+        gap: 6px;
+        color: #c1c9df;
+      }
+      .via svg {
+        color: #b9b0ff;
+      }
+      .row {
+        gap: 14px;
+        height: 78px;
+        border-bottom: 1px solid var(--line);
+      }
+      .iconBg {
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #2c334c;
+        color: #c3cdeb;
+      }
+      .name {
+        font-size: 15.5px;
+        font-weight: 650;
+        letter-spacing: -0.018em;
+      }
+      .status {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 2px;
+        font-weight: 490;
+      }
+      .end {
+        margin-left: auto;
+      }
+      .tick {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        color: #a5baff;
+      }
+      .tick svg:last-child {
+        color: #929bb8;
+      }
+      .expired .status {
+        color: #ffc0b8;
+      }
+      .action span {
+        height: 32px;
+        padding: 0 15px;
+        border-radius: 30px;
+        background: #343954;
+        border: 1px solid #515875;
+        font-size: 13px;
+        font-weight: 670;
+      }
+      .expired .action span {
+        background: var(--hi);
+        border-color: var(--hi);
+        color: #201739;
+      }
+      .setup .action span {
+        color: #d1c8ff;
+        padding: 0;
+        font-weight: 630;
+        gap: 4px;
+        background: none;
+        border: none;
+      }
+      footer {
+        display: none;
+      }
+      @media (max-width: 1080px) {
+        aside {
+          width: 106px;
+          padding: 32px 5px;
+        }
+        aside .brand {
+          font-size: 0;
+          justify-content: center;
+          gap: 0;
+          margin: 0 0 30px;
+        }
+        aside nav button {
+          flex-direction: column;
+          justify-content: center;
+          height: 70px;
+          font-size: 12px;
+          gap: 5px;
+          padding: 0;
+        }
+        aside .account b {
+          display: none;
+        }
+        main {
+          padding: 0 3vw 25px;
+        }
+        .grid {
+          gap: 3vw;
+        }
+      }
+      @media (max-width: 870px) {
+        .grid {
+          display: block;
+        }
+        section + section {
+          margin-top: 25px;
+        }
+      }
+      @media (max-width: 700px) {
+        aside {
+          display: none;
+        }
+        body {
+          display: block;
+        }
+        main {
+          padding: 0 18px;
+        }
+        header,
+        footer {
+          display: flex;
+        }
+        header {
+          height: 50px;
+          justify-content: space-between;
+        }
+        .brand {
+          margin: 0;
+          font-size: 15px;
+          gap: 7px;
+        }
+        .mark {
+          width: 21px;
+        }
+        .account {
+          padding: 0;
+          gap: 4px;
+          margin: 0;
+        }
+        .account span {
+          width: 27px;
+          height: 27px;
+          font-size: 12px;
+        }
+        .bar {
+          height: 55px;
+          margin: 0;
+        }
+        h1 {
+          font-size: 25px;
+        }
+        .summary {
+          font-size: 12px;
+          gap: 5px;
+        }
+        .summary svg {
+          width: 15px;
+        }
+        .heading {
+          height: 41px;
+        }
+        h2 {
+          font-size: 14px;
+          color: #d2caff;
+          gap: 7px;
+        }
+        h2 svg {
+          width: 17px;
+        }
+        .via {
+          font-size: 12px;
+        }
+        .row {
+          height: 44px;
+          gap: 9px;
+          border: none;
+          box-shadow: inset 0 -1px var(--line);
+        }
+        .row:last-child {
+          box-shadow: none;
+        }
+        .iconBg {
+          width: auto;
+          height: auto;
+          background: none;
+          color: #acb7d5;
+        }
+        .iconBg svg {
+          width: 16px;
+          height: 16px;
+        }
+        .name {
+          font-size: 14px;
+          font-weight: 635;
+        }
+        .labels {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex: 1;
+          gap: 7px;
+        }
+        .status {
+          font-size: 12.5px;
+          margin: 0;
+        }
+        .tick svg:first-child {
+          width: 15px;
+        }
+        .tick svg:last-child {
+          display: none;
+        }
+        .row:has(.action) .labels {
+          justify-content: start;
+          gap: 12px;
+        }
+        .row:has(.action) .status {
+          font-size: 12px;
+        }
+        .action span {
+          height: 29px;
+          padding: 0 12px;
+          font-size: 12.5px;
+        }
+        .setup .action span {
+          gap: 2px;
+          font-size: 12px;
+        }
+        section + section {
+          margin-top: 10px;
+        }
+        .row:last-child {
+          border: none;
+        }
+        footer {
+          margin-top: 8px;
+          background: #161c30;
+          border-top: 1px solid var(--line);
+          padding: 8px 4px 12px;
+        }
+        footer nav {
+          width: 100%;
+          flex-direction: row;
+          gap: 0;
+        }
+        footer nav button {
+          justify-content: center;
+          gap: 4px;
+          padding: 0;
+          height: 46px;
+          font-size: 11.5px;
+        }
+        footer nav [aria-current] {
+          background: none;
+          color: var(--hi);
+        }
+      }
+      @media (max-width: 369px) {
+        .row:has(.action) .labels {
+          display: block;
+        }
+        .row {
+          height: 49px;
+        }
+        .name {
+          font-size: 13px;
+        }
+        .row:has(.action) .status {
+          font-size: 11.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg
+          class="mark"
+          aria-hidden="true"
+          viewBox="0 0 28 28"
+          width="26"
+          height="26"
+          fill="currentColor"
+        >
+          <path d="M.7 23.5 10.6 4.8Q11.3 3.4 13 3.4h5L7.1 23.5Z" />
+          <path d="m10.1 23.5 9.7-18.1 7.7 18.1h-6.4L19 18.1l-3 5.4Z" /></svg
+        >Agent Tools
+      </div>
+      <nav>
+        <button type="button" aria-current="page">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"
+            />
+            <rect x="14" y="2" width="8" height="8" rx="1" /></svg
+          >Connectors</button
+        ><button type="button">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"
+            /></svg
+          >Activity</button
+        ><button type="button">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect width="20" height="14" x="2" y="3" rx="2" />
+            <line x1="8" x2="16" y1="21" y2="21" />
+            <line x1="12" x2="12" y1="17" y2="21" /></svg
+          >Machines</button
+        ><button type="button">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M14 17H5" />
+            <path d="M19 7h-9" />
+            <circle cx="17" cy="17" r="3" />
+            <circle cx="7" cy="7" r="3" /></svg
+          >Server setup
+        </button>
+      </nav>
+      <button type="button" class="account" aria-label="Account menu">
+        <span>M</span><b>Mike</b
+        ><svg
+          aria-hidden="true"
+          class="icon"
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+    </aside>
+    <main>
+      <header>
+        <div class="brand">
+          <svg
+            class="mark"
+            aria-hidden="true"
+            viewBox="0 0 28 28"
+            width="26"
+            height="26"
+            fill="currentColor"
+          >
+            <path d="M.7 23.5 10.6 4.8Q11.3 3.4 13 3.4h5L7.1 23.5Z" />
+            <path d="m10.1 23.5 9.7-18.1 7.7 18.1h-6.4L19 18.1l-3 5.4Z" /></svg
+          >Agent Tools
+        </div>
+        <button type="button" class="account" aria-label="Account menu">
+          <span>M</span
+          ><svg
+            aria-hidden="true"
+            class="icon"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </header>
+      <div class="bar">
+        <h1>Connectors</h1>
+        <div class="summary">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <path d="m16 9-5.5 5.5L8 12" /></svg
+          >9 of 13 connected
+        </div>
+      </div>
+      <div class="grid">
+        <section>
+          <div class="heading">
+            <h2>
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9" /></svg
+              >Cloud
+            </h2>
+            <div class="via">4 of 7 connected</div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M15 6a9 9 0 0 0-9 9V3" />
+                <circle cx="18" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">GitHub</div>
+              <div class="status">octo-dev · 14 repos</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"
+                />
+                <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+                <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Linear</div>
+              <div class="status">Fernwood</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row expired">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                <path d="M2 12h20" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Google</div>
+              <div class="status">Sign-in expired</div>
+            </div>
+            <button type="button" class="action end"><span>Reconnect</span></button>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 2v2" />
+                <path d="m4.93 4.93 1.41 1.41" />
+                <path d="M20 12h2" />
+                <path d="m19.07 4.93-1.41 1.41" />
+                <path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" />
+                <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Cloudflare</div>
+              <div class="status">3 zones</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row disconnected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"
+                />
+                <path
+                  d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"
+                />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Discord</div>
+              <div class="status">Not connected</div>
+            </div>
+            <button type="button" class="action end"><span>Connect</span></button>
+          </div>
+          <div class="row setup">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M2 10v3" />
+                <path d="M6 6v11" />
+                <path d="M10 3v18" />
+                <path d="M14 8v7" />
+                <path d="M18 5v13" />
+                <path d="M22 10v3" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Spotify</div>
+              <div class="status">Needs server setup</div>
+            </div>
+            <button type="button" class="action end">
+              <span
+                >Set up<svg
+                  aria-hidden="true"
+                  class="icon"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M7 7h10v10" />
+                  <path d="M7 17 17 7" /></svg
+              ></span>
+            </button>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"
+                />
+                <path d="m3.3 7 8.7 5 8.7-5" />
+                <path d="M12 22V12" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Vercel</div>
+              <div class="status">6 projects</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+        </section>
+        <section>
+          <div class="heading">
+            <h2>
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                <path
+                  d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                /></svg
+              >Home lab
+            </h2>
+            <div class="via">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M16.247 7.761a6 6 0 0 1 0 8.478" />
+                <path d="M19.075 4.933a10 10 0 0 1 0 14.134" />
+                <path d="M4.925 19.067a10 10 0 0 1 0-14.134" />
+                <path d="M7.753 16.239a6 6 0 0 1 0-8.478" />
+                <circle cx="12" cy="12" r="2" /></svg
+              >Home box online
+            </div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+                <path
+                  d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Home Assistant</div>
+              <div class="status">Connected</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect width="16" height="20" x="4" y="2" rx="2" />
+                <path d="M12 6h.01" />
+                <circle cx="12" cy="14" r="4" />
+                <path d="M12 14h.01" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Sonos</div>
+              <div class="status">6 speakers</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 20h.01" />
+                <path d="M2 8.82a15 15 0 0 1 20 0" />
+                <path d="M5 12.859a10 10 0 0 1 14 0" />
+                <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">UniFi</div>
+              <div class="status">Connected</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97"
+                />
+                <path
+                  d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z"
+                />
+                <path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15" />
+                <path d="M2 21v-4" />
+                <path d="M7 9h.01" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Protect</div>
+              <div class="status">4 cameras</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row connected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 21v-6" />
+                <path d="M12 21V3" />
+                <path d="M19 21V9" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Beszel</div>
+              <div class="status">Connected</div>
+            </div>
+            <div class="end tick" role="img" aria-label="Connected">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6 9 17l-5-5" /></svg
+              ><svg
+                aria-hidden="true"
+                class="icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </div>
+          </div>
+          <div class="row disconnected">
+            <div class="iconBg">
+              <svg
+                aria-hidden="true"
+                class="icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+                />
+                <path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+              </svg>
+            </div>
+            <div class="labels">
+              <div class="name">Uptime Kuma</div>
+              <div class="status">Not connected</div>
+            </div>
+            <button type="button" class="action end"><span>Connect</span></button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <nav>
+        <button type="button" aria-current="page">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"
+            />
+            <rect x="14" y="2" width="8" height="8" rx="1" /></svg
+          >Connectors</button
+        ><button type="button">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"
+            /></svg
+          >Activity</button
+        ><button type="button">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect width="20" height="14" x="2" y="3" rx="2" />
+            <line x1="8" x2="16" y1="21" y2="21" />
+            <line x1="12" x2="12" y1="17" y2="21" /></svg
+          >Machines</button
+        ><button type="button">
+          <svg
+            aria-hidden="true"
+            class="icon"
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M14 17H5" />
+            <path d="M19 7h-9" />
+            <circle cx="17" cy="17" r="3" />
+            <circle cx="7" cy="7" r="3" /></svg
+          >Server setup
+        </button>
+      </nav>
+    </footer>
+  </body>
 </html>
