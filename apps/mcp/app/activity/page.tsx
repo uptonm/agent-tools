@@ -1,5 +1,6 @@
 import { requireOwner } from "../../auth/clerk";
 import { listCalls } from "../../db/activity";
+import { Untrusted } from "../untrusted";
 
 export default async function Activity() {
   const calls = await listCalls(await requireOwner());
@@ -23,14 +24,24 @@ export default async function Activity() {
               <td>
                 {call.machine ?? (
                   <>
-                    {call.agent} <small>Agent at {call.agentReturnsTo}</small>
+                    <Untrusted text={call.agent ?? ""} />{" "}
+                    <small>
+                      Agent at <Untrusted text={call.agentReturnsTo ?? ""} />
+                    </small>
                   </>
                 )}
               </td>
               <td>
-                <code>{call.tool}</code>
+                {/* As it was called, so not always a tool that exists. */}
+                <Untrusted text={call.tool} />
               </td>
-              <td>{call.errorMessage ?? "OK"}</td>
+              <td>
+                {call.errorMessage === null ? (
+                  "OK"
+                ) : (
+                  <Untrusted text={call.errorMessage} />
+                )}
+              </td>
               <td>{call.durationMs} ms</td>
             </tr>
           ))}

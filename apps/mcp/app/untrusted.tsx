@@ -1,0 +1,84 @@
+import type { ReactNode } from "react";
+
+/** Longer than this is folded, so what comes after stays in reach. */
+const SHOWN_CHARACTERS = 600;
+const SHOWN_LINES = 12;
+
+/**
+ * What can fool a reader: characters that nobody can see or that turn the text
+ * around, marks stacked on one letter, and gaps wide enough to hide what
+ * follows. Emoji come first, because some hold such characters.
+ */
+const PARTS =
+  /(?<emoji>\p{RGI_Emoji})|(?<hidden>[[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]--[\n\t]]+)|(?<stacked>\p{M}{5,})|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})/gv;
+
+const count = (many: number, one: string) =>
+  `${many.toLocaleString("en")} ${one}${many === 1 ? "" : "s"}`;
+
+/** Such as "U+202E", for the first few. */
+function codesOf(text: string): string {
+  const codes = Array.from(
+    text,
+    (character) =>
+      `U+${character.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}`,
+  );
+  return codes.slice(0, 4).join(" ") + (codes.length > 4 ? " ..." : "");
+}
+
+function explain(found: Record<string, string | undefined>) {
+  const { hidden, stacked, spaces, lines } = found;
+  if (hidden) {
+    const many = Array.from(hidden).length;
+    return `${count(many, "hidden character")}: ${codesOf(hidden)}`;
+  }
+  if (stacked) return count(Array.from(stacked).length, "stacked mark");
+  if (spaces) return count(spaces.length, "space");
+  if (lines) return count(lines.split("\n").length - 2, "empty line");
+}
+
+/** The text, with a mark in place of everything that could fool a reader. */
+function markUp(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let end = 0;
+  for (const { 0: found, index, groups = {} } of text.matchAll(PARTS)) {
+    const explanation = explain(groups);
+    if (!explanation) continue;
+    nodes.push(text.slice(end, index));
+    nodes.push(<mark key={index}>[{explanation}]</mark>);
+    if (groups.lines) nodes.push("\n");
+    end = index + found.length;
+  }
+  return [...nodes, text.slice(end)];
+}
+
+/** Where to fold: after so many characters or lines, and never inside a character. */
+function foldAt(text: string): number {
+  const start = Array.from(text.slice(0, SHOWN_CHARACTERS * 2))
+    .slice(0, SHOWN_CHARACTERS)
+    .join("");
+  return start.split("\n").slice(0, SHOWN_LINES).join("\n").length;
+}
+
+/**
+ * Text that somebody else wrote, such as an agent, in a box of its own. It
+ * can't leave the box, hide a part of itself or become a link. Long text is
+ * folded, and says how much more there is.
+ */
+export function Untrusted({ text }: { text: string }) {
+  const lines = text.replaceAll("\r\n", "\n");
+  const fold = foldAt(lines);
+  const rest = lines.slice(fold);
+  return (
+    <div className="untrusted" dir="auto">
+      {text === "" ? <mark>[empty]</mark> : markUp(lines.slice(0, fold))}
+      {rest !== "" && (
+        <details>
+          <summary>
+            Not all of it: {count(rest.length, "more character")}
+          </summary>
+          {markUp(rest)}
+        </details>
+      )}
+    </div>
+  );
+}

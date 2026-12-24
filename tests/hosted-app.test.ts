@@ -406,6 +406,40 @@ test("the log keeps no long, private or misplaced text", async () => {
   expect(await logged("discord_send_message", [secret])).toBe("(hidden)");
 });
 
+test("a page shows what an agent wrote as text, and what could fool a reader as a mark", async () => {
+  const token = await (await createSignedInMachine()).token();
+  const shown = async (name: string) => {
+    await callMcp(token, {}, name);
+    const page = await (await createBrowser(OWNER).open("/activity")).text();
+    // The newest call comes first.
+    const [box = ""] = page.match(/<div class="untrusted".*?<\/div>/s) ?? [];
+    return box
+      .replaceAll("<!-- -->", "")
+      .replace(/^<div class="untrusted" dir="auto">|<\/div>$/g, "");
+  };
+
+  expect(await shown("</td><b>OK</b> https://example.com")).toBe(
+    "&lt;/td&gt;&lt;b&gt;OK&lt;/b&gt; https://example.com",
+  );
+  expect(await shown("pay\u202Eevil\u200B\u200B")).toBe(
+    "pay<mark>[1 hidden character: U+202E]</mark>evil<mark>[2 hidden characters: U+200B U+200B]</mark>",
+  );
+  expect(await shown(`a${" ".repeat(5_000)}b`)).toStartWith(
+    `a<mark>[599 spaces]</mark><details><summary>Not all of it: 4,402 more characters</summary><mark>[4,401 spaces]</mark>b`,
+  );
+  expect(await shown(`a${"\n".repeat(6)}b\r\nc`)).toBe(
+    "a<mark>[5 empty lines]</mark>\nb\nc",
+  );
+  expect(await shown(`o${"\u0336".repeat(40)}`)).toBe(
+    "o<mark>[40 stacked marks]</mark>",
+  );
+  expect(await shown("1\n".repeat(20))).toContain(
+    "<details><summary>Not all of it: 17 more characters</summary>",
+  );
+  const fine = "Señor, 你好, שלום, नमस्ते, tiếng Việt ❤️ 👨‍👩‍👧 🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+  expect(await shown(fine)).toBe(fine);
+});
+
 test("a blank number is refused, not taken as 0", async () => {
   const machine = await createSignedInMachine();
   for (const blank of ["", " "]) {
