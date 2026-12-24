@@ -2,7 +2,10 @@
   "name": "@agent-tools/uptime-kuma",
   "private": true,
   "type": "module",
-  "exports": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./serve": "./serve.ts"
+  },
   "dependencies": {
     "@agent-tools/internal": "workspace:*",
     "socket.io-client": "4.8.4",

@@ -199,12 +199,13 @@ export async function addAgent(
 }
 
 /**
- * Lets in an agent that waits, or that was disconnected, with the defaults.
- * Changes nothing for one that's in, so a second press doesn't either.
+ * Lets in an agent that waits, or that was disconnected, with these levels and
+ * none from before. Changes nothing for one that's in, so a second press doesn't either.
  */
 export async function allowAgent(
   userId: string,
   agentId: string,
+  levels: Levels = defaultLevels(),
 ): Promise<void> {
   await db().transaction(async (transaction) => {
     const [agent] = await transaction
@@ -217,7 +218,7 @@ export async function allowAgent(
         ),
       )
       .returning({ id: agents.id });
-    if (agent) await replaceLevels(transaction, agentId, defaultLevels());
+    if (agent) await replaceLevels(transaction, agentId, levels);
   });
 }
 
@@ -247,8 +248,12 @@ export const setLevels = (
 ) =>
   changeLevels(userId, agentId, (levels) => new Map([...levels, ...changed]));
 
-export const resetLevels = (userId: string, agentId: string) =>
-  changeLevels(userId, agentId, defaultLevels);
+/** Replaces all of them, whatever the owner chose before. */
+export const resetLevels = (
+  userId: string,
+  agentId: string,
+  levels: Levels = defaultLevels(),
+) => changeLevels(userId, agentId, () => levels);
 
 /** Every agent that ever signed in, with its levels. The last one that was let in comes first. */
 export async function listAgents(userId: string) {

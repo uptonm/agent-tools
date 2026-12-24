@@ -7,6 +7,7 @@ export {
   type OAuthClient,
   type OAuthSignIn,
   type ServerApp,
+  type SignInSteps,
   type Tokens,
   tokensSchema,
   type Values,
@@ -19,6 +20,7 @@ export {
   type HomeBoxConnector,
   type RunsOn,
   readFields,
+  type ServedConnector,
 } from "./connector";
 export {
   askDevice,

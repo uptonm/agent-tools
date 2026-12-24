@@ -1,11 +1,13 @@
 import { DescriptionList, TextLink } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { Suspense } from "react";
+import { listRequests } from "../../../../db/approvals";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, dayOf } from "../../../../time";
-import { factsOf } from "../answer";
+import { factsOf, notGrantedIn } from "../answer";
 import { check } from "../check";
 import styles from "./account.module.css";
+import { Again } from "./state";
 
 interface Props {
   connector: Connector;
@@ -36,7 +38,49 @@ export function Account(props: Props) {
 
 async function Answered({ connector, userId, ...known }: Props) {
   const result = await check(connector, userId);
-  return <Known {...known} answer={result.ok ? result.output : {}} />;
+  // When it doesn't work, the page says so with a button of its own. Without an
+  // app, as at Home Assistant, a sign-in always has all that its user may do.
+  const mayAgain =
+    result.ok &&
+    connector.connection?.kind === "oauth" &&
+    connector.connection.app !== undefined &&
+    known.connectedAt !== undefined;
+  return (
+    <>
+      <Known {...known} answer={result.ok ? result.output : {}} />
+      {mayAgain && (
+        <MorePermissions
+          connector={connector}
+          userId={userId}
+          notGranted={notGrantedIn(result.output)}
+        />
+      )}
+    </>
+  );
+}
+
+/** A sign-in only has the permissions that the tools needed back then. */
+async function MorePermissions({
+  connector,
+  userId,
+  notGranted,
+}: Pick<Props, "connector" | "userId"> & { notGranted: string | undefined }) {
+  const { service, label } = connector;
+  const waiting = await listRequests(userId, ["waiting"]);
+  const isAskedFor = waiting.some((request) => request.service === service);
+  return (
+    <div className={styles.more}>
+      <p className="ls-help">
+        {notGranted
+          ? `${notGranted}. Connect again to allow it.`
+          : "New tools may need more permissions. Connect again to give them."}
+        {` Everything stays as it is until you say yes on ${label}’s page.`}
+        {isAskedFor &&
+          " What agents asked for and you haven’t decided yet is then cancelled."}
+      </p>
+      <Again connector={connector} verb="Connect again" isQuiet />
+    </div>
+  );
 }
 
 function Known({

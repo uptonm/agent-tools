@@ -318,16 +318,21 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 **Connect:** open https://tools.uptonm.dev/connectors/google, select **Connect Google** and pick your account. `home` has nothing to copy: its sign-ins can't be used here.
 
 1. Google says it hasn't verified this app, because it's your own. Select **Advanced**, then **Go to … (unsafe)**. The name there is the project's, and not agent-tools.
-2. Tick every box, then select **Continue**. A box you leave empty only turns off the tools that need it, and that page says which. To add it later, disconnect Google and connect it again.
+2. Tick every box, then select **Continue**. A box you leave empty only turns off the tools that need it, and that page says which. To add it later, select **Connect again** there.
 
 What the boxes allow:
 
-| Google's permission    | What the tools do with it                                                       |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending, which no tool does |
-| `gmail.settings.basic` | Create and delete filters                                                       |
-| `calendar.readonly`    | Read calendars and events                                                       |
-| `drive.readonly`       | Read files                                                                      |
+| Google's permission    | What the tools do with it                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending, which no tool does yet    |
+| `gmail.settings.basic` | Create and delete filters                                                              |
+| `calendar.readonly`    | Read calendars and events                                                              |
+| `calendar.events`      | Nothing yet. It's for tools that change events                                         |
+| `drive`                | Read files. It also allows changing, sharing and deleting them, which no tool does yet |
+
+The tools that send email and change events and files come later. Google is asked for everything now, so that you won't have to connect again. Until then the tools can't do more than before, but the saved sign-in may do whatever you allow here.
+
+If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you have goes on working with it. For the tools that come later, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 
@@ -337,7 +342,18 @@ You need to connect again after you change your Google password, because that en
 
 **Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
 
-**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. It asks for one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks.
+**Connect:** open https://tools.uptonm.dev/connectors/spotify and select **Connect Spotify**. Today's tools need one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks. The others are for tools that come later, so that you won't have to connect again:
+
+| Spotify's permission                                     | What it's for                                           |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| `playlist-read-private`                                  | List a playlist's tracks. Later also your own playlists |
+| `playlist-read-collaborative`                            | Later: the playlists that you share with others         |
+| `playlist-modify-private`, `playlist-modify-public`      | Later: create and change playlists                      |
+| `user-library-read`, `user-library-modify`               | Later: list, save and remove liked songs and albums     |
+| `user-follow-read`, `user-follow-modify`                 | Later: follow and unfollow artists                      |
+| `user-read-playback-state`, `user-modify-playback-state` | Later: see and control what's playing, and where        |
+
+If you connected before December 24, 2026, everything you have goes on working. For the tools that come later, select **Connect again** on the same page.
 
 Spotify ends every sign-in after six months. The tools then say to connect it again.
 

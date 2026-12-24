@@ -6,7 +6,12 @@ import { connectService } from "./check-connector-case";
 import { createClients, factsOn } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PDF } from "./fake-google-data";
-import { approve, GOOGLE_CLIENT, SCOPES } from "./fake-google-sign-in";
+import {
+  approve,
+  GOOGLE_CLIENT,
+  OLD_SCOPES,
+  SCOPES,
+} from "./fake-google-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** Google from the Connect button to every tool, through the compiled CLI and MCP. */
@@ -37,8 +42,11 @@ const locationOf = (response: Response) =>
   response.headers.get("location") ?? "";
 
 /** Presses Connect, and returns the address of Google's page. */
-async function pressConnect(browser: Browser): Promise<string> {
-  const { response } = await browser.submit(PAGE, ">Connect Google<");
+async function pressConnect(
+  browser: Browser,
+  button = "Connect Google",
+): Promise<string> {
+  const { response } = await browser.submit(PAGE, `>${button}<`);
   return locationOf(response);
 }
 
@@ -92,7 +100,14 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
   expect(Object.fromEntries(consent.searchParams)).toMatchObject({
     client_id: GOOGLE_CLIENT.clientId,
     redirect_uri: `${stack.app}/connectors/google/callback`,
-    scope: Object.values(SCOPES).join(" "),
+    // Written out, because anything that's missing here means connecting again.
+    scope: [
+      "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/gmail.settings.basic",
+      "https://www.googleapis.com/auth/calendar.readonly",
+      "https://www.googleapis.com/auth/drive",
+      "https://www.googleapis.com/auth/calendar.events",
+    ].join(" "),
     access_type: "offline",
     code_challenge_method: "S256",
   });
@@ -223,6 +238,42 @@ test("access that wasn't allowed is shown, and explained to the caller", async (
   );
   await disconnect(browser);
   await connect(browser);
+});
+
+test("an old sign-in keeps working, and connecting again replaces it without ending it", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const machine = await clients.createSignedInMachine();
+  const listFiles = async () =>
+    (await machine.run("google", "drive-list-files")).exitCode;
+  const see = async () => (await browser.open(PAGE)).text();
+
+  await disconnect(browser);
+  await connect(browser, OLD_SCOPES);
+  const old = await savedSignIn();
+  expect(await listFiles()).toBe(0);
+  const page = await see();
+  expect(page).toContain("Working");
+  expect(page).not.toContain("Not allowed");
+  expect(page).not.toContain("signed you out");
+
+  const consent = await pressConnect(browser, "Connect again");
+  // Nothing has changed until Google says yes.
+  expect(await listFiles()).toBe(0);
+  const back = await browser.open(approve(consent));
+  expect(await noticeAfter(browser, back)).toBe("Google is connected.");
+  expect(await listFiles()).toBe(0);
+
+  // Google would end both, so the old one is left alone.
+  const { encrypted_values } = await savedSignIn();
+  expect(encrypted_values).not.toBe(old.encrypted_values);
+  const useValues = (values: string) =>
+    database.query(
+      "update connections set encrypted_values = $1 where service = 'google'",
+      [values],
+    );
+  await useValues(old.encrypted_values);
+  expect(await listFiles()).toBe(0);
+  await useValues(encrypted_values);
 });
 
 /** One call of every tool. The order matters: changes are undone further down. */
