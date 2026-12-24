@@ -24,7 +24,8 @@ import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { FAKE_KEY } from "./fake-linear";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
-import { freePort, startLocalStack } from "./local-stack";
+import { startLocalStack } from "./local-stack";
+import { freePort } from "./postgres";
 
 /**
  * The whole way: the compiled CLI or an MCP client, the hosted app, a stand-in

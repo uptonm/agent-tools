@@ -7,7 +7,7 @@ import type { ConnectorFields } from "./connector";
  *   one for the whole server, and only the owner sets it, on Server setup.
  * - A connection is what one user approved on the service's own page. Nobody
  *   types it in.
- * - Settings are the connector's `fields`. They're optional and per user.
+ * - Settings are the connector's `fields`, per user. Nearly always optional.
  */
 
 /** By field or name. All plain text, so they can be encrypted or sent on as JSON. */
@@ -70,4 +70,52 @@ export interface InstalledApp {
   readonly managePage: string;
 }
 
-export type Connection = InstalledApp;
+/** What a service hands out for a sign-in. Plain, so it can also come from the home box. */
+export interface Tokens {
+  readonly accessToken: string;
+  /** Left out by a service that keeps the one it gave before. */
+  readonly refreshToken?: string | undefined;
+  /** In seconds. Left out when the access token doesn't expire. */
+  readonly expiresIn?: number | undefined;
+}
+
+/** Who asks the service for tokens. */
+export interface OAuthClient {
+  /** Empty for a service that needs no app of the server's. */
+  readonly app: Values;
+  /** What the user typed in, such as the address of their own server. */
+  readonly settings: Values;
+  /** Where the service sends the browser back to. The same in every step of one sign-in. */
+  readonly redirectUri: string;
+}
+
+/**
+ * For services where the user signs in and approves access, with OAuth. The
+ * hosted app keeps the state, the PKCE verifier and the tokens. It refreshes
+ * them too, one call at a time. Tools only ever get `accessToken`.
+ *
+ * The steps throw a ToolError when the service refuses.
+ */
+export interface OAuthSignIn {
+  readonly kind: "oauth";
+  /** Left out when the service knows its clients by address alone, such as Home Assistant. */
+  readonly app?: ServerApp;
+  /** The service's page where the user approves. `challenge` is the verifier's SHA-256, for PKCE. */
+  signInPage(
+    client: OAuthClient,
+    ask: { state: string; challenge: string },
+  ): string;
+  /** Swaps the one-time code for tokens. */
+  exchange(
+    client: OAuthClient,
+    answer: { code: string; verifier: string },
+  ): Promise<Tokens>;
+  refresh(client: OAuthClient, refreshToken: string): Promise<Tokens>;
+  /** Ends the sign-in at the service. One that already ended counts as done. */
+  revoke(
+    client: OAuthClient,
+    tokens: Pick<Tokens, "accessToken" | "refreshToken">,
+  ): Promise<void>;
+}
+
+export type Connection = InstalledApp | OAuthSignIn;

@@ -4,14 +4,12 @@ import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { attempt } from "../../attempt";
 import { requireOwner } from "../../auth/clerk";
-import { endSignIn, startSignIn } from "../../browser-sign-in";
 import { findConnector } from "../../check-connector";
-import {
-  disconnectApp,
-  pickUpConnection,
-  startConnecting,
-} from "../../connect-app";
+import { wayOf } from "../../connect/connect";
+import { pickUpConnection } from "../../connect/installed";
+import type { Way } from "../../connect/way";
 import { listConnections } from "../../db/connections";
 import {
   listSavedFields,
@@ -30,6 +28,13 @@ function connectorIn(form: FormData): Connector {
   const connector = findConnector(form.get("service"));
   if (!connector) throw new Error("No such connector.");
   return connector;
+}
+
+function connectable(form: FormData): { connector: Connector; way: Way } {
+  const connector = connectorIn(form);
+  const way = wayOf(connector);
+  if (!way) throw new Error(`${connector.label} has no Connect button.`);
+  return { connector, way };
 }
 
 async function save(form: FormData) {
@@ -51,10 +56,8 @@ async function save(form: FormData) {
 async function connect(form: FormData) {
   "use server";
   const userId = await requireOwner();
-  const connector = connectorIn(form);
-  const page = connector.connection
-    ? await startConnecting(userId, connector)
-    : await startSignIn(userId, connector);
+  const { connector, way } = connectable(form);
+  const page = await attempt(() => way.start(userId, connector));
   if (!page.ok) redirect(noticePath(userId, page.error.message));
   if (page.output) redirect(String(page.output));
   redirect(noticePath(userId, `${connector.label} is connected.`));
@@ -63,19 +66,26 @@ async function connect(form: FormData) {
 async function disconnect(form: FormData) {
   "use server";
   const userId = await requireOwner();
-  const connector = connectorIn(form);
-  const { label, connection } = connector;
-  if (connection) {
-    await disconnectApp(userId, connector);
-    const text = `${label} is disconnected here. The app is still installed on ${label}, until you remove it there.`;
-    redirect(noticePath(userId, text, connection.managePage));
+  const { connector, way } = connectable(form);
+  let path = "";
+  const ended = await attempt(async () => {
+    const { text, link } = await way.disconnect(userId, connector);
+    path = noticePath(userId, text, link);
+  });
+  if (!ended.ok) {
+    path = noticePath(userId, `Still connected. ${ended.error.message}`);
   }
-  const ended = await endSignIn(userId, connector);
-  const text = ended.ok
-    ? `${label} is disconnected.`
-    : `Still connected. ${ended.error.message}`;
-  redirect(noticePath(userId, text));
+  redirect(path);
 }
+
+/** Whether something has to be typed in before the Connect button can work. */
+const isSettingMissing = (
+  { fields }: Connector,
+  savedAt: ReadonlyMap<string, Date>,
+) =>
+  Object.entries(fields).some(
+    ([key, { required }]) => required && !savedAt.has(key),
+  );
 
 /** The settings to show. Secrets stay on the server. */
 async function readSettings(userId: string, { service, fields }: Connector) {
@@ -128,13 +138,15 @@ export default async function Connectors({
                 connector={connector}
                 connection={connector.connection}
                 userId={userId}
-                hasApp={apps.has(connector.service)}
+                hasApp={
+                  !connector.connection.app || apps.has(connector.service)
+                }
                 isConnected={connected.has(connector.service)}
                 connect={connect}
                 disconnect={disconnect}
               />
               {Object.keys(connector.fields).length > 0 && (
-                <details>
+                <details open={isSettingMissing(connector, savedAt)}>
                   <summary>Settings</summary>
                   <ConnectorForm
                     connector={connector}

@@ -23,21 +23,33 @@
 
 ## Connect a service with a button
 
-`packages/github/connection.ts` is the one to copy. Three kinds of values are involved, and each has one place:
+Three kinds of values are involved, and each has one place:
 
-| What                                                       | Who sets it                            | Declared in                    | Saved in           |
-| ---------------------------------------------------------- | -------------------------------------- | ------------------------------ | ------------------ |
-| The server's app: what identifies agent-tools to a service | The owner, once, on Server setup       | `connection.app.fields`        | `server_apps`      |
-| A connection: what one user approved                       | The Connect button. Nobody types it    | what `connection.find` returns | `connections`      |
-| Settings, such as a default repo                           | Each user, if they like, on Connectors | `fields`, all optional         | `connector_fields` |
+| What                                                       | Who sets it                         | Declared in             | Saved in           |
+| ---------------------------------------------------------- | ----------------------------------- | ----------------------- | ------------------ |
+| The server's app: what identifies agent-tools to a service | The owner, once, on Server setup    | `connection.app.fields` | `server_apps`      |
+| A connection: what one user approved                       | The Connect button. Nobody types it | `connection`            | `connections`      |
+| Settings, such as a default repo                           | Each user, on Connectors            | `fields`                | `connector_fields` |
 
-1. **Export a `connection`** and put it on the `Connector`. Its type, in `packages/internal/connection.ts`, says what each part is for. The hosted app does the rest for every service alike: both pages, the state, the callback at `/connectors/<service>/callback`, encryption, and Disconnect. Nothing under `apps/mcp` should name your service.
-2. **Name what the tools need** in `app.forTools`. Only those fields of the server's app reach your tools, through `readFields`, next to the connection and the settings. Leave out a client secret that only signing in uses.
-3. **Prove where the app is installed.** `find` has to ask the service, with the app's own credential or with the one-time code. An ID from the address can be made up. If anyone could have installed the app, refuse.
-4. **Check the app** in `app.check`, with a call that fails for a wrong ID or key. Nothing is saved until it passes.
-5. **Test the whole way,** as `tests/github-setup.test.ts` does: Server setup, Connect, a forged way back, a tool, Disconnect.
+Export a `connection` and put it on the `Connector`. Its types, in `packages/internal/connection.ts`, say what each part is for. The hosted app does the rest for every service alike, in `apps/mcp/connect`: both pages, the state, the callback at `/connectors/<service>/callback`, encryption, refreshing, and Disconnect. Nothing under `apps/mcp` should name your service.
 
-A connector that asks for keys today has values saved. Move them as `apps/mcp/db/move-github-app.ts` does, in the deploy, so nobody has to enter them again. Keep the old rows until the new ones are proven live.
+**`kind: "installed"`** is for an app that's installed on an account: GitHub, Discord, Vercel. Copy `packages/github/connection.ts`. `find` has to prove where the app is installed by asking the service, with the app's own credential or with the one-time code. An ID from the address can be made up. If anyone could have installed the app, refuse.
+
+**`kind: "oauth"`** is for signing in: Linear, Google, Spotify, Home Assistant. `tests/fake-oauth.ts` has two small ones.
+
+- You write four steps: the page to open, `exchange`, `refresh` and `revoke`. The hosted app calls `refresh` before an access token runs out, one call at a time for each user, and saves the new pair. Never refresh in your client.
+- Your tools get `accessToken`, and nothing else of the sign-in.
+- Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
+- Leave out `app` when the service has no app to register. A setting the sign-in needs, such as an address, is a required field.
+- For a service on the home network, `exchange`, `refresh` and `revoke` have to run on the home box. They take and return plain data so that they can be sent there, but nothing sends them yet. Whoever adds the first one adds that.
+
+For both kinds:
+
+1. **Name what the tools need** of the server's app in `app.forTools`. Only those fields reach your tools, through `readFields`. Leave out a client secret that only signing in uses.
+2. **Check the app** in `app.check`, with a call that fails for a wrong ID or key. Nothing is saved until it passes. If the service has no such call, check what you can and say so in the field's help.
+3. **Test the whole way,** as `tests/github-setup.test.ts` does: Server setup, Connect, a forged way back, a tool, Disconnect.
+
+A connector that asks for keys today has values saved. If they're the server's app, move them in the deploy, so nobody has to enter them again: `git show 2b7cd9c:apps/mcp/db/move-github-app.ts` is how GitHub's were moved. Keep the old rows until the new ones are proven live. A key can't become an OAuth sign-in, so there the old key has to keep working until the user has pressed Connect.
 
 ## Add a connector that runs on the home box
 

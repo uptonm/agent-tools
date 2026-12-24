@@ -1,6 +1,6 @@
 import type { AppCreation, Service } from "@agent-tools/internal";
 import { createState } from "../../auth/callback-state";
-import { appAddress, callbackOf } from "../../pending";
+import { appAddress, callbackOf } from "../../connect/pending";
 import { creationStep } from "./creation-step";
 
 interface Props {

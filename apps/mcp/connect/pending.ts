@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { type PendingSignIn, ToolError } from "@agent-tools/internal";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
-import { open, seal } from "./sealed";
+import { open, seal } from "../sealed";
 
 /** What this browser is in the middle of connecting, in a cookie that only this app can read. */
 
@@ -85,5 +85,15 @@ export async function takePending(
   throw new ToolError(
     "unauthorized",
     "This sign-in was not started here, or it took too long. Press Connect again.",
+  );
+}
+
+/** The one-time code that the service sent. There is none when the user said no. */
+export function takeCode(sent: URLSearchParams, label: string): string {
+  const code = sent.get("code");
+  if (code) return code;
+  throw new ToolError(
+    "unauthorized",
+    `${label} was not connected, because access was not allowed.`,
   );
 }

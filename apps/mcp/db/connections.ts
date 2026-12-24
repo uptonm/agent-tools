@@ -37,6 +37,38 @@ export async function saveConnection(
     });
 }
 
+/**
+ * Saves what `change` makes of the connection, or removes it when that's
+ * undefined. Nobody else can change the same one meanwhile: they wait, and
+ * then get what this saved. When `change` throws, nothing changes.
+ */
+export async function changeConnection(
+  userId: string,
+  service: Service,
+  change: (current: Values) => Promise<Values | undefined>,
+): Promise<Values | undefined> {
+  const label = labelOf(userId, service);
+  return db().transaction(async (transaction) => {
+    const [row] = await transaction
+      .select({ encryptedValues: connections.encryptedValues })
+      .from(connections)
+      .where(rowOf(userId, service))
+      .for("update");
+    if (!row) return undefined;
+    const current = openValues(label, row.encryptedValues);
+    const changed = await change(current);
+    if (!changed) {
+      await transaction.delete(connections).where(rowOf(userId, service));
+    } else if (changed !== current) {
+      await transaction
+        .update(connections)
+        .set({ encryptedValues: sealValues(label, changed) })
+        .where(rowOf(userId, service));
+    }
+    return changed;
+  });
+}
+
 export async function removeConnection(
   userId: string,
   service: Service,

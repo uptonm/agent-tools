@@ -4,26 +4,19 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import { readAccessToken } from "./connect/oauth-tokens";
+import { pick, serverAppOf, settingsOf } from "./connect/saved";
 import { readConnection } from "./db/connections";
-import { neonKeyStore } from "./db/key-store";
-import { readServerApp } from "./db/server-apps";
 
-const pick = (values: Values, names: readonly string[]): Values =>
-  Object.fromEntries(
-    Object.entries(values).filter(([name]) => names.includes(name)),
-  );
-
-/** What identifies this server to the connector's service. */
-export async function serverAppOf({
-  service,
-  label,
-}: Connector): Promise<Values> {
-  const app = await readServerApp(service);
-  if (app) return app;
-  throw new ToolError(
-    "missing_key",
-    `This server has no ${label} app yet. The owner adds it on the Server setup page.`,
-  );
+/** What the user approved. Of an OAuth sign-in, tools get only a token that expires. */
+async function readApproved(
+  userId: string,
+  connector: Connector,
+): Promise<Values | undefined> {
+  const { service, connection } = connector;
+  if (connection?.kind !== "oauth") return readConnection(userId, service);
+  const accessToken = await readAccessToken(userId, connector, connection);
+  return accessToken === undefined ? undefined : { accessToken };
 }
 
 /** The connection, and what the client needs of the server's app. */
@@ -31,17 +24,17 @@ async function readConnected(
   userId: string,
   connector: Connector,
 ): Promise<Values> {
-  const { service, label, connection } = connector;
+  const { label, connection } = connector;
   if (!connection) return {};
   const app = await serverAppOf(connector);
-  const connected = await readConnection(userId, service);
-  if (!connected) {
+  const approved = await readApproved(userId, connector);
+  if (!approved) {
     throw new ToolError(
       "missing_key",
       `${label} isn't connected. Connect it on the Connectors page.`,
     );
   }
-  return { ...pick(app, connection.app.forTools), ...connected };
+  return { ...pick(app, connection.app?.forTools ?? []), ...approved };
 }
 
 /** What one connector's tools get to work with: this user's values for this service, to read. */
@@ -50,13 +43,12 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
     userId,
     keys: {
       async read(askedUser, askedService) {
-        const { service, fields } = connector;
+        const { service } = connector;
         if (askedUser !== userId || askedService !== service) {
           throw new Error(`${service} asked for keys that aren't its own.`);
         }
-        const saved = await neonKeyStore.read(userId, service);
         return {
-          ...pick(saved, Object.keys(fields)),
+          ...(await settingsOf(userId, connector)),
           ...(await readConnected(userId, connector)),
         };
       },

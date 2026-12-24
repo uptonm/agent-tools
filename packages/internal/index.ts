@@ -4,7 +4,10 @@ export type {
   AppCreation,
   Connection,
   InstalledApp,
+  OAuthClient,
+  OAuthSignIn,
   ServerApp,
+  Tokens,
   Values,
 } from "./connection";
 export {

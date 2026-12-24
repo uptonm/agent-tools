@@ -25,7 +25,7 @@ function createApp(permissions: Record<string, string> = PERMISSIONS) {
 }
 const { saved: working } = createApp();
 const { connection } = github;
-if (!connection) throw new Error("GitHub has no Connect button.");
+if (connection?.kind !== "installed") throw new Error("GitHub has no App.");
 
 async function call(name: string, input: object = {}, saved: object = working) {
   const tool = github.tools.find((each) => each.name === `github_${name}`);

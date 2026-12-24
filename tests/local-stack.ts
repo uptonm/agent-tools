@@ -1,47 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import EmbeddedPostgres from "embedded-postgres";
 import { startFakeClerk } from "./fake-clerk";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
+import { freePort, startPostgres } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
 const HOSTED_APP = join(REPO, "apps/mcp");
 /** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
 const FAKES = ["linear", "vercel", "discord", "spotify", "google", "github"];
-
-export async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const address = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  if (address === null || typeof address === "string") throw new Error("port");
-  return address.port;
-}
-
-async function startPostgres(folder: string) {
-  const port = await freePort();
-  const password = randomBytes(8).toString("hex");
-  const postgres = new EmbeddedPostgres({
-    databaseDir: join(folder, "postgres"),
-    port,
-    user: "postgres",
-    password,
-    persistent: false,
-    // Bun skips the install script that would do this.
-    autoRehydrateSymlinks: true,
-    onLog: () => {},
-  });
-  await postgres.initialise();
-  await postgres.start();
-  await postgres.createDatabase("agent_tools");
-  const url = `postgres://postgres:${password}@127.0.0.1:${port}/agent_tools`;
-  return { url, stop: () => postgres.stop() };
-}
 
 async function runInApp(command: string[], env: Record<string, string>) {
   const child = Bun.spawn(command, {
