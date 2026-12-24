@@ -7,6 +7,7 @@ import {
   LOGBOOK,
   PICTURE,
   SERVICES,
+  TODO_ITEMS,
 } from "./fake-home-assistant-data";
 import { createSignIn } from "./fake-home-assistant-sign-in";
 
@@ -73,7 +74,25 @@ export function startFakeHomeAssistant(
           )
         : new Response("401: Unauthorized", { status: 401 }),
     "GET /api/services": () => Response.json(SERVICES),
-    "POST /api/services/[^/]+/[^/]+": ({ service, body }) => {
+    "POST /api/services/[^/]+/[^/]+": ({ service, body, query }) => {
+      if (service === "todo.get_items") {
+        // Its whole point is the answer, so the real one insists on this.
+        if (!query.has("return_response")) {
+          return refuse(400, "Service call requires responses");
+        }
+        const isAsked = ({ status }: { status?: string }) =>
+          !body.status || body.status === status;
+        const lists = [body.entity_id].flat().map(String);
+        return Response.json({
+          changed_states: [],
+          service_response: Object.fromEntries(
+            lists.map((list) => [
+              list,
+              { items: (TODO_ITEMS[list] ?? []).filter(isAsked) },
+            ]),
+          ),
+        });
+      }
       const [domain = "", name = ""] = service.split(".");
       const known = SERVICES.find((each) => each.domain === domain);
       // The real one answers an unknown service with plain text.

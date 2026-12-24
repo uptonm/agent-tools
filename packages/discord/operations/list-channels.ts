@@ -1,24 +1,35 @@
 import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
-import type { DiscordClient } from "../client";
+import type { DiscordContext } from "../connect";
+import { CATEGORY, type Channel, channelSchema, kindOf } from "./channel";
 
-const TEXT_CHANNEL = 0;
+export const readChannels = ({
+  client,
+  guildId,
+}: DiscordContext): Promise<Channel[]> =>
+  client.get(`/guilds/${pathPart(guildId)}/channels`, z.array(channelSchema));
 
-const channelsSchema = z.array(
-  z.object({
-    id: z.string(),
-    type: z.number(),
-    name: z.string(),
-    topic: z.string().nullish().default(null),
-  }),
-);
-
-export async function listChannels(client: DiscordClient, guildId: string) {
-  const path = `/guilds/${pathPart(guildId)}/channels`;
-  const channels = await client.get(path, channelsSchema);
+export async function listChannels(context: DiscordContext) {
+  const { client, guildId } = context;
+  const [server, channels] = await Promise.all([
+    client.get(`/guilds/${pathPart(guildId)}`, z.object({ name: z.string() })),
+    readChannels(context),
+  ]);
+  const nameOf = (id: string | null) =>
+    channels.find((each) => each.id === id)?.name ?? null;
   return {
+    server: server.name,
     channels: channels
-      .filter(({ type }) => type === TEXT_CHANNEL)
-      .map(({ id, name, topic }) => ({ id, name, topic })),
+      .filter(({ type }) => type !== CATEGORY)
+      .map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        type: kindOf(channel),
+        topic: channel.topic,
+        category: nameOf(channel.parent_id),
+      })),
+    categories: channels
+      .filter(({ type }) => type === CATEGORY)
+      .map(({ id, name }) => ({ id, name })),
   };
 }

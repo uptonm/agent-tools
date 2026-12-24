@@ -15,7 +15,13 @@ const DEVICE = ["marketName", "state", "firmwareVersion", "lastSeen"];
 export const cameras: Collection = {
   key: "cameras",
   one: "camera",
-  fields: [...DEVICE, "isRecording", "isMotionDetected", "lastMotion"],
+  fields: [
+    ...DEVICE,
+    "isRecording",
+    "isMotionDetected",
+    "lastMotion",
+    "lcdMessage",
+  ],
 };
 
 export const lights: Collection = {
@@ -47,7 +53,7 @@ export const doorlocks: Collection = {
 export const chimes: Collection = {
   key: "chimes",
   one: "chime",
-  fields: [...DEVICE, "volume", "lastRing", "cameraIds"],
+  fields: [...DEVICE, "volume", "lastRing", "cameraIds", "ringSettings"],
 };
 
 export const viewers: Collection = {
@@ -101,7 +107,7 @@ export async function listCollection(
   { key, fields }: Collection,
   full: boolean,
 ) {
-  const items = (await client.everything())[key];
+  const items = await client.list(key);
   return { [key]: full ? items : items.map((item) => toRow(item, fields)) };
 }
 
@@ -110,7 +116,7 @@ export async function getFromCollection(
   { key, one }: Collection,
   ref: string,
 ): Promise<ProtectItem> {
-  const items = (await client.everything())[key];
+  const items = await client.list(key);
   return findOne(one, items, ref, { exactly: false });
 }
 
@@ -120,6 +126,6 @@ export async function getToChange(
   { key, one }: Collection,
   ref: string,
 ): Promise<ProtectItem> {
-  const items = (await client.everything())[key];
+  const items = await client.list(key);
   return findOne(one, items, ref, { exactly: true });
 }

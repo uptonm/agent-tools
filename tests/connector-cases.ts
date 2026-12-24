@@ -4,7 +4,13 @@ import {
   FAKE_DISCORD_APP,
   FAKE_USER_TOKEN,
   GENERAL,
+  STEADY,
+  STEADY_OWN,
+  STEADY_PINNED,
+  THREAD,
 } from "./fake-discord";
+import { COMMENT_ON_SPARE, STEADY_LABEL } from "./fake-linear-data";
+import { approve, LINEAR_APP } from "./fake-linear-sign-in";
 import {
   approveSpotify,
   FAKE_SPOTIFY_APP,
@@ -33,7 +39,7 @@ export interface ConnectorCase {
   secrets: string[];
   /** Must never reach the activity log. */
   privateText?: string[];
-  /** One good call for each tool, by name. `confirm` is added where needed. */
+  /** One good call for each tool, by name. `confirm` is added where needed. A file is base64, and gets a path for the CLI. */
   calls: Record<string, Record<string, string | number | boolean>>;
 }
 
@@ -68,14 +74,130 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
     service: "discord",
     connect: { app: FAKE_DISCORD_APP, approve: (page) => addBot(page) },
     secrets: [FAKE_BOT_TOKEN, FAKE_DISCORD_APP.clientSecret, FAKE_USER_TOKEN],
-    privateText: ["privately"],
+    privateText: ["privately", btoa("A plan, only for us")],
     calls: {
       discord_list_channels: {},
-      discord_get_messages: { channelId: GENERAL, limit: 2 },
+      discord_list_threads: { channelId: GENERAL, archived: true },
+      discord_get_messages: { channelId: THREAD, limit: 2 },
+      discord_list_pins: { channelId: THREAD },
       discord_send_message: {
         channelId: GENERAL,
         text: "Hello @everyone, privately",
       },
+      discord_reply_to_message: {
+        channelId: THREAD,
+        replyTo: STEADY,
+        text: "Yes, privately",
+      },
+      discord_send_file: {
+        channelId: GENERAL,
+        file: btoa("A plan, only for us"),
+        fileName: "plan.txt",
+        text: "With this, privately",
+      },
+      discord_edit_message: {
+        channelId: THREAD,
+        messageId: STEADY_OWN,
+        text: "Changed, privately",
+      },
+      discord_delete_message: { channelId: THREAD, messageId: STEADY_OWN },
+      discord_add_reaction: {
+        channelId: THREAD,
+        messageId: STEADY,
+        emoji: "👍",
+      },
+      discord_remove_reaction: {
+        channelId: THREAD,
+        messageId: STEADY,
+        emoji: "party:500000000000000009",
+      },
+      discord_pin_message: { channelId: THREAD, messageId: STEADY },
+      discord_unpin_message: { channelId: THREAD, messageId: STEADY_PINNED },
+      discord_create_thread: { channelId: GENERAL, name: "Dinner" },
+      discord_update_thread: { threadId: THREAD, name: "Bigger plans" },
+      discord_create_channel: { name: "news", category: "a category" },
+      discord_update_channel: { channelId: GENERAL, topic: "Everything" },
+    },
+  },
+  {
+    service: "linear",
+    connect: {
+      app: LINEAR_APP,
+      approve: (page) => Object.fromEntries(approve(page).searchParams),
+    },
+    secrets: [LINEAR_APP.clientSecret, "lin_oauth_", "lin_refresh_"],
+    privateText: ["privately"],
+    // Only what no other test looks at is changed.
+    calls: {
+      linear_get_summary: { team: "ENG" },
+      linear_list_my_issues: { limit: 2 },
+      linear_list_issues: { team: "OPS" },
+      linear_search_issues: { query: "keys", team: "OPS" },
+      linear_get_issue: { issue: "ENG-12" },
+      linear_create_issue: {
+        title: "A test",
+        team: "OPX",
+        description: "Only for us, privately",
+        labels: "bug",
+      },
+      linear_update_issue: {
+        issue: "ENG-32",
+        description: "Changed, privately",
+        priority: "high",
+        clear: "estimate",
+      },
+      linear_archive_issue: { issue: "ENG-32" },
+      linear_restore_issue: { issue: "ENG-32" },
+      linear_link_issues: {
+        issue: "ENG-32",
+        relation: "blocks",
+        relatedIssue: "ENG-33",
+      },
+      linear_unlink_issues: { issue: "ENG-41", relatedIssue: "ENG-42" },
+      linear_attach_link: {
+        issue: "ENG-32",
+        url: "https://example.com/plan",
+        title: "The plan",
+      },
+      linear_list_comments: { issue: "ENG-31" },
+      linear_list_issue_history: { issue: "ENG-31" },
+      linear_comment_on_issue: { issue: "ENG-32", body: "Done, privately" },
+      linear_update_comment: {
+        comment: COMMENT_ON_SPARE,
+        body: "Better, privately",
+      },
+      linear_delete_issue: { issue: "ENG-33" },
+      linear_list_projects: {},
+      linear_get_project: { project: "Launch" },
+      linear_create_project: { name: "A plan", team: "OPS" },
+      linear_update_project: {
+        project: "Archive",
+        overview: "All of it, privately",
+      },
+      linear_list_project_updates: { project: "Launch" },
+      linear_create_project_update: {
+        project: "Archive",
+        body: "On its way, privately",
+        health: "onTrack",
+      },
+      linear_list_documents: { query: "Runbook" },
+      linear_get_document: { document: "Runbook" },
+      linear_create_document: {
+        title: "A page",
+        content: "What we know, privately",
+        project: "Archive",
+      },
+      linear_update_document: {
+        document: "Steady",
+        content: "Second, act, privately",
+      },
+      linear_delete_document: { document: "Steady" },
+      linear_list_cycles: { team: "ENG" },
+      linear_list_teams: {},
+      linear_list_states: { team: "ENG" },
+      linear_list_labels: { team: "ENG" },
+      linear_create_label: { name: STEADY_LABEL, team: "ENG" },
+      linear_list_people: {},
     },
   },
   {

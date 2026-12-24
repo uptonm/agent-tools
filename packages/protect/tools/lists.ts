@@ -31,7 +31,7 @@ export const listTools = [
       "Get the state and settings of the recorder that runs UniFi Protect: version, uptime and storage.",
     effect: "read",
     input: z.strictObject({}),
-    run: async (_input, client) => (await client.everything()).nvr,
+    run: (_input, client) => client.recorder(),
   }),
   listTool(collections.lights, {
     name: "protect_list_lights",

@@ -23,15 +23,18 @@ interface Page<Node> {
 export interface Found<Node> {
   nodes: Node[];
   hasMore: boolean;
+  /** Where to go on. Undefined at the end. */
+  nextPageToken: string | undefined;
 }
 
-/** Follows Linear's pages until there are `limit` nodes or no more pages. */
+/** Follows Linear's pages until there are `limit` nodes or no more pages. `start` is the `nextPageToken` of an earlier answer. */
 export async function collect<Node>(
   limit: number,
   fetchPage: (page: { first: number; after?: string }) => Promise<Page<Node>>,
+  start?: string,
 ): Promise<Found<Node>> {
   const nodes: Node[] = [];
-  let after: string | undefined;
+  let after = start;
   while (true) {
     const first = Math.min(PAGE_SIZE, limit - nodes.length);
     const page = await fetchPage({ first, after });
@@ -40,7 +43,11 @@ export async function collect<Node>(
     // An empty page with a cursor would otherwise go on forever.
     const isStuck = page.nodes.length === 0 || !endCursor;
     if (!hasNextPage || isStuck || nodes.length >= limit) {
-      return { nodes: nodes.slice(0, limit), hasMore: hasNextPage };
+      return {
+        nodes: nodes.slice(0, limit),
+        hasMore: hasNextPage,
+        nextPageToken: (hasNextPage && endCursor) || undefined,
+      };
     }
     after = endCursor;
   }

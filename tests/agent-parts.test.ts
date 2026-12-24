@@ -281,13 +281,14 @@ test("what the owner changes in the version before parts can only take away", as
   const levels = async () =>
     Object.fromEntries((await app.findAgent(OWNER, agentId))?.levels ?? []);
   await saveOldLevel(agentId, "google", "read");
-  await saveOldLevel(agentId, "linear", "ask");
+  // It has "ask" there already, because it knows no tools that always ask.
+  await saveOldLevel(agentId, "linear", "read");
   await saveOldLevel(agentId, "github", "allow");
   const taken = {
     "google/gmail": "read",
     "google/calendar": "read",
     "google/drive": "off",
-    linear: "ask",
+    linear: "read",
     github: "read",
   };
   expect(await levels()).toMatchObject(taken);

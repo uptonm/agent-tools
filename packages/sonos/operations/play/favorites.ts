@@ -31,22 +31,32 @@ export async function playFavorite(
   room?: string,
 ) {
   const coordinator = await readCoordinator(client, room);
-  const favorite = pickOne(
-    "favorite",
-    name,
-    await readFavorites(client, coordinator),
-    ({ title }) => title ?? "",
-  );
-  if (!favorite.uri) {
-    throw new ToolError(
-      "invalid_input",
-      `The favorite "${favorite.title}" is a shortcut that only opens in the Sonos app.`,
-    );
-  }
+  const favorite = await findFavorite(client, coordinator, name);
   const played = await playNow(client, coordinator, {
     uri: favorite.uri,
-    metadata: favorite.metadata ?? "",
+    metadata: favorite.metadata,
     upnpClass: classOf(favorite.metadata) ?? undefined,
   });
   return { room: coordinator.name, favorite: favorite.title, ...played };
+}
+
+/** One that a speaker can play, with all it needs for that. */
+export async function findFavorite(
+  client: SonosClient,
+  speaker: Speaker,
+  name: string,
+) {
+  const { title, uri, metadata } = pickOne(
+    "favorite",
+    name,
+    await readFavorites(client, speaker),
+    ({ title }) => title ?? "",
+  );
+  if (!uri) {
+    throw new ToolError(
+      "invalid_input",
+      `The favorite "${title}" is a shortcut that only opens in the Sonos app.`,
+    );
+  }
+  return { title, uri, metadata: metadata ?? "" };
 }

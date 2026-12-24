@@ -54,3 +54,30 @@ export const json = z.string().transform((value, context) => {
     return z.NEVER;
   }
 });
+
+const DAY_OR_TIME =
+  /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/** A day, or a day and a time. It stays text, because Home Assistant knows its own time zone. */
+export const dayOrTime = () =>
+  z
+    .string()
+    .regex(DAY_OR_TIME, "Must be like 2026-12-31 or 2026-12-31T18:30.")
+    .refine(
+      (value) => !Number.isNaN(Date.parse(value.replace(" ", "T"))),
+      "There is no such date or time.",
+    );
+
+export const toDoList = exactRef("to-do list").describe(
+  "The to-do list's full name or its entity id, from assistant_list_todo_items.",
+);
+
+export const toDoItem = text().describe(
+  "The item's ID or its whole text, from assistant_list_todo_items. Refused when several match.",
+);
+
+export const due = dayOrTime()
+  .optional()
+  .describe(
+    "When it's due: 2026-12-31, or 2026-12-31T18:30 in Home Assistant's time zone. Not every list keeps it.",
+  );

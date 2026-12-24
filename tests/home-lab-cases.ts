@@ -8,11 +8,11 @@ import {
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
-import { PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
+import { PROTECT_KEY, PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { HIDE_ME } from "./hide-me";
-import { protectCases } from "./protect-cases";
+import { protectCases, protectKeyCases } from "./protect-cases";
 import { callsOf } from "./tool-case";
 import { unifiCases } from "./unifi-cases";
 
@@ -41,7 +41,7 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       return { fields: { address }, connect: { approve }, stop };
     },
     secrets: [ACCESS, REFRESH],
-    privateText: ["door-code-4711"],
+    privateText: ["door-code-4711", "privately"],
     calls: {
       assistant_list_states: { domain: "light" },
       assistant_search_states: { query: "kitchen" },
@@ -84,6 +84,39 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       assistant_trigger_automation: { entity: "automation.morning" },
       assistant_get_history: { entity: "sensor.outside", since: "7d" },
       assistant_list_logbook: { since: "7d", entity: "lock.front_door" },
+      assistant_list_todo_items: { status: "open" },
+      assistant_add_todo_item: { list: "Shopping", item: "Butter" },
+      assistant_update_todo_item: {
+        list: "Shopping",
+        item: "Bread",
+        status: "done",
+      },
+      assistant_remove_todo_item: { list: "todo.shopping", item: "item-4" },
+      assistant_list_helpers: {},
+      assistant_set_helper: { helper: "Note", value: "privately" },
+      assistant_switch_automation: { automation: "Leak warning", action: "on" },
+      assistant_create_calendar_event: {
+        calendar: "calendar.home",
+        title: "Dinner",
+        start: "2026-12-31T18:30",
+        end: "2026-12-31T21:00",
+        description: "Only us, privately",
+      },
+      assistant_list_notification_targets: {},
+      assistant_send_notification: {
+        target: "notify.mobile_app_phone",
+        message: "Come down, privately",
+      },
+      assistant_control_cover: {
+        cover: "Garage door",
+        action: "position",
+        position: 20,
+      },
+      assistant_control_lock: {
+        lock: "Front door",
+        action: "unlock",
+        code: "code-of-the-door",
+      },
     },
   },
   {
@@ -189,6 +222,9 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       sonos_set_eq: { room: "Living Room", bass: 2, nightMode: "on" },
       sonos_enable_alarm: { id: 7 },
       sonos_disable_alarm: { id: 7 },
+      sonos_create_alarm: { room: "Office", time: "06:45", volume: 15 },
+      sonos_update_alarm: { id: 7, recurrence: "mon,fri" },
+      sonos_delete_alarm: { id: 7 },
       sonos_notify: {
         room: "Kitchen",
         url: "https://radio.example/chime.mp3",
@@ -221,11 +257,14 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
     service: "protect",
     start() {
       const { address, stop } = startFakeProtect();
-      return { fields: { address, ...PROTECT_LOGIN }, stop };
+      const fields = { address, apiKey: PROTECT_KEY, ...PROTECT_LOGIN };
+      return { fields, stop };
     },
-    secrets: [PROTECT_LOGIN.password, HIDE_ME],
+    secrets: [PROTECT_KEY, PROTECT_LOGIN.password, HIDE_ME],
+    privateText: ["Back at six"],
     calls: {
       ...callsOf(protectCases),
+      ...callsOf(protectKeyCases),
       protect_take_snapshot: { camera: "Front Door" },
       protect_open_talkback: { camera: "Front Door" },
     },
