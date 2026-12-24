@@ -41,11 +41,11 @@ export async function buildEditedCli(
 /** Runs the real `serve` in a machine's home folder. */
 export async function startServe(
   cli: string,
-  { home, port }: { home: string; port?: number },
+  { home, port, path }: { home: string; port?: number; path?: string },
 ) {
   const onPort = port ?? (await freePort());
   const child = Bun.spawn([cli, "serve", "--port", String(onPort)], {
-    env: { HOME: home },
+    env: { HOME: home, ...(path && { PATH: path }) },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -56,8 +56,8 @@ export async function startServe(
   void read(child.stdout);
   void read(child.stderr);
 
-  async function waitFor(text: string) {
-    const deadline = Date.now() + 10_000;
+  async function waitFor(text: string, ms = 10_000) {
+    const deadline = Date.now() + ms;
     while (!output.includes(text)) {
       if (Date.now() > deadline) throw new Error(`No "${text}" in: ${output}`);
       await Bun.sleep(20);

@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { readFields } from "@agent-tools/internal";
 import { changeConnection, saveConnection } from "../db/connections";
 import { neonKeyStore } from "../db/key-store";
 import { originOf, tiedSettings, withTokens } from "./oauth-tokens";
 import {
+  challengeOf,
   createPending,
   issuerIn,
   keepPending,
@@ -28,7 +28,7 @@ export const oauth: Way = {
     const tied = tiedSettings(connector, settings);
     const page = signIn.signInPage(clientFor({ redirectUri, tied }), {
       state,
-      challenge: createHash("sha256").update(verifier).digest("base64url"),
+      challenge: challengeOf(verifier),
     });
     await keepPending(
       userId,

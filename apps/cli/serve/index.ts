@@ -1,5 +1,6 @@
 import {
   HOME_BOX_PATHS,
+  HOME_BOX_PORT,
   type HomeBoxAsk,
   type HomeBoxRefusal,
   sealReply,
@@ -7,15 +8,15 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import { readFlags } from "../args";
-import { getHomeBoxToken } from "../hosted-app";
+import { getHomeBoxTokens } from "../hosted-app";
 import { readLogin, SIGNED_OUT } from "../saved-login";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
 import { createLock, MAX_AHEAD_MS } from "./lock";
 import { restartWhenReplaced } from "./replaced";
 import { searchOwnNetwork } from "./search";
+import { keepTunnelOpen } from "./tunnel";
 
-const DEFAULT_PORT = 8765;
 // A 3 MB file for a device grows when it is wrapped.
 const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 
@@ -50,13 +51,15 @@ function refuse(refused: HomeBoxRefusal, status: number): Response {
 /** Runs home lab tools for the hosted app until it's stopped. */
 export async function serve(argv: string[]): Promise<void> {
   const flags = readFlags(argv, { port: { type: "string" } });
-  const port = Number(flags.port ?? DEFAULT_PORT);
+  const port = Number(flags.port ?? HOME_BOX_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new ToolError("invalid_input", "--port must be a port number.");
   }
   const login = await readLogin();
   if (!login) throw new ToolError("signed_out", SIGNED_OUT);
-  const lock = createLock(() => getHomeBoxToken(login));
+  const lock = createLock(
+    async () => (await getHomeBoxTokens(login)).token ?? undefined,
+  );
   // The lock would refuse everything until then.
   await Bun.sleep(MAX_AHEAD_MS);
 
@@ -97,4 +100,5 @@ export async function serve(argv: string[]): Promise<void> {
   if (isSetUp === false) {
     console.log(`Not the home box yet. Choose it on ${login.app}/home-box.`);
   }
+  await keepTunnelOpen(() => getHomeBoxTokens(login));
 }

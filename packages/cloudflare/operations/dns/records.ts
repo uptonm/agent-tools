@@ -40,18 +40,21 @@ export const showRecord = (record: DnsRecord) => ({
   modifiedAt: record.modified_on ?? null,
 });
 
-const pathOf = (zone: Zone, id?: string) =>
+/** Only the ID is needed to find a zone's records. */
+type ZoneRef = Pick<Zone, "id">;
+
+const pathOf = (zone: ZoneRef, id?: string) =>
   `/zones/${pathPart(zone.id)}/dns_records${id === undefined ? "" : `/${pathPart(id)}`}`;
 
 const eachRecord = (
   client: CloudflareClient,
-  zone: Zone,
+  zone: ZoneRef,
   filter: { name?: string; type?: string } = {},
   perPage?: number,
 ) => client.each(pathOf(zone), filter, recordSchema, perPage);
 
 /** All of a zone's records, for looking at them as a whole. */
-export const readAllRecords = (client: CloudflareClient, zone: Zone) =>
+export const readAllRecords = (client: CloudflareClient, zone: ZoneRef) =>
   Array.fromAsync(eachRecord(client, zone, {}, 1_000));
 
 export async function listRecords(
@@ -77,21 +80,21 @@ export async function getRecord(
 
 export const createRecord = (
   client: CloudflareClient,
-  zone: Zone,
+  zone: ZoneRef,
   values: RecordValues,
 ) => client.change("POST", pathOf(zone), values, recordSchema);
 
 /** Sends only what changes, so everything else stays as it is. */
 export const updateRecord = (
   client: CloudflareClient,
-  zone: Zone,
+  zone: ZoneRef,
   id: string,
   changes: Partial<RecordValues>,
 ) => client.change("PATCH", pathOf(zone, id), changes, recordSchema);
 
 export async function deleteRecord(
   client: CloudflareClient,
-  zone: Zone,
+  zone: ZoneRef,
   id: string,
 ): Promise<void> {
   const deleted = await client.change(

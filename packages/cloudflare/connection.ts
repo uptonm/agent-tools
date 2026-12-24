@@ -1,5 +1,12 @@
 import { type OAuthSignIn, ToolError } from "@agent-tools/internal";
-import { checkClient, exchange, refresh, revoke, signInPage } from "./oauth";
+import {
+  checkClient,
+  end,
+  exchange,
+  refresh,
+  revoke,
+  signInPage,
+} from "./oauth";
 import { TOOL_SCOPES } from "./scopes";
 
 export const connection: OAuthSignIn = {
@@ -16,13 +23,18 @@ export const connection: OAuthSignIn = {
     signInPage(client, ask, { scopes: TOOL_SCOPES, isKept: true }),
 
   async exchange(client, answer) {
-    const tokens = await exchange(client, answer, TOOL_SCOPES);
-    if (tokens.refreshToken) return tokens;
-    await revoke(client.app, tokens);
-    throw new ToolError(
-      "upstream",
-      "Cloudflare sent no refresh token, so this wouldn't last. Add the grant type Refresh Token to the client on Cloudflare, then connect again.",
-    );
+    const { tokens, problem } = await exchange(client, answer, TOOL_SCOPES);
+    const { refreshToken, expiresIn } = tokens;
+    const wouldLast = refreshToken !== undefined && expiresIn !== undefined;
+    if (!problem && wouldLast) return tokens;
+    const { code, message } =
+      problem ??
+      new ToolError(
+        "upstream",
+        "Cloudflare sent no refresh token, or didn't say how long the sign-in lasts, so this wouldn't last. Add the grant type Refresh Token to the client on Cloudflare, then connect again.",
+      );
+    const warning = await end(client.app, tokens);
+    throw new ToolError(code, warning ? `${message} ${warning}` : message);
   },
 
   refresh,

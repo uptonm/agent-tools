@@ -26,6 +26,7 @@
       "name": "@agent-tools/mcp",
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
+        "@agent-tools/cloudflare": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@clerk/nextjs": "7.15.3",

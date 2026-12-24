@@ -1,13 +1,19 @@
 import Link from "next/link";
 import { requireOwner } from "../../auth/clerk";
 import { findHomeBox } from "../../db/home-box";
+import { readSetup, type SavedSetup } from "../../db/home-box-setups";
 import { listMachines } from "../../db/machines";
 import { EXPLANATIONS } from "../../home-box/problems";
 import { ask, findGuard } from "../../home-box/send";
-import { remove } from "./actions";
+import { waitingIn } from "../../home-box/setup/lock";
+import { readNotice } from "../connectors/notice";
+import { checkBox, remove } from "./actions";
+import { CheckButton } from "./check-button";
+import { OpenSignIn } from "./open-sign-in";
 import { Parts } from "./parts";
 import { Setup } from "./setup";
 import { Tokens } from "./tokens";
+import { Waiting } from "./waiting";
 
 const UNGUARDED =
   "Cloudflare Access isn't protecting this address: a request without the service token got through. Add the Access application first, as in docs/setup.md.";
@@ -26,11 +32,16 @@ function noticeFor(problem: string | string[] | undefined) {
 }
 
 export default async function HomeBoxPage(props: {
-  searchParams: Promise<{ problem?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const notice = noticeFor((await props.searchParams).problem);
-  const box = await findHomeBox(userId);
+  const search = await props.searchParams;
+  const problem = noticeFor(search.problem);
+  const notice = readNotice(userId, search.notice);
+  const [box, last] = await Promise.all([
+    findHomeBox(userId),
+    readSetup(userId),
+  ]);
   return (
     <>
       <p>
@@ -38,19 +49,43 @@ export default async function HomeBoxPage(props: {
       </p>
       <h1>Home box</h1>
       <p>Home lab calls go through this machine.</p>
-      {notice && (
+      {notice && <p role="status">{notice.text}</p>}
+      {problem && (
         <p role="alert">
-          <strong>Not saved.</strong> {notice}
+          <strong>Not saved.</strong> {problem}
         </p>
       )}
-      {box ? <Saved box={box} userId={userId} /> : <New userId={userId} />}
+      <OpenSignIn last={last} />
+      {box ? (
+        <Saved box={box} userId={userId} />
+      ) : (
+        <New userId={userId} last={last} finding={noticeFor(search.waiting)} />
+      )}
     </>
   );
 }
 
-async function New({ userId }: { userId: string }) {
+async function New(props: {
+  userId: string;
+  last: SavedSetup | undefined;
+  finding: string | undefined;
+}) {
+  const { userId, last, finding } = props;
   const machines = await listMachines(userId);
-  return <Setup machines={machines.filter(({ revokedAt }) => !revokedAt)} />;
+  const waiting = waitingIn(last);
+  const setup = (
+    <Setup machines={machines.filter((each) => !each.revokedAt)} last={last} />
+  );
+  if (!waiting) return setup;
+  return (
+    <>
+      <Waiting hostname={waiting.hostname} finding={finding} />
+      <details>
+        <summary>Start again</summary>
+        {setup}
+      </details>
+    </>
+  );
 }
 
 async function Saved(props: {
@@ -64,25 +99,49 @@ async function Saved(props: {
       : ask(box, { kind: "hello" }),
     findGuard(box.address),
   ]);
+  const isOnline = "reply" in sent;
+  // The setup was just now. Any other problem isn't solved by waiting.
+  const isNew =
+    box.isOurTunnel &&
+    !box.lastSeenAt &&
+    "problem" in sent &&
+    (sent.problem === "tunnel" || sent.problem === "no-answer");
   return (
     <>
-      <form action="/home-box">
-        <button type="submit">Check now</button>
-      </form>
-      <h2>{"reply" in sent ? "Online" : "Home box is offline"}</h2>
+      {isNew ? (
+        <>
+          <h2>Waiting for {box.machine.name} to open the tunnel</h2>
+          <p>
+            That takes a minute or two. If it doesn't happen, check on the box
+            that agent-tools is up to date and that <code>cloudflared</code> is
+            installed, then restart it:{" "}
+            <code>sudo systemctl restart agent-tools-serve</code>
+          </p>
+          <CheckButton check={checkBox} />
+        </>
+      ) : (
+        <form action="/home-box">
+          <button type="submit">Check now</button>
+        </form>
+      )}
+      {!isNew && <h2>{isOnline ? "Online" : "Home box is offline"}</h2>}
       {guard === "none" && (
         <p role="alert">
           <strong>Not protected.</strong> {UNGUARDED}
         </p>
       )}
-      <Parts box={box} sent={sent} userId={userId} />
+      {!isNew && <Parts box={box} sent={sent} userId={userId} />}
       <Tokens box={box} />
       <details>
         <summary>Remove</summary>
         <form action={remove}>
           <p>
-            Home lab tools stop working right away. The tunnel and the service
-            token stay on Cloudflare until you delete them there.
+            Home lab tools stop working right away. What's on Cloudflare stays
+            there: the tunnel, its DNS record, the application and the service
+            token.{" "}
+            {box.isOurTunnel
+              ? "The next setup with Cloudflare deletes what this one made. You can also delete it there yourself."
+              : "Delete them there yourself."}
           </p>
           <button type="submit">Remove home box</button>
         </form>

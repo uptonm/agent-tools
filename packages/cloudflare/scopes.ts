@@ -12,3 +12,13 @@ export const TOOL_SCOPES: Scopes = {
   "access-policy.read": "Access: Policies Read",
   "access-service-token.read": "Access: Service Tokens Read",
 };
+
+/** What setting up the home box asks for, in a sign-in of its own that's ended right after. */
+export const SETUP_SCOPES: Scopes = {
+  "zone.read": "Zone Read",
+  "dns.write": "DNS Write",
+  "argotunnel.write": "Cloudflare Tunnel Write",
+  "access-app.write": "Access: Apps Write",
+  "access-policy.write": "Access: Policies Write",
+  "access-service-token.write": "Access: Service Tokens Write",
+};

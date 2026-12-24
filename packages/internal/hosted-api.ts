@@ -17,7 +17,11 @@ export const newMachineSchema = z.object({
 export const machineTokenSchema = z.object({ token: z.string() });
 
 /** POST /api/home-box/token, from `agent-tools serve`. Null when that machine isn't the home box. */
-export const homeBoxTokenSchema = z.object({ token: z.string().nullable() });
+export const homeBoxTokenSchema = z.object({
+  token: z.string().nullable(),
+  /** Opens the Cloudflare Tunnel, when the hosted app made it. */
+  tunnelToken: z.string().nullish(),
+});
 
 /** What the CLI is built for. Each has a file in every release. */
 export const cliPlatformSchema = z.enum([

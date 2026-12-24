@@ -47,6 +47,7 @@ export {
   type Found,
   foundSchema,
   HOME_BOX_PATHS,
+  HOME_BOX_PORT,
   type HomeBoxAsk,
   type HomeBoxRefusal,
   type HomeBoxReply,

@@ -89,17 +89,17 @@ export async function getConnectorStatuses(
   return connectors;
 }
 
-/** This machine's home box token, if it's the home box. */
-export async function getHomeBoxToken(
+/** What this machine needs as the home box. Both are null when it isn't. An older hosted app says nothing about the tunnel. */
+export async function getHomeBoxTokens(
   login: SavedLogin,
-): Promise<string | undefined> {
-  const { token } = await send(
+): Promise<{ token: string | null; tunnelToken: string | null | undefined }> {
+  const { token, tunnelToken } = await send(
     login.app,
     "/api/home-box/token",
     homeBoxTokenSchema,
     { token: login.token, body: {} },
   );
-  return token ?? undefined;
+  return { token, tunnelToken: token === null ? null : tunnelToken };
 }
 
 /** For an answer that is a ToolResult: its output, or its error as ours. */

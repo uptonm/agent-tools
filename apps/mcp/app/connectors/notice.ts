@@ -10,10 +10,15 @@ const noticeSchema = z.object({
 });
 export type Notice = z.output<typeof noticeSchema>;
 
-/** The Connectors page with a message. Sealed, so a link from elsewhere can't put words on it. */
-export function noticePath(userId: string, text: string, link?: string) {
+/** A page with a message. Sealed, so a link from elsewhere can't put words on it. */
+export function noticePath(
+  userId: string,
+  text: string,
+  link?: string,
+  page: "/connectors" | "/home-box" = "/connectors",
+) {
   const notice = seal(userId, PURPOSE, JSON.stringify({ text, link }));
-  return `/connectors?${new URLSearchParams({ notice })}`;
+  return `${page}?${new URLSearchParams({ notice })}`;
 }
 
 export function readNotice(

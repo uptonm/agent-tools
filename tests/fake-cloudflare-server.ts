@@ -10,6 +10,7 @@ import {
   createZones,
   type FakeRecord,
 } from "./fake-cloudflare-data";
+import { createSetup } from "./fake-cloudflare-setup";
 
 /**
  * Stands in for Cloudflare's sign-in and its API. Refusals are what the real
@@ -35,13 +36,13 @@ export class Refusal extends Error {
   }
 }
 
-type Handler = (request: {
+export type Handler = (request: {
   parts: string[];
   query: URLSearchParams;
   body: Record<string, unknown>;
 }) => unknown;
 
-interface Route {
+export interface Route {
   method: string;
   path: RegExp;
   /** Any one of these is enough. */
@@ -90,12 +91,26 @@ export function startFakeCloudflareApi() {
     ...createData(),
     /** Every request that could change something, as it was sent. */
     changes: [] as { method: string; path: string; body: unknown }[],
-    expiresIn: 3600,
+    /** Undefined leaves it out of the answer. */
+    expiresIn: 3600 as number | undefined,
+    /** Signs in, but the answer with the tokens gets lost. */
+    losesTokens: false,
+    /** What it says about a tunnel without any routes yet: nothing, or that there's no such thing. */
+    refusesEmptyRoutes: false,
     isDown: false,
     /** What the next change is refused with. */
     refusal: undefined as Refusal | undefined,
+    /** Which change goes wrong, by its number from 1: refused, done while the answer gets lost, or only done once `finishLate` is called. */
+    fault: undefined as
+      | { change: number; kind: "refused" | "lost" | "late" }
+      | undefined,
+    finishLate: () => {},
+    /** What was open to anyone for a moment, after any change. */
+    everOpen: [] as string[],
     /** What the sign-in answers instead of tokens. */
     signInRefusal: undefined as { status: number; error: string } | undefined,
+    /** How many times ending a sign-in fails. */
+    failedEnds: 0,
   };
 
   // The sign-in.
@@ -158,12 +173,17 @@ export function startFakeCloudflareApi() {
       return Response.json({ error }, { status });
     }
     if (path === "/oauth2/revoke") {
+      if (state.failedEnds > 0) {
+        state.failedEnds -= 1;
+        return new Response("", { status: 503 });
+      }
       const token = form.token ?? "";
       const grant = refresh.get(token) ?? access.get(token);
       if (grant) grant.isEnded = true;
       return new Response();
     }
     const tokens = exchange(form);
+    if (tokens && state.losesTokens) return new Response("", { status: 502 });
     if (tokens) return Response.json(tokens);
     const isAllowed = app.grantTypes.includes(form.grant_type ?? "");
     return Response.json(
@@ -221,6 +241,8 @@ export function startFakeCloudflareApi() {
     if (tunnel) return tunnel;
     throw new Refusal(404, 1003, "Tunnel not found");
   };
+
+  const setup = createSetup(state, accountOnly);
 
   const V4 = "^/client/v4";
   const ACCOUNTS = `${V4}/accounts/([^/]+)`;
@@ -319,6 +341,9 @@ export function startFakeCloudflareApi() {
       handle: accountOnly(({ parts: [, id] }) => {
         const { config_src } = tunnelOf(id);
         const ingress = state.routes.get(id ?? "");
+        if (!ingress && state.refusesEmptyRoutes) {
+          throw new Refusal(404, 1055, "Configuration not found");
+        }
         return {
           tunnel_id: id,
           source: config_src,
@@ -393,14 +418,30 @@ export function startFakeCloudflareApi() {
       if (refusal) throw refusal;
       state.changes.push({ method, path, body });
     }
-    for (const route of ROUTES) {
+    const fault =
+      method !== "GET" && state.fault?.change === state.changes.length
+        ? state.fault.kind
+        : undefined;
+    if (fault === "refused") throw new Refusal(400, 1000, "Made to fail");
+    for (const route of [...ROUTES, ...setup.routes]) {
       const parts = route.method === method && path.match(route.path)?.slice(1);
       if (!parts) continue;
       if (!route.scopes.some((scope) => grant.scopes.includes(scope))) {
         throw new Refusal(403, 10000, "Authentication error");
       }
       const query = url.searchParams;
-      return Response.json(answer(route, { parts, query, body }));
+      const run = () => {
+        const answered = answer(route, { parts, query, body });
+        state.everOpen.push(...setup.unlocked());
+        return answered;
+      };
+      if (fault === "late") {
+        state.finishLate = run;
+        return new Response("", { status: 504 });
+      }
+      const answered = run();
+      if (fault === "lost") return new Response("", { status: 502 });
+      return Response.json(answered);
     }
     throw new Refusal(400, 7000, "No route for that URI");
   }
@@ -409,6 +450,14 @@ export function startFakeCloudflareApi() {
     port: 0,
     async fetch(request) {
       const url = new URL(request.url);
+      const [, start, first = "", ...rest] = url.pathname.split("/");
+      if (start === "edge") {
+        const path = `/${rest.join("/")}`;
+        const visited = await setup.visit(first, path, request);
+        // No status of the web's, so the caller can tell.
+        return visited ?? new Response("", { status: 599 });
+      }
+      if (start === "connect") return holdTunnel(await request.text());
       if (state.isDown) return new Response("", { status: 503 });
       if (url.pathname.startsWith("/oauth2/")) {
         return signIn(url.pathname, request);
@@ -427,20 +476,42 @@ export function startFakeCloudflareApi() {
     },
   });
 
+  /** Open for as long as the fake cloudflared holds on. */
+  function holdTunnel(token: string): Response {
+    let cutOff = () => {};
+    const close = setup.connect(token, () => cutOff());
+    if (!close) return new Response("Unauthorized", { status: 401 });
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue("connected\n");
+        cutOff = () => controller.close();
+      },
+      cancel: close,
+    });
+    return new Response(body);
+  }
+
   const isEnded = (token: string) => !isActive(access.get(token));
 
   return {
-    ...{ app, state, isEnded, url: server.url.origin },
+    ...{ app, state, isEnded, setup, url: server.url.origin },
     /** Forgets what tests changed, and every sign-in. */
     reset() {
       Object.assign(state, createData(), {
         changes: [],
         expiresIn: 3600,
+        losesTokens: false,
+        refusesEmptyRoutes: false,
         isDown: false,
         refusal: undefined,
+        fault: undefined,
+        finishLate: () => {},
+        everOpen: [],
         signInRefusal: undefined,
+        failedEnds: 0,
       });
       app.grantTypes = ["authorization_code", "refresh_token"];
+      setup.reset();
       access.clear();
       refresh.clear();
     },

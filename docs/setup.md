@@ -119,19 +119,21 @@ You have to be an admin of the workspace. Linear's API can't do this with a pers
 
 ### Register Cloudflare
 
-**Not yet.** Wait until the Home box page can set itself up with Cloudflare. That needs a second redirect URL and more permissions on the same client, so this way you make it once.
+One client serves both the Connect button and [setting up the home box](#3-set-it-up-with-cloudflare). That's why it has two redirect URLs, and more permissions than the Connect button asks for.
 
 You need the role Super Administrator, Administrator or OAuth Client Write in the account. Cloudflare's API can make a client too, but only with a token that you'd first have to make in the browser.
 
 1. _No secret._ Open [OAuth clients](https://dash.cloudflare.com/?to=/:account/oauth-clients) under **Manage Account**, and select **Create client**. Name it `agent-tools`.
-2. _No secret._ Pick the response type **Code**, the grant types **Authorization Code** and **Refresh Token**, and the token authentication method **Client Secret Basic**. Enter this as the redirect URL, then select **Continue**:
+2. _No secret._ Pick the response type **Code**, the grant types **Authorization Code** and **Refresh Token**, and the token authentication method **Client Secret Basic**. Enter both of these as redirect URLs, then select **Continue**:
 
    ```text
    https://tools.uptonm.dev/connectors/cloudflare/callback
+   https://tools.uptonm.dev/home-box/cloudflare/callback
    ```
 
-3. _No secret._ Add the permissions listed under [Cloudflare](#cloudflare), all of them required.
-4. **Secret.** Select **Create client**. Copy the client ID to `CLOUDFLARE_CLIENT_ID` and the client secret to `CLOUDFLARE_CLIENT_SECRET`. Cloudflare shows the secret once. Leave the client private: then only members of your account can sign in with it.
+3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up the home box: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write.
+4. _No secret._ Under **Choose optional scopes**, turn off **Required** for those four. Cloudflare asks for a required one in every sign-in, so the Connect button would get them too.
+5. **Secret.** Select **Create client**. Copy the client ID to `CLOUDFLARE_CLIENT_ID` and the client secret to `CLOUDFLARE_CLIENT_SECRET`. Cloudflare shows the secret once. Leave the client private: then only members of your account can sign in with it.
 
 ### Register Google
 
@@ -270,8 +272,6 @@ Home lab tools, such as Home Assistant's, run on a machine at home. The hosted a
 
 You need a Linux machine that is always on and can reach the devices, and a domain on Cloudflare. The commands are for x64. On a Raspberry Pi or another ARM machine, use `arm64` in the file name.
 
-Do the steps in this order. The lock comes before the address works, so the address is never open.
-
 ### 1. Install agent-tools on the box
 
 ```sh
@@ -319,45 +319,79 @@ sudo systemctl enable --now agent-tools-serve
 journalctl -u agent-tools-serve -n 5
 ```
 
-It should say `Listening on http://127.0.0.1:8765.` and `Not the home box yet.` Only programs on the same machine can reach that port. For another port, add `--port <number>` to `ExecStart` and use it in step 5 too.
+It should say `Listening on http://127.0.0.1:8765.` and `Not the home box yet.` Only programs on the same machine can reach that port. The port has to stay 8765 for step 3.
 
 Requests older than a minute, or from more than 2 seconds in the future, are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
 
-### 3. Make the Cloudflare service token
+### 3. Set it up with Cloudflare
+
+This needs [the server's Cloudflare client](#register-cloudflare), but not the Connect button. It also needs Cloudflare's Zero Trust, which locks the address. If your account has never used that, open **Zero Trust** in the [Cloudflare dashboard](https://dash.cloudflare.com/) once. It asks for a team name, a plan and [payment details](https://developers.cloudflare.com/cloudflare-one/setup/), and the free plan is enough.
+
+First install `cloudflared` on the box, which opens the tunnel. These are [Cloudflare's commands](https://pkg.cloudflare.com/) for Debian and Ubuntu, and from then on it's updated with the rest of the system.
+
+```sh
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt-get update && sudo apt-get install cloudflared
+```
+
+That's all for `cloudflared`: `serve` starts it, with the right token.
+
+1. Open https://tools.uptonm.dev/home-box. Choose the box under **Machine**, and enter a new address in a domain that you have on Cloudflare, such as `home-box.<your domain>`. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.box.<your domain>`.
+2. Select **Show what it will make**, and read it. It's a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free.
+3. Select **Sign in to Cloudflare and make these**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
+4. The page checks that the address refuses strangers. After that, the box gets the tunnel's token from the app and opens the tunnel. The page should say **Online** within a few minutes.
+
+The address is locked before it exists, and leads nowhere until the lock was seen to work. You never see the two secrets, and neither is ever in a command or a log.
+
+If something goes wrong, the page says what:
+
+- **A step failed.** What the run had made is deleted again. Start again.
+- **It couldn't clean up, or was cut off, or Cloudflare didn't say how a step went.** The page shows the name of what may still be there. The next setup deletes that first, and shows it in the plan. It only knows its own things, by the ID that Cloudflare gave them or by their random name, so it never touches anything else.
+- **Nothing was deleted, because something changed.** You've used the setup's things for something else, such as another address on its tunnel, another policy on its application, or its service token for another application. Undo that. Or select **Forget them**, and delete them in Cloudflare's dashboard yourself.
+- **The sign-in may still be active.** Nobody has it any more, but it's better ended: use the link on the page. Otherwise it runs out by itself. Cloudflare's docs don't say how long that takes. It tells the app at each sign-in, and the page shows the time.
+- **It keeps waiting for the box.** `serve` looks for its tunnel for half an hour after it starts. Check that agent-tools is up to date and `cloudflared` is installed, restart it with `sudo systemctl restart agent-tools-serve`, and see what `journalctl -u agent-tools-serve -n 20` says.
+- **Cloudflare refuses the service token although it's right.** Look at **Security**, **Events** in the dashboard. Its bot protection may be blocking the hosted app, and then needs an exception for this address.
+
+### Or make the tunnel by hand
+
+Instead of step 3, for when it doesn't work, or when you want other names or another port. Do these in this order. The lock comes before the address works, so the address is never open.
+
+**Make the service token**
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Zero Trust**, **Access controls**, **Service credentials**, **Service Tokens**, and select **Create Service Token**.
 2. Name it `agent-tools`, pick a duration, and select **Generate token**.
 3. Copy the client ID and the client secret into your password manager. Cloudflare shows the secret once. Note the day it expires.
 
-### 4. Lock the address
+**Lock the address**
 
 Pick an address, such as `home-box.<your domain>`.
 
 1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
 2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
-3. Leave **401 Response for Service Auth policies** off. The setup in step 6 only sends the token to an address where it recognizes Cloudflare Access.
+3. Leave **401 Response for Service Auth policies** off. The Home box page only sends the token to an address where it recognizes Cloudflare Access.
 
-### 5. Make the tunnel
+**Make the tunnel**
 
 1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-box`.
-2. Pick your operating system and run the commands it shows on the box. They install `cloudflared` as a service that starts with the machine.
-3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the address from step 4, and `http://127.0.0.1:8765` as the service URL.
+2. Pick your operating system and run the commands it shows on the box. They run `cloudflared` as a service that starts with the machine.
+3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the same address, and `http://127.0.0.1:8765` as the service URL. If `serve` runs with another `--port`, use that.
 
 `systemctl status cloudflared` on the box should say `active`, and the dashboard should call the tunnel `Healthy`. Don't set cloudflared's log level to `debug`: it would log the service token.
 
-### 6. Connect the two
+**Connect the two**
 
-1. Open https://tools.uptonm.dev/home-box. Choose the box under **Machine**, and enter the address, the client ID and the client secret.
+1. Open https://tools.uptonm.dev/home-box and then **Or make the tunnel by hand**. Choose the box under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
-
-If Cloudflare refuses the service token although it's right, look at **Security**, **Events** in the dashboard. Its bot protection may be blocking the hosted app, and then needs an exception for this address.
 
 ### Afterwards
 
 - **To update the box**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A box with v18 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. The box never updates itself. The Home box page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
-- **To replace the Cloudflare token**, make a new one as in step 3 and add it to the policy. Then select **Replace** on the Home box page, and delete the old one on Cloudflare.
+- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then select **Replace** on the Home box page, and delete the old one on Cloudflare.
 - **To replace our token**, select **Replace** next to it. The box picks up the new one by itself.
+- **To start over, or for another box or address**, select **Remove home box**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the box: within a minute or two it notices that its tunnel is gone, and opens the new one.
 - **If the box is lost**, revoke its machine on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
 
 ## Find a device at home
