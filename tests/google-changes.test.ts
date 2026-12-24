@@ -77,16 +77,11 @@ test("whatever others get to see, or can't be undone, always asks", () => {
   const free = CHANGING.filter(({ alwaysAsks }) => !alwaysAsks);
   expect(free.map(({ name }) => name.replace("google_", "")).sort()).toEqual([
     "calendar_create_event",
-    "drive_append_rows",
-    "drive_append_to_doc",
     "drive_copy_file",
     "drive_create_doc",
     "drive_create_folder",
     "drive_create_sheet",
-    "drive_rename_file",
-    "drive_replace_in_doc",
     "drive_upload_file",
-    "drive_write_cells",
     "gmail_create_draft",
     "gmail_create_label",
   ]);

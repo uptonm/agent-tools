@@ -43,10 +43,6 @@ export const gmailTools: readonly Tool[] = [
   ...createFilterTool,
   ...deleteFilterTool,
   ...getProfileTool,
-];
-
-/** For writing and sending. A part of its own, so sorting mail can have another level. */
-export const gmailWriteTools: readonly Tool[] = [
   createDraftTool,
   updateDraftTool,
   sendDraftTool,

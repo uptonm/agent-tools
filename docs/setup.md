@@ -30,6 +30,7 @@ This works on Linux and on a Mac with Apple silicon, without sudo and without a 
 
 - Changing something needs `--confirm`. That stops a slip, and nobody who means it.
 - https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
+- **Home Connection's own sign-in is different.** It belongs to a service that's always on, so it can't use any tool. All it can do is get its own keys, ask whether Home Connection works, and get a newer CLI. The Machines page says which one it is. If you run `agent-tools serve` as your own user, that sign-in is limited in the same way, until you run `agent-tools login` again.
 - So sign in only machines where you trust everything that runs as your user. To take a machine's access away, press **Revoke** at https://tools.uptonm.dev/machines. It counts right away.
 
 ## Get the values `home` already has
@@ -320,7 +321,7 @@ What the boxes allow:
 | `calendar.events`      | Plan, change and delete events, and answer invitations          |
 | `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, events with guests, and moving, sharing and trashing files. Google sometimes asks once more by itself, and then you answer that one too.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, events with guests, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself, and then you answer that one too.
 
 A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
 
@@ -582,14 +583,16 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
 
-With that one press it gets the defaults, which the page shows you first. Each service has its own: lights and music are on Allow, for example, most of what can change something is on Ask me, and mail and cameras are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+With that one press it gets the defaults, which the page shows you first. Each service has its own: Home Assistant, Sonos and Linear are on Allow, for example, most others on Ask me, and Gmail, Drive and Protect are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
 
-On the same page you can disconnect an agent, and choose a level for each service. Some services have parts with a level each: Google has Gmail, Calendar and Drive, and next to each of them what writes, plans or shares. All of it counts from the agent's next call.
+On the same page you can disconnect an agent, and choose a level for each service. Google has three, for Gmail, Calendar and Drive. All of it counts from the agent's next call. When a newer Agent Tools can do more with a service, the level you chose counts for that too.
 
 - **Off:** it can't use the service, and doesn't see its tools.
 - **Read:** it looks and changes nothing.
 - **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking. A few tools still ask you each time, such as sending a message or changing a DNS record. The page names them.
+- **Allow:** it looks and changes, without asking.
+
+Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Read too. The page names them all.
 
 **Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
 

@@ -27,10 +27,6 @@ export const driveTools: readonly Tool[] = [
   ...exportFileTool,
   readSheetTool,
   listFileAccessTool,
-];
-
-/** For changing files. A part of its own, so agents can read files without it. */
-export const driveFileTools: readonly Tool[] = [
   uploadFileTool,
   createFolderTool,
   createDocTool,

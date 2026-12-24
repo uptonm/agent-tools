@@ -16,10 +16,6 @@ export const calendarTools: readonly Tool[] = [
   ...getEventTool,
   ...listCalendarsTool,
   ...getFreeBusyTool,
-];
-
-/** For changing events. A part of its own, because looking can start without asking. */
-export const calendarEventTools: readonly Tool[] = [
   createEventTool,
   createMeetingTool,
   updateEventTool,

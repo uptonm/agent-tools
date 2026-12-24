@@ -36,6 +36,20 @@ interface ToolBasics<Input extends z.ZodObject, Context> {
 interface ReadTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "read";
+  readonly alwaysAsks?: false;
+}
+
+/**
+ * A look at something so private that the owner approves each of an agent's
+ * calls, whatever its level: a camera's picture, a log that can hold secrets,
+ * or who visited. It takes no `confirm`, because it changes nothing.
+ */
+interface PrivateReadTool<Input extends z.ZodObject, Context>
+  extends ToolBasics<Input, Context> {
+  readonly effect: "read";
+  readonly alwaysAsks: true;
+  /** What it's about to look at, for the owner: "get the picture of camera ...". */
+  action(input: z.output<Input>): string;
 }
 
 /** Gets a `confirm` input, and doesn't run without it. */
@@ -75,7 +89,9 @@ export interface PreviewedTool<Input extends z.ZodObject, Context = ToolContext>
 
 /** `Context` is what `run` gets. Connectors can prepare their own. */
 export type ToolDefinition<Input extends z.ZodObject, Context = ToolContext> =
-  ReadTool<Input, Context> | ChangingTool<Input, Context>;
+  | ReadTool<Input, Context>
+  | PrivateReadTool<Input, Context>
+  | ChangingTool<Input, Context>;
 
 export interface ToolSummary {
   readonly action: string;
@@ -87,7 +103,7 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly effect: ToolEffect;
-  /** Never for a `read`. */
+  /** Whether the owner approves each of an agent's calls, also of one that only looks. */
   readonly alwaysAsks: boolean;
   /** Whether a refusal says more than `action`, after a look at what is there now. */
   readonly hasPreview: boolean;
@@ -105,7 +121,8 @@ export interface Tool {
   check(input: unknown): void;
   /**
    * What a call would do, in a few words: "comment on issue ENG-18". Looks
-   * nothing up. Only a tool that changes something has it. Throws for bad input.
+   * nothing up. Every tool has it that the owner may have to approve. Throws for
+   * bad input.
    */
   actionOf?(input: unknown): string;
   /**
@@ -155,6 +172,8 @@ export function defineTool<Input extends z.ZodObject>(
 
   const secretInputs =
     definition.effect === "read" ? undefined : definition.secretInputs;
+
+  const action = "action" in definition ? definition.action : undefined;
 
   /** Takes the call's own secrets out of a text about it, whoever wrote that: the tool, or the service in an error. */
   function withoutSecrets(text: string, rawInput: unknown): string {
@@ -211,7 +230,7 @@ export function defineTool<Input extends z.ZodObject>(
     name,
     description,
     effect,
-    alwaysAsks: definition.effect !== "read" && definition.alwaysAsks,
+    alwaysAsks: definition.alwaysAsks ?? false,
     hasPreview: "preview" in definition,
     returnsFile: definition.returnsFile ?? false,
     privateInputs: definition.privateInputs,
@@ -242,13 +261,13 @@ export function defineTool<Input extends z.ZodObject>(
         throw new ToolError("confirmation_required", refusal, { preview });
       });
     },
-    ...(definition.effect !== "read" && {
+    ...(action && {
       actionOf: (rawInput: unknown) =>
-        withoutSecrets(definition.action(prepare(rawInput).values), rawInput),
+        withoutSecrets(action(prepare(rawInput).values), rawInput),
       async describe(rawInput: unknown, context: ToolContext) {
         const { values } = prepare(rawInput);
         return {
-          action: withoutSecrets(definition.action(values), rawInput),
+          action: withoutSecrets(action(values), rawInput),
           preview: await guarded(rawInput, () =>
             previewOf(values, rawInput, context),
           ),

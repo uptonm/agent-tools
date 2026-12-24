@@ -55,7 +55,7 @@ export const renameFileTool = defineServerTool("driveFiles", {
   name: "google_drive_rename_file",
   description: "Rename a file or folder in Google Drive. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  alwaysAsks: true,
   input: z.strictObject({ file, name: name.describe("The new name.") }),
   action: ({ file, name }) => `rename ${file} to ${name} in Drive`,
   preview: async ({ file }, google) =>

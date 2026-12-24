@@ -59,12 +59,16 @@ beforeEach(resetSpotify);
 
 const CHANGING = spotify.tools.filter(({ effect }) => effect !== "read");
 
-test("13 tools look and 13 change something, and what takes away always asks", () => {
+test("13 tools look and 13 change something, and what takes away or is public always asks", () => {
   expect(spotify.tools).toHaveLength(26);
   expect(CHANGING).toHaveLength(13);
   expect(
     CHANGING.filter(({ alwaysAsks }) => alwaysAsks).map(({ name }) => name),
-  ).toEqual(["spotify_remove_from_playlist", "spotify_unsave"]);
+  ).toEqual([
+    "spotify_update_playlist",
+    "spotify_remove_from_playlist",
+    "spotify_unsave",
+  ]);
 });
 
 test("nothing changes without confirm", async () => {

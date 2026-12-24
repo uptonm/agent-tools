@@ -139,11 +139,11 @@ test("the owner says no", async () => {
   const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
   const page = await see(owner);
   expect(await press(owner, page, "Deny", id)).toContain(
-    "Denied. Nothing was changed.",
+    "Denied. It didn't run.",
   );
   // From a tab that was still open.
   expect(await press(owner, page, "Approve", id)).toContain(
-    "Denied. Nothing was changed.",
+    "Denied. It didn't run.",
   );
   expect(await countComments("ENG-15")).toBe(0);
   expect(await agent.answer(id)).toMatchObject({

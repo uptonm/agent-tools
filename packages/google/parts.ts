@@ -1,8 +1,9 @@
 import type { Part } from "@agent-tools/internal";
-import { calendarEventTools, calendarTools } from "./tools/calendar";
-import { driveFileTools, driveTools } from "./tools/drive";
-import { gmailTools, gmailWriteTools } from "./tools/gmail";
+import { calendarTools } from "./tools/calendar";
+import { driveTools } from "./tools/drive";
+import { gmailTools } from "./tools/gmail";
 
+/** The only connector with several levels: an agent that plans a day has no need for the mail. */
 export const parts: readonly [Part, ...Part[]] = [
   {
     id: "google/gmail",
@@ -11,33 +12,15 @@ export const parts: readonly [Part, ...Part[]] = [
     tools: gmailTools,
   },
   {
-    id: "google/gmail-write",
-    label: "Gmail: write and send",
-    startsWith: "off",
-    tools: gmailWriteTools,
-  },
-  {
     id: "google/calendar",
     label: "Calendar",
-    startsWith: "read",
-    tools: calendarTools,
-  },
-  {
-    id: "google/calendar-events",
-    label: "Calendar: change events",
     startsWith: "ask",
-    tools: calendarEventTools,
+    tools: calendarTools,
   },
   {
     id: "google/drive",
     label: "Drive",
     startsWith: "off",
     tools: driveTools,
-  },
-  {
-    id: "google/drive-files",
-    label: "Drive: change and share files",
-    startsWith: "off",
-    tools: driveFileTools,
   },
 ];

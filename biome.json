@@ -9,7 +9,8 @@
     "includes": [
       "**",
       "!packages/design-kit/export",
-      "!packages/design-kit/built"
+      "!packages/design-kit/built",
+      "!docs/specs"
     ]
   },
   "formatter": {

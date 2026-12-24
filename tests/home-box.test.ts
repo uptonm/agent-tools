@@ -494,6 +494,37 @@ test("the owner sees what is there now before a change at home, and approves onl
   });
 }, 30_000);
 
+test("an agent gets a camera's picture only once the owner approved it", async () => {
+  const owner = createBrowser(OWNER);
+  const agent = await (await createAgents(stack, database))(["assistant"]);
+  const SNAPSHOT = "assistant_get_camera_snapshot";
+  assistant.calls.length = 0;
+  const asked = await agent.ask(SNAPSHOT, { camera: "camera.door" });
+  const page = visible(await readPage("/approvals"));
+  expect(page).toContain("get the current picture of camera.door");
+  expect(page).toContain("It only looks, and the agent gets what is there");
+  expect(page).not.toContain("It runs at home");
+  expect(assistant.calls).toEqual([]);
+
+  await owner.submit("/approvals", ">Approve<");
+  const answer = await agent.answer(asked);
+  expect(answer).toMatchObject({
+    ok: true,
+    output: { file: { mimeType: "image/jpeg" } },
+  });
+  expect(visible(await readPage("/approvals"))).toContain(
+    "Approved, and done.",
+  );
+  // The next picture is another one, so it asks again. A machine never does.
+  const again = await agent.ask(SNAPSHOT, { camera: "camera.door" });
+  expect(again).not.toBe(asked);
+  await owner.submit("/approvals", ">Deny<");
+  const { isError } = await clients.callMcp(await laptop.token(), SNAPSHOT, {
+    camera: "camera.door",
+  });
+  expect(isError).toBe(false);
+}, 30_000);
+
 test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {
   await disconnectAssistant();
   assistant.signIn.state.expiresIn = 60;
@@ -614,8 +645,60 @@ test("a change goes home with the names that this app needs, and a read without"
   });
 });
 
+test("the sign-in that serve runs with can't use any tool, and the owner's CLI still can", async () => {
+  // One where nothing was set up yet: it's limited as soon as `serve` asks for its token.
+  const other = await clients.createSignedInMachine();
+  const isOpen = async (machine: typeof laptop) =>
+    (await machine.run("assistant", "get-config")).exitCode === 0;
+  expect(await isOpen(other)).toBe(true);
+  expect(await homeBoxToken(await other.token())).toEqual({ token: null });
+
+  const ONLY = "This sign-in is only for Home Connection";
+  for (const machine of [box, other]) {
+    const headers = {
+      authorization: `Bearer ${await machine.token()}`,
+      "content-type": "application/json",
+    };
+    const ask = (path: string, body?: object) =>
+      fetch(`${stack.app}${path}`, {
+        method: body ? "POST" : "GET",
+        headers,
+        ...(body && { body: JSON.stringify(body) }),
+      });
+    for (const [path, body] of [
+      ["/api/tools"],
+      ["/api/connectors"],
+      ["/api/mcp"],
+      ["/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" }],
+      ["/api/tools/assistant_get_config", {}],
+      ["/api/tools/sonos_notify", { confirm: true }],
+    ] as [string, object?][]) {
+      const refused = await ask(path, body);
+      expect([path, refused.status]).toEqual([path, 403]);
+      expect(await refused.text()).toStartWith(ONLY);
+    }
+    // What `serve` and its commands need.
+    expect((await askStatus(machine)).status).toBe(200);
+    expect((await ask("/api/cli/release")).status).toBe(200);
+    expect(await (await ask("/api/machines")).json()).toEqual({
+      answer: "connected",
+    });
+    const viaCli = await machine.run("assistant", "get-config");
+    expect(viaCli.stderr).toStartWith(`not_allowed: ${ONLY}`);
+    expect(viaCli.stderr).toContain("agent-tools login");
+  }
+  expect(await isOpen(laptop)).toBe(true);
+
+  const machines = visible(await readPage("/machines"));
+  expect(machines.split("Only for Home Connection.").length - 1).toBe(2);
+  // Signing in again gives the CLI there a sign-in of its own.
+  expect((await other.login()).exitCode).toBe(0);
+  expect(await isOpen(other)).toBe(true);
+}, 30_000);
+
 test("only the chosen machine gets the token", async () => {
-  expect(await homeBoxToken(await laptop.token())).toEqual({ token: null });
+  const other = await clients.createSignedInMachine();
+  expect(await homeBoxToken(await other.token())).toEqual({ token: null });
   const stranger = await fetch(`${stack.app}/api/home-box/token`, {
     method: "POST",
     headers: { authorization: "Bearer atm_guess" },
@@ -850,14 +933,11 @@ test("a self-signed certificate works only once it's accepted", async () => {
 
 test("an older box says so, and still runs the tools it has", async () => {
   const older = await buildEditedCli(stack.folder, async (repo) => {
-    const partsPath = join(repo, "packages/assistant/parts.ts");
-    const partsSource = await Bun.file(partsPath).text();
-    const hasOneLess = partsSource.replace(
-      "      triggerAutomationTool,\n",
-      "",
-    );
-    expect(hasOneLess).not.toBe(partsSource);
-    await Bun.write(partsPath, hasOneLess);
+    const toolsPath = join(repo, "packages/assistant/tools/index.ts");
+    const toolsSource = await Bun.file(toolsPath).text();
+    const hasOneLess = toolsSource.replace("  triggerAutomationTool,\n", "");
+    expect(hasOneLess).not.toBe(toolsSource);
+    await Bun.write(toolsPath, hasOneLess);
     // It knew one path, and refused the others.
     const servePath = join(repo, "apps/cli/serve/index.ts");
     const serveSource = await Bun.file(servePath).text();

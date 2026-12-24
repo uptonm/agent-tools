@@ -64,7 +64,7 @@ export function defineServerTool<Input extends z.ZodObject>(
     run,
     preview: async (input, context) =>
       definition.preview(input, await connectServers(access, context)),
-  });
+  } satisfies PreviewedTool<Input>);
 }
 
 /** The same through Google's own servers, with whatever is different about it there. */

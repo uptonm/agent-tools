@@ -113,9 +113,11 @@ export async function Request({ request, notRun, isAlone }: Props) {
       <Details {...{ request, found, inputs, preview }} isWaiting />
       {tried.ok ? (
         <InlineAlert tone="neutral">
-          {found.connector.runsOn === "home-box" &&
-            preview === undefined &&
-            "It runs at home, and nobody looked up what is there now. "}
+          {found.tool.effect === "read"
+            ? "It only looks, and the agent gets what is there when you approve. "
+            : found.connector.runsOn === "home-box" &&
+              preview === undefined &&
+              "It runs at home, and nobody looked up what is there now. "}
           {found.tool.effect === "destructive" &&
             "It replaces or removes something. "}
           This runs once, exactly as shown.
@@ -293,7 +295,9 @@ function Ended({
         <InlineAlert tone="danger" title="Approved, but it didn't work:">
           <Untrusted text={ending.message} />
           <p className={styles.next}>
-            {`Look in ${label} whether something changed anyway. To try it again, the agent has to ask again.`}
+            {found?.tool.effect !== "read" &&
+              `Look in ${label} whether something changed anyway. `}
+            To try it again, the agent has to ask again.
           </p>
         </InlineAlert>
       ) : (

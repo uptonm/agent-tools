@@ -33,6 +33,8 @@ function appOf({ clientId, clientSecret }: Values) {
 export const connection: OAuthSignIn = {
   kind: "oauth",
   oldFields: ["clientId", "clientSecret"],
+  pageNote:
+    "Spotify will ask for more than the tools can do today: also to control what's playing, and to change your playlists and your library. The tools for that come later.",
 
   app: {
     fields: Object.keys(appFields),

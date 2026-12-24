@@ -9,7 +9,7 @@ export const updatePlaylistTool = defineSpotifyTool({
   description:
     "Change the name or the description of one of my Spotify playlists. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  alwaysAsks: true,
   input: z
     .strictObject({
       playlist: ref("playlist"),

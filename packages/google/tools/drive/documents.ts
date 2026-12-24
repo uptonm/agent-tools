@@ -30,7 +30,7 @@ export const appendToDocTool = defineServerTool("driveFiles", {
   description:
     "Add text at the end of a Google Doc, as a new paragraph. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  alwaysAsks: true,
   input: z.strictObject({
     file,
     text: z.string().min(1).describe("The text. Plain."),
@@ -68,7 +68,7 @@ export const replaceInDocTool = defineServerTool("driveFiles", {
   description:
     "Replace a text everywhere in a Google Doc. Capital letters count. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  alwaysAsks: true,
   input: z.strictObject({
     file,
     find: z

@@ -23,5 +23,5 @@ export function defineSpotifyTool<Input extends z.ZodObject>(
     run,
     preview: async (input, context) =>
       definition.preview(input, await connect(context)),
-  });
+  } satisfies PreviewedTool<Input>);
 }

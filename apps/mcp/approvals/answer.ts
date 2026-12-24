@@ -14,7 +14,7 @@ const inputSchema = z.strictObject({
 export const ANSWER_TOOL = {
   name: "get_approval_result",
   description:
-    "Get the result of a change that the owner had to approve first: the tool's own answer, or that it's still waiting, was denied or ran out. Only your own requests.",
+    "Get the result of a call that the owner had to approve first: the tool's own answer, or that it's still waiting, was denied or ran out. Only your own requests.",
   effect: "read" as const,
   inputSchema: z.toJSONSchema(inputSchema, { io: "input" }),
 };
@@ -22,16 +22,16 @@ export const ANSWER_TOOL = {
 /** What to tell the agent when there's no answer of the tool itself. */
 const EXPLANATIONS: Record<ApprovalStatus, string> = {
   waiting:
-    "The owner hasn't decided yet. Nothing was changed. Check again later, and don't send the call again.",
+    "The owner hasn't decided yet. It didn't run. Check again later, and don't send the call again.",
   denied:
-    "The owner said no. Nothing was changed. Don't ask for the same again, unless they tell you to.",
-  expired: `The owner didn't decide within ${HOURS_TO_DECIDE} hours. Nothing was changed. Ask again only if it's still needed.`,
+    "The owner said no. It didn't run. Don't ask for the same again, unless they tell you to.",
+  expired: `The owner didn't decide within ${HOURS_TO_DECIDE} hours. It didn't run. Ask again only if it's still needed.`,
   cancelled:
-    "This can't run any more, because your access, the service's connection or the tool changed after you asked. Nothing was changed. Ask again if it's still needed.",
+    "This can't run any more, because your access, the service's connection or the tool changed after you asked. It didn't run. Ask again if it's still needed.",
   running: "The owner approved it, and it's running now. Check again soon.",
   done: "The owner approved it, and it ran. Its answer was already deleted.",
   unknown:
-    "The owner approved it, but the server stopped before it had an answer. The change may have been made, so check before you ask again.",
+    "The owner approved it, but the server stopped before it had an answer. It may have run, so check before you ask again.",
 };
 
 /** An agent sees its own requests only. A machine never has any. */

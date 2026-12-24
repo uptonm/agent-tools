@@ -51,6 +51,10 @@ async function send<Schema extends z.ZodType>(
   if (response.status === 401) {
     throw new ToolError("signed_out", refusal);
   }
+  const isText = response.headers.get("content-type")?.startsWith("text/plain");
+  if (response.status === 403 && isText) {
+    throw new ToolError("not_allowed", await response.text());
+  }
   const parsed = schema.safeParse(await response.json().catch(() => undefined));
   if (!response.ok || !parsed.success) {
     throw new ToolError(

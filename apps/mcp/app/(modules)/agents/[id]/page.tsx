@@ -8,7 +8,7 @@ import {
   SectionHeader,
   StatusIndicator,
 } from "@agent-tools/design-kit";
-import type { Part } from "@agent-tools/internal";
+import { type Part, partsOf } from "@agent-tools/internal";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { z } from "zod";
@@ -26,7 +26,7 @@ import { ServiceTile } from "../../../../services/service-tile";
 import { ago, agoAfter, dayOf } from "../../../../time";
 import { Untrusted } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
-import { Access, aboutLevel } from "../access";
+import { aboutLevel, LevelRow } from "../access";
 import { allow, choose, disconnect, reset } from "../actions";
 import { AlwaysAsks, Defaults } from "../defaults";
 import {
@@ -229,16 +229,16 @@ function Title({
 
 /** What it may do with each connector. */
 function Levels({ agent, entries }: { agent: Agent; entries: Entry[] }) {
-  const rowOf = ({ connector }: Entry) => (
-    <Access
-      key={connector.service}
-      agent={agent}
-      connector={connector}
-      lead={<ServiceTile service={connector.service} size={32} />}
-      title={connector.label}
-      about={(part) => aboutOn(agent, part, connector.tools.length)}
-    />
-  );
+  const rowsOf = ({ connector }: Entry) =>
+    partsOf(connector).map((part) => (
+      <LevelRow
+        key={part.id}
+        {...{ agent, connector, part }}
+        lead={<ServiceTile service={connector.service} size={32} />}
+        title={part.label}
+        about={aboutOn(agent, part)}
+      />
+    ));
   const places = (["hosted", "home-box"] as const).map((place) => ({
     place,
     here: entries.filter(
@@ -259,7 +259,7 @@ function Levels({ agent, entries }: { agent: Agent; entries: Entry[] }) {
               })}
             />
             <Card flush>
-              <div className={styles.rows}>{here.map(rowOf)}</div>
+              <div className={styles.rows}>{here.flatMap(rowsOf)}</div>
             </Card>
           </section>
         ))}
@@ -281,7 +281,7 @@ function Levels({ agent, entries }: { agent: Agent; entries: Entry[] }) {
               them.
             </p>
             <div className={`${styles.rows} ${styles.folded}`}>
-              {later.map(rowOf)}
+              {later.flatMap(rowsOf)}
             </div>
           </Fold>
         )}
@@ -291,8 +291,7 @@ function Levels({ agent, entries }: { agent: Agent; entries: Entry[] }) {
 }
 
 /** How many tools that is. A phone says what the level means instead, as it has no room for all levels. */
-function aboutOn(agent: Agent, part: Part | undefined, all: number): ReactNode {
-  if (!part) return count(all);
+function aboutOn(agent: Agent, part: Part): ReactNode {
   const asks = alwaysAskIn(part).length;
   return (
     <>
