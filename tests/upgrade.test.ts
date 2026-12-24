@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  setDefaultTimeout,
   test,
 } from "bun:test";
 import {
@@ -25,6 +26,9 @@ import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
+
+// Bun's 5 seconds are too few for some of these on GitHub, and it then stops what the next tests need.
+setDefaultTimeout(20_000);
 
 let stack: LocalStack;
 let clients: Awaited<ReturnType<typeof createClients>>;

@@ -33,11 +33,18 @@ test("without a domain of its own, the server says so instead of guessing", () =
   }
 });
 
-test("signing in depends on every name that Clerk uses in our domain", () => {
-  const code = `
+// The second is an app of its own at Clerk, next to another one that has the shorter domain.
+test.each(["example.com", "tools.example.com"])(
+  "signing in depends on every name that Clerk uses in our domain, %s",
+  (domain) => {
+    const code = `
     import { clerkHosts } from "./auth/clerk";
     console.log(clerkHosts().join(" "));`;
-  expect(run(code, {})).toBe(
-    "clerk.example.com accounts.example.com clkmail.example.com clk._domainkey.example.com clk2._domainkey.example.com\n",
-  );
-});
+    const key = Buffer.from(`clerk.${domain}$`).toString("base64");
+    expect(
+      run(code, { NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_live_${key}` }),
+    ).toBe(
+      `clerk.${domain} accounts.${domain} clkmail.${domain} clk._domainkey.${domain} clk2._domainkey.${domain} _dmarc.${domain}\n`,
+    );
+  },
+);
