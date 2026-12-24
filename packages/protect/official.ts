@@ -4,6 +4,7 @@ import {
   type DeviceRequest,
   pathPart,
   ToolError,
+  withWhatStays,
 } from "@agent-tools/internal";
 import { z } from "zod";
 import {
@@ -263,7 +264,10 @@ export function createOfficialClient(device: Device, apiKey: string) {
         return;
       }
       await change("PATCH", "arm-profiles/settings", { armProfileId: id });
-      await change("POST", "arm-profiles/enable");
+      await withWhatStays(
+        "The alarm uses this profile from now on, whether it's armed or not.",
+        () => change("POST", "arm-profiles/enable"),
+      );
     },
 
     async disarm({ isExternal }: Alarm, { id }: AlarmProfile): Promise<void> {

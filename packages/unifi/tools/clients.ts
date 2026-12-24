@@ -1,10 +1,10 @@
 import { z } from "zod";
 import {
-  authorizeGuest,
   planBlock,
+  planGuestAccess,
   planGuestEnd,
   planReconnect,
-  unblockClient,
+  planUnblock,
 } from "../operations/client-control";
 import {
   planClientName,
@@ -46,7 +46,7 @@ export const clientTools = [
     action: ({ client }) => `block ${client}`,
     plan: ({ client }, context) => planBlock(context, client),
   }),
-  defineUnifiTool({
+  definePlannedTool({
     name: "unifi_unblock_client",
     description:
       "Let a blocked client back on the UniFi network. Needs confirm: true.",
@@ -54,7 +54,7 @@ export const clientTools = [
     alwaysAsks: true,
     input: z.strictObject({ client: clientRef }),
     action: ({ client }) => `unblock ${client}`,
-    run: (input, client) => unblockClient(client, input.client),
+    plan: ({ client }, context) => planUnblock(context, client),
   }),
   definePlannedTool({
     name: "unifi_reconnect_client",
@@ -66,7 +66,7 @@ export const clientTools = [
     action: ({ client }) => `kick ${client}`,
     plan: ({ client }, context) => planReconnect(context, client),
   }),
-  defineUnifiTool({
+  definePlannedTool({
     name: "unifi_authorize_guest",
     description:
       "Let a connected client use the UniFi guest network without a voucher or password. Needs confirm: true.",
@@ -83,7 +83,8 @@ export const clientTools = [
     }),
     action: ({ client, minutes }) =>
       `authorize ${client} as a guest for ${minutes ? `${minutes} minutes` : "as long as the site allows"}`,
-    run: (input, client) => authorizeGuest(client, input.client, input.minutes),
+    plan: ({ client, minutes }, context) =>
+      planGuestAccess(context, client, minutes),
   }),
   definePlannedTool({
     name: "unifi_end_guest_access",

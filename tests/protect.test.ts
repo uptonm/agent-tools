@@ -384,6 +384,23 @@ test("a connection without a key or a whole user says what's missing", async () 
   );
 });
 
+test("an alarm that isn't armed after all says what changed anyway", async () => {
+  fake.state.refusesToArm = true;
+  expect(
+    await refusalOf(
+      callWithKey("arm_alarm", { profile: "Away", confirm: true }),
+    ),
+  ).toEndWith(
+    " The alarm uses this profile from now on, whether it's armed or not.",
+  );
+});
+
+test("toggling a light says which way it goes", async () => {
+  expect(await previewOf("toggle_light", { light: "Porch" })).toBe(
+    "Porch is off now. This would turn it on.",
+  );
+});
+
 test("the alarm says what's on now, and only one is armed at a time", async () => {
   expect(await previewOf("arm_alarm", { profile: "Away" })).toBe(
     'The alarm is off now. This would arm "Away", 60 seconds later.',

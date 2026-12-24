@@ -5,6 +5,12 @@ import { getToChange, lights } from "./collections";
 const ledLevelOf = (percent: number) =>
   Math.max(1, Math.round((percent / 100) * 6));
 
+/** Which way a toggle would turn it. */
+export async function describeToggle(client: ProtectClient, ref: string) {
+  const { name, isLightOn } = await getToChange(client, lights, ref);
+  return `${name} is ${isLightOn ? "on" : "off"} now. This would turn it ${isLightOn ? "off" : "on"}.`;
+}
+
 /** `isOn` left out turns it the other way. */
 export async function setLight(
   client: ProtectClient,

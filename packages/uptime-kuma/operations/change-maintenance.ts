@@ -1,4 +1,4 @@
-import { type Plan, ToolError } from "@agent-tools/internal";
+import { type Plan, ToolError, withWhatStays } from "@agent-tools/internal";
 import { z } from "zod";
 import { parseKuma } from "../client";
 import { findPage } from "./change-incidents";
@@ -71,8 +71,16 @@ export async function planMaintenance(
         }
       } catch (error) {
         // One without its monitors would look like it works.
-        await session.ask("deleteMaintenance", id);
-        throw error;
+        const isGone = await session.ask("deleteMaintenance", id).then(
+          () => true,
+          () => false,
+        );
+        return withWhatStays(
+          isGone
+            ? undefined
+            : `The maintenance ${id} is there without all that it was meant for, and couldn't be deleted again. Delete it.`,
+          () => Promise.reject(error),
+        );
       }
       return {
         maintenance: {

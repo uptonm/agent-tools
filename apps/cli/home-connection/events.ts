@@ -64,6 +64,13 @@ export type Event =
   /** The last one. */
   | {
       event: "result";
-      result: "online" | "waiting" | "offline" | "done" | "nothing-changed";
+      result:
+        | "online"
+        | "waiting"
+        | "offline"
+        | "done"
+        /** It stopped before the end, and what's done stays. */
+        | "unfinished"
+        | "nothing-changed";
       text: string;
     };

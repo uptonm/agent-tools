@@ -31,10 +31,22 @@ export async function planBlock(
   };
 }
 
-export async function unblockClient(client: UnifiClient, ref: string) {
-  const { mac, name } = await findKnown(client, ref);
-  await client.command("stamgr", { cmd: "unblock-sta", mac });
-  return { client: name, mac, blocked: false };
+export async function planUnblock(
+  { client }: UnifiContext,
+  ref: string,
+): Promise<Plan> {
+  const found = await findKnown(client, ref);
+  const { mac, name } = found;
+  return {
+    description: lines(
+      `Now: ${describeClient(found)}`,
+      "Would change: no longer blocked, so it can get on the network again",
+    ),
+    async apply() {
+      await client.command("stamgr", { cmd: "unblock-sta", mac });
+      return { client: name, mac, blocked: false };
+    },
+  };
 }
 
 /** Kicks it off the network. Most devices come straight back. */
@@ -67,18 +79,26 @@ async function setGuestAccess(
   await client.official.post(`${path}/actions`, input, z.unknown());
 }
 
-export async function authorizeGuest(
-  client: UnifiClient,
+export async function planGuestAccess(
+  { client }: UnifiContext,
   ref: string,
   minutes: number | undefined,
-) {
+): Promise<Plan> {
   const found = await findConnected(client, ref);
-  await setGuestAccess(client, found, {
-    action: "AUTHORIZE_GUEST_ACCESS",
-    ...(minutes !== undefined && { timeLimitMinutes: minutes }),
-  });
   const { mac, name } = found;
-  return { client: name, mac, authorized: true, minutes: minutes ?? null };
+  return {
+    description: lines(
+      `Now: ${describeClient(found)}`,
+      `Would change: on the guest network without a voucher or password, ${minutes === undefined ? "for as long as the site allows" : `for ${minutes} minutes`}`,
+    ),
+    async apply() {
+      await setGuestAccess(client, found, {
+        action: "AUTHORIZE_GUEST_ACCESS",
+        ...(minutes !== undefined && { timeLimitMinutes: minutes }),
+      });
+      return { client: name, mac, authorized: true, minutes: minutes ?? null };
+    },
+  };
 }
 
 export async function planGuestEnd(

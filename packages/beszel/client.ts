@@ -89,7 +89,16 @@ function refusalOf(answer: DeviceAnswer): ToolError {
   const reasons = Object.entries(data?.data ?? {}).map(
     ([field, { message }]) => `${field}: ${message}`,
   );
-  const why = [data?.message, ...reasons].filter(Boolean).join(" ");
+  const why = [
+    data?.message,
+    ...reasons,
+    // Then it broke halfway, and didn't refuse.
+    ...(status >= 500
+      ? ["The change may have been made, so check before trying again."]
+      : []),
+  ]
+    .filter(Boolean)
+    .join(" ");
   return new ToolError(
     status === 400 ? "invalid_input" : "upstream",
     `Beszel refused the change (${status}). ${why}`.trim(),
