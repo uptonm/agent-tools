@@ -1,4 +1,5 @@
 import { discord } from "@agent-tools/discord";
+import { google } from "@agent-tools/google";
 import type { Connector, Tool } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
 import { spotify } from "@agent-tools/spotify";
@@ -10,6 +11,7 @@ export const connectors: readonly Connector[] = [
   vercel,
   discord,
   spotify,
+  google,
 ];
 
 /** Every tool. The CLI and the MCP server both read this. */

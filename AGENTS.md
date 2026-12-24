@@ -11,6 +11,7 @@
    - `kind: "secret"` is never shown again once saved. `kind: "setting"` is.
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
    - The Connectors page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
+   - A service that is connected on its own page, with OAuth, also exports a `signIn`, as `packages/google/sign-in.ts` does. The page then gets a Connect button, and the hosted app checks the state and saves the result.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
 5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
@@ -32,6 +33,7 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 - **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. MCP clients see this as annotations and may ask the user first.
 - **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
+- **Text from strangers**, such as mail, is marked as data and not instructions, as `packages/google/untrusted.ts` does.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.
 - **Files:** a tool that returns one sets `returnsFile: true` and returns `{ file: toolFile(name, mimeType, bytes) }`, next to any other fields. MCP clients get an image or an embedded file. The CLI saves it, or takes `--out <path>` or `--stdout`. An input made with `fileInput()` takes base64, and its CLI flag takes a path. Files can be up to 3 MB, because Vercel caps a call at 4.5 MB.
 - **Private text**, such as a message to someone, goes in `privateInputs`. The activity log then keeps only its length.

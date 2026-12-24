@@ -1,0 +1,26 @@
+import { decrypt, encrypt } from "./db/encryption";
+import { settings } from "./settings";
+
+/** Text that passes through the browser, which can't read, change or reuse it elsewhere. */
+
+const labelOf = (userId: string, purpose: string) =>
+  `${userId}/browser/${purpose}`;
+
+export function seal(userId: string, purpose: string, text: string): string {
+  const key = settings().KEY_ENCRYPTION_KEY;
+  return encrypt(key, labelOf(userId, purpose), text);
+}
+
+/** Undefined when it isn't something this app sealed for this user and purpose. */
+export function open(
+  userId: string,
+  purpose: string,
+  sealed: string,
+): string | undefined {
+  try {
+    const key = settings().KEY_ENCRYPTION_KEY;
+    return decrypt(key, labelOf(userId, purpose), sealed);
+  } catch {
+    return undefined;
+  }
+}

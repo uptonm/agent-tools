@@ -112,6 +112,73 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "tts_synthesize_speech",
     note: "A read, because all it makes is the file it returns. Saves speech.mp3 in the current folder, not a temporary one, unless `--out` says where. Speech can be about four minutes long.",
   },
+  "gdrive files list": { tool: "google_drive_list_files" },
+  "gdrive files get": {
+    tool: "google_drive_get_file",
+    note: "Takes an ID or an exact name. home also took part of a name.",
+  },
+  "gdrive files download": {
+    tool: "google_drive_download_file",
+    note: "Up to 3 MB. A larger file gets an error with its link. Only reads, because the CLI saves the file.",
+  },
+  "gdrive files export": {
+    tool: "google_drive_export_file",
+    note: "The same as google_drive_download_file.",
+  },
+  "gmail messages list": {
+    tool: "google_gmail_list_messages",
+    note: "`--details` was `--hydrate`, and takes up to 100 messages.",
+  },
+  "gmail messages get": {
+    tool: "google_gmail_get_message",
+    note: "Text comes decoded, in `text` instead of `data`.",
+  },
+  "gmail messages modify": {
+    tool: "google_gmail_modify_messages",
+    note: "`--trash` is a tool of its own, google_gmail_trash_messages, up to 200 at a time. The preview is google_gmail_count_messages. Refuses over 10,000 messages.",
+  },
+  "gmail messages untrash": {
+    tool: "google_gmail_untrash_messages",
+    note: "Up to 200 at a time. Destructive, because it changes messages.",
+  },
+  "gmail threads list": { tool: "google_gmail_list_threads" },
+  "gmail threads get": {
+    tool: "google_gmail_get_thread",
+    note: "Text comes decoded, in `text` instead of `data`.",
+  },
+  "gmail labels list": { tool: "google_gmail_list_labels" },
+  "gmail labels get": { tool: "google_gmail_get_label" },
+  "gmail labels create": { tool: "google_gmail_create_label" },
+  "gmail labels delete": {
+    tool: "google_gmail_delete_label",
+    note: "Destructive, because it can't be undone.",
+  },
+  "gmail drafts list": { tool: "google_gmail_list_drafts" },
+  "gmail drafts get": {
+    tool: "google_gmail_get_draft",
+    note: "Text comes decoded, in `text` instead of `data`.",
+  },
+  "gmail filters list": {
+    tool: "google_gmail_list_filters",
+    note: "The list is called `filters`, not `filter`.",
+  },
+  "gmail filters create": { tool: "google_gmail_create_filter" },
+  "gmail filters delete": {
+    tool: "google_gmail_delete_filter",
+    note: "Destructive, because it can't be undone.",
+  },
+  "gmail profile": { tool: "google_gmail_get_profile" },
+  "gcal calendars list": { tool: "google_calendar_list_calendars" },
+  "gcal events list": {
+    tool: "google_calendar_list_events",
+    note: "A date means that day in the main calendar's time zone. home used the machine's.",
+  },
+  "gcal events get": { tool: "google_calendar_get_event" },
+  "gcal agenda": { tool: "google_calendar_get_agenda" },
+  "gcal freebusy": {
+    tool: "google_calendar_get_free_busy",
+    note: "A date means that day in the main calendar's time zone, too.",
+  },
 };
 
 const REPLACED_BY_KEY_STORE =
@@ -122,6 +189,8 @@ const REMOVED_BY_SPOTIFY =
 
 /** The commands that won't get a tool, and why. */
 export const NOT_PORTED: Record<string, string> = {
+  "google logout":
+    "Disconnect on the Connectors page does this, and ends the sign-in at Google too. Tools can't change saved keys.",
   "vercel config push": REPLACED_BY_KEY_STORE,
   "vercel config pull": REPLACED_BY_KEY_STORE,
   "vercel config diff": REPLACED_BY_KEY_STORE,

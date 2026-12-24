@@ -4,6 +4,51 @@ What each connector needs before its tools work. Save the values at https://tool
 
 `home config export` shows the settings `home` already has, on the machine where it's set up. `home secrets export --out <file>` writes its secrets to a file in plain text, so delete that file afterwards.
 
+## Google
+
+Gmail, Calendar and Drive share one connector and one sign-in.
+
+| Field               | Where it comes from                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| OAuth client ID     | New, from the steps below                                                                    |
+| OAuth client secret | New, from the steps below                                                                    |
+| sign-in             | The **Connect Google** button. There's nothing to paste, and `home`'s sign-ins can't be used |
+
+**`home`'s client can't be reused.** `home` has a client ID and secret, but for a **Desktop app**, and Google only sends a website's sign-ins to a **Web application** client.
+
+**Use a new Google Cloud project too.** Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). In `home`'s project, that would sign `home` out as well.
+
+1. Open https://console.cloud.google.com/projectcreate, enter `agent-tools` as the name, and select **Create**. It's free and needs no billing account. Check that the new project is the one selected at the top of the page.
+2. Turn on the three APIs. Open each link and select **Enable**:
+   - https://console.cloud.google.com/apis/library/gmail.googleapis.com
+   - https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
+   - https://console.cloud.google.com/apis/library/drive.googleapis.com
+3. Open https://console.cloud.google.com/auth/overview and select **Get started**. Enter `agent-tools` as the app name and your own address as both the support and the contact address. Pick **External** as the audience, then **Create**.
+4. Open https://console.cloud.google.com/auth/audience and select **Publish app**, then **Confirm**. The status must say **In production**. While it says **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). Don't start Google's verification: an app with fewer than 100 users doesn't need it.
+5. Open https://console.cloud.google.com/auth/clients and select **Create client**. Pick **Web application** as the type and enter `agent-tools` as the name. Under **Authorized redirect URIs**, add exactly this, then select **Create**:
+
+   ```
+   https://tools.uptonm.dev/connectors/google/callback
+   ```
+
+6. Copy the client ID and the client secret now. Google shows the secret once.
+7. Open https://tools.uptonm.dev/connectors. Under Google, paste both and select **Save**. Then select **Connect Google** and pick your account.
+8. Google says it hasn't verified this app, because it's your own. Select **Advanced**, then **Go to agent-tools (unsafe)**.
+9. Tick every box, then select **Continue**. A box you leave empty only turns off the tools that need it, and the Connectors page says which. To add it later, select **Connect Google again**.
+
+If the app was still in **Testing** when you connected, connect again after publishing it. The first sign-in still ends after 7 days.
+
+What the boxes allow:
+
+| Google's permission    | What the tools do with it                                                       |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending, which no tool does |
+| `gmail.settings.basic` | Create and delete filters                                                       |
+| `calendar.readonly`    | Read calendars and events                                                       |
+| `drive.readonly`       | Read files                                                                      |
+
+You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use. To use another account, select **Disconnect Google** first.
+
 ## Vercel
 
 | Field           | Where it comes from                                                                                     |
