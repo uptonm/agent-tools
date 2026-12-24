@@ -23,11 +23,11 @@ export interface AccessToken {
 
 const newToken = () => `ahb_${randomBytes(32).toString("base64url")}`;
 
-const labelOf = (userId: string, what: "access" | "token") =>
-  `${userId}/home box ${what}`;
-const lock = (userId: string, what: "access" | "token", secret: string) =>
+type Secret = "access" | "token" | "tunnel";
+const labelOf = (userId: string, what: Secret) => `${userId}/home box ${what}`;
+const lock = (userId: string, what: Secret, secret: string) =>
   seal(settings().KEY_ENCRYPTION_KEY, labelOf(userId, what), secret);
-const unlock = (userId: string, what: "access" | "token", sealed: string) =>
+const unlock = (userId: string, what: Secret, sealed: string) =>
   unseal(settings().KEY_ENCRYPTION_KEY, labelOf(userId, what), sealed);
 
 /** The home box and the machine it is, or undefined before it's set up. */
@@ -45,6 +45,8 @@ export async function findHomeBox(userId: string) {
     accessSecret: unlock(userId, "access", box.encryptedAccessSecret),
     accessExpiresOn: box.accessExpiresOn,
     token: unlock(userId, "token", box.encryptedToken),
+    /** Whether the setup with Cloudflare made the tunnel. */
+    isOurTunnel: box.encryptedTunnelToken !== null,
     lastSeenAt: box.lastSeenAt,
     machine: { name: machine.name, revokedAt: machine.revokedAt },
   };
@@ -64,16 +66,25 @@ export async function homeBoxAddress(
 /** A new box always gets a new token of ours. */
 export async function saveHomeBox(
   userId: string,
-  box: AccessToken & { machineId: string; address: string },
+  box: AccessToken & {
+    machineId: string;
+    address: string;
+    /** Only when we made the tunnel. */
+    tunnelToken?: string;
+  },
+  database: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<void> {
-  const { accessSecret, ...rest } = box;
+  const { accessSecret, tunnelToken, ...rest } = box;
   const values = {
     ...rest,
     encryptedAccessSecret: lock(userId, "access", accessSecret),
     encryptedToken: lock(userId, "token", newToken()),
+    encryptedTunnelToken: tunnelToken
+      ? lock(userId, "tunnel", tunnelToken)
+      : null,
     lastSeenAt: null,
   };
-  await db()
+  await database
     .insert(homeBoxes)
     .values({ userId, ...values })
     .onConflictDoUpdate({ target: homeBoxes.userId, set: values });
@@ -121,15 +132,23 @@ export async function markHomeBoxSeen(userId: string): Promise<void> {
 }
 
 /** Undefined for any machine but the one the owner chose as the home box. */
-export async function homeBoxTokenFor(
+export async function homeBoxTokensFor(
   userId: string,
   machineId: string,
-): Promise<string | undefined> {
+): Promise<{ token: string; tunnelToken: string | null } | undefined> {
   const [row] = await db()
-    .select({ encryptedToken: homeBoxes.encryptedToken })
+    .select({
+      token: homeBoxes.encryptedToken,
+      tunnelToken: homeBoxes.encryptedTunnelToken,
+    })
     .from(homeBoxes)
     .where(
       and(eq(homeBoxes.userId, userId), eq(homeBoxes.machineId, machineId)),
     );
-  return row && unlock(userId, "token", row.encryptedToken);
+  return (
+    row && {
+      token: unlock(userId, "token", row.token),
+      tunnelToken: row.tunnelToken && unlock(userId, "tunnel", row.tunnelToken),
+    }
+  );
 }

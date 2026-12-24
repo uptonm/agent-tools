@@ -86,6 +86,14 @@ export async function startLocalStack(apps: ServiceApps = {}) {
     FAKE_CLOUDFLARE_URL: cloudflare.url,
   };
 
+  let log = "";
+  async function read(stream: ReadableStream<Uint8Array>, isShown: boolean) {
+    for await (const chunk of stream) {
+      log += Buffer.from(chunk).toString();
+      if (isShown) process.stderr.write(chunk);
+    }
+  }
+
   async function startServer(settings: Record<string, string>) {
     const child = Bun.spawn(
       ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
@@ -101,10 +109,12 @@ export async function startLocalStack(apps: ServiceApps = {}) {
             " ",
           ),
         },
-        stdout: "ignore",
-        stderr: "inherit",
+        stdout: "pipe",
+        stderr: "pipe",
       },
     );
+    void read(child.stdout, false);
+    void read(child.stderr, true);
     while (!(await fetch(`${app}/api/cli/sign-in`).catch(() => undefined))) {
       if (child.exitCode !== null) throw new Error("The hosted app stopped.");
       await Bun.sleep(50);
@@ -127,6 +137,8 @@ export async function startLocalStack(apps: ServiceApps = {}) {
     /** The hosted app's settings, for running its scripts. */
     env,
     databaseUrl: postgres.url,
+    /** Everything the hosted app printed. */
+    log: () => log,
     /** For temporary files. Deleted on stop. */
     folder,
     /** What a deploy with other settings does: the app starts again with only these services. */

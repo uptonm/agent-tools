@@ -19,11 +19,16 @@ const KEEP = "offline_access";
 const tokensSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1).optional(),
-  // Cloudflare's docs don't say how long a token lasts, so this has to.
-  expires_in: z.number().positive(),
+  // Cloudflare's docs don't say how long a token lasts. Only this does.
+  expires_in: z.number().positive().optional(),
   scope: z.string().optional(),
 });
 const refusalSchema = z.object({ error: z.string() });
+
+/** Where people end a sign-in by hand. */
+const END_BY_HAND =
+  "https://dash.cloudflare.com/profile/access-management/authorization";
+const UNEXPECTED = "Cloudflare's sign-in sent an unexpected response.";
 
 const WRONG_CLIENT =
   "Cloudflare refused this server's client ID or client secret. Check both, and that the client's token authentication method is Client Secret Basic.";
@@ -71,14 +76,10 @@ async function ask(
   throw new ToolError("upstream", `Cloudflare's sign-in returned ${status}.`);
 }
 
+/** Undefined when there's no token in it. */
 function readTokens(body: unknown) {
   const { data } = tokensSchema.safeParse(body);
-  if (!data) {
-    throw new ToolError(
-      "upstream",
-      "Cloudflare's sign-in sent an unexpected response.",
-    );
-  }
+  if (!data) return undefined;
   const { access_token, refresh_token, expires_in, scope } = data;
   const tokens = {
     accessToken: access_token,
@@ -108,7 +109,11 @@ export function signInPage(
 
 /**
  * Swaps the one-time code for tokens. Cloudflare lets people leave out
- * permissions, so this refuses a sign-in without all of `scopes`, and ends it.
+ * permissions: `problem` is there when some of `scopes` are missing. The
+ * sign-in is there all the same, so whoever gets it has to `end` it.
+ *
+ * Throws `upstream` when Cloudflare didn't say whether there's a sign-in now,
+ * and anything else when there's none.
  */
 export async function exchange(
   { app, redirectUri }: OAuthClient,
@@ -120,18 +125,27 @@ export async function exchange(
     code: string;
   },
   scopes: Scopes,
-): Promise<Tokens> {
+): Promise<{ tokens: Tokens; problem: ToolError | undefined }> {
   if (issuer !== undefined && issuer !== ISSUER) {
     throw new ToolError(
       "unauthorized",
       "This sign-in didn't come from Cloudflare. Start it again.",
     );
   }
+  const unclear = (message: string, cause?: unknown) =>
+    new ToolError(
+      "upstream",
+      `${message} The sign-in may be active all the same. To end it, open ${END_BY_HAND}.`,
+      { cause },
+    );
   const answer = await ask(app, "token", {
     grant_type: "authorization_code",
     code,
     code_verifier: verifier,
     redirect_uri: redirectUri,
+  }).catch((error) => {
+    const isUnclear = error instanceof ToolError && error.code === "upstream";
+    throw isUnclear ? unclear(error.message, error) : error;
   });
   if ("refusal" in answer) {
     throw new ToolError(
@@ -139,19 +153,19 @@ export async function exchange(
       "Cloudflare didn't accept the sign-in. Start it again.",
     );
   }
-  const { tokens, scope } = readTokens(answer.body);
+  const given = readTokens(answer.body);
+  if (!given) throw unclear(UNEXPECTED);
+  const { tokens, scope } = given;
   // Without a `scope`, it's what was asked for: RFC 6749, section 5.1.
   const granted = scope?.split(" ") ?? Object.keys(scopes);
   const missing = Object.keys(scopes).filter((id) => !granted.includes(id));
-  if (missing.length > 0) {
-    await revoke(app, tokens);
-    const names = missing.map((id) => scopes[id]).join(", ");
-    throw new ToolError(
-      "unauthorized",
-      `Cloudflare left out permissions that are needed: ${names}. Start again and allow all of them.`,
-    );
-  }
-  return tokens;
+  if (missing.length === 0) return { tokens, problem: undefined };
+  const names = missing.map((id) => scopes[id]).join(", ");
+  const problem = new ToolError(
+    "unauthorized",
+    `Cloudflare left out permissions that are needed: ${names}. Start again and allow all of them.`,
+  );
+  return { tokens, problem };
 }
 
 export async function refresh(
@@ -175,7 +189,10 @@ export async function refresh(
       "The sign-in at Cloudflare has ended. Connect it again on the Connectors page.",
     );
   }
-  return readTokens(answer.body).tokens;
+  const { tokens } = readTokens(answer.body) ?? {};
+  // Without its end, nobody would know when to refresh it.
+  if (tokens?.expiresIn !== undefined) return tokens;
+  throw new ToolError("upstream", UNEXPECTED);
 }
 
 /** Ends a sign-in. Cloudflare says yes to a token that has already ended. */
@@ -190,10 +207,33 @@ export async function revoke(
     if ("refusal" in answer) {
       throw new ToolError(
         "upstream",
-        "Cloudflare didn't end the sign-in. Try again, or end it at https://dash.cloudflare.com/profile/access-management/authorization.",
+        `Cloudflare didn't end the sign-in. Try again, or end it at ${END_BY_HAND}.`,
       );
     }
   }
+}
+
+/**
+ * Ends a sign-in that nobody keeps, with a second try. Returns
+ * what to tell the user when Cloudflare didn't confirm it.
+ */
+export async function end(
+  app: Values,
+  tokens: Tokens,
+): Promise<string | undefined> {
+  for (let left = 2; left > 0; left--) {
+    try {
+      await revoke(app, tokens);
+      return undefined;
+    } catch (error) {
+      if (!(error instanceof ToolError)) throw error;
+    }
+  }
+  const until =
+    tokens.expiresIn === undefined
+      ? ""
+      : ` It runs out by itself at ${new Date(Date.now() + tokens.expiresIn * 1000).toISOString()}.`;
+  return `Cloudflare didn't confirm that the sign-in ended.${until} To end it now, open ${END_BY_HAND}.`;
 }
 
 /**

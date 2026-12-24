@@ -1,6 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import { clerkHosts } from "./auth/clerk";
 import { homeBoxAddress } from "./db/home-box";
+import { readSetup } from "./db/home-box-setups";
 import { settings } from "./settings";
 
 /**
@@ -21,10 +22,16 @@ export async function ownHosts(userId: string): Promise<string[]> {
       "This server doesn't know its own address, so it can't tell which DNS records it depends on. In the Vercel project's settings, under Environment Variables, turn on Enable access to System Environment Variables, and check that the project has its own domain. Then deploy again.",
     );
   }
-  const homeBox = await homeBoxAddress(userId);
+  const [homeBox, setup] = await Promise.all([
+    homeBoxAddress(userId),
+    readSetup(userId),
+  ]);
+  // Being set up right now. What's left of an old setup isn't needed.
+  const isUnderway = setup?.made && (setup.isBusy || setup.keys);
   return [
     own,
     ...clerkHosts(),
     ...(homeBox ? [new URL(homeBox).hostname] : []),
+    ...(isUnderway ? [setup.made.hostname] : []),
   ];
 }

@@ -43,6 +43,13 @@
       "when": 1798079667972,
       "tag": "0005_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798081731184,
+      "tag": "0006_home_box_setups",
+      "breakpoints": true
     }
   ]
 }

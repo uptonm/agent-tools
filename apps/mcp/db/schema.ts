@@ -1,3 +1,4 @@
+import type { Setup } from "@agent-tools/cloudflare/home-box";
 import type { Service, ToolErrorCode } from "@agent-tools/internal";
 import { sql } from "drizzle-orm";
 import {
@@ -158,7 +159,33 @@ export const homeBoxes = pgTable("home_boxes", {
   encryptedAccessSecret: text("encrypted_access_secret").notNull(),
   accessExpiresOn: date("access_expires_on"),
   encryptedToken: text("encrypted_token").notNull(),
+  /** Opens the Cloudflare Tunnel. Null when the owner made the tunnel by hand. */
+  encryptedTunnelToken: text("encrypted_tunnel_token"),
   lastSeenAt: time("last_seen_at"),
+});
+
+/** Both as ISO times. Cloudflare says when it ends together with the token. */
+export interface SetupSignIn {
+  readonly startedAt: string;
+  readonly endsAt: string | null;
+}
+
+/**
+ * The last run of the home box's setup with Cloudflare, one row per user.
+ * Written before the first thing is made and after each one, so a run that
+ * stops halfway leaves nothing unknown.
+ */
+export const homeBoxSetups = pgTable("home_box_setups", {
+  userId: text("user_id").primaryKey(),
+  machineId: uuid("machine_id").references(() => machines.id),
+  /** What it made, or null when nothing of it is left. */
+  made: json("made").$type<Setup>(),
+  /** Until the home box is saved with them. */
+  encryptedKeys: text("encrypted_keys"),
+  /** Set while one is running, so there's never a second one next to it. */
+  busyUntil: time("busy_until"),
+  /** Its sign-in at Cloudflare, from right before there is one until it was ended. */
+  signIn: json("sign_in").$type<SetupSignIn>(),
 });
 
 /** One row per tool call, of a machine or an agent: what was sent, never what came back. */

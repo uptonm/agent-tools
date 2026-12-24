@@ -28,6 +28,9 @@ export const HOME_BOX_PATHS: ReadonlySet<string> = new Set(
   Object.values(PATHS),
 );
 
+/** Where `serve` listens on the box, unless it's told otherwise. */
+export const HOME_BOX_PORT = 8765;
+
 const savedFields = z.record(z.string(), z.string());
 
 /** One step of a connector's `connection`, for a service on the home network. */

@@ -19,6 +19,8 @@ type JsonRequest<Schema extends z.ZodType> = Effect & {
   /** Sent as JSON, or as a form if it's URLSearchParams. Without a `method`, it's a POST with one and a GET without. */
   body?: unknown;
   response: Schema;
+  /** Gives up on it earlier than its own time limit, such as when a whole series of requests has one. */
+  signal?: AbortSignal | undefined;
   /** Turns the body of a refusal into an error, for services that say why. */
   explain?(body: unknown, status: number): ToolError | undefined;
 };
@@ -35,13 +37,17 @@ async function send(request: JsonRequest<z.ZodType>): Promise<Answer> {
   const { url, headers, body } = request;
   const { method = body === undefined ? "GET" : "POST" } = request;
   const isForm = body instanceof URLSearchParams;
+  const limits = [
+    AbortSignal.timeout(isRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
+    ...(request.signal ? [request.signal] : []),
+  ];
   const response = await fetch(url, {
     method,
     headers: isForm
       ? headers
       : { "content-type": "application/json", ...headers },
     body: isForm ? body : JSON.stringify(body),
-    signal: AbortSignal.timeout(isRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
+    signal: AbortSignal.any(limits),
   });
   const text = await response.text();
   const { status, ok } = response;

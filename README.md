@@ -4,7 +4,7 @@ One list of tools, usable from a CLI and from an MCP server. A hosted app, https
 
 ```
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
-  serve/           runs home lab tools on the home box, for the hosted app
+  serve/           runs home lab tools on the home box, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js
   app/             pages, and the API the CLI and MCP clients call
   approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
@@ -12,6 +12,7 @@ apps/mcp           the hosted app, on Next.js
   connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
   home-box/        sends home lab calls through a Cloudflare Tunnel to `agent-tools serve`
+    setup/         sets that tunnel up, for the owner only
   call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
   tool-context.ts  the only values a connector's tools get: their own service's, to read
   settings.ts      the only file that reads the environment

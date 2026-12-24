@@ -60,8 +60,21 @@ const envelopeOf = <Schema extends z.ZodType>(result: Schema) =>
     .transform((envelope) => envelope.result)
     .pipe(result);
 
+interface Options {
+  /** What to do when Cloudflare no longer accepts the token. */
+  startAgain?: string;
+  /** The time limit for everything this client does. */
+  signal?: AbortSignal;
+}
+
 /** The only file that talks to Cloudflare's API. Build a path from anything that isn't ours with `pathPart`. */
-export function createCloudflareClient(token: string): CloudflareClient {
+export function createCloudflareClient(
+  token: string,
+  {
+    startAgain = "Connect Cloudflare again on the Connectors page",
+    signal,
+  }: Options = {},
+): CloudflareClient {
   const headers = { authorization: `Bearer ${token}` };
 
   function explain(body: unknown, status: number): ToolError | undefined {
@@ -69,13 +82,13 @@ export function createCloudflareClient(token: string): CloudflareClient {
     if (status === 401 || error?.code === TOKEN_ENDED) {
       return new ToolError(
         "unauthorized",
-        "Cloudflare didn't accept the sign-in. Connect it again on the Connectors page.",
+        `Cloudflare didn't accept the sign-in. ${startAgain}.`,
       );
     }
     if (status === 403) {
       return new ToolError(
         "unauthorized",
-        "Cloudflare doesn't allow this sign-in to do that. Connect Cloudflare again on the Connectors page and allow everything. If that doesn't help, your own role in the account may not allow it.",
+        `Cloudflare doesn't allow this sign-in to do that. ${startAgain} and allow everything. If that doesn't help, your own role in the account may not allow it.`,
       );
     }
     if (!error || status === 429 || status >= 500) return undefined;
@@ -102,6 +115,7 @@ export function createCloudflareClient(token: string): CloudflareClient {
         headers,
         response: envelopeOf(result),
         effect: "read",
+        signal,
         explain,
       }),
 
@@ -124,6 +138,7 @@ export function createCloudflareClient(token: string): CloudflareClient {
           headers,
           response: pageSchema,
           effect: "read",
+          signal,
           explain,
         });
         const items = result ?? [];
@@ -143,6 +158,7 @@ export function createCloudflareClient(token: string): CloudflareClient {
         body,
         response: envelopeOf(result),
         effect: "write",
+        signal,
         ...(method !== "POST" && { method }),
         explain,
       }),

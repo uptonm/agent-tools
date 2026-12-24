@@ -627,7 +627,7 @@ test("signing in, refreshing and ending it", async () => {
   expect(fake.activeGrants()).toEqual([]);
   expect(await refusalOf("list_zones")).toMatchObject({
     code: "unauthorized",
-    message: expect.stringContaining("Connect it again"),
+    message: expect.stringContaining("Connect Cloudflare again"),
   });
   await expect(
     connection.refresh(client, next.refreshToken ?? ""),
@@ -659,6 +659,32 @@ test("a sign-in without every permission is ended, not kept", async () => {
     "sent no refresh token",
   );
   expect(fake.activeGrants()).toEqual([]);
+
+  // Nobody would know when to refresh it.
+  fake.state.expiresIn = undefined;
+  await expect(signIn()).rejects.toThrow("didn't say how long the sign-in");
+  expect(fake.activeGrants()).toEqual([]);
+});
+
+test("a sign-in that may be left active says so", async () => {
+  fake.reset();
+  fake.state.failedEnds = 1;
+  await expect(signIn({ without: ["dns.write"] })).rejects.toThrow(
+    /all of them\.$/,
+  );
+  expect(fake.activeGrants()).toEqual([]);
+
+  fake.state.failedEnds = 2;
+  await expect(signIn({ without: ["dns.write"] })).rejects.toThrow(
+    /needed: DNS Write\..*didn't confirm that the sign-in ended\. It runs out by itself at 20.*profile\/access-management\/authorization\.$/,
+  );
+  expect(fake.activeGrants()).toHaveLength(1);
+
+  fake.reset();
+  fake.state.losesTokens = true;
+  await expect(signIn()).rejects.toThrow(
+    /returned 502\. The sign-in may be active all the same\. To end it, open https/,
+  );
 });
 
 test("a code from someone else's sign-in page isn't used", async () => {
