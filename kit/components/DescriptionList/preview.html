@@ -1,0 +1,21 @@
+<!-- @dsCard group="Data display" height=226 subtitle="Labels and values, as in a properties panel." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DescriptionList</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { PriorityIcon, StatusIcon, Avatar, Card, DescriptionList } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement("div", { style: { width: 340 } }, /* @__PURE__ */ React.createElement(Card, { title: "Properties" }, /* @__PURE__ */ React.createElement(DescriptionList, { labelWidth: 88, items: [{ label: "Status", value: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(StatusIcon, { status: "progress" }), "In progress"), onClick: () => {
+  } }, { label: "Priority", value: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(PriorityIcon, { level: 2 }), "High"), onClick: () => {
+  } }, { label: "Owner", value: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(Avatar, { name: "Dana Ortiz", size: 16 }), "Dana Ortiz"), onClick: () => {
+  } }, { label: "Created", value: "Dec 14, 2026" }] }))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Navigation" height=104 subtitle="Heads a block of content inside a page." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SectionHeader</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, SectionHeader } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(SectionHeader, { title: "Connected apps", count: 6, description: "Agents can use these when you allow it.", actions: /* @__PURE__ */ React.createElement(Button, { size: "sm", icon: "plus" }, "Connect") }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

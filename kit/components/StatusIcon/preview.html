@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=68 subtitle="Workflow state of a task: a ring that fills as work moves." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>StatusIcon</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { StatusIcon, statusLabels } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { gap: 20 } }, Object.keys(statusLabels).map((s) => /* @__PURE__ */ React.createElement("span", { key: s, className: "ls-row" }, /* @__PURE__ */ React.createElement(StatusIcon, { status: s }), statusLabels[s])));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Buttons" height=68 subtitle="A link in text or beside it." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>TextLink</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { TextLink } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement("span", null, "Agents ask before they send. ", /* @__PURE__ */ React.createElement(TextLink, { inline: true }, "Change this rule"), "."), /* @__PURE__ */ React.createElement(TextLink, null, "See all"), /* @__PURE__ */ React.createElement(TextLink, { tone: "quiet" }, "Learn more"), /* @__PURE__ */ React.createElement(TextLink, { external: true }, "Status page"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

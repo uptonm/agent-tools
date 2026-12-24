@@ -1,0 +1,19 @@
+<!-- @dsCard group="Inputs" height=270 subtitle="Searchable list for one or many values." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Combobox</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, Combobox } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { minHeight: 270, alignItems: "flex-start" } }, /* @__PURE__ */ React.createElement("div", { style: { width: 340 } }, /* @__PURE__ */ React.createElement(Combobox, { "aria-label": "Tools", multiple: true, defaultOpen: true, defaultValue: ["cal", "mail"], onCreate: () => {
+  }, options: [{ value: "cal", label: "Calendar", icon: "calendar" }, { value: "mail", label: "Mail", icon: "mail" }, { value: "files", label: "Files", icon: "folder" }, { value: "repos", label: "Repos", icon: "branch" }, { value: "pay", label: "Payments", icon: "card" }] })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

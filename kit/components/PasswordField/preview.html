@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=82 subtitle="A password with a show and hide button." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PasswordField</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { PasswordField } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col", style: { maxWidth: 320 } }, /* @__PURE__ */ React.createElement(PasswordField, { "aria-label": "Password", defaultValue: "example-only" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Foundations" height=890 page subtitle="Every icon in the system, by the name you pass to Icon." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Iconography</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Icon, iconNames } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { gap: 4 } }, iconNames.map((n) => /* @__PURE__ */ React.createElement("div", { key: n, style: { width: 92, padding: "10px 4px", textAlign: "center" } }, /* @__PURE__ */ React.createElement(Icon, { name: n, size: 20, style: { margin: "0 auto 6px" } }), /* @__PURE__ */ React.createElement("span", { className: "ls-muted", style: { fontSize: 11 } }, n))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

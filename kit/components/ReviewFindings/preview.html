@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=230 subtitle="Problems found in a review, grouped by kind, each with a resolve check." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ReviewFindings</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { IconButton, ReviewFindings } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(ReviewFindings, { title: "Agent review", actions: /* @__PURE__ */ React.createElement(IconButton, { size: "sm", icon: "more", label: "Review options" }), groups: [{ label: "Bugs", items: [{ title: "Overlapping reconnects can apply an older trip" }] }, { label: "Maintainability", items: [{ title: "Cancel the previous request when a new one begins", tag: "Non-blocking", resolved: true }] }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

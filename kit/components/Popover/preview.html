@@ -1,0 +1,18 @@
+<!-- @dsCard group="Overlays" height=230 subtitle="A small panel of controls attached to a button." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Popover</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, SegmentedControl, Switch, Popover } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { minHeight: 230, alignItems: "flex-start" } }, /* @__PURE__ */ React.createElement(Popover, { defaultOpen: true, width: 280, label: "Display", trigger: /* @__PURE__ */ React.createElement(Button, { icon: "sliders" }, "Display") }, /* @__PURE__ */ React.createElement("div", { className: "ls-stack", style: { gap: 12 } }, /* @__PURE__ */ React.createElement("div", { className: "ls-row", style: { justifyContent: "space-between" } }, "Layout", /* @__PURE__ */ React.createElement(SegmentedControl, { label: "Layout", defaultValue: "List", options: ["List", "Board"] })), /* @__PURE__ */ React.createElement(Switch, { end: true, label: "Show finished", defaultChecked: true }), /* @__PURE__ */ React.createElement(Switch, { end: true, label: "Show agents" }))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

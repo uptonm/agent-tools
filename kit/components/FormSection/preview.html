@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=186 subtitle="A titled group of fields: the reason on the left, the controls on the right." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FormSection</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Field, FormSection, Switch, TextField } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(FormSection, { title: "Limits", description: "What this agent can do before it has to ask." }, /* @__PURE__ */ React.createElement(Field, { label: "Spending limit", help: "Per week." }, /* @__PURE__ */ React.createElement(TextField, { prefix: "$", defaultValue: "50" })), /* @__PURE__ */ React.createElement(Switch, { label: "Allow at night", help: "Otherwise it waits until 8 AM." })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=231 subtitle="One thing to do or one check that ran." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ChecklistItem</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, ChecklistItem } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { style: { padding: 16 } }, /* @__PURE__ */ React.createElement(ChecklistItem, { state: "done", title: "Create your workspace" }), /* @__PURE__ */ React.createElement(ChecklistItem, { state: "busy", title: "Reach the server", description: "relay.local:8443" }), /* @__PURE__ */ React.createElement(ChecklistItem, { state: "failed", title: "Check the certificate", description: "It expired on Dec 1.", action: /* @__PURE__ */ React.createElement(Button, { size: "sm" }, "Renew") }), /* @__PURE__ */ React.createElement(ChecklistItem, { title: "Connect your first app", action: /* @__PURE__ */ React.createElement(Button, { size: "sm", variant: "primary" }, "Connect") }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

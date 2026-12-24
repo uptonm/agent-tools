@@ -1,0 +1,20 @@
+<!-- @dsCard group="Data display" height=215 subtitle="A panel that groups related content." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Card</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Icon, IconButton, TextLink, Card, ListRow } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { alignItems: "flex-start" } }, /* @__PURE__ */ React.createElement("div", { style: { width: 300 } }, /* @__PURE__ */ React.createElement(Card, { title: "Milestones", actions: /* @__PURE__ */ React.createElement(IconButton, { size: "sm", icon: "plus", label: "Add milestone" }) }, /* @__PURE__ */ React.createElement("span", { className: "ls-muted" }, "Break the work into stages, each with its own date."))), /* @__PURE__ */ React.createElement("div", { style: { width: 300 } }, /* @__PURE__ */ React.createElement(Card, { flush: true, title: "Recent", footer: /* @__PURE__ */ React.createElement(TextLink, { tone: "quiet" }, "See all") }, /* @__PURE__ */ React.createElement(ListRow, { onClick: () => {
+  }, lead: /* @__PURE__ */ React.createElement(Icon, { name: "file", size: 14 }), title: "Rollout plan" }), /* @__PURE__ */ React.createElement(ListRow, { onClick: () => {
+  }, lead: /* @__PURE__ */ React.createElement(Icon, { name: "file", size: 14 }), title: "Reconnect behavior" }))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

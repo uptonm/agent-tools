@@ -1,0 +1,18 @@
+<!-- @dsCard group="Overlays" height=300 subtitle="Actions or choices that open from a button." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DropdownMenu</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { StatusIcon, Button, DropdownMenu, statusLabels } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { minHeight: 300, alignItems: "flex-start", gap: 260 } }, /* @__PURE__ */ React.createElement(DropdownMenu, { defaultOpen: true, width: 230, trigger: /* @__PURE__ */ React.createElement(Button, { icon: "more", "aria-label": "Agent actions" }), items: [{ label: "Rename", icon: "pencil", kbd: "R" }, { label: "Pause", icon: "pause", kbd: "P" }, { label: "Copy link", icon: "link", kbd: "⌘ L" }, "sep", { label: "Delete agent", icon: "trash", danger: true }] }), /* @__PURE__ */ React.createElement(DropdownMenu, { defaultOpen: true, width: 250, search: "Change status…", trigger: /* @__PURE__ */ React.createElement(Button, null, "Status"), items: ["backlog", "todo", "progress", "review", "done"].map((s, i) => ({ label: statusLabels[s], lead: /* @__PURE__ */ React.createElement(StatusIcon, { status: s }), checked: s === "progress", kbd: String(i + 1) })) }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

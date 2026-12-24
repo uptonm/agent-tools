@@ -1,0 +1,18 @@
+<!-- @dsCard group="Navigation" height=76 subtitle="Pill tabs that switch views of one thing." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tabs</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Tabs } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(Tabs, { label: "Agent", items: [{ id: "o", label: "Overview" }, { id: "a", label: "Activity" }, { id: "p", label: "Permissions", count: 12 }, { id: "s", label: "Settings" }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

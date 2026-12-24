@@ -1,0 +1,19 @@
+<!-- @dsCard group="Feedback" height=232 subtitle="Something failed to load." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ErrorState</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ErrorState } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement(ErrorState, { title: "Couldn’t load activity", onRetry: () => {
+  } }, "The home box didn’t answer in time.");
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=68 subtitle="Priority of a task, as bars." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PriorityIcon</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { PriorityIcon, priorityLabels } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { gap: 20 } }, priorityLabels.map((p, i) => /* @__PURE__ */ React.createElement("span", { key: p, className: "ls-row" }, /* @__PURE__ */ React.createElement(PriorityIcon, { level: i }), p)));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

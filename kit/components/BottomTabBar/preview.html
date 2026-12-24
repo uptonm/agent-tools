@@ -1,0 +1,19 @@
+<!-- @dsCard group="Navigation" height=53 subtitle="Primary navigation on phones: three to five destinations, 44px targets." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>BottomTabBar</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { BottomTabBar } = window.LS;
+function Demo() {
+  const [a, set] = useState("approvals");
+  return /* @__PURE__ */ React.createElement("div", { style: { maxWidth: 390 } }, /* @__PURE__ */ React.createElement(BottomTabBar, { active: a, onChange: set, items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 3 }, { id: "agents", label: "Agents", icon: "bot" }, { id: "integrations", label: "Apps", icon: "grid" }, { id: "activity", label: "Activity", icon: "activity" }, { id: "settings", label: "Settings", icon: "settings" }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

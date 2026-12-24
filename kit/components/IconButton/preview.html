@@ -1,0 +1,18 @@
+<!-- @dsCard group="Buttons" height=80 subtitle="A button with only an icon. Always takes a label." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>IconButton</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { IconButton } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(IconButton, { icon: "more", label: "More" }), /* @__PURE__ */ React.createElement(IconButton, { icon: "search", label: "Search", variant: "secondary" }), /* @__PURE__ */ React.createElement(IconButton, { icon: "panel", label: "Details", variant: "secondary", pressed: true }), /* @__PURE__ */ React.createElement(IconButton, { icon: "x", label: "Close", size: "lg" }), /* @__PURE__ */ React.createElement(IconButton, { icon: "paperclip", label: "Attach", size: "sm", variant: "raised" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

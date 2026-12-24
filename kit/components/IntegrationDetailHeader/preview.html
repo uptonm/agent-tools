@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=134 subtitle="The top of an integration’s page." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>IntegrationDetailHeader</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ExternalLinkButton, IconButton, Calendar, IntegrationDetailHeader } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(IntegrationDetailHeader, { name: "Calendar", icon: "calendar", color: "var(--info)", description: "Read, create and move events.", status: "connected", meta: /* @__PURE__ */ React.createElement("span", { className: "ls-muted" }, "Used by 3 agents"), actions: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ExternalLinkButton, { href: "#" }, "Open"), /* @__PURE__ */ React.createElement(IconButton, { icon: "more", label: "More", variant: "secondary" })) }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

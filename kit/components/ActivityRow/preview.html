@@ -1,0 +1,19 @@
+<!-- @dsCard group="Patterns" height=108 subtitle="One event in a feed: who, what, when." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ActivityRow</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ActivityRow } = window.LS;
+function Demo() {
+  const now = "2026-12-23T21:00:00";
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement("ul", { className: "ls-feed" }, /* @__PURE__ */ React.createElement(ActivityRow, { actor: "Dana", icon: "check", tone: "success", at: "2026-12-23T20:44:00", now }, "approved ", /* @__PURE__ */ React.createElement("b", null, "Create an event")), /* @__PURE__ */ React.createElement(ActivityRow, { actor: "Trip planner", bot: true, at: "2026-12-23T20:44:10", now }, "created ", /* @__PURE__ */ React.createElement("b", null, "Dinner with Sam"))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>
