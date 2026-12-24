@@ -1,5 +1,6 @@
 import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
 import { commentOnIssueTool } from "./tools/comment-on-issue";
 import { createIssueTool } from "./tools/create-issue";
@@ -20,6 +21,7 @@ export const linear: Connector = {
   label: "Linear",
   runsOn: "hosted",
   fields,
+  connection,
   tools: [
     getSummaryTool,
     listMyIssuesTool,

@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { buildCli } from "./cli-binary";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
+import { approve, LINEAR_APP } from "./fake-linear-sign-in";
 import type { LocalStack } from "./local-stack";
 
 /** The name and value of `name=value; Path=/`. */
@@ -177,10 +178,14 @@ export async function createClients(stack: LocalStack) {
   }
 
   /** Presses Connect and returns where the browser is sent. */
-  async function pressConnect(browser: Browser, label: string): Promise<URL> {
+  async function pressConnect(
+    browser: Browser,
+    label: string,
+    button = "Connect",
+  ): Promise<URL> {
     const { response } = await browser.submit(
       "/connectors",
-      `>Connect ${label}<`,
+      `>${button} ${label}<`,
     );
     return new URL(response.headers.get("location") ?? "", stack.app);
   }
@@ -194,9 +199,37 @@ export async function createClients(stack: LocalStack) {
     return { app, pem };
   }
 
+  /** Adds the server's Linear app. Returns what the page then says. */
+  async function saveLinearApp(browser: Browser, app = LINEAR_APP) {
+    const { response } = await browser.submit(
+      "/server-setup",
+      'value="linear"',
+      app,
+    );
+    return response.text();
+  }
+
+  /** Signs in on Linear's page, on a server that has a Linear app. */
+  async function connectLinear(
+    browser: Browser,
+    options?: Parameters<typeof approve>[1],
+  ) {
+    const back = approve(await pressConnect(browser, "Linear"), options);
+    return browser.open(back.pathname + back.search);
+  }
+
+  /** A server with a Linear app, and a user who is connected to it. */
+  async function setUpLinear(browser: Browser) {
+    await saveLinearApp(browser);
+    await connectLinear(browser);
+  }
+
   return {
     cli,
     pressConnect,
+    saveLinearApp,
+    connectLinear,
+    setUpLinear,
     saveGithubApp,
     setUpGithub,
     createMachine,

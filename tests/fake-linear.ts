@@ -12,12 +12,15 @@ import {
   states,
   teams,
 } from "./fake-linear-data.ts";
+import { answerSignIn, scopesOf } from "./fake-linear-sign-in.ts";
 
 /**
  * Stands in for Linear: importing this answers api.linear.app from memory.
- * Preload it to run the real CLI or the real server without a Linear key.
+ * Preload it to run the real CLI or the real server without a Linear account.
  * Its refusals are copied from what the real one sends.
  */
+
+/** A personal API key, from before the Connect button. */
 export const FAKE_KEY = "fake-linear-key";
 
 type Data = Record<string, unknown>;
@@ -185,13 +188,17 @@ async function fakeFetch(
   init?: RequestInit,
 ): Promise<Response> {
   const request = new Request(input, init);
-  if (new URL(request.url).host !== "api.linear.app") {
-    return realFetch(input, init);
-  }
-  if (request.headers.get("authorization") !== FAKE_KEY) {
+  const { host, pathname } = new URL(request.url);
+  if (host !== "api.linear.app") return realFetch(input, init);
+  if (pathname.startsWith("/oauth/")) return answerSignIn(request);
+  const authorization = request.headers.get("authorization") ?? "";
+  const scopes =
+    authorization === FAKE_KEY ? ["read", "write"] : scopesOf(authorization);
+  const { query, variables } = await request.json();
+  const needed = query.trimStart().startsWith("mutation") ? "write" : "read";
+  if (!scopes?.includes(needed)) {
     return Response.json({ errors: [{ message: "bad key" }] }, { status: 401 });
   }
-  const { query, variables } = await request.json();
   const name = query.match(/(?:query|mutation) (\w+)/)?.[1];
   const answer = OPERATIONS[name];
   try {

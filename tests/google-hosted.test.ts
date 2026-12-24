@@ -163,7 +163,7 @@ test("the callback and its message are only for the owner", async () => {
   const stranger = await clients.createBrowser("user_stranger").open(path);
   expect(locationOf(stranger)).toBe("/not-allowed");
   const owner = clients.createBrowser(OWNER);
-  expect((await owner.open("/connectors/linear/callback?code=a")).status).toBe(
+  expect((await owner.open("/connectors/unifi/callback?code=a")).status).toBe(
     404,
   );
   // A link can't put its own words on the page.

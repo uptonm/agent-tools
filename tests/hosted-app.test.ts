@@ -7,7 +7,7 @@ import { checkConnectorCase } from "./check-connector-case";
 import { createClients } from "./clients";
 import { CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
-import { FAKE_KEY } from "./fake-linear";
+import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 const SIGNED_OUT =
@@ -37,11 +37,13 @@ afterAll(async () => {
   await stack.stop();
 }, 20_000);
 
-const saveFields = (service: string, fields: Record<string, string>) =>
-  createBrowser(OWNER).submit("/connectors", `value="${service}"`, fields);
+const saveDefaultTeam = (defaultTeam: string) =>
+  createBrowser(OWNER).submit("/connectors", 'name="defaultTeam"', {
+    defaultTeam,
+  });
 
-const saveLinear = (fields: { apiKey?: string; defaultTeam?: string }) =>
-  saveFields("linear", fields);
+const connectLinear = (options?: { isRemoved: boolean }) =>
+  clients.connectLinear(createBrowser(OWNER), options);
 
 const countCalls = async (): Promise<number> =>
   (await database.query("select count(*)::int as n from activity")).rows[0].n;
@@ -65,9 +67,9 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect((await stat(machine.loginFile)).mode & 0o777).toBe(0o600);
 
   expect((await listIssues()).stderr).toBe(
-    "missing_key: No linear API key yet. Add it on the Connectors page.\n",
+    "missing_key: This server has no Linear app yet. The owner adds it on the Server setup page.\n",
   );
-  expect((await saveLinear({ apiKey: FAKE_KEY })).response.status).toBe(200);
+  await clients.setUpLinear(createBrowser(OWNER));
 
   const { stdout, exitCode } = await listIssues();
   expect(exitCode).toBe(0);
@@ -110,16 +112,18 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   const page = await (await createBrowser(OWNER).open("/activity")).text();
   expect(page).toContain("linear_list_my_issues");
 
-  // Neither secret can be read out of the database.
+  // None of the secrets can be read out of the database.
   const { rows: stored } = await database.query(
-    `select encrypted_value as value from connector_fields
+    `select encrypted_values as value from connections
+     union all select encrypted_values from server_apps
      union all select token_hash from machines`,
   );
-  expect(stored).toHaveLength(2);
+  expect(stored).toHaveLength(3);
   for (const { value } of stored) {
-    expect(value).not.toContain(FAKE_KEY);
-    expect(Buffer.from(value, "base64").toString()).not.toContain(FAKE_KEY);
-    expect(value).not.toContain(token);
+    const texts = [value, Buffer.from(value, "base64").toString()];
+    for (const secret of [LINEAR_APP.clientSecret, "lin_", token]) {
+      expect(texts.join("\n")).not.toContain(secret);
+    }
   }
 
   await createBrowser(OWNER).submit("/machines", ">Revoke<");
@@ -132,10 +136,13 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(await countCalls()).toBe(3);
 });
 
-test("the CLI and MCP report bad input and a rejected key the same way", async () => {
+test("the CLI and MCP report bad input and a sign-in that ended the same way", async () => {
   const machine = await createSignedInMachine();
   const token = await machine.token();
-  await saveLinear({ apiKey: "wrong-key" });
+  const disconnect = () =>
+    createBrowser(OWNER).submit("/connectors", ">Disconnect Linear");
+  await disconnect();
+  await connectLinear({ isRemoved: true });
 
   const badInput = await machine.run(
     "linear",
@@ -146,7 +153,7 @@ test("the CLI and MCP report bad input and a rejected key the same way", async (
   expect(badInput.stderr).toStartWith("invalid_input:");
   const rejected = await machine.run("linear", "list-my-issues");
   expect(rejected.stderr).toBe(
-    "unauthorized: api.linear.app rejected the key.\n",
+    "unauthorized: Linear doesn't accept this sign-in. Connect Linear again on the Connectors page.\n",
   );
 
   for (const [cli, input] of [
@@ -157,7 +164,8 @@ test("the CLI and MCP report bad input and a rejected key the same way", async (
     expect(mcp.isError).toBe(true);
     expect(`${mcp.text}\n`).toBe(cli.stderr);
   }
-  await saveLinear({ apiKey: FAKE_KEY });
+  await disconnect();
+  await connectLinear();
 });
 
 test("a write needs confirmation over the CLI and MCP, and takes piped text", async () => {
@@ -206,8 +214,7 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     return { exitCode, ...JSON.parse(stdout)[0] };
   };
 
-  // An empty secret keeps the saved one.
-  await saveLinear({ defaultTeam: "OPS" });
+  await saveDefaultTeam("OPS");
   expect(await status()).toMatchObject({
     exitCode: 0,
     service: "linear",
@@ -219,12 +226,12 @@ test("a connector's settings are shown, its secrets never, and both are checked"
   const page = await openPage();
   expect(page).toContain('value="OPS"');
   expect(page).toContain("Working. ");
-  expect(page).not.toContain(FAKE_KEY);
+  expect(page).not.toContain("lin_");
 
   const { stdout } = await machine.run("linear", "list-issues");
   expect(JSON.parse(stdout).issues).toMatchObject([{ identifier: "OPS-1" }]);
 
-  await saveLinear({ defaultTeam: "NOPE" });
+  await saveDefaultTeam("NOPE");
   expect(await status()).toMatchObject({
     exitCode: 1,
     status: { ok: false, error: { code: "not_found" } },
@@ -232,7 +239,7 @@ test("a connector's settings are shown, its secrets never, and both are checked"
   expect(await openPage()).toContain("Not working. ");
 
   // An empty setting removes it.
-  await saveLinear({ defaultTeam: "" });
+  await saveDefaultTeam("");
   expect((await status()).status.output.defaultTeam).toBeNull();
 });
 
@@ -325,6 +332,9 @@ test("a stranger can't revoke by replaying the owner's form", async () => {
 test("an encrypted key is useless to another user", async () => {
   await database.query(
     "insert into connector_fields select 'user_other', service, field, encrypted_value from connector_fields",
+  );
+  await database.query(
+    "insert into connections select 'user_other', service, encrypted_values from connections",
   );
   await database.query("update machines set user_id = 'user_other'");
   const machine = await createSignedInMachine();
