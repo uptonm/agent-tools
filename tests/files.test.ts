@@ -112,7 +112,10 @@ test("--stdout prints only the bytes", async () => {
 
 test("a file's name can't choose a folder, hide it, or replace a file", async () => {
   const escaping = await run("--name=../../.bashrc", "--sound=picture.jpg");
-  expect(await readdir(escaping.cwd)).toEqual(["bashrc", "picture.jpg"]);
+  expect((await readdir(escaping.cwd)).sort()).toEqual([
+    "bashrc",
+    "picture.jpg",
+  ]);
 
   const replacing = await run("--name=picture.jpg", "--sound=picture.jpg");
   expect(replacing.exitCode).toBe(1);
