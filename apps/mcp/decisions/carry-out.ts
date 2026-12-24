@@ -18,7 +18,7 @@ import { notify } from "../notify/notify";
 import { note } from "../server/note";
 import { traceOf } from "../server/trace";
 import { linkToGitHub } from "./ending";
-import { inTime, ours, problemOf, TO_DO } from "./failures";
+import { inTime, NotInThisVersion, ours, problemOf, TO_DO } from "./failures";
 import { type Asked, type DecisionKind, type Ending, NotAgain } from "./kind";
 import { askedOf, kindNames, kindOf } from "./kinds";
 
@@ -36,11 +36,13 @@ const MOST_TRIES = WAITS_MS.length + 1;
 const MOST_AT_ONCE = 10;
 /** The last try was counted, and never came back. */
 const BROKE_OFF = ours("The last try broke off, so nobody knows if it worked.");
+/** As many characters as an ending's line may have. */
+const LONGEST_LINE = 200;
 
-/** Throws when this version can't do it any more. Nothing happened then, so it isn't done. */
+/** Nothing happened when this throws, so it isn't done. */
 function mustHave<Do>(what: Do | undefined): Do {
   if (what !== undefined) return what;
-  throw new NotAgain("Agent Tools can't do this any more.", "ours");
+  throw new NotInThisVersion();
 }
 
 async function doIt(
@@ -70,11 +72,23 @@ const statusNow = async ({
 }: Pick<Decision, "userId" | "id">): Promise<DecisionStatus> =>
   (await readDecision(userId, id))?.status ?? "gone";
 
-/** What's kept of an ending. A link that isn't one to GitHub is its kind's mistake, and no reason to say nothing. */
-function keptOf({ kind, id }: Decision, { line, link }: Ending): SavedEnding {
+/**
+ * What's kept of an ending. Nothing without a line that can be shown. A link
+ * that the page may not show is left out, and the line stays. Both are the
+ * kind's mistake, so only the log says so.
+ */
+function keptOf(
+  { kind, id }: Decision,
+  { line, link }: Ending,
+): SavedEnding | undefined {
+  const isText = typeof line === "string" && line.trim() !== "";
+  if (!isText || line.length > LONGEST_LINE) {
+    console.error(`A ${kind} ended without a line that can be shown: ${id}`);
+    return undefined;
+  }
   const kept = linkToGitHub(link);
   if (link !== undefined && !kept) {
-    console.error(`A ${kind} ended with a link to somewhere else: ${id}`);
+    console.error(`A ${kind} ended with a link that can't be shown: ${id}`);
   }
   return { line, link: kept };
 }
@@ -87,25 +101,22 @@ async function end(
   const status = endOf(decision);
   // If that can't be saved, the next try notices that it's done already.
   let hasEnded = true;
-  const kept = ending && keptOf(decision, ending);
   let left = 3;
   await note(
     `that a ${decision.kind} is ${status}`,
     async () => {
       left--;
+      let kept: SavedEnding | undefined;
       // The last time without its ending: whatever is wrong with that, the
-      // answer has worked, and mustn't look as if it hadn't.
-      const isWithout = left === 0 && kept !== undefined;
-      if (isWithout) {
+      // answer has worked, and mustn't look as if it hadn't. So nothing looks
+      // at the ending outside of here either.
+      if (ending && left > 0) kept = keptOf(decision, ending);
+      else if (ending) {
         console.error(
           `How a ${decision.kind} ended isn't kept: ${decision.id}`,
         );
       }
-      hasEnded = await endAnswered(
-        decision,
-        status,
-        isWithout ? undefined : kept,
-      );
+      hasEnded = await endAnswered(decision, status, kept);
     },
     { tries: left },
   );

@@ -53,14 +53,18 @@ export type Answered =
   | { readonly answer: "choice"; readonly choice: string };
 
 /**
- * How an answer ended, when "it's done" doesn't say enough, such as when a
+ * How an answer ended, when "it worked" doesn't say enough, such as when a
  * change waits in a pull request. It's from that moment and stays for as long
  * as the decision is listed, so the page doesn't notice when that's merged.
  */
 export interface Ending {
-  /** In Agent Tools' own words, with no word of an agent or a service in them, not even a name: "Waiting in a pull request". The page puts the full stop. */
+  /**
+   * In Agent Tools' own words, with no word of an agent or a service in them,
+   * not even a name: "It went into a pull request, for you to merge". It has
+   * 200 characters at most, and the page puts the full stop.
+   */
   readonly line: string;
-  /** Where to see it, on `https://github.com`. A link to anywhere else is left out, and the line stays. */
+  /** Where to see it: a pull request or a commit on GitHub, with nothing after its number or its whole ID. Any other link is left out, and the line stays. `ending.ts` has the list. */
   readonly link?: string | undefined;
 }
 
@@ -132,6 +136,11 @@ export interface Shown<Details = unknown> {
  * 4. It can be an old question, while a new one about the same thing waits.
  *    That's mostly so for `late`. `asked.id` says which one is meant, so leave
  *    the new one alone.
+ *
+ * Throw `NotAgain` only when a new try can't help, whatever the owner puts
+ * right. When `show` has nothing left by then, Try again is gone for good. That
+ * can be the kind's own doing: its first step takes the suggestion, and the
+ * second one isn't allowed yet. Then throw `NotNow` or a `ToolError` instead.
  */
 export interface DecisionKind<Details = unknown> {
   /**
@@ -200,9 +209,9 @@ export interface DecisionKind<Details = unknown> {
 }
 
 /**
- * Why it can't be carried out, however often it's tried. The owner reads the
- * message. They can still have it tried again, such as when they've put
- * something right. But not when `show` has nothing left either: see `stillCounts`.
+ * Why it can't be carried out, however often it's tried, and whatever the owner
+ * puts right. They read the message. Try again is only there for as long as
+ * `show` has something, or when `stillCounts` says so.
  */
 export class NotAgain extends Error {
   /**

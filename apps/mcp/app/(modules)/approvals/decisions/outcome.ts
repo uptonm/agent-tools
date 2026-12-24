@@ -25,7 +25,7 @@ export function outcomeOf(decision: Decision): Outcome {
   switch (status) {
     case "done": {
       const isNo = saved?.answer === "no";
-      const plain = isNo ? `${said}.` : `${said}, and it's done.`;
+      const plain = isNo ? `${said}.` : `${said}, and it worked.`;
       return {
         // It says what's true instead: a pull request isn't the end of it.
         text: ending ? `${said}. ${ending.line}.` : plain,
