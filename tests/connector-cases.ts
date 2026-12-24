@@ -13,8 +13,9 @@ import {
 } from "./fake-spotify";
 import {
   FAKE_ENV_VALUE,
-  FAKE_VERCEL_TEAM,
-  FAKE_VERCEL_TOKEN,
+  FAKE_HOUR_TOKEN,
+  FAKE_VERCEL_APP,
+  installVercel,
 } from "./fake-vercel";
 
 export interface ConnectorCase {
@@ -48,12 +49,8 @@ export const appsOfCases = (): Record<string, Record<string, string>> =>
 export const CONNECTOR_CASES: ConnectorCase[] = [
   {
     service: "vercel",
-    fields: {
-      token: FAKE_VERCEL_TOKEN,
-      team: FAKE_VERCEL_TEAM,
-      defaultProject: "site",
-    },
-    secrets: [FAKE_VERCEL_TOKEN, FAKE_ENV_VALUE],
+    connect: { app: FAKE_VERCEL_APP, approve: (page) => installVercel(page) },
+    secrets: [FAKE_VERCEL_APP.clientSecret, FAKE_HOUR_TOKEN, FAKE_ENV_VALUE],
     calls: {
       vercel_list_projects: { limit: 3 },
       vercel_get_project: { project: "site" },

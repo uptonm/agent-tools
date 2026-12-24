@@ -11,6 +11,14 @@ import { GOOGLE_CLIENT } from "./fake-google-sign-in";
 import { FAKE_KEY } from "./fake-linear";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { FAKE_SPOTIFY_APP } from "./fake-spotify";
+import {
+  FAKE_HOUR_TOKEN,
+  FAKE_VERCEL_APP,
+  FAKE_VERCEL_TEAM,
+  FAKE_VERCEL_TOKEN,
+  installVercel,
+  REMOVED_INSTALLATION,
+} from "./fake-vercel";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** This server's own app at each service: settings of the deployment, that no page asks for. */
@@ -58,6 +66,9 @@ const allSettings = () => ({
   GITHUB_PRIVATE_KEY: github.privateKey,
   CLOUDFLARE_CLIENT_ID: CLOUDFLARE_CLIENT.clientId,
   CLOUDFLARE_CLIENT_SECRET: CLOUDFLARE_CLIENT.clientSecret,
+  VERCEL_SLUG: FAKE_VERCEL_APP.slug,
+  VERCEL_CLIENT_ID: FAKE_VERCEL_APP.clientId,
+  VERCEL_CLIENT_SECRET: FAKE_VERCEL_APP.clientSecret,
 });
 
 /** Every connector that the page to add one leads to. */
@@ -69,6 +80,8 @@ const namesOn = (page: string) =>
 const ASKS_FOR_AN_APP = /client ID|client secret|private key|App ID/i;
 
 const withApp = connectors.filter(({ connection }) => connection?.app);
+/** Those that can't be connected without it. */
+const onlyWithApp = withApp.filter(({ connection }) => !connection?.byHand);
 const servicesIn = (names: string[]) =>
   new Set(names.map((name) => name.split("_")[0]));
 
@@ -80,8 +93,8 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
   const { stdout } = await machine.run("status");
   const { tools } = await clients.callMcp(token, "x", {});
   const offered = servicesIn(tools.map(({ name }) => name));
-  expect(withApp).toHaveLength(6);
-  for (const { service, label, tools } of withApp) {
+  expect(onlyWithApp).toHaveLength(6);
+  for (const { service, label, tools } of onlyWithApp) {
     expect(page).not.toContain(label);
     expect(help).not.toContain(`  ${service} `);
     expect(stdout).not.toContain(`"${service}"`);
@@ -113,13 +126,13 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .open(`/connectors/${service}`);
     expect(own.status).toBe(404);
   }
-  // The others need no app, and are all there.
+  // The others can do without an app, and are all there.
   expect(namesOn(page)).toEqual(
     connectors
-      .filter(({ connection }) => !connection?.app)
+      .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  expect(offered.size).toBe(connectors.length - withApp.length);
+  expect(offered.size).toBe(connectors.length - onlyWithApp.length);
 });
 
 test("with their apps set, every service is offered, and no page asks for one", async () => {
@@ -130,6 +143,7 @@ test("with their apps set, every service is offered, and no page asks for one", 
     google: GOOGLE_CLIENT,
     github,
     cloudflare: CLOUDFLARE_CLIENT,
+    vercel: FAKE_VERCEL_APP,
   });
   const page = await see("/connectors/add");
   expect(namesOn(page)).toEqual(connectors.map(({ label }) => label));
@@ -152,6 +166,134 @@ test("with their apps set, every service is offered, and no page asks for one", 
   const { tools } = await clients.callMcp(await machine.token(), "x", {});
   expect(tools).toHaveLength(catalog.length);
 });
+
+test("Vercel is connected by hand until its app is set, and that token works until Connect", async () => {
+  await stack.deploy({});
+  const browser = clients.createBrowser(OWNER);
+  const machine = await clients.createSignedInMachine();
+  const token = await machine.token();
+  const seen: string[] = [];
+  const seeVercel = async () => {
+    const page = await see("/connectors/vercel");
+    seen.push(page);
+    return page;
+  };
+  /** The same answer from the CLI and MCP. */
+  async function callBoth() {
+    const cli = await machine.run("vercel", "list-domains");
+    const mcp = await clients.callMcp(token, "vercel_list_domains", {});
+    if (mcp.isError) expect(`${mcp.text}\n`).toBe(cli.stderr);
+    else expect(JSON.parse(mcp.text)).toEqual(JSON.parse(cli.stdout));
+    return cli;
+  }
+  const saved = async (): Promise<number> =>
+    (await database.query("select count(*)::int as n from connections")).rows[0]
+      .n;
+
+  // As it was before there was a button.
+  let page = await seeVercel();
+  for (const name of ["token", "team", "defaultProject"]) {
+    expect(page).toContain(`name="${name}"`);
+  }
+  expect(page).toContain("The access token is saved encrypted");
+  expect(page).not.toContain("How it connects");
+  expect((await callBoth()).stderr).toBe(
+    "missing_key: No vercel access token yet. Add it on the Connectors page.\n",
+  );
+  // Nothing comes back from Vercel to a server without the app.
+  const early = { code: "code", state: "state" };
+  const refused = await browser.open(
+    `/connectors/vercel/callback?${new URLSearchParams(early)}`,
+  );
+  expect(refused.status).toBe(404);
+  await clients.saveSettings(browser, "vercel", {
+    token: FAKE_VERCEL_TOKEN,
+    team: FAKE_VERCEL_TEAM,
+    defaultProject: "site",
+  });
+  page = await seeVercel();
+  expect(stateOn(page)).toBe("Working");
+  expect(factsOn(page)).toMatchObject({ Team: FAKE_VERCEL_TEAM });
+  expect(page).toContain(">Disconnect Vercel<");
+  expect((await callBoth()).exitCode).toBe(0);
+
+  // With the app, the token still works, and nobody is asked for it any more.
+  await stack.deploy({ vercel: FAKE_VERCEL_APP });
+  const OLD = "This uses the key you saved before, until you connect.";
+  page = await seeVercel();
+  expect(page).toContain(OLD);
+  expect(stateOn(page)).toBe("Working");
+  expect(page).not.toContain('name="token"');
+  expect(page).not.toContain('name="team"');
+  expect(page).toContain('name="defaultProject"');
+  expect((await callBoth()).exitCode).toBe(0);
+
+  // An installation that this browser didn't start is refused, and changes nothing.
+  const install = await clients.pressConnect(browser, "Vercel");
+  expect(install.origin + install.pathname).toBe(
+    "https://vercel.com/integrations/agent-tools/new",
+  );
+  for (const state of ["", "made-up"]) {
+    const theirs = { ...installVercel(install), state };
+    const stranger = clients.createBrowser(OWNER);
+    await clients.pressConnect(stranger, "Vercel");
+    expect(await clients.comeBack(stranger, "vercel", theirs)).toContain(
+      "This sign-in was not started here",
+    );
+  }
+  expect(await saved()).toBe(0);
+
+  const done = await clients.comeBack(
+    browser,
+    "vercel",
+    installVercel(install),
+  );
+  expect(done).toContain("Vercel is connected.");
+  expect(done).not.toContain(OLD);
+  expect(await saved()).toBe(1);
+  page = await seeVercel();
+  expect(stateOn(page)).toBe("Working");
+  // The setting from before still counts.
+  expect(factsOn(page)).toMatchObject({
+    Team: FAKE_VERCEL_TEAM,
+    Project: "site",
+    Production: "ready",
+  });
+  expect((await callBoth()).exitCode).toBe(0);
+
+  // Removed at Vercel. The old token doesn't quietly take over.
+  await browser.submit("/connectors/vercel", ">Disconnect Vercel");
+  expect(await see("/connectors/vercel")).toContain(OLD);
+  const again = await clients.pressConnect(browser, "Vercel");
+  await clients.comeBack(
+    browser,
+    "vercel",
+    installVercel(again, REMOVED_INSTALLATION),
+  );
+  expect((await callBoth()).stderr).toContain("Connect Vercel again");
+  page = await seeVercel();
+  expect(page).toContain("Vercel doesn't let Agent Tools in any more");
+  expect(page).toContain(">Connect again<");
+
+  // Without the app's settings, it's as it was before.
+  await stack.deploy({});
+  page = await seeVercel();
+  expect(page).toContain('name="token"');
+  expect(stateOn(page)).toBe("Working");
+  expect((await callBoth()).exitCode).toBe(0);
+
+  const { rows } = await database.query(
+    "select activity::text as row from activity union all select connector_fields::text from connector_fields union all select connections::text from connections",
+  );
+  const all = [...seen, stack.log(), ...rows.map(({ row }) => row)].join("\n");
+  for (const secret of [
+    FAKE_VERCEL_TOKEN,
+    FAKE_VERCEL_APP.clientSecret,
+    FAKE_HOUR_TOKEN,
+  ]) {
+    expect(all).not.toContain(secret);
+  }
+}, 60_000);
 
 test("the old addresses of Server setup are gone", async () => {
   const owner = clients.createBrowser(OWNER);
@@ -208,8 +350,9 @@ test("the deploy's check accepts the right values, and says what isn't offered",
     const { exitCode, stdout } = await stack.checkApps(settings);
     expect(exitCode).toBe(0);
     expect(stdout.match(/: not set, so it isn't offered\./g)).toHaveLength(
-      withApp.length,
+      onlyWithApp.length,
     );
+    expect(stdout).toContain("Vercel: not set, so it is connected by hand.");
   }
 });
 
@@ -225,7 +368,7 @@ test("the deploy's check stops for each wrong value, and names only the setting"
       new RegExp(`^${label}: WRONG\\. It refuses .*${name}`, "m"),
     );
     expect(refused.stdout.match(/WRONG/g)).toHaveLength(1);
-    expect(refused.stdout.match(/: right\./g)).toHaveLength(5);
+    expect(refused.stdout.match(/: right\./g)).toHaveLength(withApp.length - 1);
     expect(refused.stderr).toContain("remove all of a service's to hide it");
     const output = refused.stdout + refused.stderr;
     for (const value of [wrong, ...Object.values(right)]) {
@@ -279,11 +422,11 @@ test("only a service's own words stop a deploy, not a firewall or being down", a
       wrong: [],
     });
   }
-  // The ID and secret are right, but not for this grant. Only Cloudflare's
-  // steps ask for the grant that is checked.
+  // The ID and secret are right, but not for this grant. Only Cloudflare's and
+  // Vercel's steps ask for the grant that is checked.
   const refused = JSON.stringify({ error: "unauthorized_client" });
   const { wrong, unchecked } = await check(400, refused);
-  expect(wrong).toEqual(["Cloudflare"]);
+  expect(wrong).toEqual(["Cloudflare", "Vercel"]);
   expect(unchecked).toContain("Linear");
   expect(unchecked).toContain("Google");
 }, 60_000);
