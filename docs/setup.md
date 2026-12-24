@@ -599,11 +599,11 @@ An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by 
 There is one level for each connector, and three for Google: Gmail, Calendar and Drive.
 
 - **Off:** it can't use the connector, and doesn't see its tools.
-- **Look:** it reads and changes nothing.
+- **Look:** it sees everything in the connector, without asking, and changes nothing. For Home Assistant and UniFi Protect, that includes the camera pictures.
 - **Ask:** it reads, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
 - **Allow:** it reads and changes, without asking.
 
-Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Look too. The page names them all.
+Some changes ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. The page names them all. Looking never asks.
 
 On an agent's page you can change a level at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose a level. When a connector learns something new, the level you chose counts for that too.
 

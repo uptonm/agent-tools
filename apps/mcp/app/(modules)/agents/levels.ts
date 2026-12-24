@@ -4,6 +4,7 @@ import {
   type Part,
   type PartId,
   partsOf,
+  type Tool,
 } from "@agent-tools/internal";
 import { z } from "zod";
 import type { listAgents } from "../../../db/agents";
@@ -43,24 +44,17 @@ export const isWaiting = ({
 }: Pick<Agent, "allowedAt" | "disconnectedAt">) =>
   allowedAt === null && disconnectedAt === null;
 
+/** Also on Allow. Looking never asks. */
+export const asksEveryTime = ({ effect, alwaysAsks }: Tool): boolean =>
+  effect !== "read" && alwaysAsks;
+
 /** The levels to choose from, and what each means for these tools. */
-export function levelsFor(part: Part): (Option & { value: Level })[] {
-  const asking = part.tools.filter(({ alwaysAsks }) => alwaysAsks);
-  const isPrivate = asking.some(({ effect }) => effect === "read");
-  const abouts: Partial<Record<Level, string>> = {
-    ...(isPrivate && {
-      read: "Only reads, and asks before some of it",
-      ask: "You approve changes, and some looks",
-    }),
-    ...(asking.length > 0 && {
-      allow: "Changes by itself, and asks before some of it",
-    }),
-  };
-  return LEVELS.map((level) => ({
-    ...level,
-    about: abouts[level.value] ?? level.about,
-  }));
-}
+export const levelsFor = (part: Part): (Option & { value: Level })[] =>
+  LEVELS.map((level) =>
+    level.value === "allow" && part.tools.some(asksEveryTime)
+      ? { ...level, about: "Changes by itself, and asks before some of it" }
+      : level,
+  );
 
 export const levelOf = ({ levels }: Agent, { id }: Part): Level =>
   levels.get(id) ?? "off";
@@ -91,10 +85,10 @@ const inGroups = (entries: readonly Entry[]) =>
 /** Everything with a level of its own, in the order of the pages. */
 export const itemsOf = (entries: readonly Entry[]): LevelItem[] =>
   inGroups(entries).flatMap(({ connector, isConnected }) => {
-    const { service, group, evenOnLook } = connector;
+    const { service, group, lookShows } = connector;
     const notes = [
       ...(isConnected ? [] : ["Not connected yet"]),
-      ...(evenOnLook ? [`Even on Look, ${evenOnLook}`] : []),
+      ...(lookShows ? [`Look shows ${lookShows}`] : []),
     ];
     return partsOf(connector).map(({ id, label }) => ({
       id,

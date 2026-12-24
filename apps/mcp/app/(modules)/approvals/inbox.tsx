@@ -55,8 +55,7 @@ export async function Inbox({
         <PageHeader title="Approvals" />
         <div className={styles.nothing}>
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
-            Agents ask here before they change something, or look at something
-            private.
+            Agents ask here before they change something.
           </EmptyState>
         </div>
       </>

@@ -2,6 +2,7 @@ import { DescriptionList, Icon } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { titleOf } from "../../../services/words";
 import styles from "./always-asks.module.css";
+import { asksEveryTime } from "./levels";
 
 /** What no level covers: in short, and every tool by name. */
 export function AlwaysAsks({
@@ -10,8 +11,9 @@ export function AlwaysAsks({
   connectors: readonly Connector[];
 }) {
   const items = connectors.flatMap(({ service, label, tools }) => {
-    const asking = tools.filter(({ alwaysAsks }) => alwaysAsks);
-    const names = asking.map(({ name }) => titleOf(service, name));
+    const names = tools
+      .filter(asksEveryTime)
+      .map(({ name }) => titleOf(service, name));
     return names.length > 0 ? [{ label, names }] : [];
   });
   return (
@@ -22,9 +24,8 @@ export function AlwaysAsks({
           Some things ask you every time, even on Allow
         </p>
         <p>
-          Sending, deleting, sharing, unlocking, putting something live, and
-          changing who gets in. Also private looks: a camera's picture, logs,
-          and who visited or signed in.
+          Sending, deleting, sharing, unlocking, releasing a new version, and
+          changing who gets in.
         </p>
         <details>
           <summary>

@@ -20,7 +20,7 @@ export const unifi: HomeBoxConnector = {
       "Let guests in and make vouchers",
     ],
   },
-  evenOnLook: "it sees whose phone is on your Wi-Fi",
+  lookShows: "whose phone is on your Wi-Fi",
   runsOn: "home-box",
   access: "ask",
   fields,
