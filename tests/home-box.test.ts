@@ -645,8 +645,60 @@ test("a change goes home with the names that this app needs, and a read without"
   });
 });
 
+test("the sign-in that serve runs with can't use any tool, and the owner's CLI still can", async () => {
+  // One where nothing was set up yet: it's limited as soon as `serve` asks for its token.
+  const other = await clients.createSignedInMachine();
+  const isOpen = async (machine: typeof laptop) =>
+    (await machine.run("status")).exitCode === 0;
+  expect(await isOpen(other)).toBe(true);
+  expect(await homeBoxToken(await other.token())).toEqual({ token: null });
+
+  const ONLY = "This sign-in is only for Home Connection";
+  for (const machine of [box, other]) {
+    const headers = {
+      authorization: `Bearer ${await machine.token()}`,
+      "content-type": "application/json",
+    };
+    const ask = (path: string, body?: object) =>
+      fetch(`${stack.app}${path}`, {
+        method: body ? "POST" : "GET",
+        headers,
+        ...(body && { body: JSON.stringify(body) }),
+      });
+    for (const [path, body] of [
+      ["/api/tools"],
+      ["/api/connectors"],
+      ["/api/mcp"],
+      ["/api/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" }],
+      ["/api/tools/assistant_get_config", {}],
+      ["/api/tools/sonos_notify", { confirm: true }],
+    ] as [string, object?][]) {
+      const refused = await ask(path, body);
+      expect([path, refused.status]).toEqual([path, 403]);
+      expect(await refused.text()).toStartWith(ONLY);
+    }
+    // What `serve` and its commands need.
+    expect((await askStatus(machine)).status).toBe(200);
+    expect((await ask("/api/cli/release")).status).toBe(200);
+    expect(await (await ask("/api/machines")).json()).toEqual({
+      answer: "connected",
+    });
+    const viaCli = await machine.run("assistant", "get-config");
+    expect(viaCli.stderr).toStartWith(`not_allowed: ${ONLY}`);
+    expect(viaCli.stderr).toContain("agent-tools login");
+  }
+  expect(await isOpen(laptop)).toBe(true);
+
+  const machines = visible(await readPage("/machines"));
+  expect(machines.split("Only for Home Connection.").length - 1).toBe(2);
+  // Signing in again gives the CLI there a sign-in of its own.
+  expect((await other.login()).exitCode).toBe(0);
+  expect(await isOpen(other)).toBe(true);
+}, 30_000);
+
 test("only the chosen machine gets the token", async () => {
-  expect(await homeBoxToken(await laptop.token())).toEqual({ token: null });
+  const other = await clients.createSignedInMachine();
+  expect(await homeBoxToken(await other.token())).toEqual({ token: null });
   const stranger = await fetch(`${stack.app}/api/home-box/token`, {
     method: "POST",
     headers: { authorization: "Bearer atm_guess" },
