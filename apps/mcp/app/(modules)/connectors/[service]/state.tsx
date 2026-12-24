@@ -102,18 +102,20 @@ export async function Problem({ connector, userId }: Props) {
 export function Again({
   connector,
   verb,
+  isQuiet,
 }: {
   connector: Connector;
   verb: string;
+  /** Where nothing is wrong. */
+  isQuiet?: boolean;
 }) {
   return (
     <form action={connect}>
       <input type="hidden" name="service" value={connector.service} />
       <SubmitButton
-        variant="primary"
+        {...(!isQuiet && { variant: "primary", className: "main-action" })}
         iconEnd="external"
         working="Connecting…"
-        className="main-action"
       >
         {verb}
       </SubmitButton>

@@ -431,6 +431,14 @@ test("somebody else is told whose account this is, and can sign out", async () =
   expect(page).toContain("<h1>This account can&#x27;t use Agent Tools</h1>");
   expect(page).toContain("user_stranger");
   expect(page).toContain(">Sign out<");
+  expect(page).not.toContain(">Sign in<");
+});
+
+test("the same page offers to sign in to somebody who isn't", async () => {
+  const page = await (await createBrowser().open("/not-allowed")).text();
+  expect(page).toContain("<h1>You aren&#x27;t signed in</h1>");
+  expect(page).toMatch(/<a href="\/"[^>]*>Sign in</);
+  expect(page).not.toContain(">Sign out<");
 });
 
 /** Where a new session says it's from after signing in: the page where that happens. */
