@@ -48,7 +48,12 @@ export const toolResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), output: z.unknown() }),
   z.object({
     ok: z.literal(false),
-    error: z.object({ code: z.enum(TOOL_ERROR_CODES), message: z.string() }),
+    error: z.object({
+      code: z.enum(TOOL_ERROR_CODES),
+      message: z.string(),
+      /** For the caller only. The activity log keeps the message. */
+      preview: z.string().optional(),
+    }),
   }),
 ]);
 export type ToolResult = z.output<typeof toolResultSchema>;

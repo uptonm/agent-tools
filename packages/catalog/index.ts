@@ -1,3 +1,4 @@
+import { cloudflare } from "@agent-tools/cloudflare";
 import { discord } from "@agent-tools/discord";
 import { github } from "@agent-tools/github";
 import { google } from "@agent-tools/google";
@@ -15,6 +16,7 @@ export const connectors: readonly Connector[] = [
   spotify,
   google,
   github,
+  cloudflare,
   ...homeBoxConnectors,
 ];
 

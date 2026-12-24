@@ -9,6 +9,8 @@ const settingsSchema = z.object({
   OWNER_USER_ID: z.string().startsWith("user_"),
   CLERK_CLI_CLIENT_ID: z.string().min(1),
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
+  /** The host name this app is live on. Vercel sets it, unless that's turned off in the project. */
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().min(1).optional(),
 });
 
 let cached: z.output<typeof settingsSchema> | undefined;

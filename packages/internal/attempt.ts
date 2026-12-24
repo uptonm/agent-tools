@@ -10,7 +10,11 @@ export async function attempt(
     return { ok: true, output: await run() };
   } catch (error) {
     if (error instanceof ToolError) {
-      return { ok: false, error: { code: error.code, message: error.message } };
+      const { code, message, preview } = error;
+      return {
+        ok: false,
+        error: { code, message, ...(preview && { preview }) },
+      };
     }
     return {
       ok: false,

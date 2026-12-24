@@ -18,10 +18,25 @@ export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
 /** A failure the caller can act on. Its message is shown as is, so never put a key in it. */
 export class ToolError extends Error {
   readonly code: ToolErrorCode;
+  /** More for the caller, such as what a service answered. Never logged. */
+  readonly preview: string | undefined;
 
-  constructor(code: ToolErrorCode, message: string, options?: ErrorOptions) {
+  constructor(
+    code: ToolErrorCode,
+    message: string,
+    options?: ErrorOptions & { preview?: string | undefined },
+  ) {
     super(message, options);
     this.name = "ToolError";
     this.code = code;
+    this.preview = options?.preview;
   }
 }
+
+/** What the caller sees of a failure, in the CLI and over MCP alike. */
+export const describeError = ({
+  code,
+  message,
+  preview,
+}: Pick<ToolError, "code" | "message"> & { preview?: string | undefined }) =>
+  `${code}: ${message}${preview ? `\n${preview}` : ""}`;

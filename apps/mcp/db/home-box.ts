@@ -50,6 +50,17 @@ export async function findHomeBox(userId: string) {
   };
 }
 
+/** Where the home box is, or undefined before it's set up. */
+export async function homeBoxAddress(
+  userId: string,
+): Promise<string | undefined> {
+  const [row] = await db()
+    .select({ address: homeBoxes.address })
+    .from(homeBoxes)
+    .where(eq(homeBoxes.userId, userId));
+  return row?.address;
+}
+
 /** A new box always gets a new token of ours. */
 export async function saveHomeBox(
   userId: string,

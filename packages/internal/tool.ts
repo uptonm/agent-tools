@@ -11,6 +11,12 @@ export type ToolEffect = "read" | "write" | "destructive";
 export interface ToolContext {
   readonly userId: string;
   readonly keys: KeyStore;
+  /**
+   * The host names that this server itself needs, such as its own. Throws when
+   * it can't work out all of them. Left out where nobody knows them, and then a
+   * tool that could break one has to refuse.
+   */
+  ownHosts?(): Promise<readonly string[]>;
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
@@ -35,6 +41,21 @@ interface ChangingTool<Input extends z.ZodObject, Context>
   readonly effect: "write" | "destructive";
   /** What it's about to do, for the refusal: "create issue ...". */
   action(input: z.output<Input>): string;
+}
+
+/**
+ * For a change where `action` can't say enough, because it depends on what is
+ * there now. Not for a home box tool: the hosted app checks `confirm` before
+ * it sends anything to the box, so nobody would see the preview.
+ */
+export interface PreviewedTool<Input extends z.ZodObject, Context = ToolContext>
+  extends ChangingTool<Input, Context> {
+  /**
+   * Looks up what is there now and says exactly what would change. The caller
+   * sees it in the refusal, and the activity log never keeps it. Must only
+   * read. When it throws, that's the refusal.
+   */
+  preview(input: z.output<Input>, context: Context): Promise<string>;
 }
 
 /** `Context` is what `run` gets. Connectors can prepare their own. */
@@ -72,24 +93,25 @@ function check<Schema extends z.ZodType>(
 }
 
 export function defineTool<Input extends z.ZodObject>(
-  definition: ToolDefinition<Input>,
+  definition: ToolDefinition<Input> | PreviewedTool<Input>,
 ): Tool {
   const { name, description, effect, input } = definition;
   const shown = effect === "read" ? input : input.extend(CONFIRM);
 
-  /** The values for `run`, or a ToolError. */
-  function prepare(rawInput: unknown): z.output<Input> {
-    if (definition.effect === "read") return check(input, rawInput);
+  /** The values for `run`, and why it can't run yet. Throws for bad input. */
+  function prepare(rawInput: unknown): {
+    values: z.output<Input>;
+    refusal?: string;
+  } {
+    if (definition.effect === "read") return { values: check(input, rawInput) };
     // Taken out first, so the tool's own checks never see it.
     const { confirm, ...rest } = check(confirmSchema, rawInput);
     const values = check(input, rest);
-    if (!confirm) {
-      throw new ToolError(
-        "confirmation_required",
-        `Refusing to ${definition.action(values)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
-      );
-    }
-    return values;
+    if (confirm) return { values };
+    return {
+      values,
+      refusal: `Refusing to ${definition.action(values)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
+    };
   }
 
   return {
@@ -102,8 +124,18 @@ export function defineTool<Input extends z.ZodObject>(
       ...z.toJSONSchema(shown, { io: "input" }),
       type: "object",
     },
-    check: (rawInput) => void prepare(rawInput),
-    run: async (rawInput, context) =>
-      definition.run(prepare(rawInput), context),
+    check(rawInput) {
+      const { refusal } = prepare(rawInput);
+      if (refusal) throw new ToolError("confirmation_required", refusal);
+    },
+    async run(rawInput, context) {
+      const { values, refusal } = prepare(rawInput);
+      if (!refusal) return definition.run(values, context);
+      const preview =
+        "preview" in definition
+          ? await definition.preview(values, context)
+          : undefined;
+      throw new ToolError("confirmation_required", refusal, { preview });
+    },
   };
 }
