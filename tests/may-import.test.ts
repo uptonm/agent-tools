@@ -21,9 +21,12 @@ interface Import {
 }
 
 const filesIn = (folder: string) =>
-  [...new Bun.Glob("**/*.{ts,tsx}").scanSync(join(ROOT, folder))].filter(
-    (file) => !NOT_OURS.test(file),
-  );
+  [
+    ...new Bun.Glob("**/*.{ts,tsx}").scanSync({
+      cwd: join(ROOT, folder),
+      dot: true,
+    }),
+  ].filter((file) => !NOT_OURS.test(file));
 
 async function importsIn(folder: string): Promise<Import[]> {
   const found: Import[] = [];
