@@ -199,4 +199,12 @@ function Hostile() {
 }
 
 const PAGES = { specs: Specs, "specs-empty": Specs, spec: Spec, suggestion: Suggestion, two: Two, changed: Changed, artifacts: Artifacts, "artifacts-empty": Artifacts, artifact: Artifact, versions: Versions, full: Full, hostile: Hostile };
-ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(PAGES[page]));
+/* The machine that takes the pictures has no fonts of its own, and Chrome sometimes fails to read the kit's. Then the page loads again. */
+const draw = () => ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(PAGES[page]));
+Promise.all(['450 13px "Inter Variable"', '500 13px "Inter Variable"', '600 13px "Inter Variable"', '13px "JetBrains Mono Variable"'].map((font) => document.fonts.load(font))).then(draw, () => {
+  const address = new URL(location.href);
+  const tries = Number(address.searchParams.get("try") ?? 0);
+  if (tries >= 8) return draw();
+  address.searchParams.set("try", String(tries + 1));
+  location.replace(address);
+});

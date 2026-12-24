@@ -1,6 +1,6 @@
 # Questions for Mike
 
-> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked. Question 3 was looked up again after his yes, and its pick changed.
+> **Answered on December 24, 2026.** Mike said yes to all six parts, with these picks and with Claude's ten decisions. The specs have them now, and they count. This page stays as the record of what was asked. Question 3 was looked up again after his yes, and its pick changed. Vercel Blob, with our own limits, is settled since then.
 
 ## 1. Are Specs and Artifacts two modules, or one?
 

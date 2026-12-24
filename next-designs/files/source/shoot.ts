@@ -77,11 +77,13 @@ async function shoot([page, name, width, height]: (typeof SHOTS)[number]) {
   rmSync(profile, { recursive: true, force: true });
   const wrong = said.split("\n").filter((line) => /CONSOLE|rror/.test(line) && !/dbus/i.test(line));
   console.log(code === 0 ? "ok" : `exit ${code}`, `${name}-${width}`, ...wrong.slice(0, 3));
+  return code === 0;
 }
 
 /** Three at a time stay well under 1.5 GB. */
 const waiting = SHOTS.filter(([, name, width]) => !only.length || only.some((part) => `${name}-${width}`.includes(part)));
 await Promise.all([1, 2, 3].map(async () => {
-  for (let shot = waiting.shift(); shot; shot = waiting.shift()) await shoot(shot);
+  // Chrome sometimes dies on a busy machine, so a picture gets three tries.
+  for (let shot = waiting.shift(); shot; shot = waiting.shift()) (await shoot(shot)) || (await shoot(shot)) || (await shoot(shot));
 }));
 server.stop(true);

@@ -14,7 +14,7 @@ Mike said yes to all six on December 24, 2026, with Claude's ten decisions. Each
 *Needs first:* notifications need nothing. Messages need Tasks, and waking an agent needs Starting work.
 
 **[Specs and Artifacts](files/spec.md).** A spec is a markdown file in a repo, and changes only with Mike's yes. An artifact is a file that an agent made, and goes away after 30 days unless Mike keeps it.
-*Needs first:* GitHub may write to the repos that have specs. Approvals without a clock. A decision on where files are kept.
+*Needs first:* GitHub may write to the repos that have specs. Approvals without a clock. A Blob store on Mike's Vercel account.
 
 **[Memory](memory/spec.md).** Rules are Mike's, and every agent reads them. Notes are what agents learn, and they go away unless somebody checks them again. Skills are files in a repo, like specs.
 *Needs first:* Mike tries his one line in Claude, ChatGPT and Muse. Skills need what Specs needs.
@@ -31,26 +31,14 @@ Mike said yes to all six on December 24, 2026, with Claude's ten decisions. Each
 - **"Notes" only means Memory.** What a run leaves behind is its report.
 - **An agent is one app that signed in,** as in `docs/specs/agent-identities.md`. So T3 Code is one agent, whichever model it runs.
 
-## The order I'd build them in
+## The order to build them in
 
-1. **Home Connection's own sign-in.** Small, alone, and nothing that Mike sees changes. It's the first step of Who is using the CLI.
-2. **Approvals for everything that waits,** with requests that have no clock and a Deny that takes a sentence. Notifications from the website go with it, because they need nothing else. The phone's new bar too.
-3. **Mike tries his line,** which takes him ten minutes and builds nothing. Then rules, in Memory.
-4. **Specs:** reading, suggestions, and saving to the repo.
-5. **Artifacts,** once it's settled where files are kept.
-6. **Tasks,** with claims, gates and epics.
-7. **Start,** pressed by Mike, with runs and their reports.
-8. **Who is using the CLI,** the rest of it.
-9. **Work that starts by itself:** schedules, triggers, agents that take tasks, and the five limits.
-10. **Messages,** with waking.
-11. **Notes and skills.**
-12. **Claude on Boris.**
+The lead's page counts: `docs/structure.md` on the branch `structure`. Each part above says what it needs first, and each spec ends with the same.
 
-Steps 1 to 3 don't wait for each other. Step 9 must not come before step 8: until then, an agent that starts by itself on a machine could do everything Mike can.
+One thing must hold in any order: work that starts by itself comes after the identities for the CLI. Until then, an agent that starts by itself on a machine could do everything Mike can.
 
 ## Still open
 
-- **Where files are kept.** Mike said yes to Cloudflare R2. Then his Vercel account turned out to be on Pro, and the pick is now Vercel Blob. See [question 3](files/questions.md).
 - Whether what a task made stays past its 30 days while its epic is open.
 - Whether Claude, ChatGPT and Muse do what Mike's line says.
 - Touch ID from the CLI: nobody has tried it.

@@ -108,3 +108,5 @@
 .at-asks > i { font-style: normal; font-weight: 400; color: var(--text-muted); white-space: nowrap; }
 
 .at-access .t .at-box { color: var(--text); margin-top: 2px; width: fit-content; }
+.at-asks > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-asks > i { flex: none; }

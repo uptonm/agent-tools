@@ -64,7 +64,7 @@ A report, a picture, a page, a table or a video, up to 50 MB each. An agent hand
 
 ### It costs nothing extra
 
-Files are in Vercel Blob, where the site already runs. Your Pro plan includes $20 of usage each month, and you use about $3. On Pro, Blob has no free amount of its own: it's charged from the first file, against that $20. Checked on December 24, 2026.
+Files are in Vercel Blob, where the site already runs. Cloudflare R2 was the first pick, until your Pro plan was looked at. Your Pro plan includes $20 of usage each month, and you use about $3. On Pro, Blob has no free amount of its own: it's charged from the first file, against that $20. Checked on December 24, 2026.
 
 **Nothing at Vercel stops it.** A spending limit there only warns you. Set to pause, it takes this site offline, and the stored files go on costing. So Agent Tools stops first:
 
@@ -99,5 +99,4 @@ So everything it needs has to be in the file. The bar around it is always ours, 
 
 ## Not decided yet
 
-- **Where files are kept.** You said yes to Cloudflare R2 before your Pro plan was looked at. Blob is my pick now. R2 stays free up to 10 GB, but needs a checkout at Cloudflare, and has no stop of its own either.
 - Whether an artifact on an open task or epic waits until that's done before it goes. It would let the 6.2 GB grow.
