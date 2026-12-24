@@ -10,14 +10,16 @@ import {
   noteProblem,
   type Problem,
   readDecision,
+  type SavedEnding,
   startTry,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
 import { notify } from "../notify/notify";
 import { note } from "../server/note";
 import { traceOf } from "../server/trace";
+import { linkToGitHub } from "./ending";
 import { inTime, ours, problemOf, TO_DO } from "./failures";
-import { type Asked, type DecisionKind, NotAgain } from "./kind";
+import { type Asked, type DecisionKind, type Ending, NotAgain } from "./kind";
 import { askedOf, kindNames, kindOf } from "./kinds";
 
 /**
@@ -45,13 +47,15 @@ async function doIt(
   kind: DecisionKind,
   { saved }: Decision,
   asked: Asked,
-): Promise<void> {
+): Promise<Ending | undefined> {
   const { answer, words } = saved ?? {};
   if (answer === "yes") return mustHave(kind.yes?.bind(kind))(asked);
   if (answer === "no") return mustHave(kind.no?.bind(kind))(asked, words);
-  // Most kinds have nothing to do then.
-  if (answer === "late") return void (await kind.late?.(asked));
-  if (answer === "drop") return void (await kind.dropped?.(asked));
+  if (answer === "late" || answer === "drop") {
+    // Most kinds have nothing to do then.
+    await (answer === "late" ? kind.late?.(asked) : kind.dropped?.(asked));
+    return undefined;
+  }
   return mustHave(kind.choose?.bind(kind))(asked, mustHave(words));
 }
 
@@ -66,17 +70,44 @@ const statusNow = async ({
 }: Pick<Decision, "userId" | "id">): Promise<DecisionStatus> =>
   (await readDecision(userId, id))?.status ?? "gone";
 
+/** What's kept of an ending. A link that isn't one to GitHub is its kind's mistake, and no reason to say nothing. */
+function keptOf({ kind, id }: Decision, { line, link }: Ending): SavedEnding {
+  const kept = linkToGitHub(link);
+  if (link !== undefined && !kept) {
+    console.error(`A ${kind} ended with a link to somewhere else: ${id}`);
+  }
+  return { line, link: kept };
+}
+
 /** Nothing more happens after this, unless the owner has dropped it meanwhile. */
-async function end(decision: Decision): Promise<DecisionStatus> {
+async function end(
+  decision: Decision,
+  ending?: Ending,
+): Promise<DecisionStatus> {
   const status = endOf(decision);
   // If that can't be saved, the next try notices that it's done already.
   let hasEnded = true;
+  const kept = ending && keptOf(decision, ending);
+  let left = 3;
   await note(
     `that a ${decision.kind} is ${status}`,
     async () => {
-      hasEnded = await endAnswered(decision, status);
+      left--;
+      // The last time without its ending: whatever is wrong with that, the
+      // answer has worked, and mustn't look as if it hadn't.
+      const isWithout = left === 0 && kept !== undefined;
+      if (isWithout) {
+        console.error(
+          `How a ${decision.kind} ended isn't kept: ${decision.id}`,
+        );
+      }
+      hasEnded = await endAnswered(
+        decision,
+        status,
+        isWithout ? undefined : kept,
+      );
     },
-    { tries: 3 },
+    { tries: left },
   );
   return hasEnded ? status : statusNow(decision);
 }
@@ -133,9 +164,10 @@ export async function carryOut(
   if (decision.tries > MOST_TRIES) {
     return giveUp(decision, BROKE_OFF, isOwnerHere);
   }
+  let ending: Ending | undefined;
   try {
     const work = async () => doIt(kind, decision, askedOf(decision));
-    await inTime(work(), TO_DO);
+    ending = await inTime(work(), TO_DO);
   } catch (error) {
     const problem = problemOf(error, `A ${decision.kind}`);
     if (error instanceof NotAgain || decision.tries === MOST_TRIES) {
@@ -144,7 +176,7 @@ export async function carryOut(
     await noteProblem(decision, problem);
     return "answered";
   }
-  return end(decision);
+  return end(decision, ending);
 }
 
 /**

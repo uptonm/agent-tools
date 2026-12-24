@@ -141,6 +141,13 @@
       "when": 1798149919092,
       "tag": "0019_decisions_devices_suggestions",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798153009049,
+      "tag": "0020_endings_until_the_merge",
+      "breakpoints": true
     }
   ]
 }
