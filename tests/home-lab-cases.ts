@@ -222,6 +222,9 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       sonos_set_eq: { room: "Living Room", bass: 2, nightMode: "on" },
       sonos_enable_alarm: { id: 7 },
       sonos_disable_alarm: { id: 7 },
+      sonos_create_alarm: { room: "Office", time: "06:45", volume: 15 },
+      sonos_update_alarm: { id: 7, recurrence: "mon,fri" },
+      sonos_delete_alarm: { id: 7 },
       sonos_notify: {
         room: "Kitchen",
         url: "https://radio.example/chime.mp3",

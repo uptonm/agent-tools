@@ -18,7 +18,7 @@ export const sonos: HomeBoxConnector = {
     change: [
       "Play, pause and change the volume",
       "Group rooms and change the queue",
-      "Turn alarms on and off",
+      "Set, change and delete alarms",
       "Play a sound in a room",
     ],
   },

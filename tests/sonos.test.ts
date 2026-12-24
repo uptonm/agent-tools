@@ -32,6 +32,14 @@ async function errorOf(running: Promise<unknown>) {
   return { code: error?.code, message: error?.message };
 }
 
+/** What a person sees who is asked to allow it. */
+const previewOf = async (name: string, input: object) =>
+  (
+    await sonos.tools
+      .find((each) => each.name === `sonos_${name}`)
+      ?.describe?.(input, context())
+  )?.preview;
+
 /** What was changed: "Kitchen Play", and so on. */
 const changes = () =>
   fake.takeChanges().map(({ room, action }) => `${room} ${action}`);
@@ -41,9 +49,9 @@ test("every tool says what it does to the world, and every change needs confirm"
     sonos.tools
       .filter((tool) => tool.effect === effect)
       .map(({ name }) => name.replace("sonos_", ""));
-  expect(sonos.tools).toHaveLength(47);
+  expect(sonos.tools).toHaveLength(50);
   expect(namesWith("read")).toHaveLength(20);
-  expect(namesWith("write")).toEqual(["save_queue"]);
+  expect(namesWith("write")).toEqual(["save_queue", "create_alarm"]);
 
   const input: Record<string, unknown> = {
     room: "Kitchen",
@@ -57,6 +65,7 @@ test("every tool says what it does to the world, and every change needs confirm"
     repeat: "all",
     bass: 1,
     duration: "30m",
+    time: "06:30",
   };
   for (const tool of sonos.tools.filter(({ effect }) => effect !== "read")) {
     const known = Object.keys(tool.inputSchema.properties ?? {});
@@ -69,7 +78,7 @@ test("every tool says what it does to the world, and every change needs confirm"
       message: expect.stringContaining("Nothing was changed"),
     });
   }
-  expect(fake.household.calls).toEqual([]);
+  expect(changes()).toEqual([]);
 });
 
 test("the household: players, groups and status", async () => {
@@ -568,6 +577,7 @@ test("switching an alarm changes nothing else about it", async () => {
       recurrence: "WEEKDAYS",
       enabled: true,
       volume: 25,
+      sound: "the Sonos chime",
       playMode: "SHUFFLE",
       includesGroup: false,
     },
@@ -586,6 +596,69 @@ test("switching an alarm changes nothing else about it", async () => {
   });
   fake.household.alarms = [];
   expect((await call("list_alarms")).alarms).toEqual([]);
+});
+
+test("an alarm can be made, changed and deleted, and a refusal shows what is there", async () => {
+  const wanted = {
+    room: "office",
+    time: "06:45",
+    recurrence: "fri, Mon",
+    volume: 15,
+    favorite: "Jazz & Blues",
+    duration: "30m",
+  };
+  expect(await previewOf("create_alarm", wanted)).toBe(
+    "A new alarm: 06:45:00 in Office, mon, fri, at volume 15, with Jazz & Blues. It rings out loud for up to 00:30:00, until somebody stops it.",
+  );
+  expect(fake.household.alarms).toHaveLength(1);
+
+  const { alarm } = await call("create_alarm", wanted);
+  expect(alarm).toMatchObject({
+    room: "Office",
+    startTime: "06:45:00",
+    duration: "00:30:00",
+    recurrence: "ON_15",
+    enabled: true,
+    volume: 15,
+    sound: "Jazz & Blues",
+    includesGroup: false,
+  });
+  const made = structuredClone(fake.household.alarms[1]);
+
+  const change = { id: alarm.id, time: "07:10", recurrence: "weekends" };
+  const said = await previewOf("update_alarm", change);
+  expect(said).toContain("06:45:00");
+  expect(said).toContain("07:10:00");
+  expect(said).toContain("Saturday and Sunday");
+  expect(said).not.toContain("Volume");
+  expect(fake.household.alarms[1]).toEqual(made as never);
+  await call("update_alarm", change);
+  expect(fake.household.alarms[1]).toEqual({
+    ...made,
+    StartTime: "07:10:00",
+    Recurrence: "WEEKENDS",
+  } as never);
+
+  expect(await previewOf("delete_alarm", { id: alarm.id })).toContain(
+    `Would delete alarm ${alarm.id}: 07:10:00 in Office`,
+  );
+  expect(fake.household.alarms).toHaveLength(2);
+  await call("delete_alarm", { id: alarm.id });
+  expect(fake.household.alarms).toHaveLength(1);
+});
+
+test("the first alarm of a household", async () => {
+  fake.household.alarms = [];
+  const { alarm } = await call("create_alarm", {
+    room: "Kitchen",
+    time: "07:00",
+  });
+  expect(alarm).toMatchObject({
+    recurrence: "ONCE",
+    volume: 20,
+    duration: "01:00:00",
+    sound: "the Sonos chime",
+  });
 });
 
 test("line-in and TV", async () => {
@@ -618,6 +691,27 @@ test.each([
   ["seek", { room: "Kitchen", position: "1:75" }, "invalid_input", "1:30"],
   ["seek", { room: "Kitchen", position: "9:00" }, "upstream", "711"],
   ["set_eq", { room: "Kitchen" }, "invalid_input", "Nothing to change"],
+  ["update_alarm", { id: 7 }, "invalid_input", "Nothing to change"],
+  ["update_alarm", { id: 8, volume: 5 }, "not_found", "No alarm 8"],
+  ["delete_alarm", { id: 8 }, "not_found", "No alarm 8"],
+  [
+    "create_alarm",
+    { room: "Kitchen", time: "7 am" },
+    "invalid_input",
+    "07:00 or 18:30",
+  ],
+  [
+    "create_alarm",
+    { room: "Kitchen", time: "07:00", recurrence: "someday" },
+    "invalid_input",
+    "mon,wed,fri",
+  ],
+  [
+    "create_alarm",
+    { room: "Kitchen", time: "07:00", favorite: "Nope" },
+    "not_found",
+    "Jazz & Blues",
+  ],
   ["set_play_mode", { room: "Kitchen" }, "invalid_input", "Nothing to change"],
   [
     "set_sleep_timer",
