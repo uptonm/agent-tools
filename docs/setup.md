@@ -41,6 +41,8 @@ Do as many at a time as you like. An agent can do the steps marked _no secret_ f
 
 All six have been registered. You only need the rest of this section to replace something, or to start over.
 
+Where a service takes a logo for the app, it's [service-logo-512.png](service-logo-512.png).
+
 1. Register agent-tools with the services you want, in any order: [Spotify](#register-spotify), [Discord](#register-discord), [Linear](#register-linear), [Cloudflare](#register-cloudflare), [Google](#register-google), [GitHub](#register-github).
 2. **Secret.** Fill in this block. Leave out the lines of the services you skip, and never save only a part of one service's.
 
@@ -77,13 +79,13 @@ Spotify only offers this in the browser. The app's owner needs Premium.
 
 2. **Secret.** In the app's settings, copy the client ID to `SPOTIFY_CLIENT_ID` and the client secret to `SPOTIFY_CLIENT_SECRET`.
 
-Five more people can use the app once you list them under **User Management**.
+Spotify has no field for a logo. Five more people can use the app once you list them under **User Management**.
 
 ### Register Discord
 
 The bot can only be set up in the browser. It isn't `home`'s: Connect brings this one into your server.
 
-1. _No secret._ Open https://discord.com/developers/applications and select **New Application**. Name it `agent-tools`.
+1. _No secret._ Open https://discord.com/developers/applications and select **New Application**. Name it `agent-tools`, and give it the logo. The bot has a logo of its own, under **Bot**: use the same.
 2. _No secret._ Under **Installation**, set the install link to **None**. Under **Bot**, turn off **Public Bot**, so that only you can add it to a server.
 3. _No secret._ Also under **Bot**, turn on **Message Content Intent**, and leave the other two intents off. Without it, messages come back empty.
 4. _No secret._ Under **OAuth2**, add this under **Redirects**, and save:
@@ -113,6 +115,7 @@ You have to be an admin of the workspace. Linear's API can't do this with a pers
    ```
 
 2. **Secret.** Copy the client ID to `LINEAR_CLIENT_ID` and the client secret to `LINEAR_CLIENT_SECRET`.
+3. _No secret._ Give the app the logo.
 
 ### Register Cloudflare
 
@@ -120,7 +123,7 @@ One client serves both the Connect button and [setting up Home Connection](#3-se
 
 You need the role Super Administrator, Administrator or OAuth Client Write in the account. Cloudflare's API can make a client too, but only with a token that you'd first have to make in the browser.
 
-1. _No secret._ Open [OAuth clients](https://dash.cloudflare.com/?to=/:account/oauth-clients) under **Manage Account**, and select **Create client**. Name it `agent-tools`.
+1. _No secret._ Open [OAuth clients](https://dash.cloudflare.com/?to=/:account/oauth-clients) under **Manage Account**, and select **Create client**. Name it `agent-tools`, and give it the logo.
 2. _No secret._ Pick the response type **Code**, the grant types **Authorization Code** and **Refresh Token**, and the token authentication method **Client Secret Basic**. Enter both of these as redirect URLs, then select **Continue**:
 
    ```text
@@ -128,8 +131,8 @@ You need the role Super Administrator, Administrator or OAuth Client Write in th
    https://tools.uptonm.dev/home-box/cloudflare/callback
    ```
 
-3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up Home Connection: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write.
-4. _No secret._ Under **Choose optional scopes**, turn off **Required** for those four, and for any other permission that you add. Nobody can leave out a required one when they sign in, so the Connect button would get it too.
+3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up Home Connection: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write. Ours has 83 in all, so a tool that comes later doesn't need a change here. Agent Tools only asks for the ones it uses.
+4. _No secret._ Under **Choose optional scopes**, leave **Required** on for the six, and turn it off for everything else. Cloudflare doesn't let anyone leave out a required one when they sign in.
 5. **Secret.** Select **Create client**. Copy the client ID to `CLOUDFLARE_CLIENT_ID` and the client secret to `CLOUDFLARE_CLIENT_SECRET`. Cloudflare shows the secret once. Leave the client private: then only members of your account can sign in with it.
 
 ### Register Google
@@ -150,6 +153,7 @@ It's an ordinary client in the Google Cloud project `uptonm-dev`. Google only ma
 
 Why it's done this way:
 
+- **No logo.** It would go under **Branding**, which every uptonm.dev site shares.
 - **A new client, not `home`'s.** That one is for a **Desktop app**. Google only sends a website's sign-ins to a **Web application** client.
 - **In production, not testing.** While a project's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). An app with fewer than 100 users doesn't need Google's verification.
 - **A shared project.** One for Agent Tools alone would be better, but Google limits how many an account can have. What it means: Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). So the next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
@@ -160,7 +164,7 @@ Why it's done this way:
 This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need this to replace the key or the App.
 
 - **A new key.** **Secret.** Open https://github.com/settings/apps and select **Edit** next to the App. Under **Credentials**, **Key pairs**, select **New key**. GitHub downloads a `.pem` file, once. Save all of its text as `GITHUB_PRIVATE_KEY` and redeploy. Then delete the old key on GitHub, and the file.
-- **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
+- **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
 
 ## Linear
 
@@ -242,7 +246,7 @@ Spotify ends every sign-in after six months. The tools then say to connect it ag
 
 The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
 
-**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Cloudflare**. Cloudflare asks which account, and shows what the tools may do. Allow all of it: if a permission is missing, nothing is saved.
+**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Cloudflare**. Cloudflare asks which account, and shows what the tools may do. Allow all of it: every permission has tools that need it. If one is missing, nothing is saved, and the page names it.
 
 An **account** is optional, under **Settings**. Only needed when you allowed more than one.
 
