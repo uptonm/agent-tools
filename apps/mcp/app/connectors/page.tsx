@@ -1,8 +1,11 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireOwner } from "../../auth/clerk";
+import { endSignIn, startSignIn } from "../../browser-sign-in";
+import { findConnector } from "../../check-connector";
 import {
   listSavedFields,
   neonKeyStore,
@@ -10,23 +13,48 @@ import {
   saveField,
 } from "../../db/key-store";
 import { ConnectorForm } from "./form";
+import { noticePath, readNotice } from "./notice";
+import { SignIn } from "./sign-in";
 import { Status } from "./status";
+
+function connectorIn(form: FormData): Connector {
+  const connector = findConnector(form.get("service"));
+  if (!connector) throw new Error("No such connector.");
+  return connector;
+}
 
 async function save(form: FormData) {
   "use server";
   const userId = await requireOwner();
-  const connector = connectors.find(
-    ({ service }) => service === form.get("service"),
-  );
-  if (!connector) throw new Error("No such connector.");
-  const { service, fields } = connector;
+  const { service, fields, signIn } = connectorIn(form);
   for (const [key, { kind }] of Object.entries(fields)) {
+    if (key === signIn?.field) continue;
     const value = String(form.get(key) ?? "").trim();
     if (value) await saveField(userId, service, key, value);
     // The page never shows a secret, so an empty one means "keep it".
     else if (kind === "setting") await removeField(userId, service, key);
   }
   revalidatePath("/connectors");
+}
+
+async function connect(form: FormData) {
+  "use server";
+  const userId = await requireOwner();
+  const page = await startSignIn(userId, connectorIn(form));
+  redirect(
+    page.ok ? String(page.output) : noticePath(userId, page.error.message),
+  );
+}
+
+async function disconnect(form: FormData) {
+  "use server";
+  const userId = await requireOwner();
+  const connector = connectorIn(form);
+  const ended = await endSignIn(userId, connector);
+  const text = ended.ok
+    ? `${connector.label} is disconnected.`
+    : `Still connected. ${ended.error.message}`;
+  redirect(noticePath(userId, text));
 }
 
 /** The settings to show. Secrets stay on the server. */
@@ -41,8 +69,13 @@ async function readSettings(userId: string, { service, fields }: Connector) {
   );
 }
 
-export default async function Connectors() {
+export default async function Connectors({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const userId = await requireOwner();
+  const notice = readNotice(userId, (await searchParams).notice);
   const saved = await listSavedFields(userId);
   const rows = await Promise.all(
     connectors.map(async (connector) => ({
@@ -58,6 +91,7 @@ export default async function Connectors() {
   return (
     <>
       <h1>Connectors</h1>
+      {notice && <p role="status">{notice}</p>}
       {rows.map(({ connector, settings, savedAt }) => (
         <section key={connector.service}>
           <h2>{connector.label}</h2>
@@ -66,6 +100,12 @@ export default async function Connectors() {
               <Status connector={connector} userId={userId} />
             </Suspense>
           )}
+          <SignIn
+            connector={connector}
+            savedAt={savedAt}
+            connect={connect}
+            disconnect={disconnect}
+          />
           <ConnectorForm
             connector={connector}
             settings={settings}

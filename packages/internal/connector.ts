@@ -28,12 +28,41 @@ export type FieldValues<Fields extends ConnectorFields> = {
  */
 export type RunsOn = "hosted" | "home-box";
 
+/** What the hosted app remembers while the user is on the service's page. */
+export interface PendingSignIn {
+  /** Must come back unchanged, or the answer isn't to our question. */
+  readonly state: string;
+  /** PKCE: proves that whoever asked is the one who gets the answer. */
+  readonly verifier: string;
+  readonly redirectUri: string;
+}
+
+/**
+ * For services the user connects on the service's own page, with OAuth. The
+ * hosted app keeps `PendingSignIn` and checks the state.
+ */
+export interface BrowserSignIn {
+  /** The field to save the result in. The form leaves it out. */
+  readonly field: string;
+  /** The page to send the browser to. */
+  start(context: ToolContext, pending: PendingSignIn): Promise<string>;
+  /** Swaps the code the service sent back for the value to save. */
+  finish(
+    context: ToolContext,
+    code: string,
+    pending: PendingSignIn,
+  ): Promise<string>;
+  /** Ends the sign-in at the service. */
+  end(context: ToolContext): Promise<void>;
+}
+
 export interface Connector {
   readonly service: Service;
   readonly label: string;
   readonly runsOn: RunsOn;
   readonly fields: ConnectorFields;
   readonly tools: readonly Tool[];
+  readonly signIn?: BrowserSignIn;
   /**
    * Asks the service whether the saved values work, and says who they belong
    * to. Throws a ToolError when they don't.

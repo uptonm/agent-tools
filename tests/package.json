@@ -5,6 +5,7 @@
   "dependencies": {
     "@agent-tools/catalog": "workspace:*",
     "@agent-tools/discord": "workspace:*",
+    "@agent-tools/google": "workspace:*",
     "@agent-tools/internal": "workspace:*",
     "@agent-tools/linear": "workspace:*",
     "@agent-tools/spotify": "workspace:*",

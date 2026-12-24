@@ -48,6 +48,7 @@
       "name": "@agent-tools/catalog",
       "dependencies": {
         "@agent-tools/discord": "workspace:*",
+        "@agent-tools/google": "workspace:*",
         "@agent-tools/graphite": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
@@ -58,6 +59,13 @@
     },
     "packages/discord": {
       "name": "@agent-tools/discord",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "packages/google": {
+      "name": "@agent-tools/google",
       "dependencies": {
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
@@ -109,6 +117,7 @@
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/discord": "workspace:*",
+        "@agent-tools/google": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
@@ -129,6 +138,8 @@
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],
 
     "@agent-tools/discord": ["@agent-tools/discord@workspace:packages/discord"],
+
+    "@agent-tools/google": ["@agent-tools/google@workspace:packages/google"],
 
     "@agent-tools/graphite": ["@agent-tools/graphite@workspace:packages/graphite"],
 

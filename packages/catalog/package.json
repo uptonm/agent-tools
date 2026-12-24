@@ -9,6 +9,7 @@
   "dependencies": {
     "@agent-tools/discord": "workspace:*",
     "@agent-tools/graphite": "workspace:*",
+    "@agent-tools/google": "workspace:*",
     "@agent-tools/internal": "workspace:*",
     "@agent-tools/linear": "workspace:*",
     "@agent-tools/spotify": "workspace:*",

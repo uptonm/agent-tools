@@ -11,7 +11,7 @@ import { FAKE_KEY } from "./fake-linear";
 const REPO = join(import.meta.dir, "..");
 const HOSTED_APP = join(REPO, "apps/mcp");
 /** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
-const FAKES = ["linear", "vercel", "discord", "spotify"];
+const FAKES = ["linear", "vercel", "discord", "spotify", "google"];
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
@@ -54,6 +54,8 @@ async function runInApp(command: string[], env: Record<string, string>) {
     throw new Error(`${output}\n${await new Response(child.stderr).text()}`);
   }
 }
+
+export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
 
 /**
  * The production build of the hosted app on a real Postgres. Only Clerk and the

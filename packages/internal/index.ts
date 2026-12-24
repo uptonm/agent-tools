@@ -1,7 +1,9 @@
 export {
+  type BrowserSignIn,
   type Connector,
   type ConnectorField,
   type ConnectorFields,
+  type PendingSignIn,
   type RunsOn,
   readFields,
 } from "./connector";

@@ -1,0 +1,138 @@
+import { mkdtemp, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { OWNER } from "./fake-clerk";
+import type { LocalStack } from "./local-stack";
+
+/** The name and value of `name=value; Path=/`. */
+function splitCookie(cookie: string): [string, string] {
+  const [pair = ""] = cookie.split(";");
+  const [name = "", ...value] = pair.split("=");
+  return [name, value.join("=")];
+}
+
+/** Everything that talks to the hosted app: machines, browsers and agents. */
+export async function createClients(stack: LocalStack) {
+  // The CLI as people get it: one compiled file.
+  const cli = join(stack.folder, "agent-tools");
+  const source = join(import.meta.dir, "../apps/cli/index.ts");
+  await Bun.$`${process.execPath} build ${source} --compile --outfile ${cli}`.quiet();
+
+  /** A machine of its own: a home folder and the real CLI, in its own process. */
+  async function createMachine() {
+    const home = await mkdtemp(join(stack.folder, "machine-"));
+    const start = (argv: string[], piped = "") =>
+      Bun.spawn([cli, ...argv], {
+        stdin: Buffer.from(piped),
+        env: {
+          PATH: process.env.PATH,
+          HOME: home,
+          NODE_EXTRA_CA_CERTS: stack.clerk.certificate,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    const finish = async (child: ReturnType<typeof start>) => ({
+      exitCode: await child.exited,
+      stderr: await new Response(child.stderr).text(),
+    });
+
+    async function run(argv: string[], piped?: string) {
+      const child = start(argv, piped);
+      const stdout = await new Response(child.stdout).text();
+      return { stdout, ...(await finish(child)) };
+    }
+
+    return {
+      loginFile: join(home, ".config/agent-tools/login.json"),
+      run: (...argv: string[]) => run(argv),
+      runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
+      /** Runs `login` and answers Clerk's approval page once the code appears. */
+      async login(answer: Parameters<typeof stack.clerk.decide>[1]) {
+        const child = start(["login", "--app", stack.app]);
+        let stdout = "";
+        let isAnswered = false;
+        for await (const chunk of child.stdout) {
+          stdout += Buffer.from(chunk).toString();
+          const code = stdout.match(/asks for a code: (\S+)\n/)?.[1];
+          if (!code || isAnswered) continue;
+          stack.clerk.decide(code, answer);
+          isAnswered = true;
+        }
+        return { stdout, ...(await finish(child)) };
+      },
+      async token(): Promise<string> {
+        return JSON.parse(await readFile(this.loginFile, "utf8")).token;
+      },
+    };
+  }
+
+  async function createSignedInMachine() {
+    const machine = await createMachine();
+    const { exitCode, stderr } = await machine.login({ approvedBy: OWNER });
+    if (exitCode !== 0) throw new Error(stderr);
+    return machine;
+  }
+
+  /** A browser without JavaScript, signed in to Clerk as `userId`. */
+  function createBrowser(userId?: string) {
+    const cookies = new Map(
+      (userId ? stack.clerk.sessionCookies(userId) : []).map(splitCookie),
+    );
+    async function open(path: string, init?: RequestInit) {
+      const cookie = [...cookies].map((pair) => pair.join("=")).join("; ");
+      const response = await fetch(new URL(path, stack.app), {
+        redirect: "manual",
+        ...init,
+        headers: { cookie, origin: stack.app, accept: "text/html" },
+      });
+      for (const set of response.headers.getSetCookie()) {
+        cookies.set(...splitCookie(set));
+      }
+      return response;
+    }
+    return {
+      open,
+      /** Fills in and sends the first form that contains `marker`. */
+      async submit(path: string, marker: string, fields = {}) {
+        const page = await (await open(path)).text();
+        const forms = page.match(/<form.*?<\/form>/gs) ?? [];
+        const form = forms.find((html) => html.includes(marker));
+        if (!form) throw new Error(`No form with ${marker} on ${path}.`);
+        const body = new FormData();
+        for (const [input] of form.matchAll(
+          /<input[^>]*type="hidden"[^>]*>/g,
+        )) {
+          const attribute = (name: string) =>
+            input.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "";
+          body.append(attribute("name"), attribute("value"));
+        }
+        for (const [name, value] of Object.entries(fields)) {
+          body.append(name, String(value));
+        }
+        return { body, response: await open(path, { method: "POST", body }) };
+      },
+    };
+  }
+
+  async function callMcp(
+    token: string,
+    name: string,
+    input: Record<string, unknown>,
+  ) {
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/api/mcp", stack.app), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    const { tools } = await client.listTools();
+    const result = await client.callTool({ name, arguments: input });
+    const content = result.content as { type: string; text: string }[];
+    const { isError } = result;
+    return { tools, isError, content, text: content[0]?.text ?? "" };
+  }
+
+  return { createMachine, createSignedInMachine, createBrowser, callMcp };
+}

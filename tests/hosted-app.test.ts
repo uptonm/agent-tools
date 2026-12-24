@@ -1,30 +1,35 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
-import { join } from "node:path";
 import { catalog, connectors } from "@agent-tools/catalog";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Pool } from "pg";
+import { createClients } from "./clients";
 import { CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
+import { approve, GOOGLE_CLIENT } from "./fake-google-sign-in";
 import { FAKE_KEY } from "./fake-linear";
-import { startLocalStack } from "./local-stack";
+import { type LocalStack, startLocalStack } from "./local-stack";
 
 const SIGNED_OUT =
   "signed_out: This machine is signed out. Run: agent-tools login\n";
 
-let stack: Awaited<ReturnType<typeof startLocalStack>>;
+let stack: LocalStack;
 let database: Pool;
-/** The CLI as people get it: one compiled file. */
-let cli: string;
+let clients: Awaited<ReturnType<typeof createClients>>;
+
+const createMachine = () => clients.createMachine();
+const createSignedInMachine = () => clients.createSignedInMachine();
+const createBrowser = (userId?: string) => clients.createBrowser(userId);
+const callMcp = (
+  token: string,
+  input: Record<string, unknown>,
+  name = "linear_list_my_issues",
+) => clients.callMcp(token, name, input);
 
 beforeAll(async () => {
   stack = await startLocalStack();
+  clients = await createClients(stack);
   database = new Pool({ connectionString: stack.databaseUrl });
-  cli = join(stack.folder, "agent-tools");
-  const source = join(import.meta.dir, "../apps/cli/index.ts");
-  await Bun.$`${process.execPath} build ${source} --compile --outfile ${cli}`.quiet();
 }, 60_000);
 
 afterAll(async () => {
@@ -32,115 +37,11 @@ afterAll(async () => {
   await stack.stop();
 }, 20_000);
 
-/** A machine of its own: a home folder and the real CLI, in its own process. */
-async function createMachine() {
-  const home = await mkdtemp(join(stack.folder, "machine-"));
-  const start = (argv: string[], piped = "") =>
-    Bun.spawn([cli, ...argv], {
-      stdin: Buffer.from(piped),
-      env: {
-        PATH: process.env.PATH,
-        HOME: home,
-        NODE_EXTRA_CA_CERTS: stack.clerk.certificate,
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-  const finish = async (child: ReturnType<typeof start>) => ({
-    exitCode: await child.exited,
-    stderr: await new Response(child.stderr).text(),
-  });
-
-  async function run(argv: string[], piped?: string) {
-    const child = start(argv, piped);
-    const stdout = await new Response(child.stdout).text();
-    return { stdout, ...(await finish(child)) };
-  }
-
-  return {
-    loginFile: join(home, ".config/agent-tools/login.json"),
-    run: (...argv: string[]) => run(argv),
-    runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
-    /** Runs `login` and answers Clerk's approval page once the code appears. */
-    async login(answer: Parameters<typeof stack.clerk.decide>[1]) {
-      const child = start(["login", "--app", stack.app]);
-      let stdout = "";
-      let isAnswered = false;
-      for await (const chunk of child.stdout) {
-        stdout += Buffer.from(chunk).toString();
-        const code = stdout.match(/asks for a code: (\S+)\n/)?.[1];
-        if (!code || isAnswered) continue;
-        stack.clerk.decide(code, answer);
-        isAnswered = true;
-      }
-      return { stdout, ...(await finish(child)) };
-    },
-    async token(): Promise<string> {
-      return JSON.parse(await readFile(this.loginFile, "utf8")).token;
-    },
-  };
-}
-
-async function createSignedInMachine() {
-  const machine = await createMachine();
-  const { exitCode, stderr } = await machine.login({ approvedBy: OWNER });
-  expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-  return machine;
-}
-
-/** A browser without JavaScript, signed in to Clerk as `userId`. */
-function createBrowser(userId?: string) {
-  const cookie = userId ? stack.clerk.sessionCookies(userId).join("; ") : "";
-  const open = (path: string, init?: RequestInit) =>
-    fetch(new URL(path, stack.app), {
-      redirect: "manual",
-      ...init,
-      headers: { cookie, origin: stack.app, accept: "text/html" },
-    });
-  return {
-    open,
-    /** Fills in and sends the first form that contains `marker`. */
-    async submit(path: string, marker: string, fields = {}) {
-      const page = await (await open(path)).text();
-      const forms = page.match(/<form.*?<\/form>/gs) ?? [];
-      const form = forms.find((html) => html.includes(marker));
-      if (!form) throw new Error(`No form with ${marker} on ${path}.`);
-      const body = new FormData();
-      for (const [input] of form.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) {
-        const attribute = (name: string) =>
-          input.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "";
-        body.append(attribute("name"), attribute("value"));
-      }
-      for (const [name, value] of Object.entries(fields)) {
-        body.append(name, String(value));
-      }
-      return { body, response: await open(path, { method: "POST", body }) };
-    },
-  };
-}
-
 const saveFields = (service: string, fields: Record<string, string>) =>
   createBrowser(OWNER).submit("/connectors", `value="${service}"`, fields);
 
 const saveLinear = (fields: { apiKey?: string; defaultTeam?: string }) =>
   saveFields("linear", fields);
-
-async function callMcp(
-  token: string,
-  input: Record<string, unknown>,
-  name = "linear_list_my_issues",
-) {
-  const client = new Client({ name: "test", version: "0.0.0" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("/api/mcp", stack.app), {
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
-    }),
-  );
-  const { tools } = await client.listTools();
-  const result = await client.callTool({ name, arguments: input });
-  const [content] = result.content as { text: string }[];
-  return { tools, isError: result.isError, text: content?.text ?? "" };
-}
 
 const countCalls = async (): Promise<number> =>
   (await database.query("select count(*)::int as n from activity")).rows[0].n;
@@ -359,6 +260,13 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     const { stdout, exitCode } = await machine.run("status");
     return { exitCode, ...JSON.parse(stdout)[0] };
   };
+
+  // `status` fails while any connector isn't set up, and Google needs a browser.
+  const browser = createBrowser(OWNER);
+  await browser.submit("/connectors", "Google Auth Platform", GOOGLE_CLIENT);
+  const consent = await browser.submit("/connectors", "Connect Google");
+  const consentUrl = consent.response.headers.get("location") ?? "";
+  await browser.open(approve(consentUrl));
 
   // An empty secret keeps the saved one.
   await saveLinear({ defaultTeam: "OPS" });

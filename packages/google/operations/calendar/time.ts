@@ -1,0 +1,51 @@
+const DAY_MS = 86_400_000;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** How far a time zone's clocks are ahead of UTC at a moment. */
+function offsetAt(moment: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(moment);
+  const read = (type: string) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  const wall = Date.UTC(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour"),
+    read("minute"),
+    read("second"),
+  );
+  return wall - moment;
+}
+
+/** The moment a day starts in a time zone, `daysLater` days after `date`. */
+export function startOfDay(
+  date: string,
+  timeZone: string,
+  daysLater = 0,
+): string {
+  const midnight = Date.parse(`${date}T00:00:00Z`) + daysLater * DAY_MS;
+  // Twice, because the clocks may change between the guess and midnight.
+  const guess = midnight - offsetAt(midnight, timeZone);
+  return new Date(midnight - offsetAt(guess, timeZone)).toISOString();
+}
+
+export const isDate = (value: string) => DATE.test(value);
+
+export function daysAfter(moment: Date, days: number): string {
+  return new Date(moment.getTime() + days * DAY_MS).toISOString();
+}
+
+/** Google ends an all-day event on the day after it. This is its real last day. */
+export function lastDay(endDate: string): string {
+  const end = Date.parse(`${endDate}T00:00:00Z`);
+  return new Date(end - DAY_MS).toISOString().slice(0, 10);
+}
