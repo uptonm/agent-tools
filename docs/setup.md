@@ -295,19 +295,20 @@ The tools look at your projects and change them. What an agent may do with them 
 | ----------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Deployments                   | List deployments, and show their details and build logs         | Build one again, take it live, go back to an earlier one, stop, delete |
 | Projects                      | List projects, and show their details and domains               | Add, change, pause and delete projects, and give them domains          |
-| Project Environment Variables | List their names, and where they count                          | Set and delete them                                                    |
+| Project Environment Variables | List their names, and where they count                          | Add new ones, and change and delete those                              |
 | Domains                       | List the team's domains, and check whether each is set up right | Give a project a domain, and take it away                              |
 | Teams                         | Show which team is connected                                    | nothing                                                                |
 
 - **You approve every change,** also on Allow. The page shows what is there now and what would change.
 - **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
+- **Agent Tools only changes the variables that it made itself.** Vercel allows an integration nothing more with [this permission](https://vercel.com/docs/integrations/install-an-integration/manage-integrations-reference). The list may also leave out the others. So a variable that you or another integration made, you change on Vercel. The permission **Global Project Environment Variables** would open all of them, with their values, in every project. Agent Tools doesn't ask for it.
 - **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
 A **default project** is optional, under **Settings** on the same page. `home` may have it: `defaultProject`, under `vercel`.
 
-**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Once it's removed there, the tools say to connect again. If Vercel's page has no **Connect Account** when you press Connect, the integration is still installed. Remove it there first.
+**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Vercel may then delete the variables that your agents added, because they belong to the integration. It says so for one that was turned off for 30 days. Once it's removed there, the tools say to connect again. If Vercel's page has no **Connect Account** when you press Connect, the integration is still installed. Remove it there first.
 
 If you saved an access token here before, it keeps working until you connect. After **Disconnect Vercel**, the tools go back to using it, and that page says so. To end the token too, delete it at https://vercel.com/account/tokens.
 

@@ -1,16 +1,18 @@
 import { type Plan, pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { VercelContext } from "../../connect";
-import { type Environment, listEnvVars, type Variable } from "../env-vars";
+import {
+  type Environment,
+  listEnvVars,
+  ONLY_OWN,
+  type Variable,
+} from "../env-vars";
 import { lines } from "./describe";
 import { openProject, projectPath, refuse } from "./open-project";
 
 const NEEDS = "Project Environment Variables";
 
 const NEXT_DEPLOYMENT = "The site only notices with its next deployment.";
-
-/** Vercel makes these itself, or keeps them from before. */
-const VERCELS_OWN = ["system", "secret"];
 
 const environmentsOf = ({
   environments,
@@ -29,8 +31,23 @@ const environmentsOf = ({
 const since = ({ updatedAt, createdAt }: Variable) =>
   `last changed ${updatedAt ?? createdAt ?? "at an unknown time"}`;
 
-const FROM_INTEGRATION =
-  "An integration on Vercel made it, and may still rely on it.";
+/** For the owner, who may not know how it got there. */
+const ORIGINS = {
+  "agent-tools": "Agent Tools made it, so Vercel lets it change this one.",
+  integration: "An integration on Vercel made it, and may still rely on it.",
+  person: undefined,
+  vercel: undefined,
+};
+
+/** Says no before Vercel does, and before anybody is asked for a yes. */
+function checkMayChange({ name, madeBy, canChange }: Variable): void {
+  if (canChange) return;
+  throw refuse(
+    madeBy === "vercel"
+      ? `${name} is one of Vercel's own. Change it on Vercel.`
+      : `${name} is there already, and Agent Tools didn't make it. ${ONLY_OWN} Change this one on Vercel.`,
+  );
+}
 
 const isSame = (one: readonly string[], other: readonly string[]) =>
   one.length === other.length && one.every((each) => other.includes(each));
@@ -49,16 +66,15 @@ function findExisting(
   );
   const [first] = others;
   if (!first) return undefined;
+  for (const each of others) checkMayChange(each);
   // Vercel keeps one value for several environments, so half of it can't change.
   if (others.length > 1 || !isSame(first.environments, environments)) {
     throw refuse(
       `${name} is there already for ${others.map(environmentsOf).join(", and another one for ")}. Set it for exactly the same environments, or delete it first.`,
     );
   }
-  const { id, type } = first;
-  if (!id || VERCELS_OWN.includes(type)) {
-    throw refuse(`${name} is one of Vercel's own. Change it on Vercel.`);
-  }
+  const { id } = first;
+  if (!id) throw refuse(`Vercel doesn't say which one ${name} is.`);
   return { ...first, id };
 }
 
@@ -89,7 +105,13 @@ export async function planEnvVar(
 ): Promise<Plan> {
   const { client } = context;
   const { project, label } = await openProject(context, idOrName);
-  const { variables, hiddenCount } = await listEnvVars(client, project.id);
+  const { variables, hiddenCount, note } = await listEnvVars(
+    context,
+    project.id,
+  );
+  /** Then the new one belongs to Agent Tools too. */
+  const isLimited = note !== undefined;
+  const limit = isLimited ? { limit: ONLY_OWN } : {};
   const existing = findExisting(variables, name, environments);
   const isForDevelopment = environments.includes("development");
   const isSensitive = existing
@@ -117,7 +139,7 @@ export async function planEnvVar(
     return {
       description: lines(
         `This gives the environment variable ${name} of ${label} a new value, for ${environmentsOf(existing)}. It was ${since(existing)}, and that value is gone after this.`,
-        existing.isFromIntegration && FROM_INTEGRATION,
+        ORIGINS[existing.madeBy],
         NEXT_DEPLOYMENT,
       ),
       async apply() {
@@ -125,7 +147,7 @@ export async function planEnvVar(
           method: "PATCH",
           path: projectPath("v9", project.id, `/env/${pathPart(id)}`),
           body: { value },
-          needs: NEEDS,
+          ...{ needs: NEEDS, ...limit },
         });
         return answer(id);
       },
@@ -138,8 +160,10 @@ export async function planEnvVar(
       isSensitive
         ? "It's a sensitive one: nobody can read its value on Vercel afterwards."
         : "Whoever may see the project's variables on Vercel can read its value.",
-      hiddenCount > 0 &&
-        "Vercel doesn't show Agent Tools all variables for production, so it may be there already. Vercel then refuses.",
+      (isLimited || hiddenCount > 0) &&
+        "Vercel may not show Agent Tools every variable, so it may be there already. Vercel then refuses.",
+      isLimited &&
+        "It will belong to Agent Tools. If you remove Agent Tools on Vercel, Vercel may delete it.",
       NEXT_DEPLOYMENT,
     ),
     async apply() {
@@ -151,7 +175,7 @@ export async function planEnvVar(
           type: isSensitive ? "sensitive" : "encrypted",
         },
         response: createdSchema,
-        needs: NEEDS,
+        ...{ needs: NEEDS, ...limit },
       });
       const [failure] = failed;
       if (failure) throw refuse(`Vercel: ${failure.error.message}`);
@@ -168,19 +192,20 @@ export async function planEnvVarRemoval(
 ): Promise<Plan> {
   const { client } = context;
   const { project, label } = await openProject(context, idOrName);
-  const { variables } = await listEnvVars(client, project.id);
+  const { variables } = await listEnvVars(context, project.id);
   const variable = variables.find((each) => each.id === id);
   if (!variable) {
     throw new ToolError(
       "not_found",
-      `${label} has no environment variable with the ID ${id}.`,
+      `${label} has no environment variable with the ID ${id}, or Vercel doesn't show it to Agent Tools.`,
     );
   }
+  checkMayChange(variable);
   const { name, environments } = variable;
   return {
     description: lines(
       `This deletes the environment variable ${name} of ${label}, for ${environmentsOf(variable)}. It was ${since(variable)}. Its value can't be brought back.`,
-      variable.isFromIntegration && FROM_INTEGRATION,
+      ORIGINS[variable.madeBy],
       NEXT_DEPLOYMENT,
     ),
     async apply() {

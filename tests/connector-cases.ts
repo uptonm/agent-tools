@@ -87,7 +87,7 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
         value: "a-value-that-nobody-sees-again",
         environments: "production,preview",
       },
-      vercel_delete_env_var: { project: "shop", id: "env_db" },
+      vercel_delete_env_var: { project: "shop", id: "env_key" },
       vercel_add_domain: { project: "shop", domain: "more.example.com" },
       vercel_verify_domain: { project: "shop", domain: "new.example.com" },
       vercel_remove_domain: { project: "shop", domain: "beta.example.com" },

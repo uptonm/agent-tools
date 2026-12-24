@@ -2,6 +2,8 @@
 
 /** The team that this server's integration is for. */
 export const FAKE_VERCEL_TEAM = "example";
+/** This server's integration, on that team. */
+export const FAKE_INSTALLATION = "icfg_fakeInstallation0000001";
 /** Vercel sends these along with a project. No tool may pass them on. */
 export const FAKE_ENV_VALUE = "a-secret-environment-value";
 
@@ -178,7 +180,11 @@ const unlistedProjects = [
   unlistedProject("agent-tools", { targets: liveAt("dpl_own", []) }),
 ];
 
-const variable = (id: string, key: string, more = {}) => ({
+const variable = (
+  id: string,
+  key: string,
+  more: { configurationId?: string; [key: string]: unknown } = {},
+) => ({
   ...{ id, key, type: "encrypted", value: FAKE_ENV_VALUE },
   ...{ target: ["production"], createdAt: NEWEST - DAY, updatedAt: NEWEST },
   comment: FAKE_ENV_VALUE,
@@ -188,6 +194,7 @@ const shopVariables = [
   variable("env_key", "API_KEY", {
     type: "sensitive",
     target: ["production", "preview"],
+    configurationId: FAKE_INSTALLATION,
   }),
   variable("env_key_beta", "API_KEY", {
     target: ["preview"],
@@ -208,6 +215,10 @@ const shopVariables = [
   }),
   variable("env_url", "VERCEL_URL", { type: "system" }),
 ];
+
+/** The integration that made a variable, if one did. */
+export const makerOf = (id: string): string | undefined =>
+  shopVariables.find((each) => each.id === id)?.configurationId;
 
 /** Vercel's docs show three forms of this answer. */
 export function envOf(ref?: string) {
