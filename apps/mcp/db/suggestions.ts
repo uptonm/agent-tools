@@ -4,13 +4,14 @@ import { and, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { type Transaction, withdrawDecision } from "./decisions";
-import { hashOf } from "./hash";
 import { agents } from "./schema/agents";
 import { type SuggestionStatus, suggestions } from "./schema/suggestions";
 import { openValues, sealValues } from "./sealed-values";
 
 /** For each agent. */
 const MOST_WAITING = 10;
+/** Also for each agent, with those that replace its earlier ones. */
+const MOST_AN_HOUR = 30;
 /** Longer than the owner's yes is tried again. */
 const DAYS_TO_SAVE = 2;
 /** What came of it, for the agent. As long as an approval. */
@@ -28,9 +29,8 @@ export interface SavedChange {
   readonly before?: string;
   /** What comes in its place. Empty when nothing does. */
   readonly after: string;
-  /** The section it's in, and `isOnly` when no other section has the same paragraph. */
+  /** The section it's in. */
   readonly section: string;
-  readonly isOnly: boolean;
   /** The agent's own words. */
   readonly why: string;
 }
@@ -40,84 +40,78 @@ export interface NewSuggestion extends TextPlace {
   readonly change: SavedChange;
 }
 
-/** What was about to be saved, to find out later whether it was. */
-export interface Attempt {
-  /** The hash of the whole text as it was going to be. */
-  readonly result: string;
-  /** How often the paragraph was there before: the new one, or the old one if it only goes. */
-  readonly times: number;
-}
-
-/** Whether a text is exactly what was about to be saved. */
-export const isResultOf = ({ result }: Attempt, text: string) =>
-  hashOf(text) === result;
-
 /** One that's open: it waits, or the owner said yes and it isn't in the text yet. */
 export interface OpenSuggestion extends NewSuggestion {
   readonly id: string;
   readonly request: string;
+  readonly textDigest: string;
   readonly status: SuggestionStatus;
-  readonly attempt: Attempt | undefined;
   readonly createdAt: Date;
   readonly agentName: string;
   readonly agentReturnsTo: string;
 }
 
 type Row = typeof suggestions.$inferSelect;
-type Names = Pick<Row, "id" | "userId" | "agentId" | "kind" | "place">;
+type Names = Pick<Row, "id" | "userId" | "agentId" | "kind" | "textDigest">;
+type InText = Pick<Row, "textDigest">;
+
+/** The owner said yes to these, and they can still be saved. */
+const CHOSEN: SuggestionStatus[] = ["saving", "failed"];
+const OPEN: SuggestionStatus[] = ["waiting", ...CHOSEN];
 
 const now = sql`now()`;
 const daysAgo = (days: number) => sql`now() - ${`${days} days`}::interval`;
 
 /** The agent and the text are part of it, so a row that somebody changed doesn't open. */
 const labelOf = (
-  { userId, id, agentId, kind, place }: Names,
+  { userId, id, agentId, kind, textDigest }: Names,
   what: "change" | "answer",
-) => `${userId}/suggestion/${id}/${agentId}/${kind}/${place}/${what}`;
+) => `${userId}/suggestion/${id}/${agentId}/${kind}/${textDigest}/${what}`;
 
-function sealChange(names: Names, change: SavedChange): string {
-  const { before, after, section, isOnly, why } = change;
+/** A new text's name is an agent's own words too, so the place is as private as the change. */
+function sealChange(
+  names: Names,
+  { place, change }: Pick<NewSuggestion, "place" | "change">,
+): string {
+  const { before, after, section, why } = change;
   return sealValues(labelOf(names, "change"), {
+    place,
     ...(before !== undefined && { before }),
     after,
     section,
-    ...(isOnly && { isOnly: "yes" }),
     why,
   });
 }
 
-function openChange(row: Names, sealed: string): SavedChange {
+function openChange(row: Names, sealed: string) {
   const {
+    place = "",
     before,
     after = "",
     section = "",
-    isOnly,
     why = "",
   } = openValues(labelOf(row, "change"), sealed);
-  return { before, after, section, isOnly: isOnly === "yes", why };
+  return { place, change: { before, after, section, why } };
 }
 
-/** The same for the same change by the same agent, whatever its reason. */
-const digestOf = ({ agentId, kind, place, change }: NewSuggestion): string =>
+/** The same for the same words. Without the key, nobody can try out what they were. */
+const digestOf = (...words: (string | null)[]): string =>
   createHmac("sha256", settings().KEY_ENCRYPTION_KEY)
-    .update(
-      JSON.stringify([
-        "suggestion",
-        agentId,
-        kind,
-        place,
-        change.section,
-        change.before ?? null,
-        change.after,
-      ]),
-    )
+    .update(JSON.stringify(words))
     .digest("base64url");
 
-const isAbout = ({ userId, kind, place }: TextPlace) =>
-  and(
-    eq(suggestions.userId, userId),
-    eq(suggestions.kind, kind),
-    eq(suggestions.place, place),
+const textDigestOf = ({ userId, kind, place }: TextPlace): string =>
+  digestOf("suggestions for", userId, kind, place);
+
+/** The same for the same change by the same agent, whatever its reason. */
+const changeDigestOf = ({ agentId, change, ...text }: NewSuggestion): string =>
+  digestOf(
+    "suggestion",
+    agentId,
+    textDigestOf(text),
+    change.section,
+    change.before ?? null,
+    change.after,
   );
 
 /** With what's in them. What was decided has nothing in it any more. */
@@ -138,14 +132,7 @@ async function listOpen(
   return rows.flatMap(({ row, ...agent }) =>
     row.encryptedChange === null
       ? []
-      : {
-          ...row,
-          ...agent,
-          change: openChange(row, row.encryptedChange),
-          attempt: row.attempt
-            ? (JSON.parse(row.attempt) as Attempt)
-            : undefined,
-        },
+      : { ...row, ...agent, ...openChange(row, row.encryptedChange) },
   );
 }
 
@@ -194,11 +181,11 @@ export async function readStatus(
  * text. Whatever ends one that waits needs this. Otherwise another one could
  * join it at that moment, and nobody would ask the owner about that one.
  */
-async function lockPlace(
+async function lockText(
   transaction: Transaction,
-  { userId, kind, place }: TextPlace,
+  { textDigest }: InText,
 ): Promise<void> {
-  const lock = `suggestions/${userId}/${kind}/${place}`;
+  const lock = `suggestions/${textDigest}`;
   await transaction.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`,
   );
@@ -216,7 +203,8 @@ export async function addSuggestion(
 ): Promise<
   { id: string; status: SuggestionStatus; isNew: boolean } | undefined
 > {
-  const { userId, agentId, kind, place, change } = suggestion;
+  const { userId, agentId, kind } = suggestion;
+  const textDigest = textDigestOf(suggestion);
   // One at a time for each agent. Otherwise two could both be the last that fits.
   const [agent] = await transaction
     .select({ disconnectedAt: agents.disconnectedAt })
@@ -227,15 +215,14 @@ export async function addSuggestion(
   if (!agent || agent.disconnectedAt) {
     throw new ToolError("not_allowed", "The owner disconnected this agent.");
   }
-  await lockPlace(transaction, suggestion);
+  await lockText(transaction, { textDigest });
 
-  const digest = digestOf(suggestion);
+  const digest = changeDigestOf(suggestion);
   const [same] = await transaction
     .select({ id: suggestions.id, status: suggestions.status })
     .from(suggestions)
     .where(
       and(
-        isAbout(suggestion),
         eq(suggestions.agentId, agentId),
         eq(suggestions.digest, digest),
         or(
@@ -254,10 +241,26 @@ export async function addSuggestion(
   const request = pick(
     await listOpen(
       transaction,
-      and(isAbout(suggestion), eq(suggestions.status, "waiting")),
+      and(
+        eq(suggestions.textDigest, textDigest),
+        eq(suggestions.status, "waiting"),
+      ),
     ),
   );
   if (!request) return undefined;
+  const lately = await transaction.$count(
+    suggestions,
+    and(
+      eq(suggestions.agentId, agentId),
+      sql`${suggestions.createdAt} > now() - interval '1 hour'`,
+    ),
+  );
+  if (lately >= MOST_AN_HOUR) {
+    throw new ToolError(
+      "rate_limited",
+      `You've made ${MOST_AN_HOUR} suggestions in the last hour, so this one wasn't saved. Try again later.`,
+    );
+  }
   await transaction
     .update(suggestions)
     .set({ status: "replaced", encryptedChange: null, changedAt: now })
@@ -278,12 +281,12 @@ export async function addSuggestion(
       "The owner still has too many of your suggestions to decide about, so this one wasn't saved. Wait until they have decided.",
     );
   }
-  const names = { id: randomUUID(), userId, agentId, kind, place };
+  const names = { id: randomUUID(), userId, agentId, kind, textDigest };
   await transaction.insert(suggestions).values({
     ...names,
     request,
     digest,
-    encryptedChange: sealChange(names, change),
+    encryptedChange: sealChange(names, suggestion),
   });
   return { id: names.id, status: "waiting", isNew: true };
 }
@@ -298,16 +301,17 @@ export const joinRequest = (
   );
 
 /**
- * Puts all that still wait in a request into another one. With the lock, one
- * that comes at this moment moves too, or already joins the other request.
+ * Puts all that still wait in a request into another one, and says how many.
+ * With the lock, one that comes at this moment moves too, or already joins the
+ * other request.
  */
 export async function moveWaiting(
   transaction: Transaction,
-  from: TextPlace & Pick<Row, "request">,
+  from: InText & Pick<Row, "request">,
   request: string,
-): Promise<void> {
-  await lockPlace(transaction, from);
-  await transaction
+): Promise<number> {
+  await lockText(transaction, from);
+  const moved = await transaction
     .update(suggestions)
     .set({ request })
     .where(
@@ -315,55 +319,39 @@ export async function moveWaiting(
         eq(suggestions.request, from.request),
         eq(suggestions.status, "waiting"),
       ),
-    );
+    )
+    .returning({ id: suggestions.id });
+  return moved.length;
 }
 
-/** The one that the owner said yes to, before anything else happens. */
-export async function noteChosen(chosen: Names): Promise<void> {
-  await db().transaction(async (transaction) => {
-    await lockPlace(transaction, chosen);
-    await transaction
+/**
+ * The one that the owner said yes to: before anything else happens, and again
+ * before each time that it's saved. False once it's over, such as when they
+ * dropped it meanwhile.
+ */
+export const noteSaving = (chosen: Names): Promise<boolean> =>
+  db().transaction(async (transaction) => {
+    await lockText(transaction, chosen);
+    const noted = await transaction
       .update(suggestions)
       .set({ status: "saving", changedAt: now })
       .where(
-        and(eq(suggestions.id, chosen.id), eq(suggestions.status, "waiting")),
-      );
+        and(eq(suggestions.id, chosen.id), inArray(suggestions.status, OPEN)),
+      )
+      .returning({ id: suggestions.id });
+    return noted.length > 0;
   });
-}
 
-/** Before each time that it's saved. False when it can't be any more. */
-export async function noteAttempt(
-  id: string,
-  { text, times }: { readonly text: string; readonly times: number },
-): Promise<boolean> {
-  const attempt: Attempt = { result: hashOf(text), times };
-  const noted = await db()
-    .update(suggestions)
-    .set({
-      status: "saving",
-      attempt: JSON.stringify(attempt),
-      changedAt: now,
-    })
-    .where(
-      and(
-        eq(suggestions.id, id),
-        inArray(suggestions.status, ["waiting", "saving", "failed"]),
-      ),
-    )
-    .returning({ id: suggestions.id });
-  return noted.length > 0;
-}
-
-/** It's in the text, so no other one for the same paragraph fits any more. */
+/**
+ * It's in the text, so no other one for the same paragraph fits any more. That
+ * counts more than what was noted before, such as that the owner dropped it.
+ */
 export async function noteSaved({
   id,
   ...suggestion
-}: Pick<
-  OpenSuggestion,
-  "id" | "userId" | "kind" | "place" | "request"
->): Promise<void> {
+}: Names & Pick<Row, "request">): Promise<void> {
   await db().transaction(async (transaction) => {
-    await lockPlace(transaction, suggestion);
+    await lockText(transaction, suggestion);
     await transaction
       .update(suggestions)
       .set({ status: "saved", encryptedChange: null, changedAt: now })
@@ -389,15 +377,15 @@ export async function noteFailed(id: string): Promise<void> {
     .where(and(eq(suggestions.id, id), eq(suggestions.status, "saving")));
 }
 
-/** They don't try again. */
+/** They don't try again. From now on, no try starts any more. */
 export async function noteDropped(ids: readonly string[]): Promise<void> {
   await db()
     .update(suggestions)
-    .set({ status: "failed", encryptedChange: null, changedAt: now })
+    .set({ status: "dropped", encryptedChange: null, changedAt: now })
     .where(
       and(
         inArray(suggestions.id, [...ids]),
-        inArray(suggestions.status, ["saving", "failed"]),
+        inArray(suggestions.status, CHOSEN),
       ),
     );
 }
@@ -406,30 +394,37 @@ export async function noteDropped(ids: readonly string[]): Promise<void> {
 async function markOutdated(
   transaction: Transaction,
   outdated: readonly Names[],
+  statuses: SuggestionStatus[],
 ): Promise<void> {
   const ids = outdated.map(({ id }) => id);
   await transaction
     .update(suggestions)
     .set({ status: "outdated", encryptedChange: null, changedAt: now })
     .where(
-      and(
-        inArray(suggestions.id, ids),
-        inArray(suggestions.status, ["waiting", "saving", "failed"]),
-      ),
+      and(inArray(suggestions.id, ids), inArray(suggestions.status, statuses)),
     );
 }
 
-/** Because the text has changed. Also one that the owner said yes to. */
-export async function noteOutdated(
-  place: TextPlace,
-  outdated: readonly Names[],
-): Promise<void> {
-  if (outdated.length === 0) return;
+/**
+ * Those for one text that wait and no longer fit it, while the owner looks.
+ * One that they said yes to stays: only whoever saves it knows whether it's in
+ * the text already.
+ */
+export async function noteOutdated(outdated: readonly Names[]): Promise<void> {
+  const [first] = outdated;
+  if (!first) return;
   await db().transaction(async (transaction) => {
-    await lockPlace(transaction, place);
-    await markOutdated(transaction, outdated);
+    await lockText(transaction, first);
+    await markOutdated(transaction, outdated, ["waiting"]);
   });
 }
+
+/** One that the owner said yes to, that surely isn't in the text, and that no longer fits it. */
+export const noteTooLate = (chosen: Names): Promise<void> =>
+  db().transaction(async (transaction) => {
+    await lockText(transaction, chosen);
+    await markOutdated(transaction, [chosen], CHOSEN);
+  });
 
 /** The owner's no to one request, with their own sentence if they wrote one. */
 export async function noteDenied(
@@ -439,7 +434,7 @@ export async function noteDenied(
   const [first] = denied;
   if (!first) return;
   await db().transaction(async (transaction) => {
-    await lockPlace(transaction, first);
+    await lockText(transaction, first);
     for (const names of denied) {
       await transaction
         .update(suggestions)
@@ -458,7 +453,7 @@ export async function noteDenied(
   });
 }
 
-/** What came of an agent's own suggestion. Notes that it heard it, once it's over. */
+/** What came of an agent's own suggestion. In the same step, it notes that the agent heard it, once it's over. */
 export async function fetchOutcome(
   kind: string,
   agentId: string,
@@ -466,24 +461,23 @@ export async function fetchOutcome(
 ): Promise<
   { status: SuggestionStatus; answer: string | undefined } | undefined
 > {
-  const isOwn = and(
-    eq(suggestions.id, id),
-    eq(suggestions.agentId, agentId),
-    eq(suggestions.kind, kind),
-  );
-  const [row] = await db().select().from(suggestions).where(isOwn);
-  if (!row) return undefined;
-  const { status, encryptedAnswer } = row;
-  await db()
+  const { fetchedAt } = suggestions;
+  const isOver = notInArray(suggestions.status, OPEN);
+  const [row] = await db()
     .update(suggestions)
-    .set({ fetchedAt: now })
+    .set({
+      fetchedAt: sql`case when ${isOver} then coalesce(${fetchedAt}, now()) end`,
+    })
     .where(
       and(
-        isOwn,
-        isNull(suggestions.fetchedAt),
-        notInArray(suggestions.status, ["waiting", "saving"]),
+        eq(suggestions.id, id),
+        eq(suggestions.agentId, agentId),
+        eq(suggestions.kind, kind),
       ),
-    );
+    )
+    .returning();
+  if (!row) return undefined;
+  const { status, encryptedAnswer } = row;
   return {
     status,
     answer: encryptedAnswer
@@ -492,8 +486,8 @@ export async function fetchOutcome(
   };
 }
 
-/** One of an agent's own that still waits. */
-export async function findOwnWaiting(
+/** One of an agent's own that still waits, or that the owner said yes to. */
+export async function findOwnOpen(
   kind: string,
   agentId: string,
   id: string,
@@ -504,7 +498,7 @@ export async function findOwnWaiting(
       eq(suggestions.id, id),
       eq(suggestions.agentId, agentId),
       eq(suggestions.kind, kind),
-      eq(suggestions.status, "waiting"),
+      inArray(suggestions.status, OPEN),
     ),
   );
   return own;
@@ -517,23 +511,20 @@ async function withdrawEmpty(
 ): Promise<void> {
   const open = await transaction.$count(
     suggestions,
-    and(
-      eq(suggestions.request, request),
-      inArray(suggestions.status, ["waiting", "saving", "failed"]),
-    ),
+    and(eq(suggestions.request, request), inArray(suggestions.status, OPEN)),
   );
   if (open === 0) await withdrawDecision(userId, kind, request, transaction);
 }
 
-/** Ends those for one text that no longer fit, while the owner isn't looking. */
+/** The same while the owner isn't looking: a request with nothing left in it leaves Approvals. */
 export async function endOutdated(
-  place: TextPlace,
   outdated: readonly OpenSuggestion[],
 ): Promise<void> {
-  if (outdated.length === 0) return;
+  const [first] = outdated;
+  if (!first) return;
   await db().transaction(async (transaction) => {
-    await lockPlace(transaction, place);
-    await markOutdated(transaction, outdated);
+    await lockText(transaction, first);
+    await markOutdated(transaction, outdated, ["waiting"]);
     for (const suggestion of outdated) {
       await withdrawEmpty(transaction, suggestion);
     }
@@ -541,8 +532,14 @@ export async function endOutdated(
 }
 
 /** All that still waits for one text. */
-export const listWaiting = (place: TextPlace): Promise<OpenSuggestion[]> =>
-  listOpen(db(), and(isAbout(place), eq(suggestions.status, "waiting")));
+export const listWaiting = (text: TextPlace): Promise<OpenSuggestion[]> =>
+  listOpen(
+    db(),
+    and(
+      eq(suggestions.textDigest, textDigestOf(text)),
+      eq(suggestions.status, "waiting"),
+    ),
+  );
 
 /**
  * Ends what an agent still suggests. What the owner said yes to is still
@@ -556,14 +553,14 @@ export async function cancelSuggestions(
     eq(suggestions.agentId, agentId),
     eq(suggestions.status, "waiting"),
   );
-  const { userId, kind, place } = suggestions;
-  const places = await transaction
-    .selectDistinct({ userId, kind, place })
+  const { textDigest } = suggestions;
+  const texts = await transaction
+    .selectDistinct({ textDigest })
     .from(suggestions)
     .where(isWaiting)
     // Always in the same order, so two of these never wait for each other.
-    .orderBy(userId, kind, place);
-  for (const each of places) await lockPlace(transaction, each);
+    .orderBy(textDigest);
+  for (const each of texts) await lockText(transaction, each);
   const cancelled = await transaction
     .update(suggestions)
     .set({ status: "cancelled", encryptedChange: null, changedAt: now })
@@ -572,7 +569,7 @@ export async function cancelSuggestions(
   for (const row of cancelled) await withdrawEmpty(transaction, row);
 }
 
-/** Deletes what's over for long enough. One that waits stays for as long as it takes. */
+/** Deletes what's over for long enough. What the owner can still decide about stays for as long as it takes. */
 export async function tidySuggestions(): Promise<void> {
   const { status, changedAt } = suggestions;
   await db()
@@ -585,7 +582,7 @@ export async function tidySuggestions(): Promise<void> {
     .delete(suggestions)
     .where(
       and(
-        notInArray(status, ["waiting", "saving"]),
+        notInArray(status, OPEN),
         sql`${changedAt} < ${daysAgo(DAYS_LISTED)}`,
       ),
     );

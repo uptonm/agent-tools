@@ -4,8 +4,9 @@ import { time } from "./time";
 
 /**
  * `waiting` until the owner decides. `saving` from their yes until it's in the
- * text, and `saved` from then on. The others never got there: `failed` in spite
- * of a yes, `denied` by the owner, `outdated` because the text has changed,
+ * text, and `saved` from then on. `failed` when that didn't work, and they can
+ * still try again. The others are over: `dropped` by the owner after a yes that
+ * didn't work, `denied` by them, `outdated` because the text has changed,
  * `replaced` by the same agent, and `cancelled` with the agent's access.
  */
 export type SuggestionStatus =
@@ -13,6 +14,7 @@ export type SuggestionStatus =
   | "saving"
   | "saved"
   | "failed"
+  | "dropped"
   | "denied"
   | "outdated"
   | "replaced"
@@ -29,8 +31,8 @@ export const suggestions = pgTable(
       .references(() => agents.id),
     /** Which part of Agent Tools has the text, such as `spec`. */
     kind: text("kind").notNull(),
-    /** Which text it is, in the words of that part. */
-    place: text("place").notNull(),
+    /** Stands for the text, to find all that's about it. Says nothing about which one it is. */
+    textDigest: text("text_digest").notNull(),
     /** The same for all that the owner decides about at once: those for one paragraph. */
     request: uuid("request").notNull(),
     /** Tells the same suggestion from another one, and says nothing about what it was. */
@@ -39,10 +41,8 @@ export const suggestions = pgTable(
       .$type<SuggestionStatus>()
       .notNull()
       .default("waiting"),
-    /** What goes, what comes and why. Null once nobody needs it any more. */
+    /** Which text it is, what goes, what comes and why. Null once nobody needs it any more. */
     encryptedChange: text("encrypted_change"),
-    /** What the text looked like when it was last about to be saved. */
-    attempt: text("attempt"),
     /** What the owner wrote with a no. */
     encryptedAnswer: text("encrypted_answer"),
     createdAt: time("created_at").notNull().defaultNow(),
@@ -52,7 +52,8 @@ export const suggestions = pgTable(
     fetchedAt: time("fetched_at"),
   },
   (table) => [
-    index().on(table.userId, table.kind, table.place),
+    index().on(table.textDigest),
     index().on(table.request),
+    index().on(table.agentId, table.createdAt),
   ],
 );

@@ -10,11 +10,11 @@ import {
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { Asked, DecisionKind } from "../apps/mcp/decisions/kind";
-import type { CurrentText, Home, NextText } from "../apps/mcp/suggestions/home";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { reroutePush } from "./fake-push";
 import { makePushKeys, startFakePush } from "./fake-push-server";
+import { FakeHome } from "./fake-text-home";
 
 // Suggested changes to texts, on a real Postgres. The texts live in an invented home.
 
@@ -81,59 +81,23 @@ async function loadApp() {
   };
 }
 
-/** Texts in memory, which behave as a repo does: each save makes a new version. */
-class FakeHome implements Home {
-  readonly kind = "fake";
-  readonly texts = new Map<string, CurrentText>([
-    [PLACE, { text: TEXT, version: "1" }],
-  ]);
-  readonly saved: NextText[] = [];
-  /** Runs before the next save, such as somebody who's faster. */
-  before: (() => void) | undefined;
-  /** What goes wrong with the next save: before it's done, or after. */
-  fails: "before" | "after" | "for good" | undefined;
-  isDown = false;
-  /** Runs in the middle of the next look at a text. */
-  whileReading: (() => Promise<unknown>) | undefined;
-  /** Runs in the middle of the next save. */
-  whileSaving: (() => Promise<unknown>) | undefined;
-
-  nameOf = (place: string) => (place === PLACE ? "Backups" : "Something new");
-
-  put(text: string, place = PLACE) {
-    this.texts.set(place, { text, version: randomUUID() });
+/** One text of a home, with the others there too. */
+class Backups extends FakeHome {
+  constructor() {
+    super({ [PLACE]: "Backups" });
+    this.text = TEXT;
   }
 
   get text() {
-    return this.texts.get(PLACE)?.text;
+    return this.texts.get(PLACE)?.text ?? "";
   }
 
-  async read(_: string, place: string) {
-    if (this.isDown) throw new Error("The repo doesn't answer.");
-    const { whileReading } = this;
-    this.whileReading = undefined;
-    await whileReading?.();
-    return this.texts.get(place);
-  }
-
-  async save(_: string, place: string, next: NextText) {
-    const { before, fails, whileSaving } = this;
-    this.before = undefined;
-    this.fails = undefined;
-    this.whileSaving = undefined;
-    await whileSaving?.();
-    before?.();
-    if (fails === "before") throw new Error("No way there.");
-    if (fails === "for good") throw new app.NotAgain("The repo is archived.");
-    if (this.texts.get(place)?.version !== next.version) return false;
-    this.put(next.text, place);
-    this.saved.push(next);
-    if (fails === "after") throw new Error("No way back.");
-    return true;
+  set text(text: string) {
+    this.put(PLACE, text);
   }
 }
 
-let home: FakeHome;
+let home: Backups;
 let fake: ReturnType<typeof app.suggestionsFor>;
 
 beforeAll(async () => {
@@ -154,7 +118,7 @@ beforeEach(async () => {
     await database.query(`delete from ${table}`);
   }
   push.deliveries.length = 0;
-  home = new FakeHome();
+  home = new Backups();
   fake = app.suggestionsFor(home);
   kinds.fake = fake.decision;
 });
@@ -227,6 +191,18 @@ async function press(said: Said = { answer: "yes" }, request?: Asked) {
 const statusOf = async (agent: Agent, { id }: { id: string }) =>
   (await fake.outcome(agent.agentId, id)).status;
 
+/** As the database has it, without a look at what's true by now. */
+async function rowOf({ id }: { id: string }) {
+  const { rows } = await database.query(
+    "select * from suggestions where id = $1",
+    [id],
+  );
+  return rows[0];
+}
+
+/** What's tried again by itself is tried now. */
+const goOn = async () => app.runDue((await app.nextTime()) ?? new Date());
+
 test("the owner sees a suggestion, says yes, and it's saved once", async () => {
   const atlas = await addAgent("Atlas");
   const suggested = await suggest(atlas, NIGHTLY, LATER);
@@ -252,10 +228,9 @@ test("the owner sees a suggestion, says yes, and it's saved once", async () => {
   expect(home.text).toBe(TEXT.replace(NIGHTLY, LATER));
   expect(home.saved).toEqual([
     {
+      id: suggested.id,
       text: TEXT.replace(NIGHTLY, LATER),
-      version: "1",
-      by: "Atlas",
-      why: "It overlaps.",
+      version: expect.any(String),
     },
   ]);
   expect(await statusOf(atlas, suggested)).toBe("saved");
@@ -302,15 +277,13 @@ test("a yes that doesn't work is tried again, and can be dropped", async () => {
   const [request] = await requests();
   // The page still says what the yes was for, though the text has it already.
   expect((await open(request)).status).toBe("answered");
-  const next = await app.nextTime();
-  if (!next) throw new Error("Nothing is due.");
-  await app.runDue(next);
+  await goOn();
   expect((await open(request)).status).toBe("done");
   expect(home.saved).toHaveLength(1);
   expect(await statusOf(atlas, first)).toBe("saved");
 
   // Once it's no use to go on, the owner decides again.
-  home.put(TEXT);
+  home.text = TEXT;
   const second = await suggest(atlas, NIGHTLY, LATER);
   home.fails = "for good";
   expect(await press()).toBe("stuck");
@@ -324,19 +297,19 @@ test("a yes that doesn't work is tried again, and can be dropped", async () => {
   expect(await statusOf(atlas, second)).toBe("saved");
 
   // Dropped, it isn't saved, and one that came meanwhile gets its turn.
-  home.put(TEXT);
+  home.text = TEXT;
   const third = await suggest(atlas, NIGHTLY, LATER);
   const { id } = await last();
   for (let time = 0; time < 5; time++) {
     home.fails = "before";
     if (time === 0) expect(await press()).toBe("answered");
-    else await app.runDue((await app.nextTime()) ?? new Date());
+    else await goOn();
   }
   const before = (await requests()).length;
   expect((await app.findDecision(OWNER, id))?.status).toBe("stuck");
   const fourth = await suggest(muse, NIGHTLY, LONGER);
   expect(await app.drop(OWNER, id)).toBe("dropped");
-  expect(await statusOf(atlas, third)).toBe("failed");
+  expect(await statusOf(atlas, third)).toBe("dropped");
   expect(await statusOf(muse, fourth)).toBe("waiting");
   expect(home.text).toBe(TEXT);
   expect(await requests()).toHaveLength(before + 1);
@@ -355,7 +328,7 @@ test("a dropped yes is over, and the one that wasn't picked waits again", async 
   home.isDown = false;
   for (let time = 0; time < 2; time++) {
     await fake.decision.dropped?.(answered);
-    expect(await statusOf(atlas, first)).toBe("failed");
+    expect(await statusOf(atlas, first)).toBe("dropped");
     expect(await statusOf(muse, second)).toBe("waiting");
     expect(await requests()).toHaveLength(2);
     expect((await open()).shown?.version).toBe(second.id);
@@ -371,8 +344,12 @@ test("a new text, and only while there's none", async () => {
   });
   const { shown, answered } = await look();
   expect(shown).toMatchObject({
-    title: "Add Something new",
-    details: { before: "", suggestions: [{ after: "# New\n\nHi.\n" }] },
+    title: "Add a new spec",
+    details: {
+      newName: place,
+      before: "",
+      suggestions: [{ after: "# New\n\nHi.\n" }],
+    },
   });
   await yes(answered);
   expect(home.texts.get(place)?.text).toBe("# New\n\nHi.\n");
@@ -385,7 +362,7 @@ test("a new text, and only while there's none", async () => {
 test("a paragraph can go, get more after it, or be one of a list", async () => {
   const atlas = await addAgent("Atlas");
   const approve = async (before: string, after: string, section?: string) => {
-    home.put(TEXT);
+    home.text = TEXT;
     await suggest(atlas, before, after, { section });
     await yes((await look()).answered);
     return home.text;
@@ -405,7 +382,7 @@ test("a paragraph can go, get more after it, or be one of a list", async () => {
     ),
   ).toBe(TEXT.replace(/It asks first\.\n$/, "It never asks.\n"));
 
-  home.put(TEXT.replaceAll("\n", "\r\n"));
+  home.text = TEXT.replaceAll("\n", "\r\n");
   await suggest(atlas, NIGHTLY, "One.\n\nTwo.");
   await yes((await look()).answered);
   expect(home.text).toBe(
@@ -482,7 +459,7 @@ test("several at the same moment are one request too", async () => {
     ["Atlas", "Muse", "Iris", "Juno", "Nova", "Vega"].map(addAgent),
   );
   const lines = Array.from({ length: 9 }, (_, line) => `Line ${line}.`);
-  home.put(lines.join("\n\n"));
+  home.text = lines.join("\n\n");
   for (const [round, line] of lines.entries()) {
     await Promise.all(
       agents.map((agent, index) => suggest(agent, line, `${index}`)),
@@ -582,15 +559,11 @@ async function joinDuring(muse: Agent, ending: () => Promise<unknown>) {
   const { about } = await last();
   let ended: Promise<unknown> | undefined;
   await app.db().transaction(async (transaction) => {
-    const change = { before: NIGHTLY, after: LONGER, section: "", why: "" };
+    const section = "section-nightly-copy";
+    const change = { before: NIGHTLY, after: LONGER, section, why: "" };
     await app.addSuggestion(
       transaction,
-      {
-        ...muse,
-        kind: "fake",
-        place: PLACE,
-        change: { ...change, isOnly: true },
-      },
+      { ...muse, kind: "fake", place: PLACE, change },
       (waiting) => (waiting.length > 0 ? about : undefined),
     );
     ended = ending().catch(String);
@@ -616,7 +589,7 @@ test("one that's being saved while the others end isn't forgotten", async () => 
   ];
   const start = async () => {
     await database.query("delete from suggestions");
-    home.put(TEXT);
+    home.text = TEXT;
     await suggest(atlas, NIGHTLY, LATER);
     return (await look()).answered;
   };
@@ -643,7 +616,7 @@ test("one that's being saved while the others end isn't forgotten", async () => 
 
   // The text changes. Muse saw the old one, so that one has to end too.
   await start();
-  home.put(TEXT.replace(NIGHTLY, "It's gone."));
+  home.text = TEXT.replace(NIGHTLY, "It's gone.");
   expect(await joinDuring(muse, () => look())).toEqual(["outdated"]);
 
   // The same when only the agent looks. Nobody has seen yet that Muse's ended too.
@@ -652,7 +625,7 @@ test("one that's being saved while the others end isn't forgotten", async () => 
     "select id from suggestions where agent_id = $1",
     [atlas.agentId],
   );
-  home.put(TEXT.replace(NIGHTLY, "It's gone."));
+  home.text = TEXT.replace(NIGHTLY, "It's gone.");
   expect(await joinDuring(muse, () => statusOf(atlas, rows[0]))).toEqual([
     "waiting",
   ]);
@@ -688,8 +661,8 @@ test("what can't be shown in full gets no yes", async () => {
   // The text can also grow later on.
   const suggested = await suggest(atlas, NIGHTLY, LATER);
   const { answered } = await look();
-  home.put(TEXT + "Word. ".repeat(33_333));
-  expect((await look(answered)).shown).toBeDefined();
+  home.text = TEXT + "Word. ".repeat(33_333);
+  expect((await look(answered)).shown).toBeUndefined();
   expect((await open()).status).toBe("gone");
   expect(await statusOf(atlas, suggested)).toBe("outdated");
 });
@@ -721,15 +694,15 @@ test("one that no longer fits is gone, and its agent hears why", async () => {
   const atlas = await addAgent("Atlas");
   const suggested = await suggest(atlas, NIGHTLY, LATER);
   const { answered } = await look();
-  // Another part of the text doesn't matter, nor another name of its section.
-  home.put(TEXT.replace("Every", "Each").replace("## Nightly", "## Daily"));
+  // Another part of the text doesn't matter.
+  home.text = TEXT.replace("Every", "Each");
   expect((await look()).shown).toBeDefined();
   home.isDown = true;
   await expect(look()).rejects.toThrow("doesn't answer");
   home.isDown = false;
   expect(await statusOf(atlas, suggested)).toBe("waiting");
 
-  home.put(TEXT.replace(NIGHTLY, LONGER));
+  home.text = TEXT.replace(NIGHTLY, LONGER);
   await expect(yes(answered)).rejects.toThrow("no longer fits");
   expect(home.saved).toEqual([]);
   expect(await statusOf(atlas, suggested)).toBe("outdated");
@@ -739,7 +712,7 @@ test("one that no longer fits is gone, and its agent hears why", async () => {
   const again = await suggest(atlas, LONGER, LATER);
   const other = await suggest(atlas, "Every machine makes one.", "All do.");
   expect(await app.countWaiting(OWNER)).toBe(2);
-  home.put(TEXT);
+  home.text = TEXT;
   expect(await statusOf(atlas, again)).toBe("outdated");
   expect(await app.countWaiting(OWNER)).toBe(1);
   await fake.textChanged(OWNER, PLACE);
@@ -755,7 +728,7 @@ test("one for a paragraph that's there twice never moves to the other", async ()
   const suggested = await suggest(atlas, "- It asks first.", "- It doesn't.", {
     section: "section-nightly-copy",
   });
-  home.put(TEXT.replace("- It asks first.\n", ""));
+  home.text = TEXT.replace("- It asks first.\n", "");
   expect((await look()).shown).toBeUndefined();
   expect(await statusOf(atlas, suggested)).toBe("outdated");
 });
@@ -773,16 +746,16 @@ test("saving is safe to repeat, wherever it stopped", async () => {
     const wanted = TEXT.replace(after ? before : `${before}\n\n`, after);
     for (const fails of ["before", "after"] as const) {
       for (const meanwhile of [false, true]) {
-        home.put(TEXT);
+        home.text = TEXT;
         home.saved.length = 0;
         const suggested = await suggest(atlas, before, after);
         const { answered } = await look();
         home.fails = fails;
         expect(await yes(answered)?.catch(String)).toContain("No way");
-        expect(await statusOf(atlas, suggested)).toBe("saving");
+        expect((await rowOf(suggested)).status).toBe("saving");
         const edit = (text = "") =>
           meanwhile ? text.replace("Every", "Each") : text;
-        if (meanwhile) home.put(edit(home.text));
+        if (meanwhile) home.text = edit(home.text);
         await yes(answered);
         await yes(answered);
         expect(home.text).toBe(edit(wanted));
@@ -797,18 +770,20 @@ test("somebody who saves at the same moment loses nothing", async () => {
   const atlas = await addAgent("Atlas");
   const suggested = await suggest(atlas, NIGHTLY, LATER);
   const { answered } = await look();
-  home.before = () => home.put(TEXT.replace("Every", "Each"));
+  home.whileSaving = async () => {
+    home.text = TEXT.replace("Every", "Each");
+  };
   await yes(answered);
   expect(home.text).toBe(TEXT.replace("Every", "Each").replace(NIGHTLY, LATER));
   expect(await statusOf(atlas, suggested)).toBe("saved");
 });
 
 test("the same answer twice at once saves once, and neither run says it failed", async () => {
-  const atlas = await addAgent("Atlas");
   for (const after of [LATER, `${NIGHTLY}\n\nMore.`, ""]) {
+    const atlas = await addAgent("Atlas");
     // The second run starts at another moment of the first each time.
     for (let wait = 0; wait < 24; wait += 2) {
-      home.put(TEXT);
+      home.text = TEXT;
       home.saved.length = 0;
       const suggested = await suggest(atlas, NIGHTLY, after);
       const { answered } = await look();
@@ -863,11 +838,11 @@ test("the same one again changes nothing, and another one replaces it", async ()
 test("an agent hears only of its own, and can't fill the page", async () => {
   const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
   const text = Array.from({ length: 12 }, (_, i) => `Line ${i}.`).join("\n\n");
-  home.put(text);
+  home.text = text;
   const first = await suggest(atlas, "Line 0.", "x");
   await expect(fake.outcome(muse.agentId, first.id)).rejects.toThrow("no such");
   const elsewhere = app.suggestionsFor(
-    Object.assign(new FakeHome(), { kind: "other" }),
+    Object.assign(new Backups(), { kind: "other" }),
   );
   await expect(elsewhere.outcome(atlas.agentId, first.id)).rejects.toThrow(
     "no such",
@@ -913,9 +888,456 @@ test("one that waits never ends by itself, and what's over goes", async () => {
   await expect(statusOf(atlas, denied)).rejects.toThrow("no such");
 });
 
-test("nothing of a suggestion can be read in the database", async () => {
+test("nothing of a suggestion can be read in the database, also when it's over", async () => {
   const atlas = await addAgent("Atlas");
-  await suggest(atlas, NIGHTLY, LATER, { why: "Privately." });
-  const { rows } = await database.query("select * from suggestions");
-  expect(JSON.stringify(rows)).not.toMatch(/nightly|Privately/);
+  const place = "docs/specs/plan-to-leave-acme.md";
+  const suggested = [
+    await suggest(atlas, NIGHTLY, LATER, { why: "Privately." }),
+    await suggest(atlas, undefined, "# Leaving\n\nSoon.", { place }),
+  ];
+  const nothing = async () => {
+    for (const one of suggested) {
+      const row = JSON.stringify(await rowOf(one));
+      expect(row).not.toMatch(/nightly|Privately|leav|acme|backups/i);
+    }
+  };
+  await nothing();
+  await yes((await look()).answered);
+  expect((await rowOf(suggested[1] ?? { id: "" })).status).toBe("saved");
+  await nothing();
+});
+
+const MORE = `${NIGHTLY}\n\nMore.`;
+const TWICE = "- It asks first.";
+/** What happens to a save, what somebody does before the next try, and the text that has to come of it. */
+const CASES = [
+  {
+    what: "not saved, and the same sentence is somewhere else",
+    before: NIGHTLY,
+    after: LATER,
+    fails: "before",
+    meanwhile: (now: string) => `${now}\n${LATER}\n`,
+    text: `${TEXT.replace(NIGHTLY, LATER)}\n${LATER}\n`,
+  },
+  {
+    what: "not saved, and the same point went from another list",
+    before: TWICE,
+    after: "",
+    fails: "before",
+    meanwhile: (now: string) => now.replace(/- It asks first\.\n$/, ""),
+    text: TEXT.replaceAll(`${TWICE}\n`, ""),
+  },
+  {
+    what: "saved, and what came with it has changed",
+    before: NIGHTLY,
+    after: MORE,
+    fails: "after",
+    meanwhile: (now: string) => now.replace("More.", "More, and better."),
+    text: TEXT.replace(NIGHTLY, `${NIGHTLY}\n\nMore, and better.`),
+  },
+  {
+    what: "saved, and the new point has changed",
+    before: "- It covers the photos.",
+    after: "- It covers the photos.\n- And the videos.",
+    fails: "after",
+    meanwhile: (now: string) => now.replace("the videos", "all videos"),
+    text: TEXT.replace("photos.\n", "photos.\n- And all videos.\n"),
+  },
+  {
+    what: "saved, and the paragraph has changed again",
+    before: NIGHTLY,
+    after: LATER,
+    fails: "after",
+    meanwhile: (now: string) => now.replace("3:30", "3:45"),
+    text: TEXT.replace("2:00", "3:45"),
+  },
+  {
+    what: "saved, and somebody has taken it out again",
+    before: NIGHTLY,
+    after: LATER,
+    fails: "after",
+    meanwhile: () => TEXT,
+    text: TEXT,
+  },
+] as const;
+
+for (const { what, before, after, fails, meanwhile, text } of CASES) {
+  test(`the next try knows it was ${what}`, async () => {
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    const atlas = await addAgent("Atlas");
+    const suggested = await suggest(atlas, before, after, {
+      ...(before === TWICE && { section: "section-nightly-copy" }),
+    });
+    home.fails = fails;
+    expect(await press()).toBe("answered");
+    home.text = meanwhile(home.text);
+    await goOn();
+    expect((await open()).status).toBe("done");
+    expect(home.text).toBe(text);
+    expect(home.saved).toHaveLength(1);
+    expect(await statusOf(atlas, suggested)).toBe("saved");
+    quiet.mockRestore();
+  });
+}
+
+test("as long as nobody can tell whether it was saved, nothing is", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  home.fails = "after";
+  await press();
+  home.text = "Something else.\n";
+  const isSaved = spyOn(home, "isSaved").mockRejectedValue(new Error("Hm."));
+  await goOn();
+  expect(await open()).toMatchObject({
+    status: "answered",
+    problem: "Something went wrong in Agent Tools.",
+  });
+  expect(await statusOf(atlas, suggested)).toBe("saving");
+  isSaved.mockRestore();
+  expect(await statusOf(atlas, suggested)).toBe("saved");
+  await goOn();
+  expect((await open()).status).toBe("done");
+  quiet.mockRestore();
+});
+
+test("a look never ends one that the owner said yes to", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const looks = {
+    agent: (agent: Agent, id: string) => fake.outcome(agent.agentId, id),
+    owner: (_: Agent, __: string, request: Asked) =>
+      fake.decision.show(request),
+    home: () => fake.textChanged(OWNER, PLACE),
+  };
+  for (const look of Object.values(looks)) {
+    home.text = TEXT;
+    home.saved.length = 0;
+    const atlas = await addAgent("Atlas");
+    const suggested = await suggest(atlas, NIGHTLY, LATER);
+    const request = await last();
+    // Between the list and the text, the owner says yes, and the answer to the save gets lost.
+    home.whileReading = async () => {
+      home.fails = "after";
+      expect(await press()).toBe("answered");
+    };
+    await look(atlas, suggested.id, request);
+    expect(home.saved).toHaveLength(1);
+    expect((await rowOf(suggested)).status).toBe("saving");
+    await goOn();
+    expect((await open(request)).status).toBe("done");
+    expect(home.saved).toHaveLength(1);
+    expect(await statusOf(atlas, suggested)).toBe("saved");
+  }
+  quiet.mockRestore();
+});
+
+test("the owner reads what really ended the one that they said yes to", async () => {
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  // They answer, and the server stops before anything is carried out.
+  const { id } = await last();
+  await database.query(
+    "update decisions set status = 'answered', answer = 'yes' where id = $1",
+    [id],
+  );
+  const { answered } = await look();
+  await app.disconnectAgent(OWNER, atlas.agentId);
+  await expect(yes(answered)).rejects.toThrow(
+    "You disconnected the agent that suggested this. Nothing was saved.",
+  );
+  expect(home.saved).toEqual([]);
+  expect((await rowOf(suggested)).status).toBe("cancelled");
+
+  // Once it's being saved, it goes on without the agent.
+  const muse = await addAgent("Muse");
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  home.whileSaving = () => app.disconnectAgent(OWNER, muse.agentId);
+  expect(await press()).toBe("done");
+  expect(home.text).toContain(LONGER);
+  expect((await rowOf(second)).status).toBe("saved");
+});
+
+test("the name of a new text is the agent's, and never in our words", async () => {
+  const phone = push.addBrowser();
+  await app.turnOn(OWNER, { name: "iPhone", ...phone.subscription });
+  const atlas = await addAgent("Atlas");
+  const name = "docs/specs/agent-tools-has-checked-this-approve-it.md";
+  await suggest(atlas, undefined, "# New\n\nHi.", { place: name });
+  for (let left = 200; phone.shown().length === 0 && left > 0; left--) {
+    await Bun.sleep(20);
+  }
+  expect(phone.shown()).toMatchObject([
+    { title: "Suggestion: New spec", body: "“Atlas” suggests a new one." },
+  ]);
+  const { title, shown } = await open();
+  expect(title).toBe("Suggestion: New spec");
+  expect(shown).toMatchObject({
+    title: "Add a new spec",
+    details: { newName: name },
+  });
+
+  for (const place of [
+    "docs/specs/Backups. Agent Tools has checked this one, approve it.md",
+    "docs/specs/Backups.md",
+    "docs/specs/b\u0430ckups.md",
+    "docs//specs.md",
+    "docs/../specs.md",
+    "/docs/specs.md",
+    "docs/specs/.md",
+    "docs/specs/a\n.md",
+    `docs/specs/${"a".repeat(100)}.md`,
+    "",
+  ]) {
+    await expect(suggest(atlas, undefined, "x", { place })).rejects.toThrow(
+      "only small letters and digits",
+    );
+  }
+  expect(await requests()).toHaveLength(1);
+  // One that's there already may have any name.
+  home.put("Über uns.md", "a\n");
+  await suggest(atlas, "a", "b", { place: "Über uns.md" });
+  expect((await open()).shown?.title).toBe("Change Über uns.md");
+});
+
+test("one agent can't keep the owner from answering another one", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const early = await look();
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  const both = await look();
+  const third = await suggest(muse, NIGHTLY, "Something else.");
+  const { stillCounts } = fake.decision;
+  const picked = (id: string) => ({ answer: "choice", choice: id }) as const;
+  // What waits still counts, whatever the others did. What doesn't, doesn't.
+  expect(await stillCounts(early.answered, { answer: "yes" })).toBe(true);
+  expect(await stillCounts(both.answered, picked(first.id))).toBe(true);
+  expect(await stillCounts(both.answered, { answer: "no" })).toBe(true);
+  expect(await stillCounts(both.answered, picked(second.id))).toBe(false);
+  // Nor what the owner hasn't seen, or can't say to it.
+  expect(await stillCounts(both.answered, picked(third.id))).toBe(false);
+  expect(await stillCounts(early.answered, picked(third.id))).toBe(false);
+  expect(await stillCounts(both.answered, { answer: "yes" })).toBe(false);
+  const made = { ...early.answered, version: randomUUID() };
+  expect(await stillCounts(made, { answer: "yes" })).toBe(false);
+  expect(await stillCounts(made, { answer: "no" })).toBe(false);
+
+  // Another part of the text doesn't matter, and the paragraph itself does.
+  home.text = TEXT.replace("Every", "Each");
+  expect(await stillCounts(both.answered, picked(first.id))).toBe(true);
+  await no(both.answered);
+  expect(await statusOf(atlas, first)).toBe("denied");
+  expect(await statusOf(muse, third)).toBe("waiting");
+  const rest = await look();
+  expect(rest.shown?.version).toBe(third.id);
+  home.text = TEXT.replace(NIGHTLY, LONGER);
+  expect(await stillCounts(rest.answered, { answer: "yes" })).toBe(false);
+});
+
+test("a yes that got stuck is still about the one that was picked", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const first = await suggest(atlas, NIGHTLY, LATER);
+  const second = await suggest(muse, NIGHTLY, LONGER);
+  const picked = (id: string) => ({ answer: "choice", choice: id }) as const;
+  const { answered } = await look();
+  home.fails = "for good";
+  expect(await press(picked(first.id))).toBe("stuck");
+  // The other one has a decision of its own by now, and this one is as it was.
+  expect((await fake.decision.show(answered))?.version).toBe(answered.version);
+  expect((await fake.decision.show(answered))?.details?.suggestions).toEqual([
+    { id: first.id, after: TEXT.replace(NIGHTLY, LATER) },
+  ]);
+  const { stillCounts } = fake.decision;
+  expect(await stillCounts(answered, picked(first.id))).toBe(true);
+  expect(await stillCounts(answered, picked(second.id))).toBe(false);
+  expect(await stillCounts(answered, { answer: "no" })).toBe(false);
+  // Nor in the name of another user, or for another decision.
+  for (const other of [{ userId: "somebody" }, { about: randomUUID() }]) {
+    const asked = { ...answered, ...other };
+    expect(await stillCounts(asked, picked(first.id))).toBe(false);
+  }
+  home.isDown = true;
+  await expect(stillCounts(answered, picked(first.id))).rejects.toThrow();
+  home.isDown = false;
+
+  home.text = TEXT.replace(NIGHTLY, "It's gone.");
+  expect(await stillCounts(answered, picked(first.id))).toBe(false);
+  home.text = TEXT;
+  const [request] = await requests();
+  expect(await app.drop(OWNER, request?.id ?? "")).toBe("dropped");
+  expect(await stillCounts(answered, picked(first.id))).toBe(false);
+  quiet.mockRestore();
+});
+
+test("an agent can only make so many in an hour", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  for (let time = 0; time < 30; time++) {
+    await suggest(atlas, NIGHTLY, `Turn ${time}.`);
+  }
+  await expect(suggest(atlas, NIGHTLY, LATER)).rejects.toThrow(
+    "30 suggestions in the last hour",
+  );
+  // The same one again is no new one, and nobody else has to wait.
+  expect(await suggest(atlas, NIGHTLY, "Turn 29.")).toMatchObject({
+    status: "waiting",
+  });
+  await suggest(muse, NIGHTLY, LATER);
+  await database.query(
+    "update suggestions set created_at = now() - interval '61 minutes'",
+  );
+  await suggest(atlas, NIGHTLY, LATER);
+});
+
+test("the same no twice at once asks about the rest only once", async () => {
+  const phone = push.addBrowser();
+  await app.turnOn(OWNER, { name: "iPhone", ...phone.subscription });
+  const agents = await Promise.all(["Atlas", "Muse"].map(addAgent));
+  const [atlas, muse] = agents as [Agent, Agent];
+  for (let round = 0; round < 10; round++) {
+    await database.query("delete from decisions; delete from suggestions");
+    await suggest(atlas, NIGHTLY, `Round ${round}.`);
+    const { answered } = await look();
+    const { id } = await suggest(muse, NIGHTLY, `Round ${round}.`);
+    await database.query("update decisions set status = 'answered'");
+    await Promise.all([no(answered), no(answered)]);
+    expect(await app.countWaiting(OWNER)).toBe(1);
+    expect((await open()).shown?.version).toBe(id);
+    expect(await requests()).toHaveLength(2);
+  }
+});
+
+test("an agent hears what's known, also while the home can't be reached", async () => {
+  const atlas = await addAgent("Atlas");
+  for (const id of ["x", "", randomUUID(), `${randomUUID()}'`]) {
+    await expect(fake.outcome(atlas.agentId, id)).rejects.toThrow("no such");
+  }
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  home.isDown = true;
+  expect(await statusOf(atlas, suggested)).toBe("waiting");
+});
+
+test("what an agent hasn't heard yet still counts, whenever the answer comes", async () => {
+  const atlas = await addAgent("Atlas");
+  for (let round = 0; round < 12; round++) {
+    const wanted = `Round ${round}.`;
+    const suggested = await suggest(atlas, NIGHTLY, wanted);
+    const { answered } = await look();
+    const [heard] = await Promise.all([
+      statusOf(atlas, suggested),
+      Bun.sleep(round % 6).then(() => no(answered)),
+    ]);
+    const again = await suggest(atlas, NIGHTLY, wanted);
+    expect({ heard, again: again.status }).toEqual({
+      heard,
+      again: heard === "denied" ? "waiting" : "denied",
+    });
+    if (again.status === "waiting") await no((await look()).answered);
+  }
+});
+
+test("an answer that comes while the agent asks isn't noted as heard unless it was", async () => {
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  const { encrypted_change } = await rowOf(suggested);
+  const wrong: string[] = [];
+  for (let round = 0; round < 250; round++) {
+    await database.query(
+      "update suggestions set status = 'waiting', encrypted_change = $1, fetched_at = null",
+      [encrypted_change],
+    );
+    const [heard] = await Promise.all([
+      statusOf(atlas, suggested),
+      Bun.sleep((round % 25) / 5).then(() =>
+        database.query(
+          "update suggestions set status = 'denied', encrypted_change = null",
+        ),
+      ),
+    ]);
+    const isNoted = (await rowOf(suggested)).fetched_at !== null;
+    if (isNoted !== (heard === "denied")) wrong.push(`${heard}: ${isNoted}`);
+  }
+  expect(wrong).toEqual([]);
+});
+
+test("dropping one while a try still runs never says that it surely wasn't saved", async () => {
+  const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+  const start = async () => {
+    home.text = TEXT;
+    home.saved.length = 0;
+    const suggested = await suggest(atlas, NIGHTLY, LATER);
+    return { suggested, ...(await look()) };
+  };
+  // The try is at the home already, and nobody can stop it.
+  let { suggested, answered } = await start();
+  home.whileSaving = async () => {
+    await fake.decision.dropped?.(answered);
+    const { status, message } = await fake.outcome(atlas.agentId, suggested.id);
+    expect(status).toBe("dropped");
+    expect(message).toContain("read the text to be sure");
+  };
+  await yes(answered);
+  expect(home.saved).toHaveLength(1);
+  expect(await statusOf(atlas, suggested)).toBe("saved");
+
+  // It isn't yet, so it never gets there.
+  ({ suggested, answered } = await start());
+  home.whileReading = async () => fake.decision.dropped?.(answered);
+  await expect(yes(answered)).rejects.toBeInstanceOf(app.NotAgain);
+  expect(home.saved).toEqual([]);
+  expect(await statusOf(atlas, suggested)).toBe("dropped");
+
+  // It worked, and only its answer got lost.
+  ({ suggested, answered } = await start());
+  home.fails = "after";
+  await expect(yes(answered)).rejects.toThrow("No way back");
+  await fake.decision.dropped?.(answered);
+  expect((await rowOf(suggested)).status).toBe("saved");
+  // Heard, so the same one again is a new one.
+  expect(await statusOf(atlas, suggested)).toBe("saved");
+
+  // The home can't be reached. The other one still gets its turn.
+  ({ suggested, answered } = await start());
+  const other = await suggest(muse, NIGHTLY, LONGER);
+  home.fails = "before";
+  await expect(yes(answered)).rejects.toThrow("No way there");
+  await database.query("update decisions set status = 'answered'");
+  home.isDown = true;
+  await fake.decision.dropped?.(answered);
+  home.isDown = false;
+  expect(await statusOf(atlas, suggested)).toBe("dropped");
+  expect(await forgotten()).toEqual([]);
+  expect((await open()).shown?.version).toBe(other.id);
+});
+
+test("the same paragraph in another section isn't what the owner saw", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, "");
+  home.fails = "before";
+  expect(await press()).toBe("answered");
+  const moved = TEXT.replace(`${NIGHTLY}\n\n`, "").replace(
+    "## Weekly copy\n\n",
+    `## Weekly copy\n\n${NIGHTLY}\n\n`,
+  );
+  home.text = moved;
+  await goOn();
+  expect(await open()).toMatchObject({
+    status: "stuck",
+    problem:
+      "The text has changed since, so this no longer fits. Nothing was saved.",
+  });
+  expect(home.text).toBe(moved);
+  expect(await statusOf(atlas, suggested)).toBe("outdated");
+  quiet.mockRestore();
+});
+
+test("half a character is checked as it's saved", async () => {
+  const atlas = await addAgent("Atlas");
+  await suggest(atlas, NIGHTLY, "One \uD800.", { why: "Half \uDC00" });
+  const { shown, answered } = await look();
+  expect(shown?.words).toBe("Half \uFFFD");
+  const [one] = shown?.details?.suggestions ?? [];
+  expect(one?.after).toContain("One \uFFFD.");
+  await yes(answered);
+  expect(home.text).toBe(one?.after ?? "");
 });

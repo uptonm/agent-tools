@@ -1,6 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
 import type { SavedChange } from "../db/suggestions";
-import { compare } from "../texts/compare";
+import { compare, type Difference } from "../texts/compare";
 import {
   isTooLong,
   MOST_CHARACTERS,
@@ -10,6 +10,10 @@ import {
 
 /** The owner reads all of it before they decide. */
 const MOST_WHY = 2_000;
+
+/** What a new text may be called, such as "docs/specs/nightly-copy.md". */
+const NEW_PLACE = /^[a-z\d]+(?:[-./][a-z\d]+)*$/;
+const LONGEST_PLACE = 100;
 
 /** What an agent wants to be different in one text. */
 export interface Change {
@@ -42,9 +46,12 @@ export interface Place {
 
 const withPlainEnds = (text: string) => text.replaceAll(/\r\n?/g, "\n");
 
-/** Without what nobody sees or means: empty lines around it, and spaces after it. */
+/**
+ * Without what nobody sees or means: empty lines around it, and spaces after
+ * it. Half a character is saved as "\uFFFD", so that's what is checked too.
+ */
 const clean = (text: string) =>
-  withPlainEnds(text)
+  withPlainEnds(text.toWellFormed())
     .trimEnd()
     .replace(/^(?:[ \t]*\n)+/, "");
 
@@ -57,9 +64,22 @@ function placesOf({ paragraphs }: Reading, before: string) {
 const refuseSpot = (message: string) =>
   new ToolError("not_found", `${message} Nothing was suggested.`);
 
+/**
+ * The agent picks the name of a new text, and the owner reads it. So there's no
+ * room in it for a sentence, or for letters that look like others.
+ */
+function checkNewPlace(place: string): void {
+  if (place.length <= LONGEST_PLACE && NEW_PLACE.test(place)) return;
+  throw new ToolError(
+    "invalid_input",
+    `The name of a new text has only small letters and digits, with one "-", "." or "/" between them, and up to ${LONGEST_PLACE} characters. Nothing was suggested.`,
+  );
+}
+
 /** Checks what an agent wants against the text as it is now, and says in full what it's about. */
 export function checkChange(
   reading: Reading,
+  place: string,
   { before, after, section, why }: Change,
 ): SavedChange {
   if (!why.trim() || why.length > MOST_WHY) {
@@ -74,49 +94,50 @@ export function checkChange(
         "There's a text with this name already. Say which paragraph of it goes.",
       );
     }
-    return { after: clean(after), section: "", isOnly: true, why };
+    checkNewPlace(place);
+    return { after: clean(after), section: "", why: why.toWellFormed() };
   }
   if (reading.text === undefined) throw refuseSpot("There's no such text.");
-  const all = placesOf(reading, before);
-  const places = all.filter(
+  const spots = placesOf(reading, before).filter(
     (paragraph) => section === undefined || paragraph.section === section,
   );
-  const [place] = places;
-  if (!place) {
+  const [spot] = spots;
+  if (!spot) {
     throw refuseSpot(
       "The text has no such paragraph. Read it again, and send one paragraph, one point of a list or one row of a table, exactly as it's written.",
     );
   }
-  if (places.length > 1) {
+  if (spots.length > 1) {
     throw new ToolError(
       "ambiguous",
       section === undefined
-        ? `This paragraph is there ${places.length} times. Say which section it's in. Nothing was suggested.`
+        ? `This paragraph is there ${spots.length} times. Say which section it's in. Nothing was suggested.`
         : "This paragraph is there more than once in this section. Suggest a change to the one above or below it instead. Nothing was suggested.",
     );
   }
   return {
-    before: clean(place.text),
+    before: clean(spot.text),
     after: clean(after),
-    section: place.section,
-    isOnly: all.length === 1,
-    why,
+    section: spot.section,
+    why: why.toWellFormed(),
   };
 }
 
-/** Where a change goes in the text as it is now. Undefined once it no longer fits. */
+/**
+ * Where a change goes in the text as it is now. Undefined once it no longer
+ * fits. The same paragraph in another section isn't what the owner saw.
+ */
 export function placeOf(
   reading: Reading,
-  { before, section, isOnly }: SavedChange,
+  { before, section }: SavedChange,
 ): Place | undefined {
   if (before === undefined) {
     return reading.text === undefined ? { start: 0, end: 0 } : undefined;
   }
-  const all = placesOf(reading, before);
-  const inSection = all.filter((paragraph) => paragraph.section === section);
-  if (inSection.length === 1) return inSection[0];
-  // Its heading may have another name now. That's only sure if nothing else looked the same.
-  return isOnly && all.length === 1 ? all[0] : undefined;
+  const [spot, ...others] = placesOf(reading, before).filter(
+    (paragraph) => paragraph.section === section,
+  );
+  return others.length === 0 ? spot : undefined;
 }
 
 /** The whole text with the change in it. */
@@ -139,9 +160,17 @@ export function applyChange(
   );
 }
 
+/**
+ * What the owner is shown of a suggestion. Its page has to use this too. With
+ * other settings, a page has room for less, and they'd say yes to more than
+ * they could read.
+ */
+export const differenceOf = (before: string, after: string): Difference =>
+  compare(before, after);
+
 /** Whether a page has room for all of it. The owner can't say yes to what they can't read. */
 export const canBeShown = ({ text = "" }: Reading, after: string): boolean =>
-  !isTooLong(after) && compare(text, after).missing === 0;
+  !isTooLong(after) && differenceOf(text, after).missing === 0;
 
 /** Refuses what changes nothing, what leaves nothing, and what the owner couldn't read in full. */
 export function checkResult(reading: Reading, after: string): void {
@@ -160,17 +189,4 @@ export function checkResult(reading: Reading, after: string): void {
       "That's too much at once, and the owner couldn't read all of it. Suggest a part of it first.",
     );
   }
-}
-
-/** How often a text has these lines, one after the other. */
-export function timesIn(text: string, lines: string): number {
-  const all = `\n${withPlainEnds(text)}\n`;
-  const wanted = `\n${lines}\n`;
-  let times = 0;
-  let at = all.indexOf(wanted);
-  while (at >= 0) {
-    times++;
-    at = all.indexOf(wanted, at + 1);
-  }
-  return times;
 }
