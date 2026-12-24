@@ -43,14 +43,18 @@ export interface GithubContext {
   repoFrom(asked: string | undefined): Repo;
 }
 
-export async function connect(context: ToolContext): Promise<GithubContext> {
+/** With "look", the client can only read, whatever the App may do. */
+export async function connect(
+  context: ToolContext,
+  limits?: "look",
+): Promise<GithubContext> {
   const { defaultRepo, installationId, ...credential } = await readFields(
     "github",
     { ...fields, ...appFields, ...connectionFields },
     context,
   );
   return {
-    client: createGithubClient(credential, installationId),
+    client: createGithubClient(credential, installationId, limits),
     repoFrom(asked) {
       const repo = asked ?? defaultRepo;
       if (repo) return parseRepo(repo);

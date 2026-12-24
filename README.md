@@ -8,6 +8,7 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
   toolboxes.ts     the one list of what has Reads and Writes for an agent: every connector, and each part of Agent Tools itself that has tools
+  decision-kinds.ts the one list of what else can wait for the owner, such as a suggestion
   jobs.ts          the one list of what runs by itself, each when it's due
   access/          who may do what: permissions, presets, and which tools an agent sees
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
@@ -22,13 +23,18 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   clock/           looks every 15 minutes, from vercel.json, and runs each job that's due, once. It leaves the database asleep while nothing is
   connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema/ with one file for each part, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
+  decisions/       what waits for the owner and isn't a call of a tool: saving the answer, and doing what it says once
   design/          what the design kit has nothing for: the frame's own sizes, and parts that haven't moved to it yet
   frame/           what stays around every page. modules.ts is the one list of the site's modules: a new one goes there
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
+  inbox/           everything that waits for the owner, in one order and as one number
+  notify/          notifications on the owner's devices
   public/logos/    one file for each service
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
   services/        how the site shows a service: its logo, and whether it's cloud or local
+  suggestions/     what agents want to change in a text, until the owner has answered
+  texts/           shows a text that an agent may have written, safely, and what changes in it
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
 packages/design-kit  Mike's design system, and what every page is made of

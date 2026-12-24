@@ -4,6 +4,7 @@ import { renewSignIns } from "./connect/renew";
 import { tidyRequests } from "./db/approvals";
 import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
+import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
 
 /**
@@ -18,5 +19,6 @@ export const jobs: readonly Job[] = [
   daily("tidy-machine-requests", () => tidyMachineRequests()),
   daily("renew-sign-ins", renewSignIns),
   daily("tidy-decisions", tidyDecisions),
+  daily("tidy-suggestions", tidySuggestions),
   { name: "decisions", due: nextTime, run: runDue },
 ];

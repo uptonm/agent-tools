@@ -35,7 +35,7 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
   "github issues get": { tool: "github_get_issue" },
   "github releases list": {
     tool: "github_list_releases",
-    note: "Published ones only. GitHub shows drafts to people who can write.",
+    note: "With the drafts where the App may write. The result says when they're left out.",
   },
   "github search code": {
     tool: "github_search_code",

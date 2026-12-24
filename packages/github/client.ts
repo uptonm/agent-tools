@@ -1,7 +1,7 @@
 import { AppRefused, pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
-import { describeNeeded } from "./permissions";
+import { describeNeeded, TO_LOOK, toLookWith } from "./permissions";
 import { nameOf, pathOf, type Repo } from "./refs";
 import {
   CHECK_FIRST,
@@ -22,7 +22,8 @@ const LOG_STORAGE =
 
 /** Less than the App may do, for a token that only has one job. */
 interface TokenLimits {
-  repositories: string[];
+  /** Left out, it's every repo that the App can see. */
+  repositories?: string[];
   permissions: Record<string, string>;
 }
 
@@ -132,6 +133,29 @@ export function createAppClient(
     return readInstallation(response);
   }
 
+  /** Undefined when the App doesn't have one of the permissions itself. */
+  async function askToken(id: string, limits?: TokenLimits) {
+    const path = `/app/installations/${pathPart(id)}/access_tokens`;
+    const response = await ask(path, "POST", limits);
+    if (response.status === 404) throw gone();
+    // What GitHub answers for a suspended one.
+    if (response.status === 403) await getInstallation(id);
+    if (response.status === 422 && limits) return undefined;
+    return read(response, tokenSchema);
+  }
+
+  async function createToken(id: string, limits?: TokenLimits) {
+    const created = await askToken(id, limits);
+    if (created) return created;
+    const needed = Object.entries(limits?.permissions ?? {})
+      .map((pair) => pair.join("="))
+      .join(", ");
+    throw new ToolError(
+      "unauthorized",
+      `The GitHub App is missing a permission: ${describeNeeded(needed)}. Add it in the App's settings on GitHub, then accept it on the installation.`,
+    );
+  }
+
   return {
     getApp: async () => read(await ask("/app"), appSchema),
     listInstallations: async () =>
@@ -169,26 +193,27 @@ export function createAppClient(
       throw refusedError(response, "App", {});
     },
 
-    async createToken(id: string, limits?: TokenLimits) {
-      const path = `/app/installations/${pathPart(id)}/access_tokens`;
-      const response = await ask(path, "POST", limits);
-      if (response.status === 404) throw gone();
-      // What GitHub answers for a suspended one.
-      if (response.status === 403) await getInstallation(id);
-      // What it answers for a permission that the App doesn't have.
-      if (response.status === 422 && limits) {
-        const needed = describeNeeded(
-          Object.entries(limits.permissions)
-            .map((pair) => pair.join("="))
-            .join(", "),
-        );
-        throw new ToolError(
-          "unauthorized",
-          `The GitHub App is missing a permission: ${needed}. Add it in the App's settings on GitHub, then accept it on the installation.`,
-        );
-      }
-      return read(response, tokenSchema);
+    createToken,
+
+    /** One that can read what the App can, and change nothing. */
+    async createTokenToLook(id: string) {
+      const created = await askToken(id, { permissions: TO_LOOK });
+      if (created) return created;
+      // An App with less can still do a part, so it's only asked about when that's so.
+      const { permissions } = await getInstallation(id);
+      return createToken(id, { permissions: toLookWith(permissions) });
     },
+
+    /**
+     * One that sees the drafts of a repo, which GitHub only shows to who may
+     * write there. It's for that repo and its files alone. Undefined when the
+     * App may only read, or isn't installed there.
+     */
+    createTokenForDrafts: (id: string, repo: Repo) =>
+      askToken(id, {
+        repositories: [repo.name],
+        permissions: { contents: "write" },
+      }),
   };
 }
 
@@ -196,12 +221,12 @@ export type AppClient = ReturnType<typeof createAppClient>;
 
 /**
  * Talks to GitHub as the App on one account, with what the user allowed there.
- * Make one for each tool call.
+ * Make one for each tool call. With "look", GitHub refuses every change.
  */
 export function createGithubClient(
   credential: AppCredential,
   installationId: string,
-  limits?: TokenLimits,
+  limits?: TokenLimits | "look",
 ) {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const app = createAppClient(credential, signal);
@@ -209,7 +234,10 @@ export function createGithubClient(
   // Lives for this tool call only. GitHub ends it after an hour.
   let created: ReturnType<AppClient["createToken"]> | undefined;
   const installationToken = () => {
-    created ??= app.createToken(installationId, limits);
+    created ??=
+      limits === "look"
+        ? app.createTokenToLook(installationId)
+        : app.createToken(installationId, limits);
     return created;
   };
 
@@ -217,8 +245,9 @@ export function createGithubClient(
     path: string,
     what: string,
     init: RequestInit,
+    asked = installationToken(),
   ): Promise<Response> {
-    const { token, permissions } = await installationToken();
+    const { token, permissions } = await asked;
     const headers = { ...init.headers, authorization: `Bearer ${token}` };
     const ask = () => send(path, { ...init, headers, signal });
     let response = await ask();
@@ -231,9 +260,11 @@ export function createGithubClient(
 
   async function get<Schema extends z.ZodType>(
     request: Request<Schema>,
+    asked?: ReturnType<AppClient["createToken"]>,
   ): Promise<z.output<Schema>> {
     const { path, what, accept = JSON_TYPE } = request;
-    const response = await asInstallation(path, what, { headers: { accept } });
+    const init = { headers: { accept } };
+    const response = await asInstallation(path, what, init, asked);
     return readJson(response, request.response);
   }
 
@@ -245,7 +276,17 @@ export function createGithubClient(
   return {
     getInstallation: () => app.getInstallation(installationId),
 
-    get,
+    get: <Schema extends z.ZodType>(request: Request<Schema>) => get(request),
+
+    /** The same for the releases of a repo, with its drafts when the App may see them. Its token may write, so it stays in here and makes this one request. */
+    async getWithDrafts<Schema extends z.ZodType>(
+      repo: Repo,
+      request: Request<Schema>,
+    ) {
+      const token = await app.createTokenForDrafts(installationId, repo);
+      const answer = await get(request, token && Promise.resolve(token));
+      return { answer, hasDrafts: !!token };
+    },
 
     /** Undefined when it isn't there. Look at the repo first: one that the App can't see looks the same. */
     find: <Schema extends z.ZodType>(request: Request<Schema>) =>
