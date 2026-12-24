@@ -32,6 +32,7 @@ import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
+import { saveField } from "./save-field";
 
 /**
  * The whole way: the compiled CLI or an MCP client, the hosted app, a stand-in
@@ -150,6 +151,8 @@ beforeAll(async () => {
   cloudflare = startFakeCloudflare(port);
   laptop = await clients.createSignedInMachine();
   box = await clients.createSignedInMachine();
+  // Without it, Sonos asks the whole network where a speaker is, as soon as its page is open.
+  await saveField(database, stack, ["sonos", "subnet", FAKE_SUBNET]);
   serve = await startServe(clients.cli, { home: box.home, port });
 }, 90_000);
 
