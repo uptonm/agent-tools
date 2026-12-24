@@ -29,7 +29,7 @@ let database: Pool;
 let clients: Awaited<ReturnType<typeof createClients>>;
 let cloudflare: ReturnType<typeof startFakeCloudflare>;
 let serve: Awaited<ReturnType<typeof startServe>>;
-let box: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
+let laptop: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
 let beszel: ReturnType<typeof startFakeBeszel>;
 let kuma: Awaited<ReturnType<typeof startFakeKuma>>;
 let assistant: ReturnType<typeof startFakeHomeAssistant>;
@@ -45,13 +45,18 @@ beforeAll(async () => {
       path,
       `export const ownNeighbours = async () => ["${HOST}"];\n`,
     );
+    // Sonos asks the whole network where a speaker is, as soon as its page is open.
+    const sonos = join(repo, "packages/sonos/client.ts");
+    const code = await Bun.file(sonos).text();
+    expect(code).toContain('"239.255.255.250"');
+    await Bun.write(sonos, code.replace("239.255.255.250", "127.0.0.1"));
   });
   beszel = startFakeBeszel(at(8090));
   kuma = await startFakeKuma(undefined, at(3001));
   assistant = startFakeHomeAssistant(undefined, at(8123));
   const port = await freePort();
   cloudflare = startFakeCloudflare(port);
-  box = await clients.createSignedInMachine();
+  const box = await clients.createSignedInMachine();
   serve = await startServe(cli, { home: box.home, port });
   const { rows } = await database.query("select id from machines");
   await clients
@@ -60,6 +65,8 @@ beforeAll(async () => {
       ...{ machineId: rows[0].id, address: cloudflare.address },
       ...{ accessId: "first.access", accessSecret: "first-secret" },
     });
+  // The sign-in at home is only for Home Connection, so tools are called from another machine.
+  laptop = await clients.createSignedInMachine();
 }, 120_000);
 
 afterAll(async () => {
@@ -101,7 +108,7 @@ const save = (
 const connect = (label: string, fields: Fields, from = pageOf(label)) =>
   submit(`>Connect ${label}<`, fields, from);
 
-const listSystems = () => box.run("beszel", "list-systems");
+const listSystems = () => laptop.run("beszel", "list-systems");
 const savedFields = async () =>
   (
     await database.query("select field from connector_fields order by field")
@@ -186,7 +193,7 @@ test("Connect saves the Home Assistant address that was found, and goes there", 
   const done = await browser.open(back.pathname + back.search);
   const page = await browser.open(done.headers.get("location") ?? "");
   expect(visible(await page.text())).toContain("Home Assistant is connected.");
-  expect((await box.run("assistant", "get-config")).stderr).toBe("");
+  expect((await laptop.run("assistant", "get-config")).stderr).toBe("");
 });
 
 test("nothing found, and nothing to search, say what to do", async () => {
@@ -258,7 +265,7 @@ test("an old Home Assistant token is forgotten only when the user says so", asyn
     "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, 'assistant', 'token', $2)",
     [OWNER, seal(key, `${OWNER}/assistant/token`, ASSISTANT_TOKEN)],
   );
-  const getConfig = () => box.run("assistant", "get-config");
+  const getConfig = () => laptop.run("assistant", "get-config");
   expect((await getConfig()).stderr).toBe("");
 
   const refused = await save("assistant", { address: other.address });
@@ -288,14 +295,14 @@ test("a switch can be turned off again", async () => {
 });
 
 test("only the owner's button starts a search", async () => {
-  const token = await box.token();
+  const token = await laptop.token();
   const searches = () => serve.output().split(" find ").length;
   const before = searches();
   // No tool does, so neither the CLI nor MCP has a way.
   expect(catalog.filter(({ name }) => /find|discover/.test(name))).toEqual([]);
   const { tools } = await clients.callMcp(token, "beszel_find", {});
   expect(tools.filter(({ name }) => /find|discover/.test(name))).toEqual([]);
-  expect((await box.run("beszel", "find")).exitCode).toBe(1);
+  expect((await laptop.run("beszel", "find")).exitCode).toBe(1);
 
   // An agent's token doesn't open the page, and neither does another user.
   const owner = clients.createBrowser(OWNER);
