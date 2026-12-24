@@ -103,6 +103,7 @@ test("the page says how each device is doing", async () => {
   expect(text).toContain("|Edge on Windows|On|");
   expect(text).toContain("|Chrome on a Mac|None got there since Dec 2");
   expect(text).toContain("|Send a test|");
+  expect(text).toMatch(/After \|?4\|? hours, the next one makes a sound again/);
   // So that a browser can tell which of them it is.
   expect(page).not.toContain(id);
   expect(await (await owner.open("/notifications")).text()).toContain(id);
@@ -138,7 +139,7 @@ test("opening Approvals or a request counts as looking, and other pages don't", 
   const agent = await addAgent(["linear"]);
   const input = { issue: "ENG-18", body: "Hello" };
   const id = await agent.ask("linear_comment_on_issue", input);
-  await addDevice("iPhone", "unseen = 3");
+  await addDevice("iPhone", "unseen = 3, sounded_at = now()");
   await see("/activity");
   await see("/notifications");
   expect(await readUnseen()).toBe(3);
@@ -147,6 +148,38 @@ test("opening Approvals or a request counts as looking, and other pages don't", 
   await database.query("update devices set unseen = 3");
   await see("/approvals");
   expect(await readUnseen()).toBe(0);
+  const { rows } = await database.query("select sounded_at from devices");
+  expect(rows).toEqual([{ sounded_at: null }]);
+});
+
+test("Approvals opens even when the devices can't be read", async () => {
+  const agent = await addAgent(["linear"]);
+  const input = { issue: "ENG-18", body: "Hello" };
+  const id = await agent.ask("linear_comment_on_issue", input);
+  await database.query("alter table devices rename to gone");
+  try {
+    for (const path of ["/approvals", `/approvals/${id}`]) {
+      const response = await owner.open(path);
+      expect(response.status).toBe(200);
+      expect(visible(await response.text())).toContain("Approve");
+    }
+  } finally {
+    await database.query("alter table gone rename to devices");
+  }
+});
+
+test("a request's page is called what it's about", async () => {
+  const agent = await addAgent(["linear"]);
+  const titleOf = async (issue: string) => {
+    const input = { issue, body: "Hello, privately" };
+    const id = await agent.ask("linear_comment_on_issue", input);
+    const page = await see(`/approvals/${id}`);
+    return page.match(/<title>(.*?)<\/title>/)?.[1];
+  };
+  expect(await titleOf("ENG-18")).toBe(
+    "Comment on issue “comment on issue ENG-18” · Agent Tools",
+  );
+  expect(await titleOf("ENG-19")).toContain("ENG-19");
 });
 
 test("the script for other browsers is there without a sign-in", async () => {

@@ -12,8 +12,10 @@ export const devices = pgTable(
     isOn: boolean("is_on").notNull().default(true),
     /** The address and the keys for it. Null once the browser gave them up. */
     encryptedSubscription: text("encrypted_subscription"),
-    /** How many went there since the owner last looked. Only the first makes a sound. */
+    /** How many went there since the owner last looked. */
     unseen: integer("unseen").notNull().default(0),
+    /** When the last one with a sound went there. Null once the owner looked: then the next one makes a sound. */
+    soundedAt: time("sounded_at"),
     /** The page that the last one opens, and when it was sent. */
     lastPath: text("last_path"),
     lastAt: time("last_at"),

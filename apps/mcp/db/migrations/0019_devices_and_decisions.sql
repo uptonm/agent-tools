@@ -23,6 +23,7 @@ CREATE TABLE "devices" (
 	"is_on" boolean DEFAULT true NOT NULL,
 	"encrypted_subscription" text,
 	"unseen" integer DEFAULT 0 NOT NULL,
+	"sounded_at" timestamp with time zone,
 	"last_path" text,
 	"last_at" timestamp with time zone,
 	"failures" integer DEFAULT 0 NOT NULL,

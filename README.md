@@ -71,7 +71,7 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | `WEB_PUSH_PUBLIC_KEY`               | Only for notifications: the public half of a key pair                             |
 | `WEB_PUSH_PRIVATE_KEY`              | Only for notifications: the private half                                          |
 
-The last two make the site send notifications when something waits for you. Without them, no page mentions notifications. This prints a pair that fits, each half as the setting takes it:
+The last two make the site send notifications when something waits for you. Without them, no page mentions notifications. With only one of them, or two that don't fit, the build stops. This prints a pair that fits, each half as the setting takes it:
 
 ```sh
 node -e 'const k = require("crypto").createECDH("prime256v1"); k.generateKeys(); console.log("WEB_PUSH_PUBLIC_KEY=" + k.getPublicKey("base64url")); console.log("WEB_PUSH_PRIVATE_KEY=" + k.getPrivateKey("base64url"))'

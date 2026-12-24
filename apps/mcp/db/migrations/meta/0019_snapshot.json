@@ -1,5 +1,5 @@
 {
-  "id": "213c603c-99b2-45f9-9a37-b442e62e77bb",
+  "id": "e8e69b57-d805-4c77-bff7-24cb64e619c1",
   "prevId": "cc57603e-00dc-4749-b883-f5e72278d4d3",
   "version": "7",
   "dialect": "postgresql",
@@ -908,6 +908,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "sounded_at": {
+          "name": "sounded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "last_path": {
           "name": "last_path",

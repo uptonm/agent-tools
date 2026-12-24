@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { HIDDEN, STRIKING } from "../server/tricky-characters";
 import "./untrusted.css";
 
 /** Longer than this is folded, so what comes after stays in reach. */
@@ -12,8 +13,10 @@ const MOST_CHARACTERS = 20_000;
  * around, marks stacked on one letter or striking it out, and gaps wide enough to hide what
  * follows. Emoji come first, because some hold such characters.
  */
-const PARTS =
-  /(?<emoji>\p{RGI_Emoji})|(?<hidden>[[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]--[\n\t]]+)|(?<stacked>\p{M}{5,}|[\u0334-\u0338\u20D2\u20D3\u20E5\u20EB]+)|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})/gv;
+const PARTS = new RegExp(
+  String.raw`(?<emoji>\p{RGI_Emoji})|(?<hidden>[${HIDDEN}--[\n\t]]+)|(?<stacked>\p{M}{5,}|${STRIKING}+)|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})`,
+  "gv",
+);
 
 const count = (many: number, one: string) =>
   `${many.toLocaleString("en")} ${one}${many === 1 ? "" : "s"}`;

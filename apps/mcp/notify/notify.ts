@@ -7,6 +7,7 @@ import {
   recordFailure,
   type Target,
 } from "../db/devices";
+import { note } from "../server/note";
 import { ownAddress } from "../server/own-address";
 import { traceOf } from "../server/trace";
 import type { Subscription } from "./encrypt";
@@ -45,32 +46,44 @@ const bodyOf = (
       title,
       body: from ? `${quoted(from, NAME_CHARACTERS)} ${text}` : text,
       navigate: `${ownAddress()}${path}`,
+      // The next one about the same takes its place, and so does a second copy
+      // after a try that seemed to fail.
+      tag: path,
+      renotify: !isSilent,
       silent: isSilent,
       lang: "en",
       dir: "ltr",
     },
   });
 
-/** Sends to one device, and remembers how that went. */
+/** Sends to one device, and remembers how that went. It never throws, so one can't keep the others from theirs. */
 async function sendTo(
   userId: string,
   { id, subscription }: Target,
   { notice, keys }: { notice: Notice; keys: PushKeys },
   { isSilent, isCounted }: { isSilent: boolean; isCounted: boolean },
 ): Promise<Pushed> {
-  const { address = "", key = "", secret = "" } = subscription;
-  const pushed = await push(
-    { address, key, secret } satisfies Subscription,
-    bodyOf(notice, isSilent),
-    keys,
-    notice.endsAt,
-  );
-  if (pushed === "sent") {
-    await recordArrival(userId, id);
-  } else {
-    const hasEnded = pushed === "ended";
-    await recordFailure(userId, id, { hasEnded, wasCounted: isCounted });
+  let pushed: Pushed = "failed";
+  try {
+    const { address = "", key = "", secret = "" } = subscription();
+    pushed = await push(
+      { address, key, secret } satisfies Subscription,
+      bodyOf(notice, isSilent),
+      keys,
+      notice.endsAt,
+    );
+  } catch (error) {
+    console.error(`Notification not sent to a device: ${traceOf(error)}`);
   }
+  await note("how a notification went", () =>
+    pushed === "sent"
+      ? recordArrival(userId, id)
+      : recordFailure(userId, id, {
+          hasEnded: pushed === "ended",
+          wasCounted: isCounted,
+          wasSilent: isSilent,
+        }),
+  );
   return pushed;
 }
 
@@ -88,7 +101,7 @@ async function sendToAll(
         userId,
         target,
         { notice, keys },
-        { isSilent: !target.isFirst, isCounted: true },
+        { isSilent: !target.isLoud, isCounted: true },
       ),
     ),
   );
@@ -97,7 +110,7 @@ async function sendToAll(
 /**
  * Tells the owner that something waits for them, on every device that they
  * turned on. The first one makes a sound. Until they've looked, more come
- * without one.
+ * without one, but only for some hours.
  *
  * Call it after what waits is saved. It never throws, and nobody waits for it:
  * `write` and everything after it run in the background. Without a notice,

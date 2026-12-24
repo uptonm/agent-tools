@@ -10,6 +10,7 @@
     "build": "NEXT_PUBLIC_SERVE_CODE_ID=$(bun ../cli/serve/print-code-id.ts) && export NEXT_PUBLIC_SERVE_CODE_ID && next build",
     "start": "next start --hostname localhost",
     "check-clerk": "bun server/check-clerk.ts",
+    "check-keys": "bun notify/check-keys.ts",
     "check-apps": "bun connect/check-apps.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun db/migrate.ts"

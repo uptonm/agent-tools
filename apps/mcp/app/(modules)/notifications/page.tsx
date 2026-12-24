@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireOwner } from "../../../auth/clerk";
-import { type Device, listDevices } from "../../../db/devices";
+import { type Device, listDevices, QUIET_HOURS } from "../../../db/devices";
 import { Page, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { TitledCard } from "../../../design/titled-card";
@@ -47,7 +47,8 @@ export default async function Notifications() {
               </p>
               <p>
                 The first one makes a sound. Until you open Approvals, more of
-                them come without one.
+                them come without one. After {QUIET_HOURS} hours, the next one
+                makes a sound again.
               </p>
               <p>
                 It says which agent asks and for what kind of change. What

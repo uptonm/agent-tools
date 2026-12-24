@@ -19,6 +19,14 @@ export interface Subscription {
 const PART_BYTES = 4096;
 /** Every push service takes this much. */
 const MOST_BYTES = 4096;
+/**
+ * How long every message is, so that a push service can't tell from it how long
+ * an agent's name is. More than any has needed: a longer one is sent as it is.
+ */
+const USUAL_BYTES = 2048;
+
+/** What encrypting adds at the end. */
+const TAG_BYTES = 16;
 
 const derive = (key: Buffer, salt: Buffer, info: Buffer, bytes: number) =>
   Buffer.from(hkdfSync("sha256", key, salt, info, bytes));
@@ -31,14 +39,15 @@ function newPair(): ECDH {
 
 /**
  * Encrypts text for one browser, as RFC 8291 has it. Nobody in between can read
- * it, the push service neither. `pair` and `salt` are new each time, and only a
- * test chooses them. Throws when the browser's key isn't one.
+ * it, the push service neither. `pair` and `salt` are new each time. Only a test
+ * chooses them, or another length. Throws when the browser's key isn't one.
  */
 export function encryptFor(
   { key, secret }: Subscription,
   text: string,
   pair = newPair(),
   salt = randomBytes(16),
+  length = USUAL_BYTES,
 ): Buffer {
   const theirs = Buffer.from(key, "base64url");
   const ours = pair.getPublicKey();
@@ -58,13 +67,14 @@ export function encryptFor(
   const start = Buffer.alloc(5);
   start.writeUInt32BE(PART_BYTES);
   start.writeUInt8(ours.length, 4);
+  const head = Buffer.concat([salt, start, ours]);
+  // The 2 says that this is the last part. The browser drops it, and all zeros after it.
+  const content = Buffer.concat([Buffer.from(text), Buffer.from([2])]);
+  const rest = length - head.length - content.length - TAG_BYTES;
   const encrypted = Buffer.concat([
-    salt,
-    start,
-    ours,
-    cipher.update(text, "utf8"),
-    // Says that this is the last part.
-    cipher.update(Buffer.from([2])),
+    head,
+    cipher.update(content),
+    cipher.update(Buffer.alloc(Math.max(rest, 0))),
     cipher.final(),
     cipher.getAuthTag(),
   ]);
