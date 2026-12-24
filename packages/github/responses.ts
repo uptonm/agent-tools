@@ -114,7 +114,10 @@ export async function refusedChange(
     );
   }
   if (status >= 500) {
-    return new ToolError("upstream", `GitHub returned ${status}.${CHECK_FIRST}`);
+    return new ToolError(
+      "upstream",
+      `GitHub returned ${status}.${CHECK_FIRST}`,
+    );
   }
   return refusedError(response, what, granted);
 }

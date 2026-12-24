@@ -53,3 +53,12 @@ export function parseItemRef(
   }
   return { repo: repo(), number };
 }
+
+/** The same for either kind, because GitHub gives both numbers from one row. */
+export const parseAnyRef = (ref: string, repo: () => Repo): ItemRef =>
+  parseItemRef(ref, ref.includes("/issues/") ? "issues" : "pull", repo);
+
+/** Git's own rules, and nothing that starts with a dash. */
+export const isBranchName = (name: string): boolean =>
+  /^\w[\w./+@-]*$/.test(name) &&
+  !/\.\.|\/\/|@\{|\/\.|(\.lock|[./])$/.test(name);

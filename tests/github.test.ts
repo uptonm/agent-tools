@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
+import { partsOf } from "@agent-tools/internal";
 import { rerouteGithub } from "./fake-github";
 import { HIDDEN_REPO, REPO } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
@@ -47,11 +48,15 @@ async function errorOf(running: Promise<unknown>): Promise<string> {
 const numbersIn = (rows: { number: number }[]) =>
   rows.map(({ number }) => number);
 
-test("every tool only reads", () => {
-  expect(github.tools).toHaveLength(12);
-  expect(github.tools.map(({ effect }) => effect)).toEqual(
-    Array(12).fill("read"),
-  );
+test("whatever looks is in the part that was there before, and only that", () => {
+  const [first, ...others] = partsOf(github);
+  expect(first).toMatchObject({ id: "github", startsWith: "read" });
+  expect(first?.tools).toHaveLength(12);
+  for (const { effect } of first?.tools ?? []) expect(effect).toBe("read");
+  for (const { startsWith, tools } of others) {
+    expect(startsWith).toBe("ask");
+    for (const { effect } of tools) expect(effect).not.toBe("read");
+  }
 });
 
 test("get_repo", async () => {
@@ -410,10 +415,20 @@ test("status says whose account it is and how many repos it can read", async () 
     account: "octo",
     app: "app-1000",
     repos: "35 repos",
+    warning: null,
   });
 
   const { contents, checks, ...rest } = PERMISSIONS;
   expect(await errorOf(status(createApp(rest).saved))).toBe(
     "missing_key: The GitHub App is missing permissions: Contents (read), Checks (read).",
   );
+
+  // An App from before the tools that change something. The others still work.
+  const { workflows, ...most } = PERMISSIONS;
+  const old = createApp({ ...most, contents: "read", issues: "read" }).saved;
+  expect(await status(old)).toMatchObject({
+    account: "octo",
+    warning:
+      "The App may not change these on GitHub: Contents, Issues, Workflows. Tools that do need Read and write for them.",
+  });
 });

@@ -218,7 +218,8 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
     ["list-releases", ["--limit", "1"], { limit: 1 }],
     ["search-code", ["--query", "a b"], { query: "a b" }],
   ];
-  expect(calls).toHaveLength(github.tools.length);
+  const looks = github.tools.filter(({ effect }) => effect === "read");
+  expect(calls).toHaveLength(looks.length);
 
   for (const [command, flags, input] of calls) {
     const { stdout, stderr } = await machine.run("github", command, ...flags);
@@ -233,6 +234,28 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
       destructiveHint: false,
     });
   }
+
+  // One that changes something shows what it would do, and does it once it may.
+  const change = { item: "12", add: "bug" };
+  const flags = ["--item", "12", "--add", "bug"];
+  const asked = await machine.run("github", "label-issue", ...flags);
+  expect(asked.stderr).toContain("the labels from none to bug of issue #12");
+  const refused = await clients.callMcp(token, "github_label_issue", change);
+  expect(`${refused.text}\n`).toBe(asked.stderr);
+  expect(stack.github.made).toEqual([]);
+  const confirmed = await clients.callMcp(token, "github_label_issue", {
+    ...change,
+    confirm: true,
+  });
+  const labelled = await machine.run(
+    "github",
+    "label-issue",
+    ...flags,
+    "--confirm",
+  );
+  expect(labelled.stderr).toBe("");
+  expect(JSON.parse(confirmed.text)).toEqual(JSON.parse(labelled.stdout));
+  expect(stack.github.made).toHaveLength(2);
 
   // Refusals match too, and GitHub's own words don't reach the caller or the log.
   const pathless = await machine.run("github", "get-pr", "--pr", "99");

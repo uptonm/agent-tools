@@ -225,17 +225,32 @@ export function createGithubClient(
     return response;
   }
 
+  async function get<Schema extends z.ZodType>(
+    request: Request<Schema>,
+  ): Promise<z.output<Schema>> {
+    const { path, what, accept = JSON_TYPE } = request;
+    const response = await asInstallation(path, what, { headers: { accept } });
+    return readJson(response, request.response);
+  }
+
+  function ifMissing(error: unknown): undefined {
+    if (error instanceof ToolError && error.code === "not_found") return;
+    throw error;
+  }
+
   return {
     getInstallation: () => app.getInstallation(installationId),
 
-    async get<Schema extends z.ZodType>(
-      request: Request<Schema>,
-    ): Promise<z.output<Schema>> {
-      const { path, what, accept = JSON_TYPE } = request;
-      const response = await asInstallation(path, what, {
-        headers: { accept },
-      });
-      return readJson(response, request.response);
+    get,
+
+    /** Undefined when it isn't there. Look at the repo first: one that the App can't see looks the same. */
+    find: <Schema extends z.ZodType>(request: Request<Schema>) =>
+      get(request).catch(ifMissing),
+
+    /** The same for whether something is there. */
+    async exists(path: string, what: string): Promise<boolean> {
+      const headers = { accept: JSON_TYPE };
+      return !!(await asInstallation(path, what, { headers }).catch(ifMissing));
     },
 
     /** Where GitHub sends us for a file, which it doesn't hand out itself. */

@@ -27,7 +27,7 @@ export async function checkStatus({ client }: GithubContext) {
     repos: `${total_count} ${total_count === 1 ? "repo" : "repos"}`,
     warning:
       toChange.length > 0
-        ? `The App can only read ${toChange.join(", ")}. Tools that change them need Read and write there.`
+        ? `The App may not change these on GitHub: ${toChange.join(", ")}. Tools that do need Read and write for them.`
         : null,
   };
 }
