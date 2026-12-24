@@ -292,5 +292,15 @@ function Consent() {
     <div className="two"><Button size="touch" block>Don’t allow</Button><Button size="touch" variant="primary" block>Allow</Button></div></Auth>;
 }
 
-const PAGES = { signin: SignIn, code: Code, consent: Consent, epic: Epic, specs: Specs, spec: Spec, change: Change, messages: Messages, chat: Chat, lineage: Lineage, tasks: Tasks, schedule: Tasks, task: Task, memory: Memory, connectors: Connectors, agent: Agent, approvals: Approvals, home: HomeConnection, activity: Activity };
+/* auth.uptonm.dev: one sign-in for every site */
+const SITES = { budget: "Budget", home: "Home", "maplibre-gl-style-editor": "Map", tools: "Agent Tools" };
+function SiteAuth() {
+  const site = q.get("site"), name = SITES[site];
+  return <Auth><div className="at-site">{site === "tools" ? <Logo /> : <img src={"/brand/sites/" + (site || "uptonm") + ".png"} alt="" />}</div>
+    <h1>Sign in</h1><p className="lead">{name ? <>to continue to <b>{name}</b></> : <>to <b>uptonm.dev</b></>}</p>
+    <G /><Divider label="or" /><Field label="Email"><TextField type="email" autoComplete="email" placeholder="you@example.com" /></Field>
+    <Button variant="primary" size="touch" block>Email me a code</Button><p className="small">One sign-in for everything on uptonm.dev</p></Auth>;
+}
+
+const PAGES = { auth: SiteAuth, signin: SignIn, code: Code, consent: Consent, epic: Epic, specs: Specs, spec: Spec, change: Change, messages: Messages, chat: Chat, lineage: Lineage, tasks: Tasks, schedule: Tasks, task: Task, memory: Memory, connectors: Connectors, agent: Agent, approvals: Approvals, home: HomeConnection, activity: Activity };
 ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(PAGES[page]));
