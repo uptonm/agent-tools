@@ -45,6 +45,11 @@ beforeAll(async () => {
       path,
       `export const ownNeighbours = async () => ["${HOST}"];\n`,
     );
+    // Sonos asks the whole network where a speaker is, as soon as its page is open.
+    const sonos = join(repo, "packages/sonos/client.ts");
+    const code = await Bun.file(sonos).text();
+    expect(code).toContain('"239.255.255.250"');
+    await Bun.write(sonos, code.replace("239.255.255.250", "127.0.0.1"));
   });
   beszel = startFakeBeszel(at(8090));
   kuma = await startFakeKuma(undefined, at(3001));
