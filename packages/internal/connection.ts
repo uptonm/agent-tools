@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ConnectorFields } from "./connector";
 
 /**
  * Connecting a service with one button. Three kinds of values are involved:
@@ -26,7 +27,7 @@ export interface ServerApp {
   check(app: Values): Promise<void>;
 }
 
-/** What a browser brings back from the service's page, once its state was checked. */
+/** What a browser brings back from the service's page, once it's sure that this browser asked for it. */
 export interface Answer {
   /** Some services send none. */
   readonly code: string | undefined;
@@ -48,6 +49,13 @@ interface Shared {
    * `fields`, so nobody is asked for them again.
    */
   readonly oldFields?: readonly string[];
+  /**
+   * For a service that can still be connected without the server's app. While
+   * the app isn't set, there's no Connect button, and the page asks for these
+   * next to `fields`. Without this, the service isn't offered then. Name them
+   * in `oldFields` too, so they keep working once the app is set.
+   */
+  readonly byHand?: ConnectorFields;
 }
 
 /** For services where the server's app is installed on an account, such as a GitHub App or a bot. */
@@ -68,6 +76,22 @@ export interface InstalledApp extends Shared {
    * with the answer's code.
    */
   find(app: Values, answer?: Answer): Promise<Values | undefined>;
+  /**
+   * For a service that may leave the state out when it sends the browser back.
+   * Without this, such an answer is refused. A state that does come back has to
+   * be right either way.
+   *
+   * The state says that the answer belongs to this browser's own Connect. In
+   * its place, `find` must then refuse every installation but one on the
+   * account that the server's app names, and the service has to say whose it is.
+   */
+  readonly mayLeaveOutState?: true;
+  /**
+   * For a service that only finishes once the browser went on to the `next` in
+   * its answer, such as one that opens a window for this. The start of every
+   * such address, as an origin. Any other `next` is ignored.
+   */
+  readonly nextOrigin?: string;
   /** Disconnecting only forgets the installation here. This is where to remove it for real. */
   readonly managePage: string;
 }

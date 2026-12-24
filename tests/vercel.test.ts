@@ -1,10 +1,21 @@
 import { expect, test } from "bun:test";
-import type { ToolContext } from "@agent-tools/internal";
+import { connectors } from "@agent-tools/catalog";
+import type { InstalledApp, ToolContext } from "@agent-tools/internal";
 import { vercel } from "@agent-tools/vercel";
 import {
+  countTokens,
   FAKE_ENV_VALUE,
+  FAKE_INSTALLATION,
+  FAKE_VERCEL_APP,
   FAKE_VERCEL_TEAM,
   FAKE_VERCEL_TOKEN,
+  installVercel,
+  ON_ANOTHER_TEAM,
+  OTHER_WORDS,
+  REMOVED_INSTALLATION,
+  WITHOUT_DOMAINS,
+  WITHOUT_TEAM,
+  WITHOUT_TEAM_NAME,
 } from "./fake-vercel";
 
 const context = (fields: Record<string, string> = {}): ToolContext => ({
@@ -181,12 +192,203 @@ test("a refusal says what's wrong", async () => {
 });
 
 test("the status check shows the default project's production", async () => {
-  expect(await vercel.status(context())).toEqual({ team: FAKE_VERCEL_TEAM });
+  expect(await vercel.status(context())).toEqual({
+    team: FAKE_VERCEL_TEAM,
+    warning: null,
+  });
   expect(await vercel.status(context({ defaultProject: "site" }))).toEqual({
     team: FAKE_VERCEL_TEAM,
     project: "site",
     production: "ready",
     deployedAt: "2026-06-30T00:00:00.000Z",
+    warning: null,
   });
   await expect(vercel.status(context({ team: "other" }))).rejects.toThrow();
+});
+
+const connection = vercel.connection as InstalledApp;
+const { clientId, clientSecret } = FAKE_VERCEL_APP;
+
+/** What tools get once the user pressed Connect. */
+const connectedTo = (
+  installationId: string,
+  fields: Record<string, string> = {},
+): ToolContext => ({
+  userId: "user_owner",
+  keys: {
+    read: async () => ({
+      ...{ clientId, clientSecret, installationId, teamId: "team_1" },
+      ...fields,
+    }),
+  },
+});
+
+const run = (name: string, input: object, context: ToolContext) => {
+  const tool = vercel.tools.find((each) => each.name === `vercel_${name}`);
+  if (!tool) throw new Error(`No tool ${name}.`);
+  return tool.run(input, context);
+};
+
+const ONE_OF_EACH: [string, object][] = [
+  ["list_projects", { limit: 3 }],
+  ["get_project", { project: "site" }],
+  ["list_deployments", { project: "site" }],
+  ["get_deployment", { deployment: "dpl_site2" }],
+  ["list_deployment_events", { deployment: "dpl_site2" }],
+  ["list_domains", {}],
+  ["list_domains", { project: "site" }],
+  ["get_domain", { domain: "www.example.com" }],
+];
+
+test("every tool answers the same through the button as with a token", async () => {
+  const names = new Set(ONE_OF_EACH.map(([name]) => `vercel_${name}`));
+  expect(names).toEqual(new Set(vercel.tools.map(({ name }) => name)));
+  for (const [name, input] of ONE_OF_EACH) {
+    const before = countTokens();
+    const answer = await run(name, input, connectedTo(FAKE_INSTALLATION));
+    expect(answer).toEqual(await run(name, input, context()));
+    // However many requests it takes.
+    expect([name, countTokens() - before]).toEqual([name, 1]);
+  }
+});
+
+test("the status check names the team, and only hints at a missing permission", async () => {
+  // Nobody knows for sure how Vercel writes them.
+  for (const complete of [FAKE_INSTALLATION, OTHER_WORDS]) {
+    expect(await vercel.status(connectedTo(complete))).toEqual({
+      team: FAKE_VERCEL_TEAM,
+      warning: null,
+    });
+  }
+  const defaults = { defaultProject: "site" };
+  expect(
+    await vercel.status(connectedTo(FAKE_INSTALLATION, defaults)),
+  ).toMatchObject({ team: FAKE_VERCEL_TEAM, production: "ready" });
+
+  const limited = connectedTo(WITHOUT_DOMAINS);
+  expect(await vercel.status(limited)).toEqual({
+    team: FAKE_VERCEL_TEAM,
+    warning:
+      "Vercel may be missing permissions: Domains. Each needs at least Read.",
+  });
+  expect(await vercel.status(connectedTo(WITHOUT_TEAM_NAME))).toEqual({
+    team: "team_1",
+    warning:
+      "Vercel may be missing permissions: Teams. Each needs at least Read.",
+  });
+  // The other tools still work.
+  await run("list_projects", {}, limited);
+  await expect(run("list_domains", {}, limited)).rejects.toMatchObject({
+    code: "unauthorized",
+    message: expect.stringContaining("Vercel doesn't let Agent Tools see that"),
+  });
+});
+
+test("once it's removed at Vercel, everything says to connect again", async () => {
+  const removed = connectedTo(REMOVED_INSTALLATION);
+  const gone = {
+    code: "unauthorized",
+    message: expect.stringContaining("Connect Vercel again"),
+  };
+  await expect(vercel.status(removed)).rejects.toMatchObject(gone);
+  await expect(run("list_projects", {}, removed)).rejects.toMatchObject(gone);
+});
+
+const redirectUri = "https://tools.example.com/connectors/vercel/callback";
+
+/** Goes to Vercel's page and installs it there. */
+async function answerOf(installationId?: string) {
+  const page = await connection.installPage(FAKE_VERCEL_APP, {
+    state: "state/&=",
+    redirectUri,
+  });
+  expect(page).toBe(
+    "https://vercel.com/example/~/integrations/agent-tools?state=state%2F%26%3D",
+  );
+  const { code } = installVercel(new URL(page), installationId);
+  return { code, issuer: undefined, verifier: "", redirectUri };
+}
+
+test("Connect takes the installation from Vercel's own answer, and keeps no token", async () => {
+  expect(await connection.find(FAKE_VERCEL_APP, await answerOf())).toEqual({
+    installationId: FAKE_INSTALLATION,
+    teamId: "team_1",
+  });
+
+  // Others can install it too, so there is no looking for one without a code.
+  expect(await connection.find(FAKE_VERCEL_APP)).toBeUndefined();
+  const denied = { ...(await answerOf()), code: undefined };
+  expect(await connection.find(FAKE_VERCEL_APP, denied)).toBeUndefined();
+});
+
+test("Connect refuses every team but this server's, by the name that Vercel gives", async () => {
+  const wrongTeam = "Vercel was not connected, because this isn't the team";
+  for (const [installationId, message] of [
+    [ON_ANOTHER_TEAM, `${wrongTeam} example. Remove Agent Tools from the`],
+    [WITHOUT_TEAM, `${wrongTeam} example. Remove Agent Tools from the`],
+    [WITHOUT_TEAM_NAME, "it didn't say which team this is"],
+  ] as const) {
+    await expect(
+      connection.find(FAKE_VERCEL_APP, await answerOf(installationId)),
+    ).rejects.toMatchObject({
+      code: "unauthorized",
+      message: expect.stringContaining(message),
+    });
+  }
+  // The same installation, on a server that's for that other team.
+  const theirs = { ...FAKE_VERCEL_APP, team: "somebody-else" };
+  expect(
+    await connection.find(theirs, await answerOf(ON_ANOTHER_TEAM)),
+  ).toEqual({
+    installationId: ON_ANOTHER_TEAM,
+    teamId: "team_2",
+  });
+});
+
+test("Vercel is the only service that may leave out the state", () => {
+  const without = connectors.filter(
+    ({ connection }) =>
+      connection?.kind === "installed" && connection.mayLeaveOutState,
+  );
+  expect(without.map(({ service }) => service)).toEqual(["vercel"]);
+});
+
+test("Connect refuses a code that was used, or that Vercel didn't make", async () => {
+  const answer = await answerOf();
+  await connection.find(FAKE_VERCEL_APP, answer);
+  for (const wrong of [answer, { ...answer, code: "made-up" }]) {
+    await expect(connection.find(FAKE_VERCEL_APP, wrong)).rejects.toMatchObject(
+      {
+        code: "unauthorized",
+        message:
+          "Vercel didn't accept the code it sent, because it was used already or is too old. Press Connect again.",
+      },
+    );
+  }
+});
+
+test("the server's app is checked before it's used", async () => {
+  const check = (values: object) =>
+    connection.app.check({ ...FAKE_VERCEL_APP, ...values });
+  const before = countTokens();
+  await check({});
+  expect(countTokens()).toBe(before);
+  for (const [values, message] of [
+    [{ clientId: "oac_other" }, "rejected the integration's client ID or"],
+    [{ clientSecret: "wrong" }, "rejected the integration's client ID or"],
+    [{ slug: "https://vercel.com/x" }, "The integration's slug has only"],
+    [{ slug: "../../new" }, "The integration's slug has only"],
+    [{ slug: "a".repeat(33) }, "The integration's slug has only"],
+    [{ team: "Example" }, "The team's slug has only"],
+    [{ team: "example/~" }, "The team's slug has only"],
+  ] as const) {
+    await expect(check(values)).rejects.toMatchObject({
+      name: "ToolError",
+      message: expect.stringContaining(message),
+    });
+  }
+  const wrong = { ...FAKE_VERCEL_APP, clientSecret: "wrong" };
+  await expect(connection.find(wrong, await answerOf())).rejects.toThrow(
+    "rejected the integration's client ID or client secret",
+  );
 });

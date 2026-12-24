@@ -10,6 +10,7 @@ import type { Draft } from "../draft";
 import { HomeProblem } from "../home";
 import styles from "./connect.module.css";
 import { FieldsForm } from "./fields-form";
+import { LookAgain } from "./look-again";
 
 /** Goes to the service's own page. Nothing has to be entered first. */
 export function ConnectButton({ connector }: { connector: Connector }) {
@@ -17,6 +18,7 @@ export function ConnectButton({ connector }: { connector: Connector }) {
   return (
     <MainAction>
       <form action={connect}>
+        <LookAgain />
         <input type="hidden" name="service" value={service} />
         <SubmitButton
           size="lg"

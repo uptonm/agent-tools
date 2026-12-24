@@ -1,7 +1,24 @@
 import { readFields, type ToolContext } from "@agent-tools/internal";
-import { createVercelClient, type VercelClient } from "./client";
+import {
+  createAppClient,
+  createVercelClient,
+  credentialOf,
+  type Team,
+  type VercelClient,
+} from "./client";
+import { missingPermissions } from "./permissions";
 
 export const fields = {
+  defaultProject: {
+    label: "default project",
+    kind: "setting",
+    required: false,
+    help: "A project's name. The status check shows its newest production deployment.",
+  },
+} as const;
+
+/** What the user enters while this server has no integration at Vercel. */
+export const byHand = {
   token: {
     label: "access token",
     kind: "secret",
@@ -14,22 +31,84 @@ export const fields = {
     required: true,
     help: "The team's slug: the first part of its address, vercel.com/<slug>.",
   },
-  defaultProject: {
-    label: "default project",
+} as const;
+
+/** What tools get once the user pressed Connect. Nobody is asked for these. */
+const connected = {
+  installationId: {
+    label: "installation",
     kind: "setting",
     required: false,
-    help: "A project's name. The status check shows its newest production deployment.",
+    help: "Press Connect.",
+  },
+  teamId: {
+    label: "team ID",
+    kind: "setting",
+    required: false,
+    help: "Press Connect.",
+  },
+  clientId: {
+    label: "client ID",
+    kind: "setting",
+    required: false,
+    help: "This server's own.",
+  },
+  clientSecret: {
+    label: "client secret",
+    kind: "secret",
+    required: false,
+    help: "This server's own.",
   },
 } as const;
 
 export interface VercelContext {
   readonly client: VercelClient;
-  readonly team: string;
+  readonly team: Team;
   readonly defaultProject: string | undefined;
+  /** What the tools need and the integration doesn't seem to have, by its name on Vercel's pages. */
+  findMissing(): Promise<string[]>;
 }
 
+const FORBIDDEN =
+  "Vercel doesn't let Agent Tools see that. On Vercel, under Integrations, check that it may reach this project, and that it may read deployments, projects, domains and the team.";
+
 export async function connect(context: ToolContext): Promise<VercelContext> {
-  const values = await readFields("vercel", fields, context);
-  const { token, team, defaultProject } = values;
-  return { client: createVercelClient(token, team), team, defaultProject };
+  const { installationId, teamId, defaultProject, ...app } = await readFields(
+    "vercel",
+    { ...fields, ...connected },
+    context,
+  );
+  if (!installationId || !teamId) {
+    const { token, team } = await readFields("vercel", byHand, context);
+    return {
+      client: createVercelClient({
+        team: { slug: team },
+        token: async () => token,
+      }),
+      team: { slug: team },
+      defaultProject,
+      findMissing: async () => [],
+    };
+  }
+
+  const integration = createAppClient(credentialOf(app));
+  // Lives for this tool call only.
+  let created: ReturnType<typeof integration.createToken> | undefined;
+  const createdToken = () => {
+    created ??= integration.createToken(installationId);
+    return created;
+  };
+  return {
+    client: createVercelClient({
+      team: { teamId },
+      token: async () => (await createdToken()).access_token,
+      whenForbidden: FORBIDDEN,
+    }),
+    team: { teamId },
+    defaultProject,
+    async findMissing() {
+      const { scope } = await createdToken();
+      return scope === undefined ? [] : missingPermissions(scope);
+    },
+  };
 }
