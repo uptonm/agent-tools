@@ -47,17 +47,6 @@ async function errorOf(running: Promise<unknown>): Promise<string> {
 const numbersIn = (rows: { number: number }[]) =>
   rows.map(({ number }) => number);
 
-test("the owner approves every change but two, whatever the agent may do", () => {
-  const free = github.tools.filter(
-    ({ effect, alwaysAsks }) => effect !== "read" && !alwaysAsks,
-  );
-  // Both are harmless, and easy to undo.
-  expect(free.map(({ name }) => name).toSorted()).toEqual([
-    "github_create_branch",
-    "github_label_issue",
-  ]);
-});
-
 test("get_repo", async () => {
   expect(await call("get_repo")).toEqual({
     name: "widgets",

@@ -210,7 +210,7 @@ export async function planLabels(
   add: readonly string[],
   remove: readonly string[],
 ): Promise<Plan> {
-  const { item, label, path, what } = await openItem(client, ref);
+  const { item, kind, label, path, what } = await openItem(client, ref);
   await checkLabels(client, ref.repo, add);
   const extra = without(add, item.labels);
   const unknown = without(remove, item.labels);
@@ -221,7 +221,14 @@ export async function planLabels(
   const changes = compareNames("the labels", item.labels, labels);
   if (changes.length === 0) throw refuse(`${what} has those labels already.`);
   return {
-    description: `This changes ${changes} of ${label}.`,
+    description: [
+      `This changes ${changes} of ${label}.`,
+      ...(kind === "pull request" && extra.length > 0
+        ? [
+            "In some repos, a certain label merges a pull request or starts a build.",
+          ]
+        : []),
+    ].join("\n"),
     async apply() {
       // One by one, so labels that somebody else adds meanwhile stay.
       if (extra.length > 0) {

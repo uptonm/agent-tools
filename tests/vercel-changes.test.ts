@@ -514,7 +514,9 @@ test("a value stays out of Vercel's refusals too", async () => {
   );
   // Here, Vercel's answer is a yes that says no.
   expect(await messageOf("FAILS")).toBe("Vercel: Can't save [hidden].");
-  expect(await messageOf("TAKEN")).toBe("Vercel: TAKEN already exists.");
+  expect(await messageOf("TAKEN")).toStartWith(
+    "Vercel refused this change: TAKEN already exists. If Agent Tools may",
+  );
   expect(await messageOf("NOT-A-NAME")).toContain("Must have only letters");
 });
 
@@ -613,7 +615,7 @@ test("add_domain says what the domain would show", async () => {
     ],
     [
       "www.forbidden.example",
-      "unauthorized: Vercel: You don't have access to the domain you are adding",
+      "unauthorized: Vercel refused this change: You don't have access to the domain you are adding. If Agent Tools may not change that yet: on Vercel, under Integrations, check that it may reach this project, and that it has Read and write for Projects and Domains.",
     ],
   ] as const) {
     const { code, message } = await failureOf(
@@ -733,7 +735,7 @@ test("a change that the integration may not make says what's missing", async () 
     const input = { ...ONE_OF_EACH[name], confirm: true };
     expect(await failureOf(run(name, input, limited))).toMatchObject({
       code: "unauthorized",
-      message: `Vercel doesn't let Agent Tools change that. On Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.`,
+      message: `Vercel refused this change: Not authorized. If Agent Tools may not change that yet: on Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.`,
     });
   }
   expect(made).toEqual([]);

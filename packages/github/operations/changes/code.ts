@@ -43,7 +43,10 @@ export async function planBranch(
   ]);
   if (isThere) throw refuse(`${nameOf(repo)} has a branch ${branch} already.`);
   return {
-    description: `This adds the branch ${branch} to ${label}. It starts from ${from}, at ${commit.label}.`,
+    description: [
+      `This adds the branch ${branch} to ${label}. It starts from ${from}, at ${commit.label}.`,
+      "Builds that run for every new branch start for it too.",
+    ].join("\n"),
     async apply() {
       await client.change({
         method: "POST",

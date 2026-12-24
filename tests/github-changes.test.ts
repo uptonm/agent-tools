@@ -196,8 +196,12 @@ test("label_issue only touches the labels it names", async () => {
   ]);
   // A pull request has labels too, and its address says that it's one.
   const url = `https://github.com/${REPO}/pull/4`;
-  expect(await previewOf("label_issue", { item: url, add: "bug" })).toContain(
-    'of pull request #4 "Pull request 4"',
+  const [first, second] = (
+    await previewOf("label_issue", { item: url, add: "bug" })
+  ).split("\n");
+  expect(first).toContain('of pull request #4 "Pull request 4"');
+  expect(second).toBe(
+    "In some repos, a certain label merges a pull request or starts a build.",
   );
 
   for (const [wrong, reason] of [
@@ -336,7 +340,7 @@ test("merge_pr merges the commit that was looked at, and says when it may go liv
 
 test("create_branch starts from the commit that it showed", async () => {
   expect(await previewOf("create_branch", { branch: "fix/y" })).toBe(
-    `This adds the branch fix/y to ${PRIVATE_REPO}. It starts from main, at commit ${SHA("a")} "Fix the header".`,
+    `This adds the branch fix/y to ${PRIVATE_REPO}. It starts from main, at commit ${SHA("a")} "Fix the header".\nBuilds that run for every new branch start for it too.`,
   );
   const { made } = await change("create_branch", {
     ...{ branch: "fix/y", from: "v1.0.0" },
@@ -588,11 +592,12 @@ test("nothing changes in an archived repo, or in one that the App can't see", as
   }
 });
 
-test("only a label and a branch may go without a yes on Allow", () => {
-  const changing = github.tools.filter(({ effect }) => effect !== "read");
-  expect(
-    changing.filter(({ alwaysAsks }) => !alwaysAsks).map(({ name }) => name),
-  ).toEqual(["github_label_issue", "github_create_branch"]);
+test("the owner approves every change, whatever the agent may do", () => {
+  const changes = github.tools.filter(({ effect }) => effect !== "read");
+  expect(changes).toHaveLength(17);
+  for (const tool of changes) {
+    expect(tool).toMatchObject({ alwaysAsks: true, hasPreview: true });
+  }
 });
 
 test("a change is sent once, and a lost answer isn't taken for a no", async () => {

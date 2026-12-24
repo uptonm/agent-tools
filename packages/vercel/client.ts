@@ -8,9 +8,7 @@ import { z } from "zod";
 
 const API = "https://api.vercel.com";
 
-const refusalSchema = z.object({
-  error: z.object({ code: z.string().optional(), message: z.string() }),
-});
+const refusalSchema = z.object({ error: z.object({ message: z.string() }) });
 
 type Query = Record<string, string | undefined>;
 
@@ -54,10 +52,9 @@ const EXPLAINED = [400, 402, 404, 409, 410, 422, 428];
 /** Talks to Vercel for the tools. */
 export function createVercelClient(access: VercelAccess): VercelClient {
   /** What Vercel says about a refusal. */
-  function readRefusal(token: string, body: unknown) {
+  function readRefusal(token: string, body: unknown): string {
     const { data } = refusalSchema.safeParse(body);
-    const { code, message = "" } = data?.error ?? {};
-    return { code, reason: message.replaceAll(token, "[token]") };
+    return data?.error.message.replaceAll(token, "[token]") ?? "";
   }
 
   function explain(
@@ -65,7 +62,7 @@ export function createVercelClient(access: VercelAccess): VercelClient {
     body: unknown,
     status: number,
   ): ToolError | undefined {
-    const { reason } = readRefusal(token, body);
+    const reason = readRefusal(token, body);
     if (!reason || !EXPLAINED.includes(status)) return undefined;
     return new ToolError(
       status === 404 ? "not_found" : "invalid_input",
@@ -115,16 +112,15 @@ export function createVercelClient(access: VercelAccess): VercelClient {
         response: response ?? (z.unknown() as any),
         explain(refused, status) {
           if (status !== 403) return explain(token, refused, status);
-          const { code, reason } = readRefusal(token, refused);
-          // It also says 403 for a domain or a variable that it won't take.
-          if (reason && code !== "forbidden") {
-            return new ToolError("unauthorized", `Vercel: ${reason}`);
-          }
+          // It says 403 for a missing permission, and also for a domain or a
+          // variable that it won't take. So its own reason always comes along.
+          const reason = readRefusal(token, refused) || "no reason given";
+          const hint = access.whenForbidden
+            ? ` If Agent Tools may not change that yet: on Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.`
+            : "";
           return new ToolError(
             "unauthorized",
-            access.whenForbidden
-              ? `Vercel doesn't let Agent Tools change that. On Vercel, under Integrations, check that it may reach this project, and that it has Read and write for ${needs}.`
-              : "Vercel doesn't let this access token change that.",
+            `Vercel refused this change: ${reason}${/[.!?]$/.test(reason) ? "" : "."}${hint}`,
           );
         },
       });

@@ -9,7 +9,8 @@ export const labelIssueTool = defineGithubChange({
   description:
     "Add labels to a GitHub issue or pull request, or take them off. Leaves its other labels alone, and refuses one that the repo doesn't have. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  // A merge queue can wait for a label, and then merges the pull request.
+  alwaysAsks: true,
   input: z
     .strictObject({
       item,
