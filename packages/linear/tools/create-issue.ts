@@ -1,7 +1,18 @@
 import { z } from "zod";
 import { defineLinearTool } from "../linear-tool";
 import { createIssue } from "../operations/create-issue";
-import { assignee, description, priority, projectRef, text } from "./inputs";
+import {
+  assignee,
+  cycle,
+  date,
+  description,
+  estimate,
+  issueRef,
+  labels,
+  priority,
+  projectRef,
+  text,
+} from "./inputs";
 
 export const createIssueTool = defineLinearTool({
   name: "linear_create_issue",
@@ -19,7 +30,18 @@ export const createIssueTool = defineLinearTool({
     priority,
     state: text()
       .optional()
-      .describe("The name or UUID of one of the team's states."),
+      .describe(
+        "The name or UUID of one of the team's states, from linear_list_states.",
+      ),
+    labels: labels
+      .optional()
+      .describe("Its labels, by name or UUID, with commas in between."),
+    estimate,
+    cycle,
+    parent: issueRef
+      .optional()
+      .describe("The issue that this one is a part of, such as ENG-123."),
+    dueDate: date.describe("The due date, as YYYY-MM-DD."),
   }),
   privateInputs: ["description"],
   action: ({ title, team }) => `create issue "${title}" in team "${team}"`,

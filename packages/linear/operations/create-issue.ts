@@ -1,11 +1,13 @@
-import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { LinearClient } from "../client";
-import { findPersonId } from "./find/person";
-import { findProjectId } from "./find/project";
-import { findStateId } from "./find/state";
+import { findCycle } from "./find/cycle";
+import { findLabels } from "./find/label";
+import { findPerson } from "./find/person";
+import { findProject } from "./find/project";
+import { findState } from "./find/state";
 import { findTeam } from "./find/team";
 import { type Priority, priorityNumber } from "./priority";
+import { save } from "./save";
 
 const CREATE_ISSUE = `
   mutation CreateIssue($input: IssueCreateInput!) {
@@ -17,16 +19,11 @@ const CREATE_ISSUE = `
 `;
 
 const createdSchema = z.object({
-  issueCreate: z.object({
-    success: z.boolean(),
-    issue: z
-      .object({
-        id: z.string(),
-        identifier: z.string(),
-        title: z.string(),
-        url: z.url(),
-      })
-      .nullable(),
+  issue: z.object({
+    id: z.string(),
+    identifier: z.string(),
+    title: z.string(),
+    url: z.url(),
   }),
 });
 
@@ -38,34 +35,52 @@ interface NewIssue {
   assignee?: string;
   priority?: Priority;
   state?: string;
+  labels?: string[];
+  estimate?: number;
+  cycle?: string;
+  parent?: string;
+  dueDate?: string;
 }
 
 export async function createIssue(client: LinearClient, issue: NewIssue) {
   const team = await findTeam(client, issue.team);
-  const [projectId, assigneeId, stateId] = await Promise.all([
-    issue.project && findProjectId(client, issue.project),
-    issue.assignee && findPersonId(client, issue.assignee),
-    issue.state && findStateId(client, team.id, issue.state),
+  const [project, assignee, state, cycle, labels] = await Promise.all([
+    issue.project === undefined
+      ? undefined
+      : findProject(client, issue.project),
+    issue.assignee === undefined
+      ? undefined
+      : findPerson(client, issue.assignee),
+    issue.state === undefined
+      ? undefined
+      : findState(client, team.id, issue.state),
+    issue.cycle === undefined
+      ? undefined
+      : findCycle(client, team.id, issue.cycle),
+    findLabels(client, team.id, issue.labels ?? []),
   ]);
-  const input = {
-    title: issue.title,
-    teamId: team.id,
-    description: issue.description,
-    projectId,
-    assigneeId,
-    priority: issue.priority && priorityNumber(issue.priority),
-    stateId,
-  };
-  const { issueCreate } = await client.mutate(
-    CREATE_ISSUE,
-    { input },
-    createdSchema,
-  );
-  if (!issueCreate.success || !issueCreate.issue) {
-    throw new ToolError("upstream", "Linear did not create the issue.");
-  }
-  return {
-    issue: issueCreate.issue,
-    team: { key: team.key, name: team.name },
-  };
+  const { issue: created } = await save(client, {
+    document: CREATE_ISSUE,
+    field: "issueCreate",
+    variables: {
+      input: {
+        title: issue.title,
+        teamId: team.id,
+        description: issue.description,
+        projectId: project?.id,
+        assigneeId: assignee?.id,
+        priority: issue.priority && priorityNumber(issue.priority),
+        stateId: state?.id,
+        labelIds: labels.length > 0 ? labels.map(({ id }) => id) : undefined,
+        estimate: issue.estimate,
+        cycleId: cycle?.id,
+        // Linear takes an identifier such as ENG-123 here.
+        parentId: issue.parent,
+        dueDate: issue.dueDate,
+      },
+    },
+    result: createdSchema,
+    toDo: "create the issue",
+  });
+  return { issue: created, team: { key: team.key, name: team.name } };
 }

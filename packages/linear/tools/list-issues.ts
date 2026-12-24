@@ -10,9 +10,15 @@ export const listIssuesTool = defineLinearTool({
   effect: "read",
   input: z.strictObject({
     team: teamToRead,
-    state: text().optional().describe("The state's name or UUID."),
+    state: text()
+      .optional()
+      .describe("The state's name or UUID, from linear_list_states."),
     assignee,
     project: projectRef.optional(),
+    archived: z
+      .boolean()
+      .default(false)
+      .describe("The archived ones instead. Deleted ones aren't listed."),
     limit: limit(30),
   }),
   run: ({ team, ...query }, { client, defaultTeam }) =>

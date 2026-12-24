@@ -71,8 +71,9 @@ const project = (
   startDate: null,
   targetDate: null as string | null,
   description: "",
-  lead: me,
-  teams: { nodes: [eng] },
+  content: null as string | null,
+  lead: me as Person,
+  teams: { nodes: [eng] as (typeof teams)[number][] },
   projectMilestones: {
     nodes: [
       { id: id(n + 100), name: "Beta", description: null, targetDate: null },
@@ -99,15 +100,81 @@ const cycle = (n: number, number: number, from: number, to: number) => ({
 
 export const cycles = [cycle(60, 1, -20, -6), cycle(61, 2, -6, 8)];
 
+const label = (
+  n: number,
+  name: string,
+  team: (typeof teams)[number] | null,
+  more: { isGroup?: boolean; parent?: { name: string } } = {},
+) => ({
+  id: id(n),
+  name,
+  team,
+  description: null as string | null,
+  color: "#EB5757",
+  isGroup: false,
+  parent: null as { name: string } | null,
+  ...more,
+});
+
+export const labels = [
+  label(70, "bug", null),
+  label(71, "feature", eng),
+  label(72, "on-call", ops),
+  // The same name for everybody and for one team.
+  label(73, "docs", null),
+  label(74, "Docs", eng),
+  label(75, "Area", null, { isGroup: true }),
+  label(76, "api", null, { parent: { name: "Area" } }),
+];
+export type Label = (typeof labels)[number];
+
 interface Link {
+  id?: string;
   type: string;
-  issue: { identifier: string; title: string; state: { type: string } };
+  issue: {
+    id?: string;
+    identifier: string;
+    title: string;
+    state: { type: string };
+  };
 }
+
+type Person = Pick<
+  (typeof people)[number],
+  "id" | "name" | "displayName"
+> | null;
 
 export interface Comment {
   id: string;
   body: string;
+  url: string;
+  createdAt: string;
+  editedAt: string | null;
+  resolvedAt: null;
+  parent: { id: string } | null;
+  user: Person;
+  externalUser: { name: string } | null;
+  botActor: null;
 }
+
+export const makeComment = (
+  issueUrl: string,
+  fields: Partial<Comment> & { body: string },
+): Comment => {
+  const commentId = newId();
+  return {
+    id: commentId,
+    url: `${issueUrl}#comment-${commentId}`,
+    createdAt: "2026-02-01T00:00:00.000Z",
+    editedAt: null,
+    resolvedAt: null,
+    parent: null,
+    user: me,
+    externalUser: null,
+    botActor: null,
+    ...fields,
+  };
+};
 
 let lastNumber = 100;
 let lastId = 1000;
@@ -143,19 +210,39 @@ export function makeIssue(fields: {
     assignee: fields.assignee ?? null,
     project: fields.project ?? null,
     description: fields.description ?? null,
-    dueDate: null,
-    estimate: null,
+    dueDate: null as string | null,
+    estimate: null as number | null,
+    archivedAt: null as string | null,
+    trashed: null as true | null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-    cycle: null,
-    parent: null,
-    labels: { nodes: [{ name: "bug" }] },
-    relations: { nodes: [] },
+    cycle: null as (typeof cycles)[number] | null,
+    parent: null as { id: string; identifier: string; title: string } | null,
+    labels: { nodes: labels.slice(0, 1) },
+    children: {
+      nodes: [] as { identifier: string; title: string }[],
+      pageInfo: { hasNextPage: false },
+    },
+    relations: {
+      nodes: [] as {
+        id: string;
+        type: string;
+        relatedIssue: { id: string; identifier: string; title: string };
+      }[],
+    },
     inverseRelations: { nodes: blockers },
     comments: { nodes: [] as Comment[], pageInfo: { hasNextPage: false } },
   };
 }
 export type Issue = ReturnType<typeof makeIssue>;
+
+/** An issue inside another one. */
+export const briefly = ({ id, identifier, title, state }: Issue) => ({
+  id,
+  identifier,
+  title,
+  state: { type: state?.type ?? "" },
+});
 
 const blocker = (identifier: string, type: string): Link => ({
   type: "blocks",
@@ -198,4 +285,84 @@ export const issues: Issue[] = [
     state: states[5],
     assignee: people[1],
   }),
+];
+
+/** For tests that change things, so the ones above stay as they are. */
+export const spare = [
+  makeIssue({ number: 31, title: "Spare one", description: "Old words" }),
+  makeIssue({ number: 32, title: "Spare two" }),
+  makeIssue({ number: 33, title: "Spare child" }),
+] as const;
+const [spareOne, , spareChild] = spare;
+spareChild.parent = briefly(spareOne);
+spareOne.children.nodes.push(briefly(spareChild));
+issues.push(...spare);
+export const [COMMENT_ON_SPARE, ANSWER_ON_SPARE, COMMENT_BY_SAM] = [
+  id(80),
+  id(81),
+  id(82),
+];
+spareOne.comments.nodes.push(
+  makeComment(spareOne.url, { id: COMMENT_ON_SPARE, body: "What about this?" }),
+  makeComment(spareOne.url, {
+    id: ANSWER_ON_SPARE,
+    body: "Yes",
+    parent: { id: COMMENT_ON_SPARE },
+  }),
+  makeComment(spareOne.url, {
+    id: COMMENT_BY_SAM,
+    body: "Mine",
+    user: people[1],
+  }),
+);
+
+/** For the hosted app's test, which makes each change twice: these answer and stay as they are. */
+export const STEADY_LINK = id(83);
+export const STEADY_DOCUMENT = id(84);
+export const STEADY_LABEL = "Steady";
+const steady = [
+  makeIssue({ number: 41, title: "Steady one" }),
+  makeIssue({ number: 42, title: "Steady two" }),
+] as const;
+issues.push(...steady);
+steady[0].relations.nodes.push({
+  id: STEADY_LINK,
+  type: "blocks",
+  relatedIssue: steady[1],
+});
+
+export const makeDocument = (title: string, content: string | null) => ({
+  id: newId(),
+  title,
+  content,
+  url: `https://linear.app/example/document/${title.toLowerCase()}`,
+  updatedAt: "2026-03-01T00:00:00.000Z",
+  trashed: null as true | null,
+  project: null as (typeof projects)[number] | null,
+  issue: null as Issue | null,
+  team: null as (typeof teams)[number] | null,
+  updatedBy: me as Person,
+});
+
+export const documents = [
+  makeDocument("Runbook", "First, breathe."),
+  makeDocument("Notes", "One"),
+  makeDocument("notes", "Two"),
+];
+documents.push({
+  ...makeDocument("Steady", "As it is."),
+  id: STEADY_DOCUMENT,
+});
+documents[0] && Object.assign(documents[0], { project: projects[0] });
+
+export const projectUpdates = [
+  {
+    id: id(90),
+    body: "Going well",
+    health: "onTrack",
+    url: "https://linear.app/example/project/50#update-90",
+    createdAt: "2026-02-01T00:00:00.000Z",
+    user: me as NonNullable<Person>,
+    project: { id: projects[0]?.id ?? "", name: "Launch" },
+  },
 ];

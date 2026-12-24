@@ -12,38 +12,59 @@ const refusalSchema = z.object({ code: z.number(), message: z.string() });
 
 const tokenRefusalSchema = z.object({ error: z.string() });
 
+interface Change {
+  /** A POST without one. */
+  method?: "PUT" | "PATCH" | "DELETE";
+  /** Sent as JSON, or as a form with a file in it. */
+  body?: unknown;
+  /** The permission it takes, as Discord's settings call it. */
+  needs: string;
+}
+
 export interface DiscordClient {
   get<Data extends z.ZodType>(
     path: string,
     response: Data,
   ): Promise<z.output<Data>>;
   /** Sent once: Discord would post a second try as a second message. */
-  post<Data extends z.ZodType>(
+  change<Data extends z.ZodType>(
     path: string,
-    body: unknown,
+    change: Change,
     response: Data,
   ): Promise<z.output<Data>>;
 }
 
 /** What Discord says, with a 403, about a channel that exists but that the bot can't see. */
 const MISSING_ACCESS = 50001;
+/** And about something that the bot may not do there. */
+const MISSING_PERMISSIONS = 50013;
 
 /**
  * Discord also answers 403 to a good token, for something the bot may not do.
  * Its message names the problem and never repeats what was sent.
  */
-function explain(body: unknown, status: number): ToolError | undefined {
+function explain(
+  body: unknown,
+  status: number,
+  needs?: string,
+): ToolError | undefined {
   if (status === 401) {
     return new AppRefused("Discord rejected the bot token.");
   }
   const refusal = refusalSchema.safeParse(body);
   if (!refusal.success || status === 429) return undefined;
   const { code, message } = refusal.data;
-  const isMissing = status === 404 || code === MISSING_ACCESS;
-  return new ToolError(
-    isMissing ? "not_found" : "upstream",
-    `Discord: ${message} (${code}).`,
-  );
+  if (code === MISSING_PERMISSIONS && needs) {
+    return new ToolError(
+      "unauthorized",
+      `The bot isn't allowed to do that. It needs the permission ${needs} there. Connect Discord again on the Connectors page to give it every permission, or change the bot's role or the channel's permissions in Discord.`,
+    );
+  }
+  const says = `Discord: ${message} (${code}).`;
+  if (status === 404 || code === MISSING_ACCESS) {
+    return new ToolError("not_found", says);
+  }
+  return new ToolError(status === 400 ? "invalid_input" : "upstream", says);
 }
 
 /** Talks to Discord as the bot. */
@@ -58,14 +79,14 @@ export function createDiscordClient(botToken: string): DiscordClient {
         effect: "read",
         explain,
       }),
-    post: (path, body, response) =>
+    change: (path, { needs, ...request }, response) =>
       requestJson({
         url: `${API}${path}`,
         headers,
-        body,
+        ...request,
         response,
         effect: "write",
-        explain,
+        explain: (body, status) => explain(body, status, needs),
       }),
   };
 }

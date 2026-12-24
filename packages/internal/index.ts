@@ -94,6 +94,12 @@ export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
 export {
+  describeChanges,
+  type FieldChange,
+  type Plan,
+  planned,
+} from "./plan";
+export {
   type DeviceSearch,
   hasManifest,
   hasTitle,

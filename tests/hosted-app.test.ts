@@ -406,6 +406,7 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     return { exitCode, ...JSON.parse(stdout)[0] };
   };
 
+  await connectLinear();
   await saveDefaultTeam("OPS");
   expect(await status()).toMatchObject({
     exitCode: 0,

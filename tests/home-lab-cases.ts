@@ -14,11 +14,11 @@ import {
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
-import { PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
+import { PROTECT_KEY, PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { HIDE_ME } from "./hide-me";
-import { protectCases } from "./protect-cases";
+import { protectCases, protectKeyCases } from "./protect-cases";
 import { callsOf } from "./tool-case";
 import { unifiCases } from "./unifi-cases";
 
@@ -228,11 +228,14 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
     service: "protect",
     start() {
       const { address, stop } = startFakeProtect();
-      return { fields: { address, ...PROTECT_LOGIN }, stop };
+      const fields = { address, apiKey: PROTECT_KEY, ...PROTECT_LOGIN };
+      return { fields, stop };
     },
-    secrets: [PROTECT_LOGIN.password, HIDE_ME],
+    secrets: [PROTECT_KEY, PROTECT_LOGIN.password, HIDE_ME],
+    privateText: ["Back at six"],
     calls: {
       ...callsOf(protectCases),
+      ...callsOf(protectKeyCases),
       protect_take_snapshot: { camera: "Front Door" },
       protect_open_talkback: { camera: "Front Door" },
     },

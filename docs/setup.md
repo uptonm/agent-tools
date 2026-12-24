@@ -507,23 +507,30 @@ The key is for UniFi only. The Protect tools need a username and password.
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the username and password, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
+Protect has two ways in. An **API key** is enough for cameras, pictures, lights, sensors, chimes, a doorbell's message and the alarm. A **local user** adds what the official API doesn't have: past events and detections, smart locks, permission groups, ringtones, a camera's infrared and flood light, and turning a camera in steps. Use the key, and add the user if you want those too. A connection with only a user, from before there was a key, keeps working for all it did.
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `protect`                                                     |
-| local username                   | `home` has it: `username`, under `protect`                                                |
-| password                         | `home` has it, as a secret: `protect:password`                                            |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+Open https://tools.uptonm.dev/connectors/protect and select **Find it**. Check that the address is yours, enter the key, and select **Connect UniFi Protect**. Nothing is saved unless it works. You can also enter everything yourself:
+
+| Field                            | Where it comes from                                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| address                          | `home` has it: `url`, under `protect`                                                                                                                  |
+| API key                          | On the console: **Settings**, **Control Plane**, **Integrations**, **Create API key**. The one for UniFi works here too, if the same console runs both |
+| local username                   | `home` has it: `username`, under `protect`                                                                                                             |
+| password                         | `home` has it, as a secret: `protect:password`                                                                                                         |
+| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it                                                              |
 
 A separate user can be removed without breaking `home`. To make one:
 
 1. Open the console by its own address, such as https://192.168.1.1. It can't be done from unifi.ui.com.
 2. Open **Admins & Users** and add an admin.
 3. Turn on **Restrict to local access only**, and enter `agent-tools` and a new password. A Ubiquiti account won't work here, because it asks for a second factor.
-4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch lights.
+4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch their lights.
 
-The UniFi API key can't replace this. It does open Protect's official API, but that one has no event history, door locks or users.
+With both, the key makes every change it can, and the user does the rest. Lists come from the user, because Protect tells them more, such as when a camera last saw something move.
+
+A new agent starts at **Off** here. Each picture and each change asks you first, whatever the level.
+
+These are left out on purpose: unlocking doors, deleting recordings, turning off a camera's microphone for good, which can't be undone, and creating or changing alarm profiles, users and permission groups.
 
 ## Sonos
 
