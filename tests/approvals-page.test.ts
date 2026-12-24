@@ -170,8 +170,8 @@ test("what was asked too long ago is gone from the page", async () => {
   await database.query(
     "update approvals set created_at = now() - interval '24 hours 1 minute'",
   );
-  // As Vercel calls it, without a sign-in.
-  expect((await fetch(`${stack.app}/api/clean-up`)).status).toBe(204);
+  // As the clock does once a day.
+  await stack.runDailyJobs();
   expect(await statusOf(id)).toBe("expired");
   expect(await press(owner, page, "Approve", id)).toContain(
     "This ran out before you decided.",

@@ -1,0 +1,307 @@
+import { Avatar, InlineAlert } from "@agent-tools/design-kit";
+import { type ReactNode, useId } from "react";
+import { LONGEST_SENTENCE } from "../../../../decisions/decide";
+import type { Choice } from "../../../../decisions/kind";
+import type { LookedUp } from "../../../../decisions/look";
+import { OneOf } from "../../../../design/one-of";
+import { Stack } from "../../../../design/page";
+import { SubmitButton } from "../../../../design/submit-button";
+import { TitledCard } from "../../../../design/titled-card";
+import { ago } from "../../../../server/time";
+import { Address, isFolded, Name, Untrusted } from "../../../untrusted";
+import { Decision as Deciding } from "../decision";
+import request from "../request.module.css";
+import { choose, dropIt, sayYes, tryItAgain } from "./actions";
+import styles from "./one.module.css";
+import {
+  NOT_SAVED,
+  type NotSaved,
+  nextTryOf,
+  outcomeOf,
+  saidOf,
+} from "./outcome";
+import { KindTile, TimeToAnswer } from "./rows";
+import { SayNo } from "./say-no";
+import { viewOf, wordsOf } from "./views";
+
+/** One decision: everything the owner has to know about it, and then what they can do. */
+export function OneDecision({
+  decision,
+  notSaved,
+  isAlone,
+}: {
+  decision: LookedUp;
+  /** Why the owner's press saved nothing. */
+  notSaved: NotSaved | undefined;
+  /** Whether the page is about nothing else. */
+  isAlone: boolean;
+}) {
+  const titleId = useId();
+  const formId = useId();
+  const { id, kind, title, shown, createdAt } = decision;
+  const { from, line, words, choices, details } = shown ?? {};
+  const { Details, name } = viewOf(kind);
+  const Title = isAlone ? "h1" : "h2";
+  const buttons = <Buttons decision={decision} formId={formId} />;
+  const canPress = Object.values(decision.can).some(Boolean);
+  // One that's over says when it ended instead.
+  const asked = isGoingOn(decision) && (
+    <span className="ls-time">{ago(createdAt)}</span>
+  );
+  const isOutOfSight = [
+    words,
+    ...(choices ?? []).map((each) => each.words),
+  ].some((each) => each !== undefined && isFolded(each));
+  return (
+    <article aria-labelledby={titleId} className={request.request}>
+      <div className={request.by}>
+        {from ? (
+          <Avatar name="Agent" bot size={24} />
+        ) : (
+          <KindTile kind={kind} size={24} />
+        )}
+        {from ? (
+          <div className={request.agent}>
+            <span className={styles.who}>
+              <Name text={from.name} />
+              {asked}
+            </span>
+            <span className="ls-sr">at</span>
+            <Address text={from.returnsTo} isWhole />
+          </div>
+        ) : (
+          <div className={`${styles.who} ${styles.line}`}>
+            <span>{line ?? name}</span>
+            {asked}
+          </div>
+        )}
+        <div className={request.end}>
+          <State decision={decision} />
+        </div>
+      </div>
+      <Title id={titleId} className="ls-h1">
+        {shown?.title ?? title}
+      </Title>
+      {words !== undefined && (
+        <div className={request.action}>
+          Why it asks
+          <div className={`${request.text} ${styles.words}`}>
+            <Untrusted text={words} />
+          </div>
+        </div>
+      )}
+      <Stack>
+        {notSaved && decision.status === "waiting" && (
+          <InlineAlert tone="warning">{NOT_SAVED[notSaved]}</InlineAlert>
+        )}
+        <HowItIs decision={decision} />
+        {shown && Details && <Details details={details} />}
+        {choices && shown && decision.can.choose && (
+          <Choices formId={formId} choices={choices}>
+            {(choice) =>
+              Details && <Details details={details} choice={choice} />
+            }
+          </Choices>
+        )}
+        {(from || choices?.some((each) => each.from)) && (
+          <p className="ls-help">
+            An agent chooses its own name and writes what stands in a box.
+            Nothing in there is from Agent Tools.
+          </p>
+        )}
+      </Stack>
+      {canPress && (
+        <Deciding key={id} isAlone={isAlone}>
+          {isOutOfSight && (
+            <InlineAlert tone="warning">
+              Not shown in full above: why it asks. Open it before you answer.
+            </InlineAlert>
+          )}
+          <div className={request.buttons}>
+            <OneOf>{buttons}</OneOf>
+          </div>
+        </Deciding>
+      )}
+    </article>
+  );
+}
+
+/** At the end of the first line. */
+function State({ decision }: { decision: LookedUp }) {
+  const { status, endsAt, changedAt } = decision;
+  if (status === "waiting") {
+    return endsAt ? (
+      <TimeToAnswer endsAt={endsAt} prefix="Expires in" />
+    ) : (
+      <span className="ls-time">Waits until you decide</span>
+    );
+  }
+  return (
+    !isGoingOn(decision) && <span className="ls-time">{ago(changedAt)}</span>
+  );
+}
+
+const isGoingOn = ({ status }: LookedUp) =>
+  status === "waiting" || status === "answered" || status === "stuck";
+
+/** Where it is, unless it just waits for an answer. */
+function HowItIs({ decision }: { decision: LookedUp }) {
+  const { status, problem, saved, shown } = decision;
+  const said = saidOf(decision);
+  const theirWords = saved?.answer === "no" && saved.words && (
+    <p className={request.next}>You wrote: {saved.words}</p>
+  );
+  if (status === "waiting") {
+    return (
+      !shown && (
+        <InlineAlert tone="danger" title="It can't be shown right now:">
+          <Untrusted text={problem ?? "Nobody knows why."} />
+          <p className={request.next}>
+            It still waits for you. Open this page again in a few minutes.
+          </p>
+        </InlineAlert>
+      )
+    );
+  }
+  if (status === "answered") {
+    return (
+      <InlineAlert tone="warning" title="Not saved yet">
+        {said}
+        {problem === undefined ? ". " : ", but it didn't work: "}
+        {problem !== undefined && <Untrusted text={problem} />}
+        <p className={request.next}>
+          {nextTryOf(decision)} You don't have to do anything.
+        </p>
+        {theirWords}
+      </InlineAlert>
+    );
+  }
+  if (status === "stuck") {
+    return (
+      <InlineAlert tone="danger" title={`${said}, but it couldn't be saved:`}>
+        <Untrusted text={problem ?? "Nobody knows why."} />
+        <p className={request.next}>
+          Nothing more happens by itself. Try again does the same once more.
+          Drop it leaves everything as it is.
+        </p>
+        {theirWords}
+      </InlineAlert>
+    );
+  }
+  const { text, tone } = outcomeOf(decision);
+  return <InlineAlert tone={tone}>{text}</InlineAlert>;
+}
+
+/** The buttons that its state has, the main one last. */
+function Buttons({
+  decision: { id, kind, seen = "", can, shown },
+  formId,
+}: {
+  decision: LookedUp;
+  formId: string;
+}) {
+  const words = wordsOf(kind);
+  const many = shown?.choices?.length ?? 0;
+  const own = <input type="hidden" name="id" value={id} />;
+  const both = (
+    <>
+      {own}
+      <input type="hidden" name="seen" value={seen} />
+    </>
+  );
+  return (
+    <>
+      {can.no && (
+        <SayNo
+          key={seen}
+          id={id}
+          seen={seen}
+          label={can.choose ? words.none(many) : words.no}
+          why={words.why}
+          longest={LONGEST_SENTENCE}
+        />
+      )}
+      {can.yes && (
+        <form action={sayYes}>
+          {both}
+          <SubmitButton size="lg" variant="primary" working="Saving…">
+            {words.yes}
+          </SubmitButton>
+        </form>
+      )}
+      {can.choose && (
+        <form action={choose} id={formId}>
+          {both}
+          <SubmitButton size="lg" variant="primary" working="Saving…">
+            {words.choose}
+          </SubmitButton>
+        </form>
+      )}
+      {can.drop && (
+        <form action={dropIt}>
+          {own}
+          <SubmitButton size="lg" working="Dropping…">
+            Drop it
+          </SubmitButton>
+        </form>
+      )}
+      {can.tryAgain && (
+        <form action={tryItAgain}>
+          {own}
+          <SubmitButton size="lg" variant="primary" working="Trying…">
+            Try again
+          </SubmitButton>
+        </form>
+      )}
+    </>
+  );
+}
+
+/** A card for each answer, of which the owner picks one. The form is where the buttons are. */
+function Choices({
+  formId,
+  choices,
+  children,
+}: {
+  formId: string;
+  choices: readonly Choice[];
+  children: (choice: string) => ReactNode;
+}) {
+  return (
+    <fieldset className={styles.choices}>
+      <legend className="ls-sr">Pick one</legend>
+      {choices.map(({ value, label, from, words }, index) => (
+        <div key={value} className={styles.choice}>
+          <TitledCard
+            title={
+              <label className={styles.pick}>
+                <input
+                  type="radio"
+                  className="ls-radio"
+                  form={formId}
+                  name="choice"
+                  value={value}
+                  defaultChecked={index === 0}
+                />
+                {label ?? (from && <Name text={from.name} />)}
+                {from && (
+                  <>
+                    <span className="ls-sr">at</span>
+                    <Address text={from.returnsTo} />
+                  </>
+                )}
+              </label>
+            }
+          >
+            {words !== undefined && (
+              <div className={request.text}>
+                <Untrusted text={words} />
+              </div>
+            )}
+            {children(value)}
+          </TitledCard>
+        </div>
+      ))}
+    </fieldset>
+  );
+}

@@ -1,4 +1,4 @@
-import { eq, isNull, lte, or } from "drizzle-orm";
+import { and, eq, isNull, lte, or } from "drizzle-orm";
 import { db } from "./client";
 import { jobs } from "./schema/clock";
 
@@ -6,7 +6,8 @@ import { jobs } from "./schema/clock";
 const MINUTES_HELD = 10;
 
 export interface HeldJob {
-  readonly ranAt: Date | null;
+  /** Until when this look has it. Giving it back takes this, so no look frees what another one holds. */
+  readonly heldUntil: Date;
   readonly failedAt: Date | null;
 }
 
@@ -28,13 +29,17 @@ export async function holdJob(
       set: { heldUntil },
       setWhere: or(isNull(jobs.heldUntil), lte(jobs.heldUntil, now)),
     })
-    .returning({ ranAt: jobs.ranAt, failedAt: jobs.failedAt });
-  return held;
+    .returning({ failedAt: jobs.failedAt });
+  return held && { heldUntil, failedAt: held.failedAt };
 }
 
-/** Gives a job back, with what came of its run. Without one, nothing else changes. */
+/**
+ * Gives a job back, with what came of its run. Without one, nothing else
+ * changes. It does nothing when another look holds the job by now.
+ */
 export async function letGoOfJob(
   name: string,
+  heldUntil: Date,
   run?: { ranAt: Date } | { failedAt: Date },
 ): Promise<void> {
   const cameOfIt =
@@ -42,7 +47,7 @@ export async function letGoOfJob(
   await db()
     .update(jobs)
     .set({ heldUntil: null, ...cameOfIt })
-    .where(eq(jobs.name, name));
+    .where(and(eq(jobs.name, name), eq(jobs.heldUntil, heldUntil)));
 }
 
 /** When a job last ran to its end. Undefined for one that never did. */

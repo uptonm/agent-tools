@@ -19,13 +19,9 @@ const kinds: Record<string, DecisionKind> = { gate: kind, question: kind };
 let database: Pool;
 let stop: () => Promise<void>;
 let app: Awaited<ReturnType<typeof loadApp>>;
-/** What the site itself has, without the invented ones. */
-let realKinds: string[];
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { decisionKinds } = await import("../apps/mcp/decision-kinds");
-  realKinds = Object.keys(decisionKinds);
   await mock.module("../apps/mcp/decision-kinds", () => ({
     decisionKinds: kinds,
   }));
@@ -107,11 +103,4 @@ test("puts requests first, then decisions by kind, each with the newest first", 
   await app.answer(OWNER, gate, seen, { answer: "yes" });
   expect(await order()).toEqual(all.filter((each) => each !== "Try the app"));
   expect(await app.countWaiting(OWNER)).toBe(all.length - 1);
-});
-
-test("the page can show everything that's counted", () => {
-  // The first kind of decision needs a row and a page of its own. Until then
-  // `app/(modules)/approvals/inbox.tsx` leaves decisions out, so it can't be
-  // added here before it's added there.
-  expect(realKinds).toEqual([]);
 });

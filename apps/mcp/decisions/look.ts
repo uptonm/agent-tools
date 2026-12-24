@@ -7,7 +7,14 @@ import {
   readDecision,
 } from "../db/decisions";
 import type { Shown } from "./kind";
-import { askedOf, inTime, kindNames, kindOf, problemOf } from "./kinds";
+import {
+  askedOf,
+  inTime,
+  kindNames,
+  kindOf,
+  PATIENCE_TO_SHOW_MS,
+  problemOf,
+} from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
@@ -38,15 +45,23 @@ const seenOf = ({ id }: Decision, shown: Shown): string =>
     .update(JSON.stringify([id, shown]))
     .digest("hex");
 
-/** Looks up what a decision is about. When there's nothing left to decide, that ends it. */
+/** Looks up what a decision is about, unless it's over. When there's nothing left to decide, that ends it. */
 export async function lookUp(decision: Decision): Promise<LookedUp> {
   const kind = kindOf(decision);
-  const isWaiting = decision.status === "waiting";
+  const { endsAt } = decision;
+  // `clock` may not have noted yet that its time is over.
+  const isLate =
+    decision.status === "waiting" && !!endsAt && endsAt <= new Date();
+  const isWaiting = decision.status === "waiting" && !isLate;
   const isStuck = decision.status === "stuck" && kind !== undefined;
-  let { status, problem } = decision;
+  const isOpen = isWaiting || isStuck || decision.status === "answered";
+  let { problem } = decision;
+  let status = isLate ? "late" : decision.status;
   let shown: Shown | undefined;
   try {
-    shown = kind && (await inTime(kind.show(askedOf(decision))));
+    const show = async () =>
+      isOpen ? kind?.show(askedOf(decision)) : undefined;
+    shown = await inTime(show(), PATIENCE_TO_SHOW_MS);
     const isGone = kind !== undefined && !shown && isWaiting;
     // Unless the owner answered at this moment.
     if (isGone && (await endDecision(decision, "waiting", "gone"))) {
@@ -79,7 +94,7 @@ export async function listWaiting(userId: string): Promise<LookedUp[]> {
   const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
   const lookedUp = await Promise.all(open.map(lookUp));
   return lookedUp
-    .filter(({ status }) => status !== "gone")
+    .filter(({ status }) => status === "waiting" || status === "stuck")
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
 }
 
@@ -100,7 +115,7 @@ export const listOver = (userId: string): Promise<Decision[]> =>
 
 /** How many need the owner. An answer that's still tried again doesn't. */
 export const countWaiting = (userId: string): Promise<number> =>
-  countOpen(userId, kindNames());
+  countOpen(userId, kindNames(), new Date());
 
 /** One of a kind that this version knows, open or over. */
 export async function findDecision(

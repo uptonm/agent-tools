@@ -1,3 +1,5 @@
+import type { Notice } from "../notify/notify";
+
 /**
  * What waits for the owner and isn't a tool call, such as a suggested change to
  * a spec. Each kind of it has one entry in `decision-kinds.ts`.
@@ -14,26 +16,41 @@ export interface Asked {
   readonly version?: string;
 }
 
+/** The agent that asks. It named itself. */
+export interface Asker {
+  readonly name: string;
+  readonly returnsTo: string;
+}
+
+/** One of the answers that a decision offers, such as one of two suggestions for a paragraph. */
+export interface Choice {
+  readonly value: string;
+  /** In Agent Tools' own words. Without one, it's shown by who suggests it. */
+  readonly label?: string;
+  readonly from?: Asker;
+  /** Why, in the agent's words. */
+  readonly words?: string;
+}
+
 /** What the owner is shown, as things are now. An answer only counts for exactly this. */
 export interface Shown<Details = unknown> {
   /** In Agent Tools' own words, such as "Change Backups". Nothing here is an agent's. */
   readonly title: string;
   /** Which agent asks. Left out when none does. */
-  readonly from?: { readonly name: string; readonly returnsTo: string };
+  readonly from?: Asker;
+  /** One line for the list, in Agent Tools' own words: where it belongs, such as "Gate in New design". Without one, the list has the agent's words. */
+  readonly line?: string;
   /** Why, in the agent's words. The page marks them as somebody else's. */
   readonly words?: string;
-  /** Instead of a yes, one of these. Two suggestions for one paragraph are two choices. */
-  readonly choices?: readonly {
-    readonly value: string;
-    readonly label: string;
-  }[];
+  /** Instead of a yes, one of these. */
+  readonly choices?: readonly Choice[];
   /**
    * Says exactly what this is, for a kind that has to know it once the owner
    * answered: such as the IDs of the suggestions that they were shown. More of
    * them can come before the answer is carried out.
    */
   readonly version?: string;
-  /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. */
+  /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. Its view, next to the Approvals page, shows it. */
   readonly details?: Details;
 }
 
@@ -73,15 +90,8 @@ export interface NewDecision {
   readonly kind: string;
   /** The module's own ID for it. While one waits, asking about the same again changes nothing. */
   readonly about: string;
-  /** For the notification. A lock screen shows it to anybody, so nothing private. */
-  readonly notice: {
-    /** In Agent Tools' own words. Starts with what it is: "Suggestion: Backups". */
-    readonly title: string;
-    /** Which agent asks. Its name is put in quotes, before the text: “Muse” suggests a change. */
-    readonly from?: string;
-    /** In Agent Tools' own words too, such as "suggests a change." */
-    readonly text: string;
-  };
+  /** For the notification. `Notice` says what each part is, such as `from` for the agent's name. The title starts with what it is: "Suggestion: Backups". */
+  readonly notice: Pick<Notice, "title" | "from" | "text">;
   /** When its time is over. Without one, it waits for as long as it takes. */
   readonly endsAt?: Date;
 }

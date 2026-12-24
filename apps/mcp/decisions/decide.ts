@@ -18,7 +18,7 @@ import { type LookedUp, lookUp } from "./look";
  * or the CLI: a test sees to that.
  */
 
-const LONGEST_SENTENCE = 2_000;
+export const LONGEST_SENTENCE = 2_000;
 
 /** Where a decision is after the owner pressed something. */
 export type Outcome =
@@ -74,11 +74,9 @@ export async function answer(
   const decision = await mustFind(userId, id);
   if (decision.status !== "waiting") return decision.status;
   const now = new Date();
-  // `clock` may not have noted it yet.
-  if (decision.endsAt && decision.endsAt <= now) return "late";
   const words = wordsOf(said);
   const lookedUp = await lookUp(decision);
-  if (lookedUp.status === "gone") return "gone";
+  if (lookedUp.status !== "waiting") return lookedUp.status;
   if (lookedUp.seen === undefined || lookedUp.seen !== seen) return "changed";
   if (!isOffered(lookedUp, said)) {
     throw new ToolError("invalid_input", "That isn't one of the answers.");

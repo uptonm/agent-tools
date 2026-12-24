@@ -1,11 +1,7 @@
 import type { Connector } from "@agent-tools/internal";
 import { readRequest } from "../db/approvals";
 import { notify } from "../notify/notify";
-import { quoted } from "../notify/quoted";
 import { titleOf } from "../services/words";
-
-/** Longer than any agent's real name. */
-const NAME_CHARACTERS = 40;
 
 /**
  * Tells the owner about a request that was just saved. It says which tool, and
@@ -22,7 +18,8 @@ export function tellOwner(
     const { service, tool, agentName, expiresAt } = request;
     return {
       title: `Approval: ${titleOf(service, tool)}`,
-      text: `${quoted(agentName, NAME_CHARACTERS)} asks, in ${label}.`,
+      from: agentName,
+      text: `asks, in ${label}.`,
       path: `/approvals/${id}`,
       endsAt: expiresAt,
     };

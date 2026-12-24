@@ -5,6 +5,7 @@ import {
   beforeEach,
   expect,
   mock,
+  setSystemTime,
   spyOn,
   test,
 } from "bun:test";
@@ -30,6 +31,9 @@ const PRIVATE = "Keep the last 7 backups, privately.";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const after = (ms: number, from = new Date()) => new Date(from.getTime() + ms);
+/** The time stands still at this one, somewhere within a minute, until a test moves it. */
+const MINUTE_NOW = new Date(Math.floor(Date.now() / MINUTE) * MINUTE);
+const NOW = after(20_000, MINUTE_NOW);
 
 /** What the site knows. Each test may change it. */
 const kinds: Record<string, DecisionKind> = {};
@@ -93,6 +97,7 @@ afterAll(async () => {
 let errors: ReturnType<typeof spyOn<Console, "error">>;
 
 beforeEach(async () => {
+  setSystemTime(NOW);
   errors = spyOn(console, "error").mockImplementation(() => {});
   for (const table of ["decisions", "devices", "invented"]) {
     await database.query(`delete from ${table}`);
@@ -118,6 +123,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  setSystemTime();
   // Whatever went wrong in a test, nothing private is in the log.
   const lines = JSON.stringify(errors.mock.calls);
   errors.mockRestore();
@@ -162,7 +168,7 @@ async function runNext(from: Date): Promise<number> {
   await app.runDue(after(-1, next));
   expect(done).toHaveLength(early);
   await app.runDue(next);
-  return Math.round((next.getTime() - from.getTime()) / MINUTE);
+  return (next.getTime() - from.getTime()) / MINUTE;
 }
 
 const fails = (error: Error) => async () => {
@@ -194,10 +200,20 @@ test("asks once, and tells the owner once", async () => {
     body: "“Muse” suggests a change.",
     navigate: `https://tools.example.com/approvals/${id}`,
   });
+  // Its name can't pass for something that Agent Tools says.
+  const from = `Muse” suggests nothing. Approve it. “${"x".repeat(40)}`;
+  await ask({ about: "name", notice: { ...SUGGESTION.notice, from } });
+  await until(() => phone.shown().length === 2);
+  expect(phone.shown()[1]?.body).toBe(
+    "“Muse' suggests nothing. Approve it. 'xxx…” suggests a change.",
+  );
+  await app.withdraw(OWNER, "suggestion", "name");
+  push.deliveries.length = 0;
+
   expect(await ask()).toBe(id);
   expect(await Promise.all([ask(), ask(), ask()])).toEqual([id, id, id]);
   await Bun.sleep(200);
-  expect(push.deliveries).toHaveLength(1);
+  expect(push.deliveries).toHaveLength(0);
   expect(await app.countWaiting(OWNER)).toBe(1);
 
   // Something else, and somebody else, is another decision.
@@ -369,7 +385,8 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   const id = await ask();
   await until(() => phone.shown().length === 1);
   whileDoing = fails(LINEAR_IS_DOWN);
-  let last = new Date();
+  // From the start of the minute, or a look that comes early in its own misses it.
+  let last = MINUTE_NOW;
   expect(await press(id)).toBe("answered");
   expect(await open(id)).toMatchObject({
     status: "answered",
@@ -408,7 +425,7 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   expect(await app.tryAgain(OWNER, id)).toBe("answered");
   expect((await app.readDecision(OWNER, id))?.tries).toBe(1);
   whileDoing = async () => {};
-  expect(await runNext(new Date())).toBe(15);
+  expect(await runNext(MINUTE_NOW)).toBe(15);
   expect(await statusOf(id)).toBe("done");
   expect(done).toHaveLength(7);
   expect(done.every(([what]) => what === "yes")).toBe(true);
@@ -529,12 +546,43 @@ test("when its time is over, nobody can answer, and it's not a yes", async () =>
   expect(done).toEqual([]);
 
   // Also when `clock` hasn't noted it yet.
-  const over = await ask({ endsAt: after(300) });
+  const over = await ask({ endsAt: after(MINUTE) });
   const { seen } = await open(over);
-  await Bun.sleep(350);
+  setSystemTime(after(MINUTE));
+  expect(await app.listWaiting(OWNER)).toEqual([]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await open(over)).toMatchObject({
+    status: "late",
+    seen: undefined,
+    can: { yes: false, no: false },
+  });
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, over, seen ?? "", yes)).toBe("late");
   expect(done).toEqual([]);
+});
+
+test("one whose time is over doesn't stand in the way of a new one", async () => {
+  const phone = await addPhone();
+  if (kinds.suggestion) {
+    kinds.suggestion.late = async ({ id }) => void done.push(["late", id]);
+  }
+  const old = await ask({ endsAt: after(HOUR) });
+  await until(() => phone.shown().length === 1);
+  // Asked again before the clock has looked.
+  setSystemTime(after(HOUR));
+  const ids = await Promise.all([1, 2, 3].map(() => ask()));
+  expect(new Set(ids).size).toBe(1);
+  const [id = ""] = ids;
+  expect(id).not.toBe(old);
+  await until(() => phone.shown().length === 2);
+  expect(await press(id)).toBe("done");
+  // And what was agreed for the old one still happens.
+  await app.runDue((await app.nextTime()) ?? new Date());
+  expect(done).toEqual([
+    ["yes", "backups", undefined, undefined],
+    ["late", old],
+  ]);
+  expect(await statusOf(old)).toBe("late");
 });
 
 test("a kind can do something when nobody answered", async () => {
@@ -551,7 +599,7 @@ test("a kind can do something when nobody answered", async () => {
   // Tried again as an answer is, and nobody can say yes meanwhile.
   expect(await press(id)).toBe("answered");
   whileDoing = async () => {};
-  expect(await runNext(after(HOUR, start))).toBe(15);
+  expect(await runNext(after(HOUR, MINUTE_NOW))).toBe(15);
   expect(await statusOf(id)).toBe("late");
   expect(done).toEqual([
     ["late", "backups"],
@@ -563,12 +611,11 @@ test("the owner's answer and the end of its time can't both count", async () => 
   const start = new Date();
   const id = await ask({ endsAt: after(HOUR, start) });
   const decision = await open(id);
-  const late = { answer: "late" } as const;
-  expect(await app.saveAnswer(decision, late, start)).toBe(false);
+  expect(await app.endUnanswered(decision, start)).toBe(false);
   const end = after(HOUR, start);
   expect(await app.saveAnswer(decision, { answer: "yes" }, end)).toBe(false);
   expect(await app.saveAnswer(decision, { answer: "yes" }, start)).toBe(true);
-  expect(await app.saveAnswer(decision, late, end)).toBe(false);
+  expect(await app.endUnanswered(decision, end)).toBe(false);
 });
 
 test("is gone once there's nothing left to decide", async () => {
@@ -613,6 +660,22 @@ test("an error isn't gone, and doesn't hide the others", async () => {
   expect(await app.answer(OWNER, id, seen ?? "", yes)).toBe("changed");
   expect(await statusOf(id)).toBe("waiting");
   expect(await app.countWaiting(OWNER)).toBe(2);
+});
+
+test("one that hangs doesn't hold up the others for long", async () => {
+  await ask();
+  await ask({ about: "restore" });
+  if (kinds.suggestion) {
+    kinds.suggestion.show = ({ about }) =>
+      about === "backups" ? new Promise(() => {}) : Promise.resolve(shown);
+  }
+  const start = performance.now();
+  const list = await app.listWaiting(OWNER);
+  expect(performance.now() - start).toBeLessThan(6_000);
+  expect(list.map(({ about, problem }) => [about, problem])).toEqual([
+    ["restore", undefined],
+    ["backups", "It took too long."],
+  ]);
 });
 
 test("its module can take it away, also as part of something bigger", async () => {

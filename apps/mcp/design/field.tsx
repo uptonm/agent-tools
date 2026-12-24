@@ -5,9 +5,11 @@ import {
   type FieldProps,
   Icon,
   PasswordField as KitPasswordField,
+  TextArea as KitTextArea,
   TextField as KitTextField,
   Switch,
   type SwitchProps,
+  type TextAreaProps,
   type TextFieldProps,
 } from "@agent-tools/design-kit";
 import type { ComponentProps } from "react";
@@ -28,6 +30,21 @@ export function TextField({
   return (
     <Field label={label} help={help} error={error} optional={optional}>
       <KitTextField {...input} />
+    </Field>
+  );
+}
+
+/** For a sentence or more. */
+export function TextAreaField({
+  label,
+  help,
+  error,
+  optional,
+  ...input
+}: Text & TextAreaProps) {
+  return (
+    <Field label={label} help={help} error={error} optional={optional}>
+      <KitTextArea {...input} />
     </Field>
   );
 }

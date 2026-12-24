@@ -103,6 +103,19 @@ const OVER = {
   nextTryAt: null,
 };
 
+/** Its time is over, so nobody can answer it any more. `clock` may not have noted that yet. */
+const isOver = (now: Date) =>
+  and(eq(decisions.status, "waiting"), lte(decisions.endsAt, now));
+
+/** What becomes of it then. Carrying that out is for `clock`, as with any answer. */
+const unanswered = (now: Date) =>
+  ({
+    status: "answered",
+    answer: "late",
+    nextTryAt: now,
+    changedAt: sql`now()`,
+  }) as const;
+
 /**
  * Saves a decision, or finds the one about the same thing that still waits for
  * an answer. `save` runs in the same transaction, and only for a new one.
@@ -126,6 +139,11 @@ export async function saveDecision(
     eq(decisions.status, "waiting"),
   );
   return db().transaction(async (transaction) => {
+    const now = new Date();
+    await transaction
+      .update(decisions)
+      .set(unanswered(now))
+      .where(and(isSame, isOver(now)));
     // The other one can be answered between these two steps. Then the next turn saves this one.
     for (;;) {
       const [saved] = await transaction
@@ -196,14 +214,24 @@ export async function listDecisions(
   return rows.map(openRow);
 }
 
-/** How many need the owner: they wait for an answer, or can't be carried out. */
-export const countOpen = (userId: string, kinds: string[]): Promise<number> =>
+/** How many need the owner: they still wait for an answer, or can't be carried out. */
+export const countOpen = (
+  userId: string,
+  kinds: string[],
+  now: Date,
+): Promise<number> =>
   db().$count(
     decisions,
     and(
       eq(decisions.userId, userId),
       inArray(decisions.kind, kinds),
-      inArray(decisions.status, ["waiting", "stuck"]),
+      or(
+        eq(decisions.status, "stuck"),
+        and(
+          eq(decisions.status, "waiting"),
+          or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
+        ),
+      ),
     ),
   );
 
@@ -232,7 +260,20 @@ async function move(
   return moved.length > 0;
 }
 
-/** Saves what the owner said, once. From `now` on it can be carried out. */
+/** Notes that nobody answered in time. False when the owner did after all. */
+export async function endUnanswered(
+  { userId, id }: Decision,
+  now: Date,
+): Promise<boolean> {
+  const ended = await db()
+    .update(decisions)
+    .set(unanswered(now))
+    .where(and(one(userId, id), isOver(now)))
+    .returning({ id: decisions.id });
+  return ended.length > 0;
+}
+
+/** Saves what the owner said, once, and only until its time is over. From `now` on it can be carried out. */
 export const saveAnswer = (
   decision: Decision,
   saved: SavedAnswer,
@@ -247,10 +288,7 @@ export const saveAnswer = (
       ...sealAnswer(decision, saved),
       nextTryAt: now,
     },
-    // The owner's answer counts until its time is over, and only then `late` does.
-    saved.answer === "late"
-      ? lte(decisions.endsAt, now)
-      : or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
+    or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
   );
 
 /** Lets one that got stuck be tried again, as often as at first. */
@@ -337,7 +375,7 @@ const isDue = (kinds: string[], now: Date) =>
     inArray(decisions.kind, kinds),
     or(
       and(eq(decisions.status, "answered"), lte(decisions.nextTryAt, now)),
-      and(eq(decisions.status, "waiting"), lte(decisions.endsAt, now)),
+      isOver(now),
     ),
   );
 
