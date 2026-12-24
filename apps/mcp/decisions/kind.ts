@@ -236,9 +236,19 @@ export interface NewDecision {
    * the agent's name. The title starts with what it is: "Suggestion: Backups".
    * It also stands on the page when that can't show the decision, or when it's
    * over, and has no word of an agent in it.
+   *
+   * All of it is on the lock screen, where anybody can read it. That's fine for
+   * the name of a spec. A kind whose names can be private, such as those of
+   * notes or rules, leaves the name out: "Suggestion: a note". `Shown.title`
+   * can have it, because only the page shows that.
    */
   readonly notice: Pick<Notice, "title" | "from" | "text">;
-  /** What an agent called it, such as the name of a new text. On the page, it stands after that title in quotes. It isn't in this notification. */
+  /**
+   * What an agent called it, such as the name of a new text. On the page, it
+   * stands after that title in quotes. It isn't in this notification, but it's
+   * in the one that says that an answer didn't finish. So a kind whose names
+   * can be private leaves this out too.
+   */
   readonly named?: string;
   /** When its time is over. Without one, it waits for as long as it takes. */
   readonly endsAt?: Date;
