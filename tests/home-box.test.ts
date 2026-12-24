@@ -206,7 +206,8 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
     expect(readable).not.toContain(secret);
     expect(serve.output()).not.toContain(secret);
   }
-  expect(await readdir(box.home, { recursive: true })).toEqual([
+  const saved = await readdir(box.home, { recursive: true });
+  expect(saved.sort()).toEqual([
     ".config",
     ".config/agent-tools",
     ".config/agent-tools/login.json",
