@@ -102,6 +102,9 @@ const namesOf = (service: string, isRead?: boolean) =>
     .filter(({ effect }) => !isRead || effect === "read")
     .map(({ name }) => name);
 
+/** What an agent sees that may change things in Linear: some of its tools always ask. */
+const CHANGING_LINEAR = ["get_approval_result", ...namesOf("linear")];
+
 const WAITS =
   "The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at https://tools.example.com/agents. Then try again.";
 
@@ -188,7 +191,7 @@ test.each(["registers", "describes itself in a document"])(
     expect(preview).toContain("once you connect them");
     expect(preview).toContain("<dd>Home Assistant, Sonos</dd>");
     await press("Allow", agent.clientId);
-    expect(await agent.toolNames()).toEqual(namesOf("linear"));
+    expect(await agent.toolNames()).toEqual(CHANGING_LINEAR);
     expect(await agent.call("linear_list_teams")).toMatchObject({
       isError: false,
     });
@@ -287,7 +290,7 @@ test("each level counts from the next call, for the list and for a call by name"
   expect((await change()).text).toStartWith("not_allowed:");
 
   await choose(agent.clientId, { linear: "allow" });
-  expect(await agent.toolNames()).toEqual(namesOf("linear"));
+  expect(await agent.toolNames()).toEqual(CHANGING_LINEAR);
   expect((await look()).isError).toBe(false);
   expect((await change()).isError).toBe(false);
 
@@ -297,10 +300,7 @@ test("each level counts from the next call, for the list and for a call by name"
   expect((await change()).text).toStartWith("not_allowed:");
 
   await choose(agent.clientId, { linear: "ask" });
-  expect(await agent.toolNames()).toEqual([
-    "get_approval_result",
-    ...namesOf("linear"),
-  ]);
+  expect(await agent.toolNames()).toEqual(CHANGING_LINEAR);
   expect((await look()).isError).toBe(false);
   expect((await change()).text).toStartWith("approval_required:");
 });

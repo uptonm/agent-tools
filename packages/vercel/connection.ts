@@ -35,7 +35,7 @@ export const connection: InstalledApp = {
   byHand,
   oldFields: Object.keys(byHand),
   pageNote:
-    "Select Connect Account, then All Projects. If you pick only some, your agents don't see the others. If a window opens for this, wait until it closes by itself, then come back here. If there's no Connect Account, Agent Tools is still installed there, so remove it first.",
+    "Select Connect Account, then All Projects. If you pick only some, your agents don't see the others. If a window opens for this, wait until it closes by itself, then come back here. If there's no Connect Account, Agent Tools is still installed there, so remove it first. Vercel may then delete the environment variables that your agents added.",
 
   app: {
     fields: ["slug", "team", "clientId", "clientSecret"],
