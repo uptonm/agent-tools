@@ -24,7 +24,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | | Question | Approval |
 | --- | --- | --- |
 | For | What you prefer | Something that's about to change |
-| Looks like | An agent's words and gray answers | A connector's logo, the time left, a blue button |
+| Looks like | An agent's words and gray answers | A blue button, and mostly a connector's logo and the time left |
 | Your tap | Tells the agent | Makes it happen |
 
 - **Blue means that something happens.** Answers are never blue.
