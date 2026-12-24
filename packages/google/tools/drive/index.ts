@@ -30,6 +30,10 @@ export const driveTools: readonly Tool[] = [
   ...exportFileTool,
   readSheetTool,
   listFileAccessTool,
+];
+
+/** Through Google's servers. Offered once `packages/google/parts.ts` says so. */
+export const driveChanges: readonly Tool[] = [
   uploadFileTool,
   createFolderTool,
   createDocTool,
