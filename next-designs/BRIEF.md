@@ -49,6 +49,7 @@ If you need something from another topic, use its word and link to it. Don't des
 ## Rules
 
 - **Only the design kit:** its components, colors and type. Icons in one color. No mascot, no drawings of characters. Nothing may look or read as if it were Linear.
+- **Names and addresses are plain text,** without a gray box and without a typewriter font. Mike said on December 24 that those tags are too much. A box is only for longer text that somebody else wrote, and the typewriter font only for what he types or copies.
 - Phone first. Mike answers most things on his phone.
 - Say "Home Connection". Don't say "role", he wants things that can be changed freely.
 - Everything here is private. Nothing of it goes to a public repo or a public page.
