@@ -5,6 +5,7 @@ One folder for each step, in the order the steps go live. Phone pictures are 390
 The approved screens to compare with are in `screens/` on the `design-kit` branch.
 
 - `1-base`: the frame, navigation, fonts, colors and logos (#53). What is inside the pages still has its old arrangement. Steps 2 to 4 replace it.
+- `design-kit`: the page "not allowed", the first one that is made of the design kit's own components.
 - `2-connectors`: Connectors, a page for one connector, Home Connection in every state, and the new icon.
 - `3-approvals-agents`: Approvals, one request, Agents, one agent. Text in a box was written by an agent or a service.
 - `4-the-rest`: Activity, Machines, not allowed and not found. **Activity isn't finished**: its rows get simpler.
