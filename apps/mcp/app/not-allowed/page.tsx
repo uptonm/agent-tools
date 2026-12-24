@@ -1,18 +1,25 @@
+import { AuthCard, AuthLayout, InlineCode } from "@agent-tools/design-kit";
 import { accountInUse } from "../../auth/clerk";
-import { AccountActions } from "../../frame/account-actions";
-import "../plain.css";
+import { AccountButtons } from "../../frame/account-actions";
 
 export const metadata = { title: "Not allowed" };
 
 export default async function NotAllowed() {
+  const account = await accountInUse();
   return (
-    <main className="plain">
-      <h1>This account can't use Agent Tools</h1>
-      <p>
-        Only the owner can. You are signed in as{" "}
-        <code>{await accountInUse()}</code>.
-      </p>
-      <AccountActions />
-    </main>
+    <AuthLayout brand={{ name: "Agent Tools", src: "/app-icon.svg" }}>
+      <AuthCard
+        icon="lock"
+        title="This account can't use Agent Tools"
+        description={
+          <>
+            Only the owner can. You are signed in as{" "}
+            <InlineCode>{account ?? "nobody"}</InlineCode>.
+          </>
+        }
+      >
+        <AccountButtons />
+      </AuthCard>
+    </AuthLayout>
   );
 }

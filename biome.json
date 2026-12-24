@@ -5,6 +5,13 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "files": {
+    "includes": [
+      "**",
+      "!packages/design-kit/export",
+      "!packages/design-kit/built"
+    ]
+  },
   "formatter": {
     "indentStyle": "space"
   },

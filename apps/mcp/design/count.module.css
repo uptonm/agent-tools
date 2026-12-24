@@ -8,6 +8,6 @@
   border-radius: var(--radius-full);
   background: var(--count, var(--neutral-tint));
   color: var(--on-count, var(--text));
-  font: var(--type-micro);
+  font: var(--text-micro);
   font-variant-numeric: tabular-nums;
 }

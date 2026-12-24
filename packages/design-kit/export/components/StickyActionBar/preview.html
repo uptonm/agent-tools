@@ -1,0 +1,18 @@
+<!-- @dsCard group="Buttons" height=52 subtitle="Holds save and cancel at the bottom of a long form." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>StickyActionBar</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, StickyActionBar } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement(StickyActionBar, { note: "2 unsaved changes" }, /* @__PURE__ */ React.createElement(Button, null, "Discard"), /* @__PURE__ */ React.createElement(Button, { variant: "primary" }, "Save changes"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

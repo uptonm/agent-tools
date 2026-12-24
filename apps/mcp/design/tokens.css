@@ -1,68 +1,20 @@
-/* Every color and type style of the site, and the sizes that components share. */
+/* What the design kit's tokens don't have. Its own are in @agent-tools/design-kit/kit.css. */
 
 :root {
-  /* Space */
-  --space-2: 2px;
-  --space-4: 4px;
-  --space-6: 6px;
-  --space-8: 8px;
-  --space-10: 10px;
-  --space-12: 12px;
+  /* The only theme for now. */
+  color-scheme: dark;
+
   --space-14: 14px;
-  --space-16: 16px;
-  --space-20: 20px;
-  --space-24: 24px;
-  --space-32: 32px;
   --space-40: 40px;
-  --space-48: 48px;
   --space-64: 64px;
-
-  /* Shape */
-  --radius-4: 4px;
-  --radius-8: 8px;
-  --radius-10: 10px;
-  --radius-12: 12px;
   --radius-20: 20px;
-  --radius-32: 32px;
-  --radius-full: 9999px;
-  --hairline: 1px;
-  --focus-width: 2px;
-  --focus-offset: 2px;
 
-  /* Sizes */
-  --control-sm: 24px;
-  --control: 28px;
-  --control-lg: 32px;
-  --row: 40px;
-  --bar: 44px;
-  --touch: 44px;
-  --sidebar-width: 244px;
-
-  /* Type */
-  --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
-  --type-title: 600 24px / 32px var(--font-sans);
-  --type-dialog: 600 18px / 24px var(--font-sans);
   --type-section: 600 15px / 24px var(--font-sans);
-  --type-reading: 450 15px / 24px var(--font-sans);
   --type-touch: 500 15px / 22px var(--font-sans);
-  --type-ui: 450 13px / 19.5px var(--font-sans);
-  --type-ui-strong: 500 13px / 19.5px var(--font-sans);
-  --type-control: 500 12px / 16px var(--font-sans);
-  --type-caption: 400 12px / 18px var(--font-sans);
-  --type-micro: 500 11px / 12px var(--font-sans);
-  --type-code: 400 12px / 20px var(--font-mono);
   --tracking-title: -0.1px;
 
-  /* Motion. Everything that moves uses these. */
-  --speed-quick: 0.1s;
-  --speed-fade: 0.15s;
   --speed-sheet: 0.4s;
-  --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* What lies on top */
-  --layer-header: 100;
   --layer-frame: 110;
 
   /* Where a page starts: below the gap around the panel. */
@@ -75,119 +27,10 @@
   }
 }
 
-@media (min-resolution: 2dppx) {
-  :root {
-    --hairline: 0.5px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   :root {
     --speed-quick: 0s;
     --speed-fade: 0s;
     --speed-sheet: 0s;
   }
-}
-
-/* The only theme for now. */
-:root,
-[data-theme="dark"] {
-  color-scheme: dark;
-
-  --bg-sidebar: #09090a;
-  --bg-base: #121213;
-  --bg-panel: #1a1a1b;
-  --bg-overlay: #212122;
-  --bg-control: #1b1c1d;
-  --bg-control-raised: #2a2b2d;
-  --bg-control-hover: #252527;
-  --bg-control-active: #2d2d2f;
-  --bg-hover: #232424;
-  --bg-overlay-hover: #313234;
-  --bg-selected: #ffffff0d;
-  --scrim: #00000066;
-
-  --border: #212224;
-  --border-panel: #29292c;
-  --border-strong: #3c3d40;
-  --border-control: #727375;
-  --ring-control: #ffffff23;
-  --ring-control-hover: #ffffff3a;
-
-  --text-strong: #ffffff;
-  --text: #e3e4e6;
-  --text-muted: #959597;
-
-  --accent: #7ed6f8;
-  --on-accent: #04202a;
-  --link: #86dbfc;
-  --focus: var(--accent);
-
-  --success: #39bc78;
-  --warning: #f5b845;
-  --danger: #f36575;
-  --danger-text: #f36575;
-  --warning-text: #f5b845;
-  --neutral-tint: #8a8f9833;
-  --warning-tint: #f5b84526;
-  --danger-tint: #f3657526;
-  --danger-solid: #d13f50;
-  --on-danger: #ffffff;
-
-  --shadow-control: 0 0.5px 1px 1px #0000004d;
-  --shadow-popover:
-    0 3px 8px 0 #00000020, 0 2px 5px 0 #00000020, 0 1px 1px 0 #00000020;
-  --shadow-dialog:
-    0 4px 40px 0 #0000001a, 0 3px 20px 0 #00000020, 0 3px 12px 0 #00000020,
-    0 2px 8px 0 #00000020, 0 1px 1px 0 #00000020;
-}
-
-/* Not offered yet. */
-[data-theme="light"] {
-  color-scheme: light;
-
-  --bg-sidebar: #efeff0;
-  --bg-base: #f9f9fa;
-  --bg-panel: #fefeff;
-  --bg-overlay: #ffffff;
-  --bg-control: #fefeff;
-  --bg-control-raised: #f4f2f4;
-  --bg-control-hover: #f0f0f0;
-  --bg-control-active: #e9e8ea;
-  --bg-hover: #eeedef;
-  --bg-overlay-hover: #f0f0f0;
-  --bg-selected: #0000000d;
-  --scrim: #00000040;
-
-  --border: #e2e2e2;
-  --border-panel: #e4e2e4;
-  --border-strong: #dcdbdd;
-  --border-control: #86848d;
-  --ring-control: #00000016;
-  --ring-control-hover: #00000025;
-
-  --text-strong: #23252a;
-  --text: #2f2f31;
-  --text-muted: #5b5b5d;
-
-  --accent: #2e7d9a;
-  --on-accent: #ffffff;
-  --link: #2b738d;
-  --focus: var(--accent);
-
-  --success: #009d5c;
-  --warning: #c67516;
-  --danger: #e5596a;
-  --danger-text: #b62b45;
-  --warning-text: #935200;
-  --neutral-tint: #8a8f9833;
-  --warning-tint: #c6751621;
-  --danger-tint: #e5596a21;
-  --danger-solid: #d13f50;
-  --on-danger: #ffffff;
-
-  --shadow-control: 0 3px 6px -2px #00000005, 0 1px 1px 0 #0000000a;
-  --shadow-popover: 0 3px 12px 0 #00000017, 0 1px 1px 0 #0000000a;
-  --shadow-dialog:
-    0 7px 32px 0 #00000024, 0 3px 12px 0 #00000017, 0 1px 1px 0 #0000000a;
 }

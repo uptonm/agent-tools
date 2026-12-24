@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@agent-tools/design-kit";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { Icon } from "../design/icon";
 
@@ -41,6 +42,31 @@ export function AccountActions({
         <Icon name="log-out" size={iconSize} />
         Sign out
       </button>
+    </>
+  );
+}
+
+/** The same on a page that has no menu. */
+export function AccountButtons() {
+  const { openUserProfile, signOut } = useClerk();
+  return (
+    <>
+      <Button
+        variant="primary"
+        size="touch"
+        block
+        onClick={() => signOut({ redirectUrl: "/" })}
+      >
+        Sign out
+      </Button>
+      <Button
+        variant="raised"
+        size="touch"
+        block
+        onClick={() => openUserProfile()}
+      >
+        Manage account
+      </Button>
     </>
   );
 }

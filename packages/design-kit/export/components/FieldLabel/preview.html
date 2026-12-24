@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=68 subtitle="The name of a field." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FieldLabel</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { FieldLabel } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(FieldLabel, null, "Agent name"), /* @__PURE__ */ React.createElement(FieldLabel, { optional: true }, "Description"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

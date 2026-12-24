@@ -1,0 +1,3 @@
+# Collapsed in a pull request: one comes from the design tool, the other from build.ts.
+packages/design-kit/export/** linguist-generated
+packages/design-kit/built/** linguist-generated

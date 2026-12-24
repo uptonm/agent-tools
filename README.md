@@ -11,7 +11,7 @@ apps/mcp           the hosted app, on Next.js
   auth/            clerk.ts (the only file that asks Clerk who someone is), machine tokens
   connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
-  design/          how the site looks: tokens.css (every color and type style), fonts, icons, one file for each component
+  design/          what the design kit has nothing for: the frame's own sizes, and parts that haven't moved to it yet
   frame/           what stays around every page. modules.ts is the one list of the site's modules: a new one goes there
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
@@ -22,6 +22,7 @@ apps/mcp           the hosted app, on Next.js
   settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
+packages/design-kit  Mike's design system, and what every page is made of
 packages/graphite  Graphite's gt, and
 packages/tts       text to speech: these two run inside the CLI, on the machine that calls them
 packages/<service> one connector each: client.ts (the only file that talks to the service), operations/, tools/

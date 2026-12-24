@@ -1,0 +1,19 @@
+<!-- @dsCard group="Inputs" height=347 subtitle="Boxes for a short code: from an email, or shown on another device." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CodeInput</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { CodeInput } = window.LS;
+function Demo() {
+  const L = "BCDFGHJKLMNPQRSTVWXZ", R = ({ l, children }) => /* @__PURE__ */ React.createElement("div", { style: { width: 376 } }, /* @__PURE__ */ React.createElement("div", { className: "ls-muted", style: { marginBottom: 8 } }, l), children);
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { gap: "24px 48px", background: "var(--bg-panel)", justifyContent: "center" } }, /* @__PURE__ */ React.createElement(R, { l: "Try it" }, /* @__PURE__ */ React.createElement(CodeInput, { label: "6-digit code" })), /* @__PURE__ */ React.createElement(R, { l: "Partly typed" }, /* @__PURE__ */ React.createElement(CodeInput, { defaultValue: "481", caret: true })), /* @__PURE__ */ React.createElement(R, { l: "Wrong" }, /* @__PURE__ */ React.createElement(CodeInput, { defaultValue: "481920", invalid: true })), /* @__PURE__ */ React.createElement(R, { l: "Accepted" }, /* @__PURE__ */ React.createElement(CodeInput, { defaultValue: "481902", done: true })), /* @__PURE__ */ React.createElement(R, { l: "Device code" }, /* @__PURE__ */ React.createElement(CodeInput, { label: "Device code", groups: [4, 4], chars: L, defaultValue: "BDWPHQ", caret: true })), /* @__PURE__ */ React.createElement(R, { l: "Read only" }, /* @__PURE__ */ React.createElement(CodeInput, { label: "Device code", groups: [4, 4], chars: L, value: "BDWPHQPK", readOnly: true })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

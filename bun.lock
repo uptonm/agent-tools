@@ -27,6 +27,7 @@
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/cloudflare": "workspace:*",
+        "@agent-tools/design-kit": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@clerk/nextjs": "7.15.3",
@@ -87,6 +88,15 @@
       "dependencies": {
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
+      },
+    },
+    "packages/design-kit": {
+      "name": "@agent-tools/design-kit",
+      "devDependencies": {
+        "@types/react": "19.3.4",
+      },
+      "peerDependencies": {
+        "react": "19.3.1",
       },
     },
     "packages/discord": {
@@ -188,6 +198,7 @@
         "@agent-tools/beszel": "workspace:*",
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/cloudflare": "workspace:*",
+        "@agent-tools/design-kit": "workspace:*",
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
@@ -221,6 +232,8 @@
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],
 
     "@agent-tools/cloudflare": ["@agent-tools/cloudflare@workspace:packages/cloudflare"],
+
+    "@agent-tools/design-kit": ["@agent-tools/design-kit@workspace:packages/design-kit"],
 
     "@agent-tools/discord": ["@agent-tools/discord@workspace:packages/discord"],
 

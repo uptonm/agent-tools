@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=66 subtitle="One sentence under a field, shown before anything goes wrong." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HelperText</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { HelperText } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(HelperText, null, "Only you can see this token, and only once."));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

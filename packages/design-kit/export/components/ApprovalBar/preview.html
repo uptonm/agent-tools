@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=116 subtitle="Approve and deny, side by side." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ApprovalBar</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ApprovalBar } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(ApprovalBar, { remember: [{ label: "Always allow" }] }, /* @__PURE__ */ React.createElement("span", { className: "ls-muted" }, "Only you can approve this.")), /* @__PURE__ */ React.createElement(ApprovalBar, { busy: "approve", approveLabel: "Approving" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

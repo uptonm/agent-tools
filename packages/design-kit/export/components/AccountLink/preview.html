@@ -1,0 +1,19 @@
+<!-- @dsCard group="Patterns" height=187 subtitle="The account a service is signed in with." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>AccountLink</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, AccountLink } = window.LS;
+function Demo() {
+  const now = "2026-12-23T21:00:00";
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(AccountLink, { service: "Calendar", icon: "calendar", color: "var(--info)", account: "dana@relay.example", scopes: "read and write", linkedAt: "2026-12-02T10:00:00", now }), /* @__PURE__ */ React.createElement(AccountLink, { service: "Payments", icon: "card", color: "var(--success)" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

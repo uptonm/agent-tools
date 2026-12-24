@@ -1,0 +1,18 @@
+<!-- @dsCard group="Foundations" height=144 page subtitle="The five surfaces, from lowest to highest." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Elevation</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Dialog, Sidebar } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { gap: 16 } }, [["bg-sidebar", "border", "none", 8], ["bg-base", "border", "none", 12], ["bg-panel", "border-panel", "var(--shadow-control)", 10], ["bg-overlay", "border-strong", "var(--shadow-popover)", 12], ["bg-panel", "border-panel", "var(--shadow-dialog)", 21]].map(([b, c, s, r], i) => /* @__PURE__ */ React.createElement("div", { key: i, style: { width: 150, height: 96, padding: 12, background: "var(--" + b + ")", border: "var(--hairline) solid var(--" + c + ")", boxShadow: s, borderRadius: r } }, /* @__PURE__ */ React.createElement("b", { style: { fontWeight: 500 } }, ["Sidebar", "Frame", "Panel", "Menu", "Dialog"][i]), /* @__PURE__ */ React.createElement("div", { className: "ls-muted", style: { fontSize: 12 } }, b))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=113 subtitle="A hairline between groups." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Divider</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Divider } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(Divider, null), /* @__PURE__ */ React.createElement(Divider, { label: "or" }), /* @__PURE__ */ React.createElement("div", { className: "ls-row", style: { height: 20 } }, "Docs", /* @__PURE__ */ React.createElement(Divider, { vertical: true }), "Status"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

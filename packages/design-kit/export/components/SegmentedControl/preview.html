@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=76 subtitle="Two to four short options in one pill." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SegmentedControl</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { SegmentedControl } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(SegmentedControl, { label: "Access", defaultValue: "Ask", options: ["Allow", "Ask", "Block"] }), /* @__PURE__ */ React.createElement(SegmentedControl, { label: "Layout", defaultValue: "list", options: [{ value: "list", label: "List", icon: "rows", iconOnly: true }, { value: "board", label: "Board", icon: "columns", iconOnly: true }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

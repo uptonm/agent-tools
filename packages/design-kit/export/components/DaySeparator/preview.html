@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=112 subtitle="Splits a feed by day: Today, Yesterday, then the date." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DaySeparator</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { DaySeparator } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement("ul", { className: "ls-feed" }, /* @__PURE__ */ React.createElement(DaySeparator, null, "Today"), /* @__PURE__ */ React.createElement(DaySeparator, null, "Mon, Dec 21")));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

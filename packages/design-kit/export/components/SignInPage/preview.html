@@ -1,0 +1,47 @@
+<!-- @dsCard group="Page templates" height=800 width=1280 page subtitle="Sign in with Google or an emailed code. Works: try any email, then any 6 digits." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SignInPage</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { TextLink, AuthCard, AuthLayout, EmailCodeCard, SignInCard } = window.LS;
+const Auth = ({ children, ...p }) => /* @__PURE__ */ React.createElement(AuthLayout, { brand: { name: "Relay" }, height: "800px", actions: /* @__PURE__ */ React.createElement(TextLink, { tone: "quiet" }, "Help"), ...p }, children);
+const terms = /* @__PURE__ */ React.createElement("span", null, "By continuing you accept the ", /* @__PURE__ */ React.createElement(TextLink, { inline: true }, "Terms"), " and ", /* @__PURE__ */ React.createElement(TextLink, { inline: true }, "Privacy policy"), "."), me = "dana@relay.example";
+const cli = { app: { name: "Relay CLI", icon: "terminal" }, service: { name: "Relay", icon: "layers", color: "var(--accent)" }, title: "Connect Relay CLI?", user: me, details: [{ label: "Device", value: "dana-studio, macOS" }, { label: "Location", value: "Boston, MA" }, { label: "Asked", value: "Just now" }], allows: [{ title: "See your agents and their runs", icon: "eye" }, { title: "Approve and deny requests as you", icon: "check" }], denies: [{ title: "Can’t change billing or invite people" }], warning: "Did you just start this? If someone sent you the code, don’t connect.", denyLabel: "Don’t connect", allowLabel: "Connect", note: "Disconnect it any time in Devices." };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function Demo() {
+  const [step, go] = useState("start"), [email, setEmail] = useState(""), [busy, setBusy] = useState(null), [error, setError] = useState(null);
+  const google = async () => {
+    setBusy("google");
+    await wait(1200);
+    setBusy(null);
+    go("in");
+  };
+  const send = async (to) => {
+    setBusy("email");
+    await wait(700);
+    setEmail(to);
+    setBusy(null);
+    go("code");
+  };
+  const check = async (code) => {
+    setBusy("code");
+    setError(null);
+    await wait(900);
+    setBusy(null);
+    if (code === "000000") setError("That code isn’t right. 4 tries left.");
+    else go("in");
+  };
+  return /* @__PURE__ */ React.createElement(Auth, null, step === "start" ? /* @__PURE__ */ React.createElement(SignInCard, { app: "Relay", terms, busy, onProvider: google, onEmail: send, defaultEmail: email, providers: [{ id: "google", label: "Continue with Google", lastUsed: true }] }) : step === "code" ? /* @__PURE__ */ React.createElement(EmailCodeCard, { autoFocus: true, email, busy: busy === "code", error, onSubmit: check, onChangeEmail: () => {
+    setError(null);
+    go("start");
+  } }) : /* @__PURE__ */ React.createElement(AuthCard, { icon: "check", tone: "success", title: "You’re signed in", description: "Opening your approvals.", foot: /* @__PURE__ */ React.createElement(TextLink, { tone: "quiet", onClick: () => go("start") }, "Sign out") }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

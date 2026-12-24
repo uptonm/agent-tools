@@ -3,8 +3,8 @@ import "../auth/secret-key";
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import "@agent-tools/design-kit/kit.css";
 import "../design/base.css";
-import { fontVariables } from "../design/fonts";
 import "./clerk.css";
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export const viewport: Viewport = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme="dark" className={fontVariables}>
+    <html lang="en" data-theme="dark">
       <body>
         <ClerkProvider>{children}</ClerkProvider>
       </body>

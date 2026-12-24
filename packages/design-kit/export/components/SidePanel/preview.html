@@ -1,0 +1,19 @@
+<!-- @dsCard group="Overlays" height=380 subtitle="Details beside the page they came from." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SidePanel</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, IconButton, Calendar, DescriptionList, SidePanel } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-stage", style: { height: 380 } }, /* @__PURE__ */ React.createElement(SidePanel, { contained: true, title: "Calendar request", onClose: () => {
+  }, actions: /* @__PURE__ */ React.createElement(IconButton, { icon: "external", label: "Open full page" }), footer: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(Button, null, "Deny"), /* @__PURE__ */ React.createElement(Button, { variant: "primary" }, "Approve")) }, /* @__PURE__ */ React.createElement(DescriptionList, { items: [{ label: "Agent", value: "Trip planner" }, { label: "Action", value: "Create event" }, { label: "Title", value: "Dinner with Sam" }, { label: "When", value: "Dec 29, 7:00 PM" }] })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

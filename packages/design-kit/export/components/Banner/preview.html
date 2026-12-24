@@ -1,0 +1,20 @@
+<!-- @dsCard group="Feedback" height=136 subtitle="A message about the whole page or workspace, across the top." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Banner</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, Banner } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-stack", style: { gap: 8 } }, /* @__PURE__ */ React.createElement(Banner, { tone: "warning", actions: /* @__PURE__ */ React.createElement(Button, { size: "sm" }, "Reconnect"), onDismiss: () => {
+  } }, "Mail signed you out. Agents can’t send until you reconnect."), /* @__PURE__ */ React.createElement(Banner, { tone: "danger", actions: /* @__PURE__ */ React.createElement(Button, { size: "sm" }, "See status") }, "The home box has been offline for 12 minutes."), /* @__PURE__ */ React.createElement(Banner, { onDismiss: () => {
+  } }, "Relay 4.12 is ready to install."));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

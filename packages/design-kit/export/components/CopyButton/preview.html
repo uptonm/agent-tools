@@ -1,0 +1,18 @@
+<!-- @dsCard group="Buttons" height=76 subtitle="Copies a value and confirms in place." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CopyButton</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { CopyButton } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(CopyButton, { value: "relay login", label: "Copy command" }), /* @__PURE__ */ React.createElement(CopyButton, { value: "x", iconOnly: true, label: "Copy" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

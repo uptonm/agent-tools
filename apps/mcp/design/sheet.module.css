@@ -83,7 +83,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font: var(--type-dialog);
+  font: var(--text-dialog-title);
   letter-spacing: var(--tracking-title);
   color: var(--text-strong);
 }

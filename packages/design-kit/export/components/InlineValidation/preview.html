@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=126 subtitle="The result of checking a field." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>InlineValidation</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { InlineValidation } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(InlineValidation, null, "Enter a date after today."), /* @__PURE__ */ React.createElement(InlineValidation, { tone: "success" }, "This name is free."), /* @__PURE__ */ React.createElement(InlineValidation, { tone: "checking" }, "Checking the address"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

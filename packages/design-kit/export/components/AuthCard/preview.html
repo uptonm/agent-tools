@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=280 width=960 subtitle="One step of signing in: a title, one thing to do, a quiet footer." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>AuthCard</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { TextLink, AuthCard } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { background: "var(--bg-base)", flexWrap: "nowrap", alignItems: "stretch", gap: 16 } }, /* @__PURE__ */ React.createElement(AuthCard, { icon: "check", tone: "success", title: "Relay CLI is connected", description: "Go back to your terminal. You can close this tab.", foot: /* @__PURE__ */ React.createElement(TextLink, { tone: "quiet" }, "See all devices") }), /* @__PURE__ */ React.createElement(AuthCard, { icon: "clock", title: "This code expired", description: "Run the command again to get a new one.", foot: /* @__PURE__ */ React.createElement(TextLink, { tone: "quiet" }, "Enter another code") }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

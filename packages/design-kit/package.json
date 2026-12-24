@@ -1,0 +1,19 @@
+{
+  "name": "@agent-tools/design-kit",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./attributes.d.ts",
+      "default": "./built/kit.js"
+    },
+    "./kit.css": "./built/kit.css",
+    "./build": "./build.ts"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4"
+  }
+}

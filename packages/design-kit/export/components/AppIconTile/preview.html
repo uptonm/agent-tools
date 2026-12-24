@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=96 subtitle="The rounded square that stands for an app, device or project." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>AppIconTile</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, AppIconTile } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(AppIconTile, { name: "Calendar", icon: "calendar", color: "var(--info)", size: 48 }), /* @__PURE__ */ React.createElement(AppIconTile, { name: "Mail", icon: "mail", color: "var(--danger)" }), /* @__PURE__ */ React.createElement(AppIconTile, { name: "Files", icon: "folder", color: "var(--warning)" }), /* @__PURE__ */ React.createElement(AppIconTile, { name: "Server", icon: "server", size: 28 }), /* @__PURE__ */ React.createElement(AppIconTile, { name: "Repos", icon: "branch", color: "var(--violet)", size: 20 }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

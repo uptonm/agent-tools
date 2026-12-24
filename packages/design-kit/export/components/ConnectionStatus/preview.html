@@ -1,0 +1,19 @@
+<!-- @dsCard group="Patterns" height=219 subtitle="Whether a service answers, and how to fix it." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ConnectionStatus</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, ConnectionStatus } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(ConnectionStatus, { status: "connected", detail: "Last checked 2 min ago" }), /* @__PURE__ */ React.createElement(ConnectionStatus, { status: "expired", detail: "Calendar signed you out on Dec 21", onFix: () => {
+  }, fixLabel: "Sign in again" }), /* @__PURE__ */ React.createElement("div", { className: "ls-row", style: { gap: 20 } }, ["syncing", "attention", "offline", "off"].map((s) => /* @__PURE__ */ React.createElement(ConnectionStatus, { key: s, compact: true, status: s }))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

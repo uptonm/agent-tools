@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=396 width=960 subtitle="Links a terminal, TV or app by the code it shows." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DeviceCodeCard</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { DeviceCodeCard } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { background: "var(--bg-base)", flexWrap: "nowrap", alignItems: "flex-start", gap: 16 } }, /* @__PURE__ */ React.createElement(DeviceCodeCard, { user: "dana@relay.example", defaultCode: "BDWPH", caret: true }), /* @__PURE__ */ React.createElement(DeviceCodeCard, { user: "dana@relay.example", code: "BDWPHQPK" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

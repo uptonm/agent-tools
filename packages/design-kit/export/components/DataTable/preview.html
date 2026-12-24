@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=203 width=960 subtitle="Sortable, selectable rows for comparing values." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DataTable</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { DataTable, StatusIndicator } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(DataTable, { caption: "Agent usage", selectable: true, defaultSelected: ["b"], defaultSort: { key: "runs", dir: "desc" }, columns: [{ key: "name", label: "Agent", sortable: true }, { key: "status", label: "Status", render: (r) => /* @__PURE__ */ React.createElement(StatusIndicator, { tone: r.tone }, r.status) }, { key: "runs", label: "Runs", align: "right", sortable: true }, { key: "cost", label: "Cost", align: "right", sortable: true, render: (r) => "$" + r.cost.toFixed(2) }], rows: [{ id: "a", name: "Release notes", tone: "success", status: "Active", runs: 48, cost: 3.2 }, { id: "b", name: "Inbox triage", tone: "warning", status: "Waiting", runs: 212, cost: 11.05 }, { id: "c", name: "Invoice filer", tone: "neutral", status: "Paused", runs: 9, cost: 0.84 }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>
