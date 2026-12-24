@@ -1,6 +1,6 @@
 # agent-tools
 
-One list of tools, usable from a CLI and from an MCP server. A hosted app, https://tools.uptonm.dev, makes every call and holds every connector key. Machines hold only a token of their own, which the owner can revoke.
+One list of tools, usable from a CLI and from an MCP server. A hosted app, https://tools.uptonm.dev, makes every call to a service and holds every connector key. Machines hold only a token of their own, which the owner can revoke.
 
 ```
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
@@ -12,6 +12,8 @@ apps/mcp           the hosted app, on Next.js
   settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
+packages/graphite  Graphite's gt, and
+packages/tts       text to speech: these two run inside the CLI, on the machine that calls them
 packages/<service> one connector each: client.ts (the only file that talks to the service), operations/, tools/
 docs/setup.md      what each connector needs from its service
 scripts            writes docs/parity.md, the list of what's ported from home
@@ -65,6 +67,8 @@ dist/agent-tools linear list-my-issues --limit 5
 ```
 
 Commands that change something need `--confirm`. A flag set to `-` takes its text from what you pipe in: `cat body.md | agent-tools linear comment-on-issue --issue ENG-1 --body - --confirm`.
+
+`graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
 MCP clients connect to `/api/mcp` with a machine's token as the bearer, until agents have their own sign-in.
 

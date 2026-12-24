@@ -20,6 +20,12 @@
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
 10. **Say how to set it up** in `docs/setup.md`: the exact clicks, and which values `home` already has.
 
+## Add a tool that runs on the calling machine
+
+Some tools work on the machine that calls them, such as `packages/graphite` on the repository in the current folder. They run inside the CLI, signed in or not. The hosted app and MCP don't have them.
+
+They aren't connectors, because they have no key: export a list of tools, and add it to `packages/catalog/machine.ts`. Start other programs with `runProgram`, from `@agent-tools/internal/program`. It uses no shell, stops a program that takes too long, and says how to install a missing one. Text that isn't yours goes to stdin or as `--flag=value`, so it can't become a flag. The rules below hold here too. `tests/machine-tools.test.ts` tests them with fake programs.
+
 ## Rules for tools
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.

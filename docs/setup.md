@@ -52,3 +52,14 @@ For a new app:
 1. Open https://developer.spotify.com/dashboard and select **Create app**.
 2. Enter a name and description, `http://127.0.0.1:3000` as the redirect URI (it's never used), and tick **Web API**.
 3. Under **Settings**, copy the client ID, then select **View client secret** and copy that.
+
+## Graphite and text to speech
+
+These run on the machine you call them from, not in the hosted app, so there's nothing to save. Each machine needs the programs behind them:
+
+| Command    | macOS               | Debian or Ubuntu             |
+| ---------- | ------------------- | ---------------------------- |
+| `tts`      | `brew install lame` | `apt install espeak-ng lame` |
+| `graphite` | Graphite's `gt`     | Graphite's `gt`              |
+
+For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.

@@ -23,10 +23,10 @@ export type FieldValues<Fields extends ConnectorFields> = {
 
 /**
  * Where a connector's tools run. Only `hosted` works so far. `home-box` is for
- * services on the home network, and `machine` for tools that run inside the
- * CLI on the machine that calls them, with no key from the hosted app.
+ * services on the home network. Tools that run inside the CLI aren't connectors:
+ * see packages/catalog/machine.ts.
  */
-export type RunsOn = "hosted" | "home-box" | "machine";
+export type RunsOn = "hosted" | "home-box";
 
 export interface Connector {
   readonly service: Service;

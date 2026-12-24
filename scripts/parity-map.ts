@@ -1,3 +1,5 @@
+const DESTRUCTIVE_STACK = "Destructive, because it rewrites commits.";
+
 /**
  * Which tool covers each of home's commands. Add a line when you port one.
  * `note` says what the tool does differently on purpose.
@@ -66,6 +68,49 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
   "spotify playlist tracks": {
     tool: "spotify_list_playlist_tracks",
     note: "Uses Spotify's new address for this. Podcast episodes are left out; home listed them as tracks.",
+  },
+  "graphite stack list": {
+    tool: "graphite_list_branches",
+    note: "Reads `gt state`, which prints JSON, so there's no limit of 25 branches and no `raw`. Always shows every trunk.",
+  },
+  "graphite stack get": { tool: "graphite_get_branch" },
+  "graphite stack validate": {
+    tool: "graphite_check_branch",
+    note: "Lists only what's wrong.",
+  },
+  "graphite stack restack": {
+    tool: "graphite_restack_stack",
+    note: DESTRUCTIVE_STACK,
+  },
+  "graphite stack sync": {
+    tool: "graphite_sync_stack",
+    note: `${DESTRUCTIVE_STACK} Deleted branches are only named in \`output\`.`,
+  },
+  "graphite stack submit": {
+    tool: "graphite_submit_stack",
+    note: "Destructive, because it replaces the branches on GitHub. `--dry-run` is its own tool, graphite_preview_submit, which needs no confirmation.",
+  },
+  "graphite stack merge": {
+    tool: "graphite_merge_stack",
+    note: "Destructive, because a merge can't be taken back.",
+  },
+  "graphite branch parent": {
+    tool: "graphite_get_branch",
+    note: "One of its fields.",
+  },
+  "graphite branch children": {
+    tool: "graphite_get_branch",
+    note: "One of its fields.",
+  },
+  "graphite branch create": { tool: "graphite_create_branch" },
+  "graphite branch track": { tool: "graphite_track_branch" },
+  "graphite repo trunk": {
+    tool: "graphite_list_branches",
+    note: "The branch with `isTrunk`.",
+  },
+  "tts synth": {
+    tool: "tts_synthesize_speech",
+    note: "A read, because all it makes is the file it returns. Saves speech.mp3 in the current folder, not a temporary one, unless `--out` says where. Speech can be about four minutes long.",
   },
 };
 

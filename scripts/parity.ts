@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { catalog } from "@agent-tools/catalog";
+import { machineTools } from "@agent-tools/catalog/machine";
 import { z } from "zod";
 import { NOT_PORTED, PORTED } from "./parity-map";
 
@@ -24,6 +25,8 @@ const registrySchema = z.object({
   ),
 });
 
+const tools = [...catalog, ...machineTools];
+
 const home = process.argv[2];
 if (!home) throw new Error("Say where home is: bun run parity ../home");
 const registry = join(resolve(home), "apps/home/src/registry.ts");
@@ -42,14 +45,14 @@ for (const command of [PORTED, NOT_PORTED].flatMap(Object.keys)) {
   if (!known.has(command)) throw new Error(`home has no "${command}".`);
 }
 for (const { tool } of Object.values(PORTED)) {
-  if (!catalog.some(({ name }) => name === tool)) {
+  if (!tools.some(({ name }) => name === tool)) {
     throw new Error(`There is no tool ${tool}.`);
   }
 }
 
 function rowOf({ command, effect }: (typeof commands)[number]): string {
   const ported = PORTED[command];
-  const tool = catalog.find(({ name }) => name === ported?.tool);
+  const tool = tools.find(({ name }) => name === ported?.tool);
   const cells = [
     `\`${command}\``,
     effect,

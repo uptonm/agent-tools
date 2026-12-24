@@ -16,6 +16,7 @@
     "apps/cli": {
       "name": "@agent-tools/cli",
       "dependencies": {
+        "@agent-tools/catalog": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "openid-client": "6.9.1",
         "zod": "4.6.7",
@@ -47,14 +48,23 @@
       "name": "@agent-tools/catalog",
       "dependencies": {
         "@agent-tools/discord": "workspace:*",
+        "@agent-tools/graphite": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
+        "@agent-tools/tts": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
       },
     },
     "packages/discord": {
       "name": "@agent-tools/discord",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "packages/graphite": {
+      "name": "@agent-tools/graphite",
       "dependencies": {
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
@@ -75,6 +85,13 @@
     },
     "packages/spotify": {
       "name": "@agent-tools/spotify",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "packages/tts": {
+      "name": "@agent-tools/tts",
       "dependencies": {
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
@@ -113,6 +130,8 @@
 
     "@agent-tools/discord": ["@agent-tools/discord@workspace:packages/discord"],
 
+    "@agent-tools/graphite": ["@agent-tools/graphite@workspace:packages/graphite"],
+
     "@agent-tools/internal": ["@agent-tools/internal@workspace:packages/internal"],
 
     "@agent-tools/linear": ["@agent-tools/linear@workspace:packages/linear"],
@@ -122,6 +141,8 @@
     "@agent-tools/spotify": ["@agent-tools/spotify@workspace:packages/spotify"],
 
     "@agent-tools/tests": ["@agent-tools/tests@workspace:tests"],
+
+    "@agent-tools/tts": ["@agent-tools/tts@workspace:packages/tts"],
 
     "@agent-tools/vercel": ["@agent-tools/vercel@workspace:packages/vercel"],
 
