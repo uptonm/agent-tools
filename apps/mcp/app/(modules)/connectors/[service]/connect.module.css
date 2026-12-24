@@ -4,6 +4,6 @@
 }
 
 /* Nothing can be connected while the Home Connection has a problem. */
-.guide > :not(:empty):first-child + * {
+.guide > :has(> :global(.ls-alert)):first-child + * {
   display: none;
 }
