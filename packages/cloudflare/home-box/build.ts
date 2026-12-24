@@ -4,7 +4,7 @@ import type { CloudflareClient } from "../client";
 import { AUTOMATIC, createRecord } from "../operations/dns/records";
 import { type Keys, nameOf, type Setup } from "./names";
 
-/** A year. The Home box page shows the day it ends. */
+/** A year. The Home Connection page shows the day it ends. */
 const TOKEN_LASTS = "8760h";
 
 const idSchema = z.object({ id: z.string().min(1) });

@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 
+const PREFIX = "home-connection-";
+
 type Thing = "token" | "application" | "tunnel" | "record";
 
 /** What one run of the setup makes, and what is known of it so far. */
@@ -27,7 +29,11 @@ export interface Keys {
  * is made: whatever a run made right before it died, too early to note its ID,
  * can still be told from everything else.
  */
-export const newTag = () => randomBytes(8).toString("hex");
+export const newTag = () => `${PREFIX}${randomBytes(8).toString("hex")}`;
 
 /** The name of the service token, the application and the tunnel, and the comment on the DNS record. */
-export const nameOf = (tag: string) => `agent-tools-home-box-${tag}`;
+export const nameOf = (tag: string) =>
+  tag.startsWith(PREFIX)
+    ? `agent-tools-${tag}`
+    : // From before it was called Home Connection. Those things keep their name.
+      `agent-tools-home-box-${tag}`;

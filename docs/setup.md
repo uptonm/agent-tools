@@ -12,6 +12,8 @@ Go through the list from top to bottom. You can stop after any step: what you've
 8. [Connect agents](#agents), such as Muse, Claude and ChatGPT
 9. [Check and clean up](#check-and-clean-up)
 
+At the end is [Home Connection by hand](#home-connection-by-hand), for a machine that the command can't handle.
+
 Save each service's values at https://tools.uptonm.dev/connectors/add, on its own page. Saved keys are encrypted and never shown again.
 
 ## Install the CLI and sign in
@@ -119,7 +121,7 @@ You have to be an admin of the workspace. Linear's API can't do this with a pers
 
 ### Register Cloudflare
 
-One client serves both the Connect button and [setting up Home Connection](#3-set-it-up-with-cloudflare). That's why it has two redirect URLs.
+One client serves both the Connect button and [setting up Home Connection](#set-it-up). That's why it has two redirect URLs.
 
 You need the role Super Administrator, Administrator or OAuth Client Write in the account. Cloudflare's API can make a client too, but only with a token that you'd first have to make in the browser.
 
@@ -274,126 +276,62 @@ For the second one, the server has to know its own address. In the Vercel projec
 
 Local tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through Home Connection, which is a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.
 
-You need a Linux machine that is always on and can reach the devices, and a domain on Cloudflare. The commands are for x64. On a Raspberry Pi or another ARM machine, use `arm64` in the file name.
+You need:
 
-### 1. Install agent-tools on the machine
+- A Linux machine that is always on and can reach the devices, x64 or arm64, with Debian, Ubuntu or a system made from them, such as Raspberry Pi OS. For another one, there's [the way by hand](#home-connection-by-hand).
+- A domain on Cloudflare, and [the server's Cloudflare client](#register-cloudflare). The Connect button isn't needed.
+- Cloudflare's Zero Trust, which locks the address. If your account has never used that, open **Zero Trust** in the [Cloudflare dashboard](https://dash.cloudflare.com/) once. It asks for a team name, a plan and [payment details](https://developers.cloudflare.com/cloudflare-one/setup/), and the free plan is enough.
 
-```sh
-gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools --clobber
-sudo install -m 755 agent-tools /usr/local/bin/agent-tools
-```
+### Set it up
 
-Give it a user of its own, and sign that user in. Open the link it prints, on any device, check the code and press **Connect**.
-
-```sh
-sudo useradd --system --create-home --home-dir /var/lib/agent-tools agent-tools
-sudo -u agent-tools -H agent-tools login --app https://tools.uptonm.dev
-```
-
-### 2. Run `serve` as a service
-
-Save this as `/etc/systemd/system/agent-tools-serve.service`:
-
-```ini
-[Unit]
-Description=agent-tools serve
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-User=agent-tools
-Environment=HOME=/var/lib/agent-tools
-ExecStart=/usr/local/bin/agent-tools serve
-Restart=always
-RestartSec=5
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Don't give this service a writable path under `/var/lib/agent-tools`: `agent-tools upgrade` runs as root and trusts the login there.
+[Install the CLI and sign in](#install-the-cli-and-sign-in) on that machine, as your own user. Then run:
 
 ```sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now agent-tools-serve
-journalctl -u agent-tools-serve -n 5
+agent-tools home-connection install
 ```
 
-It should say `Listening on http://127.0.0.1:8765.` and `Home Connection doesn't run on this machine yet.` Only programs on the same machine can reach that port. The port has to stay 8765 for step 3.
+It looks first, shows what it will make, and asks. After that, sudo may ask for your password. Then it gives you a link, which you can open on any device:
 
-Requests older than a minute, or from more than 2 seconds in the future, are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
+1. **The sign-in.** The service gets one of its own, so that it doesn't use yours. Check the code and press **Connect**.
+2. **The Home Connection page.** If that page then shows **Go on to Home Connection**, press it. Otherwise open the second link that the command shows. It shows what will be made on Cloudflare: a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free. Select **Sign in to Cloudflare**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
 
-### 3. Set it up with Cloudflare
+The address is `home-connection.<your domain>`: in the domain that Agent Tools is in, or else in the only one you have on Cloudflare. If neither is clear, or that address is taken, nothing is made, and the page asks for another one. To choose it yourself from the start, select **Change**. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.connection.<your domain>`.
 
-This needs [the server's Cloudflare client](#register-cloudflare), but not the Connect button. It also needs Cloudflare's Zero Trust, which locks the address. If your account has never used that, open **Zero Trust** in the [Cloudflare dashboard](https://dash.cloudflare.com/) once. It asks for a team name, a plan and [payment details](https://developers.cloudflare.com/cloudflare-one/setup/), and the free plan is enough.
-
-First install `cloudflared` on the machine, which opens the tunnel. These are [Cloudflare's commands](https://pkg.cloudflare.com/) for Debian and Ubuntu, and from then on it's updated with the rest of the system.
-
-```sh
-sudo mkdir -p --mode=0755 /usr/share/keyrings
-curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
-echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
-sudo apt-get update && sudo apt-get install cloudflared
-```
-
-That's all for `cloudflared`: `serve` starts it, with the right token.
-
-1. Open https://tools.uptonm.dev/home-box. Choose it under **Machine**, and enter a new address in a domain that you have on Cloudflare, such as `home-box.<your domain>`. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.box.<your domain>`.
-2. Select **Show what it will make**, and read it. It's a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free.
-3. Select **Sign in to Cloudflare**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
-4. The page checks that the address refuses strangers. After that, the machine gets the tunnel's token from the app and opens the tunnel. The page should say **Online** within a few minutes.
+The command waits, and says when Home Connection is online. That takes a few minutes. If a step fails, it says which one and why. What's done stays, and running it again goes on from there.
 
 The address is locked before it exists, and leads nowhere until the lock was seen to work. You never see the two secrets, and neither is ever in a command or a log.
 
-If something goes wrong, the page says what:
+### If something goes wrong on the page
+
+It says what:
 
 - **A step failed.** What the run had made is deleted again. Start again.
 - **It couldn't clean up, or was cut off, or Cloudflare didn't say how a step went.** The page shows the name of what may still be there. The next setup deletes that first, and shows it in the plan. It only knows its own things, by the ID that Cloudflare gave them or by their random name, so it never touches anything else.
 - **Nothing was deleted, because something changed.** You've used the setup's things for something else, such as another address on its tunnel, another policy on its application, or its service token for another application. Undo that. Or select **Forget them**, and delete them in Cloudflare's dashboard yourself.
 - **The sign-in may still be active.** Nobody has it any more, but it's better ended: use the link on the page. Otherwise it runs out by itself. Cloudflare's docs don't say how long that takes. It tells the app at each sign-in, and the page shows the time.
-- **It keeps waiting for the machine.** `serve` looks for its tunnel for half an hour after it starts. Check that agent-tools is up to date and `cloudflared` is installed, restart it with `sudo systemctl restart agent-tools-serve`, and see what `journalctl -u agent-tools-serve -n 20` says.
+- **Not finished.** Cloudflare is ready, but the machine doesn't open its tunnel. Run `agent-tools home-connection install` there again: it repairs what's missing, starts the service again, or says what's wrong.
 - **Cloudflare refuses the service token although it's right.** Look at **Security**, **Events** in the dashboard. Its bot protection may be blocking the hosted app, and then needs an exception for this address.
 
-### Or make the tunnel by hand
+### The commands
 
-Instead of step 3, for when it doesn't work, or when you want other names or another port. Do these in this order. The lock comes before the address works, so the address is never open.
+Each starts with `agent-tools home-connection`.
 
-**Make the service token**
+| Command     | What it does                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `install`   | Sets it up. Run again, it repairs what's missing and leaves the rest alone. `--dry-run` stops after the plan |
+| `status`    | Says what works, what doesn't, and what to do about it                                                       |
+| `upgrade`   | Brings it to the newest release. The service finishes its running calls first, then starts again             |
+| `logs`      | Shows the last lines of the service. `--follow` goes on with new ones                                        |
+| `uninstall` | Takes away what `install` made, and nothing else. It says what stays at Cloudflare                           |
 
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Zero Trust**, **Access controls**, **Service credentials**, **Service Tokens**, and select **Create Service Token**.
-2. Name it `agent-tools`, pick a duration, and select **Generate token**.
-3. Copy the client ID and the client secret into your password manager. Cloudflare shows the secret once. Note the day it expires.
-
-**Lock the address**
-
-Pick an address, such as `home-box.<your domain>`.
-
-1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
-2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
-3. Leave **401 Response for Service Auth policies** off. The Home Connection page only sends the token to an address where it recognizes Cloudflare Access.
-
-**Make the tunnel**
-
-1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-box`.
-2. Pick your operating system and run the commands it shows on the machine. They run `cloudflared` as a service that starts with the machine.
-3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the same address, and `http://127.0.0.1:8765` as the service URL. If `serve` runs with another `--port`, use that.
-
-`systemctl status cloudflared` on the machine should say `active`, and the dashboard should call the tunnel `Healthy`. Don't set cloudflared's log level to `debug`: it would log the service token.
-
-**Connect the two**
-
-1. Open https://tools.uptonm.dev/home-box and then **Or make the tunnel by hand**. Choose it under **Machine**, and enter the address, the client ID and the client secret.
-2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
-3. The page should then say **Online**.
+- **For scripts and agents:** without a terminal, `install` and `uninstall` need `--yes`, and sudo has to work without a password. `--json` prints a line of JSON for each thing. The exit code is 0 when it works, 1 when it doesn't or nothing was changed, and 2 when you have to go on at the website.
+- **What it made** is listed in `/etc/agent-tools/home-connection.json`, which only root can change. `uninstall` goes by that list. It keeps a file that was changed since, and says so.
+- **If you set it up by hand before**, `install` finds that and says what it found. It changes nothing without `--use-existing`. With that, it uses what's there as it is and adds what's missing. `uninstall` never takes away what you made yourself.
 
 ### Afterwards
 
-- **To update the machine**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A machine with v21 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. It never updates itself. The Home Connection page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
-- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then open **Replace Cloudflare's** on the Home Connection page, enter it there, and delete the old one on Cloudflare.
+- **To update the machine**, run `agent-tools home-connection upgrade` on it. It never updates itself. `agent-tools upgrade` only updates your own CLI. The Home Connection page says when the machine is older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
+- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#make-the-tunnel-by-hand) and add it to the application's policy. Then open **Replace Cloudflare's** on the Home Connection page, enter it there, and delete the old one on Cloudflare.
 - **To replace our token**, select **Replace Agent Tools' own**. The machine picks up the new one by itself.
 - **To start over, or for another machine or address**, open **Remove Home Connection…** and select **Remove Home Connection**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the machine: within a minute or two it notices that its tunnel is gone, and opens the new one.
 - **If the machine is lost**, revoke it on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
@@ -584,3 +522,111 @@ A disconnected agent stays out, even if you approve it on Clerk's page again. **
    - the project `agent-tools-rehearsal`, under its **Settings**. Don't confuse it with `agent-tools`, the real one.
    - the Neon database `agent-tools-rehearsal-db`, under **Storage**.
    - the trust rule `agent-tools-rehearsal`: run `vercel oidc-policies list`, then `vercel oidc-policies delete` with its ID.
+
+## Home Connection by hand
+
+For a Linux machine that `agent-tools home-connection install` can't handle, such as one without `apt`, `sudo` or systemd. This makes the same things with the same names, so the command recognizes them later. The commands are for x64. On a Raspberry Pi or another ARM machine, use `arm64` in the file name.
+
+### Install agent-tools and sign it in
+
+```sh
+gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools --clobber
+sudo install -m 755 agent-tools /usr/local/bin/agent-tools
+```
+
+Give it a user of its own, and sign that user in. Open the link it prints, on any device, check the code and press **Connect**.
+
+```sh
+sudo useradd --system --create-home --home-dir /var/lib/agent-tools agent-tools
+cd / && sudo -u agent-tools -H agent-tools login --app https://tools.uptonm.dev
+```
+
+### Run `serve` as a service
+
+Save this as `/etc/systemd/system/agent-tools-serve.service`. Without systemd, run `agent-tools serve` as the user `agent-tools` with whatever your system has for that.
+
+```ini
+[Unit]
+Description=agent-tools serve
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=agent-tools
+Environment=HOME=/var/lib/agent-tools
+ExecStart=/usr/local/bin/agent-tools serve
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Don't give this service a writable path under `/var/lib/agent-tools`: `agent-tools upgrade` runs as root and trusts the login there.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now agent-tools-serve
+journalctl -u agent-tools-serve -n 5
+```
+
+It should say `Listening on http://127.0.0.1:8765.` and `Home Connection doesn't run on this machine yet.` Only programs on the same machine can reach that port. The port has to stay 8765 for the setup on the page.
+
+Requests older than a minute, or from more than 2 seconds in the future, are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
+
+### Install cloudflared
+
+It opens the tunnel. These are [Cloudflare's commands](https://pkg.cloudflare.com/) for Debian and Ubuntu, and that page has the ones for other systems. From then on it's updated with the rest of the system.
+
+```sh
+sudo mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+sudo apt-get update && sudo apt-get install cloudflared
+```
+
+That's all: `serve` starts it, with the right token. Go on at the page, as under [Set it up](#set-it-up). If the page keeps waiting for the machine, restart the service with `sudo systemctl restart agent-tools-serve`: it looks for its tunnel for half an hour after it starts.
+
+### Update it by hand
+
+```sh
+cd / && sudo env HOME=/var/lib/agent-tools agent-tools upgrade
+```
+
+Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A machine with v21 or older can't do this yet: repeat the first two commands under [Install agent-tools](#install-agent-tools-and-sign-it-in) once, then run `sudo systemctl restart agent-tools-serve`.
+
+### Make the tunnel by hand
+
+Instead of the setup on the page, for when it doesn't work, or when you want other names or another port. Do these in this order. The lock comes before the address works, so the address is never open.
+
+**Make the service token**
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Zero Trust**, **Access controls**, **Service credentials**, **Service Tokens**, and select **Create Service Token**.
+2. Name it `agent-tools`, pick a duration, and select **Generate token**.
+3. Copy the client ID and the client secret into your password manager. Cloudflare shows the secret once. Note the day it expires.
+
+**Lock the address**
+
+Pick an address, such as `home-connection.<your domain>`.
+
+1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
+2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
+3. Leave **401 Response for Service Auth policies** off. The Home Connection page only sends the token to an address where it recognizes Cloudflare Access.
+
+**Make the tunnel**
+
+1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-connection`.
+2. Pick your operating system and run the commands it shows on the machine. They run `cloudflared` as a service that starts with the machine.
+3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the same address, and `http://127.0.0.1:8765` as the service URL. If `serve` runs with another `--port`, use that.
+
+`systemctl status cloudflared` on the machine should say `active`, and the dashboard should call the tunnel `Healthy`. Don't set cloudflared's log level to `debug`: it would log the service token.
+
+**Connect the two**
+
+1. Open https://tools.uptonm.dev/home-connection and then **Set it up by hand**. Choose the machine under **Machine**, and enter the address, the client ID and the client secret.
+2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
+3. The page should then say **Online**.

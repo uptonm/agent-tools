@@ -122,7 +122,7 @@ function Outcome({ request, next }: { request: Asked; next: Next }) {
     >
       {next && (
         <Button
-          href={`/home-box?machine=${request.machineId}`}
+          href={`/home-connection?machine=${request.machineId}`}
           variant="primary"
           size="touch"
           block

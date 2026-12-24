@@ -48,7 +48,13 @@ export async function findHomeBox(userId: string) {
     /** Whether the setup with Cloudflare made the tunnel. */
     isOurTunnel: box.encryptedTunnelToken !== null,
     lastSeenAt: box.lastSeenAt,
-    machine: { name: machine.name, revokedAt: machine.revokedAt },
+    machine: {
+      id: machine.id,
+      name: machine.name,
+      /** When it last asked us something. `serve` does that until its tunnel is open. */
+      lastSeenAt: machine.lastSeenAt,
+      revokedAt: machine.revokedAt,
+    },
   };
 }
 

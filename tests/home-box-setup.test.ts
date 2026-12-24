@@ -18,7 +18,8 @@ import { type LocalStack, startLocalStack } from "./local-stack";
  * everything that can go wrong at Cloudflare.
  */
 
-const HOST = "home-box.example.com";
+/** The app is at tools.example.com, so this is the usual address. */
+const HOST = "home-connection.example.com";
 const EVERYTHING = "Everything is made on Cloudflare.";
 const ENDED = "The sign-in there has ended.";
 const UNDONE = "What it had made is deleted again.";
@@ -69,12 +70,12 @@ beforeEach(async () => {
 });
 
 const at = ({ pathname, search }: URL) => pathname + search;
-const seeAt = async (browser: Browser, path = "/home-box") =>
+const seeAt = async (browser: Browser, path = "/home-connection") =>
   visible(await (await browser.open(path)).text());
 
-/** The first form, filled in. Returns the page with the plan. */
-const pathOfPlan = (hostname = HOST, machineId = boxId) =>
-  `/home-box/cloudflare?${new URLSearchParams({ machineId, hostname })}`;
+/** The page with the plan. Without a hostname, it's the usual address. */
+const pathOfPlan = (hostname = "", machineId = boxId) =>
+  `/home-connection/cloudflare?${new URLSearchParams({ machineId, hostname })}`;
 
 /** Agrees to a plan, and returns where that leads: Cloudflare's sign-in, or back here. */
 async function agree(browser: Browser, path = pathOfPlan()): Promise<URL> {
@@ -86,7 +87,7 @@ async function agree(browser: Browser, path = pathOfPlan()): Promise<URL> {
 async function follow(browser: Browser, url: URL) {
   const response = await browser.open(at(url));
   const next = new URL(response.headers.get("location") ?? "", stack.app);
-  expect(next.pathname).toBe("/home-box");
+  expect(next.pathname).toBe("/home-connection");
   return seeAt(browser, at(next));
 }
 
@@ -96,8 +97,8 @@ const setUp = async (browser: Browser, path = pathOfPlan()) =>
 
 /** Presses "Check now" while the page checks the lock or waits for the box. */
 async function checkNow(browser: Browser) {
-  const { response } = await browser.submit("/home-box", "Check now");
-  return seeAt(browser, response.headers.get("location") ?? "/home-box");
+  const { response } = await browser.submit("/home-connection", "Check now");
+  return seeAt(browser, response.headers.get("location") ?? "/home-connection");
 }
 
 const tokensOf = async (machine: typeof box) =>
@@ -108,11 +109,18 @@ const tokensOf = async (machine: typeof box) =>
     })
   ).json();
 
+const statusFor = async (machine: typeof box) =>
+  (
+    await fetch(`${stack.app}/api/home-box/status`, {
+      headers: { authorization: `Bearer ${await machine.token()}` },
+    })
+  ).json();
+
 const savedSetup = async () =>
   (await database.query("select * from home_box_setups")).rows[0];
 
 const nameIn = (page: string) =>
-  page.match(/agent-tools-home-box-[0-9a-f]{16}/)?.[0] ?? "no name";
+  page.match(/agent-tools-home-connection-[0-9a-f]{16}/)?.[0] ?? "no name";
 
 test("one action: from an empty page to a call through the new tunnel", async () => {
   const assistant = startFakeHomeAssistant();
@@ -127,8 +135,11 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   const browser = clients.createBrowser(OWNER);
 
   const start = await seeAt(browser);
-  expect(start).toContain("Show what it will make");
-  const plan = await seeAt(browser, pathOfPlan());
+  expect(start).toContain("agent-tools home-connection install");
+  expect(start).toContain("Waiting for your machine…");
+  // The link that the command shows.
+  const led = await browser.open(`/home-connection?machine=${boxId}`);
+  const plan = await seeAt(browser, led.headers.get("location") ?? "");
   const [, steps = ""] =
     plan.match(/What it makes on Cloudflare(.*?)<\/form>/s) ?? [];
   for (const text of [
@@ -136,7 +147,8 @@ test("one action: from an empty page to a call through the new tunnel", async ()
     "one service token",
     "A tunnel",
     "a DNS record",
-    HOST,
+    "home-connection.[your domain]",
+    "in the domain that Agent Tools itself runs on, or else in your only domain",
     "port 8765",
   ]) {
     expect(steps).toContain(text);
@@ -148,10 +160,15 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   expect(page.origin + page.pathname).toBe(
     "https://dash.cloudflare.com/oauth2/auth",
   );
+  // Also the reads, which the server's client has as required ones.
   expect(page.searchParams.get("scope")?.split(" ").sort()).toEqual([
+    "access-app.read",
     "access-app.write",
+    "access-policy.read",
     "access-policy.write",
+    "access-service-token.read",
     "access-service-token.write",
+    "argotunnel.read",
     "argotunnel.write",
     "dns.write",
     "zone.read",
@@ -166,8 +183,17 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   const done = await follow(browser, back);
   expect(done).toContain(`${EVERYTHING} ${ENDED}`);
   expect(stateOn(done)).toBe("Checking the lock");
+  // Its machine is known, so starting again doesn't wait for one.
+  expect(done).toContain("Start again");
+  expect(done).not.toContain("Waiting for your machine…");
   expect(stack.cloudflare.activeGrants()).toEqual([]);
   expect(await tokensOf(box)).toEqual({ token: null });
+  // The command on the machine at home can say what it waits for.
+  expect(await statusFor(box)).toMatchObject({
+    state: "unlocked",
+    you: { id: boxId },
+    machine: { id: boxId },
+  });
 
   const open = await checkNow(browser);
   expect(open).toContain("Not yet: Cloudflare Access isn't protecting");
@@ -250,6 +276,210 @@ test("one action: from an empty page to a call through the new tunnel", async ()
   await assistant.stop();
 }, 60_000);
 
+test("the command's link chooses its machine, and nothing else happens", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const usual = await seeAt(browser);
+  const placeOf = async (search: string) => {
+    const { headers } = await browser.open(`/home-connection?${search}`);
+    return headers.get("location");
+  };
+  expect(await placeOf(`machine=${boxId}`)).toBe(
+    `/home-connection/cloudflare?machineId=${boxId}`,
+  );
+
+  // Someone else's, one that nobody has, and no ID at all.
+  const foreign = crypto.randomUUID();
+  await database.query(
+    `insert into machines (id, user_id, name, system, token_hash)
+     values ($1, 'user_stranger', 'foreign-machine', 'linux', 'no-hash')`,
+    [foreign],
+  );
+  const count = usual.length;
+  for (const id of [foreign, crypto.randomUUID(), "x", ""]) {
+    expect(await placeOf(`machine=${id}`)).toBeNull();
+    const page = await seeAt(browser, `/home-connection?machine=${id}`);
+    expect(page).toContain("agent-tools home-connection install");
+    expect(page).not.toContain("foreign-machine");
+    expect(Math.abs(page.length - count)).toBeLessThan(500);
+  }
+  await database.query("delete from machines where id = $1", [foreign]);
+  await database.query("update machines set revoked_at = now() where id = $1", [
+    boxId,
+  ]);
+  expect(await placeOf(`machine=${boxId}`)).toBeNull();
+
+  expect(await savedSetup()).toBeUndefined();
+  const homes = await database.query("select * from home_boxes");
+  expect(homes.rows).toEqual([]);
+  expect(stack.cloudflare.state.changes).toEqual([]);
+});
+
+test("the pages' old address leads to the new one and nowhere else, and the callback isn't moved", async () => {
+  const placeOf = async (path: string, browser?: Browser) => {
+    const { headers } = await (browser
+      ? browser.open(path)
+      : fetch(stack.app + path, { redirect: "manual" }));
+    return new URL(headers.get("location") ?? "", stack.app);
+  };
+  const nobody = clients.createBrowser();
+  const signIn = stack.clerk.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL;
+  const searches = [
+    "",
+    `?machine=${boxId}`,
+    "?machine=a&hostname=",
+    "?to=https://evil.example",
+    "?//evil.example",
+    "?machine=/%5Cevil.example%0d%0aLocation:%20//evil.example",
+  ];
+  for (const page of ["", "/cloudflare"]) {
+    for (const search of searches) {
+      const to = await placeOf(`/home-box${page}${search}`);
+      expect(to.origin + to.pathname).toBe(
+        `${stack.app}/home-connection${page}`,
+      );
+      // The same values. How they're written may differ.
+      expect([...to.searchParams]).toEqual([...new URLSearchParams(search)]);
+      const { origin, pathname } = await placeOf(at(to), nobody);
+      expect(origin + pathname).toBe(signIn);
+    }
+  }
+  for (const path of [
+    "//evil.example/home-box",
+    "/home-box//evil.example",
+    "/home-box/%2F%2Fevil.example",
+    "/home-box%2F%2Fevil.example",
+    "/home-box/%5Cevil.example",
+    "/home-box@evil.example",
+    "/home-box/cloudflare//evil.example",
+  ]) {
+    expect((await placeOf(path)).origin).toBe(stack.app);
+  }
+
+  // Cloudflare only sends the browser back to the address it has. The callback
+  // answers there itself: this sign-in wasn't started by this browser.
+  const callback = "/home-box/cloudflare/callback?code=a&state=b";
+  const owner = clients.createBrowser(OWNER);
+  const answered = await placeOf(callback, owner);
+  expect(answered.pathname).toBe("/home-connection");
+  expect(await seeAt(owner, at(answered))).toContain(
+    "This sign-in was not started here",
+  );
+  const { origin, pathname } = await placeOf(callback, nobody);
+  expect(origin + pathname).toBe(signIn);
+  expect(stack.cloudflare.state.changes).toEqual([]);
+});
+
+test("the forms suggest a Linux machine, or else the one chosen before", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const suggested = async (path = "/home-connection") => {
+    const page = await (await browser.open(path)).text();
+    const options = [...page.matchAll(/<option[^>]*>/g)].map(String);
+    const chosen = options.filter((option) => option.includes("selected"));
+    return chosen.map((option) => option.match(/value="([^"]+)"/)?.[1]);
+  };
+  const { rows } = await database.query("select id from machines");
+  const other = rows.map(({ id }) => id).find((id) => id !== boxId);
+  await database.query(
+    "update machines set system = case when id = $1 then 'darwin' else 'linux' end",
+    [boxId],
+  );
+  try {
+    expect(await suggested()).toEqual([other, other]);
+    const changed = `/home-connection?machine=${boxId}&hostname=`;
+    expect(await suggested(changed)).toEqual([boxId, boxId]);
+    expect(await seeAt(browser, pathOfPlan())).toContain("macOS, signed in");
+  } finally {
+    await database.query("update machines set system = 'linux'");
+  }
+});
+
+test("when the usual address is taken, nothing is made or replaced, and the owner chooses", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const { state } = stack.cloudflare;
+  // Each made by hand, and without the others.
+  const ways: [string, () => unknown][] = [
+    [
+      `${HOST} already leads somewhere.`,
+      () => {
+        const records = state.records[idOf("example.com")] ?? [];
+        const [first] = structuredClone(records);
+        if (first) records.push({ ...first, id: idOf("theirs"), name: HOST });
+      },
+    ],
+    [
+      `There's already an Access application for ${HOST}.`,
+      () => {
+        const [first] = structuredClone(state.applications);
+        const theirs = { id: "theirs", domain: HOST, destinations: [] };
+        if (first) state.applications.push({ ...first, ...theirs });
+      },
+    ],
+    [
+      `already has a route for ${HOST}.`,
+      () =>
+        state.routes.set(state.tunnels[0]?.id ?? "", [
+          { hostname: HOST, service: "http://nas" },
+        ]),
+    ],
+  ];
+  for (const [why, take] of ways) {
+    stack.cloudflare.reset();
+    take();
+    before = everything();
+    const page = await setUp(browser);
+    expect(page).toContain(why);
+    expect(page).toContain("The machine, and an address for it");
+    expect(state.changes).toEqual([]);
+    expect(everything()).toEqual(before);
+  }
+
+  const done = await setUp(browser, pathOfPlan("other.example.com"));
+  expect(done).toContain(EVERYTHING);
+  expect((await savedSetup()).made.hostname).toBe("other.example.com");
+});
+
+test("an address in use stays as it is", async () => {
+  const browser = clients.createBrowser(OWNER);
+  await setUp(browser, pathOfPlan("home-box.example.com"));
+  await checkNow(browser);
+  const addresses = async () =>
+    (await database.query("select address from home_boxes")).rows;
+  const old = [{ address: "https://home-box.example.com" }];
+  expect(await addresses()).toEqual(old);
+  const changes = stack.cloudflare.state.changes.length;
+
+  // The command's link, and saving something else.
+  const led = await browser.open(`/home-connection?machine=${boxId}`);
+  expect(led.headers.get("location")).toBeNull();
+  await browser.submit("/home-connection", ">Replace Agent Tools&#x27; own<");
+  // A plan from before it was there.
+  expect(stack.cloudflare.approve(await agree(browser)).pathname).toBe(
+    "/home-box/cloudflare/callback",
+  );
+  expect(await addresses()).toEqual(old);
+  expect(stack.cloudflare.state.changes).toHaveLength(changes);
+});
+
+test("a machine that isn't in touch is shown as not finished, with the command that repairs it", async () => {
+  const browser = clients.createBrowser(OWNER);
+  await setUp(browser);
+  await tokensOf(box);
+  const starting = await checkNow(browser);
+  expect(stateOn(starting)).toBe("Starting");
+  expect(starting).not.toContain("home-connection install");
+  await database.query(
+    "update machines set last_seen_at = now() - interval '4 minutes' where id = $1",
+    [boxId],
+  );
+  const page = await seeAt(browser);
+  expect(stateOn(page)).toBe("Not finished");
+  expect(page).toContain("hasn't opened the tunnel");
+  expect(page).toContain("agent-tools home-connection install");
+  // The service runs again.
+  await tokensOf(box);
+  expect(stateOn(await seeAt(browser))).toBe("Starting");
+});
+
 test("no agent can set up the home box", async () => {
   const token = await laptop.token();
   const { tools } = await clients.callMcp(token, "assistant_get_config", {});
@@ -276,7 +506,7 @@ test("no agent can set up the home box", async () => {
       status: 200,
       to: expect.anything(),
     });
-    expect(headers.get("location") ?? "").not.toContain("/home-box");
+    expect(headers.get("location") ?? "").not.toContain("/home-connection");
   }
   // The owner's own form, sent by somebody else.
   const owner = clients.createBrowser(OWNER);
@@ -322,10 +552,23 @@ test("only the browser that agreed to a plan can finish it, and only with every 
   body.set("plan", `${String(body.get("plan")).slice(0, -4)}AAAA`);
   const forged = await browser.open(pathOfPlan(), { method: "POST", body });
   expect(
-    await seeAt(browser, forged.headers.get("location") ?? "/home-box"),
+    await seeAt(browser, forged.headers.get("location") ?? "/home-connection"),
   ).toContain("That didn't come from the plan on this page.");
   expect(stack.cloudflare.state.changes).toEqual([]);
   expect(await tokensOf(box)).toEqual({ token: null });
+});
+
+test("it works when Cloudflare gives the permissions to write without those to read", async () => {
+  const browser = clients.createBrowser(OWNER);
+  const page = await agree(browser);
+  const back = stack.cloudflare.approve(page, {
+    without: [
+      ...["argotunnel.read", "access-app.read"],
+      ...["access-policy.read", "access-service-token.read"],
+    ],
+  });
+  expect(await follow(browser, back)).toContain(`${EVERYTHING} ${ENDED}`);
+  expect(stack.cloudflare.activeGrants()).toEqual([]);
 });
 
 test("an address that can't work isn't even planned", async () => {
@@ -334,7 +577,7 @@ test("an address that can't work isn't even planned", async () => {
   for (const [hostname, machineId] of [
     ["example.com", boxId],
     ["home-box", boxId],
-    ["home box.example.com", boxId],
+    ["home connection.example.com", boxId],
     ["*.example.com", boxId],
     ["home-box.example.com/path", boxId],
     [HOST, crypto.randomUUID()],
@@ -346,7 +589,7 @@ test("an address that can't work isn't even planned", async () => {
   expect(rows.length).toBeGreaterThan(1);
   // People paste addresses.
   expect(
-    await seeAt(browser, pathOfPlan(" https://Home-Box.example.com/ ")),
+    await seeAt(browser, pathOfPlan(" https://Home-Connection.example.com/ ")),
   ).toContain(`>${HOST}<`);
 });
 
@@ -391,7 +634,9 @@ test("it stops when things aren't as planned, and makes nothing", async () => {
   );
   // Not a page: what's saved here can't be opened.
   const response = await browser.open(at(saved));
-  expect(response.headers.get("location")).toStartWith("/home-box?notice=");
+  expect(response.headers.get("location")).toStartWith(
+    "/home-connection?notice=",
+  );
   await database.query("delete from home_boxes");
   expect(stack.cloudflare.activeGrants()).toEqual([]);
   expect(stack.cloudflare.state.changes).toEqual([]);
@@ -553,12 +798,12 @@ test("a setup that isn't finished can't become the home box later", async () => 
   const { ids } = (await savedSetup()).made;
   // Another tab that still checks the lock.
   const check = async () => {
-    const page = await (await browser.open("/home-box")).text();
+    const page = await (await browser.open("/home-connection")).text();
     const body = new FormData();
     for (const [name, value] of findForm(page, "Check now").hidden) {
       body.append(name, value);
     }
-    return () => browser.open("/home-box", { method: "POST", body });
+    return () => browser.open("/home-connection", { method: "POST", body });
   };
   const checkInOtherTab = await check();
 
@@ -578,7 +823,7 @@ test("a setup that isn't finished can't become the home box later", async () => 
   const kept = everything();
 
   // The owner takes care of it, and starts over at another address.
-  await browser.submit("/home-box", "Forget them");
+  await browser.submit("/home-connection", "Forget them");
   expect(everything()).toEqual(kept);
   expect(await seeAt(browser)).not.toContain("still be on Cloudflare");
   const other = pathOfPlan("home-box-2.example.com");
@@ -629,7 +874,7 @@ test("the DNS tools leave the address alone while it's being set up", async () =
 test("a run that died halfway blocks nothing, and the next one deletes what it left", async () => {
   const browser = clients.createBrowser(OWNER);
   const died = await seeAt(browser, pathOfPlan());
-  expect(died).toContain("agent-tools-home-box-");
+  expect(died).toContain("agent-tools-home-connection-");
   await setUp(browser);
   // As if it had died before it could note its last IDs, or end its sign-in.
   await database.query(
@@ -656,7 +901,7 @@ test("a run that died halfway blocks nothing, and the next one deletes what it l
   expect(nameIn(plan)).toBe(old);
 
   // Something that looks the same, but that this app didn't make.
-  const lookalike = "agent-tools-home-box-0000000000000000";
+  const lookalike = "agent-tools-home-connection-0000000000000000";
   stack.cloudflare.state.tunnels.push({
     ...(left.tunnels[0] as (typeof left.tunnels)[number]),
     ...{ id: crypto.randomUUID(), name: lookalike },
@@ -672,6 +917,29 @@ test("a run that died halfway blocks nothing, and the next one deletes what it l
   expect(now.applications).toHaveLength(before.applications.length + 1);
   expect(now.serviceTokens).toHaveLength(before.serviceTokens.length + 1);
   expect(stack.cloudflare.state.everOpen).toEqual([]);
+});
+
+test("what was set up under the old name is named so, and deleted by the next setup", async () => {
+  const browser = clients.createBrowser(OWNER);
+  await setUp(browser);
+  await checkNow(browser);
+  const { made } = await savedSetup();
+  const tag = "0123456789abcdef";
+  const old = `agent-tools-home-box-${tag}`;
+  const renamed = JSON.stringify(everything()).replaceAll(
+    nameOf(made.tag),
+    old,
+  );
+  Object.assign(stack.cloudflare.state, JSON.parse(renamed));
+  await database.query("update home_box_setups set made = $1", [
+    JSON.stringify({ ...made, tag }),
+  ]);
+  await browser.submit("/home-connection", "Remove Home Connection");
+  expect(await seeAt(browser)).toContain(old);
+  expect(await seeAt(browser, pathOfPlan())).toContain(old);
+  expect(await setUp(browser)).toContain(EVERYTHING);
+  expect(JSON.stringify(everything())).not.toContain(old);
+  expect(everything().tunnels).toHaveLength(before.tunnels.length + 1);
 });
 
 test("two at once: one runs, and the other changes nothing", async () => {
@@ -700,7 +968,7 @@ test("removing the home box and setting it up again, at the same address", async
 
   // While there's a home box, no setup is offered, and one that was planned before is refused.
   expect(await seeAt(browser)).not.toContain("Show what it will make");
-  await browser.submit("/home-box", "Remove Home Connection");
+  await browser.submit("/home-connection", "Remove Home Connection");
   expect(await tokensOf(box)).toEqual({ token: null });
   expect(await seeAt(browser)).toContain(`${nameOf(first.made.tag)}`);
 
@@ -719,7 +987,7 @@ test("removing the home box and setting it up again, at the same address", async
   expect(stack.cloudflare.state.everOpen).toEqual([]);
 
   // Somebody built on the old one: then nothing is deleted, and nothing new is made.
-  await browser.submit("/home-box", "Remove Home Connection");
+  await browser.submit("/home-connection", "Remove Home Connection");
   const [record] = stack.cloudflare.state.records[idOf("example.com")] ?? [];
   if (!record) throw new Error("No records.");
   const content = `${second.made.ids.tunnel}.cfargotunnel.com`;
@@ -765,7 +1033,7 @@ test("the same running box opens the new tunnel after a second setup", async () 
   const first = await savedSetup();
 
   // The old cloudflared is still connected, and connects again whenever it's cut off.
-  await browser.submit("/home-box", "Remove Home Connection");
+  await browser.submit("/home-connection", "Remove Home Connection");
   expect(await setUp(browser)).toContain(EVERYTHING);
   expect(JSON.stringify(everything())).not.toContain(nameOf(first.made.tag));
   await waitUntilOnline();
@@ -801,7 +1069,7 @@ test("a connected box keeps its tunnel when it's removed, and closes it when it'
     (await fetch(`http://${status}/ready`).catch(() => undefined))?.ok ?? false;
 
   // The next setup deletes this tunnel, and that's how the box notices.
-  await browser.submit("/home-box", "Remove Home Connection");
+  await browser.submit("/home-connection", "Remove Home Connection");
   await Bun.sleep(1_500);
   expect(await isOpen()).toBe(true);
   expect(serve.output()).not.toContain("Looking again.");
@@ -868,13 +1136,18 @@ test("without the server's client, only the way by hand is there, and nothing sa
   await stack.deploy({});
   try {
     const page = await seeAt(browser);
+    expect(page).toContain("agent-tools home-connection install");
     expect(page).toContain("Check and save");
-    expect(page).not.toMatch(/by hand|Show what it will make/);
+    expect(page).not.toContain("Show what it will make");
+    // The command's link leads to the form, with its machine.
+    const led = await seeAt(browser, `/home-connection?machine=${boxId}`);
+    expect(led).toContain("The tunnel to it");
+    expect(led).not.toContain("home-connection install");
     expect(page).not.toMatch(/Server setup|isn't (set|available)/);
 
     const plan = await browser.open(pathOfPlan());
     expect(new URL(plan.headers.get("location") ?? "", stack.app).href).toBe(
-      `${stack.app}/home-box`,
+      `${stack.app}/home-connection`,
     );
     // Somebody was at Cloudflare while the client was taken away.
     expect(await follow(browser, back)).toContain(

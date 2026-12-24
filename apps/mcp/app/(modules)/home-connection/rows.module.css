@@ -1,0 +1,5 @@
+/* The kit cuts long text off in a row. These have to be readable in full. */
+.whole :global(.ls-trunc) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

@@ -24,7 +24,7 @@ const connectors: Module = {
 const agents: Module = { label: "Agents", path: "/agents", icon: "bot" };
 const homeConnection: Module = {
   label: "Home Connection",
-  path: "/home-box",
+  path: "/home-connection",
   icon: "home",
 };
 const machines: Module = {

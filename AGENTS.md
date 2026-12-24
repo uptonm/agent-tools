@@ -60,7 +60,7 @@ A connector that asks for keys today has values saved. A key can't become an OAu
 
 ## Add a local connector
 
-In everything a person reads, this way home is called Home Connection, its connectors are local, and the computer it runs on is the machine at home. Code, routes, error codes and the database still say `home-box`.
+In everything a person reads, this way home is called Home Connection, its connectors are local, and the computer it runs on is the machine at home. The names it makes on Cloudflare and its pages' address say `home-connection`. Code, the API's routes, Cloudflare's callback, error codes and the database still say `home-box`.
 
 For a device at home, which the hosted app can't reach. The hosted app sends the call and the saved values through a Cloudflare Tunnel to `agent-tools serve`, which runs the same tool there. `packages/assistant` is the one to copy. Follow the steps above, except:
 

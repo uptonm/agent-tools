@@ -77,19 +77,19 @@ const disconnectAssistant = async () => {
   return readPage(response.headers.get("location") ?? "");
 };
 /** A page's HTML, without the marks React puts between pieces of text. */
-async function readPage(path = "/home-box"): Promise<string> {
+async function readPage(path = "/home-connection"): Promise<string> {
   const page = await createBrowser(OWNER).open(path);
   return (await page.text()).replaceAll("<!-- -->", "");
 }
 
-/** Fills in a form on the Home box page and returns what the page then says. */
+/** Fills in a form on the Home Connection page and returns what the page then says. */
 async function submit(marker: string, fields: Record<string, string> = {}) {
   const { response } = await createBrowser(OWNER).submit(
-    "/home-box",
+    "/home-connection",
     marker,
     fields,
   );
-  return readPage(response.headers.get("location") ?? "/home-box");
+  return readPage(response.headers.get("location") ?? "/home-connection");
 }
 
 async function machineIds(): Promise<{ laptop: string; box: string }> {
@@ -108,6 +108,14 @@ const setUp = async (fields: Record<string, string> = {}) =>
     accessExpiresOn: "2027-12-24",
     ...fields,
   });
+
+/** What a machine's CLI hears about Home Connection. */
+const askStatus = async (machine: typeof laptop) =>
+  fetch(`${stack.app}/api/home-box/status`, {
+    headers: { authorization: `Bearer ${await machine.token()}` },
+  });
+const statusFor = async (machine: typeof laptop) =>
+  (await askStatus(machine)).json();
 
 const homeBoxToken = async (token: string) =>
   (
@@ -168,6 +176,8 @@ test("before setup, home lab calls say what's missing", async () => {
   expect((await getConfig()).stderr).toBe(
     "missing_key: Home Assistant isn't connected. Connect it on the Connectors page.\n",
   );
+  const you = { id: (await machineIds()).laptop, name: expect.any(String) };
+  expect(await statusFor(laptop)).toEqual({ you, state: "not-set-up" });
   // Its page has nothing to press yet, so this comes from another one's.
   expect(await readPage(pageOf("Home Assistant"))).not.toContain("<form");
   const connect = async (fields: Record<string, string>) => {
@@ -256,6 +266,18 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
   expect(page).toMatch(/<noscript>.*This page needs JavaScript\./s);
   expect(page).toContain("Same as this app");
   expect(page).toContain("Dec 24, 2027");
+  const ids = await machineIds();
+  const named = (id: string) => ({ id, name: expect.any(String) });
+  const online = {
+    ...{ state: "online", isOutdated: false },
+    machine: named(ids.box),
+  };
+  // Any of the owner's machines may ask, and hears which one it is itself.
+  expect(await statusFor(laptop)).toEqual({
+    you: named(ids.laptop),
+    ...online,
+  });
+  expect(await statusFor(box)).toEqual({ you: named(ids.box), ...online });
   assistant.calls.length = 0;
 
   const { stdout, stderr } = await getConfig();
@@ -448,6 +470,13 @@ test("the box refreshes a sign-in, and no tool there ever gets its refresh token
 test("a sign-in only goes to the address it was made at", async () => {
   const other = startFakeHomeAssistant();
   await saveAssistant({ address: other.address });
+  // The page counts it with the devices that aren't there, and has the whole reason.
+  const page = visible(await readPage());
+  expect(page).toContain("Online, 6 connectors use it, 6 don't answer");
+  expect(page).toContain("Not answering");
+  expect(page).toContain(
+    "The Home Assistant address changed since you connected. Connect it again on the Connectors page.",
+  );
   assistant.seen.length = 0;
   expect((await getConfig()).stderr).toBe(
     "unauthorized: The Home Assistant address changed since you connected. Connect it again on the Connectors page.\n",
@@ -683,6 +712,11 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
   expect(await failFast()).toBe(
     "home_box_offline: Home Connection offline: agent-tools serve isn't running on the machine at home.\n",
   );
+  expect(await statusFor(laptop)).toMatchObject({
+    state: "offline",
+    message:
+      "Home Connection offline: agent-tools serve isn't running on the machine at home.",
+  });
   const page = await readPage();
   expect(stateOn(page)).toBe("Offline");
   expect(page).toContain("Last seen");
@@ -768,14 +802,14 @@ test("an older box says so, and still runs the tools it has", async () => {
 
   expect((await getConfig()).stderr).toBe("");
   expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_outdated: The machine at home runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade\n",
+    "home_box_outdated: The machine at home runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run this there: cd / && sudo env HOME=/var/lib/agent-tools agent-tools upgrade\n",
   );
   expect(await readPage()).toContain(
     "The machine at home runs an older CLI than this app.",
   );
   // It has no steps of a sign-in, and says that instead of failing on them.
   expect(await disconnectAssistant()).toContain(
-    "Still connected. The machine at home runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
+    "Still connected. The machine at home runs an older agent-tools CLI than this app. To update it, run this there: cd / &amp;&amp; sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   // Nor can it search.
   const searched = await createBrowser(OWNER).submit(
@@ -785,7 +819,7 @@ test("an older box says so, and still runs the tools it has", async () => {
   expect(
     await readPage(searched.response.headers.get("location") ?? ""),
   ).toContain(
-    "The machine at home runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
+    "The machine at home runs an older agent-tools CLI than this app. To update it, run this there: cd / &amp;&amp; sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
@@ -797,20 +831,30 @@ const savedBox = async () =>
 
 /** Sends a form that the owner filled in, as somebody else. */
 const replayAsStranger = (body: FormData) =>
-  createBrowser("user_stranger").open("/home-box", { method: "POST", body });
+  createBrowser("user_stranger").open("/home-connection", {
+    method: "POST",
+    body,
+  });
 
 test("a stranger can't replay any of the owner's home box forms", async () => {
   const owner = createBrowser(OWNER);
-  const replaceAccess = await owner.submit("/home-box", "Check and replace", {
-    accessId: "second.access",
-    accessSecret: "second-secret",
-    accessExpiresOn: "2028-01-01",
-  });
+  const replaceAccess = await owner.submit(
+    "/home-connection",
+    "Check and replace",
+    {
+      accessId: "second.access",
+      accessSecret: "second-secret",
+      accessExpiresOn: "2028-01-01",
+    },
+  );
   const replaceToken = await owner.submit(
-    "/home-box",
+    "/home-connection",
     ">Replace Agent Tools&#x27; own<",
   );
-  const remove = await owner.submit("/home-box", "Remove Home Connection");
+  const remove = await owner.submit(
+    "/home-connection",
+    "Remove Home Connection",
+  );
   expect(await savedBox()).toEqual([]);
   const fields = {
     machineId: (await machineIds()).box,
@@ -819,7 +863,11 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     accessSecret: "second-secret",
     accessExpiresOn: "2027-12-24",
   };
-  const setUpForm = await owner.submit("/home-box", "Check and save", fields);
+  const setUpForm = await owner.submit(
+    "/home-connection",
+    "Check and save",
+    fields,
+  );
 
   const before = await savedBox();
   expect(before).toHaveLength(1);
@@ -828,10 +876,10 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     expect(await savedBox()).toEqual(before);
   }
 
-  await owner.submit("/home-box", "Remove Home Connection");
+  await owner.submit("/home-connection", "Remove Home Connection");
   await replayAsStranger(setUpForm.body);
   expect(await savedBox()).toEqual([]);
-  await owner.submit("/home-box", "Check and save", fields);
+  await owner.submit("/home-connection", "Check and save", fields);
   expect(await savedBox()).toHaveLength(1);
 }, 20_000);
 
@@ -842,6 +890,12 @@ test("revoking the box's machine stops home lab calls", async () => {
   expect((await getConfig()).stderr).toBe(
     "unauthorized: The machine at home was revoked. Set Home Connection up again on the Home Connection page.\n",
   );
+  expect(await statusFor(laptop)).toMatchObject({
+    state: "offline",
+    message: expect.stringContaining("was revoked"),
+  });
+  const itself = await askStatus(box);
+  expect([itself.status, await itself.text()]).toEqual([401, "Signed out"]);
   // Not what Cloudflare saw: a hello from the test before may come in late.
   expect(assistant.calls).toEqual([]);
 });

@@ -7,7 +7,8 @@ import { open, seal } from "../../sealed";
 /** What the owner saw and agreed to. The run gets exactly this, and takes nothing else from the browser. */
 const planSchema = z.object({
   machineId: z.string(),
-  hostname: z.string(),
+  /** Null for the usual one, in the owner's domain. Only the sign-in at Cloudflare shows which domains they have. */
+  hostname: z.string().nullable(),
   /** Everything it makes is named after this. */
   tag: z.string(),
   /** The tag of what an earlier run left behind, which this one deletes first. */
@@ -33,7 +34,13 @@ const hostnameSchema = z
 
 const askedSchema = z.object({
   machineId: z.uuid(),
-  hostname: hostnameSchema,
+  hostname: z
+    .string()
+    .trim()
+    .length(0)
+    .optional()
+    .transform(() => null)
+    .or(hostnameSchema),
 });
 
 /** The machine a home box can be: the user's own, and not revoked. */

@@ -5,7 +5,7 @@ import {
 } from "@agent-tools/internal";
 
 /** How old a request may be, with the box's clock ahead of the hosted app's. */
-const MAX_AGE_MS = 60_000;
+export const MAX_AGE_MS = 60_000;
 /** How far the hosted app's clock may be ahead of the box's. */
 export const MAX_AHEAD_MS = 2_000;
 /** Junk can't make the box ask for its token more often than this. */

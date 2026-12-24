@@ -43,7 +43,11 @@ export async function Problem({ connector, userId }: Props) {
           tone="danger"
           title="The machine at home needs an update"
           actions={
-            <Button href="/home-box" variant="primary" className="main-action">
+            <Button
+              href="/home-connection"
+              variant="primary"
+              className="main-action"
+            >
               Fix Home Connection
             </Button>
           }

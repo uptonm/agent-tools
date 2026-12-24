@@ -1,6 +1,6 @@
 const HOSTS = ["dash.cloudflare.com", "api.cloudflare.com"];
 /** Addresses that the home box's setup is tried with. */
-const HOME_BOX = /^home-box[a-z0-9-]*\.example\.com$/;
+const HOME_BOX = /^home-(box|connection)[a-z0-9-]*\.example\.com$/;
 
 /** Sends everything meant for Cloudflare to the server in fake-cloudflare-server.ts. Returns the way back. */
 export function rerouteCloudflare(fakeUrl: string): () => void {

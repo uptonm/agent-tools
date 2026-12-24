@@ -34,6 +34,7 @@ export {
 export {
   AppRefused,
   describeError,
+  TOOL_ERROR_CODES,
   ToolError,
   type ToolErrorCode,
 } from "./errors";
@@ -71,6 +72,8 @@ export {
   cliPlatformSchema,
   cliReleaseSchema,
   connectorStatusesSchema,
+  type HomeBoxStatus,
+  homeBoxStatusSchema,
   homeBoxTokenSchema,
   type MachineAnswer,
   machineAnswerSchema,

@@ -8,6 +8,7 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import { readFlags } from "../args";
+import { pageOf } from "../home-connection/names";
 import { getHomeBoxTokens } from "../hosted-app";
 import { readLogin, SIGNED_OUT } from "../saved-login";
 import { answer } from "./answer";
@@ -100,7 +101,7 @@ export async function serve(argv: string[]): Promise<void> {
     console.log("Ready: Home Connection runs on this machine.");
   if (isSetUp === false) {
     console.log(
-      `Home Connection doesn't run on this machine yet. Choose it on ${login.app}/home-box.`,
+      `Home Connection doesn't run on this machine yet. Choose it on ${pageOf(login.app)}`,
     );
   }
   await keepTunnelOpen(() => getHomeBoxTokens(login));

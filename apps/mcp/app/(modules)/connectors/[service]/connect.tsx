@@ -35,7 +35,7 @@ export function ConnectButton({ connector }: { connector: Connector }) {
 export function SetUpHome() {
   return (
     <MainAction>
-      <Button href="/home-box" size="lg" variant="primary" icon="home">
+      <Button href="/home-connection" size="lg" variant="primary" icon="home">
         Set up Home Connection
       </Button>
     </MainAction>

@@ -16,9 +16,12 @@ interface Explanation {
   readonly message: string;
 }
 
-/** Root replaces the file, with the login of the user that `serve` runs as. The folder is the one in docs/setup.md. */
+/** Root replaces the file, with the login of the user that `serve` runs as. The folder is the one in docs/setup.md. It starts where only root can put a file. */
 export const UPGRADE_BOX =
-  "sudo env HOME=/var/lib/agent-tools agent-tools upgrade";
+  "cd / && sudo env HOME=/var/lib/agent-tools agent-tools upgrade";
+
+/** Sets up everything on the machine at home. Run again, it repairs what's missing. */
+export const INSTALL_BOX = "agent-tools home-connection install";
 
 const PAGE = "on the Home Connection page";
 const offline = (message: string): Explanation => ({

@@ -64,7 +64,7 @@ beforeAll(async () => {
   const { rows } = await database.query(
     "select id from machines order by created_at desc limit 1",
   );
-  await browser.submit("/home-box", "Check and save", {
+  await browser.submit("/home-connection", "Check and save", {
     machineId: rows[0].id,
     address: cloudflare.address,
     accessId: "first.access",
@@ -106,7 +106,7 @@ async function checkEverythingWorks() {
     expect(await see(`/connectors/${service}`)).toContain(button);
   }
   expect(await see("/machines")).toContain(">Revoke<");
-  expect(stateOn(await see("/home-box"))).toStartWith("Online");
+  expect(stateOn(await see("/home-connection"))).toStartWith("Online");
   expect(await see("/agents")).toContain("Muse");
 
   const waiting = await askToComment("Asked before the owner looks");

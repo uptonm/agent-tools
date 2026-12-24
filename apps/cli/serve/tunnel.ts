@@ -18,7 +18,7 @@ const CHECK_TIMEOUT_MS = 2_000;
 const ASK_EVERY_MS = 6 * 60 * 60_000;
 
 const NOT_INSTALLED =
-  "cloudflared isn't installed, so the tunnel can't open. Install it as in docs/setup.md, then restart agent-tools serve.";
+  "cloudflared isn't installed, so the tunnel can't open. Run on this machine: agent-tools home-connection install";
 
 interface Tokens {
   token: string | null;

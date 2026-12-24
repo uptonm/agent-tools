@@ -54,10 +54,12 @@ beforeAll(async () => {
   box = await clients.createSignedInMachine();
   serve = await startServe(cli, { home: box.home, port });
   const { rows } = await database.query("select id from machines");
-  await clients.createBrowser(OWNER).submit("/home-box", "Check and save", {
-    ...{ machineId: rows[0].id, address: cloudflare.address },
-    ...{ accessId: "first.access", accessSecret: "first-secret" },
-  });
+  await clients
+    .createBrowser(OWNER)
+    .submit("/home-connection", "Check and save", {
+      ...{ machineId: rows[0].id, address: cloudflare.address },
+      ...{ accessId: "first.access", accessSecret: "first-secret" },
+    });
 }, 120_000);
 
 afterAll(async () => {

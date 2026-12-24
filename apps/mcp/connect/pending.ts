@@ -21,7 +21,7 @@ type Pending = z.output<typeof pendingSchema>;
 export interface Flow {
   /** Names its cookie, which only works for this. */
   readonly name: string;
-  /** Reaches both the page it starts on and the callback below it. */
+  /** Where its cookie goes. It has to reach the callback. */
   readonly path: string;
   readonly callback: string;
 }

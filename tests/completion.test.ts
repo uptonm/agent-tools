@@ -103,6 +103,8 @@ test("bash completes commands, services, tools, flags, fixed values and files", 
     "a picture.png",
   ]);
   expect(tab("completion", "")).toEqual(["bash", "zsh", "fish"]);
+  expect(tab("home-connection", "u")).toEqual(["upgrade", "uninstall"]);
+  expect(tab("home-connection", "logs", "--")).toEqual(["--follow", "--json"]);
 });
 
 test("it offers nothing where anything goes, and no flag twice", () => {

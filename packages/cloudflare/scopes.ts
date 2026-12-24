@@ -100,7 +100,7 @@ export const OPTIONAL_SCOPES: Scopes = {
   "zone-waf.write": "Zone WAF Write",
 };
 
-/** What setting up the home box asks for, in a sign-in of its own that's ended right after. */
+/** What setting up the home box needs. */
 export const SETUP_SCOPES: Scopes = {
   "zone.read": "Zone Read",
   "dns.write": "DNS Write",
@@ -109,3 +109,10 @@ export const SETUP_SCOPES: Scopes = {
   "access-policy.write": "Access: Policies Write",
   "access-service-token.write": "Access: Service Tokens Write",
 };
+
+/**
+ * What it asks for, in a sign-in of its own that's ended right after. The
+ * server's client has the tools' permissions as required ones, and Cloudflare's
+ * docs don't say what happens when a request leaves out one of those.
+ */
+export const SETUP_REQUEST: Scopes = { ...TOOL_SCOPES, ...SETUP_SCOPES };

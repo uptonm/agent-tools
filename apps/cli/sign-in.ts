@@ -39,12 +39,13 @@ const STOPS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 const REFUSALS = {
   denied: "You chose not to connect this machine.",
-  expired: "The code expired. Run: agent-tools login",
+  expired: "The code expired.",
 };
 
 /**
  * Asks the owner to connect this machine under a name, and saves its login.
- * `show` gets the link and the code to put in front of them.
+ * `show` gets the link and the code to put in front of them. `again` is the
+ * command that starts it again.
  *
  * The machine makes its token itself, and only the hash leaves it before the
  * owner says yes. So whoever sees the link or the code gets nothing from it.
@@ -53,6 +54,7 @@ export async function signIn(
   app: string,
   name: string,
   show: (link: string, code: string) => void,
+  again = "agent-tools login",
 ): Promise<SavedLogin> {
   const login = {
     app,
@@ -75,7 +77,8 @@ export async function signIn(
     show(`${app}/device?user_code=${code}`, code);
     const answer = await waitForAnswer(login);
     if (answer !== "connected") {
-      throw new ToolError("signed_out", REFUSALS[answer]);
+      const how = answer === "expired" ? ` Run: ${again}` : "";
+      throw new ToolError("signed_out", `${REFUSALS[answer]}${how}`);
     }
     await saved.keep().catch((cause) => {
       throw new ToolError(

@@ -584,6 +584,7 @@ test.each(["jwt", "opaque"] as const)(
       "api/tools/[name]": [["/api/tools/linear_list_teams", post({})]],
       "api/connectors": [["/api/connectors", get]],
       "api/home-box/token": [["/api/home-box/token", post({})]],
+      "api/home-box/status": [["/api/home-box/status", get]],
       "api/cli/release": [
         ["/api/cli/release", get],
         ["/api/cli/release", post({ platform: "linux-x64" })],
