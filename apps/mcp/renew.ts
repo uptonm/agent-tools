@@ -12,6 +12,9 @@ import { signInPage } from "./settings";
  */
 const PAGE = "/renew";
 
+/** Anyone may read these two, and they never read a session. So none is renewed for them. */
+const PUBLIC_PAGES = ["/terms", "/privacy"];
+
 /** In the address of the page it goes on to. So it happens once, and never in circles. */
 const MARK = "renewed";
 
@@ -34,6 +37,7 @@ export function detourFor(
   const wasRenewed = asked.searchParams.has(MARK);
   const isOurs = madeFor === ownAddress();
   if (!isPageLoad || asked.pathname === PAGE) return undefined;
+  if (PUBLIC_PAGES.includes(asked.pathname)) return undefined;
   if (isOurs && !wasRenewed) return undefined;
 
   asked.pathname = onePath(asked);
