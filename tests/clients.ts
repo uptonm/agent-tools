@@ -109,10 +109,10 @@ export async function createClients(stack: LocalStack) {
     return machine;
   }
 
-  /** A browser without JavaScript, signed in to Clerk as `userId`. */
-  function createBrowser(userId?: string) {
+  /** A browser without JavaScript, signed in to Clerk as `userId`, for this app unless `site` says otherwise. */
+  function createBrowser(userId?: string, site?: string) {
     const cookies = new Map(
-      (userId ? stack.clerk.sessionCookies(userId) : []).map(splitCookie),
+      (userId ? stack.clerk.sessionCookies(userId, site) : []).map(splitCookie),
     );
     async function open(
       path: string,

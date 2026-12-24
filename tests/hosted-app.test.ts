@@ -353,6 +353,27 @@ test.each(["/connectors", "/home-box", "/machines", "/agents", "/activity"])(
   },
 );
 
+test("the owner's session at another site doesn't count here", async () => {
+  const machine = await createSignedInMachine();
+  const { hidden } = findForm(
+    await (await createBrowser(OWNER).open("/machines")).text(),
+    ">Revoke<",
+  );
+  const body = new FormData();
+  for (const [name, value] of hidden) body.append(name, value);
+
+  for (const site of ["https://home.example.com", "http://tools.example.com"]) {
+    const browser = clients.createBrowser(OWNER, site);
+    // Naming that site as the host makes no difference.
+    const headers = { "x-forwarded-host": new URL(site).host };
+    for (const init of [{}, { headers }, { method: "POST", body }]) {
+      const { headers: answer } = await browser.open("/machines", init);
+      expect(answer.get("location")).toContain("/sign-in");
+    }
+  }
+  expect((await machine.run("--help")).exitCode).toBe(0);
+});
+
 test("no other site can show our pages in a frame, or press a button on them", async () => {
   const machine = await createSignedInMachine();
   const owner = createBrowser(OWNER);
