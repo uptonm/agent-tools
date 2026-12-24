@@ -274,7 +274,7 @@ test("the daily job renews a sign-in before it ends, and only then", async () =>
   beszel.state.tokenSeconds = 600;
   await connectBeszel();
   beszel.state.tokenSeconds = 7 * 24 * 3600;
-  const cleanUp = () => fetch(`${stack.app}/api/clean-up`);
+  const cleanUp = () => stack.runDailyJobs();
   const before = await savedSignIn("beszel");
 
   // Anyone may start it, so it leaves one alone that somebody else is renewing.
@@ -283,7 +283,7 @@ test("the daily job renews a sign-in before it ends, and only then", async () =>
     await other.query("begin");
     await other.query("select 1 from connections for update");
     const start = performance.now();
-    expect((await cleanUp()).status).toBe(204);
+    await cleanUp();
     expect(performance.now() - start).toBeLessThan(5_000);
   } finally {
     await other.query("rollback");
@@ -291,10 +291,10 @@ test("the daily job renews a sign-in before it ends, and only then", async () =>
   }
   expect(await savedSignIn("beszel")).toBe(before);
 
-  expect((await cleanUp()).status).toBe(204);
+  await cleanUp();
   const renewed = await savedSignIn("beszel");
   expect(renewed).not.toBe(before);
-  expect((await cleanUp()).status).toBe(204);
+  await cleanUp();
   expect(await savedSignIn("beszel")).toBe(renewed);
   expect((await listSystems()).stderr).toBe("");
 });
