@@ -11,7 +11,14 @@
     "services/words",
     "toolboxes"
   ],
-  "auth": ["access", "db/agents", "db/machines", "server"],
+  "auth": [
+    "access",
+    "db/agents",
+    "db/machines",
+    "db/sign-ins",
+    "server",
+    "sign-ins"
+  ],
   "calls": [
     "access",
     "approvals",
@@ -39,7 +46,6 @@
     "auth",
     "packages/cloudflare/home-box",
     "server",
-    "sign-ins/kind",
     "toolboxes"
   ],
   "decision-kinds": ["decisions/kind"],
@@ -84,7 +90,7 @@
   "public": [],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
-  "sign-ins": [],
+  "sign-ins": ["db/schema/sign-ins"],
   "suggestions": [
     "db/suggestions",
     "decisions",

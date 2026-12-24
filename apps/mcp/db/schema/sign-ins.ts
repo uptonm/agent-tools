@@ -1,37 +1,40 @@
-import {
-  boolean,
-  index,
-  pgTable,
-  text,
-  unique,
-  uuid,
-} from "drizzle-orm/pg-core";
-import type { RootBy } from "../../sign-ins/kind";
+import { boolean, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { machines } from "./machines";
 import { time } from "./time";
 
+/** A way to become root that the CLI found. Root reads every sign-in on its machine. */
+export type RootBy =
+  /** It runs as root, and not in a container. */
+  | "root"
+  /** `sudo` asked it for no password. */
+  | "sudo"
+  /** It may use Docker, which can start a container as root over the whole machine. */
+  | "docker";
+
 /**
  * The sign-in of an agent on a machine, made with `agent-tools agent add`. The
  * agent itself is a row in `agents`, like one that signed in at Clerk, so its
- * settings, Approvals and Activity are the same. There is one row per agent,
- * and one agent per name on a machine: asking again never adds a second one.
+ * settings, Approvals and Activity are the same, and so is what ends it:
+ * `agents.disconnected_at`. There's no second mark for that here.
+ *
+ * A row is only ever made by the owner's Allow. Until then, one that asks is
+ * in `machine_requests`. There is one row per agent, and one agent per name on
+ * a machine: allowing the same name again gives this row a new token.
  */
 export const agentSignIns = pgTable(
   "agent_sign_ins",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id").notNull(),
-    /** Goes with its agent, when one that still waits is dropped. */
+    /** Goes with its agent, when that row is deleted. */
     agentId: uuid("agent_id")
-      .notNull()
-      .unique()
+      .primaryKey()
       .references(() => agents.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
     /** Of the token that the CLI made. It never begins like a machine's: see `sign-ins/token.ts`. */
     tokenHash: text("token_hash").notNull().unique(),
     /** What it calls itself. Anyone can choose any name. */
     name: text("name").notNull(),
-    /** The machine that it says it's on. That's how the site puts sign-ins on one machine together. */
+    /** The machine that it says it's on. Only for showing sign-ins together: nothing ends or opens because of a name. */
     machineName: text("machine_name").notNull(),
     system: text("system").notNull(),
     /** What its own CLI found when it asked: see `Looked` in `sign-ins/kind.ts`. All of it is a claim. */
@@ -43,12 +46,6 @@ export const agentSignIns = pgTable(
     readMachineId: uuid("read_machine_id").references(() => machines.id),
     checkedAt: time("checked_at").notNull(),
     createdAt: time("created_at").notNull().defaultNow(),
-    lastSeenAt: time("last_seen_at"),
-    /** When the owner removed the agent, or signed its machine out. Its token never works again. */
-    removedAt: time("removed_at"),
   },
-  (table) => [
-    unique().on(table.userId, table.machineName, table.name),
-    index().on(table.userId, table.machineName),
-  ],
+  (table) => [unique().on(table.userId, table.machineName, table.name)],
 );

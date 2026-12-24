@@ -1,11 +1,12 @@
-import { resolveMachine } from "../../../auth/caller";
-import { offeredToolboxes } from "../../../calls/run-tool";
+import { signedInAt } from "../../../auth/caller";
+import { toolboxesFor } from "../../../calls/mcp-server";
 
 export async function GET(request: Request): Promise<Response> {
-  const caller = await resolveMachine(request);
+  const caller = await signedInAt("GET /api/tools", request);
   if (caller instanceof Response) return caller;
   // A machine is its owner, so it gets every tool, also of Agent Tools itself.
-  const offered = await offeredToolboxes(caller.userId);
+  // An agent gets the ones that it may call, as over MCP.
+  const offered = await toolboxesFor(caller);
   return Response.json({
     tools: offered
       .flatMap(({ tools }) => tools)

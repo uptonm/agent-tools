@@ -80,6 +80,7 @@
     "tests/secret-inputs.test.ts": 118,
     "tests/separation.test.ts": 101,
     "tests/service-apps.test.ts": 33984,
+    "tests/sign-ins.test.ts": 2800,
     "tests/skill.test.ts": 644,
     "tests/sonos-notify.test.ts": 8196,
     "tests/sonos.test.ts": 260,

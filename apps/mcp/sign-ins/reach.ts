@@ -20,7 +20,7 @@ export const SIGN_INS = [
   "paused",
   /** An agent that's allowed. */
   "allowed",
-  /** An agent that the owner removed, or whose machine they signed out. A machine that they signed out is the same. */
+  /** An agent that the owner removed, or a machine that they signed out. It's the same as no sign-in, so this column can only say "out". */
   "removed",
 ] as const;
 export type SignIn = (typeof SIGN_INS)[number];
@@ -44,14 +44,13 @@ const row = <
   Waiting extends Gets,
   Paused extends Gets,
   Allowed extends Gets,
-  Removed extends Gets,
 >(
   owner: Owner,
   homeConnection: HomeConnection,
   waiting: Waiting,
   paused: Paused,
   allowed: Allowed,
-  removed: Removed,
+  removed: "out",
 ) => ({ owner, homeConnection, waiting, paused, allowed, removed });
 
 // The columns: owner, Home Connection, waiting, paused, allowed, removed.

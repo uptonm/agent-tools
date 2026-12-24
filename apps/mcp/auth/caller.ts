@@ -5,9 +5,12 @@ import {
 } from "@modelcontextprotocol/server";
 import type { Permissions } from "../access/permissions";
 import type { ToolList } from "../access/tool-list";
-import { addAgent, recordRefusal, seeAgent } from "../db/agents";
+import { addAgent, isCliClient, recordRefusal, seeAgent } from "../db/agents";
 import { findMachine, isMachineToken } from "../db/machines";
+import { seeSignIn } from "../db/sign-ins";
 import { settings } from "../server/settings";
+import { type Address, getsAt, type LetInAt } from "../sign-ins/reach";
+import { isAgentToken } from "../sign-ins/token";
 import { findAgentIdentity, readAgentToken } from "./clerk";
 import {
   AGENT_SCOPE,
@@ -38,11 +41,11 @@ export interface AgentCaller {
   readonly machine?: AgentsMachine | undefined;
 }
 
-/** Where an agent that signed in with the CLI says it is. */
+/** Where an agent that signed in with the CLI says it is. All of it is a claim. */
 export interface AgentsMachine {
-  readonly signInId: string;
-  /** What the machine calls itself. Anyone can choose any name. */
   readonly name: string;
+  /** The user that it says it runs as there. */
+  readonly runsAs: string;
 }
 
 export type Caller = MachineCaller | AgentCaller;
@@ -53,35 +56,81 @@ export function tokenOf(request: Request): string | undefined {
 
 export const signedOut = () => new Response("Signed out", { status: 401 });
 
-/** Not a 401: the sign-in works, for something else. */
-const onlyHomeConnection = () =>
-  new Response(
-    "This sign-in is only for Home Connection, so it can't use any tool. To use the CLI on this machine, run as your own user: agent-tools login",
-    { status: 403 },
-  );
+/** An agent that signed in with the CLI, as the table in `sign-ins/reach.ts` names it. */
+type AgentState = "waiting" | "paused" | "allowed";
 
 /**
- * Which machine is calling, whatever its sign-in is for. Only for what `serve`
- * and its commands need: everything else takes `resolveMachine`. Checked on
- * every call, so revoking is instant.
+ * Whose sign-in a token of ours is. The owner's machine and an agent are
+ * callers, and can be handed on as such. Home Connection isn't one: it has no
+ * `kind`, so nothing that takes a caller takes it.
  */
-export async function resolveAnyMachine(
-  request: Request,
-): Promise<{ userId: string; machineId: string } | undefined> {
-  const token = tokenOf(request);
-  const machine = token ? await findMachine(token) : undefined;
-  return machine && { userId: machine.userId, machineId: machine.id };
+type SignedIn =
+  | (MachineCaller & { readonly signIn: "owner" })
+  | {
+      readonly signIn: "homeConnection";
+      readonly userId: string;
+      readonly machineId: string;
+    }
+  | {
+      [State in AgentState]: AgentCaller & { readonly signIn: State };
+    }[AgentState];
+
+/** Only the ones that the address lets in, by its row in the table. */
+export type SignedInAt<At extends Address> = Extract<
+  SignedIn,
+  { signIn: LetInAt<At> }
+>;
+
+const stateOf = ({ isWaiting, isPaused }: AgentCaller): AgentState =>
+  isWaiting ? "waiting" : isPaused ? "paused" : "allowed";
+
+/**
+ * A token says which kind it is by how it begins, and is only looked up as
+ * that. So an agent's token is never a machine's, whatever is saved. Undefined
+ * for a machine that was signed out and an agent that was removed: both are
+ * the table's last column.
+ */
+async function findSignedIn(token: string): Promise<SignedIn | undefined> {
+  if (isAgentToken(token)) {
+    const agent = await seeSignIn(token);
+    return agent && { ...agent, signIn: stateOf(agent) };
+  }
+  const machine = await findMachine(token);
+  if (!machine) return undefined;
+  const { id: machineId, userId } = machine;
+  return machine.isHomeConnection
+    ? { signIn: "homeConnection", userId, machineId }
+    : { signIn: "owner", kind: "machine", userId, machineId };
 }
 
-/** Which machine is calling as its owner, who may do everything. Otherwise, what to answer. */
-export async function resolveMachine(
+/** Not a 401: the sign-in works, for something else. */
+function refuse(address: Address, { signIn }: SignedIn): Response {
+  const why =
+    signIn === "homeConnection"
+      ? "This sign-in is only for Home Connection, so it can't use any tool. To use the CLI on this machine, run as your own user: agent-tools login"
+      : signIn === "waiting" && getsAt(address, "allowed") !== "no"
+        ? `The owner hasn't allowed this agent yet. They can do that at ${agentsPage()}.`
+        : "This is an agent's sign-in, and this is only for its owner's own.";
+  return new Response(why, { status: 403 });
+}
+
+/**
+ * Who is calling this address with a token of ours, or what to answer instead.
+ * The table in `sign-ins/reach.ts` says who gets in, and nothing here knows an
+ * address. Looked up on every call, so signing out, removing and pausing count
+ * from the next one.
+ */
+export async function signedInAt<At extends Address>(
+  address: At,
   request: Request,
-): Promise<MachineCaller | Response> {
+): Promise<SignedInAt<At> | Response> {
   const token = tokenOf(request);
-  const machine = token && (await findMachine(token));
-  if (!machine) return signedOut();
-  if (machine.isHomeConnection) return onlyHomeConnection();
-  return { kind: "machine", userId: machine.userId, machineId: machine.id };
+  const found = token ? await findSignedIn(token) : undefined;
+  if (!found) return signedOut();
+  const gets = getsAt(address, found.signIn);
+  if (gets === "out") return signedOut();
+  if (gets === "no") return refuse(address, found);
+  return found as SignedInAt<At>;
 }
 
 /** Tells an agent to sign in, and where it can read how. */
@@ -94,14 +143,18 @@ const signInFirst = (why: string) =>
     },
   );
 
+const NOT_VALID = "This sign-in isn't valid here.";
+
 async function resolveAgent(
   request: Request,
   token: string,
 ): Promise<AgentCaller | Response> {
   const agentToken = await readAgentToken(request, token);
-  if (!agentToken) return signInFirst("This sign-in isn't valid here.");
+  if (!agentToken) return signInFirst(NOT_VALID);
   const { OWNER_USER_ID: userId } = settings();
   const { clientId, isForUs, issuedFor } = agentToken;
+  // Such an agent has a sign-in of ours, and nothing of Clerk's can be one.
+  if (isCliClient(clientId)) return signInFirst(NOT_VALID);
 
   if (!isForUs) {
     const identity = await findAgentIdentity(clientId);
@@ -128,13 +181,14 @@ async function resolveAgent(
   return agent;
 }
 
-/** Who is calling MCP: a machine with its own token, or an agent that signed in. Otherwise, what to answer. */
+/** Who is calling MCP: with a token of ours, whoever the table lets in, and otherwise an agent that signed in at Clerk. Or what to answer. */
 export async function resolveMcpCaller(
+  address: "GET /api/mcp" | "POST /api/mcp",
   request: Request,
 ): Promise<Caller | Response> {
   const token = tokenOf(request);
   if (!token) return signInFirst("Sign in first.");
-  return isMachineToken(token)
-    ? resolveMachine(request)
+  return isMachineToken(token) || isAgentToken(token)
+    ? signedInAt(address, request)
     : resolveAgent(request, token);
 }

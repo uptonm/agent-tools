@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
@@ -223,6 +224,18 @@ export async function findAgent(
   };
 }
 
+/** The same by its own ID, for one that signed in with the CLI. Undefined once it's disconnected. */
+export async function seeAgentHere(
+  userId: string,
+  agentId: string,
+): Promise<AgentCaller | undefined> {
+  await db()
+    .update(agents)
+    .set({ lastSeenAt: new Date() })
+    .where(connected(userId, agentId));
+  return findAgent(userId, agentId);
+}
+
 /** Marks the agent as seen, and says what it may do now. Undefined when it was never here. */
 export async function seeAgent(
   userId: string,
@@ -305,6 +318,63 @@ export async function allowAgent(
       .returning({ id: agents.id });
     if (agent) await replacePermissions(transaction, agentId, permissions);
   });
+}
+
+/**
+ * How `client_id` begins for an agent that signed in with the CLI on a machine.
+ * Clerk knows none of these. It isn't an address and Clerk makes up its own
+ * IDs, so no client of Clerk's has one, and `auth/caller.ts` refuses a token
+ * that says so anyway.
+ */
+const CLI_CLIENT = "cli/";
+
+export const isCliClient = (clientId: string) =>
+  clientId.startsWith(CLI_CLIENT);
+
+/**
+ * Lets in an agent that asked with the CLI on a machine, at the owner's Allow.
+ * There's no row before that, so such an agent never waits here. Returns its ID.
+ */
+export async function letInFromCli(
+  transaction: Transaction,
+  userId: string,
+  identity: Pick<AgentIdentity, "name" | "returnsTo">,
+  permissions: Permissions,
+): Promise<string> {
+  const id = randomUUID();
+  await transaction.insert(agents).values({
+    id,
+    userId,
+    clientId: `${CLI_CLIENT}${id}`,
+    ...identity,
+    allowedAt: new Date(),
+  });
+  await replacePermissions(transaction, id, permissions);
+  return id;
+}
+
+/**
+ * The same for one that's here already, in or disconnected: it starts over.
+ * What it still asked for ends, and nothing stays of what it could do. Returns
+ * what only this agent asked the owner about, for `withdrawEmpty`.
+ */
+export async function startOverFromCli(
+  transaction: Transaction,
+  userId: string,
+  agentId: string,
+  identity: Pick<AgentIdentity, "name" | "returnsTo">,
+  permissions: Permissions,
+): Promise<OneRequest[]> {
+  const [agent] = await transaction
+    .update(agents)
+    .set({ ...identity, allowedAt: new Date(), disconnectedAt: null })
+    .where(one(userId, agentId))
+    .returning({ id: agents.id });
+  if (!agent) throw new Error("This agent isn't this owner's.");
+  await cancelRequests(transaction, agentId);
+  const emptied = await cancelSuggestions(transaction, agentId);
+  await replacePermissions(transaction, agentId, permissions);
+  return emptied;
 }
 
 /** Changes what an agent that's in may do, one after the other. */

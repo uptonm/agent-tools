@@ -39,7 +39,7 @@ const connectedToolboxes = async (
 ];
 
 /** A machine gets every tool. An agent only gets what it may call, of services that are connected. Services without any are left out. */
-async function toolboxesFor(caller: Caller): Promise<AnyToolbox[]> {
+export async function toolboxesFor(caller: Caller): Promise<AnyToolbox[]> {
   const isMachine = caller.kind === "machine";
   const list = isMachine ? offeredToolboxes : connectedToolboxes;
   return (await list(caller.userId))
