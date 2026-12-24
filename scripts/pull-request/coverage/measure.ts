@@ -81,6 +81,9 @@ interface Failed {
   name?: string;
 }
 
+/** Instead of a file, for a failure that's only in the numbers at the end. */
+const NO_FILE = "something that Bun doesn't name";
+
 const hasName = (each: Failed): each is Required<Failed> =>
   each.name !== undefined;
 
@@ -105,7 +108,7 @@ export function readLog(log: string, code: number): Result | undefined {
   }
   const said = Number(log.match(/^ *(\d+) fail$/m)?.[1] ?? 0);
   if (said !== failed.length || (code === 0) !== (failed.length === 0)) {
-    failed.push({ file: "something that Bun doesn't name" });
+    failed.push({ file: NO_FILE });
   }
   return { tests: Number(tests), failed };
 }
@@ -130,7 +133,7 @@ async function retryFiles(
   const files = new Set(
     first.failed.filter((each) => !hasName(each)).map(({ file }) => file),
   );
-  const known = [...files].filter((file) => /\.test\.tsx?$/.test(file));
+  const known = [...files].filter((file) => file !== NO_FILE);
   if (known.length === 0) return first;
   const second = await runTests(
     known.map((file) => `./${file}`),
@@ -173,7 +176,11 @@ async function runPart(
   return { ...result, files };
 }
 
-/** Counting changes the code, and some tests read it. So these run again on the code as it is. Returns what still fails. */
+/**
+ * Counting changes the code, and some tests read it. So their files run again
+ * on the code as it is: whole, because a test may need what the ones before it
+ * did. Returns what still fails.
+ */
 async function runAgain(
   commit: string,
   suspects: Required<Failed>[],
@@ -182,24 +189,16 @@ async function runAgain(
   if (suspects.length === 0) return [];
   const cwd = join(out, "again");
   await checkOut(commit, cwd);
-  // `-t` knows a test in a group by both names, without what stands between them here.
-  const patterns = suspects.map(({ name }) =>
-    name.replaceAll(" > ", " ").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-  );
-  const result = await runTests(
-    [
-      ...new Set(suspects.map(({ file }) => `./${file}`)),
-      `--test-name-pattern=^(${patterns.join("|")})$`,
-    ],
-    { ...place, cwd, log: join(out, "again.log") },
-  );
+  const files = new Set(suspects.map(({ file }) => `./${file}`));
+  const log = join(out, "again.log");
+  const result = await runTests([...files], { ...place, cwd, log });
   await rm(cwd, { recursive: true });
-  const names = suspects.map(({ name }) => name);
-  const failed = result?.failed.filter(hasName).map(({ name }) => name) ?? [];
-  // Otherwise it doesn't say about each of them that it passed.
-  const isClear =
-    result &&
-    result.tests >= names.length &&
-    result.failed.length === failed.length;
-  return isClear ? failed : names;
+  const stillFails = ({ file, name }: Required<Failed>) =>
+    !result ||
+    result.failed.some(
+      (each) =>
+        each.file === NO_FILE ||
+        (each.file === file && (each.name ?? name) === name),
+    );
+  return suspects.filter(stillFails).map(({ name }) => name);
 }
