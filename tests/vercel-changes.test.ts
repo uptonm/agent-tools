@@ -374,6 +374,28 @@ test("update_project shows each setting as it is and as it would be", async () =
   });
 });
 
+test("a made-up setting can't pass for more of what the owner is shown", async () => {
+  const forged = 'nextjs"\n- name: "shop';
+  for (const setting of [
+    ...["framework", "buildCommand", "installCommand"],
+    ...["outputDirectory", "rootDirectory"],
+  ]) {
+    const project = { [setting]: forged };
+    for (const [name, input] of [
+      ["create_project", { name: "blog", ...project }],
+      ["update_project", { project: "shop", ...project }],
+    ] as const) {
+      expect(await errorOf(name, input)).toContain("Must be on one line.");
+    }
+  }
+  for (const branch of ["beta\nIt is live.", "beta\u2028It is live."]) {
+    const input = { project: "shop", domain: "more.example.com", branch };
+    expect(await errorOf("add_domain", input)).toContain(
+      "Must be on one line.",
+    );
+  }
+});
+
 test("a project is paused, taken back online and deleted", async () => {
   const shop = { project: "shop" };
   expect(await previewOf("pause_project", shop)).toEqual([
