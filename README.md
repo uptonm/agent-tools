@@ -52,7 +52,8 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | Setting                             | Value                                                                             |
 | ----------------------------------- | --------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | From Clerk's API keys page                                                        |
-| `CLERK_SECRET_KEY`                  | From Clerk's API keys page                                                        |
+| `CLERK_SECRET_KEY`                  | With a `pk_live_` key: from Clerk's API keys page                                 |
+| `CLERK_DEVELOPMENT_SECRET_KEY`      | With a `pk_test_` key: the same, from the development instance                    |
 | `CLERK_CLI_CLIENT_ID`               | Client ID of the OAuth application from step 2                                    |
 | `OWNER_USER_ID`                     | Your user ID in Clerk, `user_...`. All you save is kept under it: never change it |
 | `CLERK_OWNER_ID`                    | With a `pk_live_` key: your user ID at that instance. Only this user gets in      |

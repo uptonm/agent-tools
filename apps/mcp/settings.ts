@@ -1,4 +1,5 @@
 import { ToolError } from "@agent-tools/internal";
+import { parsePublishableKey } from "@clerk/shared/keys";
 import { z } from "zod";
 
 const settingsSchema = z.object({
@@ -52,11 +53,35 @@ export const appSetting = (name: string): string | undefined =>
 /** Which `serve` this app was built with. Filled in by the build, and undefined under `next dev`. */
 export const serveCodeId = process.env.NEXT_PUBLIC_SERVE_CODE_ID;
 
-/** For check-clerk.ts. In the app, Clerk's own code reads these itself. */
-export const clerkApi = () => ({
-  address: process.env.CLERK_API_URL || "https://api.clerk.com",
-  secretKey: process.env.CLERK_SECRET_KEY,
-});
+/**
+ * TEMPORARY, until the app has moved to Clerk's production instance.
+ * CLERK_SECRET_KEY already has that instance's key, and Vercel can't rename a
+ * secret or show it again. So the development instance's key has a name of its
+ * own, and the publishable key, which is no secret, says which one counts.
+ *
+ * After the move, only CLERK_SECRET_KEY is left, which Clerk's own code reads by
+ * itself. Then giveClerkItsKey and auth/secret-key.ts can go.
+ */
+export function clerkApi() {
+  const key = parsePublishableKey(
+    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+  );
+  const secretKeyName =
+    key?.instanceType === "production"
+      ? "CLERK_SECRET_KEY"
+      : "CLERK_DEVELOPMENT_SECRET_KEY";
+  return {
+    address: process.env.CLERK_API_URL || "https://api.clerk.com",
+    secretKeyName,
+    // Without what may be pasted along with it. A line break would keep it from being sent.
+    secretKey: process.env[secretKeyName]?.trim(),
+  };
+}
+
+/** Never the other one instead. Without its key, Clerk's code lets nobody in. */
+export function giveClerkItsKey(): void {
+  process.env.CLERK_SECRET_KEY = clerkApi().secretKey ?? "";
+}
 
 /** Migrations need Neon's direct connection, not the pooled one. */
 export function migrationUrl(): string {

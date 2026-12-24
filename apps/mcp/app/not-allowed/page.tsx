@@ -1,3 +1,5 @@
+import "../../auth/secret-key";
+
 import { auth } from "@clerk/nextjs/server";
 import { AccountActions } from "../../frame/account-actions";
 import "../plain.css";

@@ -48,16 +48,12 @@ async function check(
   const output = stdout + (await new Response(child.stderr).text());
   for (const [name, value] of Object.entries(settings)) {
     // The address of Clerk's API is no setting of ours.
-    if (value && name !== "CLERK_API_URL") expect(output).not.toContain(value);
+    if (value?.trim() && name !== "CLERK_API_URL") {
+      expect(output).not.toContain(value.trim());
+    }
   }
   return { stdout: stdout.trim(), exitCode: await child.exited };
 }
-
-/** Clerk knows by the key which instance is meant. The fakes each have an address of their own. */
-const secretKeyOf = ({ env }: typeof production) => ({
-  CLERK_SECRET_KEY: env.CLERK_SECRET_KEY,
-  CLERK_API_URL: env.CLERK_API_URL,
-});
 
 const RIGHT = { stdout: "Clerk: right.", exitCode: 0 };
 const UNCLEAR = {
@@ -77,19 +73,43 @@ test("settings that belong together are right, at either instance", async () => 
   expect(await check(development, leftBehind)).toEqual(RIGHT);
 });
 
+test("only the secret key that belongs to the publishable key counts", async () => {
+  for (const [instance, itsName, otherName] of [
+    [production, "CLERK_SECRET_KEY", "CLERK_DEVELOPMENT_SECRET_KEY"],
+    [development, "CLERK_DEVELOPMENT_SECRET_KEY", "CLERK_SECRET_KEY"],
+  ] as const) {
+    for (const other of [undefined, "sk_other"]) {
+      expect(await check(instance, { [otherName]: other })).toEqual(RIGHT);
+    }
+    const pasted = `${instance.env[itsName]}\n`;
+    expect(await check(instance, { [itsName]: pasted })).toEqual(RIGHT);
+
+    for (const missing of [undefined, "", "\n"]) {
+      expect(await check(instance, { [itsName]: missing })).toEqual(
+        wrong(`${itsName} isn't set`),
+      );
+    }
+    expect(await check(instance, { [itsName]: "sk_other" })).toEqual(
+      wrong(`refuses ${itsName}`),
+    );
+    // Clerk knows by the key which instance is meant. The fakes each have an address of their own.
+    const another = instance === production ? development : production;
+    const { CLERK_API_URL } = another.env;
+    const key = another.env[otherName];
+    expect(await check(instance, { CLERK_API_URL, [itsName]: key })).toEqual(
+      wrong(`${itsName} and .* are from two different instances`),
+    );
+  }
+});
+
 test("a move to the other instance that's only half made stops the deploy", async () => {
   for (const [changes, says] of [
     [{ CLERK_OWNER_ID: undefined }, "CLERK_OWNER_ID isn't set"],
     [{ CLERK_OWNER_ID: OWNER }, "no user with the ID in CLERK_OWNER_ID"],
     [{ CLERK_CLI_CLIENT_ID: "old" }, "with CLERK_CLI_CLIENT_ID"],
-    [{ CLERK_SECRET_KEY: "sk_test_fake" }, "refuses CLERK_SECRET_KEY"],
-    [secretKeyOf(development), "from two different instances"],
   ] as const) {
     expect(await check(production, changes)).toEqual(wrong(says));
   }
-  expect(await check(development, secretKeyOf(production))).toEqual(
-    wrong("from two different instances"),
-  );
 });
 
 test("a setting that the app can't run without stops the deploy too", async () => {
