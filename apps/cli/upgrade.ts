@@ -37,16 +37,15 @@ export async function upgrade(): Promise<void> {
   const login = await readLogin();
   if (!login) throw new ToolError("signed_out", SIGNED_OUT);
 
-  const newest = await getNewestRelease(login);
-  if (newest <= release) {
-    console.log(`Already up to date: v${release}.`);
-    return;
-  }
+  const sayUpToDate = () => console.log(`Already up to date: v${release}.`);
+  if ((await getNewestRelease(login)) <= release) return sayUpToDate();
   // The real file, so a link to it keeps working.
   const file = await realpath(process.execPath);
   await checkWritable(dirname(file));
 
   const download = await getDownload(login, platform());
+  // A second answer, so it's checked too: never go back.
+  if (download.release <= release) return sayUpToDate();
   console.log(`Downloading v${download.release}...`);
   await replace(file, download);
   console.log(`Upgraded from v${release} to v${download.release}.`);

@@ -16,6 +16,10 @@ interface Explanation {
   readonly message: string;
 }
 
+/** Root replaces the file, with the login of the user that `serve` runs as. The folder is the one in docs/setup.md. */
+export const UPGRADE_BOX =
+  "sudo env HOME=/var/lib/agent-tools agent-tools upgrade";
+
 const PAGE = "on the Home box page";
 const offline = (message: string): Explanation => ({
   code: "home_box_offline",
@@ -51,8 +55,7 @@ export const EXPLANATIONS: Record<Problem, Explanation> = {
   repeated: refused("The home box refused the request as a repeat."),
   version: {
     code: "home_box_outdated",
-    message:
-      "The home box runs an older agent-tools CLI than this app. To update it, run agent-tools upgrade there.",
+    message: `The home box runs an older agent-tools CLI than this app. To update it, run this there: ${UPGRADE_BOX}`,
   },
   stranger: {
     code: "upstream",
