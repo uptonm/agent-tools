@@ -90,4 +90,5 @@ export {
   type ToolContext,
   type ToolDefinition,
   type ToolEffect,
+  type ToolSummary,
 } from "./tool";

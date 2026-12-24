@@ -2,6 +2,7 @@ import type { Service } from "@agent-tools/internal";
 import { and, eq, isNull } from "drizzle-orm";
 import type { AgentCaller } from "../auth/caller";
 import type { Level, Levels } from "../may-call";
+import { cancelRequests } from "./approvals";
 import { db } from "./client";
 import { agentLevels, agents } from "./schema";
 
@@ -38,21 +39,30 @@ export async function setLevel(
   level: Level,
 ): Promise<void> {
   if (!(await findAgent(userId, agentId))) return;
-  await db()
-    .insert(agentLevels)
-    .values({ agentId, service, level })
-    .onConflictDoUpdate({
-      target: [agentLevels.agentId, agentLevels.service],
-      set: { level },
-    });
+  await db().transaction(async (transaction) => {
+    await transaction
+      .insert(agentLevels)
+      .values({ agentId, service, level })
+      .onConflictDoUpdate({
+        target: [agentLevels.agentId, agentLevels.service],
+        set: { level },
+      });
+    if (level === "off" || level === "read") {
+      await cancelRequests(transaction, agentId, service);
+    }
+  });
 }
 
 export async function disconnectAgent(
   userId: string,
   agentId: string,
 ): Promise<void> {
-  await db()
-    .update(agents)
-    .set({ disconnectedAt: new Date() })
-    .where(connected(userId, agentId));
+  await db().transaction(async (transaction) => {
+    const disconnected = await transaction
+      .update(agents)
+      .set({ disconnectedAt: new Date() })
+      .where(connected(userId, agentId))
+      .returning({ id: agents.id });
+    if (disconnected.length > 0) await cancelRequests(transaction, agentId);
+  });
 }

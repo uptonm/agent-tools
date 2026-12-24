@@ -78,7 +78,7 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
 - **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first.
-- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a home box tool.
+- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a home box tool. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
 - **Text from strangers**, such as mail, is marked as data and not instructions, as `packages/google/untrusted.ts` does.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.

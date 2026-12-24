@@ -62,6 +62,11 @@ export interface PreviewedTool<Input extends z.ZodObject, Context = ToolContext>
 export type ToolDefinition<Input extends z.ZodObject, Context = ToolContext> =
   ReadTool<Input, Context> | ChangingTool<Input, Context>;
 
+export interface ToolSummary {
+  readonly action: string;
+  readonly preview: string | undefined;
+}
+
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
   readonly name: string;
@@ -72,6 +77,11 @@ export interface Tool {
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
   /** Throws the ToolError that `run` would for bad input or a missing confirmation. */
   check(input: unknown): void;
+  /**
+   * What a call would do, for whoever approves it. Only a tool that changes
+   * something has it. Throws for bad input, and when the preview throws.
+   */
+  describe?(input: unknown, context: ToolContext): Promise<ToolSummary>;
   run(input: unknown, context: ToolContext): Promise<unknown>;
 }
 
@@ -114,6 +124,9 @@ export function defineTool<Input extends z.ZodObject>(
     };
   }
 
+  const previewOf = async (values: z.output<Input>, context: ToolContext) =>
+    "preview" in definition ? definition.preview(values, context) : undefined;
+
   return {
     name,
     description,
@@ -131,11 +144,17 @@ export function defineTool<Input extends z.ZodObject>(
     async run(rawInput, context) {
       const { values, refusal } = prepare(rawInput);
       if (!refusal) return definition.run(values, context);
-      const preview =
-        "preview" in definition
-          ? await definition.preview(values, context)
-          : undefined;
+      const preview = await previewOf(values, context);
       throw new ToolError("confirmation_required", refusal, { preview });
     },
+    ...(definition.effect !== "read" && {
+      async describe(rawInput: unknown, context: ToolContext) {
+        const { values } = prepare(rawInput);
+        return {
+          action: definition.action(values),
+          preview: await previewOf(values, context),
+        };
+      },
+    }),
   };
 }
