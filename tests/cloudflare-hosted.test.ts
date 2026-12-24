@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { createClients, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { idOf, SAAS_SECRET, SCIM_PASSWORD } from "./fake-cloudflare-data";
+import { Refusal } from "./fake-cloudflare-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** Cloudflare from an empty server to every tool: its client, the Connect button, the CLI and MCP. */
@@ -131,7 +132,8 @@ const CALLS: [command: string, input: Record<string, string | number>][] = [
       zone: "example.com",
       type: "TXT",
       name: "new.example.com",
-      content: "private text",
+      content: "public text",
+      comment: "a private note",
     },
   ],
   [
@@ -167,6 +169,12 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
       continue;
     }
     const before = structuredClone(stack.cloudflare.state.records);
+    // Cloudflare may quote the record. The caller sees that, and the log doesn't.
+    const quote = "shop.example.net isn't valid.";
+    stack.cloudflare.state.refusal = new Refusal(400, 9005, quote);
+    expect((await run("--confirm")).stderr).toBe(
+      `invalid_input: Cloudflare refused this (its code 9005).\nCloudflare says: ${quote}\n`,
+    );
     const { stderr } = await run();
     expect(stderr).toStartWith("confirmation_required: Refusing to ");
     expect(stderr).toMatch(/\n(Now|Would create|Would delete): /);
@@ -198,7 +206,13 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
     `Refusing to delete DNS record ${idOf("www")} from example.com without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
   );
   const log = JSON.stringify(rows);
-  for (const text of ["shop.example.net", "The shop", "Would", "192.0.2."]) {
+  for (const text of [
+    "shop.example.net",
+    "The shop",
+    "a private note",
+    "Would",
+    "192.0.2.",
+  ]) {
     expect(log).not.toContain(text);
   }
   for (const secret of [

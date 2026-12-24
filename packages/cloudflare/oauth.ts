@@ -60,6 +60,12 @@ async function ask(
   if (data?.error === "invalid_client") {
     throw new ToolError("unauthorized", WRONG_CLIENT);
   }
+  if (status === 429) {
+    throw new ToolError(
+      "rate_limited",
+      "Cloudflare's sign-in is limiting requests. Wait before trying again.",
+    );
+  }
   if (data && status >= 400 && status < 500) return { refusal: data.error };
   throw new ToolError("upstream", `Cloudflare's sign-in returned ${status}.`);
 }
@@ -156,6 +162,13 @@ export async function refresh(
     refresh_token: refreshToken,
   });
   if ("refusal" in answer) {
+    // Only this word means that connecting again would help.
+    if (answer.refusal !== "invalid_grant") {
+      throw new ToolError(
+        "upstream",
+        "Cloudflare didn't renew the sign-in. Try again later.",
+      );
+    }
     throw new ToolError(
       "unauthorized",
       "The sign-in at Cloudflare has ended. Connect it again on the Connectors page.",

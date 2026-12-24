@@ -25,7 +25,7 @@ interface Grant {
   isEnded: boolean;
 }
 
-class Refusal extends Error {
+export class Refusal extends Error {
   readonly status: number;
   readonly code: number;
   constructor(status: number, code: number, message: string) {
@@ -87,6 +87,10 @@ export function startFakeCloudflareApi() {
     changes: [] as { method: string; path: string; body: unknown }[],
     expiresIn: 3600,
     isDown: false,
+    /** What the next change is refused with. */
+    refusal: undefined as Refusal | undefined,
+    /** What the sign-in answers instead of tokens. */
+    signInRefusal: undefined as { status: number; error: string } | undefined,
   };
 
   // The sign-in.
@@ -144,6 +148,10 @@ export function startFakeCloudflareApi() {
       );
     }
     const form = Object.fromEntries(new URLSearchParams(await request.text()));
+    if (state.signInRefusal) {
+      const { error, status } = state.signInRefusal;
+      return Response.json({ error }, { status });
+    }
     if (path === "/oauth2/revoke") {
       const token = form.token ?? "";
       const grant = refresh.get(token) ?? access.get(token);
@@ -374,7 +382,12 @@ export function startFakeCloudflareApi() {
     const text = await request.text();
     const body = text ? JSON.parse(text) : {};
     const path = url.pathname;
-    if (method !== "GET") state.changes.push({ method, path, body });
+    if (method !== "GET") {
+      const { refusal } = state;
+      state.refusal = undefined;
+      if (refusal) throw refusal;
+      state.changes.push({ method, path, body });
+    }
     for (const route of ROUTES) {
       const parts = route.method === method && path.match(route.path)?.slice(1);
       if (!parts) continue;
@@ -419,6 +432,8 @@ export function startFakeCloudflareApi() {
         changes: [],
         expiresIn: 3600,
         isDown: false,
+        refusal: undefined,
+        signInRefusal: undefined,
       });
       app.grantTypes = ["authorization_code", "refresh_token"];
       access.clear();

@@ -80,10 +80,19 @@ export function createCloudflareClient(token: string): CloudflareClient {
     }
     if (!error || status === 429 || status >= 500) return undefined;
     const isUnknown = status === 404 || NO_SUCH_ADDRESS.includes(error.code);
-    return new ToolError(
-      isUnknown ? "not_found" : "invalid_input",
-      `Cloudflare: ${error.message.replaceAll(token, "[token]")} (${error.code})`,
-    );
+    // Cloudflare may quote a record, and only a preview stays out of the activity log.
+    const preview = `Cloudflare says: ${error.message.replaceAll(token, "[token]")}`;
+    return isUnknown
+      ? new ToolError(
+          "not_found",
+          `Cloudflare doesn't have that (its code ${error.code}).`,
+          { preview },
+        )
+      : new ToolError(
+          "invalid_input",
+          `Cloudflare refused this (its code ${error.code}).`,
+          { preview },
+        );
   }
 
   return {

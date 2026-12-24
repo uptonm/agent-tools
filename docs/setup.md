@@ -192,7 +192,7 @@ Every change to DNS needs `--confirm`. Without it, the tool shows the record as 
 - A record that clashes with one that's there.
 - A change to a record that Agent Tools needs itself: for its own address, for signing in, or for the home box. Do those in Cloudflare's dashboard.
 
-For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Automatically expose System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
+For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
 
 ### The server's Cloudflare client
 

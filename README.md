@@ -52,7 +52,7 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | `DATABASE_URL`                      | Neon's pooled address                                                     |
 | `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                           |
 
-Leave **Automatically expose System Environment Variables** on. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself. Without it, they change no records.
+Leave **Enable access to System Environment Variables** on, and give the project only one domain of your own. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself. Without it, they change no records. With a second domain, Vercel only names the shorter one, and the other isn't protected.
 
 5. **Deploys from GitHub.** Trust this repo's `main` branch to deploy, so no token has to be stored:
 

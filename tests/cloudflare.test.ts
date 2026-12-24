@@ -10,7 +10,7 @@ import {
   SCIM_PASSWORD,
   TUNNEL_ID,
 } from "./fake-cloudflare-data";
-import { startFakeCloudflareApi } from "./fake-cloudflare-server";
+import { Refusal, startFakeCloudflareApi } from "./fake-cloudflare-server";
 
 /** The tools and the sign-in, against a fake that refuses what Cloudflare refuses. */
 
@@ -566,6 +566,16 @@ test("a list that can't be read in full stops a change", async () => {
   });
 });
 
+test("Cloudflare's own words come next to the message, which is what gets logged", async () => {
+  fake.state.refusal = new Refusal(400, 9005, "shop.example.net isn't valid.");
+  const input = { zone, record: idOf("www"), proxied: "off", confirm };
+  expect(await refusalOf("update_dns_record", input)).toEqual({
+    code: "invalid_input",
+    message: "Cloudflare refused this (its code 9005).",
+    preview: "Cloudflare says: shop.example.net isn't valid.",
+  });
+});
+
 test("only changes to DNS aren't reads, and all of those are destructive", () => {
   const effects = cloudflare.tools.map(({ name, effect }) => [name, effect]);
   expect(effects.filter(([, effect]) => effect !== "read")).toEqual([
@@ -622,6 +632,20 @@ test("signing in, refreshing and ending it", async () => {
   await expect(
     connection.refresh(client, next.refreshToken ?? ""),
   ).rejects.toMatchObject({ code: "unauthorized" });
+});
+
+test("only a sign-in that has ended asks to connect again", async () => {
+  for (const [status, error, code] of [
+    [400, "invalid_grant", "unauthorized"],
+    [429, "slow_down", "rate_limited"],
+    [400, "temporarily_unavailable", "upstream"],
+    [400, "unauthorized_client", "upstream"],
+    [503, "server_error", "upstream"],
+  ] as const) {
+    fake.state.signInRefusal = { status, error };
+    const refreshed = connection.refresh(client, "token");
+    await expect(refreshed).rejects.toMatchObject({ code });
+  }
 });
 
 test("a sign-in without every permission is ended, not kept", async () => {

@@ -36,6 +36,7 @@ export const updateDnsRecordTool = definePreviewedTool({
         Object.values(changes).some((value) => value !== undefined),
       "Nothing to change. Send a name, content, proxied, ttl, priority or comment.",
     ),
+  privateInputs: ["comment"],
   action: ({ zone, record }) => `change DNS record ${record} in ${zone}`,
   preview: async ({ zone, record, ...changes }, context) =>
     (await planUpdate(context, zone, record, changes)).description,
