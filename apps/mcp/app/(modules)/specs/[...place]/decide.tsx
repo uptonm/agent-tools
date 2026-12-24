@@ -5,7 +5,8 @@ import { type ReactNode, useActionState, useEffect, useState } from "react";
 import { ActionBar } from "../../../../design/action-bar";
 import { OneOf } from "../../../../design/one-of";
 import { SubmitButton } from "../../../../design/submit-button";
-import { acceptIt, type Pressed, putItBack } from "./actions";
+import { acceptIt, putItBack } from "./actions";
+import type { Pressed } from "./pressed";
 
 /** Long enough for a thumb that was already on its way. */
 const SETTLE_MS = 1_000;
