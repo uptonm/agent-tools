@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { $ } from "bun";
 import { layOut, pageOf, withAddresses } from "../scripts/pull-request/blocks";
 import { withoutChance } from "../scripts/pull-request/chance";
 import { problemsOf } from "../scripts/pull-request/check";
@@ -53,8 +56,8 @@ const complete = (commit = COMMIT): Text => ({
 test("the template has the four parts, in the order that somebody reads them", async () => {
   expect(PARTS.map(({ id }) => id)).toEqual([
     "links",
-    "changes",
     "pictures",
+    "changes",
     "coverage",
   ]);
   for (const { hint } of PARTS) expect(hint.length).toBeGreaterThan(20);
@@ -339,4 +342,72 @@ test("only changed lines of code count for the first number", () => {
       ...{ before: { tested: 1, total: 2 }, after: { tested: 3, total: 5 } },
     },
   ]);
+});
+
+test("pictures are kept next to the branches, and old ones go", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "kept-pictures-"));
+  const [origin, repo, files, bin] = ["origin", "repo", "files", "bin"].map(
+    (name) => join(folder, name),
+  ) as [string, string, string, string];
+  await $`git init --quiet --bare ${origin}`;
+  await $`git clone --quiet ${origin} ${repo}`.quiet();
+  await $`git -C ${repo} config user.name Test && git -C ${repo} config user.email test@example.com`;
+  await mkdir(files);
+  await Bun.write(join(files, "a.webp"), "first");
+  // Says of each branch when its pull request was closed.
+  await mkdir(bin);
+  await Bun.write(
+    join(bin, "gh"),
+    `#!/bin/sh
+case "$*" in
+  *"--head old "*) echo '[{"closedAt":"2026-01-01T00:00:00Z"}]' ;;
+  *"--head open "*) echo '[{"closedAt":null}]' ;;
+  *) echo '[]' ;;
+esac
+`,
+  );
+  await chmod(join(bin, "gh"), 0o755);
+  /** In a process of its own, because it works in the folder that it's called in. */
+  const run = async (code: string) => {
+    const keep = JSON.stringify(join(REPO, "scripts/pull-request/keep.ts"));
+    const text = `const { keepFiles, removeOld } = await import(${keep}); console.log(JSON.stringify(${code}));`;
+    return $`bun -e ${text}`
+      .cwd(repo)
+      .env({ ...process.env, PATH: `${bin}:${process.env.PATH}` })
+      .json();
+  };
+  const keepFor = (branch: string) =>
+    run(
+      `await keepFiles(${JSON.stringify(files)}, "${branch}", "abc").then((kept) => ({ ...kept, at: kept.addressOf("a.webp"), page: kept.addressOf("more.md") }))`,
+    );
+  try {
+    const first = await keepFor("open");
+    expect(first).toMatchObject({ files: 1, bytes: 5 });
+    const [, commit = ""] =
+      first.at.match(/\/blob\/(\w{40})\/a\.webp\?raw=true$/) ?? [];
+    expect(first.page).toEndWith(`/blob/${commit}/more.md`);
+    expect(await $`git -C ${origin} show ${commit}:a.webp`.text()).toBe(
+      "first",
+    );
+
+    await Bun.write(join(files, "a.webp"), "second");
+    await keepFor("open");
+    await keepFor("old");
+    const refs = () =>
+      $`git -C ${origin} for-each-ref --format=${"%(refname)"}`.text();
+    expect(await refs()).toBe("refs/pictures/old\nrefs/pictures/open\n");
+    // Without the first ones, or a branch would carry all it ever had.
+    expect(
+      await $`git -C ${origin} rev-list --count refs/pictures/open`.text(),
+    ).toBe("1\n");
+    await $`git clone --quiet ${origin} ${join(folder, "clone")}`.quiet();
+    expect(await $`git -C ${join(folder, "clone")} for-each-ref`.text()).toBe(
+      "",
+    );
+
+    expect(await run("await removeOld()")).toEqual(["old"]);
+    expect(await refs()).toBe("refs/pictures/open\n");
+  } finally {
+    await rm(folder, { recursive: true });
+  }
 });

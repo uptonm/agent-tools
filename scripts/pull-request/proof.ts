@@ -56,19 +56,17 @@ export async function makePictures(
   { pictures, skip, ...place }: Wishes,
 ): Promise<string> {
   const ready = pictures ? await useReady(resolve(pictures), folder) : [];
-  const taken = await write(
-    {
-      summary: ready.length > 0 ? "**Taken by hand:**" : "",
-      blocks: ready,
-    },
-    { open: 6, most: 12_000 },
+  // Somebody chose these, so they're all open.
+  const chosen = await write(
+    { summary: "", blocks: ready },
+    { open: ready.length, most: 18_000 },
     folder,
     ["more-taken-by-hand.md", "The other pictures taken by hand"],
   );
+  const parts = [chosen, chosen && "These were taken by hand."];
   if (skip.pictures) {
-    return [taken, `The command took no pictures: ${skip.pictures}`]
-      .filter(Boolean)
-      .join("\n\n");
+    parts.push(`The command took no pictures: ${skip.pictures}`);
+    return parts.filter(Boolean).join("\n\n");
   }
   const shown = await showBoth(versions, place);
   const browser = await launchBrowser();
@@ -78,21 +76,26 @@ export async function makePictures(
     folder,
   );
   await browser.close();
-  const pages = await write(
-    writeComparison(comparison),
-    { open: 3, most: 24_000 },
-    folder,
-    ["more-pictures.md", "The other pages"],
+  const { summary, blocks } = writeComparison(comparison);
+  const isChosen = ({ title }: Block) =>
+    ready.some((page) => page.title === title);
+  parts.push(
+    await write(
+      { summary, blocks: blocks.filter((page) => !isChosen(page)) },
+      { open: chosen ? 0 : 3, most: 24_000 },
+      folder,
+      ["more-pictures.md", "The other pages"],
+    ),
+    "### What the CLI prints",
+    await write(
+      compareOutput(shown.before.printed, shown.after.printed),
+      { open: 0, most: 9_000 },
+      folder,
+      ["more-output.md", "The other commands"],
+    ),
+    writeProblems(shown) || "",
   );
-  const output = await write(
-    compareOutput(shown.before.printed, shown.after.printed),
-    { open: 0, most: 9_000 },
-    folder,
-    ["more-output.md", "The other commands"],
-  );
-  return [taken, pages, "### What the CLI prints", output, writeProblems(shown)]
-    .filter(Boolean)
-    .join("\n\n");
+  return parts.filter(Boolean).join("\n\n");
 }
 
 export async function makeCoverage(

@@ -4,11 +4,11 @@
 
 ## What every pull request has
 
-Somebody should see what it changes and that it works, without running anything. So its text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
+Mike reviews by these texts, often several in a row and weeks later. So half a minute has to be enough to see what changed, what it looks like and how well it's tested. Each text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
 
 1. **Spec and issues.** The section of a spec in `docs/specs` that the change makes true. If the spec doesn't say it yet, change the spec in the same pull request. For work on the repo itself, a section of this guide. Then every issue in Linear that it's for. Only link them: no "Fixes" or "Closes" in front of one, because Linear would then move the issue by itself.
-2. **What changes,** as somebody notices it. A few plain sentences.
-3. **Pictures, before and after.** Each page that looks different, on a desktop and on a phone. And what the CLI prints, if that changed.
+2. **Pictures, before and after.** Each page that looks different, on a desktop and on a phone. And what the CLI prints, if that changed.
+3. **What changes,** as somebody notices it. A few plain sentences.
 4. **Test coverage, before and after.** First how much of the changed code runs in a test. That says more than the number for all code.
 
 CI checks this before anything else. If a part is missing, it fails within seconds and names it.
@@ -25,7 +25,7 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 `what.md` is the part "What changes", in your words. The command makes the other three, pushes the branch, opens the pull request, and adds its link to the issues. It stops before that if a section or an issue doesn't exist.
 
 - **Look at it first** with `--try <folder>`. It then only writes the text and its files there.
-- **After a new commit,** run `bun run pull-request` again, without the rest. It replaces only what it made itself. What somebody wrote there stays. This also works after the merge, for a proof that wasn't ready in time.
+- **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays. This also works after the merge, for a proof that wasn't ready in time.
 - **On a machine that others use too,** `--queue <command>` has the heavy work wait for its turn.
 - **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too.
 
@@ -41,7 +41,7 @@ A page is only shown if somebody could see a difference. The text says how many 
 
 **Add a page:** a new page needs a line in [`pages.ts`](scripts/pull-request/pictures/pages.ts), and a test fails without one. If it shows something new, add made-up data for it in [`data.ts`](scripts/pull-request/sample/data.ts).
 
-**What the made-up data can't show,** you can photograph yourself. Put the pictures in a folder, as `Agents page.before.png` and `Agents page.after.png`, and add `--pictures <folder>`. Never sign in anywhere for that, and never show real data.
+**What the made-up data can't show,** you can photograph yourself. Put the pictures in a folder, as `Agents.before.png`, `Agents.after.png` and `Agents, phone.after.png`, and add `--pictures <folder>`. They come first, and the command leaves out its own picture of a page with the same name. Never sign in anywhere for that, and never show real data.
 
 **A new tool** needs a call in `tests/connector-cases.ts` or `tests/home-lab-cases.ts` anyway. The command uses the same one to show what the tool prints.
 

@@ -12,15 +12,18 @@ type Pair = Pick<Difference, "size" | "before" | "after">;
 /** As wide as GitHub shows them side by side. A click opens the whole picture. */
 const WIDTHS = { desktop: 440, phone: 260 };
 
+/** A table of HTML, because one of Markdown can't put both at the top. */
 function showPair(name: string, { size, before, after }: Pair): string {
-  const show = (side: string, file: string) =>
-    `<img src="${keptFile(file)}" alt="${name.replaceAll('"', "&quot;")}, ${side}" width="${WIDTHS[size]}">`;
-  if (before && after) {
-    return `| Before | After |\n| --- | --- |\n| ${show("before", before)} | ${show("after", after)} |`;
-  }
-  return after
-    ? `| New |\n| --- |\n| ${show("new", after)} |`
-    : `| Gone |\n| --- |\n| ${show("before", before ?? "")} |`;
+  const sides = [
+    ...(before ? [{ title: after ? "Before" : "Gone", file: before }] : []),
+    ...(after ? [{ title: before ? "After" : "New", file: after }] : []),
+  ];
+  const titles = sides.map(({ title }) => `<th>${title}</th>`);
+  const pictures = sides.map(({ title, file }) => {
+    const alt = Bun.escapeHTML(`${name}, ${title.toLowerCase()}`);
+    return `<td><img src="${keptFile(file)}" alt="${alt}" width="${WIDTHS[size]}"></td>`;
+  });
+  return `<table><tr>${titles.join("")}</tr><tr valign="top">${pictures.join("")}</tr></table>`;
 }
 
 /** One page. The phone's pictures are folded, so that somebody gets through many pages quickly. */
@@ -39,29 +42,37 @@ function showPage(name: string, pairs: readonly Pair[]): string {
 /** `2 Agents page, phone.before.png`: the number is only for the order. */
 const READY = /^(?:\d+[ .-]+)?(.+?)\.(before|after)\.(png|jpe?g|webp|gif)$/i;
 
+const PHONE = /[,\s]*\bphone\b/i;
+
 /** Copies pictures that somebody took into `out`. The name of a file says what it shows. */
 export async function useReady(folder: string, out: string): Promise<Block[]> {
   const files = (await readdir(folder)).sort((one, other) =>
     one.localeCompare(other, "en", { numeric: true }),
   );
-  const pairs = new Map<string, Pair>();
+  /** By page, and then by size. */
+  const pages = new Map<string, Map<Size, Pair>>();
   for (const [index, file] of files.entries()) {
-    const [, name, side, type] = file.match(READY) ?? [];
-    if (!name || !side) {
+    const [, name = "", side, type] = file.match(READY) ?? [];
+    const page = name.replace(PHONE, "");
+    if (!page || !side) {
       throw new Error(
-        `${join(folder, file)}: a picture is called "Agents page.before.png" or "Agents page.after.png".`,
+        `${join(folder, file)}: a picture is called "Agents.before.png", or "Agents, phone.after.png".`,
       );
     }
     const kept = `own-${index + 1}.${type?.toLowerCase()}`;
-    const size: Size = /\bphone\b/i.test(name) ? "phone" : "desktop";
-    const pair = pairs.get(name) ?? { size };
-    pairs.set(name, { ...pair, [side.toLowerCase()]: kept });
+    const size = PHONE.test(name) ? "phone" : "desktop";
+    const sizes = pages.get(page) ?? new Map<Size, Pair>();
+    const pair = {
+      ...(sizes.get(size) ?? { size }),
+      [side.toLowerCase()]: kept,
+    };
+    pages.set(page, sizes.set(size, pair));
     await copyFile(join(folder, file), join(out, kept));
   }
-  if (pairs.size === 0) throw new Error(`${folder} has no pictures.`);
-  return Array.from(pairs, ([title, pair]) => ({
+  if (pages.size === 0) throw new Error(`${folder} has no pictures.`);
+  return Array.from(pages, ([title, sizes]) => ({
     title,
-    text: showPair(title, pair),
+    text: showPage(title, [...sizes.values()]),
   }));
 }
 

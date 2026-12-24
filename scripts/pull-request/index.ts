@@ -23,7 +23,7 @@ const HELP = `bun run pull-request: makes the text of this branch's pull request
   --issue <UPT-1,UPT-2>    The issues it belongs to.
   --what <file>            "What changes", in your words. Without it, what's there stays.
   --title <text>           Needed to open one.
-  --pictures <folder>      Pictures that you took, next to its own: "Agents page.before.png", "Agents page.after.png".
+  --pictures <folder>      Pictures that you took, above its own: "Agents.before.png", "Agents, phone.after.png".
   --skip <part>=<why>      Leaves out its own pictures or coverage, and says why: --skip coverage="..."
   --base <branch>          Where it goes. main if you don't say.
   --queue <command>        Waits for its turn with heavy work: ~/.cache/att/heavy
