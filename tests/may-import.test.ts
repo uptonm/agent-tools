@@ -11,28 +11,31 @@ import mayImport from "../apps/mcp/may-import.json";
 const LISTED: Record<string, string[]> = mayImport;
 
 const ROOT = join(import.meta.dir, "..");
-const NOT_OURS = /(^|\/)(node_modules|\.next|dist|built|export)\/|\.d\.ts$/;
-const IMPORTS = /(?:\bfrom|\bimport)\s*\(?\s*"([^"]+)"/g;
+/** The design kit keeps what it's made from, and what it's built to, next to its code. */
+const NOT_OURS =
+  /(^|\/)(node_modules|\.next|design-kit\/(built|export))\/|\.d\.ts$/;
+/** `import`, `export … from`, `import()` and `require()`, in any quotes. */
+const IMPORTS = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(["'`])([^"'`]+)\1/g;
 
 interface Import {
   readonly file: string;
-  /** `db/agents`, `packages/github`, or a package from elsewhere as it's written. */
+  /** `db/agents`, `packages/github`, or a package from elsewhere as it's written. Starts with `..` when a path leaves the folder. */
   readonly to: string;
 }
 
 const filesIn = (folder: string) =>
   [
-    ...new Bun.Glob("**/*.{ts,tsx}").scanSync({
+    ...new Bun.Glob("**/*.{ts,tsx,js,jsx,mjs,cjs}").scanSync({
       cwd: join(ROOT, folder),
       dot: true,
     }),
-  ].filter((file) => !NOT_OURS.test(file));
+  ].filter((file) => !NOT_OURS.test(`${folder}/${file}`));
 
 async function importsIn(folder: string): Promise<Import[]> {
   const found: Import[] = [];
   for (const file of filesIn(folder)) {
     const text = await Bun.file(join(ROOT, folder, file)).text();
-    for (const [, name = ""] of text.matchAll(IMPORTS)) {
+    for (const [, , name = ""] of text.matchAll(IMPORTS)) {
       const to = name.startsWith(".")
         ? join(dirname(file), name)
         : name.replace(/^@agent-tools\//, "packages/");
@@ -44,7 +47,7 @@ async function importsIn(folder: string): Promise<Import[]> {
 
 /** `db` of `db/agents.ts`, and `jobs` of `jobs.ts`. */
 const partOf = (path: string) =>
-  path.split("/")[0]?.replace(/\.tsx?$/, "") ?? "";
+  path.split("/")[0]?.replace(/\.[cm]?[jt]sx?$/, "") ?? "";
 
 const allows = (entry: string, to: string) =>
   to === entry || to.startsWith(`${entry}/`);
@@ -53,13 +56,13 @@ const site = await importsIn("apps/mcp");
 const parts = new Set(filesIn("apps/mcp").map(partOf));
 parts.delete("app");
 
-/** Imports that cross from one part of the site to another, or to a package. `internal` is for everyone. */
+/** Imports that cross from one part of the site to another, to a package, or out of the site by a path. `internal` is for everyone. */
 const crossing = site.filter(
   ({ file, to }) =>
     partOf(file) !== "app" &&
     partOf(file) !== partOf(to) &&
     !allows("packages/internal", to) &&
-    (to.startsWith("packages/") || parts.has(partOf(to)) || allows("app", to)),
+    (/^(packages|app|\.\.)(\/|$)/.test(to) || parts.has(partOf(to))),
 );
 
 test("a folder of the site only imports what it's listed with", () => {
