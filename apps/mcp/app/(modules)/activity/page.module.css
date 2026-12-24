@@ -71,6 +71,10 @@
   }
 
   .list :global(.s > * > :first-child) {
-    grid-area: 2 / 2;
+    grid-row: 2;
+  }
+
+  .list :global(.ls-lrow:has(.trail > :not(.ls-time)) .s > * > :first-child) {
+    grid-column: 2;
   }
 }
