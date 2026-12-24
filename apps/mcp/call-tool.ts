@@ -2,6 +2,7 @@ import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { requestApproval } from "./approvals/request";
 import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
+import type { Via } from "./db/schema";
 import { logged } from "./log-call";
 import { mayCall } from "./may-call";
 import { findTool, runTool } from "./run-tool";
@@ -12,10 +13,11 @@ const isConfirmed = (input: unknown) =>
 /** The one way for a caller to use a tool, for the CLI and MCP alike, so every call is logged. */
 export function callTool(
   caller: Caller,
+  via: Via,
   name: string,
   input: unknown,
 ): Promise<ToolResult> {
-  return logged(caller, name, input, async () => {
+  return logged(caller, via, name, input, async () => {
     let approvalId: string | undefined;
     const result = await attempt(async () => {
       const { userId } = caller;

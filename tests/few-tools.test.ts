@@ -208,7 +208,7 @@ test("a call through call_tool has the same checks, answer and log as a direct o
     const directLog = await lastCall();
     expect(await through(name, input)).toEqual(direct);
     expect(await lastCall()).toEqual(directLog);
-    expect(directLog.tool).toBe(name);
+    expect(directLog).toMatchObject({ tool: name, via: "mcp" });
   }
   expect((await through("linear_list_teams")).isError).toBe(false);
   expect((await through("linear_create_issue")).text).toStartWith(

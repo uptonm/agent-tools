@@ -2,6 +2,7 @@ import { catalog } from "@agent-tools/catalog";
 import type { ToolResult } from "@agent-tools/internal";
 import type { Caller } from "./auth/caller";
 import { recordCall } from "./db/activity";
+import type { Via } from "./db/schema";
 
 const isPlain = (value: unknown) => Object(value) !== value;
 
@@ -37,6 +38,7 @@ const MOST_NAME_CHARACTERS = 100;
 /** Runs one call and logs it. `run` may name the approval that it's about. */
 export async function logged(
   caller: Caller,
+  via: Via,
   name: string,
   input: unknown,
   run: () => Promise<{ result: ToolResult; approvalId?: string | undefined }>,
@@ -47,6 +49,7 @@ export async function logged(
     userId: caller.userId,
     machineId: caller.kind === "machine" ? caller.machineId : null,
     agentId: caller.kind === "agent" ? caller.agentId : null,
+    via,
     tool: name.slice(0, MOST_NAME_CHARACTERS),
     input: forLog(name, input),
     errorCode: result.ok ? null : result.error.code,

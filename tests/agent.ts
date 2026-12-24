@@ -43,7 +43,7 @@ export async function createAgents(
     }
     return {
       call: async (tool: string, input: object) =>
-        callTool(await caller(), tool, { ...input, confirm: true }),
+        callTool(await caller(), "mcp", tool, { ...input, confirm: true }),
       /** Calls a tool that has to be approved. Returns the request's ID. */
       async ask(tool: string, input: object): Promise<string> {
         const result = await this.call(tool, input);
