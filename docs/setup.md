@@ -267,7 +267,14 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
-**You approve every change,** also on Allow. Even a label can merge something in some repos, and a new branch can start a build. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
+**What asks you:** on Ask me, every change does. On Allow, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy. These still ask you each time:
+
+- deleting a branch
+- making a release
+- starting or canceling a workflow
+- writing a file straight onto the default branch
+
+That counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
 **Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
