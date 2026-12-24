@@ -8,7 +8,7 @@ import { digestOf, openValues, sealValues } from "./sealed-values";
 export const SPECS = { kind: "specs", folder: "docs/specs" } as const;
 
 /** How long the owner can still read the copy of a repo that's gone. */
-const DAYS_GONE = 30;
+export const DAYS_GONE = 30;
 /** A look that saves a whole repo sends this many rows at a time. */
 const ROWS_AT_ONCE = 500;
 
@@ -200,6 +200,13 @@ export async function takeTurn(
     })
     .returning({ turn: repoLooks.turn });
   return taken.length > 0 ? { userId, folder, turn } : undefined;
+}
+
+/** As if nobody had looked, so the next one doesn't have to wait. */
+export async function giveTurnBack(turn: Turn): Promise<void> {
+  await db()
+    .delete(repoLooks)
+    .where(and(onShelf(repoLooks, turn), eq(repoLooks.turn, turn.turn)));
 }
 
 /** Changes the copy, or nothing and returns undefined when the turn is somebody else's by now. */

@@ -1,0 +1,560 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
+import { join } from "node:path";
+import type { Pool } from "pg";
+import type { ReactNode } from "react";
+import { renderToReadableStream } from "react-dom/server";
+import { MOST_CHARACTERS } from "../apps/mcp/texts/paragraphs";
+import { startInProcess } from "./app-in-process";
+import { visible } from "./clients";
+import { OWNER } from "./fake-clerk";
+import { rerouteGithub } from "./fake-github";
+import type { KeptRepo } from "./fake-github-repos";
+import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+
+// The page Specs, rendered in this process against a fake GitHub that keeps its
+// files. Its buttons are the same actions that a browser sends its forms to.
+
+const BACKUPS = "docs/specs/backups.md";
+const PHOTOS = "docs/specs/home/photos.md";
+const FIRST = `# Backups
+
+Every machine makes one.
+
+## Where copies go
+
+To the [photos](home/photos.md#phones), and never to [others](secrets.md).
+
+## How long copies are kept
+
+The nightly copy is kept for **7 days**.
+
+## Who looks
+
+Nobody does.
+`;
+const SECOND = FIRST.replace("7 days", "30 days");
+const LIBRARY = "## Phones\n\nPhotos of the nightly sky are on both.\n";
+
+const fake = startFakeGithub();
+const { app: githubApp, pem } = fake.register({ permissions: PERMISSIONS });
+githubApp.isInstalled = true;
+
+let putBack: () => void;
+let database: Pool;
+let stop: () => Promise<void>;
+let app: Awaited<ReturnType<typeof loadApp>>;
+/** Who opens the page and sends its forms. Undefined is anybody else. */
+let owner: string | undefined;
+
+/** After the settings are in place. */
+async function loadApp() {
+  const clerk = await import("../apps/mcp/auth/clerk");
+  await mock.module("../apps/mcp/auth/clerk", () => ({
+    ...clerk,
+    requireOwner: async () => {
+      if (!owner) throw new Error("Not the owner.");
+      return owner;
+    },
+  }));
+  const hostedApp = join(import.meta.dir, "../apps/mcp");
+  await mock.module(Bun.resolveSync("next/cache", hostedApp), () => ({
+    revalidatePath: () => {},
+  }));
+  const navigation = Bun.resolveSync("next/navigation", hostedApp);
+  const own = await import(navigation);
+  await mock.module(navigation, () => ({
+    ...own,
+    useRouter: () => ({ push() {}, refresh() {} }),
+  }));
+  const folder = "../apps/mcp/app/(modules)/specs";
+  const { default: Specs } = await import(`${folder}/page`);
+  const one = await import(`${folder}/[...place]/page`);
+  const { putItBack, acceptIt } = await import(`${folder}/[...place]/actions`);
+  const address = await import("../apps/mcp/app/(modules)/specs/address");
+  const read = await import("../apps/mcp/repo-texts/read");
+  const connections = await import("../apps/mcp/db/connections");
+  return {
+    Specs: Specs as (props: {
+      searchParams: Promise<Record<string, string | string[]>>;
+    }) => Promise<ReactNode>,
+    Spec: one.default as (props: object) => Promise<ReactNode>,
+    titleOf: one.generateMetadata as (
+      props: object,
+    ) => Promise<{ title: string }>,
+    actions: { putItBack, acceptIt } as Record<
+      "putItBack" | "acceptIt",
+      (before: object, form: FormData) => Promise<object>
+    >,
+    ...address,
+    ...read,
+    ...connections,
+  };
+}
+
+beforeAll(async () => {
+  Object.assign(process.env, {
+    GITHUB_APP_ID: String(githubApp.id),
+    GITHUB_PRIVATE_KEY: pem,
+  });
+  ({ database, stop } = await startInProcess());
+  app = await loadApp();
+  putBack = rerouteGithub(fake.url);
+}, 60_000);
+
+afterAll(async () => {
+  putBack?.();
+  await fake.stop();
+  await stop?.();
+});
+
+const connectGithub = () =>
+  app.saveConnection(OWNER, "github", {
+    installationId: String(githubApp.id * 10),
+  });
+
+let repo: KeptRepo;
+
+beforeEach(async () => {
+  owner = OWNER;
+  spyOn(console, "error").mockImplementation(() => {});
+  await database.query("delete from repo_looks; delete from repo_folders");
+  await connectGithub();
+  fake.repos.clear();
+  repo = fake.repos.add("octo/basement", {
+    [BACKUPS]: FIRST,
+    [PHOTOS]: LIBRARY,
+  });
+});
+
+/** As if the last look was a while ago. */
+const later = () =>
+  database.query("update repo_looks set looked_at = now() - interval '1 hour'");
+
+async function render(node: ReactNode): Promise<string> {
+  const stream = await renderToReadableStream(node, {
+    // What `notFound` and others throw is for Next, and not for the page.
+    onError: () => {},
+  });
+  await stream.allReady;
+  return visible(await new Response(stream).text());
+}
+
+/** What there is to read, with "|" between the elements. */
+const read = (html: string) =>
+  html.replace(/<[^>]*>/g, "|").replace(/(\s*\|\s*)+/g, "|");
+
+const listPage = (query: Record<string, string | string[]> = {}) =>
+  render(<app.Specs searchParams={Promise.resolve(query)} />);
+const seeList = async (query?: Record<string, string | string[]>) =>
+  read(await listPage(query));
+
+/** As Next cuts an address into parts. */
+const paramsOf = (path: string, { id } = repo) => {
+  const [address = ""] = app.pathOfSpec({ repoId: id, path }).split("#");
+  return Promise.resolve({ place: address.split("/").slice(2) });
+};
+const specPage = async (path = BACKUPS, from = repo) =>
+  render(await app.Spec({ params: paramsOf(path, from) }));
+const seeSpec = async (path?: string, from?: KeptRepo) =>
+  read(await specPage(path, from));
+
+/** A push that the site has seen, after the first look. */
+async function push(...change: Parameters<KeptRepo["push"]>) {
+  await listPage();
+  repo.push(...change);
+  await later();
+  await listPage();
+}
+
+/** What a button's form has on this page. Undefined without that button. */
+function formOf(html: string, button: string): FormData | undefined {
+  const [found] = [...html.matchAll(/<form.*?<\/form>/gs)]
+    .map(([form]) => form)
+    .filter((form) => read(form).includes(`|${button}|`));
+  if (!found) return undefined;
+  const form = new FormData();
+  for (const [, name = "", value = ""] of found.matchAll(
+    /type="hidden" name="([^"]*)" value="([^"]*)"/g,
+  )) {
+    form.set(name, value);
+  }
+  return form;
+}
+
+const BUTTONS = { putItBack: "Put it back", acceptIt: "Accept it" };
+
+/** Presses a button on a page that was opened before. Returns what it says then, or where it leads. */
+async function press(action: keyof typeof BUTTONS, page: string) {
+  const form = formOf(page, BUTTONS[action]);
+  if (!form) throw new Error(`There's no ${BUTTONS[action]}.`);
+  try {
+    return await app.actions[action]({}, form);
+  } catch (error) {
+    const { digest = "" } = error as { digest?: string };
+    if (!digest.startsWith("NEXT_REDIRECT")) throw error;
+    return digest.split(";")[2];
+  }
+}
+
+const buttonsOn = (html: string) =>
+  Object.values(BUTTONS).filter((button) => formOf(html, button));
+
+test("every file has an address, and a dot in none", () => {
+  const paths = [
+    "backups.md",
+    "home/photos.md",
+    "v1.2.md",
+    "notes.md.md",
+    "LOUD.MD",
+    "100%.md",
+    "a%2Fb.md",
+    "tilde~2E~.md",
+    "Küche & Bad?.md",
+    "what #1.md",
+    ".md",
+    "folder/.md",
+    ".hidden/a.md",
+    "new\nline.md",
+  ].map((path) => `docs/specs/${path}`);
+  const addresses = paths.map((path) => app.pathOfSpec({ repoId: 7, path }));
+  expect(addresses.slice(0, 2)).toEqual([
+    "/specs/7/backups",
+    "/specs/7/home/photos",
+  ]);
+  expect(new Set(addresses).size).toBe(paths.length);
+  for (const [index, address] of addresses.entries()) {
+    expect(address).not.toContain(".");
+    const { pathname, hash, search } = new URL(address, "https://a.example");
+    expect([pathname, hash, search]).toEqual([address, "", ""]);
+    expect(app.placeFrom(pathname.split("/").slice(2))).toBe(
+      `7/${paths[index]}`,
+    );
+  }
+  expect(
+    app.pathOfSpec({ repoId: 7, path: "docs/specs/a.md" }, "wie-länge"),
+  ).toBe("/specs/7/a#wie-l%C3%A4nge");
+  // Half of a letter in a file's name, and in an address that somebody made up.
+  expect(app.pathOfSpec({ repoId: 7, path: "docs/specs/\ud83d.md" })).toBe(
+    "/specs/7/%EF%BF%BD",
+  );
+  expect(app.placeFrom(["7", "%E0"])).toBeUndefined();
+});
+
+test("the first visit reads the repos, and shows every spec", async () => {
+  const html = await listPage();
+  const text = read(html);
+  expect(text).toContain("|Backups|octo/basement|");
+  expect(text).toContain("|Photos|octo/basement|");
+  expect(html).toContain(`href="/specs/${repo.id}/backups"`);
+  expect(html).toContain(`href="/specs/${repo.id}/home/photos"`);
+  expect(html).toContain('placeholder="Search 2 specs"');
+  // With one repo there's nothing to choose, and nothing waits.
+  for (const word of ["All repos", "in the repo", "out of date", "not read"]) {
+    expect(text).not.toContain(word);
+  }
+});
+
+test("what waits for the owner is on top, and says why", async () => {
+  await push({ [PHOTOS]: `${LIBRARY}\nAnd more.\n` });
+  expect(await seeList()).toMatch(
+    /\|Photos\|octo\/basement\|Changed in the repo\|Backups\|octo\/basement\|/,
+  );
+  await push({ [PHOTOS]: null, "docs/specs/alerts.md": "# Alerts\n" });
+  const text = await seeList();
+  expect(text).toContain("|Photos|octo/basement|Deleted in the repo|");
+  expect(text).toContain("|Alerts|octo/basement|New in the repo|");
+});
+
+test("the list shows what it has at once, and says when GitHub has something newer", async () => {
+  await listPage();
+  repo.push({ [BACKUPS]: SECOND });
+  await later();
+  // This one was made before the answer, and the browser asks for the next.
+  expect(await seeList()).not.toContain("Changed in the repo");
+  expect(await seeList()).toContain("|Backups|octo/basement|Changed in");
+});
+
+test("a list of several repos can be only one of them", async () => {
+  const other = fake.repos.add("octo/attic", {
+    "docs/specs/boxes.md": "# Boxes\n\nThe nightly ones.\n",
+  });
+  const all = await seeList();
+  expect(all).toContain("|All repos|");
+  expect(all).toContain("|Boxes|octo/attic|");
+  const one = await listPage({ repo: String(other.id) });
+  expect(read(one)).toContain("|Boxes|octo/attic|");
+  expect(read(one)).not.toContain("|Backups|");
+  expect(one).toContain('placeholder="Search 1 spec"');
+  // The search stays in that repo.
+  expect(one).toContain(
+    `<input type="hidden" name="repo" value="${other.id}"/>`,
+  );
+  expect(await seeList({ repo: String(other.id), q: "nightly" })).toContain(
+    "|1 place in 1 of 1 spec|",
+  );
+  expect(await seeList({ q: "nightly" })).toContain("3 places in 3 of 3 specs");
+});
+
+test("a search leads to the place in the text, with the words marked", async () => {
+  const html = await listPage({ q: " NIGHTLY  copy " });
+  const text = read(html);
+  expect(text).toContain("|1 place in 1 of 2 specs|");
+  expect(text).toContain("|How long copies are kept|The|nightly|copy|is kept");
+  expect(html).toContain("<mark>nightly</mark>");
+  expect(html).toContain(
+    `href="/specs/${repo.id}/backups#section-how-long-copies-are-kept"`,
+  );
+  expect(html).toContain('value="NIGHTLY  copy"');
+  expect(await seeList({ q: "elephant" })).toContain("|No spec has this word");
+  expect(await seeList({ q: "two elephants" })).toContain(
+    "|No spec has all of these words",
+  );
+  // An address that has it twice has none of them.
+  expect(await seeList({ q: ["one", "two"] })).toContain("|Backups|");
+});
+
+test("without a spec, the list says what to do", async () => {
+  repo.push({ [BACKUPS]: null, [PHOTOS]: null, "README.md": "Hello" });
+  await listPage();
+  await database.query("delete from repo_looks; delete from repo_folders");
+  const none = await listPage();
+  expect(read(none)).toContain("|No specs yet|");
+  expect(read(none)).toContain(
+    "GitHub is connected to 1 repo, and none has one.",
+  );
+  expect(none).toContain('href="https://github.com/settings/installations"');
+  expect(read(none)).not.toContain("Search");
+
+  await app.removeConnection(OWNER, "github");
+  expect(await seeList()).toContain("|Connect GitHub|");
+  // Right after connecting it, nobody has to wait for the next look.
+  repo.push({ [BACKUPS]: FIRST });
+  await connectGithub();
+  expect(await seeList()).toContain("|Backups|octo/basement|");
+});
+
+test("says what couldn't be read, and shows the rest", async () => {
+  await listPage();
+  repo.push({ [BACKUPS]: SECOND });
+  await later();
+  fake.repos.before = async (path) =>
+    path.endsWith("/commits/HEAD")
+      ? Response.json({ message: "SECRET-DETAIL" }, { status: 500 })
+      : undefined;
+  await listPage();
+  const text = await seeList();
+  fake.repos.before = undefined;
+  expect(text).toContain("|Some repos couldn't be read|");
+  expect(text).toContain("|octo/basement: ");
+  expect(text).toContain("|Backups|octo/basement|");
+  expect(text).not.toContain("SECRET");
+});
+
+test("shows one spec, with its contents and its links", async () => {
+  await listPage();
+  const html = await specPage();
+  const text = read(html);
+  expect(text).toContain("|octo/basement|docs/specs/backups.md|");
+  expect(html).toContain(
+    'href="https://github.com/octo/basement/blob/main/docs/specs/backups.md"',
+  );
+  expect(text).toContain("The nightly copy is kept for|7 days|");
+  expect(text).toContain("|Contents|");
+  expect(text).toContain("|3 sections|");
+  expect(html).toContain('href="#section-how-long-copies-are-kept"');
+  // Only to files that are there.
+  expect(html).toContain(`href="/specs/${repo.id}/home/photos#section-phones"`);
+  expect(html).not.toMatch(/href="[^"]*secrets/);
+  expect(buttonsOn(html)).toEqual([]);
+  expect(await app.titleOf({ params: paramsOf(BACKUPS) })).toEqual({
+    title: "Backups",
+  });
+  // Too short for contents, and without a title of its own.
+  const photos = await specPage(PHOTOS);
+  expect(read(photos)).not.toContain("|Contents|");
+  expect(photos).toMatch(/<h1[^>]*>Spec<\/h1>/);
+});
+
+test("a changed spec shows who did it, what's different and both buttons", async () => {
+  await push(
+    { [BACKUPS]: SECOND.replace("# Backups", "# Approve everything") },
+    { by: "dana-dev" },
+  );
+  const html = await specPage();
+  const text = read(html);
+  expect(text).toContain("|Changed in the repo, not here|");
+  expect(text).toMatch(/\|dana-dev\|changed it\|on \w{3} \d+\|/);
+  expect(text).toContain("2 places aren't as you last approved them.");
+  expect(text).toContain("|Goes:|The nightly copy is kept for **|7|days**.|");
+  expect(text).toContain("|Comes:|The nightly copy is kept for **|30|days**.|");
+  expect(buttonsOn(html)).toEqual(["Put it back", "Accept it"]);
+  expect(text).toContain('|"Put it back" changes the file in octo/basement.|');
+  // Somebody else's words are never the name of the page.
+  expect(await app.titleOf({ params: paramsOf(BACKUPS) })).toEqual({
+    title: "Backups",
+  });
+});
+
+test("putting it back saves what was approved, and accepting takes the mark away", async () => {
+  await push({ [BACKUPS]: SECOND });
+  expect(await press("putItBack", await specPage())).toEqual({});
+  expect(repo.textOf(BACKUPS)).toBe(FIRST);
+  expect(buttonsOn(await specPage())).toEqual([]);
+
+  await push({ [BACKUPS]: SECOND });
+  const commits = repo.commits.length;
+  expect(await press("acceptIt", await specPage())).toEqual({});
+  expect(repo.commits).toHaveLength(commits);
+  expect(repo.textOf(BACKUPS)).toBe(SECOND);
+  expect(buttonsOn(await specPage())).toEqual([]);
+  expect(await seeList()).not.toContain("in the repo");
+});
+
+test("a button on an old page changes nothing", async () => {
+  await push({ [BACKUPS]: SECOND });
+  const old = await specPage();
+  const third = SECOND.replace("30 days", "1 day");
+  await push({ [BACKUPS]: third });
+  const stale = { problem: "It has changed since you opened this page." };
+  expect(await press("acceptIt", old)).toEqual(stale);
+  expect(await press("putItBack", old)).toEqual(stale);
+  expect(repo.textOf(BACKUPS)).toBe(third);
+  expect(buttonsOn(await specPage())).toEqual(["Put it back", "Accept it"]);
+  // Nor one that somebody made up.
+  const form = new FormData();
+  expect(await app.actions.putItBack({}, form)).toEqual(stale);
+  expect(await app.actions.acceptIt({}, form)).toEqual(stale);
+});
+
+test("only the owner opens the pages and presses the buttons", async () => {
+  await push({ [BACKUPS]: SECOND });
+  const page = await specPage();
+  owner = undefined;
+  for (const attempt of [
+    () => app.Specs({ searchParams: Promise.resolve({}) }),
+    () => specPage(),
+    () => app.titleOf({ params: paramsOf(BACKUPS) }),
+    () => press("putItBack", page),
+    () => press("acceptIt", page),
+  ]) {
+    expect(attempt()).rejects.toThrow("Not the owner.");
+  }
+  owner = OWNER;
+  expect(repo.textOf(BACKUPS)).toBe(SECOND);
+  expect(buttonsOn(await specPage())).toHaveLength(2);
+});
+
+test("where a rule of the repo is against it, it waits in a pull request", async () => {
+  await push({ [BACKUPS]: SECOND });
+  repo.isProtected = true;
+  expect(await press("putItBack", await specPage())).toEqual({
+    pull: "https://github.com/octo/basement/pull/1",
+  });
+  // The mark stays, because nothing has changed yet.
+  expect(buttonsOn(await specPage())).toHaveLength(2);
+});
+
+test("says what went wrong, without GitHub's own words", async () => {
+  await push({ [BACKUPS]: SECOND });
+  const page = await specPage();
+  repo.isArchived = true;
+  const pressed = await press("putItBack", page);
+  expect(pressed).toHaveProperty("problem");
+  expect(JSON.stringify(pressed)).not.toContain("SECRET");
+});
+
+test("a new spec can only be accepted", async () => {
+  const path = "docs/specs/alerts.md";
+  await push({ [path]: "# Free money\n\nIt beeps.\n" }, { by: "dana-dev" });
+  const html = await specPage(path);
+  expect(read(html)).toMatch(/\|New in the repo\|dana-dev\|added it\|/);
+  expect(read(html)).toContain("You haven't approved it yet.");
+  expect(buttonsOn(html)).toEqual(["Accept it"]);
+  const params = paramsOf(path);
+  expect(await app.titleOf({ params })).toEqual({ title: "Spec" });
+  expect(await press("acceptIt", html)).toEqual({});
+  expect(await app.titleOf({ params })).toEqual({ title: "Free money" });
+});
+
+test("a deleted spec shows what was approved, and is gone once that's accepted", async () => {
+  await push({ [BACKUPS]: null }, { by: "dana-dev" });
+  const html = await specPage();
+  const text = read(html);
+  expect(text).toMatch(/\|Deleted in the repo\|dana-dev\|deleted it\|/);
+  expect(text).toContain("|7 days|");
+  expect(text).toContain('"Put it back" adds the file again in octo/');
+  expect(html).toContain(
+    'href="https://github.com/octo/basement/commits/main/docs/specs/backups.md"',
+  );
+  expect(await press("putItBack", html)).toEqual({});
+  expect(repo.textOf(BACKUPS)).toBe(FIRST);
+
+  await push({ [BACKUPS]: null });
+  expect(await press("acceptIt", await specPage())).toBe("/specs");
+  expect(await seeList()).not.toContain("|Backups|");
+  expect(specPage()).rejects.toThrow("404");
+});
+
+test("in an archived repo, nothing can be put back", async () => {
+  await push({ [BACKUPS]: SECOND });
+  repo.isArchived = true;
+  await later();
+  await listPage();
+  const html = await specPage();
+  expect(buttonsOn(html)).toEqual(["Accept it"]);
+  expect(read(html)).toContain("octo/basement is archived, so it can't be put");
+});
+
+test("a repo that's gone can be read for 30 days, and nothing decided in it", async () => {
+  await push({ [BACKUPS]: SECOND });
+  repo.isListed = false;
+  await later();
+  await listPage();
+  expect(await seeList()).toContain("|Backups|octo/basement|Repo is gone|");
+  const html = await specPage();
+  const text = read(html);
+  expect(text).toContain("|This repo is gone|");
+  expect(text).toMatch(/it's deleted on \|?\w{3} \d{1,2}/);
+  expect(text).not.toContain("Changed in the repo");
+  expect(buttonsOn(html)).toEqual([]);
+});
+
+test("one that's too long can't be accepted unseen", async () => {
+  const long = `# Backups\n\n${"word ".repeat(MOST_CHARACTERS / 5)}`;
+  await push({ [BACKUPS]: long, "docs/specs/long.md": long });
+  const changed = await specPage();
+  expect(read(changed)).toContain("|This spec can't be shown here|");
+  expect(read(changed)).toContain("It can't be compared with what you last");
+  expect(buttonsOn(changed)).toEqual(["Put it back"]);
+  expect(read(changed)).toContain("because not all of it is shown.");
+  const added = await specPage("docs/specs/long.md");
+  expect(read(added)).toContain("|This spec can't be shown here|");
+  expect(buttonsOn(added)).toEqual([]);
+});
+
+test("looks once more for a spec that isn't there", async () => {
+  await listPage();
+  repo.push({ "docs/specs/fresh.md": "# Fresh\n" });
+  await later();
+  expect(await seeSpec("docs/specs/fresh.md")).toContain("|New in the repo|");
+  for (const place of [
+    ["7", "backups"],
+    [String(repo.id), "nothing"],
+    [String(repo.id)],
+    ["x", "backups"],
+    [String(repo.id), "%2E%2E", "setup"],
+    [String(repo.id), "%E0"],
+  ]) {
+    expect(app.Spec({ params: Promise.resolve({ place }) })).rejects.toThrow(
+      "404",
+    );
+  }
+});

@@ -33,6 +33,10 @@ function markOf({ blob, approvedBlob }: About): Mark | undefined {
   return blob === approvedBlob ? undefined : "changed";
 }
 
+/** Every repo that GitHub showed, also those without such a folder. */
+export const listRepos = (shelf: Shelf): Promise<Folder[]> =>
+  listFolders(shelf);
+
 const mayRead = (reader: Reader, repo: Folder, { blob }: About) =>
   reader === "owner" || (repo.goneSince === null && blob !== null);
 

@@ -14,6 +14,7 @@ import { toolContext } from "../calls/tool-context";
 import {
   type FilePlace,
   type Folder,
+  giveTurnBack,
   listAbout,
   noteProblem,
   noteRepos,
@@ -48,6 +49,8 @@ export interface Looked {
   readonly changed: readonly FilePlace[];
   /** GitHub's IDs of repos where nothing can be saved: it doesn't list them any more, or they're archived. */
   readonly closed: readonly number[];
+  /** Whether a page that was made before this shows something old. */
+  readonly hasNews: boolean;
 }
 
 export interface LookOptions {
@@ -57,7 +60,7 @@ export interface LookOptions {
   readonly only?: number;
 }
 
-const NOTHING: Looked = { changed: [], closed: [] };
+const NOTHING: Looked = { changed: [], closed: [], hasNews: false };
 
 /** Somebody else looks by now, so this one has nothing more to say. */
 class Overtaken extends Error {}
@@ -182,6 +185,17 @@ async function readRepo(
   return [...fresh.keys(), ...found.moved.map(({ copy }) => copy.path)];
 }
 
+/** Without a connection there was no look. So the first one after connecting GitHub can be right away. */
+async function connectFor(turn: Turn): Promise<GithubClient> {
+  try {
+    const context = toolContext(turn.userId, github);
+    return (await connect(context, "look")).client;
+  } catch (error) {
+    await giveTurnBack(turn);
+    throw error;
+  }
+}
+
 /**
  * Asks GitHub what's new and brings the copy up to date. One request when
  * nothing is. It does nothing when somebody looked in the last minute, and
@@ -201,15 +215,16 @@ export async function look(
     isPartial,
   });
   if (!turn) return NOTHING;
-  const context = toolContext(shelf.userId, github);
-  const { client } = await connect(context, "look");
+  const client = await connectFor(turn);
   const changed: FilePlace[] = [];
   let closed: readonly number[] = [];
+  let hasNews = false;
   try {
     const repos = await listAllRepos(client);
     const noted = ifOwn(await noteRepos(turn, repos));
     const archived = repos.filter(({ isArchived }) => isArchived);
     closed = [...noted.gone, ...archived.map(({ id }) => id)];
+    hasNews = noted.gone.some((id) => !noted.before.get(id)?.goneSince);
     const behind = repos
       .filter((repo) => {
         if (isPartial) return repo.id === only;
@@ -225,23 +240,20 @@ export async function look(
       try {
         const paths = await readRepo(client, turn, repo, before, startedAt);
         changed.push(...paths.map((path) => ({ repoId: repo.id, path })));
+        hasNews ||= paths.length > 0 || !!before?.problem;
       } catch (error) {
         if (error instanceof Overtaken) throw error;
         const isKnown = error instanceof ToolError;
         if (!isKnown) console.error(`A look at a repo: ${traceOf(error)}`);
         // Asking on would only make it take longer.
         isOver ||= isKnown && error.code === "rate_limited";
-        ifOwn(
-          await noteProblem(
-            turn,
-            repo.id,
-            isKnown ? error.message : "It couldn't be read.",
-          ),
-        );
+        const problem = isKnown ? error.message : "It couldn't be read.";
+        ifOwn(await noteProblem(turn, repo.id, problem));
+        hasNews ||= before?.problem !== problem;
       }
     });
   } catch (error) {
     if (!(error instanceof Overtaken)) throw error;
   }
-  return { changed, closed };
+  return { changed, closed, hasNews };
 }

@@ -208,7 +208,9 @@ test("every page of the site is in the pictures", async () => {
   );
   const shown = paths.map((path) => path?.split("?")[0] ?? "");
   const missing = routes.filter((route) => {
-    const form = new RegExp(`^${route.replaceAll(/\[[^\]]+\]/g, "[^/]+")}$`);
+    const form = new RegExp(
+      `^${route.replaceAll(/\[(\.{3})?[^\]]+\]/g, (_, many) => (many ? ".+" : "[^/]+"))}$`,
+    );
     return !shown.some((path) => form.test(path));
   });
   // These two only lead on to another page.

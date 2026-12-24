@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { findIn, wordsIn } from "../apps/mcp/texts/find";
+import { bitsOf, findIn, wordsIn } from "../apps/mcp/texts/find";
 
 const find = (text: string, query: string, about = "") =>
   findIn(text, wordsIn(query), about);
@@ -84,4 +84,22 @@ test("a long paragraph is cut around what was found", () => {
   const [whole = ""] = linesOf(`${"x".repeat(5_000)}needle`, "needle");
   expect(whole).toMatch(/^… x+needle$/);
   expect(whole.length).toBeLessThan(250);
+});
+
+test("shows where the words are in a line, and loses none of it", () => {
+  const show = (line: string, query: string) =>
+    bitsOf(line, wordsIn(query))
+      .map(({ text, isFound }) => (isFound ? `[${text}]` : text))
+      .join("");
+  expect(show("The nightly Copy", "copy NIGHT")).toBe("The [night]ly [Copy]");
+  // One sign can be several letters, or belong to the letter before it.
+  expect(show("Café, cafe\u0301, \ufb01nd", "cafe fi")).toBe(
+    "[Café], [cafe\u0301], [\ufb01]nd",
+  );
+  // Next to each other or into each other is one place.
+  expect(show("banana", "ana nan")).toBe("b[anana]");
+  expect(show("banana", "elephant")).toBe("banana");
+  expect(show("\u{1f4f7} photo", "photo")).toBe("\u{1f4f7} [photo]");
+  expect(bitsOf("", ["a"])).toEqual([]);
+  expect(bitsOf("a", [])).toEqual([{ text: "a", isFound: false }]);
 });

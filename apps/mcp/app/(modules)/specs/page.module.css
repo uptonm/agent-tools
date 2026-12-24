@@ -1,0 +1,101 @@
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+}
+
+.search > form {
+  flex: 1;
+  min-width: 0;
+}
+
+.repo {
+  flex: 0 1 200px;
+  min-width: 0;
+}
+
+.problem:not(:empty) {
+  margin-bottom: var(--space-16);
+}
+
+.one {
+  margin: 0;
+}
+
+/* A row has room of its own. */
+.list {
+  margin: 0 calc(var(--space-8) * -1);
+}
+
+.note {
+  margin: 0 0 var(--space-12);
+  color: var(--text-muted);
+}
+
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.hit {
+  display: block;
+  padding: var(--space-8) var(--space-12);
+  color: var(--text-muted);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.hit:hover {
+  background: var(--bg-hover);
+}
+
+/* The card's own header has room below it. */
+.hit:first-of-type {
+  padding-top: 0;
+}
+
+.hit:last-child {
+  padding-bottom: var(--space-12);
+}
+
+.hit > * {
+  display: block;
+}
+
+.hit strong {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+/* What was looked for. One in the text itself, for something hidden, stays as it is. */
+.hit > * > mark {
+  padding: 1px 2px;
+  border-radius: var(--radius-4);
+  background: var(--accent-tint);
+  color: var(--link);
+}
+
+@media (width <= 768px) {
+  .search {
+    margin-top: calc(var(--space-12) * -1);
+  }
+
+  .repo {
+    flex-basis: 132px;
+  }
+}

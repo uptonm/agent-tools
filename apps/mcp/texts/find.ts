@@ -30,6 +30,44 @@ export const wordsIn = (query: string): string[] => [
   ...new Set(plain(query).split(/\s+/).filter(Boolean)),
 ];
 
+/** A part of a line, for showing where the words are in it. */
+export interface Bit {
+  readonly text: string;
+  readonly isFound: boolean;
+}
+
+/** All of a line in parts, by what somebody looks for. */
+export function bitsOf(line: string, words: readonly string[]): Bit[] {
+  // One letter can become several, or none, in the text that's looked through.
+  const letters = Array.from(line);
+  const from: number[] = [];
+  let all = "";
+  for (const [index, letter] of letters.entries()) {
+    const own = plain(letter);
+    for (let at = 0; at < own.length; at++) from.push(index);
+    all += own;
+  }
+  const found = new Set<number>();
+  for (const word of words) {
+    if (!word) continue;
+    for (let at = all.indexOf(word); at >= 0; at = all.indexOf(word, at + 1)) {
+      const last = from[at + word.length - 1] ?? 0;
+      for (let each = from[at] ?? 0; each <= last; each++) found.add(each);
+    }
+  }
+  const bits: { text: string; isFound: boolean }[] = [];
+  for (const [index, letter] of letters.entries()) {
+    // An accent of its own belongs to the letter before it.
+    const isAccent = plain(letter) === "" && found.has(index - 1);
+    if (isAccent) found.add(index);
+    const isFound = found.has(index);
+    const last = bits.at(-1);
+    if (last?.isFound === isFound) last.text += letter;
+    else bits.push({ text: letter, isFound });
+  }
+  return bits;
+}
+
 const hasAll = (text: string, words: readonly string[]) =>
   words.every((word) => text.includes(word));
 

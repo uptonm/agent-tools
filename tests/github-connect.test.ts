@@ -194,6 +194,38 @@ test("a way back from GitHub that this browser didn't start is refused", async (
   ).toBe(JSON.stringify({ installationId: String(app.id * 10) }));
 });
 
+test("a spec opens at its address, whatever its file is called, and its buttons work", async () => {
+  const browser = createBrowser();
+  await clients.setUpGithub(browser);
+  const names = ["plain", "home/v1.2", "100% ~2E & #1", "Küche/notes.md"];
+  const files = names.map((name, index): [string, string] => [
+    `docs/specs/${name}.md`,
+    `# Spec ${index}\n`,
+  ]);
+  const { repos } = stack.github;
+  const repo = repos.add("octo/basement", Object.fromEntries(files));
+  const linksIn = (page: string) =>
+    [...page.matchAll(/href="(\/specs\/[^"]+)"/g)].map(([, link = ""]) => link);
+  const links = linksIn(await see("/specs"));
+  expect(links).toHaveLength(names.length);
+  const titles = [];
+  for (const link of links) {
+    const page = await see(link);
+    titles.push(page.match(/<h1[^>]*>(Spec \d)<\/h1>/)?.[1]);
+  }
+  expect(titles.toSorted()).toEqual(["Spec 0", "Spec 1", "Spec 2", "Spec 3"]);
+
+  repo.push({ [files[2]?.[0] ?? ""]: "# Spec 2\n\nWith more.\n" });
+  await database.query("update repo_looks set looked_at = '2026-01-01'");
+  await see("/specs");
+  const [changed = ""] = linksIn(await see("/specs"));
+  await browser.submit(changed, ">Accept it<");
+  const page = await see(changed);
+  expect(page).toContain("With more.");
+  expect(page).not.toContain(">Accept it<");
+  repos.clear();
+});
+
 test("every tool gives the same answer in the compiled CLI and over MCP", async () => {
   const browser = createBrowser();
   await clients.setUpGithub(browser);

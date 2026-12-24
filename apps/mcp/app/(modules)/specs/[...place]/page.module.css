@@ -1,0 +1,111 @@
+.problem:not(:empty) {
+  margin-bottom: var(--space-16);
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  margin: 0 0 var(--space-16);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.links {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-4);
+  list-style: none;
+}
+
+.links a {
+  display: block;
+  padding: var(--space-8);
+  border-radius: var(--radius-8);
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.links a:hover {
+  background: var(--bg-hover);
+}
+
+.links a[aria-current] {
+  background: var(--bg-selected);
+}
+
+/* Next to the text, and it stays there while that scrolls. */
+.contents {
+  position: sticky;
+  top: calc(var(--bar) + var(--space-8));
+  max-height: calc(100dvh - var(--bar) - 4 * var(--space-8));
+  overflow-y: auto;
+}
+
+/* Right below the header. */
+.where {
+  position: sticky;
+  top: calc(var(--bar) + env(safe-area-inset-top));
+  z-index: calc(var(--layer-header) - 1);
+  flex: none;
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--bg-base);
+}
+
+.where summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--touch);
+  padding: 0 var(--space-16);
+  cursor: pointer;
+  list-style: none;
+}
+
+.where summary::-webkit-details-marker {
+  display: none;
+}
+
+.where summary > strong {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.many {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.where .links {
+  position: absolute;
+  inset: 100% 0 auto;
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: var(--space-8);
+  border-bottom: var(--hairline) solid var(--border-panel);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-popover);
+}
+
+/* A thumb needs more room for each. */
+.where .links a {
+  padding: var(--space-12) var(--space-8);
+}
+
+/* As where the page has a column at its side. */
+@media (width >= 1100px) {
+  .where {
+    display: none;
+  }
+}
+
+@media (width < 1100px) {
+  .contents {
+    display: none;
+  }
+}

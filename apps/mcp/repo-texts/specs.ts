@@ -1,4 +1,4 @@
-import { SPECS } from "../db/repo-texts";
+import { type Shelf, SPECS } from "../db/repo-texts";
 import type { Proposed } from "../suggestions/home";
 import { suggestionsFor } from "../suggestions/suggestions";
 import { repoHome } from "./home";
@@ -11,18 +11,29 @@ export const specs = suggestionsFor(
   repoHome({
     ...SPECS,
     noun: "spec",
-    refresh: (userId, only) => lookAtSpecs(userId, { only }),
+    refresh: async (userId, only) => {
+      await lookAtSpecs(userId, { only });
+    },
   }),
 );
 
-/** Brings the copy up to date, and takes what no longer fits out of Approvals. */
+export const specsOf = (userId: string): Shelf => ({
+  userId,
+  folder: SPECS.folder,
+});
+
+/**
+ * Brings the copy up to date, and takes what no longer fits out of Approvals.
+ * Says whether a page that was made before this shows something old.
+ */
 export async function lookAtSpecs(
   userId: string,
   options?: LookOptions,
-): Promise<void> {
+): Promise<boolean> {
   const { folder } = SPECS;
-  const { changed, closed } = await look({ userId, folder }, options);
-  if (changed.length + closed.length === 0) return;
+  const looked = await look(specsOf(userId), options);
+  const { changed, closed, hasNews } = looked;
+  if (changed.length + closed.length === 0) return hasNews;
   const places = new Set(changed.map(placeOf));
   const repos = new Set(closed);
   await specs.textsChanged(
@@ -30,6 +41,7 @@ export async function lookAtSpecs(
     (place) => places.has(place),
     (place) => repos.has(readPlace(place, folder)?.repoId ?? 0),
   );
+  return hasNews;
 }
 
 /**
@@ -45,10 +57,9 @@ export async function putSpecBack(
 ): Promise<boolean | Proposed> {
   const at = readPlace(place, SPECS.folder);
   if (!at) return false;
-  const shelf = { userId, folder: SPECS.folder };
-  const isBack = await putBack(shelf, at, blob, () =>
-    lookAtSpecs(userId, { only: at.repoId }),
-  );
+  const isBack = await putBack(specsOf(userId), at, blob, async () => {
+    await lookAtSpecs(userId, { only: at.repoId });
+  });
   if (isBack === true) {
     await specs.textsChanged(userId, (each) => each === place);
   }

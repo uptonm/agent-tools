@@ -15,7 +15,9 @@ export async function lookAtAll(): Promise<void> {
   for (const userId of await listLookers(SPECS.folder)) {
     await note(
       "the daily look at the repos",
-      () => lookAtSpecs(userId, { isThorough: true }),
+      async () => {
+        await lookAtSpecs(userId, { isThorough: true });
+      },
       { patienceMs: PATIENCE_MS },
     );
   }

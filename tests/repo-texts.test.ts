@@ -22,6 +22,8 @@ The nightly copy is kept for **7 days**.
 `;
 const SECOND = FIRST.replace("7 days", "30 days");
 const LIBRARY = "Photos are on [both phones](https://example.com/phones).\n";
+/** What a look says when all is as it was. */
+const NOTHING = { changed: [], closed: [], hasNews: false };
 
 const fake = startFakeGithub();
 const { app: githubApp, pem } = fake.register({ permissions: PERMISSIONS });
@@ -143,14 +145,14 @@ test("a look costs one request when nothing is new, and nothing at all within a 
   expect((await lookAgain()).asked).toEqual(["/installation/repositories"]);
 
   fake.asked.length = 0;
-  expect(await app.look(SHELF)).toEqual({ changed: [], closed: [] });
+  expect(await app.look(SHELF)).toEqual(NOTHING);
   expect(fake.asked).toEqual([]);
 
   // A push to something else: the commit and the folder around it.
   repo.push({ "src/a.ts": "a" });
   const root = "/repos/octo/basement";
   expect(await lookAgain()).toEqual({
-    ...{ changed: [], closed: [] },
+    ...NOTHING,
     asked: [
       "/installation/repositories",
       `${root}/commits/HEAD`,
@@ -550,7 +552,7 @@ test("of two looks at the same moment, the older one changes nothing any more", 
     return answer;
   };
   await database.query("update repo_looks set looked_at = '2026-12-01'");
-  expect(await app.look(SHELF)).toEqual({ changed: [], closed: [] });
+  expect(await app.look(SHELF)).toEqual(NOTHING);
   expect(await listed("agent")).toHaveLength(2);
 });
 
