@@ -124,8 +124,8 @@ beforeAll(async () => {
     await press("Allow", agent.clientId);
     const { id } = await agentRow(agent.clientId);
     const page = `/agents/${id}?open=linear`;
-    // Some of its writes are on Ask by themselves.
-    await owner().submit(page, "back<");
+    // Some of its writes are custom, on Ask.
+    await owner().submit(page, "Reset all<");
     const off = { "writes:linear": "off" };
     await owner().submit(page, 'name="writes:linear"', off);
     expect((await agent.call("linear_list_teams")).isError).toBeFalsy();

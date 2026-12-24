@@ -11,7 +11,7 @@ type SavedLevels = Partial<Record<PartId, Level>>;
 export interface SavedPermissions {
   /** What it has no columns for is newer than the preset, and off in it. */
   readonly columns: Partial<Record<PartId, Columns>>;
-  /** The tools that are set by themselves. */
+  /** The custom tools. */
   readonly tools: Readonly<Record<string, Setting>>;
   /** What was saved in `levels` with it. Another one there now is from an older version. */
   readonly levels: SavedLevels;

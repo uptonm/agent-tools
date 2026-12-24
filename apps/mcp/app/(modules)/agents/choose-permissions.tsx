@@ -67,15 +67,13 @@ export function ChoosePermissions({
         onChange={(value) => choose({ ...place, setting: value as Setting })}
       />
     ),
-    putBackFor: (tools, words) => (
+    buttonFor: ({ tools, setting, label }) => (
       <Button
         size="sm"
-        variant="ghost"
-        onClick={() =>
-          choose(...tools.map((tool) => ({ tool, setting: undefined })))
-        }
+        variant={setting ? "secondary" : "ghost"}
+        onClick={() => choose(...tools.map((tool) => ({ tool, setting })))}
       >
-        {words}
+        {label}
       </Button>
     ),
   };

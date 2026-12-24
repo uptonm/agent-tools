@@ -21,6 +21,8 @@ export const fieldOf = (place: Place) =>
 export const labelOf = (setting: Setting) =>
   SETTINGS.find(({ value }) => value === setting)?.label;
 
-/** "1 set by itself", "2 set by themselves". */
-export const byThemselves = (many: number) =>
-  `${many} set by ${many === 1 ? "itself" : "themselves"}`;
+/** For tools that are still on though their column is off. */
+export function turnOff(many: number): string {
+  if (many === 1) return "Turn it off";
+  return many === 2 ? "Turn both off" : `Turn all ${many} off`;
+}

@@ -171,8 +171,9 @@ const Decide = ({
   <>
     {seen && canAlways && (
       <p className="ls-help">
-        “Always allow” approves this one, and sets “{titleOf(service, tool)}” to
-        Allow for <Name text={agentName} />. It then runs at once.
+        “Always allow” approves this one, and gives <Name text={agentName} /> a
+        custom setting: “{titleOf(service, tool)}” on Allow. It then runs at
+        once.
       </p>
     )}
     <div className={styles.buttons}>

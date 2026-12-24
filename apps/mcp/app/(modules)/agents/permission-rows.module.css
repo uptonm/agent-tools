@@ -105,7 +105,7 @@
 }
 
 .note,
-.own,
+.custom,
 .careful {
   color: var(--text-muted);
   font: var(--text-caption);
@@ -117,7 +117,7 @@
   font-weight: 500;
 }
 
-.own {
+.custom {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);

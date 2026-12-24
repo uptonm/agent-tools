@@ -32,7 +32,7 @@ export interface Part {
   /** What Writes are set to in the preset Standard. Reads are on Allow, unless this is off. */
   readonly startsWith: Setting;
   readonly tools: readonly Tool[];
-  /** The names of tools that a preset sets to Ask by themselves, when it has Writes on Allow. */
+  /** The names of tools that are custom in a preset, on Ask, when it has Writes on Allow. */
   readonly startOnAsk?: readonly string[];
 }
 

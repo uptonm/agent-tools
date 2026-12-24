@@ -12,8 +12,9 @@ import {
 import { useIsPhone } from "../../../design/use-is-phone";
 import { GROUPS } from "../../../services/groups";
 import { ServiceTile } from "../../../services/service-tile";
+import { customIn, isOff } from "./differences";
 import styles from "./permission-rows.module.css";
-import { byThemselves, COLUMNS, SETTINGS } from "./permission-words";
+import { COLUMNS, SETTINGS, turnOff } from "./permission-words";
 
 export interface ToolItem {
   readonly name: string;
@@ -41,8 +42,12 @@ export interface Controls {
     label: string;
     chosen: Setting;
   }) => ReactNode;
-  /** A button that lets these tools follow their column again. */
-  readonly putBackFor: (tools: readonly string[], words: string) => ReactNode;
+  /** A button that sets all of these tools. Without a setting, they follow their column again. */
+  readonly buttonFor: (what: {
+    tools: readonly string[];
+    setting?: Setting;
+    label: string;
+  }) => ReactNode;
 }
 
 /** With more tools than this, a list has a field to find one. */
@@ -149,8 +154,8 @@ export function PermissionRow({
   const listId = useId();
   const [isOpen, setIsOpen] = useState(startsOpen);
   const columns = permissions.columns.get(id) ?? OFF;
-  const own = tools.filter(({ name }) => permissions.tools.has(name)).length;
-  const isOff = columns.reads === "off" && columns.writes === "off";
+  const { custom, stillOn } = customIn(item, permissions);
+  const others = custom.length - stillOn.length;
   const about = [...(whyNew ? [whyNew] : []), ...notes].join(". ");
   const arrow = {
     className: `ls-reset ${styles.arrow}`,
@@ -161,7 +166,7 @@ export function PermissionRow({
   };
   return (
     <div
-      className={`${styles.row} ${isOff && own === 0 ? styles.off : ""} ${isOpen ? styles.open : ""}`}
+      className={`${isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
     >
       <div className={styles.line}>
         {lead ?? <ServiceTile service={service} size={24} />}
@@ -170,7 +175,12 @@ export function PermissionRow({
             {title ?? label}
             {whyNew && <Badge tone="info">New</Badge>}
           </div>
-          {own > 0 && <span className={styles.own}>{byThemselves(own)}</span>}
+          {stillOn.length > 0 && (
+            <Badge tone="warning">{`${stillOn.length} still on`}</Badge>
+          )}
+          {others > 0 && (
+            <span className={styles.custom}>{`${others} custom`}</span>
+          )}
           {(changed || about) && (
             <span className={styles.note}>
               {changed && <b>{changed}</b>} {about}
@@ -213,7 +223,7 @@ export function PermissionRow({
 
 /** Every tool of a connector, each with a setting of its own. */
 function Tools({
-  item: { id, label, tools },
+  item,
   permissions,
   controls,
   chosen,
@@ -224,9 +234,10 @@ function Tools({
   /** The tool that a link leads to. */
   chosen?: string | undefined;
 }) {
+  const { id, label, tools } = item;
   const [wanted, setWanted] = useState("");
   const isPhone = useIsPhone();
-  const own = tools.filter(({ name }) => permissions.tools.has(name));
+  const { custom, stillOn } = customIn(item, permissions);
   const words = wanted.trim().toLowerCase();
   const found = tools.filter(({ title, careful = "" }) =>
     `${title} ${careful}`.toLowerCase().includes(words),
@@ -247,7 +258,7 @@ function Tools({
           because not every read is on Allow.
         </p>
       )}
-      {(tools.length > MANY || own.length > 1) && (
+      {(tools.length > MANY || custom.length > 1 || stillOn.length > 0) && (
         <div className={styles.bar}>
           {tools.length > MANY && (
             <SearchField
@@ -256,11 +267,14 @@ function Tools({
               placeholder={`Find one of ${tools.length} tools`}
             />
           )}
-          {own.length > 1 &&
-            controls.putBackFor(
-              own.map(({ name }) => name),
-              own.length === 2 ? "Put both back" : `Put all ${own.length} back`,
-            )}
+          {stillOn.length > 0
+            ? controls.buttonFor({
+                tools: stillOn,
+                setting: "off",
+                label: turnOff(stillOn.length),
+              })
+            : custom.length > 1 &&
+              controls.buttonFor({ tools: custom, label: "Reset all" })}
         </div>
       )}
       {found.length === 0 && (
@@ -289,7 +303,7 @@ function Tools({
                   key={tool.name}
                   {...{ tool, controls }}
                   setting={settingOf(permissions, id, column, tool.name)}
-                  isOwn={permissions.tools.has(tool.name)}
+                  isCustom={permissions.tools.has(tool.name)}
                   isChosen={tool.name === chosen}
                 />
               ))}
@@ -344,14 +358,14 @@ function ToolsOfColumn({
 const ToolRow = ({
   tool: { name, title, careful },
   setting,
-  isOwn,
+  isCustom,
   isChosen,
-  controls: { switchFor, putBackFor },
+  controls: { switchFor, buttonFor },
 }: {
   tool: ToolItem;
   setting: Setting;
-  /** Whether it was set by itself, so its column doesn't count. */
-  isOwn: boolean;
+  /** Whether it has a setting of its own, so its column doesn't count. */
+  isCustom: boolean;
   isChosen: boolean;
   controls: Controls;
 }) => (
@@ -362,9 +376,9 @@ const ToolRow = ({
     <div className={styles.about}>
       <span>{title}</span>
       {careful && <span className={styles.careful}>{careful}</span>}
-      {isOwn && (
-        <span className={styles.own}>
-          Set by itself {putBackFor([name], "Put back")}
+      {isCustom && (
+        <span className={styles.custom}>
+          Custom {buttonFor({ tools: [name], label: "Reset" })}
         </span>
       )}
     </div>

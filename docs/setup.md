@@ -239,7 +239,7 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
-A new agent starts with Writes on **Allow** here, because nearly everything can be undone. Three tools start on **Ask** by themselves: deleting an issue, deleting a document and posting a project update. Rewriting a comment isn't one of them, and Linear keeps no earlier version of it. If somebody else joins the workspace, think again about all of this: an agent's comments and documents then have readers.
+A new agent starts with Writes on **Allow** here, because nearly everything can be undone. Three tools are custom, and start on **Ask**: deleting an issue, deleting a document and posting a project update. Rewriting a comment isn't one of them, and Linear keeps no earlier version of it. If somebody else joins the workspace, think again about all of this: an agent's comments and documents then have readers.
 
 These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
 
@@ -267,7 +267,7 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
-**What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are on **Ask** by themselves:
+**What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
 - deleting a branch
 - making a release
@@ -532,7 +532,7 @@ It needs Home Connection, so set that up first, and update the machine at home i
 
 Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
 
-A new agent starts with Reads and Writes on **Allow** here. It can switch lights, start a scene, send a notification and keep a list, such as the one for shopping, without asking. Five tools start on **Ask** by themselves: locks, covers such as the garage door, running a script, starting an automation, and calling any other service. Reads show the cameras and who's at home.
+A new agent starts with Reads and Writes on **Allow** here. It can switch lights, start a scene, send a notification and keep a list, such as the one for shopping, without asking. Five tools are custom, and start on **Ask**: locks, covers such as the garage door, running a script, starting an automation, and calling any other service. Reads show the cameras and who's at home.
 
 These are left out on purpose: turning an alarm system on or off, notifications that ring through a phone's silent mode or carry a link, and changing or deleting events in a calendar.
 
@@ -685,9 +685,9 @@ Each connector has a row with two settings: **Reads**, for the tools that only l
 - **Ask:** each call waits at https://tools.uptonm.dev/approvals until you approve it.
 - **Allow:** they run at once.
 
-**The arrow opens a connector and shows every tool it has,** each with its own Off, Ask and Allow. A tool that you set there stays that way when you change Reads or Writes. The closed row then says how many are set by themselves, and **Put back** lets one follow its row again. A few words next to a tool say when to be careful, such as "Sends to other people" or "Can't be undone". They change nothing: a tool on Allow never asks.
+**The arrow opens a connector and shows every tool it has,** each with its own Off, Ask and Allow. A tool that you set there is custom: it stays that way when you change Reads or Writes. The closed row says how many are, such as "2 custom". **Reset** lets one follow its row again, and **Reset all** does that for all of them. If you turn Reads or Writes off and custom tools in it are still on, the row says "2 still on", and the open row has a button that turns them off too. A few words next to a tool say when to be careful, such as "Sends to other people" or "Can't be undone". They change nothing: a tool on Allow never asks.
 
-**On a request, Always allow** approves this one, and sets that one tool to Allow for that agent.
+**On a request, Always allow** approves this one, and gives that agent a custom setting: that one tool on Allow.
 
 **If Reads aren't all on Allow, a write only says whether it worked.** The agent doesn't hear what's there now, why something was refused, or the ID of what it made. You see all of it, on the request and in Activity.
 

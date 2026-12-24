@@ -113,15 +113,15 @@ Claims don't add to this. One only runs out while an agent works, and then the d
 
 All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number.
 
-| Number       | Adds                                                                                  | After a rollback                                                         |
-| ------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                | As told with each                                                        |
-| 0018         | What each agent may do with each tool: Reads, Writes, and the tools set by themselves | No agent may do more than before the update                              |
-| 0019         | `decisions`, `suggestions`, `devices`, `jobs`                                         | What waits stays saved. Nobody can answer it until we're back            |
-| 0020         | `repo_texts`, `tasks`, `tries`, `made`                                                | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| 0021         | `agent_sign_ins`, and the kind of a machine                                           | An agent with such a sign-in is signed out. It never becomes Mike        |
-| 0022         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions`      | Agents get no rules and no notes. Files stay stored                      |
-| 0023         | `schedules`, `starts`, `who_does_what`                                                | Nothing starts by itself                                                 |
+| Number       | Adds                                                                             | After a rollback                                                         |
+| ------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live           | As told with each                                                        |
+| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools       | No agent may do more than before the update                              |
+| 0019         | `decisions`, `suggestions`, `devices`, `jobs`                                    | What waits stays saved. Nobody can answer it until we're back            |
+| 0020         | `repo_texts`, `tasks`, `tries`, `made`                                           | The tasks are in Linear and the specs in their repos, so nothing is lost |
+| 0021         | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
+| 0022         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
+| 0023         | `schedules`, `starts`, `who_does_what`                                           | Nothing starts by itself                                                 |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 

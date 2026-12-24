@@ -6,7 +6,7 @@ export type Columns = Readonly<Record<Column, Setting>>;
 export interface Permissions {
   /** Two for each connector, and for Google, two for each of its three. */
   readonly columns: ReadonlyMap<PartId, Columns>;
-  /** Tools by name that were set by themselves. They stay as they are when their column changes. */
+  /** The custom tools by name. They stay as they are when their column changes. */
   readonly tools: ReadonlyMap<string, Setting>;
 }
 

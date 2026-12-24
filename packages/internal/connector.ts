@@ -86,7 +86,7 @@ export interface Connector {
    * get their own. A tool that's in none of them is off.
    */
   readonly access: Setting | readonly [Part, ...Part[]];
-  /** The names of tools that a preset sets to Ask by themselves, when it has Writes on Allow. */
+  /** The names of tools that are custom in a preset, on Ask, when it has Writes on Allow. */
   readonly startOnAsk?: readonly string[];
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;

@@ -212,3 +212,42 @@ UPDATE "presets" SET "permissions" = json_build_object(
 	),
 	'levels', "levels"
 );
+--> statement-breakpoint
+-- A preset that's still as Agent Tools gave it gets what it gives now. With
+-- another name, text or level it's the owner's, and stays as it was. Look only
+-- is the same in both. The levels stay too, so a rollback brings back no more.
+WITH "given" ("name", "about", "levels", "writes", "on_ask") AS (VALUES
+	(
+		'Standard', 'Most agents',
+		'{"assistant": "allow", "beszel": "ask", "cloudflare": "ask", "discord": "ask", "github": "ask", "google/calendar": "ask", "linear": "allow", "sonos": "allow", "spotify": "ask", "unifi": "ask", "uptime-kuma": "ask", "vercel": "ask"}'::jsonb,
+		'{"assistant": "allow", "beszel": "ask", "cloudflare": "ask", "discord": "ask", "github": "ask", "google/calendar": "ask", "linear": "allow", "sonos": "allow", "spotify": "allow", "unifi": "ask", "uptime-kuma": "ask", "vercel": "ask"}'::jsonb,
+		ARRAY['assistant_control_lock', 'assistant_control_cover', 'assistant_call_service', 'assistant_run_script', 'assistant_trigger_automation', 'linear_delete_issue', 'linear_create_project_update', 'linear_delete_document']
+	),
+	(
+		'Assistant', 'Mail, calendar, home',
+		'{"assistant": "allow", "google/calendar": "ask", "google/drive": "ask", "google/gmail": "ask", "sonos": "allow"}',
+		'{"assistant": "allow", "google/calendar": "ask", "google/drive": "ask", "google/gmail": "ask", "sonos": "allow", "spotify": "allow"}',
+		ARRAY['assistant_control_lock', 'assistant_control_cover', 'assistant_call_service', 'assistant_run_script', 'assistant_trigger_automation']
+	),
+	(
+		'Builder', 'Code and projects',
+		'{"cloudflare": "ask", "github": "ask", "linear": "ask", "vercel": "ask"}',
+		'{"cloudflare": "ask", "github": "allow", "linear": "allow", "vercel": "ask"}',
+		ARRAY['github_write_file_to_default_branch', 'github_create_release', 'github_delete_branch', 'github_start_workflow', 'github_cancel_workflow', 'linear_delete_issue', 'linear_create_project_update', 'linear_delete_document']
+	)
+)
+UPDATE "presets" SET "permissions" = json_build_object(
+	'columns', (
+		SELECT json_object_agg("part", json_build_object(
+			'reads', CASE WHEN "writes" ->> "part" IS NULL THEN 'off' ELSE 'allow' END,
+			'writes', coalesce("writes" ->> "part", 'off')
+		))
+		FROM json_object_keys("presets"."levels") AS "part"
+	),
+	'tools', (SELECT json_object_agg("tool", 'ask') FROM unnest("on_ask") AS "tool"),
+	'levels', "presets"."levels"
+)
+FROM "given"
+WHERE "presets"."name" = "given"."name" AND "presets"."about" = "given"."about" AND "given"."levels" = (
+	SELECT jsonb_object_agg("key", "value") FROM json_each_text("presets"."levels") WHERE "value" <> 'off'
+);

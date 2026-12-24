@@ -464,7 +464,7 @@ test("Always allow runs this one, and lets that agent use that tool from then on
   const id = await agent.ask(UPDATE, { ...RECORD, content: "e.example.net" });
   const page = await see(owner);
   expect(visible(page).replace(/<[^>]*>/g, "")).toContain(
-    "“Always allow” approves this one, and sets “Update DNS record” to Allow for Muse.",
+    "“Always allow” approves this one, and gives Muse a custom setting: “Update DNS record” on Allow.",
   );
 
   // Whatever else a form says, the agent and the tool come from the request.

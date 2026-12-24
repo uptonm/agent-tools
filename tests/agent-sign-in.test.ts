@@ -306,14 +306,14 @@ test("an agent stays signed in when its token expires", async () => {
 });
 
 /** Linear's tools follow their columns again, on the open row as the owner sees it. */
-async function putBack(clientId: string) {
+async function resetTools(clientId: string) {
   const page = `${await agentPage(clientId)}?open=linear`;
-  await owner().submit(page, "back<");
+  await owner().submit(page, "Reset all<");
 }
 
 test("each setting counts from the next call, for the list and for a call by name", async () => {
   const agent = await signInAndAllow();
-  await putBack(agent.clientId);
+  await resetTools(agent.clientId);
   const read = () => agent.call("linear_list_teams");
   const write = () => agent.call("linear_create_issue", CHANGE);
 
@@ -341,22 +341,67 @@ test("each setting counts from the next call, for the list and for a call by nam
   expect((await read()).text).toStartWith("approval_required:");
 });
 
-test("a tool that's set by itself doesn't follow its column until it's put back", async () => {
+/** Linear's row on an agent's page, while its list of tools is closed. */
+async function linearRow(clientId: string) {
+  const page = await readPage(await agentPage(clientId));
+  const row = page
+    .split(/(?=<div class="[^"]*"><div class="\w+_line")/)
+    .find((each) => each.includes('tools of Linear"'));
+  if (!row) throw new Error("No row for Linear.");
+  return row;
+}
+
+/** A row that steps back, because the agent gets nothing of it. */
+const GRAY = /^<div class="\w+_off /;
+
+test("a custom tool doesn't follow its column until it's reset", async () => {
   const agent = await signInAndAllow();
-  await choose(agent.clientId, both("linear", "allow", "off"));
-  await putBack(agent.clientId);
+  await resetTools(agent.clientId);
   const write = () => agent.call("linear_create_issue", CHANGE);
   const open = `${await agentPage(agent.clientId)}?open=linear`;
   const field = "tool:linear_create_issue";
   await owner().submit(open, `name="${field}"`, { [field]: "allow" });
-  expect((await write()).isError).toBe(false);
-  expect(await readPage(open)).toContain("1 set by itself");
+  expect(await linearRow(agent.clientId)).toContain("1 custom");
 
   await choose(agent.clientId, { "writes:linear": "ask" });
   expect((await write()).isError).toBe(false);
-  await putBack(agent.clientId);
-  expect(await readPage(open)).not.toContain("set by itself");
+  await owner().submit(open, ">Reset<");
+  expect(await linearRow(agent.clientId)).not.toContain("custom");
   expect((await write()).text).toStartWith("approval_required:");
+});
+
+test("a column that's off says which custom tools are still on, and one press turns them off", async () => {
+  const agent = await signInAndAllow();
+  await resetTools(agent.clientId);
+  const row = () => linearRow(agent.clientId);
+  const open = `${await agentPage(agent.clientId)}?open=linear`;
+  const setTool = (tool: string, setting: string) =>
+    owner().submit(open, `name="tool:${tool}"`, { [`tool:${tool}`]: setting });
+  await setTool("linear_create_issue", "allow");
+  await setTool("linear_delete_issue", "ask");
+  await setTool("linear_list_teams", "off");
+  expect(await row()).toContain("3 custom");
+
+  await choose(agent.clientId, both("linear", "off"));
+  expect(await agent.toolNames()).toEqual([
+    ANSWER,
+    "linear_create_issue",
+    "linear_delete_issue",
+  ]);
+  expect(await row()).toContain("2 still on");
+  expect(await row()).toContain("1 custom");
+  expect(await row()).not.toMatch(GRAY);
+
+  await owner().submit(open, "Turn both off<");
+  expect(await agent.toolNames()).toEqual([]);
+  expect(await row()).toMatch(GRAY);
+  expect(await row()).toContain("3 custom");
+  expect(await row()).not.toContain("still on");
+  // Nobody asked for them back.
+  await choose(agent.clientId, { "writes:linear": "allow" });
+  const names = await agent.toolNames();
+  expect(names).not.toContain("linear_create_issue");
+  expect(names).not.toContain("linear_delete_issue");
 });
 
 test("a connector's page says who may use it, and changes that", async () => {
@@ -578,7 +623,7 @@ test("the page takes no setting, connector or tool that isn't one", async () => 
 
 test("the owner can give an agent a search instead of its tools", async () => {
   const agent = await signInAndAllow();
-  await putBack(agent.clientId);
+  await resetTools(agent.clientId);
   await choose(agent.clientId, { "writes:linear": "off", toolList: "search" });
   expect(await agent.toolNames()).toEqual([ANSWER, "find_tools", "call_tool"]);
 

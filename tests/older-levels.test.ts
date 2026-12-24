@@ -45,7 +45,8 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const presets = await import("../apps/mcp/db/presets");
-  return { ...agents, ...presets };
+  const { fillIn, firstPresets } = await import("../apps/mcp/access/presets");
+  return { ...agents, ...presets, fillIn, firstPresets };
 }
 
 /** The rule of the first versions, as it was. */
@@ -122,6 +123,78 @@ const presetsBefore = new Map<Level, string>();
 let lowered: string;
 /** One without anything saved. */
 let empty: string;
+/** One as the owner has it: music, the home and the cameras on Allow, and all others on Look. */
+let claude: string;
+
+const ON_ALLOW: readonly Service[] = [
+  "sonos",
+  "spotify",
+  "assistant",
+  "protect",
+];
+
+/** The four presets as the version before gave them. What they don't name was saved as off. */
+const GIVEN: readonly {
+  name: string;
+  about: string;
+  levels: Partial<Record<PartId, Level>>;
+}[] = [
+  {
+    name: "Standard",
+    about: "Most agents",
+    levels: {
+      ...{ github: "ask", vercel: "ask", cloudflare: "ask", unifi: "ask" },
+      ...{ discord: "ask", beszel: "ask", "uptime-kuma": "ask" },
+      ...{ "google/calendar": "ask", spotify: "ask" },
+      ...{ linear: "allow", assistant: "allow", sonos: "allow" },
+    },
+  },
+  {
+    name: "Look only",
+    about: "Trying one out",
+    levels: {
+      ...{ github: "read", linear: "read" },
+      ...{ vercel: "read", cloudflare: "read" },
+    },
+  },
+  {
+    name: "Assistant",
+    about: "Mail, calendar, home",
+    levels: {
+      ...{ "google/gmail": "ask", "google/calendar": "ask" },
+      ...{ "google/drive": "ask", assistant: "allow", sonos: "allow" },
+    },
+  },
+  {
+    name: "Builder",
+    about: "Code and projects",
+    levels: {
+      ...{ github: "ask", vercel: "ask", linear: "ask", cloudflare: "ask" },
+    },
+  },
+];
+
+/** What the owner changed in each of them, for one who did. */
+const CHANGED = GIVEN.map((preset) => {
+  const { name, levels } = preset;
+  if (name === "Standard") return { ...preset, name: "My standard" };
+  if (name === "Assistant") return { ...preset, about: "Mail and home" };
+  const more: Level = name === "Builder" ? "read" : "ask";
+  return { ...preset, levels: { ...levels, unifi: more } };
+});
+
+const KEPT = "user_kept_the_presets";
+const CHANGED_THEM = "user_changed_the_presets";
+
+async function savePresets(userId: string, presets: typeof GIVEN) {
+  for (const [index, { name, about, levels }] of presets.entries()) {
+    const all = parts.map(({ part }) => [part.id, levels[part.id] ?? "off"]);
+    await database.query(
+      "insert into presets (user_id, name, about, levels, created_at) values ($1, $2, $3, $4, now() + $5 * interval '1 second')",
+      [userId, name, about, Object.fromEntries(all), index],
+    );
+  }
+}
 
 async function saveWhatWas() {
   for (const level of LEVELS) {
@@ -148,6 +221,15 @@ async function saveWhatWas() {
     await saveFirstLevel(lowered, connector.service, "read");
   }
   empty = await addAgent();
+  claude = await addAgent();
+  for (const { connector, part } of parts) {
+    const level = ON_ALLOW.includes(connector.service) ? "allow" : "read";
+    const first = level === "allow" ? "ask" : level;
+    await saveFirstLevel(claude, connector.service, first);
+    await saveLastLevel(claude, part.id, level, first);
+  }
+  await savePresets(KEPT, GIVEN);
+  await savePresets(CHANGED_THEM, CHANGED);
 }
 
 beforeAll(async () => {
@@ -200,6 +282,86 @@ test("what always asked is set to Ask by itself where the rest is on Allow, and 
   for (const level of ["off", "read", "ask"] as const) {
     const { tools } = await permissionsOf(agentsBefore.get(level) ?? "");
     expect(tools.size).toBe(0);
+  }
+});
+
+test("the owner's Claude asks for the home and the cameras as before, and for music no more", async () => {
+  const permissions = await permissionsOf(claude);
+  const of = (service: Service) =>
+    everyTool
+      .filter(({ connector }) => connector.service === service)
+      .map(({ part, tool }) => ({
+        setting: now(permissions, part.id, tool),
+        isCustom: permissions.tools.has(tool.name),
+      }));
+  for (const service of ["sonos", "spotify"] as const) {
+    for (const tool of of(service)) {
+      expect(tool).toEqual({ setting: "allow", isCustom: false });
+    }
+  }
+  const asks = (service: Service) =>
+    of(service).filter(({ setting }) => setting !== "allow");
+  const custom = { setting: "ask", isCustom: true };
+  expect(asks("assistant")).toEqual(Array(14).fill(custom));
+  expect(asks("protect")).toEqual(Array(11).fill(custom));
+  expect(permissions.tools.size).toBe(14 + 11);
+  for (const { connector, part } of parts) {
+    const writes = ON_ALLOW.includes(connector.service) ? "allow" : "off";
+    expect(permissions.columns.get(part.id)).toEqual({
+      reads: "allow",
+      writes,
+    });
+  }
+});
+
+test("a preset that the owner never changed becomes the new one", async () => {
+  const presets = await app.listPresets(KEPT);
+  expect(
+    presets.map(({ name, about, permissions }) => ({
+      name,
+      about,
+      permissions,
+    })),
+  ).toEqual(
+    app.firstPresets().map((preset) => ({
+      ...preset,
+      permissions: app.fillIn(preset.permissions),
+    })),
+  );
+  for (const { newer } of presets) expect(newer).toEqual([]);
+  // A rollback brings back the one from before, and no more than this one gives.
+  for (const [index, { permissions }] of presets.entries()) {
+    const { levels = {} } = GIVEN[index] ?? {};
+    for (const { part, tool } of everyTool) {
+      const had = lastRule(levels[part.id], tool);
+      expect([tool.name, isMore(had, now(permissions, part.id, tool))]).toEqual(
+        [tool.name, false],
+      );
+    }
+  }
+  const { rows } = await database.query(
+    "select levels from presets where user_id = $1 order by created_at",
+    [KEPT],
+  );
+  expect(rows.map(({ levels }) => levels)).toMatchObject(
+    GIVEN.map(({ levels }) => levels),
+  );
+});
+
+test("a preset that the owner changed keeps what it had", async () => {
+  const presets = await app.listPresets(CHANGED_THEM);
+  expect(presets.map(({ name, about }) => ({ name, about }))).toEqual(
+    CHANGED.map(({ name, about }) => ({ name, about })),
+  );
+  for (const [index, { permissions }] of presets.entries()) {
+    const { levels = {} } = CHANGED[index] ?? {};
+    for (const { connector, part, tool } of everyTool) {
+      const before = NEVER_ASK.includes(connector.service)
+        ? firstRule(levels[part.id], tool)
+        : lastRule(levels[part.id], tool);
+      const setting = now(permissions, part.id, tool);
+      expect([tool.name, setting]).toEqual([tool.name, before]);
+    }
   }
 });
 

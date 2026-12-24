@@ -29,14 +29,19 @@ const controlsOf = (agentId: string): Controls => ({
       />
     </form>
   ),
-  putBackFor: (tools, words) => (
+  buttonFor: ({ tools, setting = "", label }) => (
     <form action={choose}>
       <input type="hidden" name="id" value={agentId} />
       {tools.map((tool) => (
-        <input key={tool} type="hidden" name={fieldOf({ tool })} value="" />
+        <input
+          key={tool}
+          type="hidden"
+          name={fieldOf({ tool })}
+          value={setting}
+        />
       ))}
-      <SubmitButton size="sm" variant="ghost">
-        {words}
+      <SubmitButton size="sm" variant={setting ? "secondary" : "ghost"}>
+        {label}
       </SubmitButton>
     </form>
   ),

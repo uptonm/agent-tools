@@ -412,9 +412,8 @@ test("the list has what an agent may use, and says which ones ask", async () => 
     expect({ way, listed }).toEqual({ way, listed: usable });
     if (way === "off") expect(listed).toEqual([]);
     const names = (await listFor(caller)).map(({ name }) => name);
-    expect(names.includes("get_approval_result")).toBe(
-      usable.some(([, verdict]) => verdict === "ask"),
-    );
+    // With any tool at all: a service can ask the owner itself.
+    expect(names.includes("get_approval_result")).toBe(usable.length > 0);
   }
 });
 

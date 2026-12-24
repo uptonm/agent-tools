@@ -59,7 +59,7 @@ export const agentColumns = pgTable(
   (table) => [primaryKey({ columns: [table.agentId, table.part] })],
 );
 
-/** The tools that were set by themselves. All others follow their column. */
+/** The custom tools. All others follow their column. */
 export const agentTools = pgTable(
   "agent_tools",
   {

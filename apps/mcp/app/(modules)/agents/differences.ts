@@ -9,7 +9,7 @@ export interface Differences {
     readonly before: Setting;
     readonly after: Setting;
   }[];
-  /** How many tools are set by themselves in another way, or no longer. */
+  /** How many tools are custom in another way, or no longer. */
   readonly tools: number;
 }
 
@@ -28,6 +28,21 @@ export const differencesIn = (
     ({ name }) => before.tools.get(name) !== after.tools.get(name),
   ).length,
 });
+
+/** The names of the tools that don't follow their column, and of those among them that are on while it's off. */
+export function customIn(
+  { id, tools }: PermissionItem,
+  permissions: Permissions,
+): { custom: readonly string[]; stillOn: readonly string[] } {
+  const columns = permissions.columns.get(id) ?? OFF;
+  const custom = tools.filter(({ name }) => permissions.tools.has(name));
+  const stillOn = custom.filter(
+    ({ name, column }) =>
+      columns[column] === "off" && permissions.tools.get(name) !== "off",
+  );
+  const names = (some: typeof tools) => some.map(({ name }) => name);
+  return { custom: names(custom), stillOn: names(stillOn) };
+}
 
 /** Whether there's nothing of it that the agent gets. */
 export const isOff = (

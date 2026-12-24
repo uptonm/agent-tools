@@ -49,7 +49,7 @@ The closest one wins: first what you say in the chat, then the project's `AGENTS
 - A note belongs to the connector it's about. **Only agents that may read that connector get it.** A note about no connector goes to every agent.
 - An agent can forget to say where a note comes from. If it looked at mail, calendar, files, cameras or who's home in the hour before, the note belongs there too.
 - Whatever uses the CLI as you gets all of them.
-- Each agent gets one more row, Memory, with Reads and Writes like a connector. New agents start with both on Allow, and with one tool on Ask by itself: saving a note about somebody else.
+- Each agent gets one more row, Memory, with Reads and Writes like a connector. New agents start with both on Allow, and with one custom tool on Ask: saving a note about somebody else.
 
 ### What's never saved
 

@@ -27,8 +27,9 @@ Every connector can read and change things. Agent Tools stands between your agen
 ### Two columns for each connector
 
 - **Reads and Writes.** A tool that only looks is under Reads, and every other one is under Writes. Setting a column sets all of its tools, such as Reads on Allow and Writes on Ask. Google counts as three connectors, Gmail, Calendar and Drive, because an agent that plans your day has no need for your mail.
-- **Each tool by itself.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
-- **A tool you set by itself stays that way** when you change its column. The closed row says so, such as "2 set by themselves", so nothing is hidden behind the arrow. One press puts them back.
+- **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
+- **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
+- **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
 - **A new tool of a connector follows its column.**
 
 ### Tools to be careful with
@@ -36,12 +37,12 @@ Every connector can read and change things. Agent Tools stands between your agen
 Some tools send something to other people, delete, put something live, unlock, change who gets in, or can't be undone. In the open list, each of them has a few words that say so.
 
 - **The words change nothing by themselves.** They're there for when you choose.
-- **A preset can set such a tool to Ask by itself,** in a column that's on Allow. You see that on the row like any other, and can change it.
+- **A preset can have such a tool on Ask,** in a column that's on Allow. It's custom like any other: you see it on the row, and can change it.
 - **A tool never decides by what's in a call.** Where one part of it needs more care, it's two tools: writing a file to a branch, and writing one straight to the default branch.
 
 ### From a request
 
-On a request in Approvals, next to Approve and Deny, **Always allow** approves this one and sets this one tool to Allow for this agent. That's the quickest way to end a question that comes too often.
+On a request in Approvals, next to Approve and Deny, **Always allow** approves this one, and gives this agent a custom setting: this one tool on Allow. That's the quickest way to end a question that comes too often.
 
 ### What stays, whatever you set
 
@@ -51,7 +52,7 @@ On a request in Approvals, next to Approve and Deny, **Always allow** approves t
 
 ## Presets
 
-A preset is a starting point, so that a new agent takes one choice instead of one per connector. It holds the same as an agent's page: two columns for each connector, and the tools set by themselves.
+A preset is a starting point, so that a new agent takes one choice instead of one per connector. It holds the same as an agent's page: two columns for each connector, and the custom tools.
 
 - **It's copied, not linked.** The agent gets its settings once. After that they belong to the agent, and you can change every one of them.
 - **Changing a preset changes no agent.** Changing an agent changes no preset.
@@ -67,7 +68,7 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 | **Assistant** | mail, calendar, home | Home Assistant, Sonos, Spotify | Gmail, Calendar, Drive | | code and hosting |
 | **Builder** | code and projects | GitHub, Linear | Vercel, Cloudflare | | mail, files, the home |
 
-**Set to Ask by themselves,** in the columns above that are on Allow:
+**Custom, on Ask,** in the columns above that are on Allow:
 
 - **Home Assistant:** locks, covers such as the garage door, the alarm, and the tools that can call any service or run any script.
 - **GitHub:** deleting a branch, a release, starting or canceling a workflow, and a file straight onto the default branch. Merging isn't one of them.
