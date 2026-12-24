@@ -16,7 +16,7 @@
 
 .plain h1 {
   margin: 0;
-  font: var(--type-title);
+  font: var(--text-title);
   letter-spacing: var(--tracking-title);
   color: var(--text-strong);
 }
@@ -64,13 +64,13 @@
 }
 
 .plain small {
-  font: var(--type-caption);
+  font: var(--text-caption);
   color: var(--text-muted);
 }
 
 /* Addresses are too long for a phone. */
 .plain code {
-  font: var(--type-code);
+  font: var(--text-code);
   overflow-wrap: anywhere;
 }
 
@@ -94,7 +94,7 @@
 }
 
 .plain thead th {
-  font: var(--type-control);
+  font: var(--text-control);
   color: var(--text-muted);
 }
 
@@ -110,7 +110,7 @@
 }
 
 .plain button {
-  font: var(--type-ui-strong);
+  font: var(--text-ui-strong);
   text-align: center;
 }
 

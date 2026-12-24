@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=384 subtitle="Highlighted code with line numbers and copy." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>CodeBlock</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { CodeBlock } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(CodeBlock, { title: "permissions.ts", highlight: [4], code: 'type Rule = {\n  tool: string;\n  // ask is the default\n  level: "allow" | "ask" | "block";\n  limit?: number;\n};\n\nexport const rules = await loadRules("calendar", 30);' }), /* @__PURE__ */ React.createElement(CodeBlock, { plain: true, lineNumbers: false, title: "Terminal", code: "$ relay login\nOpen relay.example/device and enter 7QK-4MD" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

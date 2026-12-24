@@ -1,0 +1,18 @@
+<!-- @dsCard group="Navigation" height=76 subtitle="Returns to the parent page." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>BackLink</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { BackLink } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement(BackLink, null, "Integrations"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

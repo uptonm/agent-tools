@@ -33,7 +33,7 @@
   height: var(--control);
   padding: 0 9px 0 5px;
   border-radius: var(--radius-10);
-  font: var(--type-ui-strong);
+  font: var(--text-ui-strong);
 }
 
 .account:hover,
@@ -73,7 +73,7 @@
   margin: 0;
   padding: var(--space-6) var(--space-8);
   overflow-wrap: anywhere;
-  font: var(--type-caption);
+  font: var(--text-caption);
   color: var(--text-muted);
 }
 
@@ -108,7 +108,7 @@
   height: var(--control);
   padding: 0 var(--space-8);
   border-radius: var(--radius-8);
-  font: var(--type-control);
+  font: var(--text-control);
   color: var(--text-muted);
   list-style: none;
 }
@@ -143,7 +143,7 @@
   margin-bottom: 1px;
   padding: 0 var(--space-8);
   border-radius: var(--radius-8);
-  font: var(--type-ui-strong);
+  font: var(--text-ui-strong);
   color: var(--text-muted);
   text-decoration: none;
   transition:

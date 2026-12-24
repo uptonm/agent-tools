@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=685 width=960 subtitle="Asks a person to let an app or device in." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ConsentScreen</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, Select, ConsentScreen } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { background: "var(--bg-base)", flexWrap: "nowrap", alignItems: "flex-start", gap: 16 } }, /* @__PURE__ */ React.createElement(ConsentScreen, { app: { name: "Trip planner", icon: "compass", color: "var(--teal)" }, service: { name: "Calendar", icon: "calendar", color: "var(--info)" }, user: "dana@relay.example", allows: [{ title: "See your events", detail: "Titles, times, places and guests", icon: "eye" }, { title: "Create and change events", detail: "It asks you before each one", icon: "pencil" }], denies: [{ title: "Can’t delete events or share your calendar" }], duration: /* @__PURE__ */ React.createElement(Select, { "aria-label": "Duration", defaultValue: "30", options: [{ value: "1", label: "Allow for 1 hour" }, { value: "30", label: "Allow for 30 days" }, { value: "0", label: "Allow until I remove it" }] }) }), /* @__PURE__ */ React.createElement(ConsentScreen, { app: { name: "Relay CLI", icon: "terminal" }, service: { name: "Relay", icon: "layers", color: "var(--accent)" }, title: "Connect Relay CLI?", user: "dana@relay.example", details: [{ label: "Device", value: "dana-studio, macOS" }, { label: "Location", value: "Boston, MA" }, { label: "Asked", value: "Just now" }], allows: [{ title: "See your agents and their runs", icon: "eye" }, { title: "Approve and deny requests as you", icon: "check" }], denies: [{ title: "Can’t change billing or invite people" }], warning: "Did you just start this? If someone sent you the code, don’t connect.", denyLabel: "Don’t connect", allowLabel: "Connect", note: "Disconnect it any time in Devices." }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=145 subtitle="One number that matters, with its change." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>StatTile</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { StatTile } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement("div", { className: "ls-stats" }, /* @__PURE__ */ React.createElement(StatTile, { label: "Approvals this week", value: "37", delta: "12", trend: "up", note: "more than last week" }), /* @__PURE__ */ React.createElement(StatTile, { label: "Median wait", value: "1m 48s", delta: "20s", trend: "down", note: "faster" }), /* @__PURE__ */ React.createElement(StatTile, { label: "Denied", value: "4", note: "Same as last week" })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

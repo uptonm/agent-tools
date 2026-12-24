@@ -41,7 +41,7 @@
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--on-accent);
-  font: var(--type-ui-strong);
+  font: var(--text-ui-strong);
   text-decoration: none;
 }
 

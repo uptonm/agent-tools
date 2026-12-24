@@ -20,7 +20,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--type-ui-strong);
+  font: var(--text-ui-strong);
   color: var(--text-strong);
 }
 

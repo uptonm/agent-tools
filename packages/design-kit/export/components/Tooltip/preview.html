@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=104 subtitle="Names an icon button and shows its shortcut." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Tooltip</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { IconButton, Tooltip } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { paddingTop: 52, gap: 90, paddingLeft: 80 } }, /* @__PURE__ */ React.createElement(Tooltip, { open: true, label: "Copy link", kbd: "⌘ L" }, /* @__PURE__ */ React.createElement(IconButton, { icon: "link", variant: "secondary", label: "Copy link" })), /* @__PURE__ */ React.createElement(Tooltip, { label: "Notifications" }, /* @__PURE__ */ React.createElement(IconButton, { icon: "bell", variant: "secondary", label: "Notifications" })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

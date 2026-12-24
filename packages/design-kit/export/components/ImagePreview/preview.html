@@ -1,0 +1,19 @@
+<!-- @dsCard group="Data display" height=278 subtitle="An image with its name and a way to open it." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ImagePreview</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ImagePreview } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, /* @__PURE__ */ React.createElement("div", { style: { width: 300 } }, /* @__PURE__ */ React.createElement(ImagePreview, { alt: "Floor plan with the box in the hallway", name: "floor-plan.png", size: "1.2 MB", onOpen: () => {
+  } }, /* @__PURE__ */ React.createElement("svg", { viewBox: "0 0 160 100", width: "100%", height: "100%", fill: "none", stroke: "var(--border-control)", strokeWidth: "1.2" }, /* @__PURE__ */ React.createElement("path", { d: "M20 12h120v76H20zM74 12v20M74 46v42M20 58h30M62 58h12M74 40h26M112 40h28M74 66h66" }), /* @__PURE__ */ React.createElement("circle", { cx: "86", cy: "53", r: "4", fill: "var(--accent)", stroke: "none" })))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

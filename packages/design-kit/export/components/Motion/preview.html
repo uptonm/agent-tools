@@ -1,0 +1,18 @@
+<!-- @dsCard group="Foundations" height=117 page subtitle="Fast in, soft out. Hover to feel it." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Motion</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo" }, [["Hover", "0ms in, 150ms out"], ["Press", "scale 0.97, 100ms"], ["Menu", "100ms, 4px drop"], ["Sheet", "400ms, ease-sheet"]].map(([a, b]) => /* @__PURE__ */ React.createElement("button", { key: a, className: "ls-reset ls-card", style: { padding: 14, width: 170, cursor: "default" } }, /* @__PURE__ */ React.createElement("b", { style: { fontWeight: 500 } }, a), /* @__PURE__ */ React.createElement("div", { className: "ls-muted", style: { fontSize: 12 } }, b))), /* @__PURE__ */ React.createElement(Button, { size: "lg" }, "Press me"));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

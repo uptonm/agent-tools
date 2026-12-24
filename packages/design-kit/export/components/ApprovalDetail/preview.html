@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=448 subtitle="The full request: what, why, and the exact payload." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ApprovalDetail</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, ApprovalDetail } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col", style: { maxWidth: 640 } }, /* @__PURE__ */ React.createElement(ApprovalDetail, { agent: "Trip planner", title: "Create an event with 3 guests", reason: "You asked it to book dinner after the flight lands.", risk: "low", seconds: 840, details: [{ label: "Calendar", value: "Personal" }, { label: "When", value: "Dec 29, 7:00 to 9:00 PM" }, { label: "Guests", value: "Sam Lee, Priya Nair, Ben Okafor" }], riskNote: "Guests get an invite from your account as soon as you approve." }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

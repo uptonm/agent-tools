@@ -1,0 +1,19 @@
+<!-- @dsCard group="Patterns" height=562 width=960 subtitle="Sign in with Google, or with an email that gets a code." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SignInCard</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { TextLink, SignInCard } = window.LS;
+function Demo() {
+  const terms = /* @__PURE__ */ React.createElement("span", null, "By continuing you accept the ", /* @__PURE__ */ React.createElement(TextLink, { inline: true }, "Terms"), " and ", /* @__PURE__ */ React.createElement(TextLink, { inline: true }, "Privacy policy"), ".");
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { background: "var(--bg-base)", flexWrap: "nowrap", alignItems: "flex-start", gap: 16 } }, /* @__PURE__ */ React.createElement(SignInCard, { app: "Relay", terms, providers: [{ id: "google", label: "Continue with Google", lastUsed: true }] }), /* @__PURE__ */ React.createElement(SignInCard, { app: "Relay", terms, defaultEmail: "dana@relay.example", error: "Google sign-in didn’t finish. Try again, or use your email." }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

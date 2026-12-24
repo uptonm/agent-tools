@@ -1,0 +1,838 @@
+{
+  "manifestVersion": 3,
+  "name": "Linear",
+  "namespace": "LS",
+  "files": [
+    "components/Accordion/README.md",
+    "components/AccountLink/README.md",
+    "components/AccountMenu/README.md",
+    "components/ActivityFeed/README.md",
+    "components/ActivityLogPage/README.md",
+    "components/ActivityRow/README.md",
+    "components/AgentDetailPage/README.md",
+    "components/AgentRow/README.md",
+    "components/AgentsPage/README.md",
+    "components/ApiTokenRow/README.md",
+    "components/AppIconTile/README.md",
+    "components/AppShell/README.md",
+    "components/ApprovalBar/README.md",
+    "components/ApprovalCard/README.md",
+    "components/ApprovalDetail/README.md",
+    "components/ApprovalDetailPage/README.md",
+    "components/ApprovalsInboxPage/README.md",
+    "components/AuthCard/README.md",
+    "components/AuthLayout/README.md",
+    "components/Avatar/README.md",
+    "components/BackLink/README.md",
+    "components/Badge/README.md",
+    "components/Banner/README.md",
+    "components/BottomSheet/README.md",
+    "components/BottomTabBar/README.md",
+    "components/BrandMark/README.md",
+    "components/Breadcrumb/README.md",
+    "components/Button/README.md",
+    "components/ButtonGroup/README.md",
+    "components/Card/README.md",
+    "components/Checkbox/README.md",
+    "components/ChecklistItem/README.md",
+    "components/CodeBlock/README.md",
+    "components/CodeInput/README.md",
+    "components/Combobox/README.md",
+    "components/CommandPalette/README.md",
+    "components/Composer/README.md",
+    "components/ConfirmDialog/README.md",
+    "components/ConnectionDiagram/README.md",
+    "components/ConnectionStatus/README.md",
+    "components/ConsentScreen/README.md",
+    "components/CopyButton/README.md",
+    "components/CopyField/README.md",
+    "components/CountBadge/README.md",
+    "components/CountdownLabel/README.md",
+    "components/DataTable/README.md",
+    "components/DatePicker/README.md",
+    "components/DaySeparator/README.md",
+    "components/DescriptionList/README.md",
+    "components/DeviceCodeCard/README.md",
+    "components/DeviceCodeMobilePage/README.md",
+    "components/DeviceCodePage/README.md",
+    "components/DeviceConsentPage/README.md",
+    "components/DeviceRow/README.md",
+    "components/DevicesPage/README.md",
+    "components/Dialog/README.md",
+    "components/DiffView/README.md",
+    "components/DiscoveryResults/README.md",
+    "components/Divider/README.md",
+    "components/DropdownMenu/README.md",
+    "components/Elevation/README.md",
+    "components/EmailCodeCard/README.md",
+    "components/EmailCodePage/README.md",
+    "components/EmptyState/README.md",
+    "components/ErrorState/README.md",
+    "components/ExternalLinkButton/README.md",
+    "components/Field/README.md",
+    "components/FieldLabel/README.md",
+    "components/FilePreview/README.md",
+    "components/FileUpload/README.md",
+    "components/FilterBar/README.md",
+    "components/FocusRing/README.md",
+    "components/FormSection/README.md",
+    "components/GroupedList/README.md",
+    "components/HelperText/README.md",
+    "components/HomeBoxPage/README.md",
+    "components/IconButton/README.md",
+    "components/Iconography/README.md",
+    "components/ImagePreview/README.md",
+    "components/InlineAlert/README.md",
+    "components/InlineCode/README.md",
+    "components/InlineValidation/README.md",
+    "components/IntegrationCard/README.md",
+    "components/IntegrationDetailHeader/README.md",
+    "components/IntegrationDetailPage/README.md",
+    "components/IntegrationGrid/README.md",
+    "components/IntegrationsPage/README.md",
+    "components/Kbd/README.md",
+    "components/ListRow/README.md",
+    "components/Motion/README.md",
+    "components/NotAllowedPage/README.md",
+    "components/NotFoundPage/README.md",
+    "components/OfflineState/README.md",
+    "components/PageHeader/README.md",
+    "components/PasswordField/README.md",
+    "components/PermissionMatrix/README.md",
+    "components/PlanSummary/README.md",
+    "components/Popover/README.md",
+    "components/PriorityIcon/README.md",
+    "components/ProgressBar/README.md",
+    "components/RadioGroup/README.md",
+    "components/ReviewFindings/README.md",
+    "components/SearchField/README.md",
+    "components/SectionHeader/README.md",
+    "components/SegmentedControl/README.md",
+    "components/Select/README.md",
+    "components/ServerErrorPage/README.md",
+    "components/ServerSetupPage/README.md",
+    "components/SettingsPage/README.md",
+    "components/SetupStepper/README.md",
+    "components/SidePanel/README.md",
+    "components/Sidebar/README.md",
+    "components/SignInCard/README.md",
+    "components/SignInMobilePage/README.md",
+    "components/SignInPage/README.md",
+    "components/Skeleton/README.md",
+    "components/Spinner/README.md",
+    "components/StatTile/README.md",
+    "components/StatusIcon/README.md",
+    "components/StatusIndicator/README.md",
+    "components/StickyActionBar/README.md",
+    "components/SuccessState/README.md",
+    "components/Switch/README.md",
+    "components/Tabs/README.md",
+    "components/Tag/README.md",
+    "components/TextArea/README.md",
+    "components/TextField/README.md",
+    "components/TextLink/README.md",
+    "components/Timestamp/README.md",
+    "components/Toast/README.md",
+    "components/Tooltip/README.md",
+    "components/bundle.css",
+    "components/bundle.js",
+    "components/index.d.ts",
+    "fonts/InterVariable-latin.woff2",
+    "fonts/JetBrainsMono-latin.woff2",
+    "tokens.css"
+  ],
+  "libraries": [
+    {
+      "name": "react",
+      "version": "18",
+      "global": "React"
+    },
+    {
+      "name": "react-dom",
+      "version": "18",
+      "global": "ReactDOM"
+    }
+  ],
+  "components": [
+    {
+      "name": "AppShell",
+      "group": "Navigation",
+      "summary": "The page frame: sidebar on the lowest surface, content in a rounded frame beside it."
+    },
+    {
+      "name": "Sidebar",
+      "group": "Navigation",
+      "summary": "Primary navigation with collapsible sections and counts."
+    },
+    {
+      "name": "BottomTabBar",
+      "group": "Navigation",
+      "summary": "Primary navigation on phones: three to five destinations, 44px targets."
+    },
+    {
+      "name": "PageHeader",
+      "group": "Navigation",
+      "summary": "The 44px bar at the top of the frame."
+    },
+    {
+      "name": "SectionHeader",
+      "group": "Navigation",
+      "summary": "Heads a block of content inside a page."
+    },
+    {
+      "name": "Breadcrumb",
+      "group": "Navigation",
+      "summary": "Where this page sits."
+    },
+    {
+      "name": "BackLink",
+      "group": "Navigation",
+      "summary": "Returns to the parent page."
+    },
+    {
+      "name": "Tabs",
+      "group": "Navigation",
+      "summary": "Pill tabs that switch views of one thing."
+    },
+    {
+      "name": "AccountMenu",
+      "group": "Navigation",
+      "summary": "The workspace switcher and account actions at the top of the sidebar."
+    },
+    {
+      "name": "CommandPalette",
+      "group": "Navigation",
+      "summary": "Search and run anything from the keyboard."
+    },
+    {
+      "name": "Button",
+      "group": "Buttons",
+      "summary": "Runs an action."
+    },
+    {
+      "name": "IconButton",
+      "group": "Buttons",
+      "summary": "A button with only an icon."
+    },
+    {
+      "name": "ExternalLinkButton",
+      "group": "Buttons",
+      "summary": "A button that opens another site in a new tab."
+    },
+    {
+      "name": "CopyButton",
+      "group": "Buttons",
+      "summary": "Copies a value and confirms in place."
+    },
+    {
+      "name": "ButtonGroup",
+      "group": "Buttons",
+      "summary": "Joins related buttons, or a button and its menu."
+    },
+    {
+      "name": "StickyActionBar",
+      "group": "Buttons",
+      "summary": "Holds save and cancel at the bottom of a long form."
+    },
+    {
+      "name": "TextLink",
+      "group": "Buttons",
+      "summary": "A link in text or beside it."
+    },
+    {
+      "name": "TextField",
+      "group": "Inputs",
+      "summary": "One line of text."
+    },
+    {
+      "name": "PasswordField",
+      "group": "Inputs",
+      "summary": "A password with a show and hide button."
+    },
+    {
+      "name": "CodeInput",
+      "group": "Inputs",
+      "summary": "Boxes for a short code: from an email, or shown on another device."
+    },
+    {
+      "name": "TextArea",
+      "group": "Inputs",
+      "summary": "Several lines of plain text."
+    },
+    {
+      "name": "SearchField",
+      "group": "Inputs",
+      "summary": "Filters what is on the page as you type."
+    },
+    {
+      "name": "Select",
+      "group": "Inputs",
+      "summary": "Picks one option from a short list."
+    },
+    {
+      "name": "Combobox",
+      "group": "Inputs",
+      "summary": "Searchable list for one or many values."
+    },
+    {
+      "name": "DatePicker",
+      "group": "Inputs",
+      "summary": "Picks a date, or a start and end."
+    },
+    {
+      "name": "FileUpload",
+      "group": "Inputs",
+      "summary": "Drop zone with a list of what was added."
+    },
+    {
+      "name": "Checkbox",
+      "group": "Inputs",
+      "summary": "Turns options on, several at a time."
+    },
+    {
+      "name": "RadioGroup",
+      "group": "Inputs",
+      "summary": "One choice from a few, all visible."
+    },
+    {
+      "name": "Switch",
+      "group": "Inputs",
+      "summary": "Turns one setting on or off, right away."
+    },
+    {
+      "name": "SegmentedControl",
+      "group": "Inputs",
+      "summary": "Two to four short options in one pill."
+    },
+    {
+      "name": "Field",
+      "group": "Inputs",
+      "summary": "Joins one control to its label, help text and validation."
+    },
+    {
+      "name": "FieldLabel",
+      "group": "Inputs",
+      "summary": "The name of a field."
+    },
+    {
+      "name": "HelperText",
+      "group": "Inputs",
+      "summary": "One sentence under a field, shown before anything goes wrong."
+    },
+    {
+      "name": "InlineValidation",
+      "group": "Inputs",
+      "summary": "The result of checking a field."
+    },
+    {
+      "name": "FormSection",
+      "group": "Inputs",
+      "summary": "A titled group of fields: the reason on the left, the controls on the right."
+    },
+    {
+      "name": "Composer",
+      "group": "Inputs",
+      "summary": "The prompt box: context chips, @ mentions, pickers, attachments, send and stop."
+    },
+    {
+      "name": "ListRow",
+      "group": "Data display",
+      "summary": "One item in a list: 40px on one line, 57px with a subtitle."
+    },
+    {
+      "name": "GroupedList",
+      "group": "Data display",
+      "summary": "Rows under collapsible headings with counts."
+    },
+    {
+      "name": "DataTable",
+      "group": "Data display",
+      "summary": "Sortable, selectable rows for comparing values."
+    },
+    {
+      "name": "DescriptionList",
+      "group": "Data display",
+      "summary": "Labels and values, as in a properties panel."
+    },
+    {
+      "name": "Card",
+      "group": "Data display",
+      "summary": "A panel that groups related content."
+    },
+    {
+      "name": "IntegrationCard",
+      "group": "Data display",
+      "summary": "One app you can connect, with its state."
+    },
+    {
+      "name": "IntegrationGrid",
+      "group": "Data display",
+      "summary": "Integration cards in columns that fit the width."
+    },
+    {
+      "name": "StatTile",
+      "group": "Data display",
+      "summary": "One number that matters, with its change."
+    },
+    {
+      "name": "Avatar",
+      "group": "Data display",
+      "summary": "A person, a workspace (square) or an agent (bot)."
+    },
+    {
+      "name": "AppIconTile",
+      "group": "Data display",
+      "summary": "The rounded square that stands for an app, device or project."
+    },
+    {
+      "name": "BrandMark",
+      "group": "Data display",
+      "summary": "Another company’s logo, as supplied or in one color."
+    },
+    {
+      "name": "Badge",
+      "group": "Data display",
+      "summary": "A word of status on a tinted chip."
+    },
+    {
+      "name": "Tag",
+      "group": "Data display",
+      "summary": "A label people apply, such as a category or scope."
+    },
+    {
+      "name": "StatusIndicator",
+      "group": "Data display",
+      "summary": "A dot and a word for live state."
+    },
+    {
+      "name": "StatusIcon",
+      "group": "Data display",
+      "summary": "Workflow state of a task: a ring that fills as work moves."
+    },
+    {
+      "name": "PriorityIcon",
+      "group": "Data display",
+      "summary": "Priority of a task, as bars."
+    },
+    {
+      "name": "CountBadge",
+      "group": "Data display",
+      "summary": "How many things are waiting."
+    },
+    {
+      "name": "Kbd",
+      "group": "Data display",
+      "summary": "A keyboard shortcut."
+    },
+    {
+      "name": "Timestamp",
+      "group": "Data display",
+      "summary": "Relative time, with the full date on hover."
+    },
+    {
+      "name": "Tooltip",
+      "group": "Data display",
+      "summary": "Names an icon button and shows its shortcut."
+    },
+    {
+      "name": "Accordion",
+      "group": "Data display",
+      "summary": "Sections that open one at a time."
+    },
+    {
+      "name": "Divider",
+      "group": "Data display",
+      "summary": "A hairline between groups."
+    },
+    {
+      "name": "InlineCode",
+      "group": "Data display",
+      "summary": "Code inside a sentence."
+    },
+    {
+      "name": "CodeBlock",
+      "group": "Data display",
+      "summary": "Highlighted code with line numbers and copy."
+    },
+    {
+      "name": "CopyField",
+      "group": "Data display",
+      "summary": "A value to copy: a token, URL or command."
+    },
+    {
+      "name": "DiffView",
+      "group": "Data display",
+      "summary": "A file’s changes, unified or side by side, with comments."
+    },
+    {
+      "name": "ReviewFindings",
+      "group": "Data display",
+      "summary": "Problems found in a review, grouped by kind, each with a resolve check."
+    },
+    {
+      "name": "ImagePreview",
+      "group": "Data display",
+      "summary": "An image with its name and a way to open it."
+    },
+    {
+      "name": "FilePreview",
+      "group": "Data display",
+      "summary": "A file with its size, upload progress or error."
+    },
+    {
+      "name": "Banner",
+      "group": "Feedback",
+      "summary": "A message about the whole page or workspace, across the top."
+    },
+    {
+      "name": "Toast",
+      "group": "Feedback",
+      "summary": "Confirms something that just happened, then leaves."
+    },
+    {
+      "name": "InlineAlert",
+      "group": "Feedback",
+      "summary": "A message about one part of the page."
+    },
+    {
+      "name": "Spinner",
+      "group": "Feedback",
+      "summary": "Work in progress with no known length."
+    },
+    {
+      "name": "Skeleton",
+      "group": "Feedback",
+      "summary": "Holds the shape of content while it loads."
+    },
+    {
+      "name": "ProgressBar",
+      "group": "Feedback",
+      "summary": "Progress with a known end."
+    },
+    {
+      "name": "EmptyState",
+      "group": "Feedback",
+      "summary": "Nothing here yet, and what to do about it."
+    },
+    {
+      "name": "ErrorState",
+      "group": "Feedback",
+      "summary": "Something failed to load."
+    },
+    {
+      "name": "OfflineState",
+      "group": "Feedback",
+      "summary": "No connection, with what still works."
+    },
+    {
+      "name": "SuccessState",
+      "group": "Feedback",
+      "summary": "A finished flow, and where to go next."
+    },
+    {
+      "name": "Dialog",
+      "group": "Overlays",
+      "summary": "A task that needs full attention, over a scrim."
+    },
+    {
+      "name": "ConfirmDialog",
+      "group": "Overlays",
+      "summary": "Asks once before something that can’t be undone."
+    },
+    {
+      "name": "BottomSheet",
+      "group": "Overlays",
+      "summary": "A dialog or menu for phones."
+    },
+    {
+      "name": "SidePanel",
+      "group": "Overlays",
+      "summary": "Details beside the page they came from."
+    },
+    {
+      "name": "DropdownMenu",
+      "group": "Overlays",
+      "summary": "Actions or choices that open from a button."
+    },
+    {
+      "name": "Popover",
+      "group": "Overlays",
+      "summary": "A small panel of controls attached to a button."
+    },
+    {
+      "name": "IntegrationDetailHeader",
+      "group": "Patterns",
+      "summary": "The top of an integration’s page."
+    },
+    {
+      "name": "ConnectionStatus",
+      "group": "Patterns",
+      "summary": "Whether a service answers, and how to fix it."
+    },
+    {
+      "name": "AccountLink",
+      "group": "Patterns",
+      "summary": "The account a service is signed in with."
+    },
+    {
+      "name": "PermissionMatrix",
+      "group": "Patterns",
+      "summary": "What each agent may do: allow, ask or block."
+    },
+    {
+      "name": "AgentRow",
+      "group": "Patterns",
+      "summary": "One agent: what it is doing, which apps it uses, and its state."
+    },
+    {
+      "name": "AuthLayout",
+      "group": "Patterns",
+      "summary": "The page around signing in, codes and consent."
+    },
+    {
+      "name": "AuthCard",
+      "group": "Patterns",
+      "summary": "One step of signing in: a title, one thing to do, a quiet footer."
+    },
+    {
+      "name": "SignInCard",
+      "group": "Patterns",
+      "summary": "Sign in with Google, or with an email that gets a code."
+    },
+    {
+      "name": "EmailCodeCard",
+      "group": "Patterns",
+      "summary": "Asks for the code that was just emailed."
+    },
+    {
+      "name": "DeviceCodeCard",
+      "group": "Patterns",
+      "summary": "Links a terminal, TV or app by the code it shows."
+    },
+    {
+      "name": "ConsentScreen",
+      "group": "Patterns",
+      "summary": "Asks a person to let an app or device in."
+    },
+    {
+      "name": "ApprovalCard",
+      "group": "Patterns",
+      "summary": "One request from an agent, ready to approve or deny."
+    },
+    {
+      "name": "ApprovalDetail",
+      "group": "Patterns",
+      "summary": "The full request: what, why, and the exact payload."
+    },
+    {
+      "name": "ApprovalBar",
+      "group": "Patterns",
+      "summary": "Approve and deny, side by side."
+    },
+    {
+      "name": "CountdownLabel",
+      "group": "Patterns",
+      "summary": "Time left before something expires."
+    },
+    {
+      "name": "ActivityFeed",
+      "group": "Patterns",
+      "summary": "What happened, newest first, split by day."
+    },
+    {
+      "name": "ActivityRow",
+      "group": "Patterns",
+      "summary": "One event in a feed: who, what, when."
+    },
+    {
+      "name": "DaySeparator",
+      "group": "Patterns",
+      "summary": "Splits a feed by day: Today, Yesterday, then the date."
+    },
+    {
+      "name": "FilterBar",
+      "group": "Patterns",
+      "summary": "Builds a filter from fields, then saves it as a view."
+    },
+    {
+      "name": "SetupStepper",
+      "group": "Patterns",
+      "summary": "Where you are in a setup, and what is left."
+    },
+    {
+      "name": "ChecklistItem",
+      "group": "Patterns",
+      "summary": "One thing to do or one check that ran."
+    },
+    {
+      "name": "DeviceRow",
+      "group": "Patterns",
+      "summary": "A signed-in device."
+    },
+    {
+      "name": "ApiTokenRow",
+      "group": "Patterns",
+      "summary": "An API token: its start, scopes and last use."
+    },
+    {
+      "name": "ConnectionDiagram",
+      "group": "Patterns",
+      "summary": "How a request travels, and where it stops."
+    },
+    {
+      "name": "DiscoveryResults",
+      "group": "Patterns",
+      "summary": "Devices and services found on the network, ready to add."
+    },
+    {
+      "name": "PlanSummary",
+      "group": "Patterns",
+      "summary": "The current plan, what is used and when it renews."
+    },
+    {
+      "name": "ActivityLogPage",
+      "group": "Page templates",
+      "summary": "Everything agents and people did, with filters.",
+      "page": true
+    },
+    {
+      "name": "AgentDetailPage",
+      "group": "Page templates",
+      "summary": "One agent: its instructions, current run and settings.",
+      "page": true
+    },
+    {
+      "name": "AgentsPage",
+      "group": "Page templates",
+      "summary": "Every agent, with the ones waiting on you first.",
+      "page": true
+    },
+    {
+      "name": "ApprovalDetailPage",
+      "group": "Page templates",
+      "summary": "One request on its own page, as opened from a notification.",
+      "page": true
+    },
+    {
+      "name": "ApprovalsInboxPage",
+      "group": "Page templates",
+      "summary": "Requests waiting for you, soonest to expire first.",
+      "page": true
+    },
+    {
+      "name": "DeviceCodeMobilePage",
+      "group": "Page templates",
+      "summary": "Linking a device from a phone: compare, allow, done.",
+      "page": true
+    },
+    {
+      "name": "DeviceCodePage",
+      "group": "Page templates",
+      "summary": "Link a terminal or TV by its code.",
+      "page": true
+    },
+    {
+      "name": "DeviceConsentPage",
+      "group": "Page templates",
+      "summary": "The consent step for a device.",
+      "page": true
+    },
+    {
+      "name": "DevicesPage",
+      "group": "Page templates",
+      "summary": "Where you are signed in, and the tokens that act for you.",
+      "page": true
+    },
+    {
+      "name": "Elevation",
+      "group": "Foundations",
+      "summary": "The five surfaces, from lowest to highest.",
+      "page": true
+    },
+    {
+      "name": "EmailCodePage",
+      "group": "Page templates",
+      "summary": "The code step on its own, partly typed.",
+      "page": true
+    },
+    {
+      "name": "FocusRing",
+      "group": "Foundations",
+      "summary": "Keyboard focus on controls and on rows.",
+      "page": true
+    },
+    {
+      "name": "HomeBoxPage",
+      "group": "Page templates",
+      "summary": "The box at home: is it up, what runs on it, what it can see.",
+      "page": true
+    },
+    {
+      "name": "Iconography",
+      "group": "Foundations",
+      "summary": "Every icon in the system, by the name you pass to Icon.",
+      "page": true
+    },
+    {
+      "name": "IntegrationDetailPage",
+      "group": "Page templates",
+      "summary": "One integration: its account, permissions and recent use.",
+      "page": true
+    },
+    {
+      "name": "IntegrationsPage",
+      "group": "Page templates",
+      "summary": "Browse, search and connect apps.",
+      "page": true
+    },
+    {
+      "name": "Motion",
+      "group": "Foundations",
+      "summary": "Fast in, soft out.",
+      "page": true
+    },
+    {
+      "name": "NotAllowedPage",
+      "group": "Page templates",
+      "summary": "Signed in, but without access to this page.",
+      "page": true
+    },
+    {
+      "name": "NotFoundPage",
+      "group": "Page templates",
+      "summary": "The address leads nowhere (404).",
+      "page": true
+    },
+    {
+      "name": "ServerErrorPage",
+      "group": "Page templates",
+      "summary": "Relay itself failed (500).",
+      "page": true
+    },
+    {
+      "name": "ServerSetupPage",
+      "group": "Page templates",
+      "summary": "First-time setup of a server.",
+      "page": true
+    },
+    {
+      "name": "SettingsPage",
+      "group": "Page templates",
+      "summary": "Workspace settings with a sticky save bar.",
+      "page": true
+    },
+    {
+      "name": "SignInMobilePage",
+      "group": "Page templates",
+      "summary": "Signing in on a phone: start, code, wrong code.",
+      "page": true
+    },
+    {
+      "name": "SignInPage",
+      "group": "Page templates",
+      "summary": "Sign in with Google or an emailed code.",
+      "page": true
+    }
+  ],
+  "assetGroups": []
+}

@@ -1,0 +1,19 @@
+<!-- @dsCard group="Inputs" height=318 subtitle="The prompt box: context chips, @ mentions, pickers, attachments, send and stop." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Composer</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Composer } = window.LS;
+function Demo() {
+  const [mode, setMode] = useState("code"), [run, setRun] = useState(false), [model, setModel] = useState("Balanced");
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col", style: { paddingTop: 120 } }, /* @__PURE__ */ React.createElement(Composer, { mode, onMode: setMode, running: run, onSend: () => setRun(true), onStop: () => setRun(false), modes: [{ id: "task", label: "Task", icon: "issues" }, { id: "chat", label: "Chat", icon: "message" }, { id: "code", label: "Code", icon: "code" }], context: [{ label: "Trip sync", icon: "branch", color: "violet" }], defaultValue: "Refresh the trip after a reconnect. Keep the map where it is. @re", mentions: [{ label: "Release notes", icon: "file", kind: "Doc" }, { label: "Reconnect behavior", icon: "file", kind: "Doc" }, { label: "rider-app", icon: "branch", kind: "Repo" }, { label: "Trip sync", icon: "branch", kind: "Repo" }], files: [{ name: "log-1409.txt" }], pickers: [{ label: "Repository", value: "rider-app", icon: "cloud", items: [{ label: "rider-app", checked: true }, { label: "driver-app" }] }, { label: "Model", value: model, icon: "bot", items: ["Fast", "Balanced", "Thorough"].map((m) => ({ label: m, checked: m === model, onSelect: () => setModel(m) })) }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

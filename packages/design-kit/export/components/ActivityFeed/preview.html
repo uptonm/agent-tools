@@ -1,0 +1,20 @@
+<!-- @dsCard group="Patterns" height=309 subtitle="What happened, newest first, split by day." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ActivityFeed</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, ActivityFeed } = window.LS;
+function Demo() {
+  const now = "2026-12-23T21:00:00";
+  const days = [{ label: "Today", items: [{ actor: "Dana", icon: "check", tone: "success", text: /* @__PURE__ */ React.createElement(React.Fragment, null, "approved ", /* @__PURE__ */ React.createElement("b", null, "Send an email to 42 people")), at: "2026-12-23T20:44:00" }, { actor: "Release notes", bot: true, text: /* @__PURE__ */ React.createElement(React.Fragment, null, "drafted the announcement for 4.12"), at: "2026-12-23T20:40:00", detail: /* @__PURE__ */ React.createElement("span", null, "“Relay 4.12 is out. Approvals now show the exact message before it sends.”") }, { actor: "Inbox triage", icon: "x", tone: "danger", text: /* @__PURE__ */ React.createElement(React.Fragment, null, "was denied ", /* @__PURE__ */ React.createElement("b", null, "Delete 210 messages")), at: "2026-12-23T16:10:00" }] }, { label: "Yesterday", items: [{ actor: "Trip planner", bot: true, text: /* @__PURE__ */ React.createElement(React.Fragment, null, "created ", /* @__PURE__ */ React.createElement("b", null, "Dinner with Sam"), " in Calendar"), at: "2026-12-22T19:02:00" }, { actor: "Relay", icon: "refresh", text: /* @__PURE__ */ React.createElement(React.Fragment, null, "updated the home box to 4.11.2"), at: "2026-12-22T03:00:00" }] }];
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(ActivityFeed, { days, now }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

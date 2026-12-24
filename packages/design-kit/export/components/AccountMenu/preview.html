@@ -1,0 +1,18 @@
+<!-- @dsCard group="Navigation" height=290 subtitle="The workspace switcher and account actions at the top of the sidebar." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>AccountMenu</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { AccountMenu } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { minHeight: 290, alignItems: "flex-start" } }, /* @__PURE__ */ React.createElement(AccountMenu, { workspace: "Relay", user: { email: "dana@relay.example" }, defaultOpen: true }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

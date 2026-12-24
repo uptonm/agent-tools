@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=356 width=960 subtitle="Asks for the code that was just emailed." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>EmailCodeCard</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { EmailCodeCard } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { background: "var(--bg-base)", flexWrap: "nowrap", alignItems: "flex-start", gap: 16 } }, /* @__PURE__ */ React.createElement(EmailCodeCard, { email: "dana@relay.example", defaultCode: "481", caret: true }), /* @__PURE__ */ React.createElement(EmailCodeCard, { email: "dana@relay.example", defaultCode: "481920", resendIn: 0, error: "That code isn’t right. 3 tries left." }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -76,6 +76,10 @@ Some tools work on the machine that calls them, such as `packages/graphite` on t
 
 They aren't connectors, because they have no key: export a list of tools, and add it to `packages/catalog/machine.ts`. Start other programs with `runProgram`, from `@agent-tools/internal/program`. It uses no shell, stops a program that takes too long, and says how to install a missing one. Text that isn't yours goes to stdin or as `--flag=value`, so it can't become a flag. The rules below hold here too. `tests/machine-tools.test.ts` tests them with fake programs.
 
+## Build a page
+
+Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, and its tokens for the little CSS that a page needs of its own. `packages/design-kit/export/README.md` has the rules for color, type, space and words. Don't build a second button, row or field next to it, and don't change it here. If a component can't do what a page needs, say which one and why, so it can change in the kit.
+
 ## Rules for tools
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.

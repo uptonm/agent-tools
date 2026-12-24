@@ -1,0 +1,21 @@
+<!-- @dsCard group="Data display" height=794 width=960 subtitle="A file’s changes, unified or side by side, with comments." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>DiffView</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Avatar, ListRow, Timestamp, DiffView } = window.LS;
+function Demo() {
+  const patch = '@@ -24,9 +24,11 @@ export function useTripSync(tripId: string)\n   const socket = useSocket();\n   const map = useMap();\n \n-  socket.on("reconnect", () => {\n-    const trip = cache.read(tripId);\n-    setTrip(trip);\n+  socket.on("reconnect", async () => {\n+    pending.current?.abort();\n+    pending.current = new AbortController();\n+    const trip = await fetchTrip(tripId, pending.current);\n+    setTrip(trip);\n   });\n \n   return trip;';
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(DiffView, { file: "useTripSync.ts", path: "client/src/sync", patch, onComment: () => {
+  }, onViewed: () => {
+  }, comments: { R28: /* @__PURE__ */ React.createElement(ListRow, { lead: /* @__PURE__ */ React.createElement(Avatar, { name: "Sam Lee", size: 20 }), title: /* @__PURE__ */ React.createElement("span", { style: { fontWeight: 450 } }, "Good. This stops an older snapshot from winning."), trail: /* @__PURE__ */ React.createElement(Timestamp, null, "5m") }) } }), /* @__PURE__ */ React.createElement(DiffView, { view: "split", file: "useTripSync.ts", path: "client/src/sync", patch }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

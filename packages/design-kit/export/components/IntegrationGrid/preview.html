@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=363 width=960 subtitle="Integration cards in columns that fit the width." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>IntegrationGrid</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, IntegrationGrid } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(IntegrationGrid, { items: [{ name: "Calendar", icon: "calendar", color: "var(--info)", description: "Read and create events.", status: "connected" }, { name: "Files", icon: "folder", color: "var(--warning)", description: "Find and share documents.", status: "connected" }, { name: "Payments", icon: "card", color: "var(--success)", description: "Look up invoices and refunds.", status: "attention" }, { name: "Messages", icon: "message", color: "var(--teal)", description: "Post to channels you choose." }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

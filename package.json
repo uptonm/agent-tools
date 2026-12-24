@@ -13,6 +13,7 @@
     "build:cli": "sh apps/cli/build.sh --outfile dist/agent-tools",
     "build:release": "sh apps/cli/build-release.sh",
     "build:mcp": "bun run --cwd apps/mcp build",
+    "build:kit": "bun packages/design-kit/build.ts",
     "local": "bun run build:cli && bun tests/local-stack.ts",
     "parity": "bun scripts/parity.ts"
   },

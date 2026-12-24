@@ -1,0 +1,18 @@
+<!-- @dsCard group="Feedback" height=232 subtitle="Nothing here yet, and what to do about it." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>EmptyState</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, EmptyState } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement(EmptyState, { icon: "bot", title: "No agents yet", actions: /* @__PURE__ */ React.createElement(Button, { variant: "primary", icon: "plus" }, "New agent") }, "Create one and choose which apps it can use.");
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

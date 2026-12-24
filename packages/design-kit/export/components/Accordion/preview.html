@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=204 subtitle="Sections that open one at a time." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Accordion</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, Accordion } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(Accordion, { defaultOpen: ["Calendar"], items: [{ title: "Calendar", icon: "calendar", meta: "3 of 4 allowed", children: "Can read, create and move events. Can’t delete them." }, { title: "Mail", icon: "mail", meta: "1 of 5 allowed", children: "Can read messages." }, { title: "Files", icon: "folder", meta: "Blocked", children: "No access." }] }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

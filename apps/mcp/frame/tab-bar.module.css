@@ -21,7 +21,7 @@
   justify-content: center;
   gap: 3px;
   border-radius: var(--radius-10);
-  font: var(--type-micro);
+  font: var(--text-micro);
   color: var(--text-muted);
   text-decoration: none;
 }

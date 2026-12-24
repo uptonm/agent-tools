@@ -1,0 +1,19 @@
+<!-- @dsCard group="Patterns" height=187 subtitle="An API token: its start, scopes and last use." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ApiTokenRow</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ApiTokenRow } = window.LS;
+function Demo() {
+  const now = "2026-12-23T21:00:00";
+  return /* @__PURE__ */ React.createElement("div", { style: { padding: 8 } }, /* @__PURE__ */ React.createElement(ApiTokenRow, { name: "Backup script", prefix: "rly_live_8f2", scopes: ["read"], lastUsed: "2026-12-23T03:00:00", now, expires: "Mar 1" }), /* @__PURE__ */ React.createElement(ApiTokenRow, { name: "Laptop CLI", prefix: "rly_live_c41", scopes: ["read", "approve"], state: "expiring", lastUsed: "2026-12-22T12:00:00", now, expires: "tomorrow" }), /* @__PURE__ */ React.createElement(ApiTokenRow, { name: "Old server", prefix: "rly_live_07a", scopes: ["read"], state: "revoked" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -392,6 +392,14 @@ const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
       .replace(/\[\w+\]/g, crypto.randomUUID()),
   );
 
+test("somebody else is told whose account this is, and can sign out", async () => {
+  const response = await createBrowser("user_stranger").open("/not-allowed");
+  const page = await response.text();
+  expect(page).toContain("<h1>This account can&#x27;t use Agent Tools</h1>");
+  expect(page).toContain("user_stranger");
+  expect(page).toContain(">Sign out<");
+});
+
 /** Where a new session says it's from after signing in: the page where that happens. */
 const signInSite = () =>
   new URL(stack.clerk.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL).origin;

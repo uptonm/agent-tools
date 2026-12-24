@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=231 subtitle="Turns options on, several at a time." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Checkbox</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Checkbox } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(Checkbox, { label: "Read events", defaultChecked: true }), /* @__PURE__ */ React.createElement(Checkbox, { label: "Create events", help: "Invites go out from your account." }), /* @__PURE__ */ React.createElement(Checkbox, { label: "All calendars", indeterminate: true }), /* @__PURE__ */ React.createElement(Checkbox, { label: "Delete events", disabled: true }), /* @__PURE__ */ React.createElement(Checkbox, { label: "Reviewed", round: true, defaultChecked: true }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!-- @dsCard group="Data display" height=66 subtitle="Relative time, with the full date on hover." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Timestamp</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Timestamp } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { gap: 20 } }, ["2026-12-23T20:59:40", "2026-12-23T20:48:00", "2026-12-23T15:00:00", "2026-12-21T09:00:00", "2026-11-02T09:00:00"].map((t) => /* @__PURE__ */ React.createElement(Timestamp, { key: t, value: t, now: "2026-12-23T21:00:00" })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

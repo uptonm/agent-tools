@@ -1,0 +1,20 @@
+<!-- @dsCard group="Data display" height=152 subtitle="Another company’s logo, as supplied or in one color." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>BrandMark</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, BrandMark } = window.LS;
+function Demo() {
+  const logo = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#f3a712" d="M2 11 7 2l5 9z"/><path fill="#d1495b" d="M14 2h8v9h-8z"/><path fill="#2e86ab" d="M2 13.500h20a10 8.500 0 0 1-20 0z"/></svg>');
+  const Row = ({ l, mono }) => /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { className: "ls-muted" }, l), /* @__PURE__ */ React.createElement(BrandMark, { src: logo, mono, name: "Sample", size: 32 }), /* @__PURE__ */ React.createElement(Button, { size: "touch", variant: "raised", mark: /* @__PURE__ */ React.createElement(BrandMark, { src: logo, mono }) }, "Continue with Sample"), /* @__PURE__ */ React.createElement(Button, { size: "touch", variant: "primary", mark: /* @__PURE__ */ React.createElement(BrandMark, { src: logo, mono }) }, "Continue with Sample"));
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { display: "grid", gridTemplateColumns: "90px 40px auto auto", justifyContent: "start", gap: "16px 20px", alignItems: "center" } }, /* @__PURE__ */ React.createElement(Row, { l: "As supplied" }), /* @__PURE__ */ React.createElement(Row, { l: "One color", mono: true }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

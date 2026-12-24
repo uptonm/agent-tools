@@ -1,0 +1,18 @@
+<!-- @dsCard group="Feedback" height=262 subtitle="A message about one part of the page." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>InlineAlert</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, InlineAlert } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(InlineAlert, { tone: "info" }, "Changes apply to new requests only."), /* @__PURE__ */ React.createElement(InlineAlert, { tone: "warning", title: "This token expires tomorrow", actions: /* @__PURE__ */ React.createElement(Button, { size: "sm" }, "Create a new token") }, "Two agents use it."), /* @__PURE__ */ React.createElement(InlineAlert, { tone: "danger", title: "Payments refused the request" }, "Your account there needs the admin role."));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>
