@@ -313,3 +313,23 @@ To say something out loud, make the sound first. The first command runs on the m
 agent-tools tts synthesize-speech --text "Dinner is ready" --out dinner.mp3
 agent-tools sonos notify --room Kitchen --file dinner.mp3 --confirm
 ```
+
+## UniFi Protect
+
+Runs on the home box, so set that up first.
+
+| Field                            | Where it comes from                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| address                          | `home` has it: `url`, under `protect`                                                     |
+| local username                   | `home` has it: `username`, under `protect`                                                |
+| password                         | `home` has it: `password`, in its secrets                                                 |
+| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+
+A separate user can be removed without breaking `home`. To make one:
+
+1. Open the console by its own address, such as https://192.168.1.1. It can't be done from unifi.ui.com.
+2. Open **Admins & Users** and add an admin.
+3. Turn on **Restrict to local access only**, and enter `agent-tools` and a new password. A Ubiquiti account won't work here, because it asks for a second factor.
+4. For Protect, pick **Full Management**. **View Only** is enough if you don't want the tools that move cameras or switch lights.
+
+The UniFi API key can't replace this. It does open Protect's official API, but that one has no event history, door locks or users.

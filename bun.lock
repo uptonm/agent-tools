@@ -70,6 +70,7 @@
         "@agent-tools/graphite": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
+        "@agent-tools/protect": "workspace:*",
         "@agent-tools/sonos": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
         "@agent-tools/tts": "workspace:*",
@@ -114,6 +115,13 @@
     },
     "packages/linear": {
       "name": "@agent-tools/linear",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
+    "packages/protect": {
+      "name": "@agent-tools/protect",
       "dependencies": {
         "@agent-tools/internal": "workspace:*",
         "zod": "4.6.7",
@@ -174,6 +182,7 @@
         "@agent-tools/google": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
+        "@agent-tools/protect": "workspace:*",
         "@agent-tools/sonos": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
         "@agent-tools/unifi": "workspace:*",
@@ -212,6 +221,8 @@
     "@agent-tools/linear": ["@agent-tools/linear@workspace:packages/linear"],
 
     "@agent-tools/mcp": ["@agent-tools/mcp@workspace:apps/mcp"],
+
+    "@agent-tools/protect": ["@agent-tools/protect@workspace:packages/protect"],
 
     "@agent-tools/sonos": ["@agent-tools/sonos@workspace:packages/sonos"],
 

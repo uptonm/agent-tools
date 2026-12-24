@@ -16,6 +16,7 @@
     "@agent-tools/google": "workspace:*",
     "@agent-tools/internal": "workspace:*",
     "@agent-tools/linear": "workspace:*",
+    "@agent-tools/protect": "workspace:*",
     "@agent-tools/sonos": "workspace:*",
     "@agent-tools/spotify": "workspace:*",
     "@agent-tools/tts": "workspace:*",

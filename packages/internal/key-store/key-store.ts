@@ -12,7 +12,8 @@ export type Service =
   | "github"
   | "beszel"
   | "unifi"
-  | "sonos";
+  | "sonos"
+  | "protect";
 
 export interface KeyStore {
   /** Everything this user saved for a service, by field. Use `readFields` for typed values. */
