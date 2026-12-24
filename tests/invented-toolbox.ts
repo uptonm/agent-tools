@@ -27,10 +27,13 @@ interface Note {
 let notes: Note[] = [];
 /** What each run got to work with, the last one last. */
 let contexts: ToolContext[] = [];
+/** The same for each preview. */
+let previews: ToolContext[] = [];
 
 export const notebookState = {
   notes: () => notes,
   contexts: () => contexts,
+  previews: () => previews,
   /** How often any of its tools ran, a preview not counted. */
   runs: () => contexts.length,
   reset(...texts: string[]) {
@@ -40,6 +43,7 @@ export const notebookState = {
       by: undefined,
     }));
     contexts = [];
+    previews = [];
   },
 };
 
@@ -81,6 +85,7 @@ const remove = defineTool({
   input: z.object({ number: z.coerce.number().int().min(1) }),
   action: ({ number }) => `delete note ${number}`,
   async preview({ number }, context) {
+    previews.push(context);
     const note = mine(context)[number - 1];
     if (!note) throw new ToolError("not_found", `There is no note ${number}.`);
     return `Would delete the note "${note.text}".`;

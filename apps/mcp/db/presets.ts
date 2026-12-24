@@ -45,6 +45,8 @@ function readPermissions({
     return level === before[part] ? [] : [[part, level] as const];
   });
   const parts = partOfEachTool();
+  // A name that this version doesn't know stays: a newer one has the tool, and
+  // without its own setting it would follow its column there, which can be more.
   const isOfNewerPart = (tool: string) => {
     const part = parts.get(tool);
     return part !== undefined && !(part in columns);
