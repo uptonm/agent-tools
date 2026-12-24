@@ -29,6 +29,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   public/logos/    one file for each service
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
   services/        how the site shows a service: its logo, and whether it's cloud or local
+  work/            Tasks: which of the owner's Linear issues are ready, and which agent could take which. linear.ts is the only file that gets to their Linear
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
 packages/design-kit  Mike's design system, and what every page is made of
