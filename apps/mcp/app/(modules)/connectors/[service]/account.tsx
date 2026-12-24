@@ -38,10 +38,12 @@ export function Account(props: Props) {
 
 async function Answered({ connector, userId, ...known }: Props) {
   const result = await check(connector, userId);
-  // When it doesn't work, the page says so with a button of its own.
+  // When it doesn't work, the page says so with a button of its own. Without an
+  // app, as at Home Assistant, a sign-in always has all that its user may do.
   const mayAgain =
     result.ok &&
     connector.connection?.kind === "oauth" &&
+    connector.connection.app !== undefined &&
     known.connectedAt !== undefined;
   return (
     <>
