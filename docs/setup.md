@@ -408,7 +408,7 @@ The optional ones that a tool uses:
 | Workers Metadata Read-Only          | List Workers                                                            |
 | Workers R2 Storage Read             | List storage buckets, not their files                                   |
 
-**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours. Four lists ask every time too, because they show people: Access logins, firewall events, email rules and mailboxes.
+**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours.
 
 **What the tools always refuse:**
 
@@ -528,7 +528,6 @@ It has to be a user with a password. One that signs in through another service c
 
 A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can add an alert, rename a machine and end a machine's pause without asking. These still ask you each time:
 
-- Reading a container's logs, because passwords and what people did can be in them.
 - Changing or deleting an alert, and quiet hours, because Beszel then tells you less. The approval shows quiet hours in UTC.
 - Adding, pausing or deleting a machine. Deleting one takes its history and alerts along.
 
@@ -581,7 +580,7 @@ The key can do what the admin who made it can do. With a read-only key, agents c
 
 The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
 
-**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't. Vouchers and one client's traffic ask every time too, because a voucher's code lets somebody in and the traffic shows what a person does.
+**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't.
 
 **What they always refuse:** a change that would take the machine with Home Connection off the network or close a way it needs, and one to the port that a switch is itself connected through. If they can't tell which client that machine is, they say so before you agree. A Wi-Fi password never comes back from a tool.
 
@@ -610,7 +609,7 @@ A separate user can be removed without breaking `home`. To make one:
 
 With both, the key makes every change it can, and the user does the rest. Lists come from the user, because Protect tells them more, such as when a camera last saw something move.
 
-A new agent starts at **Off** here. Each picture and each change asks you first, whatever the level.
+A new agent starts at **Off** here. From **Look** on, it sees every camera's picture without asking. Each change asks you first, whatever the level.
 
 These are left out on purpose: unlocking doors, deleting recordings, turning off a camera's microphone for good, which can't be undone, and creating or changing alarm profiles, users and permission groups.
 

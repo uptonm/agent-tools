@@ -21,7 +21,7 @@ export function AlwaysAsks({
       <Icon name="shield" size={16} />
       <div>
         <p className={styles.title}>
-          Some things ask you every time, even on Allow
+          Some changes ask you every time, even on Allow
         </p>
         <p>
           Sending, deleting, sharing, unlocking, releasing a new version, and
