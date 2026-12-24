@@ -152,6 +152,20 @@ test("the answer to a request goes by what the agent may read when it fetches it
   expect(await agent.answer(id)).toMatchObject({ output: { id: messageId } });
 });
 
+test("what a read found isn't handed over once its Reads are off", async () => {
+  await agent.set("ask", "ask");
+  const read = { channelId: THREAD };
+  const id = requestIn(await agent.call("discord_get_messages", read));
+  await approve(id);
+  await agent.set("off", "ask");
+  const held = await agent.answer(id);
+  expect(held).toMatchObject({ error: { code: "not_allowed" } });
+  expectNothingOf(held, THERE);
+  // It's still there for when the owner turns them on again.
+  await agent.set("ask", "ask");
+  expect(JSON.stringify(await agent.answer(id))).toContain(THERE);
+});
+
 test("another connector's reads don't matter", async () => {
   await agent.app.changePermissions(OWNER, agent.agentId, {
     ...{ part: "linear", column: "reads", setting: "off" },

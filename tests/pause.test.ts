@@ -210,6 +210,27 @@ test("a pause that comes while an approved call is still being looked up stops i
   expect(changes).toHaveLength(1);
 });
 
+test("while they're paused, Approve says so before it looks anything up", async () => {
+  const id = await letIn();
+  const input = { issue: "ENG-18", confirm: true };
+  const request = await askTo(id, "linear_archive_issue", input);
+  const seen = await seenIn(request);
+  await app.pauseAgents(owner);
+  let looks = 0;
+  globalThis.fetch = Object.assign((...sent: Parameters<typeof fetch>) => {
+    looks += 1;
+    return linear(...sent);
+  }, linear);
+  // Whatever the page showed: it's the pause that stops it, and not a change.
+  for (const shown of [seen, "what an older page showed"]) {
+    expect(await app.approve(owner, request, shown)).toEqual({
+      status: "paused",
+    });
+  }
+  expect(looks).toBe(0);
+  expect((await app.readRequest(owner, request))?.status).toBe("waiting");
+});
+
 test("an agent that's let in while they're paused starts once they resume", async () => {
   await app.pauseAgents(owner);
   const id = await letIn();
