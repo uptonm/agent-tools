@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { approve, deny } from "../../../approvals/decide";
+import { answerQuestion, approve, deny } from "../../../approvals/decide";
 import { attempt } from "../../../attempt";
 import { requireOwner } from "../../../auth/clerk";
 import type { NotRun } from "./outcome";
@@ -25,6 +25,25 @@ export async function approveRequest(form: FormData) {
   await attempt(async () => {
     const { status } = await approve(userId, id, String(form.get("seen")));
     notRun = status === "changed" || status === "paused" ? status : undefined;
+  });
+  show(id, notRun);
+}
+
+/** One of the choices that the service itself offers. */
+export async function answerRequest(form: FormData) {
+  const userId = await requireOwner();
+  const id = idIn(form);
+  const [seen, choice] = [form.get("seen"), form.get("choice")].map(String);
+  let notRun: NotRun | undefined = "refused";
+  await attempt(async () => {
+    const { status } = await answerQuestion(
+      userId,
+      id,
+      seen ?? "",
+      choice ?? "",
+    );
+    notRun = status === "changed" || status === "paused" ? status : undefined;
+    if (status === "waiting") notRun = "askedAgain";
   });
   show(id, notRun);
 }

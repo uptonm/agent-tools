@@ -45,6 +45,9 @@ const askingSchema = z.object({
   requestState: z.string().min(1),
 });
 
+const ABOUT_LASTING =
+  "Google keeps a lasting answer for 90 days, also after you disconnect Google here, and may still ask again. You can take it back in Google Workspace Studio: Settings, Permissions, Non-Google.";
+
 /** What has to come back with the answer. */
 const stateSchema = z.object({
   request: z.string(),
@@ -78,17 +81,21 @@ export function readQuestion(
   }
   const { requestState } = asking;
   const state = { request, field, requestState, call };
+  const choices = answers.enum.map((value, index) => ({
+    value,
+    label: answers.enumNames[index] ?? value,
+    isNo: isNo(value),
+    isLasting: isLasting(value),
+  }));
   return new ServiceAsks(
     {
       from: label,
       title: answers.title,
       message: form.params.message,
-      choices: answers.enum.map((value, index) => ({
-        value,
-        label: answers.enumNames[index] ?? value,
-        isNo: isNo(value),
-        isLasting: isLasting(value),
-      })),
+      choices,
+      ...(choices.some((each) => each.isLasting && !each.isNo) && {
+        aboutLasting: ABOUT_LASTING,
+      }),
     },
     JSON.stringify(state satisfies z.input<typeof stateSchema>),
   );
