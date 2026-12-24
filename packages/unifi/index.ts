@@ -20,7 +20,7 @@ export const unifi: HomeBoxConnector = {
       "Block devices and let guests in",
     ],
   },
-  lookShows: "whose phone is on your Wi-Fi",
+  lookShows: "whose phone is on your Wi-Fi, and guest codes",
   runsOn: "home-box",
   access: "ask",
   fields,

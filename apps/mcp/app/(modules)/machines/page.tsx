@@ -16,6 +16,7 @@ import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { systemName } from "../../../system-name";
 import { ago, dayOf } from "../../../time";
+import { Name } from "../../untrusted";
 import { InstallCommand } from "./install-command";
 import styles from "./page.module.css";
 
@@ -71,7 +72,7 @@ export default async function Machines() {
                   <ListRow
                     key={id}
                     lead={<AppIconTile name={name} icon="laptop" size={28} />}
-                    title={name}
+                    title={<Name text={name} />}
                     subtitle={systemName(system)}
                     trail={
                       <span className="ls-time">
@@ -98,7 +99,7 @@ function SignedIn({
   return (
     <ListRow
       lead={<AppIconTile name={name} icon="laptop" size={28} />}
-      title={name}
+      title={<Name text={name} />}
       subtitle={isHomeConnection ? `Only for Home Connection. ${about}` : about}
       trail={
         <span className="ls-time">
