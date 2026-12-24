@@ -4,7 +4,7 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
-import { ACCESS, ALL_ACCESS, accessIn } from "./access";
+import { ALL_SCOPES, accessIn } from "./access";
 import { checkApp, type GoogleApp, requestTokens, revokeToken } from "./client";
 
 /** How Google names itself, next to the code it sends. */
@@ -28,7 +28,7 @@ const toTokens = (
 export const connection: OAuthSignIn = {
   kind: "oauth",
   pageNote:
-    "Google will say that it hasn't verified this app, because it's your own. Select Advanced, then Go to … (unsafe). Then tick every box: one that you leave empty only turns off the tools that need it.",
+    "Google will say that it hasn't verified this app, because it's your own. Select Advanced, then Go to … (unsafe). Then tick every box, also those for changing events and files: the tools for that come later. A box that you leave empty only turns off the tools that need it.",
 
   app: {
     fields: ["clientId", "clientSecret"],
@@ -41,7 +41,7 @@ export const connection: OAuthSignIn = {
       client_id: appOf(app).clientId,
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: ALL_ACCESS.map((access) => ACCESS[access].scope).join(" "),
+      scope: ALL_SCOPES.join(" "),
       // Together these make Google send a refresh token every time.
       access_type: "offline",
       prompt: "consent",

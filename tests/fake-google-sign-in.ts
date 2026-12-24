@@ -14,8 +14,16 @@ export const SCOPES = {
   gmail: `${SCOPE}gmail.modify`,
   gmailSettings: `${SCOPE}gmail.settings.basic`,
   calendar: `${SCOPE}calendar.readonly`,
-  drive: `${SCOPE}drive.readonly`,
+  drive: `${SCOPE}drive`,
+  calendarEvents: `${SCOPE}calendar.events`,
 };
+/** What everybody was asked for who connected before December 24, 2026. */
+export const OLD_SCOPES = [
+  SCOPES.gmail,
+  SCOPES.gmailSettings,
+  SCOPES.calendar,
+  `${SCOPE}drive.readonly`,
+];
 
 const seal = (value: object) =>
   Buffer.from(JSON.stringify({ ...value, nonce: randomUUID() })).toString(

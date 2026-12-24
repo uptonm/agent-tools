@@ -649,7 +649,7 @@ test("the sign-in that serve runs with can't use any tool, and the owner's CLI s
   // One where nothing was set up yet: it's limited as soon as `serve` asks for its token.
   const other = await clients.createSignedInMachine();
   const isOpen = async (machine: typeof laptop) =>
-    (await machine.run("status")).exitCode === 0;
+    (await machine.run("assistant", "get-config")).exitCode === 0;
   expect(await isOpen(other)).toBe(true);
   expect(await homeBoxToken(await other.token())).toEqual({ token: null });
 
