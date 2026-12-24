@@ -674,7 +674,7 @@ test("an older box says so, and still runs the tools it has", async () => {
   expect(
     await readPage(searched.response.headers.get("location") ?? ""),
   ).toContain(
-    "The home box runs an older agent-tools CLI than this app. Update it and restart agent-tools serve.",
+    "The home box runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
