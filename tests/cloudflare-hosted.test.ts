@@ -198,12 +198,16 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
 
   const { rows } = await database.query("select * from activity");
   expect(rows.length).toBeGreaterThan(CALLS.length * 2);
-  const refusal = rows.find(
-    (row) => row.error_code && row.tool === "cloudflare_delete_dns_record",
-  );
+  const refusals = rows
+    .filter(({ error_code }) => error_code)
+    .filter(({ tool }) => tool === "cloudflare_delete_dns_record")
+    .map(({ error_message }) => error_message);
   // The refusal shows the record to whoever asked, but the log keeps only what was refused.
-  expect(refusal.error_message).toBe(
-    `Refusing to delete DNS record ${idOf("www")} from example.com without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
+  expect(new Set(refusals)).toEqual(
+    new Set([
+      `Refusing to delete DNS record ${idOf("www")} from example.com without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
+      "Cloudflare refused this (its code 9005).",
+    ]),
   );
   const log = JSON.stringify(rows);
   for (const text of [
