@@ -1,4 +1,4 @@
-import { requestJson, ToolError } from "@agent-tools/internal";
+import { AppRefused, requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 
 const API = "https://api.vercel.com";
@@ -6,6 +6,20 @@ const API = "https://api.vercel.com";
 const refusalSchema = z.object({ error: z.object({ message: z.string() }) });
 
 type Query = Record<string, string | undefined>;
+
+/** Whose projects are asked for, by one of the two. Neither for an account without a team. */
+export interface Team {
+  readonly slug?: string | undefined;
+  readonly teamId?: string | undefined;
+}
+
+export interface VercelAccess {
+  readonly team: Team;
+  /** Asked for with each request, so it has to remember its answer. */
+  token(): Promise<string>;
+  /** What it means when Vercel forbids something. Left out when only the token can be wrong. */
+  readonly whenForbidden?: string;
+}
 
 export interface VercelClient {
   get<Data extends z.ZodType>(
@@ -15,9 +29,16 @@ export interface VercelClient {
   ): Promise<z.output<Data>>;
 }
 
-/** The only file that talks to Vercel. It can only read. */
-export function createVercelClient(token: string, team: string): VercelClient {
-  function explain(body: unknown, status: number): ToolError | undefined {
+/** Talks to Vercel for the tools. It can only read. */
+export function createVercelClient(access: VercelAccess): VercelClient {
+  function explain(
+    token: string,
+    body: unknown,
+    status: number,
+  ): ToolError | undefined {
+    if (status === 403 && access.whenForbidden) {
+      return new ToolError("unauthorized", access.whenForbidden);
+    }
     if (status !== 404 && status !== 400) return undefined;
     const refusal = refusalSchema.safeParse(body);
     if (!refusal.success) return undefined;
@@ -29,18 +50,144 @@ export function createVercelClient(token: string, team: string): VercelClient {
   }
 
   return {
-    get(path, query, response) {
+    async get(path, query, response) {
       const url = new URL(path, API);
-      for (const [name, value] of Object.entries({ slug: team, ...query })) {
+      for (const [name, value] of Object.entries({
+        ...access.team,
+        ...query,
+      })) {
         if (value !== undefined) url.searchParams.set(name, value);
       }
+      const token = await access.token();
       return requestJson({
         url: url.href,
         headers: { authorization: `Bearer ${token}` },
         response,
         effect: "read",
-        explain,
+        explain: (body, status) => explain(token, body, status),
       });
+    },
+  };
+}
+
+/** What identifies this server's integration to Vercel. */
+export interface AppCredential {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+export function credentialOf({
+  clientId,
+  clientSecret,
+}: Partial<AppCredential>): AppCredential {
+  if (!clientId || !clientSecret) {
+    throw new Error("The Vercel integration isn't complete.");
+  }
+  return { clientId, clientSecret };
+}
+
+/** Vercel's code for a refusal. It's in `error` itself for a token, and one level deeper for a sign-in's code. */
+const tokenRefusalSchema = z.object({
+  error: z.union([
+    z.string(),
+    z.object({ code: z.string() }).transform(({ code }) => code),
+  ]),
+});
+
+const installationSchema = z.object({
+  installation_id: z.string().min(1),
+  /** Null for an account without a team. */
+  team_id: z.string().nullish(),
+});
+
+const tokenSchema = z.object({
+  access_token: z.string().min(1),
+  /** What it may do, such as "read:project read:domain". */
+  scope: z.string().optional(),
+});
+
+/** Has the form of an installation's ID, and is nobody's. */
+const NOBODYS_INSTALLATION = "icfg_000000000000000000000000";
+
+/** Vercel knows the integration, but it isn't installed there. */
+class NotInstalled extends ToolError {
+  constructor() {
+    super(
+      "unauthorized",
+      "Agent Tools isn't installed on Vercel any more, or was turned off there. Connect Vercel again on the Connectors page.",
+    );
+  }
+}
+
+/** Talks to Vercel as this server's integration, which only gets into teams that installed it. */
+export function createAppClient({ clientId, clientSecret }: AppCredential) {
+  const ask = <Data extends z.ZodType>(
+    form: Record<string, string>,
+    response: Data,
+    refused: (code: string, status: number) => ToolError | undefined,
+  ) =>
+    requestJson({
+      url: `${API}/v2/oauth/access_token`,
+      headers: {},
+      body: new URLSearchParams({
+        ...form,
+        client_id: clientId,
+        client_secret: clientSecret,
+      }),
+      response,
+      // Can be sent again: if the first try did work, its answer is lost anyway.
+      effect: "read",
+      explain(body, status) {
+        const refusal = tokenRefusalSchema.safeParse(body);
+        if (!refusal.success) return undefined;
+        const code = refusal.data.error;
+        // The second one is for an ID that Vercel doesn't know.
+        if (code === "invalid_client" || code === "unauthorized_client") {
+          return new AppRefused(
+            "Vercel rejected the integration's client ID or client secret.",
+          );
+        }
+        return refused(code, status);
+      },
+    });
+
+  /** Lasts for an hour. Vercel gives out a new one at any time, so none is ever saved. */
+  const createToken = (installationId: string) =>
+    ask(
+      { grant_type: "client_credentials", installation_id: installationId },
+      tokenSchema,
+      (code) => (code === "invalid_grant" ? new NotInstalled() : undefined),
+    );
+
+  return {
+    createToken,
+
+    /** Fails for a wrong ID or secret. Vercel looks at those first, and only then for the installation. */
+    async check(): Promise<void> {
+      try {
+        await createToken(NOBODYS_INSTALLATION);
+      } catch (error) {
+        if (!(error instanceof NotInstalled)) throw error;
+      }
+    },
+
+    /** Where the user just installed the integration. The token that comes along isn't used. */
+    async findInstallation(code: string, redirectUri: string) {
+      const { installation_id, team_id } = await ask(
+        { code, redirect_uri: redirectUri },
+        installationSchema,
+        (_code, status) =>
+          status === 400
+            ? new ToolError(
+                "unauthorized",
+                "Vercel didn't accept the sign-in. Press Connect again.",
+              )
+            : undefined,
+      );
+      return {
+        installationId: installation_id,
+        ...(team_id && { teamId: team_id }),
+      };
     },
   };
 }

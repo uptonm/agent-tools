@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ConnectorFields } from "./connector";
 
 /**
  * Connecting a service with one button. Three kinds of values are involved:
@@ -48,6 +49,13 @@ interface Shared {
    * `fields`, so nobody is asked for them again.
    */
   readonly oldFields?: readonly string[];
+  /**
+   * For a service that can still be connected without the server's app. While
+   * the app isn't set, there's no Connect button, and the page asks for these
+   * next to `fields`. Without this, the service isn't offered then. Name them
+   * in `oldFields` too, so they keep working once the app is set.
+   */
+  readonly byHand?: ConnectorFields;
 }
 
 /** For services where the server's app is installed on an account, such as a GitHub App or a bot. */

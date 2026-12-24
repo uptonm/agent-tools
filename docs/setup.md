@@ -45,15 +45,15 @@ The tables below say which value goes where. `beszel:password` means the entry f
 
 ## Register the server's apps
 
-Linear, GitHub, Discord, Google, Spotify and Cloudflare each have to know agent-tools before anyone can connect them. The owner registers it once for each, as an app of its own that nothing else uses, and saves what comes out as settings of the Vercel project, next to Clerk's keys. A service without its settings isn't on the site, and its tools aren't offered.
+Linear, GitHub, Discord, Google, Spotify, Cloudflare and Vercel each have to know agent-tools before anyone can connect them with a button. The owner registers it once for each, as an app of its own that nothing else uses, and saves what comes out as settings of the Vercel project, next to Clerk's keys. A service without its settings isn't on the site, and its tools aren't offered. Vercel is the exception: without its settings, its page asks for an access token instead.
 
 Do as many at a time as you like. An agent can do the steps marked _no secret_ for you in a browser. Do the ones marked **secret** yourself.
 
-All six have been registered. You only need the rest of this section to replace something, or to start over.
+All but Vercel have been registered. For those, you only need the rest of this section to replace something, or to start over.
 
 Where a service takes a logo for the app, it's [service-logo-512.png](service-logo-512.png).
 
-1. Register agent-tools with the services you want, in any order: [Spotify](#register-spotify), [Discord](#register-discord), [Linear](#register-linear), [Cloudflare](#register-cloudflare), [Google](#register-google), [GitHub](#register-github).
+1. Register agent-tools with the services you want, in any order: [Spotify](#register-spotify), [Discord](#register-discord), [Linear](#register-linear), [Cloudflare](#register-cloudflare), [Google](#register-google), [GitHub](#register-github), [Vercel](#register-vercel).
 2. **Secret.** Fill in this block. Leave out the lines of the services you skip, and never save only a part of one service's.
 
    ```sh
@@ -68,12 +68,15 @@ Where a service takes a logo for the app, it's [service-logo-512.png](service-lo
    CLOUDFLARE_CLIENT_SECRET=
    GOOGLE_CLIENT_ID=
    GOOGLE_CLIENT_SECRET=
+   VERCEL_SLUG=
+   VERCEL_CLIENT_ID=
+   VERCEL_CLIENT_SECRET=
    ```
 
 3. **Secret.** Open the project's [environment variables](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), add a new one, and paste the whole block into the name field. Vercel splits it up. Pick all three environments, mark them as secret, and save. Clerk's keys are different: they're for **Production** only.
 4. _No secret._ If a deploy is running, wait until it's done, or its older settings could end up live. Then open the project's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments). In the menu of the one marked **Current**, select **Redeploy**. New settings only count after this. Another deployment would bring back older code.
 
-The deploy first asks each service whether its values are right. If one is wrong, the deploy stops, its log names the service and the settings, and the site keeps running as it was. Correct them, or remove all of that service's settings, and redeploy. Remove settings yourself, in Vercel's dashboard: Vercel doesn't let an agent do that without a person's approval. The check finds a wrong ID, secret, token or key for all six services. It can't see a wrong redirect address or a missing permission: those show up when you select Connect.
+The deploy first asks each service whether its values are right. If one is wrong, the deploy stops, its log names the service and the settings, and the site keeps running as it was. Correct them, or remove all of that service's settings, and redeploy. Remove settings yourself, in Vercel's dashboard: Vercel doesn't let an agent do that without a person's approval. The check finds a wrong ID, secret, token or key for all seven services. It can't see a wrong redirect address, a missing permission or another integration's slug on Vercel: those show up when you select Connect.
 
 To replace a secret, change its setting and redeploy. Delete the old one at the service after that.
 
@@ -176,6 +179,48 @@ This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need th
 - **A new key.** **Secret.** Open https://github.com/settings/apps and select **Edit** next to the App. Under **Credentials**, **Key pairs**, select **New key**. GitHub downloads a `.pem` file, once. Save all of its text as `GITHUB_PRIVATE_KEY` and redeploy. Then delete the old key on GitHub, and the file.
 - **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
 
+### Register Vercel
+
+It's an integration that isn't listed in Vercel's marketplace. Vercel only makes them in the browser. It's free: Vercel's terms say that there are no fees today, and that they may come with notice.
+
+**Decide first** whether you accept Vercel's [Integrations Marketplace Agreement](https://vercel.com/legal/integrations-marketplace-agreement). The form asks for it, also for an integration that isn't listed, and only you can do that, not an agent.
+
+Vercel also requires a EULA and a privacy policy. Agent Tools has a short page for each, in your name: read them before you link them. They're in `apps/mcp/app/terms` and `apps/mcp/app/privacy`.
+
+1. _No secret._ Open the [Integrations Console](https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fintegrations%2Fconsole), pick your team and select **Create**.
+2. _No secret._ Fill in the form. [Vercel's docs](https://vercel.com/docs/integrations/create-integration/submit-integration) explain each field:
+
+   | Field                                   | Value                                                                                                                                  |
+   | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+   | Name                                    | `agent-tools`. It has to be unique at Vercel, so add something if it's taken                                                           |
+   | URL Slug                                | the same                                                                                                                               |
+   | Developer, Contact Email                | yours                                                                                                                                  |
+   | Support Contact Email                   | an address that may be public. Vercel shows it on the integration's page                                                               |
+   | Short Description                       | `Lets my agents and scripts work with my projects.`                                                                                    |
+   | Logo                                    | the logo                                                                                                                               |
+   | Category                                | **Agents**                                                                                                                             |
+   | Website, Documentation URL, Support URL | `https://tools.uptonm.dev`                                                                                                             |
+   | EULA URL                                | `https://tools.uptonm.dev/terms`                                                                                                       |
+   | Privacy Policy URL                      | `https://tools.uptonm.dev/privacy`                                                                                                     |
+   | Overview                                | `Reads and changes projects, deployments and domains, for the owner's own agents, and only as far as the owner allows each one.`       |
+   | Feature Media                           | a picture of 1920 × 1080 pixels, as a PNG that isn't transparent. Vercel wants at least one                                            |
+   | Redirect URL                            | `https://tools.uptonm.dev/connectors/vercel/callback`                                                                                  |
+   | API Scopes, **Read and write**          | **Deployments**, **Deployment Checks**, **Projects**, **Project Environment Variables**, **Domains**, **Global Config** and **Drains** |
+   | API Scopes, **Read**                    | **Teams**, **Current User** and **Billing**                                                                                            |
+   | API Scopes, **None**                    | everything else, such as **Project Protection Bypass** and **Integration Resource**                                                    |
+   | Webhook URL, Configuration URL          | empty                                                                                                                                  |
+   | Everything about native integrations    | empty                                                                                                                                  |
+
+   If the form asks about access tokens, pick **Issue Only Short-Lived Access Tokens**. If it asks who can see the integration, pick **Unlisted**.
+
+3. **Do this before you save any settings.** _No secret._ Open `https://vercel.com/integrations/<slug>/new`, with your slug. It has to show Vercel's page for installing it. Don't install it yet. Some people get a 404 there: [with a private integration](https://community.vercel.com/t/private-external-integration-installation-route-returns-404-for-owner-team/48176), and [once with an unlisted one](https://community.vercel.com/t/unlisted-external-oauth-integration-returns-404-on-listing-and-install-url/50515). If you do, stop here, because Connect opens the same page. Without the settings, Agent Tools keeps asking for a token, as before.
+4. _No secret._ Put the slug in `VERCEL_SLUG`. At the bottom of the integration's settings, under **Credentials**, copy the client ID to `VERCEL_CLIENT_ID`. It starts with `oac_`.
+5. **Secret.** Copy the client secret from the same place to `VERCEL_CLIENT_SECRET`.
+
+Anyone who knows the slug could install the integration on their own team. That gives them nothing: Agent Tools only saves an installation that comes back to the browser that pressed Connect.
+
+To replace the secret, select **Rotate Secret** under **Credentials**. The tools don't work until the new one is saved and deployed.
+
 ## Linear
 
 The tools act as you, with everything you can see and change in one workspace.
@@ -206,6 +251,29 @@ The tools act as a bot, in the one server that you connect. They refuse every ot
 
 ## Vercel
 
+So far, the tools only read. `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
+
+**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. Pick your team, then **All Projects**, and install it. If you pick only some projects, the tools don't see the others. Vercel shows every permission that the integration asks for, and most of them are for reading and changing. Today's tools use four, and only to read:
+
+| Vercel's permission | What the tools do with it                                       |
+| ------------------- | --------------------------------------------------------------- |
+| Deployments         | List deployments, and show their details and build logs         |
+| Projects            | List projects, and show their details and domains               |
+| Domains             | List the team's domains, and check whether each is set up right |
+| Teams               | Show which team is connected                                    |
+
+Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
+
+A **default project** is optional, under **Settings** on the same page. `home` may have it: `defaultProject`, under `vercel`.
+
+**Disconnect Vercel** only forgets the installation here. To change the projects or to remove the integration, open **Integrations** in Vercel's dashboard and select **Manage** next to it. Once it's removed there, the tools say to connect again. If you press Connect while it's still installed and Vercel doesn't send you back, remove it there first.
+
+If you saved an access token here before, it keeps working until you connect. After **Disconnect Vercel**, the tools go back to using it, and that page says so. To end the token too, delete it at https://vercel.com/account/tokens.
+
+### Without the button
+
+While the server has no [integration at Vercel](#register-vercel), the page asks for these instead:
+
 | Field           | Where it comes from                                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------------- |
 | access token    | New. `home` used the login of the `vercel` command, which only works on that machine                    |
@@ -220,7 +288,7 @@ To make the token:
 4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
 5. Copy the token now. Vercel shows it once.
 
-Vercel has no read-only tokens: this one can change the team's projects. The connector itself can only read.
+Such a token can't be read-only: it can change the team's projects. So far, the tools only read.
 
 ## Google
 
