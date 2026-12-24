@@ -4,7 +4,6 @@ import {
   type Part,
   type PartId,
   partsOf,
-  type Tool,
 } from "@agent-tools/internal";
 import { z } from "zod";
 import type { listAgents } from "../../../db/agents";
@@ -44,14 +43,10 @@ export const isWaiting = ({
 }: Pick<Agent, "allowedAt" | "disconnectedAt">) =>
   allowedAt === null && disconnectedAt === null;
 
-/** Also on Allow. Looking never asks. */
-export const asksEveryTime = ({ effect, alwaysAsks }: Tool): boolean =>
-  effect !== "read" && alwaysAsks;
-
 /** The levels to choose from, and what each means for these tools. */
 export const levelsFor = (part: Part): (Option & { value: Level })[] =>
   LEVELS.map((level) =>
-    level.value === "allow" && part.tools.some(asksEveryTime)
+    level.value === "allow" && part.tools.some(({ alwaysAsks }) => alwaysAsks)
       ? { ...level, about: "Changes by itself, and asks before some of it" }
       : level,
   );

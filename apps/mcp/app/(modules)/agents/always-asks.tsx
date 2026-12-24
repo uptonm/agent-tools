@@ -2,7 +2,6 @@ import { DescriptionList, Icon } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { titleOf } from "../../../services/words";
 import styles from "./always-asks.module.css";
-import { asksEveryTime } from "./levels";
 
 /** What no level covers: in short, and every tool by name. */
 export function AlwaysAsks({
@@ -12,7 +11,7 @@ export function AlwaysAsks({
 }) {
   const items = connectors.flatMap(({ service, label, tools }) => {
     const names = tools
-      .filter(asksEveryTime)
+      .filter(({ alwaysAsks }) => alwaysAsks)
       .map(({ name }) => titleOf(service, name));
     return names.length > 0 ? [{ label, names }] : [];
   });
@@ -24,8 +23,9 @@ export function AlwaysAsks({
           Some changes ask you every time, even on Allow
         </p>
         <p>
-          Sending, deleting, sharing, unlocking, releasing a new version, and
-          changing who gets in.
+          Sending, deleting, sharing, unlocking, releasing a new version,
+          changing who gets in, and a file that goes straight onto a repo’s
+          default branch.
         </p>
         <details>
           <summary>

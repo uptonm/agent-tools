@@ -33,6 +33,8 @@ export interface Description {
   readonly preview: string | undefined;
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
+  /** Whether the agent's level or the tool makes it ask, whatever this call is about. */
+  readonly wouldAskAnyway: boolean;
 }
 
 /** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
@@ -62,13 +64,15 @@ async function findAllowed(
 
 async function describe(
   { userId, input }: SavedRequest,
-  found: FoundTool,
+  found: FoundTool & { caller: AgentCaller },
 ): Promise<Description> {
   const summary = await describeCall(userId, found, input);
   const seen = createHash("sha256")
     .update(JSON.stringify([found.tool.name, input, summary]))
     .digest("hex");
-  return { ...summary, seen };
+  const { caller, connector, tool } = found;
+  const wouldAskAnyway = mayCall(caller, connector, tool) === "ask";
+  return { ...summary, seen, wouldAskAnyway };
 }
 
 /**

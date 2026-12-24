@@ -333,9 +333,11 @@ test("a connector's page says who may use it, and changes that", async () => {
     Denied: "0",
   });
   const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
-  expect(await readPage(`/approvals/${request}`)).toContain(
-    "When it asked, this agent was on Ask.",
-  );
+  const why = async () =>
+    factsOn(await readPage(`/approvals/${request}`))["Why it asks"];
+  expect(await why()).toBe("On Ask, this agent asks before every change.");
+  await choose(agent.clientId, { linear: "allow" });
+  expect(await why()).toStartWith("This agent is on Allow now.");
 });
 
 /** An agent that signed in and has to ask before it changes anything in Linear. */
