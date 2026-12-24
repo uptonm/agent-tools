@@ -1,6 +1,5 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
-import { $ } from "bun";
 import type { Printed } from "./output/run";
 import type { Shot } from "./pictures/shot";
 import { checkOut, type Versions } from "./versions";
@@ -34,12 +33,15 @@ export async function runHeavy(
   // /tmp is in memory on some machines, and too small for this.
   const temporary = join(work, "tmp");
   await mkdir(temporary, { recursive: true });
-  const { exitCode } =
-    await $`${queue} env TMPDIR=${temporary} ${OFFLINE} ${argv} > ${Bun.file(log)} 2>&1`
-      .cwd(cwd)
-      .quiet()
-      .nothrow();
-  return exitCode;
+  // Opened once, or what it prints and its errors would write over each other.
+  const file = await open(log, "w");
+  const child = Bun.spawn(
+    [...queue, "env", `TMPDIR=${temporary}`, ...OFFLINE, ...argv],
+    { cwd, stdin: "ignore", stdout: file.fd, stderr: file.fd },
+  );
+  const code = await child.exited;
+  await file.close();
+  return code;
 }
 
 /** The end of a log says what went wrong. */
