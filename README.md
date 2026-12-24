@@ -79,7 +79,7 @@ Commands that change something need `--confirm`. A flag set to `-` takes its tex
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-MCP clients connect to `/api/mcp` with a machine's token as the bearer, until agents have their own sign-in.
+Agents connect to `/api/mcp`. They sign in at Clerk, the owner approves each one there, and `/agents` says what it may do with each service. `docs/setup.md` has the steps. A machine's token works there too, as the bearer, and has no limits.
 
 ## What happens on a merge
 

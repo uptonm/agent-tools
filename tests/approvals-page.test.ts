@@ -208,7 +208,7 @@ test("only the owner can decide, only with the page's own form, and not by openi
   for (const held of [
     token,
     issueToken("an-agent", OWNER),
-    issueToken("an-agent", OWNER, "opaque"),
+    issueToken("an-agent", OWNER, { format: "opaque" }),
     issueToken(CLI_CLIENT_ID, OWNER),
   ]) {
     const headers = { authorization: `Bearer ${held}` };

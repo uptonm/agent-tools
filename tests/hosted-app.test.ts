@@ -313,13 +313,15 @@ test.each(["jwt", "opaque"] as const)(
       return response.status;
     };
     const { issueToken } = stack.clerk;
-    const good = issueToken(CLI_CLIENT_ID, OWNER, format);
+    const good = issueToken(CLI_CLIENT_ID, OWNER, { format });
 
     expect(await statusFor(good)).toBe(200);
     expect(await statusFor(`${good.slice(0, -4)}AAAA`)).toBe(401);
-    expect(await statusFor(issueToken("an-agent", OWNER, format))).toBe(401);
+    expect(await statusFor(issueToken("an-agent", OWNER, { format }))).toBe(
+      401,
+    );
     expect(
-      await statusFor(issueToken(CLI_CLIENT_ID, "user_stranger", format)),
+      await statusFor(issueToken(CLI_CLIENT_ID, "user_stranger", { format })),
     ).toBe(401);
   },
 );
@@ -340,7 +342,7 @@ test("a browser session can't add a machine or call a tool", async () => {
   }
 });
 
-test.each(["/connectors", "/home-box", "/machines", "/activity"])(
+test.each(["/connectors", "/home-box", "/machines", "/agents", "/activity"])(
   "%s is only for the owner",
   async (path) => {
     const signedOut = await createBrowser().open(path);

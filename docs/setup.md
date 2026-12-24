@@ -9,7 +9,8 @@ Go through the list from top to bottom. You can stop after any step: what you've
 5. [Set up the home box](#the-home-box)
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
-8. [Check and clean up](#check-and-clean-up)
+8. [Connect agents](#agents), such as Muse, Claude and ChatGPT
+9. [Check and clean up](#check-and-clean-up)
 
 Save each service's values at https://tools.uptonm.dev/connectors, under its name. Saved keys are encrypted and never shown again.
 
@@ -528,6 +529,37 @@ These run on the machine you call them from, not in the hosted app, so there's n
 | `graphite` | Graphite's `gt`     | Graphite's `gt`              |
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
+
+## Agents
+
+An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. A new one may look at everything you've connected and change nothing. At https://tools.uptonm.dev/agents you can disconnect it, and choose a level for each service. Both count from its next call.
+
+- **Off:** it can't use the service, and doesn't see its tools.
+- **Read:** it looks and changes nothing.
+- **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
+- **Allow:** it looks and changes, without asking.
+
+### Let agents sign in
+
+Once, in [Clerk's dashboard](https://dashboard.clerk.com). At the top, pick the instance that the hosted app uses: **Development** if its publishable key starts with `pk_test_`.
+
+1. Open **Agents**, [**MCP servers**](https://dashboard.clerk.com/~/agents/mcp-servers), and select **Add MCP server**. Enter `https://tools.uptonm.dev/api/mcp`, select **Allow public clients to connect**, then **Add server**. Clerk now writes into each sign-in which server it's for, and lets in agents that describe themselves in a document, as Claude does.
+2. Open [**OAuth applications**](https://dashboard.clerk.com/~/oauth-applications), then the **Settings** tab. Under **Client onboarding**, turn on **Publish DCR support**. Muse needs it: it registers itself.
+3. On the same tab, check that **Include Audience** is on, and set **Refresh token grace period** to 30 seconds. Without the second one, an agent that loses one answer has to sign in again. Save.
+
+This lets anyone register an agent, under any name. It doesn't let any of them in: only your own account can approve one, and Clerk always asks.
+
+### Connect one
+
+Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk's page, where you sign in. **Check where it sends you back to before you select Allow.** The name is whatever the agent chose. For Muse, the address is `agent.meta.ai`.
+
+- **Muse:** send it this message: "Create a custom connector for a remote MCP server. Name: Agent Tools. Transport: remote streamable HTTP. URL: https://tools.uptonm.dev/api/mcp. Auth: OAuth. There is no API key."
+- **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
+- **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
+
+If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
+
+A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on the Agents page is the only way back, and every service is then on Read again.
 
 ## Check and clean up
 

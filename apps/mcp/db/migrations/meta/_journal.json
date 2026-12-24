@@ -50,6 +50,13 @@
       "when": 1798081731184,
       "tag": "0006_home_box_setups",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798081803676,
+      "tag": "0007_refused_agents",
+      "breakpoints": true
     }
   ]
 }

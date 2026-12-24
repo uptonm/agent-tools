@@ -93,6 +93,24 @@ export const agents = pgTable(
   (table) => [unique().on(table.userId, table.clientId)],
 );
 
+/**
+ * Agents that the owner approved at Clerk, with a sign-in that isn't for our
+ * MCP server. They got nothing. Kept to show the owner what went wrong.
+ */
+export const refusedAgents = pgTable(
+  "refused_agents",
+  {
+    userId: text("user_id").notNull(),
+    clientId: text("client_id").notNull(),
+    name: text("name").notNull(),
+    returnsTo: text("returns_to").notNull(),
+    /** The address that the sign-in names. Null when it names none. */
+    issuedFor: text("issued_for"),
+    lastTriedAt: time("last_tried_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.clientId] })],
+);
+
 /** What an agent may do with each service. Nothing, when there is no row. */
 export const agentLevels = pgTable(
   "agent_levels",

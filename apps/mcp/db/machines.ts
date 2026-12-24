@@ -7,12 +7,16 @@ import { machines } from "./schema";
 const hashOf = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
+/** Tells our own tokens from Clerk's. */
+const PREFIX = "atm_";
+export const isMachineToken = (token: string) => token.startsWith(PREFIX);
+
 /** Returns the machine's token. This is the only time it can be seen. */
 export async function addMachine(
   userId: string,
   machine: { name: string; system: string },
 ): Promise<string> {
-  const token = `atm_${randomBytes(32).toString("base64url")}`;
+  const token = `${PREFIX}${randomBytes(32).toString("base64url")}`;
   await db()
     .insert(machines)
     .values({ userId, tokenHash: hashOf(token), ...machine });
