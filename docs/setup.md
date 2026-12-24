@@ -340,15 +340,19 @@ Spotify ends every sign-in after six months. The tools then say to connect it ag
 
 ## Cloudflare
 
-The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
+The tools read and change what somebody with a few domains uses: DNS, redirects, firewall rules, tunnels, Cloudflare Access, Pages and email routing. There's no key to paste, and `home` has nothing to copy.
 
-**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. The tools need the six in the table below. If one of those is missing, nothing is saved, and the page names it.
+**Connect:** open https://tools.uptonm.dev/connectors/cloudflare and select **Connect Cloudflare**. Cloudflare asks which account, and shows 83 permissions. Six are needed. If one of those is missing, nothing is saved, and the page names it.
 
-The other 77 are optional. They're for tools that come later, so that you won't have to connect again. No tool uses them today, so the tools can't do more than before. But the saved sign-in may do whatever you allow here, so leave out what you never want it to have.
+The other 77 are optional. The tools use 23 of them today, and one that you left out only stops the tools that need it: they say which one is missing. The rest are for tools that come later, so that you won't have to connect again. The saved sign-in may do whatever you allow here, so leave out what you never want it to have.
+
+If you allowed all 83 before, there's nothing to do for the newer tools.
 
 An **account** is optional, under **Settings** on the same page. Only needed when you allowed more than one.
 
 **Disconnect Cloudflare** ends the sign-in at Cloudflare too. You can also end it at https://dash.cloudflare.com/profile/access-management/authorization.
+
+The six that are needed:
 
 | Cloudflare's permission     | What the tools do with it                                                          |
 | --------------------------- | ---------------------------------------------------------------------------------- |
@@ -359,12 +363,39 @@ An **account** is optional, under **Settings** on the same page. Only needed whe
 | Access: Policies Read       | List their policies                                                                |
 | Access: Service Tokens Read | List service tokens, with the day they expire. Cloudflare never shows their secret |
 
-Every change to DNS needs `--confirm`. Without it, the tool shows the record as it is and what would change. It always refuses two things:
+The optional ones that a tool uses:
 
-- A record that clashes with one that's there.
-- A change to a record that Agent Tools needs itself: for its own address, for signing in, or for Home Connection. Do those in Cloudflare's dashboard.
+| Cloudflare's permission             | What the tools do with it                                               |
+| ----------------------------------- | ----------------------------------------------------------------------- |
+| Dynamic URL Redirects Read, Write   | List, create, change and delete redirects                               |
+| Zone WAF Read, Write                | The same for a zone's own firewall rules                                |
+| Zone Settings Read, Write           | See and change a zone's settings, and turn development mode on          |
+| Cache Purge                         | Clear the cache                                                         |
+| Cloudflare Tunnel Write             | Add, change and remove a tunnel's routes                                |
+| Access: Apps Write                  | Create, change and delete Access applications                           |
+| Access: Policies Write              | The same for policies                                                   |
+| Access: Service Tokens Write        | Let a service token last longer, and delete one                         |
+| Access: Audit Logs Read             | See who tried to get past Access                                        |
+| Pages Read, Write                   | List sites and deployments, read a build's log, deploy, and go back     |
+| Email Routing Rules Read, Write     | List, create, change and delete email rules, and the one for other mail |
+| Email Routing Addresses Read, Write | The same for the mailboxes that mail goes on to                         |
+| Account Analytics Read              | See how much a zone is visited, and who the firewall stopped            |
+| SSL and Certificates Read           | List certificates                                                       |
+| Registrar Domains Read              | See when a domain that was bought at Cloudflare ends                    |
+| Workers Metadata Read-Only          | List Workers                                                            |
+| Workers R2 Storage Read             | List storage buckets, not their files                                   |
 
-For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
+**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours. Four lists ask every time too, because they show people: Access logins, firewall events, email rules and mailboxes.
+
+**What the tools always refuse:**
+
+- A change to something that Agent Tools needs itself: the addresses it answers at, the one for signing in, and Home Connection with its tunnel, its Access application and its service token. Do those in Cloudflare's dashboard.
+- A setting or a rule for a whole zone that could cut off one of those addresses. A new firewall rule leaves them out.
+- A DNS record, redirect, route or email rule that clashes with one that's there.
+- A change to a redirect or firewall rule that was written by hand in the dashboard. The tools can delete one, but not in a zone with an address that Agent Tools needs.
+- A route in a tunnel that takes its routes from a file on the machine.
+
+For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and say so.
 
 ## Home Connection
 
@@ -510,6 +541,12 @@ To make a new key:
 The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
 
 The key is for UniFi only. The Protect tools need a username and password.
+
+**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't. Vouchers and one client's traffic ask every time too, because a voucher's code lets somebody in and the traffic shows what a person does.
+
+**What they always refuse:** a change that would take the machine with Home Connection off the network or close a way it needs, and one to the port that a switch is itself connected through. If they can't tell which client that machine is, they say so before you agree. A Wi-Fi password never comes back from a tool.
+
+Some of these use the part of UniFi that has no official API, such as Wi-Fi and port forwards. If your console doesn't take the key for one of them, that tool says so and the others keep working. To try it without changing anything, start with `unifi_locate_device`: it makes a device's light flash.
 
 ## UniFi Protect
 

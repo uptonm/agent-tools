@@ -189,6 +189,7 @@ const reads: ToolCase[] = [
     tool: "unifi_list_wlans",
     output: {
       wlans: [
+        { name: "Cafe", security: "open", enabled: false },
         { name: "Home", security: "wpapsk/wpa2", network: "IoT", vlan: 20 },
       ],
     },

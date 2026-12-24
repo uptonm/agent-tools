@@ -127,9 +127,12 @@ const LISTS: Record<string, Data[]> = {
   "stat/rogueap": [{ essid: "Neighbor", bssid: "00:00:00:00:00:09" }],
   "stat/authorization": [{ mac: PHONE_MAC, authorized_by: "voucher" }],
   "stat/sitedpi": [{ by_app: [{ app: 1, rx_bytes: 10 }] }],
-  [`stat/stadpi/${encodeURIComponent(PHONE_MAC)}`]: [
-    { by_app: [{ app: 5, rx_bytes: 7 }] },
-  ],
+  ...Object.fromEntries(
+    [PHONE_MAC, "aa:bb:cc:00:00:02", "aa:bb:cc:00:00:05"].map((mac) => [
+      `stat/stadpi/${encodeURIComponent(mac)}`,
+      [{ by_app: [{ app: 5, rx_bytes: 7 }] }],
+    ]),
+  ),
   "rest/networkconf": [
     { _id: "n3", name: "WAN", purpose: "wan", x_wan_password: HIDE_ME },
     {
@@ -173,6 +176,7 @@ const LISTS: Record<string, Data[]> = {
       private_preshared_keys: [{ password: HIDE_ME, networkconf_id: "n2" }],
       sae_psk: [{ psk: HIDE_ME }],
     },
+    { _id: "w2", name: "Cafe", security: "open", enabled: false },
   ],
   "rest/user": [
     {
@@ -394,6 +398,7 @@ const OFFICIAL_LISTS: Record<string, Data[]> = {
   devices: [
     { id: "dev-ap", macAddress: AP_MAC.toUpperCase(), name: "Hall AP" },
     { id: "dev-switch", macAddress: SWITCH_MAC, name: "Rack Switch" },
+    { id: "dev-gateway", macAddress: GATEWAY_MAC, name: "Console" },
   ],
   clients: [
     // More than one page, with the one that counts at the end.
@@ -467,7 +472,7 @@ export function startFakeUnifi() {
       const data = items.slice(offset, offset + Number(query.get("limit")));
       return json({ data, totalCount: items.length });
     }
-    if (within === "devices/dev-ap/statistics/latest") {
+    if (/^devices\/dev-\w+\/statistics\/latest$/.test(within)) {
       return json({ uptimeSec: 600, cpuUtilizationPct: 3 });
     }
     const voucherId = within.split("hotspot/vouchers/")[1];

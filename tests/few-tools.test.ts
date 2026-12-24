@@ -14,6 +14,8 @@ import { levelsOf } from "./part-levels";
 // The two tools that stand in for many, through a real MCP client, on a real Postgres.
 
 const FEW = ["find_tools", "call_tool"];
+/** With the one for the answer to a call that had to be approved. */
+const FEW_AND_ANSWER = ["get_approval_result", ...FEW];
 
 let database: Pool;
 let stop: () => Promise<void>;
@@ -68,7 +70,7 @@ beforeEach(async () => {
   );
   agentId = rows[0].id;
   await app.allowAgent(OWNER, agentId);
-  // Many tools, and nothing to approve.
+  // Many tools. Of all these, only three private looks of UniFi's have to be approved.
   await app.setLevels(OWNER, agentId, [
     ...levelsOf("linear", "read"),
     ...levelsOf("unifi", "read"),
@@ -109,7 +111,7 @@ const namesOf = (service: string) =>
     .map(({ name }) => name);
 
 test("an agent with many tools gets two, unless the owner says otherwise", async () => {
-  expect(await listNames()).toEqual(FEW);
+  expect(await listNames()).toEqual(FEW_AND_ANSWER);
 
   await app.setToolList(OWNER, agentId, "all");
   expect((await listNames()).length).toBeGreaterThan(50);
@@ -136,8 +138,9 @@ test("it only finds what it may call", async () => {
   await app.setLevels(OWNER, agentId, levelsOf("linear", "off"));
   await expect(find("linear_create_issue")).rejects.toThrow("not_found:");
   const { tools } = await (await connect()).listTools();
-  expect(tools[0]?.description).toContain("UniFi (");
-  expect(tools[0]?.description).not.toContain("Linear (");
+  const finder = tools.find(({ name }) => name === "find_tools");
+  expect(finder?.description).toContain("UniFi (");
+  expect(finder?.description).not.toContain("Linear (");
   // Google isn't connected, and Linear is off. Sonos needs nothing but the box.
   await expect(find("gmail")).rejects.toThrow(
     "not_found: No tool fits that. Try other words, or one of these: UniFi, Sonos.",
@@ -232,7 +235,7 @@ test("a call that names no tool, or puts its input in the wrong place, says so",
 
 test("an agent that has to ask can ask, and get the answer", async () => {
   await app.setLevels(OWNER, agentId, levelsOf("linear", "ask"));
-  expect(await listNames()).toEqual(["get_approval_result", ...FEW]);
+  expect(await listNames()).toEqual(FEW_AND_ANSWER);
   const asked = await through("linear_comment_on_issue", {
     issue: "ENG-18",
     body: "Hello",
