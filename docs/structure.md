@@ -8,7 +8,7 @@ For Claude and the threads that build them. What each part does is in [its spec]
 
 1. **A module has one job, and it's named after that job.** "Specs" or "Memory" isn't a module but a page, put together from several.
 2. **Imports only go down:** `packages/internal` ← `packages/<service>` ← `apps/mcp/db/<module>` ← shared modules ← modules of the parts ← pages, tools and routes. `db/agents.ts` and `db/presets.ts` still use `access`, from before this page. Nothing new does.
-3. **Sideways only as the tables below say.** They're written down in `apps/mcp/may-import.json`, and a test fails at any other import. Whoever adds a module adds its line.
+3. **Sideways only as the tables below say.** They're written down in `apps/mcp/may-import.json`, and a test fails at any other import. Whoever adds a module adds its line. `db` in there doesn't include `db/decisions`: only `decisions` and `jobs` have it, by its own name, because whoever does can save an answer that only Mike may give.
 4. **Each new table in the database has one file that reads and writes it.** Some that we have are read in two.
 5. **One adapter for each outside service.** Tasks uses `packages/linear`, Specs uses `packages/github`. Neither gets a second client.
 6. **Three lists join it all, as the catalog does for connectors:** `toolboxes.ts` (what has Reads and Writes, with its tools), `decision-kinds.ts` (what a yes and a no do, and comes with `decisions`), `jobs.ts` (what runs by itself). So a shared module never knows who uses it.
@@ -80,9 +80,11 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 | After a yes   | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out. Repeated until it worked, but not forever   |
 
 - **Every kind of decision has to notice that it's done already.** For a spec, that's the file having the new text. Otherwise repeating it isn't safe.
-- **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**.
+- **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**. When it's about something else by now, **Try again** is only there if the answer still counts.
 - **It comes back at once when trying again can't help,** such as when the file is gone, the text no longer fits, or the service says that it isn't allowed.
-- **Until it worked, it doesn't look done.** The page says "Not saved yet" and when it's tried next.
+- **Until it worked, it doesn't look done.** The page says "Not finished yet" and when it's tried next.
+- **An answer counts for what Mike saw, and for nothing else.** When something has changed since he opened the page, he has to look again. One case is different: an agent that keeps changing its own suggestion doesn't stop him from answering another agent's. Each kind of decision says when that's so, and compares once more before it changes anything.
+- **Approvals shows everything in one order:** what agents want to do, gates, suggestions, questions, conversations that stopped, and tasks that failed twice.
 
 **No tool can answer a decision,** over MCP or the CLI. Only the page can, with Mike's own sign-in.
 
