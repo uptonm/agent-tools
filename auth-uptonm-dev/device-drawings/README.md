@@ -1,5 +1,7 @@
 # The device login page, and the kit's cards on auth.uptonm.dev
 
+**Decided on Dec 24:** the device page gets built in Agent Tools, at `https://tools.uptonm.dev/device`. [HANDOVER.md](HANDOVER.md) says what it needs. auth.uptonm.dev keeps the look it has, so `01` to `05`, `50` and `51` won't be built.
+
 Drawings, not the real page: nothing of this is built yet. They use the kit's own compiled cards from `design-kit` (`cde9705`), in the React version of the site (19.2), at 390 and 1280 px wide, both at 2x. Addresses and codes are made up. `sheet-390.png` and `sheet-1280.png` show all of them at once.
 
 | Pictures | What it is | Card |
