@@ -9,6 +9,7 @@
     "dev": "next dev --hostname localhost",
     "build": "NEXT_PUBLIC_SERVE_CODE_ID=$(bun ../cli/serve/print-code-id.ts) && export NEXT_PUBLIC_SERVE_CODE_ID && next build",
     "start": "next start --hostname localhost",
+    "check-clerk": "bun check-clerk.ts",
     "check-apps": "bun check-apps.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun db/migrate.ts"

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
+import { dirname, join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
 import {
   Client,
@@ -342,18 +343,42 @@ test("a browser session can't add a machine or call a tool", async () => {
   }
 });
 
-test.each(["/connectors", "/home-box", "/machines", "/agents", "/activity"])(
-  "%s is only for the owner",
-  async (path) => {
-    const signedOut = await createBrowser().open(path);
-    expect(signedOut.headers.get("location")).toContain("/sign-in");
+const APP = join(import.meta.dir, "../apps/mcp/app");
 
-    const stranger = await createBrowser("user_stranger").open(path);
-    expect(stranger.headers.get("location")).toBe("/not-allowed");
-  },
-);
+/** Every address that opens in a browser, found by its file. So a new page is tried as well. */
+const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
+  // The first only leads to another one, the last says "Not allowed", and the API checks tokens of its own.
+  .filter((file) => !/^(page\.tsx|api\/|not-allowed\/)/.test(file))
+  .map((file) =>
+    `/${dirname(file)}`
+      .replace(/\/\([^/]+\)/g, "")
+      .replace("[service]", "linear")
+      .replace(/\[\w+\]/g, crypto.randomUUID()),
+  );
 
-test("the owner's session at another site doesn't count here", async () => {
+/**
+ * Other sites and other people use the same Clerk instance. So its signature
+ * alone says nothing: it has to be the owner, signed in at this very site.
+ */
+test.each([
+  ["nobody", () => createBrowser(), "/sign-in"],
+  ["another user", () => createBrowser("user_stranger"), "/not-allowed"],
+  [
+    "the owner, signed in at another site",
+    () => clients.createBrowser(OWNER, "https://home.example.com"),
+    "/sign-in",
+  ],
+  [
+    "the owner, signed in at our address without encryption",
+    () => clients.createBrowser(OWNER, "http://tools.example.com"),
+    "/sign-in",
+  ],
+  [
+    "the owner, signed in at a site that Clerk doesn't name",
+    () => clients.createBrowser(OWNER, null),
+    "/sign-in",
+  ],
+] as const)("no page opens for %s", async (_, visit, leadsTo) => {
   const machine = await createSignedInMachine();
   const { hidden } = findForm(
     await (await createBrowser(OWNER).open("/machines")).text(),
@@ -362,16 +387,63 @@ test("the owner's session at another site doesn't count here", async () => {
   const body = new FormData();
   for (const [name, value] of hidden) body.append(name, value);
 
-  for (const site of ["https://home.example.com", "http://tools.example.com"]) {
-    const browser = clients.createBrowser(OWNER, site);
-    // Naming that site as the host makes no difference.
-    const headers = { "x-forwarded-host": new URL(site).host };
-    for (const init of [{}, { headers }, { method: "POST", body }]) {
-      const { headers: answer } = await browser.open("/machines", init);
-      expect(answer.get("location")).toContain("/sign-in");
-    }
+  const browser = visit();
+  // Naming another site as the host makes no difference.
+  const headers = { "x-forwarded-host": "home.example.com" };
+  const visits: [string, Parameters<typeof browser.open>[1]?][] = [
+    ...PAGES.map((path): [string] => [path]),
+    ["/machines", { headers }],
+    ["/machines", { method: "POST", body }],
+  ];
+  expect(PAGES).toContain("/machines");
+  for (const [path, init] of visits) {
+    const answer = await browser.open(path, init);
+    const location = answer.headers.get("location");
+    expect([path, location]).toEqual([path, expect.stringContaining(leadsTo)]);
+    expect(await answer.text()).not.toContain("<h1>");
   }
   expect((await machine.run("--help")).exitCode).toBe(0);
+});
+
+test("the ID token that an agent gets isn't a sign-in", async () => {
+  const token = stack.clerk.issueIdToken("an-agent", OWNER);
+  const ways: Record<string, string>[] = [
+    { authorization: `Bearer ${token}` },
+    { cookie: `__session=${token}; __client_uat=1` },
+  ];
+  for (const headers of ways) {
+    const { headers: answer } = await createBrowser().open("/machines", {
+      headers,
+    });
+    expect(answer.get("location")).toContain("/sign-in");
+  }
+});
+
+test("every button's action asks for the owner itself", async () => {
+  let count = 0;
+  for (const file of new Bun.Glob("**/*.{ts,tsx}").scanSync(APP)) {
+    const code = await readFile(join(APP, file), "utf8");
+    const isAllActions = code.startsWith('"use server"');
+    const actions = code
+      .split(isAllActions ? /^export async function /m : /^ +"use server";$/m)
+      .slice(1);
+    if (isAllActions) {
+      // Any other export would be an action too, and wouldn't be looked at here.
+      expect([file, code.match(/^export /gm)?.length]).toEqual([
+        file,
+        actions.length,
+      ]);
+    }
+    for (const action of actions) {
+      const [body] = action.split(/^}$/m);
+      expect([file, body]).toEqual([
+        file,
+        expect.stringContaining("await requireOwner()"),
+      ]);
+      count += 1;
+    }
+  }
+  expect(count).toBeGreaterThan(0);
 });
 
 test("no other site can show our pages in a frame, or press a button on them", async () => {

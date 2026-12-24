@@ -1,7 +1,7 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { parsePublishableKey } from "@clerk/shared/keys";
 import { redirect } from "next/navigation";
-import { settings } from "../settings";
+import { settings, signInPage } from "../settings";
 import { mcpAddress } from "./mcp-address";
 
 /** The only file that asks Clerk who someone is. */
@@ -66,7 +66,12 @@ const CLERK_NAMES = [
 export function clerkHosts(): string[] {
   const host = clerkHost();
   const [, domain] = host.match(/^clerk\.(.+)$/) ?? [];
-  return domain ? CLERK_NAMES.map((name) => `${name}.${domain}`) : [host];
+  // Whoever has the sign-in page's name could show the owner a false one.
+  const page = signInPage();
+  return [
+    ...(domain ? CLERK_NAMES.map((name) => `${name}.${domain}`) : [host]),
+    ...(page ? [page.hostname] : []),
+  ];
 }
 
 /**

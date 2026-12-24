@@ -48,3 +48,29 @@ test.each(["example.com", "tools.example.com"])(
     );
   },
 );
+
+test("signing in also depends on the site that has the sign-in page", () => {
+  const code = `
+    import { clerkHosts } from "./auth/clerk";
+    console.log(clerkHosts().at(-1));`;
+  const NEXT_PUBLIC_CLERK_SIGN_IN_URL = "https://auth.example.com/sign-in";
+  expect(run(code, { NEXT_PUBLIC_CLERK_SIGN_IN_URL })).toBe(
+    "auth.example.com\n",
+  );
+});
+
+test.each(["auth.example.com/sign-in", "auth.example.com:443", "/sign-in"])(
+  "when the sign-in page's address can't be read, the server doesn't go on without it: %s",
+  (page) => {
+    const code = `
+    import { ownHosts } from "./own-hosts";
+    await ownHosts("user_owner").catch(({ code, message }) => console.log(code, message));`;
+    const env = {
+      VERCEL_PROJECT_PRODUCTION_URL: "tools.example.com",
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: page,
+    };
+    expect(run(code, env)).toStartWith(
+      "internal NEXT_PUBLIC_CLERK_SIGN_IN_URL isn't an address",
+    );
+  },
+);
