@@ -74,8 +74,8 @@ export async function findVersions(
 export const contentOf = (commit: string) =>
   git("rev-parse", `${commit}^{tree}`);
 
-/** Lets a build skip the types. `bun run check` looks at them, and here they'd only take time and memory. */
-async function skipTypes(folder: string) {
+/** Has the builds in a folder skip the types. `bun run check` looks at them, and here they'd only take time and memory. */
+export async function skipTypes(folder: string) {
   const app = join(folder, "apps/mcp");
   await rename(join(app, "next.config.ts"), join(app, "app.config.ts"));
   await Bun.write(
@@ -86,7 +86,7 @@ export default { ...config, typescript: { ignoreBuildErrors: true } };
   );
 }
 
-/** Puts a commit into a folder, with everything it needs to be built. What was there is gone. */
+/** Puts a commit into a folder as it is, with everything it needs to be built. What was there is gone. */
 export async function checkOut(commit: string, folder: string): Promise<void> {
   await rm(folder, { recursive: true, force: true });
   await mkdir(folder, { recursive: true });
@@ -97,5 +97,4 @@ export async function checkOut(commit: string, folder: string): Promise<void> {
     ...{ log, cwd: REPO },
   });
   if (code !== 0) throw await failedWith(log);
-  await skipTypes(folder);
 }

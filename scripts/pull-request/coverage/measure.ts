@@ -2,7 +2,7 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { failedWith } from "../processes";
 import { type Place, runHeavy } from "../runs";
-import { CACHE, checkOut, contentOf } from "../versions";
+import { CACHE, checkOut, contentOf, skipTypes } from "../versions";
 import { countIn, type Ran } from "./count";
 import { joinRuns, type Lines, linesOf } from "./lines";
 
@@ -96,9 +96,11 @@ export interface Result {
 export function readLog(log: string, code: number): Result | undefined {
   const tests = log.match(/^Ran (\d+) tests? across/m)?.[1];
   if (!tests) return undefined;
+  // After many tests, Bun has all failures a second time, below this.
+  const [once = ""] = log.split(/^\d+ tests? (?:skipped|todo|failed):$/m);
   const failed: Failed[] = [];
   let file = "";
-  for (const line of log.split("\n")) {
+  for (const line of once.split("\n")) {
     // Bun names a file once, above everything about it.
     file = line.match(/^(\S+\.test\.tsx?):$/)?.[1] ?? file;
     const name = line.match(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/)?.[1];
@@ -157,6 +159,7 @@ async function runPart(
 ) {
   const cwd = join(out, `part-${part}`);
   await checkOut(commit, cwd);
+  await skipTypes(cwd);
   const files = await countIn(cwd, ran);
   const log = join(out, `part-${part}.log`);
   const timings = "tests/timings.json";

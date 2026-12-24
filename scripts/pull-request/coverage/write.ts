@@ -11,8 +11,10 @@ import type { Measured } from "./measure";
 /** Longer lists don't help anyone here. */
 const MOST_RANGES = 6;
 
-const LEFT_OUT =
-  "Everything that the tests start counts, so the CLI, `serve` and the site's server too. What only runs in a browser, such as what a press on a button does before it reaches the server, counts as not tested, because no test has a browser.";
+const LEFT_OUT = [
+  "Everything that the tests start counts, so the CLI, `serve` and the site's server too. What only runs in a browser, such as what a press on a button does before it reaches the server, counts as not tested, because no test has a browser.",
+  "The installer for the machine at home doesn't count either. It has tests of its own on a virtual machine, so `apps/cli` looks lower here than it is.",
+].join(" ");
 
 const difference = (before: Share, after: Share) => {
   if (before.total === 0) return "new";
@@ -101,7 +103,7 @@ export function writeCoverage(
 
 /** Many files take more than one table, so that a part of them can move to a page of its own. */
 function tablesOf(rows: string[]): Block[] {
-  const SIZE = 10;
+  const SIZE = 5;
   return Array.from({ length: Math.ceil(rows.length / SIZE) }, (_, index) => {
     const some = rows.slice(index * SIZE, (index + 1) * SIZE);
     const first = index * SIZE + 1;

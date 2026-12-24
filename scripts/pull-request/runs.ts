@@ -11,6 +11,7 @@ import {
   checkOut,
   contentOf,
   keepLonger,
+  skipTypes,
   type Versions,
 } from "./versions";
 
@@ -129,6 +130,7 @@ async function show(
   const folder = join(work, "versions", commit);
   await mkdir(out, { recursive: true });
   await checkOut(commit, folder);
+  await skipTypes(folder);
   const log = join(out, "log");
   const code = await runHeavy(["bun", SAMPLE, folder, out, findBrowser()], {
     ...{ log, work, queue },
