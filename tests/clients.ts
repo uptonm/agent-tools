@@ -114,6 +114,11 @@ export const factsOn = (page: string): Record<string, string> =>
   );
 
 /** Everything that talks to the hosted app: machines, browsers and agents. */
+/** What tells apart the forms of a service that's connected in steps. */
+export const CHECK_ADDRESS = ">Check<";
+export const ACCEPT_ADDRESS = ">Yes, that’s mine<";
+export const BRING_KEY = ">Paste and connect<";
+
 export async function createClients(stack: LocalStack) {
   // The CLI as people get it: one compiled file.
   const cli = join(stack.folder, "agent-tools");
@@ -290,8 +295,26 @@ export async function createClients(stack: LocalStack) {
     path = `/connectors/${service}`,
   ) {
     const page = await (await browser.open(path)).text();
+    if (page.includes(CHECK_ADDRESS)) {
+      return connectInSteps(browser, path, fields);
+    }
     const button = page.includes(">Save<") ? ">Save<" : ">Connect ";
     return browser.submit(path, button, fields);
+  }
+
+  /** Goes through the steps of a service with a key page, as somebody does whose browser runs no script. */
+  async function connectInSteps(
+    browser: Browser,
+    path: string,
+    { address, ...brought }: Fields,
+  ) {
+    const checked = await browser.submit(path, CHECK_ADDRESS, { address });
+    let next = checked.response.headers.get("location") ?? "";
+    if ((await (await browser.open(next)).text()).includes(ACCEPT_ADDRESS)) {
+      const { response } = await browser.submit(next, ACCEPT_ADDRESS);
+      next = response.headers.get("location") ?? "";
+    }
+    return browser.submit(next, BRING_KEY, brought);
   }
 
   /** Presses Connect and returns where the browser is sent. */

@@ -5,12 +5,21 @@ import { catalog } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { buildEditedCli, startServe } from "./cli-binary";
-import { createClients, type Fields, pageOf, visible } from "./clients";
+import {
+  ACCEPT_ADDRESS,
+  BRING_KEY,
+  CHECK_ADDRESS,
+  createClients,
+  type Fields,
+  pageOf,
+  visible,
+} from "./clients";
 import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { KUMA_PASSWORD, KUMA_USERNAME, startFakeKuma } from "./fake-kuma";
+import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { type LocalStack, startLocalStack } from "./local-stack";
 import { freePort } from "./postgres";
 
@@ -88,6 +97,7 @@ async function follow(sent: Promise<{ response: Response }>) {
 }
 
 const FIND = " on my network</span>";
+const FIND_UNIFI = "Find UniFi for me";
 const find = (label: string) => submit(FIND, {}, pageOf(label));
 /** Sends what's entered: to connect it, or as its settings once it is. */
 const save = (
@@ -285,6 +295,100 @@ test("a switch can be turned off again", async () => {
   expect(await savedFields()).toContain("acceptSelfSigned");
   await save("beszel", { acceptSelfSigned: undefined });
   expect(await savedFields()).toEqual(["address", "email", "password"]);
+});
+
+test("UniFi in three steps: where it is, its key, and back with that", async () => {
+  // With a certificate of its own, as a real one has.
+  const unifi = startFakeUnifi({ hostname: HOST, tls: stack.clerk.tls });
+  const page = pageOf("UniFi");
+  const owner = clients.createBrowser(OWNER);
+  const start = await (await owner.open(page)).text();
+  expect(start).toContain(FIND_UNIFI);
+  // Nothing about the key before it's known where that goes.
+  expect(start).not.toContain('name="apiKey"');
+
+  // Copied from the browser, with the page they were on.
+  const typed = { address: `${unifi.address}/network/default/dashboard?a=b` };
+  const seen = await submit(CHECK_ADDRESS, typed, page);
+  expect(seen.text).toContain(`UniFi answers at ${unifi.address}`);
+  expect(seen.text).toContain("Home Connection accepts it at this address.");
+  expect(seen.html).not.toContain('name="apiKey"');
+
+  const chosen = await submit(ACCEPT_ADDRESS, {}, seen.path);
+  expect(chosen.text).toContain("Press Create New API Key");
+  expect(chosen.text).toContain("Your browser will warn you first");
+  const [link = ""] = chosen.html.match(/<a [^>]*integrations[^>]*>/) ?? [];
+  expect(link).toContain(
+    `href="${unifi.address}/network/default/integrations/"`,
+  );
+  expect(link).toContain('target="_blank"');
+  // Which also means `noopener`.
+  expect(link).toContain('rel="noreferrer"');
+
+  const wrong = await submit(BRING_KEY, { apiKey: "wrong-key" }, chosen.path);
+  expect(wrong.text).toContain("Not connected yet");
+  expect(wrong.text).toContain("Press Create New API Key");
+  expect(await savedFields()).toEqual([]);
+
+  const done = await submit(
+    BRING_KEY,
+    // Only what the steps ask for counts, and never another address.
+    { apiKey: UNIFI_KEY, address: beszel.address, site: "elsewhere" },
+    wrong.path,
+  );
+  expect(done.text).toContain("UniFi is connected.");
+  expect(done.text).toContain("121 connected devices");
+  expect(done.text).toContain("Next: UniFi Protect");
+  expect(await savedFields()).toEqual([
+    "acceptSelfSigned",
+    "address",
+    "apiKey",
+  ]);
+  const site = await box.run("unifi", "get-site");
+  expect([site.stderr, site.stdout]).toEqual(["", expect.any(String)]);
+
+  const everything = [seen, chosen, wrong, done]
+    .map(({ path, html }) => path + html)
+    .join("\n");
+  expect(everything).not.toContain(UNIFI_KEY);
+  expect(everything).not.toContain("wrong-key");
+  expect(serve.output()).toContain("look unifi ok");
+  expect(serve.output()).not.toContain(HOST);
+  await unifi.stop();
+});
+
+test("a key can't be entered for an address that nobody looked at", async () => {
+  const page = pageOf("UniFi");
+  const nothing = await submit(CHECK_ADDRESS, { address: `${HOST}:9` }, page);
+  expect(nothing.text).toContain(
+    `Nothing answers at https://${HOST}:9. Check that UniFi is on`,
+  );
+  const other = { address: beszel.address };
+  const wrong = await submit(CHECK_ADDRESS, other, nothing.path);
+  expect(wrong.text).toContain(
+    `Something answers at ${beszel.address}, but it isn't UniFi.`,
+  );
+  const typo = await submit(CHECK_ADDRESS, { address: "my router" }, page);
+  expect(typo.text).toContain(
+    "That isn't an address. Type it like this: https://192.168.1.1",
+  );
+  for (const { html } of [nothing, wrong, typo]) {
+    expect(html).not.toContain('name="apiKey"');
+    expect(html).toContain('aria-invalid="true"');
+  }
+
+  // The form of the last step, with a draft that never got there.
+  const unifi = startFakeUnifi();
+  const here = await submit(CHECK_ADDRESS, { address: unifi.address }, page);
+  const draft = new URL(nothing.path, stack.app).searchParams.get("draft");
+  const early = await submit(
+    BRING_KEY,
+    { apiKey: UNIFI_KEY, draft: draft ?? "" },
+    here.path,
+  );
+  expect(early.path).toBe(page);
+  expect(await savedFields()).toEqual([]);
+  await unifi.stop();
 });
 
 test("only the owner's button starts a search", async () => {
