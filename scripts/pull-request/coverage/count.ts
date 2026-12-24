@@ -59,9 +59,13 @@ function record(folder: string) {
     const text = JSON.stringify(ran);
     if (text === last) return;
     last = text;
-    // In two steps, because the process can end in the middle of one.
-    writeFileSync(`${file}.new`, text);
-    renameSync(`${file}.new`, file);
+    try {
+      // In two steps, because the process can end in the middle of one.
+      writeFileSync(`${file}.new`, text);
+      renameSync(`${file}.new`, file);
+    } catch {
+      // A test can keep a process from writing files. That's no reason to end it.
+    }
   };
   process.on("exit", save);
   setInterval(save, 250).unref();
