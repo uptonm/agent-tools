@@ -44,7 +44,7 @@ export async function repair(world: World) {
   await terminal.see("password for mike");
   terminal.type(`${USER.password}\n`);
   await approve(terminal, standIn);
-  await terminal.see("Now choose an address");
+  await terminal.see("Now the last step");
   standIn.choose(SERVICE_MACHINE);
   const renewed = await terminal.end();
   check(

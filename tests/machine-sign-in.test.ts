@@ -216,7 +216,7 @@ test("a link for Home Connection leads on to it, with the new machine", async ()
   const { rows } = await database.query(
     "select id from machines order by created_at desc limit 1",
   );
-  expect(page).toContain(`href="/home-box?machine=${rows[0].id}"`);
+  expect(page).toContain(`href="/home-connection?machine=${rows[0].id}"`);
 });
 
 test.each([

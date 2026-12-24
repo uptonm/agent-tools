@@ -32,7 +32,7 @@ export const machineName = () => `${hostname()} (Home Connection)`;
 
 /** The page where the owner chooses the machine and its address. With an ID, that machine is chosen already. */
 export function pageOf(app: string, machineId?: string): string {
-  const page = new URL("/home-box", app);
+  const page = new URL("/home-connection", app);
   if (machineId) page.searchParams.set("machine", machineId);
   return page.href;
 }

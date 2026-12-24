@@ -20,6 +20,9 @@ interface Explanation {
 export const UPGRADE_BOX =
   "cd / && sudo env HOME=/var/lib/agent-tools agent-tools upgrade";
 
+/** Sets up everything on the machine at home. Run again, it repairs what's missing. */
+export const INSTALL_BOX = "agent-tools home-connection install";
+
 const PAGE = "on the Home Connection page";
 const offline = (message: string): Explanation => ({
   code: "home_box_offline",

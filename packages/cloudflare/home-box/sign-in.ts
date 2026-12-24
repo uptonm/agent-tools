@@ -2,7 +2,7 @@ import type { Answer, OAuthClient, Tokens } from "@agent-tools/internal";
 import { end, exchange, signInPage } from "../oauth";
 import { SETUP_REQUEST, SETUP_SCOPES } from "../scopes";
 
-/** Where Cloudflare sends the browser back to, in the hosted app. */
+/** Where Cloudflare sends the browser back to, in the hosted app. It's registered there, so it stays, whatever the page is called. */
 export const CALLBACK_PATH = "/home-box/cloudflare/callback";
 
 /**

@@ -24,7 +24,7 @@ async function HomeState({ userId }: { userId: string }) {
   return (
     <>
       .{" "}
-      <TextLink href="/home-box" inline>
+      <TextLink href="/home-connection" inline>
         Set it up
       </TextLink>
     </>
@@ -72,7 +72,11 @@ export async function HomeProblem({ userId }: { userId: string }) {
       tone="danger"
       title="Home Connection is offline"
       actions={
-        <Button href="/home-box" variant="primary" className="main-action">
+        <Button
+          href="/home-connection"
+          variant="primary"
+          className="main-action"
+        >
           Fix Home Connection
         </Button>
       }

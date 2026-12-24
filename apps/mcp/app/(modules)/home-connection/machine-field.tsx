@@ -1,4 +1,5 @@
 import { SelectField } from "../../../design/field";
+import { systemName } from "../../../system-name";
 
 export interface MachineChoice {
   id: string;
@@ -6,6 +7,10 @@ export interface MachineChoice {
   system: string;
 }
 
+/** What `install` needs. It's what the CLI calls the machine's system. */
+const USUAL_SYSTEM = "linux";
+
+/** Without a choice from before, it suggests a machine that `install` works on. */
 export function MachineField({
   machines,
   chosen,
@@ -13,7 +18,10 @@ export function MachineField({
   machines: MachineChoice[];
   chosen?: string | undefined;
 }) {
-  const first = machines.find(({ id }) => id === chosen) ?? machines[0];
+  const first =
+    machines.find(({ id }) => id === chosen) ??
+    machines.find(({ system }) => system === USUAL_SYSTEM) ??
+    machines[0];
   return (
     <SelectField
       label="Machine"
@@ -22,7 +30,7 @@ export function MachineField({
       defaultValue={first?.id ?? ""}
       options={machines.map(({ id, name, system }) => ({
         value: id,
-        label: `${name} (${system})`,
+        label: `${name} (${systemName(system)})`,
       }))}
     />
   );

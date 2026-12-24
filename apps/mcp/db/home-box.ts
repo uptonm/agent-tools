@@ -51,6 +51,8 @@ export async function findHomeBox(userId: string) {
     machine: {
       id: machine.id,
       name: machine.name,
+      /** When it last asked us something. `serve` does that until its tunnel is open. */
+      lastSeenAt: machine.lastSeenAt,
       revokedAt: machine.revokedAt,
     },
   };

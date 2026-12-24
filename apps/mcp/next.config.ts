@@ -1,6 +1,14 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
+  // The pages were there before, and older CLIs still print these links. The
+  // callback below them stays, because Cloudflare has its address.
+  redirects: async () =>
+    ["", "/cloudflare"].map((page) => ({
+      source: `/home-box${page}`,
+      destination: `/home-connection${page}`,
+      permanent: false,
+    })),
   headers: async () => [
     {
       source: "/:path*",

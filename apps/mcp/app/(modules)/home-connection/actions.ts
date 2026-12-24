@@ -45,7 +45,7 @@ const boxSchema = accessSchema.extend({
 
 /** Back to the page, which shows the finding. Nothing was saved. */
 const report = (finding: Finding | "input"): never =>
-  redirect(`/home-box?problem=${finding}`);
+  redirect(`/home-connection?problem=${finding}`);
 
 export async function setUp(form: FormData) {
   const userId = await requireOwner();
@@ -66,7 +66,7 @@ export async function checkLock() {
   const userId = await requireOwner();
   const waiting = waitingIn(await readSetup(userId));
   const finding = waiting && (await saveOnceLocked(userId, waiting));
-  if (finding) redirect(`/home-box?waiting=${finding}`);
+  if (finding) redirect(`/home-connection?waiting=${finding}`);
   back();
 }
 
@@ -74,6 +74,12 @@ export async function checkLock() {
 export async function forget() {
   await forgetSetup(await requireOwner());
   back();
+}
+
+/** Looks for a new machine. Stays on the page, which remembers those that it knew. */
+export async function look() {
+  await requireOwner();
+  revalidatePath("/home-connection");
 }
 
 /** Looks again. The page itself asks the box. */
@@ -114,6 +120,6 @@ async function greet(userId: string) {
 }
 
 function back(): never {
-  revalidatePath("/home-box");
-  redirect("/home-box");
+  revalidatePath("/home-connection");
+  redirect("/home-connection");
 }

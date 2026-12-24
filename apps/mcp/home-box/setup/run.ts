@@ -6,6 +6,7 @@ import {
   findPlace,
   type Keys,
   nameOf,
+  pickHostname,
   remove,
   type Setup,
   setupSignIn,
@@ -33,6 +34,7 @@ import {
   noteSetup,
   type SavedSetup,
 } from "../../db/home-box-setups";
+import { ownHost } from "../../own-address";
 import { findUsableMachine, openPlan, type Plan } from "./plan";
 
 /**
@@ -43,6 +45,7 @@ import { findUsableMachine, openPlan, type Plan } from "./plan";
 
 const FLOW: Flow = {
   name: "home-box",
+  // The page is elsewhere, but only the callback needs the cookie.
   path: "/home-box",
   callback: CALLBACK_PATH,
 };
@@ -192,7 +195,7 @@ async function run(
   plan: Plan,
   last: SavedSetup,
 ): Promise<void> {
-  const { machineId, hostname, tag, removes } = plan;
+  const { machineId, tag, removes } = plan;
   if (await soon(findHomeBox(userId))) {
     throw refuse("There's a Home Connection already. Remove it first.");
   }
@@ -212,7 +215,9 @@ async function run(
     await note(userId, { made: null });
   }
 
-  const place = await findPlace(client, hostname).catch((error) => {
+  const findFree = async () =>
+    findPlace(client, plan.hostname ?? (await pickHostname(client, ownHost())));
+  const place = await findFree().catch((error) => {
     if (!last.made) throw error;
     throw addTo(error, "The last setup is deleted, and nothing new was made.");
   });

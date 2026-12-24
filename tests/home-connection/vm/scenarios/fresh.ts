@@ -48,7 +48,7 @@ export async function fresh(world: World) {
   check(
     "the first link leads on to the second, which names the machine",
     /device\?\S*for=home-connection/.test(screen) &&
-      /Go on to Home Connection[^\n]*\n {2}\S+\/home-box\?machine=\S+/.test(
+      /Go on to Home Connection[^\n]*\n {2}\S+\/home-connection\?machine=\S+/.test(
         screen,
       ),
     screen,
@@ -117,6 +117,11 @@ export async function fresh(world: World) {
 
   const gone = await mikeAtTerminal(`${COMMAND} uninstall`);
   check("uninstall works", gone.exitCode === 0, gone.screen);
+  check(
+    "and says what stays at Cloudflare, under the old name or the new one",
+    gone.screen.includes("Their names start with agent-tools-home-."),
+    gone.screen,
+  );
   // Cloudflare's own package leaves an empty folder.
   const left = difference(before, await listFiles(machine));
   check(

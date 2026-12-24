@@ -1,4 +1,4 @@
-import { nameOf } from "@agent-tools/cloudflare/home-box";
+import { nameOf, USUAL_NAME } from "@agent-tools/cloudflare/home-box";
 import {
   AppIconTile,
   Button,
@@ -18,6 +18,8 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { makePlan } from "../../../../home-box/setup/plan";
 import { isSetupOffered } from "../../../../home-box/setup/run";
+import { systemName } from "../../../../system-name";
+import rows from "../rows.module.css";
 import { start } from "./actions";
 import styles from "./page.module.css";
 
@@ -26,7 +28,9 @@ export const metadata = { title: "Set up Home Connection" };
 const header = (
   <PageHeader
     title="Set up"
-    parents={[{ label: "Home Connection", href: "/home-box", icon: "home" }]}
+    parents={[
+      { label: "Home Connection", href: "/home-connection", icon: "home" },
+    ]}
   />
 );
 
@@ -35,7 +39,7 @@ export default async function PlanPage(props: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  if (!isSetupOffered()) redirect("/home-box");
+  if (!isSetupOffered()) redirect("/home-connection");
   const last = await readSetup(userId);
   const made = last?.made ?? null;
   const planned = await makePlan(
@@ -52,10 +56,10 @@ export default async function PlanPage(props: {
           <InlineAlert
             tone="danger"
             title="That doesn't work."
-            actions={<Button href="/home-box">Go back</Button>}
+            actions={<Button href="/home-connection">Go back</Button>}
           >
-            The address has to be a name in a domain of yours, such as
-            home-box.example.com, and the machine one that isn't revoked.
+            The address has to be a name in a domain of yours, such as{" "}
+            {USUAL_NAME}.example.com, and the machine one that isn't revoked.
           </InlineAlert>
         </Page>
       </>
@@ -63,6 +67,10 @@ export default async function PlanPage(props: {
   }
   const { plan, machine, sealed } = planned;
   const { machineId, hostname } = plan;
+  const change = new URLSearchParams({
+    machine: machineId,
+    hostname: hostname ?? "",
+  });
   return (
     <>
       {header}
@@ -85,18 +93,14 @@ export default async function PlanPage(props: {
             <ListRow
               lead={<AppIconTile name="Machine" icon="server" size={32} />}
               title={machine.name}
-              subtitle={`${machine.system}, signed in`}
+              subtitle={`${systemName(machine.system)}, signed in`}
               actions={
-                <Button
-                  href={`/home-box?${new URLSearchParams({ machineId, hostname })}`}
-                >
-                  Change
-                </Button>
+                <Button href={`/home-connection?${change}`}>Change</Button>
               }
             />
           </TitledCard>
           <TitledCard title="What it makes on Cloudflare" flush>
-            <div className={styles.parts}>
+            <div className={rows.whole}>
               <ListRow
                 lead={<Icon name="lock" />}
                 title="A lock"
@@ -110,7 +114,7 @@ export default async function PlanPage(props: {
               <ListRow
                 lead={<Icon name="globe" />}
                 title="An address"
-                subtitle={hostname}
+                subtitle={hostname ?? `${USUAL_NAME}.[your domain]`}
               />
             </div>
           </TitledCard>
@@ -136,6 +140,14 @@ export default async function PlanPage(props: {
               </li>
             </ul>
           </Fold>
+          {hostname === null && (
+            <p className={styles.note}>
+              The address is <InlineCode>{USUAL_NAME}</InlineCode> in the domain
+              that Agent Tools itself runs on, or else in your only domain on
+              Cloudflare. If neither is clear, or that address is taken, nothing
+              is made, and you choose one.
+            </p>
+          )}
           <p className={styles.note}>
             You sign in to Cloudflare once for this. Nothing else there changes,
             and if a step fails, it's undone.

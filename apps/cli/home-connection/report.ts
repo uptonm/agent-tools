@@ -38,7 +38,7 @@ Open this link on any device and press Connect:
 Check that the page shows this code: ${event.code}`;
     case "choose":
       return `
-Now choose an address for it. ${
+Now the last step: sign in to Cloudflare. ${
         event.isLedOn
           ? 'If that page shows "Go on to Home Connection", press that. Otherwise open this:'
           : "Open this link on any device:"
@@ -47,8 +47,7 @@ Now choose an address for it. ${
     event.insteadOf
       ? `\nIt leads to ${event.insteadOf} now, so select Remove Home Connection first.`
       : ""
-  }
-Under Machine, choose ${event.machine}.`;
+  }`;
     case "waiting":
       return "Waiting until it's online. You can stop with ctrl-c: everything here is done.";
     case "stopping":

@@ -15,7 +15,7 @@ export async function GET(request: Request): Promise<Response> {
   redirect(
     noticePath(
       userId,
-      "/home-box",
+      "/home-connection",
       result.ok
         ? { text: String(result.output) }
         : { text: result.error.message, tone: "danger" },

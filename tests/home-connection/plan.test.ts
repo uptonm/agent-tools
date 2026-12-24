@@ -132,9 +132,9 @@ test("the sign-in's link leads on, and the second one names the machine", () => 
   expect(leadingOn("https://app.test/device?user_code=ABCD-EFGH")).toBe(
     "https://app.test/device?user_code=ABCD-EFGH&for=home-connection",
   );
-  expect(pageOf("https://app.test")).toBe("https://app.test/home-box");
+  expect(pageOf("https://app.test")).toBe("https://app.test/home-connection");
   const link = pageOf("https://app.test", "an-id");
-  expect(link).toBe("https://app.test/home-box?machine=an-id");
+  expect(link).toBe("https://app.test/home-connection?machine=an-id");
   const say = (isLedOn: boolean) =>
     textOf({ event: "choose", link, machine: "nas", isLedOn });
   expect(say(true)).toContain('"Go on to Home Connection", press that.');

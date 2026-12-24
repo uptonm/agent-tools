@@ -144,7 +144,7 @@ test("with their apps set, every service is offered, and no page asks for one", 
     "/connectors/add",
     "/machines",
     "/activity",
-    "/home-box",
+    "/home-connection",
   ]) {
     expect(await see(path)).not.toMatch(/server.?setup/i);
   }

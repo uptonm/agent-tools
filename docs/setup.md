@@ -293,9 +293,9 @@ agent-tools home-connection install
 It looks first, shows what it will make, and asks. After that, sudo may ask for your password. Then it gives you a link, which you can open on any device:
 
 1. **The sign-in.** The service gets one of its own, so that it doesn't use yours. Check the code and press **Connect**.
-2. **The Home Connection page.** If that page then shows **Go on to Home Connection**, press it. Otherwise open the second link that the command shows. Under **Machine**, choose the name that the command shows, which ends in `(Home Connection)`. Enter a new address in a domain that you have on Cloudflare, such as `home-box.<your domain>`. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.box.<your domain>`.
-   - Select **Show what it will make**, and read it. It's a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free.
-   - Select **Sign in to Cloudflare**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
+2. **The Home Connection page.** If that page then shows **Go on to Home Connection**, press it. Otherwise open the second link that the command shows. It shows what will be made on Cloudflare: a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free. Select **Sign in to Cloudflare**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
+
+The address is `home-connection.<your domain>`: in the domain that Agent Tools is in, or else in the only one you have on Cloudflare. If neither is clear, or that address is taken, nothing is made, and the page asks for another one. To choose it yourself from the start, select **Change**. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.connection.<your domain>`.
 
 The command waits, and says when Home Connection is online. That takes a few minutes. If a step fails, it says which one and why. What's done stays, and running it again goes on from there.
 
@@ -309,7 +309,7 @@ It says what:
 - **It couldn't clean up, or was cut off, or Cloudflare didn't say how a step went.** The page shows the name of what may still be there. The next setup deletes that first, and shows it in the plan. It only knows its own things, by the ID that Cloudflare gave them or by their random name, so it never touches anything else.
 - **Nothing was deleted, because something changed.** You've used the setup's things for something else, such as another address on its tunnel, another policy on its application, or its service token for another application. Undo that. Or select **Forget them**, and delete them in Cloudflare's dashboard yourself.
 - **The sign-in may still be active.** Nobody has it any more, but it's better ended: use the link on the page. Otherwise it runs out by itself. Cloudflare's docs don't say how long that takes. It tells the app at each sign-in, and the page shows the time.
-- **It keeps waiting for the machine.** `serve` looks for its tunnel for half an hour after it starts. Run `agent-tools home-connection status` there: it says what's wrong. Then run `install` again, which also starts the service again.
+- **Not finished.** Cloudflare is ready, but the machine doesn't open its tunnel. Run `agent-tools home-connection install` there again: it repairs what's missing, starts the service again, or says what's wrong.
 - **Cloudflare refuses the service token although it's right.** Look at **Security**, **Events** in the dashboard. Its bot protection may be blocking the hosted app, and then needs an exception for this address.
 
 ### The commands
@@ -611,7 +611,7 @@ Instead of the setup on the page, for when it doesn't work, or when you want oth
 
 **Lock the address**
 
-Pick an address, such as `home-box.<your domain>`.
+Pick an address, such as `home-connection.<your domain>`.
 
 1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
 2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
@@ -619,7 +619,7 @@ Pick an address, such as `home-box.<your domain>`.
 
 **Make the tunnel**
 
-1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-box`.
+1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-connection`.
 2. Pick your operating system and run the commands it shows on the machine. They run `cloudflared` as a service that starts with the machine.
 3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the same address, and `http://127.0.0.1:8765` as the service URL. If `serve` runs with another `--port`, use that.
 
@@ -627,6 +627,6 @@ Pick an address, such as `home-box.<your domain>`.
 
 **Connect the two**
 
-1. Open https://tools.uptonm.dev/home-box and then **Or make the tunnel by hand**. Choose it under **Machine**, and enter the address, the client ID and the client secret.
+1. Open https://tools.uptonm.dev/home-connection and then **Set it up by hand**. Choose the machine under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.

@@ -15,7 +15,7 @@ What install made is gone from this machine. Some things are elsewhere:
       Select Remove Home Connection. Local tools stop working then.
   https://dash.cloudflare.com
       The tunnel, its DNS record, the Access application and the service token
-      stay there. Their names start with agent-tools-home-box. Delete them there,
+      stay there. Their names start with agent-tools-home-. Delete them there,
       or leave them: the next setup on the page deletes them first.${
         revoked
           ? `\n  ${new URL("/machines", app)}\n      Revoke ${revoked}.`

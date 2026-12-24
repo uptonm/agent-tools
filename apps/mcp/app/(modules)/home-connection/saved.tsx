@@ -2,7 +2,6 @@ import {
   CopyField,
   DescriptionList,
   InlineAlert,
-  InlineCode,
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import { type ReactNode, Suspense } from "react";
@@ -11,7 +10,11 @@ import { PageTitle, PageWithRail, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { EXPLANATIONS, UPGRADE_BOX } from "../../../home-box/problems";
+import {
+  EXPLANATIONS,
+  INSTALL_BOX,
+  UPGRADE_BOX,
+} from "../../../home-box/problems";
 import { isOutdated } from "../../../home-box/request";
 import { findGuard } from "../../../home-box/send";
 import { type HomeBoxState, readHomeBox } from "../../../home-box/state";
@@ -37,11 +40,11 @@ export async function Saved(props: {
     findGuard(address),
   ]);
   if (!home) return null;
-  const { box, sent, isOnline, isStarting } = home;
+  const { box, sent, isOnline, isStarting, isUnfinished } = home;
   return (
     <>
       <PageHeader title="Home Connection" isRepeated>
-        <CheckButton check={checkBox} isWaiting={isStarting} />
+        <CheckButton check={checkBox} isWaiting={isStarting || isUnfinished} />
       </PageHeader>
       <PageWithRail
         top={
@@ -57,6 +60,8 @@ export async function Saved(props: {
                 </Suspense>
               ) : isStarting ? (
                 <StatusIndicator busy>Starting</StatusIndicator>
+              ) : isUnfinished ? (
+                <StatusIndicator tone="warning">Not finished</StatusIndicator>
               ) : (
                 <StatusIndicator tone="danger">Offline</StatusIndicator>
               )}
@@ -72,18 +77,20 @@ export async function Saved(props: {
                 <InlineAlert
                   title={`Waiting for ${box.machine.name} to open the tunnel`}
                 >
+                  That takes a minute or two, and this page checks by itself.
+                </InlineAlert>
+              ) : isUnfinished ? (
+                <InlineAlert
+                  tone="warning"
+                  title={`${box.machine.name} hasn't opened the tunnel`}
+                >
                   <Stack>
                     <p>
-                      That takes a minute or two, and this page checks by
-                      itself. If it doesn't happen, check on that machine that
-                      agent-tools is up to date and that{" "}
-                      <InlineCode>cloudflared</InlineCode> is installed, then
-                      restart it:
+                      Everything is ready on Cloudflare. If the command below is
+                      still running on that machine, finish it there. Otherwise
+                      run it: it repairs what's missing, or says what's wrong.
                     </p>
-                    <CopyField
-                      label="Command"
-                      value="sudo systemctl restart agent-tools-serve"
-                    />
+                    <CopyField label="Command" value={INSTALL_BOX} />
                   </Stack>
                 </InlineAlert>
               ) : (

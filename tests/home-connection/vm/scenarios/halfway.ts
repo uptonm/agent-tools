@@ -76,6 +76,23 @@ export async function halfway(world: World) {
     each.see(/shows this code: (\S+)/),
   );
 
+  // Everything is made by now, except for the sign-in.
+  const undone = await mikeAtTerminal(`${COMMAND} uninstall`);
+  const kept = difference(before, await listFiles(machine));
+  const rest = await machine.root(
+    "id agent-tools 2>&1; systemctl status agent-tools-serve 2>&1; dpkg -l cloudflared 2>&1 | tail -1; true",
+  );
+  check(
+    "uninstall right after that leaves nothing but the copy that was killed",
+    undone.exitCode === 0 &&
+      kept.split("\n").length === 2 &&
+      kept.includes("/usr/local/bin/.agent-tools-") &&
+      kept.includes("/usr/local/etc/cloudflared/") &&
+      /no such user[\s\S]*could not be found/.test(rest) &&
+      !/^ii/m.test(rest),
+    undone.screen + kept + rest,
+  );
+
   // The connection breaks while it waits for the approval.
   const cut = await start();
   const [, code = ""] = await cut.see(/shows this code: (\S+)/);
@@ -88,7 +105,7 @@ export async function halfway(world: World) {
 
   const last = await start();
   await approve(last, standIn);
-  await last.see("Now choose an address");
+  await last.see("Now the last step");
   standIn.choose(SERVICE_MACHINE);
   const { exitCode, screen } = await last.end();
   check(

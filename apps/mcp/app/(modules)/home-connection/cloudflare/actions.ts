@@ -13,7 +13,7 @@ export async function start(form: FormData) {
   redirect(
     result.ok
       ? String(result.output)
-      : noticePath(userId, "/home-box", {
+      : noticePath(userId, "/home-connection", {
           text: result.error.message,
           tone: "danger",
         }),

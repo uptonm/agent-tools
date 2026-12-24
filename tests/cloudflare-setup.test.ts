@@ -6,6 +6,7 @@ import {
   type Keys,
   nameOf,
   newTag,
+  pickHostname,
   remove,
   type Setup,
 } from "@agent-tools/cloudflare/home-box";
@@ -38,7 +39,7 @@ const SCOPES = [
   "access-policy.write",
   "access-service-token.write",
 ];
-const HOST = "home-box.example.com";
+const HOST = "home-connection.example.com";
 
 let client: ReturnType<typeof createCloudflareClient>;
 let before: ReturnType<typeof everything>;
@@ -57,9 +58,13 @@ beforeEach(() => {
 });
 
 /** Runs the setup as the hosted app does, and returns what was noted, also when it fails. */
-async function setUp({ hostname = HOST, afterStep = () => {} } = {}) {
+async function setUp({
+  hostname = HOST,
+  tag = newTag(),
+  afterStep = () => {},
+} = {}) {
   const place = await findPlace(client, hostname);
-  let setup: Setup = { ...place, tag: newTag(), ids: {} };
+  let setup: Setup = { ...place, tag, ids: {} };
   let keys: Partial<Keys> = {};
   let error: unknown;
   await build(client, setup, async (learned) => {
@@ -412,6 +417,41 @@ test("a sign-in that can't see the old things doesn't take them for gone", async
   expect(recordsOf().some(({ name }) => name === HOST)).toBe(true);
 });
 
+test("what an older version made is found by its old name", async () => {
+  const { setup } = await setUp({ tag: "0123456789abcdef" });
+  expect(JSON.stringify(everything())).toContain(
+    '"agent-tools-home-box-0123456789abcdef"',
+  );
+  // It died before it could note an ID.
+  await remove(client, { ...setup, ids: {} });
+  expect(everything()).toEqual(before);
+});
+
+test("the usual address is in the app's own domain, or in the only one", async () => {
+  const pick = (near?: string) => pickHostname(client, near);
+  expect(await pick("tools.example.org")).toBe("home-connection.example.org");
+  expect(await pick("example.com")).toBe(HOST);
+  // Not a zone that this sign-in reaches, and there are two others.
+  for (const near of [
+    "tools.elsewhere.com",
+    "app.vercel.app",
+    "notexample.com",
+    undefined,
+  ]) {
+    const refusal = await refusalOf(pick(near));
+    expect(refusal).toContain("more than one domain on Cloudflare");
+    expect(refusal).toContain("example.com, example.org");
+  }
+  fake.state.zones.length = 1;
+  expect(await pick("tools.example.org")).toBe(HOST);
+  expect(await pick("app.vercel.app")).toBe(HOST);
+  fake.state.zones.length = 0;
+  expect(await refusalOf(pick("tools.example.com"))).toContain(
+    "reaches no domain",
+  );
+  expect(fake.state.changes).toEqual([]);
+});
+
 test("an address that's taken, or that can't work, is refused before anything is made", async () => {
   addRecord("home-box-a.example.com", "192.0.2.1", "A");
   addRecord("home-box-t.example.com", '"text"', "TXT");
@@ -420,6 +460,10 @@ test("an address that's taken, or that can't work, is refused before anything is
   if (!wiki) throw new Error("No application.");
   const locked = { domain: "home-box-w.example.com/admin", id: "app-w" };
   fake.state.applications.push({ ...wiki, ...locked, destinations: [] });
+  // A tunnel that somebody made by hand, without a DNS record so far.
+  const route = { hostname: "Home-Box-R.example.com", service: "http://nas" };
+  const [garage] = fake.state.tunnels;
+  fake.state.routes.set(garage?.id ?? "", [route]);
   for (const [hostname, why] of [
     ["home-box-a.example.com", "already leads somewhere"],
     ["home-box-t.example.com", "already leads somewhere"],
@@ -430,6 +474,7 @@ test("an address that's taken, or that can't work, is refused before anything is
     ["home-box.example.org", "already leads somewhere"],
     ["home-box-w.example.com", "already an Access application"],
     ["wiki.example.com", "already an Access application"],
+    ["home-box-r.example.com", "The tunnel garage already has a route"],
     ["home-box.example.net", "isn't directly under a zone"],
     ["a.home-box.example.com", "isn't directly under a zone"],
     ["example.com", "isn't directly under a zone"],

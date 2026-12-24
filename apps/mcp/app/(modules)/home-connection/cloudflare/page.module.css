@@ -1,9 +1,3 @@
-/* The kit cuts long text off. What is about to be made has to be readable in full. */
-.parts :global(.ls-trunc) {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
 .details {
   display: flex;
   flex-direction: column;

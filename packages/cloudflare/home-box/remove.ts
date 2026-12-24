@@ -4,6 +4,7 @@ import type { CloudflareClient } from "../client";
 import { deleteRecord, readAllRecords } from "../operations/dns/records";
 import { NOWHERE, SERVE, tunnelHost } from "./build";
 import { nameOf, type Setup } from "./names";
+import { routesOf, unlessGone } from "./routes";
 
 const namedSchema = z.object({
   id: z.string().min(1),
@@ -18,36 +19,9 @@ const applicationSchema = namedSchema.extend({
   destinations: z.array(z.object({ uri: z.string().nullish() })).nullish(),
   policies: z.array(z.looseObject({ name: z.string().nullish() })).nullish(),
 });
-const configurationSchema = z
-  .object({
-    config: z
-      .object({
-        ingress: z
-          .array(
-            z.object({
-              hostname: z.string().nullish(),
-              service: z.string().nullish(),
-              path: z.string().nullish(),
-            }),
-          )
-          .nullish(),
-      })
-      .nullish(),
-  })
-  .nullish();
-
 /** A `cloudflared` that still runs connects again within a second or two. */
 const TRIES = 6;
 const BETWEEN_TRIES_MS = 1_000;
-
-/** For what may be gone already. */
-const unlessGone = <Result>(found: Promise<Result>) =>
-  found.catch((error) => {
-    if (error instanceof ToolError && error.code === "not_found") {
-      return undefined;
-    }
-    throw error;
-  });
 
 const keep = (what: string) =>
   new ToolError(
@@ -118,15 +92,8 @@ export async function remove(
   if (guest) throw keep(`${guest.name} leads to the setup's tunnel too.`);
 
   const tunnelPath = tunnel && `cfd_tunnel/${pathPart(tunnel.id)}`;
-  const saved = tunnelPath
-    ? await unlessGone(
-        client.get(
-          `${account}/${tunnelPath}/configurations`,
-          configurationSchema,
-        ),
-      )
-    : undefined;
-  for (const route of saved?.config?.ingress ?? []) {
+  const routes = tunnel ? await routesOf(client, accountId, tunnel.id) : [];
+  for (const route of routes) {
     if (route.hostname && route.hostname !== hostname) {
       throw keep(`the setup's tunnel has a route for ${route.hostname}.`);
     }

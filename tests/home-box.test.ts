@@ -77,19 +77,19 @@ const disconnectAssistant = async () => {
   return readPage(response.headers.get("location") ?? "");
 };
 /** A page's HTML, without the marks React puts between pieces of text. */
-async function readPage(path = "/home-box"): Promise<string> {
+async function readPage(path = "/home-connection"): Promise<string> {
   const page = await createBrowser(OWNER).open(path);
   return (await page.text()).replaceAll("<!-- -->", "");
 }
 
-/** Fills in a form on the Home box page and returns what the page then says. */
+/** Fills in a form on the Home Connection page and returns what the page then says. */
 async function submit(marker: string, fields: Record<string, string> = {}) {
   const { response } = await createBrowser(OWNER).submit(
-    "/home-box",
+    "/home-connection",
     marker,
     fields,
   );
-  return readPage(response.headers.get("location") ?? "/home-box");
+  return readPage(response.headers.get("location") ?? "/home-connection");
 }
 
 async function machineIds(): Promise<{ laptop: string; box: string }> {
@@ -470,6 +470,13 @@ test("the box refreshes a sign-in, and no tool there ever gets its refresh token
 test("a sign-in only goes to the address it was made at", async () => {
   const other = startFakeHomeAssistant();
   await saveAssistant({ address: other.address });
+  // The page counts it with the devices that aren't there, and has the whole reason.
+  const page = visible(await readPage());
+  expect(page).toContain("Online, 6 connectors use it, 6 don't answer");
+  expect(page).toContain("Not answering");
+  expect(page).toContain(
+    "The Home Assistant address changed since you connected. Connect it again on the Connectors page.",
+  );
   assistant.seen.length = 0;
   expect((await getConfig()).stderr).toBe(
     "unauthorized: The Home Assistant address changed since you connected. Connect it again on the Connectors page.\n",
@@ -824,20 +831,30 @@ const savedBox = async () =>
 
 /** Sends a form that the owner filled in, as somebody else. */
 const replayAsStranger = (body: FormData) =>
-  createBrowser("user_stranger").open("/home-box", { method: "POST", body });
+  createBrowser("user_stranger").open("/home-connection", {
+    method: "POST",
+    body,
+  });
 
 test("a stranger can't replay any of the owner's home box forms", async () => {
   const owner = createBrowser(OWNER);
-  const replaceAccess = await owner.submit("/home-box", "Check and replace", {
-    accessId: "second.access",
-    accessSecret: "second-secret",
-    accessExpiresOn: "2028-01-01",
-  });
+  const replaceAccess = await owner.submit(
+    "/home-connection",
+    "Check and replace",
+    {
+      accessId: "second.access",
+      accessSecret: "second-secret",
+      accessExpiresOn: "2028-01-01",
+    },
+  );
   const replaceToken = await owner.submit(
-    "/home-box",
+    "/home-connection",
     ">Replace Agent Tools&#x27; own<",
   );
-  const remove = await owner.submit("/home-box", "Remove Home Connection");
+  const remove = await owner.submit(
+    "/home-connection",
+    "Remove Home Connection",
+  );
   expect(await savedBox()).toEqual([]);
   const fields = {
     machineId: (await machineIds()).box,
@@ -846,7 +863,11 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     accessSecret: "second-secret",
     accessExpiresOn: "2027-12-24",
   };
-  const setUpForm = await owner.submit("/home-box", "Check and save", fields);
+  const setUpForm = await owner.submit(
+    "/home-connection",
+    "Check and save",
+    fields,
+  );
 
   const before = await savedBox();
   expect(before).toHaveLength(1);
@@ -855,10 +876,10 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     expect(await savedBox()).toEqual(before);
   }
 
-  await owner.submit("/home-box", "Remove Home Connection");
+  await owner.submit("/home-connection", "Remove Home Connection");
   await replayAsStranger(setUpForm.body);
   expect(await savedBox()).toEqual([]);
-  await owner.submit("/home-box", "Check and save", fields);
+  await owner.submit("/home-connection", "Check and save", fields);
   expect(await savedBox()).toHaveLength(1);
 }, 20_000);
 

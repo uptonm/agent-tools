@@ -1,4 +1,5 @@
 import { InlineAlert, StatusIndicator } from "@agent-tools/design-kit";
+import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
 import { homeBoxAddress } from "../../../db/home-box";
@@ -9,9 +10,10 @@ import { Page, PageTitle, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { EXPLANATIONS } from "../../../home-box/problems";
 import { waitingIn } from "../../../home-box/setup/lock";
+import { isSetupOffered } from "../../../home-box/setup/run";
 import { readNotice } from "../connectors/notice";
 import { NoticeAlert } from "../connectors/notice-alert";
-import { checkLock } from "./actions";
+import { checkBox, checkLock } from "./actions";
 import { CheckButton } from "./check-button";
 import { OpenSignIn } from "./open-sign-in";
 import { Saved } from "./saved";
@@ -83,17 +85,25 @@ export default async function HomeBoxPage(props: {
   const machines = (await listMachines(userId)).filter(
     (each) => !each.revokedAt,
   );
+  const waiting = waitingIn(last);
+  const hostname = textIn(search.hostname);
+  // The link that the command at home shows. Any other machine counts as none.
+  const machineId = machines.find(({ id }) => id === search.machine)?.id;
+  const hasFailed = notice?.tone === "danger";
+  const isClear = machineId && hostname === undefined && !hasFailed;
+  if (isClear && !waiting && !last?.isBusy && isSetupOffered()) {
+    redirect(`/home-connection/cloudflare?machineId=${machineId}`);
+  }
+  // Usually the owner has nothing to decide, and only runs the command.
+  const isDeciding = waiting || machineId || (hasFailed && machines.length > 0);
   const setup = (
     <Setup
       machines={machines}
       last={last}
-      chosen={{
-        machineId: textIn(search.machineId),
-        hostname: textIn(search.hostname),
-      }}
+      chosen={{ machineId: machineId ?? waiting?.machineId, hostname }}
+      choice={problem ? "tunnel" : isDeciding ? "address" : undefined}
     />
   );
-  const waiting = waitingIn(last);
   return waiting ? (
     <Waiting
       hostname={waiting.hostname}
@@ -104,7 +114,9 @@ export default async function HomeBoxPage(props: {
     </Waiting>
   ) : (
     <>
-      <PageHeader title="Home Connection" isRepeated />
+      <PageHeader title="Home Connection" isRepeated>
+        {last?.isBusy && <CheckButton check={checkBox} isWaiting />}
+      </PageHeader>
       <Page>
         <PageTitle
           title="Set up Home Connection"

@@ -121,7 +121,7 @@ export async function createWorld(options: {
       const terminal = machine.terminal("mike", `${COMMAND} install ${flags}`);
       await agree(terminal);
       await approve(terminal, standIn);
-      await terminal.see("Now choose an address");
+      await terminal.see("Now the last step");
       standIn.choose(SERVICE_MACHINE);
       return terminal.end();
     },

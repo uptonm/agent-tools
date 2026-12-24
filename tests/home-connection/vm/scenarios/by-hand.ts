@@ -31,15 +31,14 @@ export async function byHand(world: World) {
   used.type("y\n");
   await used.see("password for mike");
   used.type("only-for-this-test\n");
-  await used.see("Now choose an address");
+  await used.see("Now the last step");
   standIn.choose("home-server");
   const { exitCode, screen } = await used.end();
   check(
     "with --use-existing it adds what's missing, and keeps the sign-in",
     exitCode === 0 &&
       screen.includes("The sign-in works") &&
-      // As it was signed in by hand, without our addition.
-      screen.includes("choose home-server.") &&
+      /\/home-connection\?machine=\S+/.test(screen) &&
       !screen.includes("Go on to Home Connection") &&
       !screen.includes("press Connect"),
     screen,
