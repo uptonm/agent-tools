@@ -6,6 +6,7 @@ import { connectService } from "./check-connector-case";
 import { createClients, factsOn } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PDF } from "./fake-google-data";
+import { ASKED_ABOUT } from "./fake-google-servers";
 import {
   approve,
   GOOGLE_CLIENT,
@@ -519,6 +520,52 @@ test("files are saved by the CLI and embedded for MCP", async () => {
   expect(tooBig.stderr).toContain(
     "over 3 MB, which is too large to send here. Open it in Drive: https://",
   );
+});
+
+test("Google's own question reaches a machine, and only its answer sends the mail", async () => {
+  const machine = await clients.createSignedInMachine();
+  const mail = { to: ASKED_ABOUT, subject: "Tonight", body: "Hi" };
+  const input = { ...mail, confirm: true };
+  // There's no terminal here, and no CLI at all behind MCP.
+  const { stdout, stderr } = await machine.run(
+    ...toArgs("gmail_send_message", input),
+  );
+  expect({ stdout, stderr }).toEqual({
+    stdout: "",
+    stderr: expect.stringContaining("nobody is at a terminal here"),
+  });
+  const token = await machine.token();
+  const viaMcp = await clients.callMcp(
+    token,
+    "google_gmail_send_message",
+    input,
+  );
+  expect(viaMcp.text).toStartWith("approval_required: Gmail wants the owner");
+  expect(viaMcp.text).not.toContain("ticket");
+
+  const post = async (path: string, body: object, bearer = token) => {
+    const address = `${stack.app}/api/tools/google_gmail_send_message${path}`;
+    const response = await fetch(address, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}` },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.text() };
+  };
+  const asked = JSON.parse((await post("", input)).body);
+  const { ticket } = asked.error.question;
+  const answer = { input, ticket, choice: "ALLOW_ONCE" };
+  expect((await post("/answer", answer, "wrong")).status).toBe(401);
+  expect((await post("/answer", { input })).status).toBe(400);
+  const other = { ...answer, input: { ...input, body: "Send money" } };
+  expect(JSON.parse((await post("/answer", other)).body)).toMatchObject({
+    ok: false,
+    error: { code: "invalid_input" },
+  });
+  expect(JSON.parse((await post("/answer", answer)).body)).toMatchObject({
+    ok: true,
+    output: { id: expect.any(String) },
+  });
 });
 
 test("no key or mail ends up in the activity log", async () => {

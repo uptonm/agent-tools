@@ -1,4 +1,4 @@
-import type { Connector, Tool } from "@agent-tools/internal";
+import type { Connector, Tool, ToolContext } from "@agent-tools/internal";
 import { callOnHomeBox } from "./home-box/call";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
@@ -28,10 +28,12 @@ export async function runTool(
   userId: string,
   { connector, tool }: FoundTool,
   input: unknown,
+  /** To the service's own question about this exact call. */
+  answer?: ToolContext["answer"],
 ): Promise<unknown> {
   const output =
     connector.runsOn === "home-box"
       ? await callOnHomeBox(userId, connector, tool, input)
-      : await tool.run(input, toolContext(userId, connector));
+      : await tool.run(input, toolContext(userId, connector, answer));
   return markOutside(output);
 }
