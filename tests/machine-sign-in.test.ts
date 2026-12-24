@@ -406,7 +406,7 @@ test.each(["jwt", "opaque"] as const)(
     ];
     for (const token of tokens) {
       const headers = { authorization: `Bearer ${token}` };
-      // As a CLI up to v28 asked for its own token.
+      // As a CLI up to v29 asked for its own token.
       const old = await post({ name: "laptop", system: "linux" }, headers);
       expect(old.status).toBe(400);
       expect((await checkAnswer(token)).status).toBe(401);

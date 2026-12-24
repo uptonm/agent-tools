@@ -133,7 +133,7 @@ async function agentClientId(
   });
   checkAnswered(state.reason, state.message ?? "");
   const { clientId, userId } = state.toAuth();
-  // CLIs up to v28 signed in with this client. It never was an agent.
+  // CLIs up to v29 signed in with this client. It never was an agent.
   const isAgent = clientId && clientId !== settings().CLERK_CLI_CLIENT_ID;
   return isAgent && ownerIdFor(userId) ? clientId : undefined;
 }

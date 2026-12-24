@@ -104,7 +104,7 @@ The old version keeps serving while a migration runs, so write migrations that i
 
 `upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
 
-To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v28 or older that is signed out: those signed in at Clerk, and now say that they're too old.
+To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v29 or older that is signed out: those signed in at Clerk, and now say that they're too old.
 
 A machine signs in without Clerk. It makes its own token, and the app only saves a hash of it. The token opens nothing until the owner says yes. The app answers with a code, and the owner compares it on the page `/device` and presses **Connect**. So a page on another site that shares the Clerk app can't let a machine in, and whoever sees the link or the code gets nothing from it.
 
