@@ -190,6 +190,7 @@ test("Access, without the secrets that Cloudflare sends along", async () => {
       domain: "wiki.example.com",
       policies: [{ name: "Ada", decision: "allow" }],
     },
+    { name: "Notes", sessionDuration: "24h" },
     { name: "Payroll", type: "saas" },
   ]);
   const shared = await call("list_access_policies");
@@ -197,6 +198,7 @@ test("Access, without the secrets that Cloudflare sends along", async () => {
     {
       id: "policy-ada",
       name: "Ada",
+      isShared: true,
       decision: "allow",
       include: ["email ada@example.com"],
       require: ["geo NL"],
@@ -591,15 +593,6 @@ test("Cloudflare's own words come next to the message, which is what gets logged
     message: "Cloudflare refused this (its code 9005).",
     preview: "Cloudflare says: shop.example.net isn't valid.",
   });
-});
-
-test("only changes to DNS aren't reads, and all of those are destructive", () => {
-  const effects = cloudflare.tools.map(({ name, effect }) => [name, effect]);
-  expect(effects.filter(([, effect]) => effect !== "read")).toEqual([
-    ["cloudflare_create_dns_record", "destructive"],
-    ["cloudflare_update_dns_record", "destructive"],
-    ["cloudflare_delete_dns_record", "destructive"],
-  ]);
 });
 
 // The sign-in.

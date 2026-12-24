@@ -45,7 +45,7 @@ export async function connect(
       if (context.ownHosts) return context.ownHosts();
       throw new ToolError(
         "internal",
-        "DNS records can only be changed through the hosted app, which knows the ones it depends on.",
+        "This can only be changed through the hosted app, which knows the addresses that it depends on.",
       );
     },
   };

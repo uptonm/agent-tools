@@ -12,6 +12,7 @@ interface State {
   records: Record<string, FakeRecord[]>;
   tunnels: { id: string; name: string; status: string }[];
   routes: Map<string, Ingress[]>;
+  tunnelSettings: Map<string, object>;
   applications: FakeApplication[];
   serviceTokens: { id: string; client_id: string }[];
 }
@@ -167,6 +168,8 @@ export function createSetup(
           throw new Refusal(400, 1056, "The last rule must match all URLs");
         }
         state.routes.set(tunnelOf(id).id, ingress);
+        const { ingress: _routes, ...others } = Object(body.config);
+        state.tunnelSettings.set(tunnelOf(id).id, others);
         return { tunnel_id: id, config: body.config };
       },
     ),

@@ -243,7 +243,14 @@ const PRIVATE_LOOKS = [
   "assistant_get_error_log",
   "assistant_render_template",
   "beszel_get_container_logs",
+  "cloudflare_list_access_logins",
+  "cloudflare_list_email_addresses",
+  "cloudflare_list_email_rules",
+  "cloudflare_list_firewall_events",
   "protect_take_snapshot",
+  "unifi_get_client_dpi",
+  "unifi_get_voucher",
+  "unifi_list_vouchers",
 ];
 
 test("a private look always asks, and the owner reads what it's about", () => {

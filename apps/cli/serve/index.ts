@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import {
   HOME_BOX_PATHS,
   HOME_BOX_PORT,
@@ -14,6 +15,7 @@ import { readLogin, SIGNED_OUT } from "../saved-login";
 import { answer } from "./answer";
 import { codeId } from "./code-id";
 import { createLock, MAX_AHEAD_MS } from "./lock";
+import { addressesIn } from "./own-network";
 import { restartWhenReplaced } from "./replaced";
 import { searchOwnNetwork } from "./search";
 import { keepTunnelOpen } from "./tunnel";
@@ -83,7 +85,12 @@ export async function serve(argv: string[]): Promise<void> {
 
       const startedAt = performance.now();
       const { ask, id } = opened.request;
-      const { known, result } = await answer(ask, searchOwnNetwork);
+      const { known, result } = await answer(
+        ask,
+        searchOwnNetwork,
+        // Looked up each time, because it can move to another network.
+        addressesIn(networkInterfaces()),
+      );
       log(ask, result, startedAt);
       return new Response(
         sealReply(opened.token, id, { code: codeId, known, result }),

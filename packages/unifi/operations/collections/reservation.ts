@@ -5,8 +5,10 @@ import { byNumber, type Collection } from "./collection";
 import { ipToNumber, isInSubnet } from "./ip";
 import { networks } from "./network";
 
-const isReservation = (user: UnifiRecord) =>
-  user.use_fixedip === true || Boolean(user.fixed_ip);
+/** The controller keeps the address after somebody has turned it off. */
+export const isReservation = (user: UnifiRecord) =>
+  user.use_fixedip === true ||
+  (user.use_fixedip !== false && Boolean(user.fixed_ip));
 
 /** Fixed IP addresses. The controller keeps them on its list of known clients. */
 export const reservations: Collection = {

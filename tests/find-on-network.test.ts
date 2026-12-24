@@ -69,7 +69,9 @@ beforeAll(async () => {
     expect(await Bun.file(path).text()).toContain("function ownNeighbours()");
     await Bun.write(
       path,
-      `export const ownNeighbours = async () => ["${HOST}"];\n`,
+      `export const ownNeighbours = async () => ["${HOST}"];
+export const addressesIn = () => [];
+`,
     );
     // Sonos asks the whole network where a speaker is, as soon as its page is open.
     const sonos = join(repo, "packages/sonos/client.ts");
