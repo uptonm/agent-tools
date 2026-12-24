@@ -18,8 +18,7 @@ export interface Conditions {
 
 export const quoted = (value: string) =>
   `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
-const unquoted = (value: string) =>
-  value.slice(1, -1).replace(/\\(.)/g, "$1");
+const unquoted = (value: string) => value.slice(1, -1).replace(/\\(.)/g, "$1");
 
 const STRING = String.raw`"(?:[^"\\]|\\.)*"`;
 

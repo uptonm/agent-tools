@@ -92,12 +92,6 @@ export async function planApplication(
     readApplications(client, account),
     findPolicies(context, account, refs),
   ]);
-  const taken = now.find((each) => addressesOf(each).includes(address));
-  if (taken) {
-    throw refuse(
-      `The Access application ${taken.name} is in front of ${address} already. Change that one.`,
-    );
-  }
   const made: Application = {
     id: "new",
     name,
@@ -107,6 +101,12 @@ export async function planApplication(
     session_duration: session,
   };
   await guardOwnLocks(context, now, [...now, made], made);
+  const taken = now.find((each) => addressesOf(each).includes(address));
+  if (taken) {
+    throw refuse(
+      `The Access application ${taken.name} is in front of ${address} already. Change that one.`,
+    );
+  }
   return {
     description: lines(
       `Would create: ${describe(made)}`,
@@ -140,7 +140,7 @@ async function findApplication(context: CloudflareContext, ref: string) {
 }
 
 const rawSchema = z.looseObject({
-  scim_config: z.unknown(),
+  scim_config: z.unknown().optional(),
   destinations: z.array(z.looseObject({})).nullish(),
 });
 

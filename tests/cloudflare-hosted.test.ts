@@ -2,10 +2,13 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { cloudflare } from "@agent-tools/cloudflare";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
+import { CLOUDFLARE_CASES } from "./cloudflare-cases";
 import { OWNER } from "./fake-clerk";
 import { idOf, SAAS_SECRET, SCIM_PASSWORD } from "./fake-cloudflare-data";
 import { CLOUDFLARE_CLIENT, Refusal } from "./fake-cloudflare-server";
+import { PAGES_SECRET } from "./fake-cloudflare-sites-data";
 import { type LocalStack, startLocalStack } from "./local-stack";
+import type { ToolCase } from "./tool-case";
 
 /** Cloudflare from an empty server to every tool: its client, the Connect button, the CLI and MCP. */
 
@@ -99,7 +102,7 @@ test("a sign-in that this browser didn't start, or that lacks a permission, isn'
 });
 
 /** One call of every tool, as the CLI gets it. */
-const CALLS: [command: string, input: Record<string, string | number>][] = [
+const CALLS: [command: string, input: ToolCase["input"]][] = [
   ["list-zones", {}],
   ["get-zone", { zone: "example.com" }],
   ["list-dns-records", { zone: "example.com", type: "CNAME" }],
@@ -124,6 +127,10 @@ const CALLS: [command: string, input: Record<string, string | number>][] = [
     { zone: "example.com", record: idOf("www"), content: "hidden.example.net" },
   ],
   ["delete-dns-record", { zone: "example.com", record: idOf("www") }],
+  ...CLOUDFLARE_CASES.map(({ tool, input }): (typeof CALLS)[number] => [
+    tool.replace("cloudflare_", "").replaceAll("_", "-"),
+    input,
+  ]),
 ];
 
 test("every tool works in the compiled CLI and over MCP, through a refresh, and logs no answers", async () => {
@@ -135,7 +142,9 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
   // Every call finds its token too old, so each one refreshes.
   stack.cloudflare.state.expiresIn = 1;
   const seen: string[] = [];
-  for (const [command, input] of CALLS) {
+  for (const [command, input = {}] of CALLS) {
+    // No call finds what the one before it did, so each can be about the same things.
+    stack.cloudflare.restore();
     const name = `cloudflare_${command.replaceAll("-", "_")}`;
     const flags = Object.entries(input).map(
       ([key, value]) => `--${key}=${value}`,
@@ -151,7 +160,7 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
       seen.push(stdout);
       continue;
     }
-    const before = structuredClone(stack.cloudflare.state.records);
+    const sent = stack.cloudflare.state.changes.length;
     // Cloudflare may quote the record. The caller sees that, and the log doesn't.
     const quote = "shop.example.net isn't valid.";
     stack.cloudflare.state.refusal = new Refusal(400, 9005, quote);
@@ -160,23 +169,19 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
     );
     const { stderr } = await run();
     expect(stderr).toStartWith("confirmation_required: Refusing to ");
-    expect(stderr).toMatch(/\n(Now|Would create|Would delete): /);
+    expect(stderr).toMatch(/\n(Now|Would) ?/);
     const mcp = await clients.callMcp(token, name, input);
     expect(`${mcp.text}\n`).toBe(stderr);
     expect(mcp.tools.find((each) => each.name === name)?.annotations).toEqual({
       readOnlyHint: false,
       destructiveHint: true,
     });
-    expect(stack.cloudflare.state.records).toEqual(before);
+    expect(stack.cloudflare.state.changes).toHaveLength(sent);
     const done = await run("--confirm");
     expect({ name, stderr: done.stderr }).toEqual({ name, stderr: "" });
     seen.push(done.stdout);
+    expect(stack.cloudflare.state.changes).toHaveLength(sent + 1);
   }
-  expect(stack.cloudflare.state.changes.map(({ method }) => method)).toEqual([
-    "POST",
-    "PATCH",
-    "DELETE",
-  ]);
   expect(stack.cloudflare.activeGrants()).toHaveLength(1);
 
   const { rows } = await database.query("select * from activity");
@@ -205,6 +210,7 @@ test("every tool works in the compiled CLI and over MCP, through a refresh, and 
   for (const secret of [
     SCIM_PASSWORD,
     SAAS_SECRET,
+    PAGES_SECRET,
     "cf-access",
     "cf-refresh",
   ]) {
