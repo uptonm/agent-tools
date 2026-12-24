@@ -291,10 +291,19 @@ export const saveAnswer = (
     or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
   );
 
-/** Lets one that got stuck be tried again, as often as at first. */
-export const startOver = (decision: Decision, now: Date): Promise<boolean> =>
+/**
+ * Lets one that got stuck be carried out again, as often as at first. With
+ * `instead`, that's done and no longer what the owner said before. Only one
+ * gets it to go on: false when somebody else was first.
+ */
+export const resumeStuck = (
+  decision: Decision,
+  now: Date,
+  instead?: "drop",
+): Promise<boolean> =>
   move(decision, "stuck", {
     status: "answered",
+    ...(instead && { answer: instead }),
     tries: 0,
     nextTryAt: now,
     encryptedProblem: null,
@@ -351,13 +360,12 @@ export async function noteProblem(
     );
 }
 
-/** From now on it needs the owner again. For one that is stuck, this only says what's wrong now. */
+/** From now on it needs the owner again. */
 export const markStuck = (
   decision: Decision,
   problem: string,
-  from: "answered" | "stuck" = "answered",
 ): Promise<boolean> =>
-  move(decision, from, {
+  move(decision, "answered", {
     status: "stuck",
     nextTryAt: null,
     encryptedProblem: seal(key(), labelOf(decision, "problem"), problem),

@@ -18,8 +18,8 @@ import { time } from "./time";
 export type DecisionStatus =
   "waiting" | "answered" | "stuck" | "done" | "dropped" | "late" | "gone";
 
-/** What the owner said. `late` when they didn't, and its time was over. */
-export type AnswerKind = "yes" | "no" | "choice" | "late";
+/** What's carried out: what the owner said. `drop` instead, when that got stuck and they gave it up. `late` when they said nothing, and its time was over. */
+export type AnswerKind = "yes" | "no" | "choice" | "drop" | "late";
 
 /** What waits for the owner and isn't a tool call. */
 export const decisions = pgTable(

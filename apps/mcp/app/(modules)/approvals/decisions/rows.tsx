@@ -6,8 +6,7 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
-import type { Decision } from "../../../../db/decisions";
-import type { LookedUp } from "../../../../decisions/look";
+import type { Decision, LookedUp } from "../../../../decisions/look";
 import { agoAfter } from "../../../../server/time";
 import { Address, Name, UntrustedLine } from "../../../untrusted";
 import styles from "../inbox.module.css";

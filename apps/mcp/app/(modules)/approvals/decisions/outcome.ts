@@ -1,5 +1,5 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
-import type { Decision } from "../../../../db/decisions";
+import type { Decision } from "../../../../decisions/look";
 import { lengthOf } from "../../../../server/time";
 import { wordsOf } from "./views";
 
@@ -7,6 +7,7 @@ import { wordsOf } from "./views";
 export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
   const { saidYes, saidNo } = wordsOf(kind);
   if (saved?.answer === "late") return "Nobody answered";
+  if (saved?.answer === "drop") return "You dropped this";
   return saved?.answer === "no" ? saidNo : saidYes;
 }
 
@@ -27,7 +28,7 @@ export function outcomeOf(decision: Decision): Outcome {
         : { text: `${said}, and it's done.`, tone: "success", short: said };
     case "dropped":
       return {
-        text: "You dropped this. Your answer wasn't carried out.",
+        text: "You dropped this. Your answer isn't tried again.",
         tone: "neutral",
         short: "You dropped it",
       };

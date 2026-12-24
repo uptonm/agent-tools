@@ -1,7 +1,6 @@
 import { Avatar, InlineAlert } from "@agent-tools/design-kit";
 import { type ReactNode, useId } from "react";
-import { LONGEST_SENTENCE } from "../../../../decisions/decide";
-import type { Choice } from "../../../../decisions/kind";
+import { type Choice, LONGEST_SENTENCE } from "../../../../decisions/kind";
 import type { LookedUp } from "../../../../decisions/look";
 import { OneOf } from "../../../../design/one-of";
 import { Stack } from "../../../../design/page";
@@ -40,7 +39,7 @@ export function OneDecision({
   const formId = useId();
   const { id, kind, title, shown, createdAt } = decision;
   const { from, line, words, choices, details } = shown ?? {};
-  const { Details, name } = viewOf(kind);
+  const { Details, name, theirs } = viewOf(kind);
   const Title = isAlone ? "h1" : "h2";
   const buttons = <Buttons decision={decision} formId={formId} />;
   const canPress = Object.values(decision.can).some(Boolean);
@@ -105,8 +104,9 @@ export function OneDecision({
         )}
         {(from || choices?.some((each) => each.from)) && (
           <p className="ls-help">
-            An agent chooses its own name and writes what stands in a box.
-            Nothing in there is from Agent Tools.
+            An agent chooses its own name, and writes{" "}
+            {theirs && `${theirs} and `}what stands in a box. Nothing in there
+            is from Agent Tools.
           </p>
         )}
       </Stack>
@@ -165,7 +165,10 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   }
   if (status === "answered") {
     return (
-      <InlineAlert tone="warning" title="Not saved yet">
+      <InlineAlert
+        tone="warning"
+        title={saved?.answer === "drop" ? "Not dropped yet" : "Not saved yet"}
+      >
         {said}
         {problem === undefined ? ". " : ", but it didn't work: "}
         {problem !== undefined && <Untrusted text={problem} />}
@@ -178,7 +181,7 @@ function HowItIs({ decision }: { decision: LookedUp }) {
   }
   if (status === "stuck") {
     return (
-      <InlineAlert tone="danger" title={`${said}, but it couldn't be saved:`}>
+      <InlineAlert tone="danger" title={`${said}, but it didn't finish:`}>
         <Untrusted text={problem ?? "Nobody knows why."} />
         <p className={request.next}>
           Nothing more happens by itself. Try again does the same once more.
@@ -257,7 +260,10 @@ function Buttons({
   );
 }
 
-/** A card for each answer, of which the owner picks one. The form is where the buttons are. */
+/**
+ * A card for each answer, of which the owner picks one. None is picked before:
+ * the first is only the one that came first. The form is where the buttons are.
+ */
 function Choices({
   formId,
   choices,
@@ -269,8 +275,8 @@ function Choices({
 }) {
   return (
     <fieldset className={styles.choices}>
-      <legend className="ls-sr">Pick one</legend>
-      {choices.map(({ value, label, from, words }, index) => (
+      <legend className={styles.ask}>Pick one</legend>
+      {choices.map(({ value, label, from, words }) => (
         <div key={value} className={styles.choice}>
           <TitledCard
             title={
@@ -281,7 +287,7 @@ function Choices({
                   form={formId}
                   name="choice"
                   value={value}
-                  defaultChecked={index === 0}
+                  required
                 />
                 {label ?? (from && <Name text={from.name} />)}
                 {from && (

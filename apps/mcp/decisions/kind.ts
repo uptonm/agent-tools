@@ -5,10 +5,13 @@ import type { Notice } from "../notify/notify";
  * a spec. Each kind of it has one entry in `decision-kinds.ts`.
  */
 
+/** As many characters as the owner's sentence has room for. */
+export const LONGEST_SENTENCE = 2_000;
+
 /** One decision, for the kind that it belongs to. */
 export interface Asked {
   readonly userId: string;
-  /** The decision's own ID. Its page is `/approvals/<id>`. */
+  /** The decision's own ID. Its page is `/approvals/<id>`. While this one is carried out, a new one about the same thing can wait. */
   readonly id: string;
   /** What it's about, by the ID that its module gave it. */
   readonly about: string;
@@ -32,9 +35,13 @@ export interface Choice {
   readonly words?: string;
 }
 
-/** What the owner is shown, as things are now. An answer only counts for exactly this. */
+/**
+ * What the owner is shown, as things are now. An answer only counts for
+ * exactly this. So as long as nothing changed, `show` returns exactly the same
+ * each time, in the same order. With "2 hours ago" in it, no answer would ever count.
+ */
 export interface Shown<Details = unknown> {
-  /** In Agent Tools' own words, such as "Change Backups". Nothing here is an agent's. */
+  /** In Agent Tools' own words, such as "Change Backups". An agent's words don't belong here. If it's the name of something that an agent made, its view says so in `theirs`. */
   readonly title: string;
   /** Which agent asks. Left out when none does. */
   readonly from?: Asker;
@@ -45,9 +52,9 @@ export interface Shown<Details = unknown> {
   /** Instead of a yes, one of these. */
   readonly choices?: readonly Choice[];
   /**
-   * Says exactly what this is, for a kind that has to know it once the owner
-   * answered: such as the IDs of the suggestions that they were shown. More of
-   * them can come before the answer is carried out.
+   * Says exactly what this is, such as the IDs of the suggestions that the
+   * owner is shown. Everything that can change needs one: its kind gets it
+   * back with the answer, and has to compare it.
    */
   readonly version?: string;
   /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. Its view, next to the Approvals page, shows it. */
@@ -58,24 +65,40 @@ export interface Shown<Details = unknown> {
  * What a kind of decision looks like, and what each answer does.
  *
  * An answer is saved first and then carried out: at once, and up to four times
- * more in the next 17 hours if that fails. It's also repeated when it had
- * worked and the server stopped before it could note that. So `yes`, `choose`
- * and `no` each have to notice that it's done already, and then return.
+ * more in the next 17 hours if that fails. Any error counts as "try again
+ * later". `NotAgain` says that it won't help. Each of them may `ask` for the
+ * next decision, also about the same thing.
  *
- * Any error counts as "try again later". `NotAgain` says that it won't help.
+ * Only the kind can take care of these, each time that it carries something out:
  *
- * Each of them may `ask` for the next decision, also about the same thing.
+ * 1. It can be done already. It's repeated when it had worked and the server
+ *    stopped before it could note that. Then return, and do nothing.
+ * 2. Otherwise, what the owner answered can be different by now. It can change
+ *    between `show` and the moment when the answer is saved, and before each
+ *    try. So `yes`, `choose` and `no` compare `asked.version` with what's there,
+ *    and throw `NotAgain` when it isn't the same.
+ * 3. Two can run at the same time. A try is given up after 30 seconds, and what
+ *    it started goes on, next to the following one. So look and change in one
+ *    step, such as a commit onto the version that was looked at.
+ * 4. It can be an old question, while a new one about the same thing waits.
+ *    That's mostly so for `late`. `asked.id` says which one is meant, so leave
+ *    the new one alone.
  */
 export interface DecisionKind<Details = unknown> {
-  /** Undefined only once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. After an error it stays, and says what's wrong. */
+  /** Undefined only once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. After an error it stays, and says what's wrong. It has 5 seconds. */
   show(asked: Asked): Promise<Shown<Details> | undefined>;
   /** Left out when the owner can't just say yes. */
   yes?(asked: Asked): Promise<void>;
   /** For `Shown.choices`. The choice was one of them when the owner answered. */
   choose?(asked: Asked, choice: string): Promise<void>;
-  /** With the owner's own sentence, if they wrote one. Left out when they can't say no. */
+  /** With the owner's own sentence, if they wrote one: `LONGEST_SENTENCE` at most. Left out when they can't say no. */
   no?(asked: Asked, why: string | undefined): Promise<void>;
-  /** When an answer can't be carried out and the owner drops it. Whatever still waits for it is free again. It can be repeated too. */
+  /**
+   * When an answer got stuck and the owner drops it. Whatever still waits for
+   * it is free again. It's tried as often as an answer, and after that it's
+   * dropped without this. It can come after the answer worked, if nobody could
+   * note that, or while a try still runs.
+   */
   dropped?(asked: Asked): Promise<void>;
   /** When its time is over and nobody answered. It's not a yes, so it may never do what only the owner decides. */
   late?(asked: Asked): Promise<void>;
@@ -86,9 +109,9 @@ export class NotAgain extends Error {}
 
 /** What a module says when it puts something in front of the owner. */
 export interface NewDecision {
-  /** Its entry in `decision-kinds.ts`. */
+  /** Its entry in `decision-kinds.ts`. Anybody who reads the table can read this and `about`, so nothing private is in them. */
   readonly kind: string;
-  /** The module's own ID for it. While one waits, asking about the same again changes nothing. */
+  /** The module's own ID for it, and not a name or a path. While one waits, asking about the same again changes nothing. */
   readonly about: string;
   /** For the notification. `Notice` says what each part is, such as `from` for the agent's name. The title starts with what it is: "Suggestion: Backups". */
   readonly notice: Pick<Notice, "title" | "from" | "text">;

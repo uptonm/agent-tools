@@ -6,17 +6,14 @@ import {
   listDecisions,
   readDecision,
 } from "../db/decisions";
+import type { DecisionStatus } from "../db/schema/decisions";
+import { inTime, PATIENCE_TO_SHOW_MS, problemOf } from "./failures";
 import type { Shown } from "./kind";
-import {
-  askedOf,
-  inTime,
-  kindNames,
-  kindOf,
-  PATIENCE_TO_SHOW_MS,
-  problemOf,
-} from "./kinds";
+import { askedOf, kindNames, kindOf } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
+
+export type { Decision };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -45,18 +42,18 @@ const seenOf = ({ id }: Decision, shown: Shown): string =>
     .update(JSON.stringify([id, shown]))
     .digest("hex");
 
+/** Where it is. `clock` may not have noted yet that its time is over. */
+export const statusOf = ({ status, endsAt }: Decision): DecisionStatus =>
+  status === "waiting" && endsAt && endsAt <= new Date() ? "late" : status;
+
 /** Looks up what a decision is about, unless it's over. When there's nothing left to decide, that ends it. */
 export async function lookUp(decision: Decision): Promise<LookedUp> {
   const kind = kindOf(decision);
-  const { endsAt } = decision;
-  // `clock` may not have noted yet that its time is over.
-  const isLate =
-    decision.status === "waiting" && !!endsAt && endsAt <= new Date();
-  const isWaiting = decision.status === "waiting" && !isLate;
-  const isStuck = decision.status === "stuck" && kind !== undefined;
-  const isOpen = isWaiting || isStuck || decision.status === "answered";
   let { problem } = decision;
-  let status = isLate ? "late" : decision.status;
+  let status = statusOf(decision);
+  const isWaiting = status === "waiting";
+  const isStuck = status === "stuck" && kind !== undefined;
+  const isOpen = isWaiting || isStuck || status === "answered";
   let shown: Shown | undefined;
   try {
     const show = async () =>
@@ -124,4 +121,13 @@ export async function findDecision(
 ): Promise<LookedUp | undefined> {
   const decision = await readDecision(userId, id);
   return decision && kindOf(decision) ? lookUp(decision) : undefined;
+}
+
+/** What its notification called it, for the page's own title. Looks nothing up, so nobody waits for that. */
+export async function findTitle(
+  userId: string,
+  id: string,
+): Promise<string | undefined> {
+  const decision = await readDecision(userId, id);
+  return decision && kindOf(decision) ? decision.title : undefined;
 }

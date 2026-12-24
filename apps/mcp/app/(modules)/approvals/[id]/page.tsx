@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import { findToolIn } from "../../../../calls/run-tool";
 import { readRequest } from "../../../../db/approvals";
-import { readDecision } from "../../../../db/decisions";
+import { findTitle } from "../../../../decisions/look";
 import { quoted } from "../../../../notify/quoted";
 import { titleOf } from "../../../../services/words";
 import { notSavedIn } from "../decisions/outcome";
@@ -34,8 +34,7 @@ export async function generateMetadata({ params }: Props) {
     const about = action ? ` ${quoted(action, ACTION_CHARACTERS)}` : "";
     return { title: `${titleOf(service, tool)}${about}` };
   }
-  const decision = id && (await readDecision(userId, id));
-  return { title: decision ? decision.title : "Request" };
+  return { title: (id && (await findTitle(userId, id))) || "Request" };
 }
 
 /** One request or decision, with an address of its own. Opening it decides nothing. */

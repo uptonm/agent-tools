@@ -140,12 +140,14 @@ beforeEach(async () => {
     yes: does("yes"),
     no: does("no"),
     choose: does("choose"),
+    dropped: does("dropped"),
   };
   app.views.gate = { group: "Gates", name: "Gate", icon: "user", words: WORDS };
   app.views.suggestion = {
     group: "Suggestions",
     name: "Suggestion",
     icon: "file",
+    theirs: "the new text after the plus",
     Details,
   };
 });
@@ -242,8 +244,15 @@ test("shows who asks, why, and what the kind adds", async () => {
   expect(text).toContain("|Why it asks|It was late on 9 nights.|");
   expect(text).toContain("Kept for 30 days");
   expect(text).toMatch(/\|Deny\|Approve\|/);
-  // An agent's words are in the box for that.
+  // An agent's words are in the box for that, or its kind says where else.
   expect(html).toMatch(/class="untrusted"[^>]*>It was late on 9 nights\./);
+  expect(text).toContain(
+    "|An agent chooses its own name, and writes the new text after the plus and what stands in a box. Nothing",
+  );
+  Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  expect(await see(id)).toContain(
+    "|An agent chooses its own name, and writes what stands in a box. Nothing",
+  );
 });
 
 test("an agent's words stay words", async () => {
@@ -299,7 +308,13 @@ test("one of several is picked in a card of its own", async () => {
   expect(form).toBeTruthy();
   const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
   expect(radios).toHaveLength(2);
-  for (const radio of radios) expect(radio).toContain(`form="${form}"`);
+  for (const radio of radios) {
+    expect(radio).toContain(`form="${form}"`);
+    // Nothing is picked before the owner does, and the browser asks for it.
+    expect(radio).toContain('required=""');
+    expect(radio).not.toContain("checked");
+  }
+  expect(await press("choose", id)).toBe(`/approvals/${id}?notSaved=refused`);
   expect(await press("choose", id, { choice: "c" })).toBe(
     `/approvals/${id}?notSaved=refused`,
   );
@@ -357,7 +372,7 @@ test("doesn't look done until it is", async () => {
   }
   expect(done).toHaveLength(5);
   const stuck = await see(id);
-  expect(stuck).toContain("|You denied, but it couldn't be saved:|");
+  expect(stuck).toContain("|You denied, but it didn't finish:|");
   expect(stuck).toContain("|GitHub is down.|");
   expect(stuck).toContain("|Not saved|");
   expect(stuck).toMatch(/\|Drop it\|Try again\|/);
@@ -367,9 +382,20 @@ test("doesn't look done until it is", async () => {
   whileDoing = fails(new NotAgain("The file is gone."));
   await app.runDue(new Date(now + 15 * MINUTE));
   expect(await see(id)).toContain("|The file is gone.|");
+  // Dropping it isn't done either until its kind let go of it.
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
   await press("dropIt", id);
+  const dropping = await see(id);
+  expect(dropping).toContain("|Not dropped yet|");
+  expect(dropping).toContain(
+    "|You dropped this, but it didn't work:|GitHub is down.|",
+  );
+  expect(dropping).not.toContain("You wrote:");
+  expect(dropping).not.toMatch(/\|(Deny|Approve|Try again|Drop it)\|/);
+  whileDoing = async () => {};
+  await app.runDue(new Date(Date.now() + 15 * MINUTE));
   const dropped = await see(id);
-  expect(dropped).toContain("|You dropped this. Your answer wasn't");
+  expect(dropped).toContain("|You dropped this. Your answer isn't tried");
   expect(dropped).toContain("|You dropped it, just now|");
 });
 

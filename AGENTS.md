@@ -151,7 +151,7 @@ What an agent or a machine calls itself is plain text, with `Name`, and an agent
 
 ## Change the hosted app
 
-- **A folder of `apps/mcp` has one job, and is named after it.** `apps/mcp/may-import.json` says what each one may import: a whole folder, or one file of it. `tests/may-import.test.ts` fails at anything else, and at an entry that nothing uses. When you need a new entry, first ask whether the code belongs somewhere else. Pages and routes, in `app`, put the folders together and may import all of them.
+- **A folder of `apps/mcp` has one job, and is named after it.** `apps/mcp/may-import.json` says what each one may import: a whole folder, or one file of it. `tests/may-import.test.ts` fails at anything else, and at an entry that nothing uses. `db` doesn't include `db/decisions`, because that can save an answer that only the owner may give: only `decisions` and `jobs` name it, and pages use `decisions/look`. When you need a new entry, first ask whether the code belongs somewhere else. Pages and routes, in `app`, put the folders together and may import all of them.
 - **What gets a level** is in `toolboxes.ts`, and what runs by itself in `jobs.ts`. `clock` looks every 15 minutes and runs what's due there, once. A folder that many use must not know who uses it, so add to these lists instead of naming one part in another.
 - **A tool that changes something shows first what it changes.** `definePlannedTool`, from `@agent-tools/internal`, takes a `plan` that only reads and returns a `description` and `apply`. `refuse`, `lines`, `count`, `describeChanges` and `ALREADY` are next to it. A connector gives it its own `connect` once, as `defineVercelChange` does.
 

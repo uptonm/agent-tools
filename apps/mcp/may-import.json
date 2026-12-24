@@ -68,7 +68,13 @@
     "server"
   ],
   "inbox": ["approvals", "decisions"],
-  "jobs": ["clock", "connect/renew", "db", "decisions/carry-out"],
+  "jobs": [
+    "clock",
+    "connect/renew",
+    "db",
+    "db/decisions",
+    "decisions/carry-out"
+  ],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],

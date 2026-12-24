@@ -37,6 +37,12 @@ export interface DecisionView<Details = unknown> {
   readonly icon: string;
   readonly words?: Partial<Words>;
   /**
+   * What an agent wrote that isn't in a box, in `Details` or in the title: "the
+   * new text after the plus". The page says whose it is, so it needs a mark or
+   * a place that this can name.
+   */
+  readonly theirs?: string;
+  /**
    * What only this kind has, between who asks and the buttons. With a `choice`,
    * it's for the card of that one. It shows nothing that isn't in `details`,
    * because the owner's answer only counts for that. It decides nothing either.
