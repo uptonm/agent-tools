@@ -1,4 +1,5 @@
 import { Icon } from "../design/icon";
+import { Mark } from "../design/mark";
 import { AccountActions, AccountEmail } from "./account-actions";
 import { type Module, SECTIONS } from "./modules";
 import { NavLink } from "./nav-link";
@@ -11,11 +12,9 @@ function AccountMenu() {
   return (
     <>
       <button type="button" className={styles.account} popoverTarget={MENU}>
-        <span className={styles.mark} aria-hidden>
-          AT
-        </span>
+        <Mark size={20} />
         Agent Tools
-        <Icon name="chevron-down" size={12} />
+        <Icon name="chevron-down" size={12} className={styles.chevron} />
         <span className="visually-hidden">, account</span>
       </button>
       <div id={MENU} popover="auto" className={styles.menu}>

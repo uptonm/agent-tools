@@ -353,6 +353,42 @@ test.each(["/connectors", "/home-box", "/machines", "/agents", "/activity"])(
   },
 );
 
+test("the icons and what a shared link shows load without signing in", async () => {
+  const page = await (await createBrowser().open("/not-allowed")).text();
+  const tags = page.match(/<(?:link|meta)[^>]*>/g) ?? [];
+  /** The address in the first tag with these words. */
+  const addressIn = (words: string) =>
+    tags
+      .find((tag) => tag.includes(words))
+      ?.match(/(?:href|content)="([^"]+)"/)?.[1] ?? "";
+  const open = async (address: string) => {
+    const { pathname, search } = new URL(address, stack.app);
+    const response = await fetch(new URL(pathname + search, stack.app), {
+      redirect: "manual",
+    });
+    expect([address, response.status]).toEqual([address, 200]);
+    return response;
+  };
+  for (const [words, type] of [
+    ['href="/favicon.ico', "image/x-icon"],
+    ['type="image/svg+xml"', "image/svg+xml"],
+    ['rel="apple-touch-icon"', "image/png"],
+    ['property="og:image"', "image/png"],
+  ] as const) {
+    const { headers } = await open(addressIn(words));
+    expect(headers.get("content-type")).toBe(type);
+  }
+  expect(addressIn('property="og:title"')).toBe("Agent Tools");
+  expect(addressIn('property="og:description"')).toBe(
+    "One set of tools for every agent.",
+  );
+  const manifest = await (await open(addressIn('rel="manifest"'))).json();
+  expect(manifest.icons).toHaveLength(3);
+  for (const { src, type } of manifest.icons) {
+    expect((await open(src)).headers.get("content-type")).toBe(type);
+  }
+});
+
 test("no other site can show our pages in a frame, or press a button on them", async () => {
   const machine = await createSignedInMachine();
   const owner = createBrowser(OWNER);

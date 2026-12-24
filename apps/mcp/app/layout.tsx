@@ -5,8 +5,14 @@ import "../design/base.css";
 import { fontVariables } from "../design/fonts";
 import "./clerk.css";
 
+const NAME = "Agent Tools";
+const description = "One set of tools for every agent.";
+
+// The icons, the manifest and the picture for a shared link are files in this folder.
 export const metadata: Metadata = {
-  title: { default: "Agent Tools", template: "%s · Agent Tools" },
+  title: { default: NAME, template: `%s · ${NAME}` },
+  description,
+  openGraph: { type: "website", siteName: NAME, title: NAME, description },
 };
 
 export const viewport: Viewport = {
