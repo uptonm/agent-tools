@@ -17,7 +17,7 @@ packages/catalog   the one list of connectors and their tools
 packages/graphite  Graphite's gt, and
 packages/tts       text to speech: these two run inside the CLI, on the machine that calls them
 packages/<service> one connector each: client.ts (the only file that talks to the service), operations/, tools/
-docs/setup.md      what each connector needs from its service
+docs/setup.md      the steps to connect everything, in order
 scripts            writes docs/parity.md, the list of what's ported from home
 lint               the Biome rule that keeps connectors from reading keys themselves
 tests              end-to-end tests, and the local stack they run on
