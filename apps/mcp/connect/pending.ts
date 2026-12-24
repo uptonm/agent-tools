@@ -38,7 +38,7 @@ const flowOf = (flow: string | Flow) =>
 const cookieOf = ({ name }: Flow) => `sign-in-${name}`;
 
 /** Where this app lives, as the browser sees it. */
-async function appAddress(): Promise<string> {
+export async function appAddress(): Promise<string> {
   const incoming = await headers();
   const protocol = incoming.get("x-forwarded-proto") ?? "https";
   return `${protocol}://${incoming.get("host")}`;

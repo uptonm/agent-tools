@@ -6,7 +6,6 @@ import {
   expect,
   test,
 } from "bun:test";
-import { createHash } from "node:crypto";
 import {
   chmod,
   link as hardLink,
@@ -20,65 +19,32 @@ import {
 } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { buildCli, startServe } from "./cli-binary";
+import { startServe } from "./cli-binary";
+import { CLI_FILE, createCliReleases, digestOf } from "./cli-releases";
 import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
-import { startFakeReleaseStorage } from "./fake-release-storage";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 let stack: LocalStack;
 let clients: Awaited<ReturnType<typeof createClients>>;
-let storage: Awaited<ReturnType<typeof startFakeReleaseStorage>>;
-let githubApp: ReturnType<LocalStack["github"]["register"]>["app"];
-let v1: string;
-let v2: string;
+let releases: Awaited<ReturnType<typeof createCliReleases>>;
 const folders: string[] = [];
-
-const FILE = `agent-tools-${process.platform}-${process.arch}`;
-const digestOf = async (path: string) =>
-  `sha256:${createHash("sha256")
-    .update(await Bun.file(path).bytes())
-    .digest("hex")}`;
-
-async function publish(tag: string, path: string, digest?: string) {
-  const file = {
-    name: FILE,
-    digest: digest ?? (await digestOf(path)),
-    sign: () => storage.sign(path),
-  };
-  stack.github.publishCli({ tag, files: [file] });
-}
 
 beforeAll(async () => {
   stack = await startLocalStack();
   clients = await createClients(stack);
-  storage = await startFakeReleaseStorage({
-    key: join(stack.folder, "key.pem"),
-    cert: stack.clerk.certificate,
-  });
-  [v1, v2] = [join(stack.folder, "v1"), join(stack.folder, "v2")];
-  await buildCli(v1, undefined, 1);
-  await buildCli(v2, undefined, 2);
-  await chmod(v1, 0o750);
-  const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
-  githubApp = app;
-  githubApp.isInstalled = true;
-  await stack.deploy({ github: { appId: String(app.id), privateKey: pem } });
+  releases = await createCliReleases(stack);
 }, 90_000);
 
-beforeEach(async () => {
-  storage.state.download = "works";
-  storage.state.asked = [];
-  await publish("v2", v2);
-});
+beforeEach(() => releases.reset());
 
 afterEach(async () => {
   for (const folder of folders.splice(0)) await rm(folder, { recursive: true });
 });
 
 afterAll(async () => {
-  await storage.stop();
+  await releases.stop();
   await stack.stop();
 }, 20_000);
 
@@ -89,17 +55,13 @@ async function installV1({ isSignedIn = true } = {}) {
   await mkdir(real);
   const file = join(real, "agent-tools-file");
   // Not a copy: the CLI is 160 MB, and /tmp may be small.
-  await hardLink(v1, file);
+  await hardLink(releases.v1, file);
   folders.push(folder);
   const link = join(folder, "agent-tools");
   await symlink(file, link);
   const options = {
     cli: link,
-    env: {
-      HTTPS_PROXY: storage.proxy,
-      NO_PROXY: "127.0.0.1,localhost",
-      NODE_EXTRA_CA_CERTS: stack.clerk.certificate,
-    },
+    env: releases.env,
   };
   const machine = isSignedIn
     ? await clients.createSignedInMachine(options)
@@ -139,18 +101,18 @@ test("upgrade replaces the file behind a link, and then there's nothing to do", 
     "Already up to date: v2.\n",
   );
   // An old answer never takes it back.
-  await publish("v1", v1);
+  await releases.publish("v1", releases.v1);
   expect((await machine.run("upgrade")).stdout).toBe(
     "Already up to date: v2.\n",
   );
-  expect(storage.state.asked).toHaveLength(1);
+  expect(releases.storage.state.asked).toHaveLength(1);
 });
 
 const NOTHING_CHANGED = "so nothing was changed. Try again.\n";
 
 test("a wrong checksum changes nothing", async () => {
   const { machine, expectRelease } = await installV1();
-  await publish("v2", v2, `sha256:${"0".repeat(64)}`);
+  await releases.publish("v2", releases.v2, `sha256:${"0".repeat(64)}`);
   expect(await machine.run("upgrade")).toMatchObject({
     exitCode: 1,
     stderr: `upstream: The download doesn't match its checksum, ${NOTHING_CHANGED}`,
@@ -160,7 +122,7 @@ test("a wrong checksum changes nothing", async () => {
 
 test("a download that stops halfway changes nothing", async () => {
   const { machine, expectRelease } = await installV1();
-  storage.state.download = "stops";
+  releases.storage.state.download = "stops";
   expect(await machine.run("upgrade")).toMatchObject({
     exitCode: 1,
     stderr: `upstream: The download stopped before it was complete, ${NOTHING_CHANGED}`,
@@ -170,7 +132,7 @@ test("a download that stops halfway changes nothing", async () => {
 
 test("ctrl-c halfway changes nothing and cleans up", async () => {
   const { machine, real, expectRelease } = await installV1();
-  storage.state.download = "stalls";
+  releases.storage.state.download = "stalls";
   const child = machine.start(["upgrade"]);
   while ((await readdir(real)).length < 2) await Bun.sleep(20);
   child.kill("SIGINT");
@@ -180,7 +142,7 @@ test("ctrl-c halfway changes nothing and cleans up", async () => {
 
 test("a file that isn't the release it should be is not installed", async () => {
   const { machine, expectRelease } = await installV1();
-  await publish("v3", v2);
+  await releases.publish("v3", releases.v2);
   expect((await machine.run("upgrade")).stderr).toBe(
     "internal: v3 doesn't start on this machine, so nothing was changed.\n",
   );
@@ -196,7 +158,7 @@ test("a folder that isn't writable gets the command to run, and no download", as
   // The printed command works. `env` alone here, because tests have no sudo.
   const command = stderr.split("\n")[1] ?? "";
   expect(command).toStartWith(`sudo env HOME='${machine.home}' '`);
-  expect(storage.state.asked).toEqual([]);
+  expect(releases.storage.state.asked).toEqual([]);
   await expectRelease("v1");
   await chmod(real, 0o755);
   const again = Bun.spawn(["sh", "-c", command.replace("sudo ", "")], {
@@ -244,7 +206,7 @@ test("a signed-out or revoked machine gets no address", async () => {
       expect(await response.text()).toBe("Signed out");
     }
   }
-  expect(storage.state.asked).toEqual([]);
+  expect(releases.storage.state.asked).toEqual([]);
 });
 
 test("a caller chooses a platform and nothing else, and sees no credential", async () => {
@@ -277,20 +239,20 @@ test("it says why when the server can't get at the releases", async () => {
   const { machine, expectRelease } = await installV1();
   const why = async () => (await machine.run("upgrade")).stderr;
 
-  githubApp.isInstalled = false;
+  releases.githubApp.isInstalled = false;
   expect(await why()).toBe(
     "missing_key: The server's GitHub App can't read uptonm/agent-tools. The owner adds that repo to the App at https://github.com/settings/installations.\n",
   );
-  githubApp.isInstalled = true;
+  releases.githubApp.isInstalled = true;
 
-  githubApp.permissions = { metadata: "read" };
+  releases.githubApp.permissions = { metadata: "read" };
   expect(await why()).toStartWith(
     "unauthorized: The GitHub App is missing a permission: Contents (read).",
   );
-  githubApp.permissions = PERMISSIONS;
+  releases.githubApp.permissions = PERMISSIONS;
 
   // Somewhere that isn't GitHub's storage.
-  const file = { name: FILE, digest: await digestOf(v2) };
+  const file = { name: CLI_FILE, digest: await digestOf(releases.v2) };
   const sign = () => "https://example.com/agent-tools?sig=SECRET";
   stack.github.publishCli({ tag: "v2", files: [{ ...file, sign }] });
   const refused = await why();
@@ -300,7 +262,7 @@ test("it says why when the server can't get at the releases", async () => {
   expect(await why()).toBe(
     "not_found: GitHub has no release of uptonm/agent-tools, or the App can't see it.\n",
   );
-  await publish("v2", v2);
+  await releases.publish("v2", releases.v2);
   await expectRelease("v1");
 });
 

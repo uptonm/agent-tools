@@ -415,6 +415,19 @@ test.each(["jwt", "opaque"] as const)(
       const response = await ask(path, token, init);
       expect([path, response.status]).toEqual([path, 401]);
     }
+    // This one goes by a code from the Machines page. A token is no code.
+    const install = await fetch(new URL("/api/cli/install", stack.app), {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: new URLSearchParams({
+        code: "0".repeat(40),
+        platform: "linux-x64",
+      }),
+    });
+    expect([install.status, await install.text()]).toEqual([
+      403,
+      "This command was used already, or it's too old. Make a new one on the Machines page.\n",
+    ]);
     // These two are for everybody. One only says where the CLI signs in, and
     // the other answers nothing.
     const cleanUp = await ask("/api/clean-up", token, get);
@@ -432,6 +445,7 @@ test.each(["jwt", "opaque"] as const)(
         ...Object.keys(refused),
         ".well-known/oauth-protected-resource/api/mcp",
         "api/clean-up",
+        "api/cli/install",
         "api/cli/sign-in",
         "api/mcp",
         "approvals/[id]/file/[name]",

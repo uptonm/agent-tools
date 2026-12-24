@@ -1,7 +1,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOwner } from "../../auth/clerk";
+import { INSTALL_CODE_MINUTES } from "../../db/install-codes";
 import { listMachines, revokeMachine } from "../../db/machines";
+import { InstallCommand } from "./install-command";
 
 async function revoke(form: FormData) {
   "use server";
@@ -46,10 +48,13 @@ export default async function Machines() {
           ))}
         </tbody>
       </table>
+      <h2>Add a machine</h2>
       <p>
-        Add a machine: run <code>agent-tools login</code> on it, then open the
-        link it prints and approve.
+        The command installs the CLI in <code>~/.local/bin</code>, on Linux or a
+        Mac with Apple silicon. Then it prints a link: open it and approve. If
+        the CLI is there already, run <code>agent-tools login</code>.
       </p>
+      <InstallCommand minutes={INSTALL_CODE_MINUTES} />
     </>
   );
 }

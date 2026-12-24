@@ -94,12 +94,7 @@ The old version keeps serving while a migration runs, so write migrations that i
 
 `upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
 
-v18 and older have no `upgrade`. To install a release over one of those, on Linux x64 for example:
-
-```sh
-gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools --clobber
-chmod +x agent-tools
-```
+To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too.
 
 ## Add a tool or a connector
 

@@ -57,6 +57,13 @@
       "when": 1798081803676,
       "tag": "0007_refused_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798082931561,
+      "tag": "0008_install_codes",
+      "breakpoints": true
     }
   ]
 }
