@@ -10,6 +10,7 @@ export type Service =
   | "tts"
   | "google"
   | "github"
+  | "cloudflare"
   | "beszel"
   | "unifi"
   | "sonos"

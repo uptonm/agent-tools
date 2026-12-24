@@ -10,6 +10,7 @@
   "dependencies": {
     "@agent-tools/assistant": "workspace:*",
     "@agent-tools/beszel": "workspace:*",
+    "@agent-tools/cloudflare": "workspace:*",
     "@agent-tools/discord": "workspace:*",
     "@agent-tools/github": "workspace:*",
     "@agent-tools/graphite": "workspace:*",

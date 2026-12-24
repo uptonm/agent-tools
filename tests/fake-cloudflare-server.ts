@@ -1,0 +1,456 @@
+import { createHash, randomBytes } from "node:crypto";
+import {
+  ACCOUNT,
+  createApplications,
+  createPolicies,
+  createRecords,
+  createRoutes,
+  createServiceTokens,
+  createTunnels,
+  createZones,
+  type FakeRecord,
+} from "./fake-cloudflare-data";
+
+/**
+ * Stands in for Cloudflare's sign-in and its API. Refusals are what the real
+ * ones answered to a made-up client and token on 2026-12-24, or what the docs
+ * say. Which scopes open which address follows the generated definitions in
+ * github.com/cloudflare/mcp.
+ */
+
+const secret = (kind: string) => `${kind}-${randomBytes(12).toString("hex")}`;
+
+interface Grant {
+  scopes: string[];
+  isEnded: boolean;
+}
+
+class Refusal extends Error {
+  readonly status: number;
+  readonly code: number;
+  constructor(status: number, code: number, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+type Handler = (request: {
+  parts: string[];
+  query: URLSearchParams;
+  body: Record<string, unknown>;
+}) => unknown;
+
+interface Route {
+  method: string;
+  path: RegExp;
+  /** Any one of these is enough. */
+  scopes: string[];
+  handle: Handler;
+}
+
+/** What a list returns: the wrapper pages it. */
+class List {
+  readonly items: readonly unknown[];
+  constructor(items: readonly unknown[]) {
+    this.items = items;
+  }
+}
+
+const ADDRESSES = ["A", "AAAA", "CNAME"];
+
+export function startFakeCloudflareApi() {
+  const app = {
+    clientId: "cloudflare-client",
+    clientSecret: secret("client-secret"),
+    grantTypes: ["authorization_code", "refresh_token"],
+  };
+  const codes = new Map<
+    string,
+    { grant: Grant; challenge: string; redirectUri: string }
+  >();
+  const access = new Map<string, Grant>();
+  const refresh = new Map<string, Grant>();
+
+  const createData = () => ({
+    zones: createZones(),
+    records: createRecords(),
+    tunnels: createTunnels(),
+    routes: createRoutes(),
+    applications: createApplications(),
+    policies: createPolicies(),
+    serviceTokens: createServiceTokens(),
+  });
+  const state = {
+    ...createData(),
+    /** Every request that could change something, as it was sent. */
+    changes: [] as { method: string; path: string; body: unknown }[],
+    expiresIn: 3600,
+    isDown: false,
+  };
+
+  // The sign-in.
+
+  function give(grant: Grant) {
+    const accessToken = secret("cf-access");
+    access.set(accessToken, grant);
+    const refreshToken = grant.scopes.includes("offline_access")
+      ? secret("cf-refresh")
+      : undefined;
+    if (refreshToken) refresh.set(refreshToken, grant);
+    return {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: state.expiresIn,
+      scope: grant.scopes.join(" "),
+      token_type: "bearer",
+    };
+  }
+
+  const isActive = (grant: Grant | undefined): grant is Grant =>
+    grant !== undefined && !grant.isEnded;
+
+  function exchange(form: Record<string, string>) {
+    if (form.grant_type === "refresh_token") {
+      if (!app.grantTypes.includes("refresh_token")) return undefined;
+      const old = form.refresh_token ?? "";
+      const grant = refresh.get(old);
+      // Each works once. Using one again ends the whole sign-in.
+      if (!grant || grant.isEnded || !refresh.delete(old)) return undefined;
+      for (const [token, each] of access) {
+        if (each === grant) access.delete(token);
+      }
+      return give(grant);
+    }
+    const code = codes.get(form.code ?? "");
+    codes.delete(form.code ?? "");
+    const challenge = createHash("sha256")
+      .update(form.code_verifier ?? "")
+      .digest("base64url");
+    const isRight =
+      code?.challenge === challenge && code.redirectUri === form.redirect_uri;
+    return code && isRight ? give(code.grant) : undefined;
+  }
+
+  async function signIn(path: string, request: Request): Promise<Response> {
+    const expected = Buffer.from(`${app.clientId}:${app.clientSecret}`);
+    const authorization = request.headers.get("authorization");
+    if (authorization !== `Basic ${expected.toString("base64")}`) {
+      const error_description =
+        "Client authentication failed (e.g., unknown client, no client authentication included, or unsupported authentication method).";
+      return Response.json(
+        { error: "invalid_client", error_description },
+        { status: 401 },
+      );
+    }
+    const form = Object.fromEntries(new URLSearchParams(await request.text()));
+    if (path === "/oauth2/revoke") {
+      const token = form.token ?? "";
+      const grant = refresh.get(token) ?? access.get(token);
+      if (grant) grant.isEnded = true;
+      return new Response();
+    }
+    const tokens = exchange(form);
+    if (tokens) return Response.json(tokens);
+    const isAllowed = app.grantTypes.includes(form.grant_type ?? "");
+    return Response.json(
+      { error: isAllowed ? "invalid_grant" : "unauthorized_client" },
+      { status: 400 },
+    );
+  }
+
+  // The API.
+
+  function recordsOf(zoneId = ""): FakeRecord[] {
+    const records = state.records[zoneId];
+    if (records) return records;
+    throw new Refusal(
+      400,
+      7003,
+      `Could not route to /zones/${zoneId}, perhaps your object identifier is invalid?`,
+    );
+  }
+
+  function recordIn(zoneId: string | undefined, id: string | undefined) {
+    const record = recordsOf(zoneId).find((each) => each.id === id);
+    if (record) return record;
+    throw new Refusal(404, 81044, "Record does not exist.");
+  }
+
+  function checkRecord(record: FakeRecord, others: FakeRecord[]) {
+    const same = others.filter(({ name }) => name === record.name);
+    if (same.some((each) => each.content === record.content)) {
+      throw new Refusal(400, 81058, "An identical record already exists.");
+    }
+    const addresses = same.filter(({ type }) => ADDRESSES.includes(type));
+    const isCname = record.type === "CNAME";
+    if (
+      ADDRESSES.includes(record.type) &&
+      addresses.some(({ type }) => isCname || type === "CNAME")
+    ) {
+      throw new Refusal(
+        400,
+        81053,
+        "An A, AAAA, or CNAME record with that host already exists. For more details, refer to <https://developers.cloudflare.com/dns/manage-dns-records/troubleshooting/records-with-same-name/>.",
+      );
+    }
+    if (record.proxied) record.ttl = 1;
+  }
+
+  const accountOnly =
+    (handle: Handler): Handler =>
+    (request) => {
+      if (request.parts[0] === ACCOUNT.id) return handle(request);
+      throw new Refusal(403, 10000, "Authentication error");
+    };
+  const tunnelOf = (id: string | undefined) => {
+    const tunnel = state.tunnels.find((each) => each.id === id);
+    if (tunnel) return tunnel;
+    throw new Refusal(404, 1003, "Tunnel not found");
+  };
+
+  const V4 = "^/client/v4";
+  const ACCOUNTS = `${V4}/accounts/([^/]+)`;
+  const DNS = `${V4}/zones/([^/]+)/dns_records`;
+  const ROUTES: Route[] = [
+    {
+      method: "GET",
+      path: new RegExp(`${V4}/zones$`),
+      scopes: ["zone.read"],
+      handle: ({ query }) => {
+        const name = query.get("name");
+        return new List(
+          state.zones.filter((zone) => !name || zone.name === name),
+        );
+      },
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${DNS}$`),
+      scopes: ["dns.read", "dns.write"],
+      handle({ parts: [zone], query }) {
+        const [name, type] = [query.get("name"), query.get("type")];
+        return new List(
+          recordsOf(zone).filter(
+            (each) =>
+              (!name || each.name === name) && (!type || each.type === type),
+          ),
+        );
+      },
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${DNS}/([^/]+)$`),
+      scopes: ["dns.read", "dns.write"],
+      handle: ({ parts: [zone, id] }) => recordIn(zone, id),
+    },
+    {
+      method: "POST",
+      path: new RegExp(`${DNS}$`),
+      scopes: ["dns.write"],
+      handle({ parts: [zone], body }) {
+        const now = new Date().toISOString();
+        const record = {
+          proxied: false,
+          proxiable: true,
+          ttl: 1,
+          comment: null,
+          ...body,
+          id: randomBytes(16).toString("hex"),
+          created_on: now,
+          modified_on: now,
+        } as FakeRecord;
+        const records = recordsOf(zone);
+        checkRecord(record, records);
+        records.push(record);
+        return record;
+      },
+    },
+    {
+      method: "PATCH",
+      path: new RegExp(`${DNS}/([^/]+)$`),
+      scopes: ["dns.write"],
+      handle({ parts: [zone, id], body }) {
+        const record = recordIn(zone, id);
+        const changed = {
+          ...record,
+          ...body,
+          modified_on: new Date().toISOString(),
+        };
+        const others = recordsOf(zone).filter((each) => each !== record);
+        checkRecord(changed, others);
+        return Object.assign(record, changed);
+      },
+    },
+    {
+      method: "DELETE",
+      path: new RegExp(`${DNS}/([^/]+)$`),
+      scopes: ["dns.write"],
+      handle({ parts: [zone, id] }) {
+        const record = recordIn(zone, id);
+        const records = recordsOf(zone);
+        records.splice(records.indexOf(record), 1);
+        return { id };
+      },
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${ACCOUNTS}/cfd_tunnel$`),
+      scopes: ["argotunnel.read", "argotunnel.write"],
+      handle: accountOnly(() => new List(state.tunnels)),
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${ACCOUNTS}/cfd_tunnel/([^/]+)/configurations$`),
+      scopes: ["argotunnel.read", "argotunnel.write"],
+      handle: accountOnly(({ parts: [, id] }) => {
+        const { config_src } = tunnelOf(id);
+        const ingress = state.routes.get(id ?? "");
+        return {
+          tunnel_id: id,
+          source: config_src,
+          config: ingress ? { ingress } : null,
+        };
+      }),
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${ACCOUNTS}/access/apps$`),
+      scopes: ["access-app.read", "access-app.write"],
+      handle: accountOnly(() => new List(state.applications)),
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${ACCOUNTS}/access/apps/([^/]+)/policies$`),
+      scopes: ["access-policy.read", "access-policy.write"],
+      handle: accountOnly(({ parts: [, id] }) => {
+        const found = state.applications.find((each) => each.id === id);
+        if (found) return new List(found.policies);
+        throw new Refusal(404, 11021, "access.api.error.not_found");
+      }),
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${ACCOUNTS}/access/policies$`),
+      scopes: ["access-policy.read", "access-policy.write"],
+      handle: accountOnly(() => new List(state.policies)),
+    },
+    {
+      method: "GET",
+      path: new RegExp(`${ACCOUNTS}/access/service_tokens$`),
+      scopes: ["access-service-token.read", "access-service-token.write"],
+      handle: accountOnly(() => new List(state.serviceTokens)),
+    },
+  ];
+
+  function pageOf({ items }: List, query: URLSearchParams) {
+    const page = Number(query.get("page") ?? 1);
+    const perPage = Number(query.get("per_page") ?? 20);
+    const result = items.slice((page - 1) * perPage, page * perPage);
+    return {
+      result,
+      result_info: {
+        page,
+        per_page: perPage,
+        count: result.length,
+        total_count: items.length,
+      },
+    };
+  }
+
+  function answer(route: Route, request: Parameters<Handler>[0]) {
+    const result = route.handle(request);
+    const envelope = { success: true, errors: [], messages: [] };
+    return result instanceof List
+      ? { ...envelope, ...pageOf(result, request.query) }
+      : { ...envelope, result };
+  }
+
+  async function callApi(url: URL, request: Request): Promise<Response> {
+    const { method } = request;
+    const token = request.headers.get("authorization")?.slice("Bearer ".length);
+    const grant = access.get(token ?? "");
+    if (!isActive(grant)) throw new Refusal(403, 9109, "Invalid access token");
+    const text = await request.text();
+    const body = text ? JSON.parse(text) : {};
+    const path = url.pathname;
+    if (method !== "GET") state.changes.push({ method, path, body });
+    for (const route of ROUTES) {
+      const parts = route.method === method && path.match(route.path)?.slice(1);
+      if (!parts) continue;
+      if (!route.scopes.some((scope) => grant.scopes.includes(scope))) {
+        throw new Refusal(403, 10000, "Authentication error");
+      }
+      const query = url.searchParams;
+      return Response.json(answer(route, { parts, query, body }));
+    }
+    throw new Refusal(400, 7000, "No route for that URI");
+  }
+
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (state.isDown) return new Response("", { status: 503 });
+      if (url.pathname.startsWith("/oauth2/")) {
+        return signIn(url.pathname, request);
+      }
+      try {
+        return await callApi(url, request);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        const { code, message, status } = error;
+        const errors = [{ code, message }];
+        return Response.json(
+          { success: false, errors, messages: [], result: null },
+          { status },
+        );
+      }
+    },
+  });
+
+  const isEnded = (token: string) => !isActive(access.get(token));
+
+  return {
+    ...{ app, state, isEnded, url: server.url.origin },
+    /** Forgets what tests changed, and every sign-in. */
+    reset() {
+      Object.assign(state, createData(), {
+        changes: [],
+        expiresIn: 3600,
+        isDown: false,
+      });
+      app.grantTypes = ["authorization_code", "refresh_token"];
+      access.clear();
+      refresh.clear();
+    },
+    /** Sign-ins that nobody ended. */
+    activeGrants: () =>
+      [...new Set([...access.values(), ...refresh.values()])].filter(isActive),
+    /** A token without going through the sign-in. */
+    createToken: (scopes: string[]) =>
+      give({ scopes, isEnded: false }).access_token,
+    /** The user says yes on Cloudflare's page, but may leave out some permissions. Returns the way back. */
+    approve(page: URL, { without = [] }: { without?: string[] } = {}): URL {
+      const { searchParams } = page;
+      const scopes = searchParams.get("scope")?.split(" ") ?? [];
+      const code = secret("code");
+      const redirectUri = searchParams.get("redirect_uri") ?? "";
+      codes.set(code, {
+        grant: {
+          scopes: scopes.filter((scope) => !without.includes(scope)),
+          isEnded: false,
+        },
+        challenge: searchParams.get("code_challenge") ?? "",
+        redirectUri,
+      });
+      const back = new URL(redirectUri);
+      back.searchParams.set("code", code);
+      back.searchParams.set("state", searchParams.get("state") ?? "");
+      return back;
+    },
+    stop: () => server.stop(true),
+  };
+}
+
+export type FakeCloudflareApi = ReturnType<typeof startFakeCloudflareApi>;

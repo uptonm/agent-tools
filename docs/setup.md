@@ -4,7 +4,7 @@ Go through the list from top to bottom. You can stop after any step: what you've
 
 1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
 2. [Get the values `home` already has](#get-the-values-home-already-has)
-3. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify)
+3. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare)
 4. [Set up the home box](#the-home-box)
 5. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 6. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
@@ -165,6 +165,40 @@ For a new app:
 1. Open https://developer.spotify.com/dashboard and select **Create app**.
 2. Enter a name and description, `http://127.0.0.1:3000` as the redirect URI (it's never used), and tick **Web API**.
 3. Under **Settings**, copy the client ID, then select **View client secret** and copy that.
+
+## Cloudflare
+
+**Not yet.** Wait until the Home box page can set itself up with Cloudflare. That needs a second redirect URL and more permissions on the same client, so this way you make it once.
+
+The tools read zones, DNS records, tunnels and Cloudflare Access, and change DNS records. There's no key to paste, and `home` has nothing to copy.
+
+**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Cloudflare**. Cloudflare asks which account, and shows what the tools may do. Allow all of it: if a permission is missing, nothing is saved.
+
+An **account** is optional, under **Settings**. Only needed when you allowed more than one.
+
+**Disconnect Cloudflare** ends the sign-in at Cloudflare too. You can also end it at https://dash.cloudflare.com/profile/access-management/authorization.
+
+| Cloudflare's permission     | What the tools do with it                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| Zone Read                   | List zones, and see which account they're in                                       |
+| DNS Write                   | Read, create, change and delete DNS records                                        |
+| Cloudflare Tunnel Read      | List tunnels, with their status and routes                                         |
+| Access: Apps Read           | List Access applications                                                           |
+| Access: Policies Read       | List their policies                                                                |
+| Access: Service Tokens Read | List service tokens, with the day they expire. Cloudflare never shows their secret |
+
+Every change to DNS needs `--confirm`. Without it, the tool shows the record as it is and what would change. It always refuses two things:
+
+- A record that clashes with one that's there.
+- A change to a record that Agent Tools needs itself: for its own address, for signing in, or for the home box. Do those in Cloudflare's dashboard.
+
+For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Automatically expose System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
+
+### The server's Cloudflare client
+
+The server needs one OAuth client, which only the owner makes, by following the steps at https://tools.uptonm.dev/server-setup. It needs the role Super Administrator, Administrator or OAuth Client Write in the account. Leave the client private: then only members of your account can sign in with it.
+
+To replace the secret, make a new one on Cloudflare and save it under **Replace the app or its key**. The client ID can stay empty.
 
 ## The home box
 

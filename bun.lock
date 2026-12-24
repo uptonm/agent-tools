@@ -64,6 +64,7 @@
       "dependencies": {
         "@agent-tools/assistant": "workspace:*",
         "@agent-tools/beszel": "workspace:*",
+        "@agent-tools/cloudflare": "workspace:*",
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
@@ -77,6 +78,13 @@
         "@agent-tools/unifi": "workspace:*",
         "@agent-tools/uptime-kuma": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
+      },
+    },
+    "packages/cloudflare": {
+      "name": "@agent-tools/cloudflare",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/discord": {
@@ -177,6 +185,7 @@
         "@agent-tools/assistant": "workspace:*",
         "@agent-tools/beszel": "workspace:*",
         "@agent-tools/catalog": "workspace:*",
+        "@agent-tools/cloudflare": "workspace:*",
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
@@ -207,6 +216,8 @@
     "@agent-tools/catalog": ["@agent-tools/catalog@workspace:packages/catalog"],
 
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],
+
+    "@agent-tools/cloudflare": ["@agent-tools/cloudflare@workspace:packages/cloudflare"],
 
     "@agent-tools/discord": ["@agent-tools/discord@workspace:packages/discord"],
 
