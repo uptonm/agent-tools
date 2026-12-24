@@ -55,6 +55,7 @@ const agentWith = (service: Service, level?: Level): AgentCaller => ({
   userId: OWNER,
   agentId: "agent",
   levels: new Map(level && [[service, level]]),
+  toolList: "auto",
 });
 
 test.each([

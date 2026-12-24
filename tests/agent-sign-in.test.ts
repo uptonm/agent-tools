@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
 import { Pool } from "pg";
 import { createAgent, MCP_ADDRESS, MUSE_CALLBACK } from "./agent-client";
-import { createClients, visible } from "./clients";
+import { createClients, findForm, visible } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -213,23 +213,76 @@ test("each level counts from the next call, for the list and for a call by name"
   expect((await change()).text).toStartWith("approval_required:");
 });
 
-test("an agent that has to ask gets its answer once the owner approves", async () => {
+/** An agent that signed in and has to ask before it changes anything in Linear. */
+async function signInToAsk() {
   const agent = createAgent(stack);
   await agent.signIn();
   await agent.connect();
   await press("Save", agent.clientId, { linear: "ask" });
-  const asked = await agent.call("linear_create_issue", {
-    ...CHANGE,
-    title: "Asked for first",
-  });
-  const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
-  const answer = () => agent.call("get_approval_result", { request });
-  expect((await answer()).text).toContain('"waiting"');
+  return {
+    ...agent,
+    clientId: agent.clientId,
+    /** Asks for a new issue. Returns the request's ID. */
+    async askFor(title: string) {
+      const input = { ...CHANGE, title };
+      const { text } = await agent.call("linear_create_issue", input);
+      return text.match(/[0-9a-f-]{36}/)?.[0] ?? "";
+    },
+    answer: (request: string) => agent.call("get_approval_result", { request }),
+    async countIssues(title: string) {
+      const { text } = await agent.call("linear_search_issues", {
+        query: title,
+      });
+      return text.split(`"title":"${title}"`).length - 1;
+    },
+  };
+}
 
-  await owner().submit("/approvals", [`${request}`, ">Approve<"]);
-  const { isError, text } = await answer();
+/** What the owner's browser sends when they press Approve for one request. */
+async function approvalOf(request: string) {
+  const page = await (await owner().open("/approvals")).text();
+  const { hidden } = findForm(page, ">Approve<", request);
+  return () => {
+    const body = new FormData();
+    for (const [name, value] of hidden) body.append(name, value);
+    return owner().open("/approvals", { method: "POST", body });
+  };
+}
+
+test("an agent that has to ask gets its answer once the owner approves", async () => {
+  const agent = await signInToAsk();
+  const other = await signInToAsk();
+  const title = "Asked for first";
+  const request = await agent.askFor(title);
+  expect((await agent.answer(request)).text).toContain('"waiting"');
+  expect(await agent.countIssues(title)).toBe(0);
+
+  const approve = await approvalOf(request);
+  await approve();
+  const { isError, text } = await agent.answer(request);
   expect(isError).toBe(false);
-  expect(text).toContain("Asked for first");
+  expect(text).toContain(title);
+  // Somebody else's request looks like one that doesn't exist.
+  const nothing = await other.answer(crypto.randomUUID());
+  expect(nothing.isError).toBe(true);
+  expect(await other.answer(request)).toEqual(nothing);
+
+  await approve();
+  expect(await agent.countIssues(title)).toBe(1);
+});
+
+test("what an agent asked for before it was disconnected never runs", async () => {
+  const agent = await signInToAsk();
+  const title = "Asked for too late";
+  const request = await agent.askFor(title);
+  const approve = await approvalOf(request);
+  await press("Disconnect", agent.clientId);
+  await approve();
+  await press("Let it back in", agent.clientId);
+  await press("Save", agent.clientId, { linear: "ask" });
+  await approve();
+  expect((await agent.answer(request)).text).toContain('"cancelled"');
+  expect(await agent.countIssues(title)).toBe(0);
 });
 
 test("the page takes no level that isn't one", async () => {
@@ -237,11 +290,31 @@ test("the page takes no level that isn't one", async () => {
   await agent.signIn();
   await agent.connect();
   await press("Save", agent.clientId, { linear: "everything" });
+  await press("Save", agent.clientId, { linear: "allow", toolList: "none" });
   const { rows } = await database.query(
     "select level from agent_levels where agent_id = $1 and service = 'linear'",
     [(await agentRow(agent.clientId)).id],
   );
   expect(rows).toEqual([{ level: "read" }]);
+});
+
+test("the owner can give an agent a search instead of its tools", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  await press("Save", agent.clientId, { toolList: "search" });
+  expect(await agent.toolNames()).toEqual(["find_tools", "call_tool"]);
+
+  const found = await agent.call("find_tools", { query: "teams in Linear" });
+  expect(found.text).toContain('"name":"linear_list_teams"');
+  const direct = await agent.call("linear_list_teams");
+  expect(direct.isError).toBe(false);
+  expect(await agent.call("call_tool", { name: "linear_list_teams" })).toEqual(
+    direct,
+  );
+
+  await press("Save", agent.clientId, { toolList: "all" });
+  expect(await agent.toolNames()).toEqual(namesOf("linear", true));
 });
 
 test("a disconnected agent stays out until the owner lets it back in", async () => {
@@ -440,7 +513,11 @@ test.each(["jwt", "opaque"] as const)(
     const routes = [
       ...new Bun.Glob("**/route.ts").scanSync({ cwd: PAGES, dot: true }),
     ];
-    expect(routes.map(dirname).sort()).toEqual(
+    // A folder such as `(modules)` isn't a part of the address.
+    const addresses = routes.map((path) =>
+      dirname(path).replace(/\(\w+\)\//g, ""),
+    );
+    expect(addresses.sort()).toEqual(
       [
         ...Object.keys(refused),
         ".well-known/oauth-protected-resource/api/mcp",

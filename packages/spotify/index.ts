@@ -14,6 +14,7 @@ import { searchTool } from "./tools/search";
 export const spotify: Connector = {
   service: "spotify",
   label: "Spotify",
+  about: "songs, albums, artists and playlists",
   runsOn: "hosted",
   fields: {},
   connection,

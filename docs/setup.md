@@ -553,6 +553,8 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
+An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, choose so under **What its list of tools has** on the Agents page.
+
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
 A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on the Agents page is the only way back, and every service is then on Read again.

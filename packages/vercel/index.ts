@@ -12,6 +12,7 @@ import { listProjectsTool } from "./tools/list-projects";
 export const vercel: Connector = {
   service: "vercel",
   label: "Vercel",
+  about: "websites, deployments and their domains",
   runsOn: "hosted",
   fields,
   tools: [

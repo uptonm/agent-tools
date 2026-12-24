@@ -1,0 +1,80 @@
+import { type Connector, ToolError } from "@agent-tools/internal";
+import { z } from "zod";
+import { findTools } from "./find-tools";
+import { toMcpTool } from "./mcp-tool";
+
+/** The two tools that stand in for all others when there are many. */
+export const FIND_TOOLS = "find_tools";
+export const CALL_TOOL = "call_tool";
+
+const findInput = z.strictObject({
+  query: z
+    .string()
+    .min(1)
+    .describe(
+      "What you want to do, such as `list open issues`. Or a service, or a tool's exact name.",
+    ),
+});
+
+/** Which tool to call, and with what. */
+export const callInput = z.strictObject({
+  name: z.string().min(1).describe("The tool's name, from find_tools."),
+  input: z
+    .record(z.string(), z.unknown())
+    .default({})
+    .describe("What this tool takes, as its inputSchema from find_tools says."),
+});
+
+const NOTHING =
+  "You may not use any tool now. The owner can change that on the Agents page.";
+
+/** Both, as an agent with these tools sees them. */
+export function describeFewTools(connectors: readonly Connector[]) {
+  const tools = connectors.flatMap((connector) => connector.tools);
+  const services = connectors.map(({ label, about }) => `${label} (${about})`);
+  const effects = tools.map(({ effect }) => effect);
+  return [
+    {
+      name: FIND_TOOLS,
+      description: `Find the right tool before you call it with call_tool. ${tools.length === 0 ? NOTHING : `There are ${tools.length}, for ${services.join(", ")}.`}`,
+      effect: "read" as const,
+      inputSchema: z.toJSONSchema(findInput, { io: "input" }),
+    },
+    {
+      name: CALL_TOOL,
+      description:
+        "Call a tool that find_tools found, by its name and with the input it takes. When otherNames has a better one, ask find_tools for it by name first.",
+      // It can only have one mark, so it's that of the least harmless tool
+      // behind it. What find_tools finds has each tool's own.
+      effect:
+        (["destructive", "write"] as const).find((each) =>
+          effects.includes(each),
+        ) ?? ("read" as const),
+      inputSchema: z.toJSONSchema(callInput, { io: "input" }),
+    },
+  ];
+}
+
+export function refuse(error: z.ZodError): never {
+  throw new ToolError("invalid_input", z.prettifyError(error));
+}
+
+/** What `find_tools` answers. */
+export function findFor(connectors: readonly Connector[], input: unknown) {
+  const { data, error } = findInput.safeParse(input);
+  if (error) refuse(error);
+  if (connectors.length === 0) throw new ToolError("not_found", NOTHING);
+  const { tools, others, notShown } = findTools(connectors, data.query);
+  if (tools.length === 0) {
+    const services = connectors.map(({ label }) => label).join(", ");
+    throw new ToolError(
+      "not_found",
+      `No tool fits that. Try other words, or one of these: ${services}.`,
+    );
+  }
+  return {
+    tools: tools.map(toMcpTool),
+    otherNames: others,
+    ...(notShown > 0 && { andMore: notShown }),
+  };
+}

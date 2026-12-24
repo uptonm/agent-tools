@@ -9,6 +9,7 @@ import { listTools } from "./tools/lists";
 export const protect: HomeBoxConnector = {
   service: "protect",
   label: "UniFi Protect",
+  about: "cameras, doorbells, locks and motion",
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },

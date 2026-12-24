@@ -1,37 +1,70 @@
-import type { ToolEffect } from "@agent-tools/internal";
-import {
-  Server,
-  type Tool,
-  type ToolAnnotations,
-} from "@modelcontextprotocol/server";
+import type { Connector, ToolResult } from "@agent-tools/internal";
+import { Server } from "@modelcontextprotocol/server";
 import { ANSWER_TOOL, getAnswer } from "./approvals/answer";
+import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import { callTool } from "./call-tool";
 import { connectedConnectors } from "./connected";
+import {
+  CALL_TOOL,
+  callInput,
+  describeFewTools,
+  FIND_TOOLS,
+  findFor,
+  refuse,
+} from "./few-tools";
 import { mayCall } from "./may-call";
 import { toMcp } from "./mcp-result";
+import { toMcpTool } from "./mcp-tool";
 import { offeredConnectors } from "./offered";
+import { MANY_TOOLS } from "./tool-list";
 
-const ANNOTATIONS: Record<ToolEffect, ToolAnnotations> = {
-  read: { readOnlyHint: true, destructiveHint: false },
-  write: { readOnlyHint: false, destructiveHint: false },
-  destructive: { readOnlyHint: false, destructiveHint: true },
-};
-
-/** For an agent that has to ask before some of its changes. */
-const hasToAsk = (caller: Caller) =>
-  caller.kind === "agent" && [...caller.levels.values()].includes("ask");
-
-/** A machine sees every tool. An agent only sees what it may call, of services that are connected. */
-async function toolsFor(caller: Caller) {
+/** A machine gets every tool. An agent only gets what it may call, of services that are connected. Services without any are left out. */
+async function connectorsFor(caller: Caller): Promise<Connector[]> {
   const isMachine = caller.kind === "machine";
   const list = isMachine ? offeredConnectors : connectedConnectors;
-  const tools = (await list(caller.userId)).flatMap((connector) =>
-    connector.tools.filter(
-      (tool) => mayCall(caller, connector, tool) !== "refuse",
-    ),
-  );
-  return hasToAsk(caller) ? [ANSWER_TOOL, ...tools] : tools;
+  return (await list(caller.userId))
+    .map((connector) => ({
+      ...connector,
+      tools: connector.tools.filter(
+        (tool) => mayCall(caller, connector, tool) !== "refuse",
+      ),
+    }))
+    .filter(({ tools }) => tools.length > 0);
+}
+
+async function listTools(caller: Caller) {
+  const connectors = await connectorsFor(caller);
+  const all = connectors.flatMap(({ tools }) => tools);
+  if (caller.kind === "machine") return all;
+
+  const { toolList, levels } = caller;
+  const isSearch =
+    toolList === "auto" ? all.length > MANY_TOOLS : toolList === "search";
+  const tools = isSearch ? describeFewTools(connectors) : all;
+  const hasToAsk = [...levels.values()].includes("ask");
+  return hasToAsk ? [ANSWER_TOOL, ...tools] : tools;
+}
+
+/**
+ * Every tool works by its name, whether it's in the list or not. An agent may
+ * have an earlier list, from before the owner changed something.
+ */
+async function call(
+  caller: Caller,
+  name: string,
+  input: unknown,
+): Promise<ToolResult> {
+  if (name === ANSWER_TOOL.name) return getAnswer(caller, input);
+  if (caller.kind === "agent" && name === FIND_TOOLS) {
+    return attempt(async () => findFor(await connectorsFor(caller), input));
+  }
+  if (caller.kind === "agent" && name === CALL_TOOL) {
+    const { data, error } = callInput.safeParse(input);
+    if (error) return attempt(async () => refuse(error));
+    return call(caller, data.name, data.input);
+  }
+  return callTool(caller, name, input);
 }
 
 // The low-level Server, because McpServer would validate input a second time.
@@ -41,23 +74,10 @@ export function createMcpServer(caller: Caller): Server {
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler("tools/list", async () => ({
-    tools: (await toolsFor(caller)).map(
-      ({ name, description, effect, inputSchema }) => ({
-        name,
-        description,
-        // Zod and the SDK have different types for the same JSON Schema.
-        inputSchema: inputSchema as Tool["inputSchema"],
-        annotations: ANNOTATIONS[effect],
-      }),
-    ),
+    tools: (await listTools(caller)).map(toMcpTool),
   }));
-  server.setRequestHandler("tools/call", async ({ params }) => {
-    const { name, arguments: input = {} } = params;
-    return toMcp(
-      name === ANSWER_TOOL.name
-        ? await getAnswer(caller, input)
-        : await callTool(caller, name, input),
-    );
-  });
+  server.setRequestHandler("tools/call", async ({ params }) =>
+    toMcp(await call(caller, params.name, params.arguments ?? {})),
+  );
   return server;
 }

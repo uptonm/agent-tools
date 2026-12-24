@@ -143,14 +143,9 @@ test("says so when something could not be put back", async () => {
 test("puts everything back when the sound itself is refused", async () => {
   const before = structuredClone(stateOf(fake));
   // The first Play is for the sound, the second to go on with the music.
-  const { refuse } = fake.household;
-  refuse.set("Play", 714);
-  const running = errorOf(withFile({ room: "Kitchen", volume: 60 }));
-  while (!fake.household.calls.some(({ action }) => action === "Play")) {
-    await Bun.sleep(1);
-  }
-  refuse.delete("Play");
-  expect((await running)?.message).toContain("can't play this kind of file");
+  fake.household.refuseOnce.set("Play", 714);
+  const error = await errorOf(withFile({ room: "Kitchen", volume: 60 }));
+  expect(error?.message).toContain("can't play this kind of file");
   expect(stateOf(fake)).toEqual(before);
 });
 

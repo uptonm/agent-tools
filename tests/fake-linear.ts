@@ -120,7 +120,9 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
   }),
   SearchIssues: ({ term, ...variables }) => ({
     searchIssues: page(
-      issues.filter(({ title }) => title.toLowerCase().includes(term)),
+      issues.filter(({ title }) =>
+        title.toLowerCase().includes(term.toLowerCase()),
+      ),
       variables,
     ),
   }),

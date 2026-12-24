@@ -15,6 +15,7 @@ import { listSystemsTool } from "./tools/list-systems";
 export const beszel: HomeBoxConnector = {
   service: "beszel",
   label: "Beszel",
+  about: "servers: CPU, memory, disk and containers",
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `http://${host}:8090`, isAt: isBeszel },

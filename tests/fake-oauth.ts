@@ -113,6 +113,7 @@ export function startFakeOAuth() {
 
 const base = {
   label: "Example",
+  about: "tests",
   runsOn: "hosted",
   tools: [],
   status: async () => ({}),
