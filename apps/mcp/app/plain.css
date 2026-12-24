@@ -145,30 +145,6 @@
   margin: 0 0 var(--space-8);
 }
 
-/* Clipped, so nothing in it can cover what's around it. */
-.untrusted {
-  display: inline-block;
-  max-width: 100%;
-  padding: 0 var(--space-6);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-4);
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  vertical-align: top;
-}
-
-/* Far enough apart, and large enough, for a thumb. */
-.decision {
-  display: flex;
-  gap: var(--space-32);
-}
-
-.plain .decision button {
-  min-width: 110px;
-  min-height: var(--touch);
-}
-
 @media (width < 768px) {
   .plain
     :is(

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./untrusted.css";
 
 /** Longer than this is folded, so what comes after stays in reach. */
 const SHOWN_CHARACTERS = 600;
@@ -54,9 +55,9 @@ function markUp(text: string): ReactNode[] {
 }
 
 /** Where long text is folded: after so many characters or lines, and never inside a character. */
-function foldAt(text: string): number {
-  const start = Array.from(text.slice(0, SHOWN_CHARACTERS * 2))
-    .slice(0, SHOWN_CHARACTERS)
+function foldAt(text: string, shown = SHOWN_CHARACTERS): number {
+  const start = Array.from(text.slice(0, shown * 2))
+    .slice(0, shown)
     .join("");
   return start.split("\n").slice(0, SHOWN_LINES).join("\n").length;
 }
@@ -69,9 +70,16 @@ export const isFolded = (text: string) => foldAt(text) < text.length;
  * can't leave the box, hide a part of itself or become a link. Long text is
  * folded, and says how much more there is. Very long text is cut, and says so.
  */
-export function Untrusted({ text }: { text: string }) {
+export function Untrusted({
+  text,
+  shown,
+}: {
+  text: string;
+  /** How many characters to show before the rest is folded. For lists, where the usual is a lot. */
+  shown?: number;
+}) {
   const lines = text.replaceAll("\r\n", "\n");
-  const fold = foldAt(lines);
+  const fold = foldAt(lines, shown);
   const rest = lines.slice(fold);
   const missing = rest.length - MOST_CHARACTERS;
   return (

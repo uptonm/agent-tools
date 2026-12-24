@@ -1,0 +1,36 @@
+/* Clipped, so nothing in it can cover what's around it. */
+.untrusted {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-4);
+  background: var(--bg-selected);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  vertical-align: top;
+}
+
+.untrusted mark {
+  border-radius: var(--radius-4);
+  background: var(--warning-tint);
+  color: var(--warning-text);
+}
+
+.untrusted summary {
+  width: fit-content;
+  color: var(--link);
+}
+
+@media (width <= 768px) {
+  .untrusted summary {
+    padding-block: 13px;
+  }
+}
+
+/* The kit cuts long text in a row. This text is always there in full. */
+.ls-trunc:has(.untrusted) {
+  overflow: visible;
+  white-space: normal;
+}

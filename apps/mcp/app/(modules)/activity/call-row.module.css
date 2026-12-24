@@ -1,0 +1,9 @@
+/* As high as the label in it, so that both start on the same line as an error that needs several. */
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4) var(--space-8);
+  margin-top: var(--space-4);
+  line-height: 20px;
+}

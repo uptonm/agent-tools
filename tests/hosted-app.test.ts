@@ -9,7 +9,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
-import { createClients, findForm, stateOn } from "./clients";
+import { createClients, findForm, stateOn, visible, waysOn } from "./clients";
 import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
@@ -120,12 +120,8 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
     { ...call, via: "mcp", error_code: null },
   ]);
   const page = await (await createBrowser(OWNER).open("/activity")).text();
-  expect(page).toContain("linear_list_my_issues");
-  expect(page.match(/<td>(CLI|MCP)<\/td>/g)).toEqual([
-    "<td>MCP</td>",
-    "<td>CLI</td>",
-    "<td>CLI</td>",
-  ]);
+  expect(visible(page)).toContain("listed</span> my issues");
+  expect(waysOn(page)).toEqual(["MCP", "CLI", "CLI"]);
 
   // None of the secrets can be read out of the database.
   const { rows: stored } = await database.query(
@@ -179,6 +175,28 @@ test("nothing that a caller sends changes which way its call came in", async () 
   const params = { name: "no_such_tool", arguments: { via: "cli" } };
   const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
   expect(await callAs("/api/mcp", "cli", call)).toBe("mcp");
+});
+
+test("Activity shows only one way in on request, and never guesses one", async () => {
+  await database.query("delete from activity");
+  const machine = await createSignedInMachine();
+  const token = await machine.token();
+  await callMcp(token, { limit: 2 });
+  await machine.run("linear", "list-my-issues");
+  await machine.run("linear", "list-my-issues");
+  const see = async (path: string) =>
+    (await createBrowser(OWNER).open(path)).text();
+  expect(waysOn(await see("/activity"))).toEqual(["CLI", "CLI", "MCP"]);
+  expect(waysOn(await see("/activity?via=mcp"))).toEqual(["MCP"]);
+  expect(waysOn(await see("/activity?via=cli"))).toEqual(["CLI", "CLI"]);
+  expect(waysOn(await see("/activity?via=other"))).toHaveLength(3);
+
+  // From before it was kept.
+  await database.query("update activity set via = null where via = 'mcp'");
+  const all = await see("/activity");
+  expect(visible(all).match(/listed<\/span> my issues/g)).toHaveLength(3);
+  expect(waysOn(all)).toEqual(["CLI", "CLI"]);
+  expect(await see("/activity?via=mcp")).toContain("No calls over MCP");
 });
 
 test("today's MCP clients get the same tools and answers as older ones", async () => {

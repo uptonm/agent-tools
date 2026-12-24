@@ -1,9 +1,9 @@
 import {
-  Accordion,
   DescriptionList,
   InlineCode,
   StatusIndicator,
 } from "@agent-tools/design-kit";
+import { Fold } from "../../../design/fold";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import type { HomeBoxState } from "../../../home-box/state";
@@ -69,27 +69,17 @@ export function Locks({ box }: { box: HomeBoxState["box"] }) {
           ]}
         />
       </TitledCard>
-      <Accordion
-        items={[
-          {
-            title: "Replace Cloudflare's",
-            children: (
-              <form action={replaceAccess} className={styles.fields}>
-                <AccessFields />
-                <p>
-                  We check the new one first and keep the old one until it
-                  works.
-                </p>
-                <div className={styles.action}>
-                  <SubmitButton size="lg" working="Checking…">
-                    Check and replace
-                  </SubmitButton>
-                </div>
-              </form>
-            ),
-          },
-        ]}
-      />
+      <Fold title="Replace Cloudflare's">
+        <form action={replaceAccess} className={styles.fields}>
+          <AccessFields />
+          <p>We check the new one first and keep the old one until it works.</p>
+          <div className={styles.action}>
+            <SubmitButton size="lg" working="Checking…">
+              Check and replace
+            </SubmitButton>
+          </div>
+        </form>
+      </Fold>
     </>
   );
 }

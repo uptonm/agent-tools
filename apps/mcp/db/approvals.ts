@@ -15,7 +15,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -153,19 +152,34 @@ export interface SavedRequest extends Omit<AskedCall, "input"> {
   readonly agentReturnsTo: string;
   /** Undefined once it was deleted. */
   readonly input: unknown;
-  /** What came of the call. Undefined before it ran, and once it was deleted. */
-  readonly result: ToolResult | undefined;
+  /** How the call went. Undefined before it ran, and once nothing says it any more. */
+  readonly ending: Ending | undefined;
 }
 
+export type Ending =
+  | { readonly ok: true }
+  /** Why it didn't work, as the tool said it. */
+  | { readonly ok: false; readonly message: string };
+
+/** With the agent, and the line that the log has about the call once it ran. */
 const withAgent = () =>
   db()
     .select({
       row: approvals,
       agentName: agents.name,
       agentReturnsTo: agents.returnsTo,
+      logged: { id: activity.id, errorMessage: activity.errorMessage },
     })
     .from(approvals)
-    .innerJoin(agents, eq(agents.id, approvals.agentId));
+    .innerJoin(agents, eq(agents.id, approvals.agentId))
+    .leftJoin(
+      activity,
+      and(
+        eq(activity.approvalId, approvals.id),
+        // The agent's own calls, which only asked.
+        sql`${activity.errorCode} is distinct from 'approval_required'`,
+      ),
+    );
 
 type RowWithAgent = Awaited<ReturnType<typeof withAgent>>[number];
 
@@ -174,13 +188,24 @@ const openResult = (row: Row): ToolResult | undefined =>
     ? undefined
     : toolResultSchema.parse(open(row, "result", row.encryptedResult));
 
-function openRequest({ row, ...agent }: RowWithAgent): SavedRequest {
+/** The answer is deleted long before the line in the log. An error in either counts. */
+function endingOf(
+  result: ToolResult | undefined,
+  logged: RowWithAgent["logged"],
+): Ending | undefined {
+  const message =
+    result?.ok === false ? result.error.message : logged?.errorMessage;
+  if (typeof message === "string") return { ok: false, message };
+  return result || logged ? { ok: true } : undefined;
+}
+
+function openRequest({ row, logged, ...agent }: RowWithAgent): SavedRequest {
   const { encryptedInput } = row;
   return {
     ...row,
     ...agent,
     input: encryptedInput ? open(row, "input", encryptedInput) : undefined,
-    result: openResult(row),
+    ending: endingOf(openResult(row), logged),
   };
 }
 
@@ -194,7 +219,7 @@ export async function readRequest(
   return row && openRequest(row);
 }
 
-/** With these statuses, oldest first, for as long as their values are kept. */
+/** With these statuses, newest first, for as long as their values are kept. */
 export async function listRequests(
   userId: string,
   statuses: ApprovalStatus[],
@@ -207,7 +232,7 @@ export async function listRequests(
         isNotNull(approvals.encryptedInput),
       ),
     )
-    .orderBy(approvals.createdAt);
+    .orderBy(desc(approvals.createdAt));
   return rows.map(openRequest);
 }
 
@@ -215,26 +240,9 @@ export async function listRequests(
 export const countWaiting = (userId: string): Promise<number> =>
   db().$count(approvals, and(eq(approvals.userId, userId), isWaiting));
 
-/** What ended in the last day, newest first, and why the tool refused if it did. */
-export function listEnded(userId: string) {
-  return db()
-    .select({
-      id: approvals.id,
-      tool: approvals.tool,
-      status: approvals.status,
-      changedAt: approvals.changedAt,
-      agentName: agents.name,
-      errorMessage: activity.errorMessage,
-    })
-    .from(approvals)
-    .innerJoin(agents, eq(agents.id, approvals.agentId))
-    .leftJoin(
-      activity,
-      and(
-        eq(activity.approvalId, approvals.id),
-        ne(activity.errorCode, "approval_required"),
-      ),
-    )
+/** What ended in the last day, newest first. */
+export async function listEnded(userId: string): Promise<SavedRequest[]> {
+  const rows = await withAgent()
     .where(
       and(
         eq(approvals.userId, userId),
@@ -244,6 +252,7 @@ export function listEnded(userId: string) {
     )
     .orderBy(desc(approvals.changedAt))
     .limit(10);
+  return rows.map(openRequest);
 }
 
 /** Moves a request on, once. False when it was too late, or somebody else did it first. */

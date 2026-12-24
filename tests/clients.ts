@@ -96,6 +96,15 @@ export const stateOn = (page: string) =>
     .filter(([, fact]) => !fact)
     .at(-1)?.[2] ?? "";
 
+/** Which way each call on a page came in, by its label. A call without one isn't here. */
+export const waysOn = (page: string) =>
+  Array.from(
+    page.matchAll(
+      /<span class="ls-badge[^>]*><svg.*?<\/svg>(MCP|CLI)<\/span>/g,
+    ),
+    ([, label]) => label,
+  );
+
 /** What a page says about something, by name: the account of a connector, for one. */
 export const factsOn = (page: string): Record<string, string> =>
   Object.fromEntries(

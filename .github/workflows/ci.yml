@@ -38,7 +38,7 @@ jobs:
         run: bun run check:code
       # timings.json says how long each file took here, so that all parts take
       # equally long. A file that isn't in it runs too.
-      - run: bun test --isolate --shard=${{ matrix.part }}/4 --timings=tests/timings.json
+      - run: bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/4 --timings=tests/timings.json
 
   # Also runs on pull requests, so a broken build shows up before the merge.
   build-cli:

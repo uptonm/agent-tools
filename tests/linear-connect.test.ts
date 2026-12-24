@@ -43,6 +43,16 @@ async function saveOldKey() {
   );
 }
 
+test("the old key never reaches the browser", async () => {
+  await saveOldKey();
+  for (const path of ["/connectors", "/connectors/add", "/connectors/linear"]) {
+    const page = await clients.createBrowser(OWNER).open(path);
+    expect(page.status).toBe(200);
+    // Also not in what is only there for the page's script.
+    expect(await page.text()).not.toContain(FAKE_KEY);
+  }
+});
+
 const savedConnection = async (): Promise<string | undefined> =>
   (await database.query("select encrypted_values from connections")).rows[0]
     ?.encrypted_values;

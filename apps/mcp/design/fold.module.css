@@ -1,0 +1,12 @@
+.fold[open] > summary > :global(.caret) {
+  transform: rotate(180deg);
+}
+
+.fold > summary > :global(.caret) {
+  display: flex;
+}
+
+/* Safari draws a triangle of its own. */
+.fold > summary::-webkit-details-marker {
+  display: none;
+}

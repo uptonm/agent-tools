@@ -24,8 +24,11 @@ export function ago(date: Date): string {
 }
 
 /** "Dec 24, 2026". */
-export const dayOf = (date: Date): string =>
-  date.toLocaleDateString("en-US", {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  });
+export const dayOf = (date: Date, timeZone = "UTC"): string =>
+  date.toLocaleDateString("en-US", { dateStyle: "medium", timeZone });
+
+/** "0.6 s", and "12 ms" where that would be "0.0 s". */
+export const durationOf = (milliseconds: number): string =>
+  milliseconds < 50
+    ? `${milliseconds} ms`
+    : `${(milliseconds / 1000).toFixed(1)} s`;

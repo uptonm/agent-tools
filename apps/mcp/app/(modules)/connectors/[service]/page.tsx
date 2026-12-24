@@ -45,7 +45,7 @@ interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** The settings to show. Secrets stay on the server. */
+/** The settings to show. Secrets stay on the server, and so does what no field is about, such as an old key. */
 async function readSettings(userId: string, { service, fields }: Connector) {
   // Unreadable values must not hide the form that replaces them.
   const values = await neonKeyStore.read(userId, service).catch((error) => {
@@ -53,7 +53,9 @@ async function readSettings(userId: string, { service, fields }: Connector) {
     return {};
   });
   return Object.fromEntries(
-    Object.entries(values).filter(([key]) => fields[key]?.kind !== "secret"),
+    Object.entries(values).filter(
+      ([name]) => name in fields && !isSecret(fields[name]),
+    ),
   );
 }
 

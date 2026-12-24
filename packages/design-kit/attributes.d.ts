@@ -77,6 +77,7 @@ declare module "./built/kit" {
     className?: string;
     id?: string;
   }
+  interface TextLinkProps extends Pick<ComponentProps<"a">, "download"> {}
   interface EmptyStateProps {
     heading?: "h1" | "h2" | "h3";
   }
