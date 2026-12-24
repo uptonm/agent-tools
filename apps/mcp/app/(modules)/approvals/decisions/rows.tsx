@@ -6,7 +6,12 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
-import type { Decision, LookedUp } from "../../../../decisions/look";
+import {
+  type Decision,
+  type LookedUp,
+  UNREADABLE,
+  type Unreadable,
+} from "../../../../decisions/look";
 import { agoAfter } from "../../../../server/time";
 import { Address, Name, UntrustedLine } from "../../../untrusted";
 import styles from "../inbox.module.css";
@@ -80,23 +85,26 @@ function OpenRow({
   trail,
   isChosen,
 }: {
-  decision: LookedUp;
+  decision: LookedUp | Unreadable;
   trail: ReactNode;
   isChosen: boolean;
 }) {
-  const { shown, title, createdAt } = decision;
+  const asked = `Asked ${agoAfter(decision.createdAt)}`;
+  if (decision.isUnreadable) {
+    return (
+      <Row
+        decision={{ ...decision, title: UNREADABLE }}
+        subtitle={asked}
+        isChosen={isChosen}
+      />
+    );
+  }
+  const { shown, title } = decision;
   const { line, words, from } = shown ?? {};
   return (
     <Row
       decision={{ ...decision, title: shown?.title ?? title }}
-      subtitle={
-        line ??
-        (words ? (
-          <UntrustedLine text={words} />
-        ) : (
-          `Asked ${agoAfter(createdAt)}`
-        ))
-      }
+      subtitle={line ?? (words ? <UntrustedLine text={words} /> : asked)}
       from={from}
       trail={trail}
       isChosen={isChosen}
@@ -105,7 +113,8 @@ function OpenRow({
 }
 
 /** What stands at the end of the row of one that needs the owner. */
-function Need({ decision }: { decision: LookedUp }) {
+function Need({ decision }: { decision: LookedUp | Unreadable }) {
+  if (decision.isUnreadable) return null;
   if (decision.status === "stuck") {
     return <StatusIndicator tone="danger">Not finished</StatusIndicator>;
   }
@@ -117,7 +126,7 @@ function Need({ decision }: { decision: LookedUp }) {
 
 /** What needs the owner, with a group for each kind, in the order that they come in. */
 export function waitingGroups(
-  waiting: readonly LookedUp[],
+  waiting: readonly (LookedUp | Unreadable)[],
   chosen: string | undefined,
 ): Groups {
   const kinds = [...new Set(waiting.map(({ kind }) => kind))];
@@ -140,7 +149,7 @@ export function waitingGroups(
 
 /** What the owner answered and isn't carried out yet. */
 export const answeredGroups = (
-  answered: readonly LookedUp[],
+  answered: readonly (LookedUp | Unreadable)[],
   chosen: string | undefined,
 ): Groups =>
   answered.length === 0

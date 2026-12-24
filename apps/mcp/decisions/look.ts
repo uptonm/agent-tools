@@ -4,7 +4,8 @@ import {
   type Decision,
   endUndecided,
   listDecisions,
-  readDecision,
+  readIfPossible,
+  type Unreadable,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
 import { inTime, problemOf, TO_SHOW } from "./failures";
@@ -13,7 +14,10 @@ import { askedOf, kindNames, kindOf } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
-export type { Decision };
+export type { Decision, Unreadable };
+
+/** What one that can't be read is called, because nobody knows what it's about. */
+export const UNREADABLE = "One request can't be shown";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -54,7 +58,10 @@ export function versionIn(seen: string): string | undefined {
 }
 
 /** Where it is. `clock` may not have noted yet that its time is over. */
-export const statusOf = ({ status, endsAt }: Decision): DecisionStatus =>
+export const statusOf = ({
+  status,
+  endsAt,
+}: Pick<Decision, "status" | "endsAt">): DecisionStatus =>
   status === "waiting" && endsAt && endsAt <= new Date() ? "late" : status;
 
 /** Asks the kind whether an answer to an earlier version counts. Most kinds never say so. */
@@ -133,30 +140,47 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
   };
 }
 
-/** What needs the owner: it waits for an answer, or got stuck. By kind, as `decision-kinds.ts` has them, and newest first in each. */
-export async function listWaiting(userId: string): Promise<LookedUp[]> {
+/** With nothing to look up for one that can't be read. */
+async function lookUpIfPossible(
+  decision: Decision | Unreadable,
+): Promise<LookedUp | Unreadable> {
+  return decision.isUnreadable ? decision : lookUp(decision);
+}
+
+/**
+ * What needs the owner: it waits for an answer, or got stuck. By kind, as
+ * `decision-kinds.ts` has them, and newest first in each. It has as many as
+ * `countWaiting` says, so also those that can't be read.
+ */
+export async function listWaiting(
+  userId: string,
+): Promise<(LookedUp | Unreadable)[]> {
   const kinds = kindNames();
   const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
-  const lookedUp = await Promise.all(open.map(lookUp));
+  const lookedUp = await Promise.all(open.map(lookUpIfPossible));
   return lookedUp
-    .filter(({ status }) => status === "waiting" || status === "stuck")
+    .filter((each) => ["waiting", "stuck"].includes(statusOf(each)))
     .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
 }
 
 /** What the owner answered and isn't carried out yet, newest first. */
-export async function listAnswered(userId: string): Promise<LookedUp[]> {
+export async function listAnswered(
+  userId: string,
+): Promise<(LookedUp | Unreadable)[]> {
   const answered = await listDecisions(userId, kindNames(), ["answered"]);
-  return Promise.all(answered.map(lookUp));
+  return Promise.all(answered.map(lookUpIfPossible));
 }
 
-/** What ended in the last day, newest first. */
-export const listOver = (userId: string): Promise<Decision[]> =>
-  listDecisions(
+/** What ended in the last day, newest first. Nobody can say how one ended that can't be read. */
+export async function listOver(userId: string): Promise<Decision[]> {
+  const over = await listDecisions(
     userId,
     kindNames(),
     ["done", "dropped", "late", "gone"],
     new Date(Date.now() - DAY_MS),
   );
+  return over.filter((each) => !each.isUnreadable);
+}
 
 /** How many need the owner. An answer that's still tried again doesn't. */
 export const countWaiting = (userId: string): Promise<number> =>
@@ -166,9 +190,9 @@ export const countWaiting = (userId: string): Promise<number> =>
 export async function findDecision(
   userId: string,
   id: string,
-): Promise<LookedUp | undefined> {
-  const decision = await readDecision(userId, id);
-  return decision && kindOf(decision) ? lookUp(decision) : undefined;
+): Promise<LookedUp | Unreadable | undefined> {
+  const decision = await readIfPossible(userId, id);
+  return decision && kindOf(decision) ? lookUpIfPossible(decision) : undefined;
 }
 
 /** What its notification called it, for the page's own title. Looks nothing up, so nobody waits for that. */
@@ -176,6 +200,7 @@ export async function findTitle(
   userId: string,
   id: string,
 ): Promise<string | undefined> {
-  const decision = await readDecision(userId, id);
-  return decision && kindOf(decision) ? decision.title : undefined;
+  const decision = await readIfPossible(userId, id);
+  if (!decision || !kindOf(decision)) return undefined;
+  return decision.isUnreadable ? UNREADABLE : decision.title;
 }

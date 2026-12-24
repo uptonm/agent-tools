@@ -153,8 +153,15 @@ const ask = (change: Partial<NewDecision> = {}, userId = OWNER) =>
 async function open(id: string) {
   const decision = await app.findDecision(OWNER, id);
   if (!decision) throw new Error("There is no such decision.");
+  if (decision.isUnreadable) throw new Error("It can't be read.");
   return decision;
 }
+
+/** As after a change by hand: what's sealed doesn't open any more. */
+const spoil = (id: string) =>
+  database.query("update decisions set encrypted_title = 'x' where id = $1", [
+    id,
+  ]);
 
 async function press(
   id: string,
@@ -582,8 +589,12 @@ test("one that can't be read doesn't stop the others", async () => {
   whileDoing = async () => {};
   done = [];
   errors.mockClear();
-  expect(await app.listAnswered(OWNER)).toMatchObject([{ id }]);
-  expect(await app.listWaiting(OWNER)).toEqual([]);
+  const answered = await app.listAnswered(OWNER);
+  expect(answered).toHaveLength(11);
+  expect(answered.filter((each) => !each.isUnreadable)).toMatchObject([{ id }]);
+  expect(await app.listWaiting(OWNER)).toMatchObject([
+    { id: late, isUnreadable: true },
+  ]);
   expect(errors.mock.calls.flat()).toContainEqual(
     expect.stringContaining("A suggestion can't be read, "),
   );
@@ -600,6 +611,126 @@ test("one that can't be read doesn't stop the others", async () => {
     [late],
   );
   expect(rows).toEqual([{ status: "answered", answer: "late" }]);
+});
+
+test("one that can't be read is counted and listed, and the owner can drop it", async () => {
+  const waiting = await ask();
+  const stuck = await ask({ about: "stuck" });
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  await press(stuck);
+  const answered = await ask({ about: "answered" });
+  whileDoing = fails(LINEAR_IS_DOWN);
+  await press(answered);
+  const other = await ask({ about: "other" });
+  // Nobody can answer this one any more, so it needs nobody.
+  const late = await ask({ about: "late", endsAt: after(MINUTE) });
+  for (const id of [waiting, stuck, answered, late]) await spoil(id);
+  setSystemTime(after(2 * MINUTE));
+  whileDoing = async () => {};
+  done = [];
+
+  const idsOf = (all: readonly { id: string }[]) =>
+    all.map(({ id }) => id).sort();
+  /** Whatever happens, the number in the navigation is how many are in the list. */
+  async function expectOpen(...ids: string[]) {
+    expect(idsOf(await app.listWaiting(OWNER))).toEqual(ids.toSorted());
+    expect(await app.countWaiting(OWNER)).toBe(ids.length);
+  }
+  await expectOpen(waiting, stuck, other);
+  expect(idsOf(await app.listAnswered(OWNER))).toEqual([answered]);
+  // Nothing in it says what it's about, because that may be wrong.
+  expect(await app.findDecision(OWNER, waiting)).toEqual({
+    ...{ id: waiting, userId: OWNER, kind: "suggestion", status: "waiting" },
+    ...{ createdAt: expect.any(Date), endsAt: undefined, isUnreadable: true },
+  });
+  expect(await app.findTitle(OWNER, waiting)).toBe(
+    "One request can't be shown",
+  );
+  // Until it's dropped, nobody is asked about the same again.
+  expect(await ask()).toBe(waiting);
+
+  for (const [id, ...left] of [
+    [waiting, stuck, other],
+    [stuck, other],
+    [answered, other],
+  ] as const) {
+    expect(await app.dropUnreadable(OWNER, id)).toBe("dropped");
+    await expectOpen(...left);
+    const { rows } = await database.query(
+      "select status, answer, encrypted_words, encrypted_version, encrypted_problem, next_try_at from decisions where id = $1",
+      [id],
+    );
+    expect(Object.values(rows[0])).toEqual([
+      ...["dropped", "drop", null, null, null, null],
+    ]);
+    // Once is enough.
+    expect(await app.dropUnreadable(OWNER, id)).toBe("dropped");
+  }
+  expect(await app.listAnswered(OWNER)).toEqual([]);
+  expect(await app.listOver(OWNER)).toEqual([]);
+  // Only the one whose time is over still has something to do.
+  expect(await app.nextTime()).toEqual(after(MINUTE, NOW));
+  await app.runDue(new Date());
+  await app.runDue(after(HOUR));
+  expect(done).toEqual([]);
+  const again = await ask();
+  expect(again).not.toBe(waiting);
+  await expectOpen(other, again);
+});
+
+test("one that can be read is never dropped as one that can't be", async () => {
+  const waiting = await ask();
+  const answered = await ask({ about: "answered" });
+  whileDoing = fails(LINEAR_IS_DOWN);
+  await press(answered);
+  const stuck = await ask({ about: "stuck" });
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  await press(stuck);
+  done = [];
+  for (const [id, status] of [
+    [waiting, "waiting"],
+    [answered, "answered"],
+    [stuck, "stuck"],
+  ] as const) {
+    expect(await app.dropUnreadable(OWNER, id)).toBe("changed");
+    // Nor when it was put right after somebody looked.
+    expect(await app.endUnreadable({ userId: OWNER, id })).toBe(false);
+    expect(await statusOf(id)).toBe(status);
+  }
+  expect(done).toEqual([]);
+
+  // And one that can't be, only by its owner, and by a site that knows its kind.
+  await spoil(waiting);
+  const notThere = "There is no such decision.";
+  await expect(app.dropUnreadable("user_other", waiting)).rejects.toThrow(
+    notThere,
+  );
+  expect(await app.endUnreadable({ userId: "user_other", id: waiting })).toBe(
+    false,
+  );
+  await expect(app.dropUnreadable(OWNER, "nothing")).rejects.toThrow(notThere);
+  const { suggestion } = kinds;
+  delete kinds.suggestion;
+  await expect(app.dropUnreadable(OWNER, waiting)).rejects.toThrow(notThere);
+  if (suggestion) kinds.suggestion = suggestion;
+  expect(await app.countWaiting(OWNER)).toBe(2);
+  // No other press does anything to it.
+  for (const press of [
+    () => app.answer(OWNER, waiting, "", { answer: "yes" }),
+    () => app.tryAgain(OWNER, waiting),
+    () => app.drop(OWNER, waiting),
+  ]) {
+    await expect(press()).rejects.toThrow();
+  }
+  expect(await app.dropUnreadable(OWNER, waiting)).toBe("dropped");
+
+  // One that's over ended in its own way, and that stays.
+  whileDoing = async () => {};
+  const over = await ask({ about: "over" });
+  expect(await press(over)).toBe("done");
+  await spoil(over);
+  expect(await app.dropUnreadable(OWNER, over)).toBe("done");
+  expect(await app.dropUnreadable(OWNER, over)).toBe("done");
 });
 
 test("a name that an agent gave is in quotes on the page, and not in the notification", async () => {
@@ -1106,9 +1237,9 @@ test("an error isn't gone, and doesn't hide the others", async () => {
     };
   }
   const list = await app.listWaiting(OWNER);
-  expect(list.map(({ about, problem }) => [about, problem])).toEqual([
-    ["restore", undefined],
-    ["backups", { text: "Linear is down.", isOurs: false }],
+  expect(list).toMatchObject([
+    { about: "restore", problem: undefined },
+    { about: "backups", problem: { text: "Linear is down.", isOurs: false } },
   ]);
   // Nobody can say yes to what they can't see.
   expect((await open(id)).can).toMatchObject({ yes: false, no: false });
@@ -1128,9 +1259,9 @@ test("one that hangs doesn't hold up the others for long", async () => {
   const start = performance.now();
   const list = await app.listWaiting(OWNER);
   expect(performance.now() - start).toBeLessThan(6_000);
-  expect(list.map(({ about, problem }) => [about, problem])).toEqual([
-    ["restore", undefined],
-    ["backups", { text: "It took too long.", isOurs: true }],
+  expect(list).toMatchObject([
+    { about: "restore", problem: undefined },
+    { about: "backups", problem: { text: "It took too long.", isOurs: true } },
   ]);
 });
 

@@ -63,9 +63,24 @@ export interface Decision {
   readonly endsAt: Date | undefined;
   readonly createdAt: Date;
   readonly changedAt: Date;
+  /** See `Unreadable`. */
+  readonly isUnreadable?: never;
 }
 
 type Sealed = "title" | "words" | "version" | "problem";
+
+/**
+ * One that doesn't open any more, such as after a change by hand. Nobody knows
+ * what it's about then: that's part of the seal. So it has nothing but where it
+ * is, and since when.
+ */
+export interface Unreadable
+  extends Pick<
+    Decision,
+    "id" | "userId" | "kind" | "status" | "createdAt" | "endsAt"
+  > {
+  readonly isUnreadable: true;
+}
 
 /** What it's about is part of it, so a row that somebody changed doesn't open. */
 const labelOf = (
@@ -103,18 +118,20 @@ function openRow(row: Row): Decision {
   };
 }
 
-/** Opens each by itself. One that can't be read, such as after a change by hand, doesn't stop the others. */
-const openRows = (rows: readonly Row[]): Decision[] =>
-  rows.flatMap((row) => {
-    try {
-      return [openRow(row)];
-    } catch (error) {
-      console.error(
-        `A ${row.kind} can't be read, ${row.id}: ${traceOf(error)}`,
-      );
-      return [];
-    }
-  });
+/** Opens it if it can be read. One that can't doesn't stop the others. */
+function tryRow(row: Row): Decision | Unreadable {
+  try {
+    return openRow(row);
+  } catch (error) {
+    const { id, userId, kind, status, createdAt, endsAt } = row;
+    console.error(`A ${kind} can't be read, ${id}: ${traceOf(error)}`);
+    return {
+      ...{ id, userId, kind, status, createdAt },
+      endsAt: endsAt ?? undefined,
+      isUnreadable: true,
+    };
+  }
+}
 
 const one = (userId: string, id: string) =>
   and(eq(decisions.id, id), eq(decisions.userId, userId));
@@ -208,14 +225,29 @@ export async function withdrawDecision(
     );
 }
 
+async function readRow(userId: string, id: string): Promise<Row | undefined> {
+  // It can come from a page or an address. The database only takes a real ID.
+  if (!z.uuid().safeParse(id).success) return undefined;
+  const [row] = await db().select().from(decisions).where(one(userId, id));
+  return row;
+}
+
+/** Throws when it can't be read. */
 export async function readDecision(
   userId: string,
   id: string,
 ): Promise<Decision | undefined> {
-  // It can come from a page or an address. The database only takes a real ID.
-  if (!z.uuid().safeParse(id).success) return undefined;
-  const [row] = await db().select().from(decisions).where(one(userId, id));
+  const row = await readRow(userId, id);
   return row && openRow(row);
+}
+
+/** The same, for what has something to say about one that can't be read. */
+export async function readIfPossible(
+  userId: string,
+  id: string,
+): Promise<Decision | Unreadable | undefined> {
+  const row = await readRow(userId, id);
+  return row && tryRow(row);
 }
 
 /** With these statuses and of these kinds, newest first. */
@@ -224,7 +256,7 @@ export async function listDecisions(
   kinds: string[],
   statuses: DecisionStatus[],
   changedSince?: Date,
-): Promise<Decision[]> {
+): Promise<(Decision | Unreadable)[]> {
   const rows = await db()
     .select()
     .from(decisions)
@@ -237,7 +269,7 @@ export async function listDecisions(
       ),
     )
     .orderBy(desc(decisions.createdAt));
-  return openRows(rows);
+  return rows.map(tryRow);
 }
 
 /** How many need the owner: they still wait for an answer, or can't be carried out. */
@@ -439,6 +471,40 @@ export const endUndecided = (
   decision: Pick<Decision, "userId" | "id">,
 ): Promise<boolean> => move(decision, "waiting", { status: "gone", ...OVER });
 
+/**
+ * The owner drops one that can't be read, wherever it is. It looks again
+ * whether that's still so, and nobody can change the row between the two:
+ * otherwise this would end one that waits for an answer. False when it can be
+ * read, or is over.
+ */
+export const endUnreadable = ({
+  userId,
+  id,
+}: Pick<Decision, "userId" | "id">): Promise<boolean> =>
+  db().transaction(async (transaction) => {
+    const [row] = await transaction
+      .select()
+      .from(decisions)
+      .where(
+        and(
+          one(userId, id),
+          inArray(decisions.status, ["waiting", "answered", "stuck"]),
+        ),
+      )
+      .for("update");
+    if (!row || !tryRow(row).isUnreadable) return false;
+    await transaction
+      .update(decisions)
+      .set({
+        status: "dropped",
+        answer: "drop",
+        ...OVER,
+        changedAt: sql`now()`,
+      })
+      .where(one(userId, id));
+    return true;
+  });
+
 /** What has something to do by itself: an answer to carry out, or a time that's over. */
 const isDue = (kinds: string[], now: Date) =>
   and(
@@ -465,10 +531,12 @@ export async function listDue(
     .where(isDue(kinds, now))
     .orderBy(sql`coalesce(${decisions.nextTryAt}, ${decisions.endsAt})`)
     .limit(most);
-  const due = openRows(rows);
-  const unread = rows
-    .map(({ id }) => id)
-    .filter((id) => !due.some((each) => each.id === id));
+  const due: Decision[] = [];
+  const unread: string[] = [];
+  for (const each of rows.map(tryRow)) {
+    if (each.isUnreadable) unread.push(each.id);
+    else due.push(each);
+  }
   if (unread.length > 0) {
     await db()
       .update(decisions)

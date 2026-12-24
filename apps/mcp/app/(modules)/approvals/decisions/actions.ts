@@ -7,6 +7,7 @@ import { requireOwner } from "../../../../auth/clerk";
 import {
   answer,
   drop,
+  dropUnreadable,
   type Outcome,
   type Said,
   tryAgain,
@@ -64,4 +65,8 @@ export async function tryItAgain(form: FormData) {
 
 export async function dropIt(form: FormData) {
   await press(await requireOwner(), form, drop);
+}
+
+export async function dropUnread(form: FormData) {
+  await press(await requireOwner(), form, dropUnreadable);
 }

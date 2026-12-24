@@ -85,7 +85,9 @@ async function round(seed: number): Promise<string[]> {
   const chosen = new Set<string>();
 
   const decisionsThat = async (status: string) =>
-    (await app.listWaiting(OWNER)).filter((one) => one.status === status);
+    (await app.listWaiting(OWNER)).flatMap((one) =>
+      one.isUnreadable || one.status !== status ? [] : [one],
+    );
 
   const things = {
     async suggest() {

@@ -86,6 +86,11 @@ function hideChance(chance: readonly (readonly [string, string])[]) {
   }
 }
 
+/** Runs in the page. A browser without a window refuses notifications by itself. Others wait until the page asks. */
+function forgetRefusal() {
+  Object.defineProperty(Notification, "permission", { value: "default" });
+}
+
 /** The frame scrolls inside itself. This is how high a window has to be to show all of it. */
 const fullHeight = () =>
   Math.max(
@@ -142,6 +147,7 @@ function newContext(browser: Browser, { app, cookies, clock }: Sample) {
     })
     .then(async (context: BrowserContext) => {
       await context.addInitScript(useClock, clock);
+      await context.addInitScript(forgetRefusal);
       await context.addCookies(
         cookies.map((cookie) => {
           const at = cookie.indexOf("=");

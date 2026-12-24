@@ -280,6 +280,21 @@ const REQUESTS = [
   },
 ];
 
+/** Where notifications go. They have no address, so none is ever sent. */
+const DEVICES = [
+  {
+    name: "iPhone",
+    added_at: ago("12 days"),
+    last_at: ago("2 minutes 20 seconds"),
+  },
+  {
+    name: "Chrome on a Mac",
+    added_at: ago("10 days"),
+    last_at: ago("1 hour 5 minutes"),
+  },
+  { name: "iPad", added_at: ago("6 days"), is_on: false },
+].map((each) => ({ ...each, user_id: OWNER, id: each.name }));
+
 /** The agents really ask, so that each version saves a request in its own way. */
 async function askForChanges({ database, clients, stack }: Place) {
   for (const { agent, tool, input, is, asked, changed } of REQUESTS) {
@@ -318,6 +333,7 @@ export async function fillWithData(place: Place) {
   }
   await insert(place, "agent_tools", CUSTOM_TOOLS);
   await insert(place, "activity", CALLS);
+  await insert(place, "devices", DEVICES);
   await askForChanges(place);
   // An agent was only now seen because it asked.
   for (const { id: agent, last_seen_at } of AGENTS) {

@@ -11,8 +11,9 @@ import { CLOUDFLARE_CLIENT } from "../../../tests/fake-cloudflare-server";
 import { PERMISSIONS } from "../../../tests/fake-github-server";
 import { approve, GOOGLE_CLIENT } from "../../../tests/fake-google-sign-in";
 import { LINEAR_APP } from "../../../tests/fake-linear-sign-in";
+import { makePushKeys } from "../../../tests/fake-push-server";
 import { HOME_LAB_CASES } from "../../../tests/home-lab-cases";
-import { startLocalStack } from "../../../tests/local-stack";
+import { startLocalStack, toSettings } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
 import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
@@ -64,12 +65,16 @@ export async function startSample(repo: string) {
     permissions: PERMISSIONS,
   });
   github.isInstalled = true;
-  await stack.deploy({
-    ...appsOfCases(),
-    linear: LINEAR_APP,
-    google: GOOGLE_CLIENT,
-    cloudflare: CLOUDFLARE_CLIENT,
-    github: { appId: String(github.id), privateKey: pem },
+  await stack.changeSettings({
+    ...toSettings({
+      ...appsOfCases(),
+      linear: LINEAR_APP,
+      google: GOOGLE_CLIENT,
+      cloudflare: CLOUDFLARE_CLIENT,
+      github: { appId: String(github.id), privateKey: pem },
+    }),
+    // Without them, there's no page about notifications.
+    ...makePushKeys(),
   });
   const clients = await createClients(stack, repo);
   const database = new Pool({ connectionString: stack.databaseUrl });

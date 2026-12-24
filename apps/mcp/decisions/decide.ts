@@ -2,7 +2,9 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import {
   type Decision,
+  endUnreadable,
   readDecision,
+  readIfPossible,
   resumeStuck,
   saveAnswer,
 } from "../db/decisions";
@@ -70,11 +72,15 @@ function wordsOf(said: Said): string | undefined {
   return (said.answer === "no" && said.why) || undefined;
 }
 
-async function mustFind(userId: string, id: string): Promise<Decision> {
-  const decision = await readDecision(userId, id);
+function mustHave<Found extends Pick<Decision, "kind">>(
+  decision: Found | undefined,
+): Found {
   if (decision && kindOf(decision)) return decision;
   throw new ToolError("not_found", "There is no such decision.");
 }
+
+const mustFind = async (userId: string, id: string): Promise<Decision> =>
+  mustHave(await readDecision(userId, id));
 
 function isOffered({ can, shown }: LookedUp, said: Said): boolean {
   if (said.answer !== "choice") return can[said.answer];
@@ -144,3 +150,18 @@ export async function tryAgain(userId: string, id: string): Promise<Outcome> {
  */
 export const drop = async (userId: string, id: string): Promise<Outcome> =>
   goOn(await mustFind(userId, id), "drop");
+
+/**
+ * For one that can't be read any more, wherever it is. Nothing of it is carried
+ * out, and its kind isn't told: nobody knows if it's still about the same
+ * thing. One that can be read is never dropped like this, because that would
+ * end it without an answer.
+ */
+export async function dropUnreadable(
+  userId: string,
+  id: string,
+): Promise<Outcome> {
+  const decision = mustHave(await readIfPossible(userId, id));
+  if (!decision.isUnreadable) return "changed";
+  return (await endUnreadable(decision)) ? "dropped" : decision.status;
+}

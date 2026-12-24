@@ -183,6 +183,7 @@ async function open(request?: Asked) {
   const { id } = request ?? (await last());
   const decision = await app.findDecision(OWNER, id);
   if (!decision) throw new Error("There is no such decision.");
+  if (decision.isUnreadable) throw new Error("It can't be read.");
   return decision;
 }
 

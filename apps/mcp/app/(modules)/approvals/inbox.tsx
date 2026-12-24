@@ -28,6 +28,7 @@ import { Address, Name, UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
+import { OneUnreadable } from "./decisions/unreadable";
 import { viewOf } from "./decisions/views";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";
@@ -210,7 +211,12 @@ export async function Inbox({
               isPaused={pausedSince !== undefined}
             />
           )}
-          {decision && <OneDecision {...{ decision, notSaved, isAlone }} />}
+          {decision &&
+            (decision.isUnreadable ? (
+              <OneUnreadable {...{ decision, isAlone }} />
+            ) : (
+              <OneDecision {...{ decision, notSaved, isAlone }} />
+            ))}
         </div>
       </div>
     </>
