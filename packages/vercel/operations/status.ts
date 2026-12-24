@@ -11,7 +11,15 @@ async function nameTeam({ client, team }: VercelContext): Promise<string> {
   if (team.slug) return team.slug;
   if (!team.teamId) return "your own account";
   const path = `/v2/teams/${pathPart(team.teamId)}`;
-  return (await client.get(path, {}, teamSchema)).slug;
+  try {
+    return (await client.get(path, {}, teamSchema)).slug;
+  } catch (error) {
+    // Only this name needs the Team permission. Every tool works without it.
+    const isForbidden =
+      error instanceof ToolError && error.code === "unauthorized";
+    if (isForbidden) return team.teamId;
+    throw error;
+  }
 }
 
 /** Whether the tools can read the team, and how production is doing. */
@@ -20,16 +28,14 @@ export async function checkStatus(
 ): Promise<Record<string, string | null>> {
   const { client, defaultProject } = context;
   const missing = await context.findMissing();
-  if (missing.length > 0) {
-    throw new ToolError(
-      "missing_key",
-      `The integration on Vercel is missing permissions: ${missing.join(", ")}. Each has to be on Read.`,
-    );
-  }
+  const warning =
+    missing.length > 0
+      ? `Vercel may be missing permissions: ${missing.join(", ")}. Each has to be on Read.`
+      : null;
   const team = await nameTeam(context);
   if (!defaultProject) {
     await listProjects(client, 1);
-    return { team };
+    return { team, warning };
   }
   const { deployments } = await listDeployments(client, {
     project: defaultProject,
@@ -41,5 +47,6 @@ export async function checkStatus(
     project: defaultProject,
     production: deployments[0]?.state ?? "never deployed",
     deployedAt: deployments[0]?.createdAt ?? null,
+    warning,
   };
 }

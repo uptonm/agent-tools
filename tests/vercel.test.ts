@@ -9,9 +9,11 @@ import {
   FAKE_VERCEL_TEAM,
   FAKE_VERCEL_TOKEN,
   installVercel,
+  OTHER_WORDS,
   REMOVED_INSTALLATION,
   WITHOUT_DOMAINS,
   WITHOUT_TEAM,
+  WITHOUT_TEAM_NAME,
 } from "./fake-vercel";
 
 const context = (fields: Record<string, string> = {}): ToolContext => ({
@@ -188,12 +190,16 @@ test("a refusal says what's wrong", async () => {
 });
 
 test("the status check shows the default project's production", async () => {
-  expect(await vercel.status(context())).toEqual({ team: FAKE_VERCEL_TEAM });
+  expect(await vercel.status(context())).toEqual({
+    team: FAKE_VERCEL_TEAM,
+    warning: null,
+  });
   expect(await vercel.status(context({ defaultProject: "site" }))).toEqual({
     team: FAKE_VERCEL_TEAM,
     project: "site",
     production: "ready",
     deployedAt: "2026-06-30T00:00:00.000Z",
+    warning: null,
   });
   await expect(vercel.status(context({ team: "other" }))).rejects.toThrow();
 });
@@ -244,23 +250,34 @@ test("an account without a team works too", async () => {
   expect(await run("list_projects", { limit: 1 }, alone)).toMatchObject({
     hasMore: true,
   });
-  expect(await vercel.status(alone)).toEqual({ team: "your own account" });
+  expect(await vercel.status(alone)).toEqual({
+    team: "your own account",
+    warning: null,
+  });
 });
 
-test("the status check names the team, and a permission that's missing", async () => {
-  expect(await vercel.status(connectedTo(FAKE_INSTALLATION))).toEqual({
-    team: FAKE_VERCEL_TEAM,
-  });
+test("the status check names the team, and only hints at a missing permission", async () => {
+  // Nobody knows for sure how Vercel writes them.
+  for (const complete of [FAKE_INSTALLATION, OTHER_WORDS]) {
+    expect(await vercel.status(connectedTo(complete))).toEqual({
+      team: FAKE_VERCEL_TEAM,
+      warning: null,
+    });
+  }
   const defaults = { teamId: "team_1", defaultProject: "site" };
   expect(
     await vercel.status(connectedTo(FAKE_INSTALLATION, defaults)),
   ).toMatchObject({ team: FAKE_VERCEL_TEAM, production: "ready" });
 
   const limited = connectedTo(WITHOUT_DOMAINS);
-  await expect(vercel.status(limited)).rejects.toMatchObject({
-    code: "missing_key",
-    message:
-      "The integration on Vercel is missing permissions: Domain. Each has to be on Read.",
+  expect(await vercel.status(limited)).toEqual({
+    team: FAKE_VERCEL_TEAM,
+    warning:
+      "Vercel may be missing permissions: Domain. Each has to be on Read.",
+  });
+  expect(await vercel.status(connectedTo(WITHOUT_TEAM_NAME))).toEqual({
+    team: "team_1",
+    warning: "Vercel may be missing permissions: Team. Each has to be on Read.",
   });
   // The other tools still work.
   await run("list_projects", {}, limited);

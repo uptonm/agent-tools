@@ -22,16 +22,35 @@ export const FAKE_INSTALLATION = "icfg_fakeInstallation0000001";
 export const WITHOUT_DOMAINS = "icfg_fakeInstallation0000002";
 /** On an account without a team. */
 export const WITHOUT_TEAM = "icfg_fakeInstallation0000003";
+/** The owner forgot the one permission that only the team's name needs. */
+export const WITHOUT_TEAM_NAME = "icfg_fakeInstallation0000005";
+/** Has every permission, but Vercel writes them in a way that nobody expects. */
+export const OTHER_WORDS = "icfg_fakeInstallation0000006";
 /** Was there when the user connected, and isn't any more. */
 export const REMOVED_INSTALLATION = "icfg_fakeInstallation0000004";
 
-const installations = new Map([
+interface Installation {
+  teamId: string | null;
+  scope: string;
+  /** What the token's answer says instead of `scope`. */
+  told?: string;
+}
+
+const installations = new Map<string, Installation>([
   [FAKE_INSTALLATION, { teamId: "team_1", scope: ALL_SCOPES }],
   [
     WITHOUT_DOMAINS,
     { teamId: "team_1", scope: "read:deployment read-write:project read:team" },
   ],
   [WITHOUT_TEAM, { teamId: null, scope: ALL_SCOPES }],
+  [
+    WITHOUT_TEAM_NAME,
+    { teamId: "team_1", scope: "read:deployment read:project read:domain" },
+  ],
+  [
+    OTHER_WORDS,
+    { teamId: "team_1", scope: ALL_SCOPES, told: "projects.read teams.read" },
+  ],
 ]);
 /** Vercel sends these along with a project. No tool may pass them on. */
 export const FAKE_ENV_VALUE = "a-secret-environment-value";
@@ -325,8 +344,8 @@ function giveToken(form: URLSearchParams): Response {
   if (!installation) {
     return no("invalid_grant", "Invalid installation authorization.");
   }
-  const { teamId, scope } = installation;
-  return Response.json({ ...tokenFor(id, teamId), scope });
+  const { teamId, scope, told = scope } = installation;
+  return Response.json({ ...tokenFor(id, teamId), scope: told });
 }
 
 /** Whether this token may ask that of the team in the address. */

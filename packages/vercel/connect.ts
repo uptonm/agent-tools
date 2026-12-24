@@ -65,7 +65,7 @@ export interface VercelContext {
   readonly client: VercelClient;
   readonly team: Team;
   readonly defaultProject: string | undefined;
-  /** What the tools need and the integration may not do, by its name on Vercel's pages. */
+  /** What the tools need and the integration doesn't seem to have, by its name on Vercel's pages. */
   findMissing(): Promise<string[]>;
 }
 
