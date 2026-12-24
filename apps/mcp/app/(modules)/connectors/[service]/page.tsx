@@ -322,6 +322,7 @@ async function Connected({
           {byPassword && !connectedAt && (
             <SignInCard
               title={hasOldPassword ? "Sign in once more" : "Sign in"}
+              isQuiet
               connector={connector}
               connection={byPassword}
               draft={draft}

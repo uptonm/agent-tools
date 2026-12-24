@@ -18,7 +18,8 @@ export async function renewSignIns(): Promise<void> {
       await note(
         `the renewed sign-in for ${service}`,
         async () => {
-          await readSignIn(userId, connector);
+          // Anyone may start this, so many at once must not wait for each other.
+          await readSignIn(userId, connector, { skipLocked: true });
         },
         { patienceMs: PATIENCE_MS },
       );
