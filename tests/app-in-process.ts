@@ -15,6 +15,10 @@ const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
 export async function startInProcess() {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-in-process-"));
   const postgres = await startPostgres(folder);
+  async function stopPostgres() {
+    await postgres.stop();
+    await rm(folder, { recursive: true });
+  }
   Object.assign(process.env, {
     DATABASE_URL: postgres.url,
     DATABASE_URL_UNPOOLED: postgres.url,
@@ -30,7 +34,11 @@ export async function startInProcess() {
     [process.execPath, "db/migrate.ts"],
     { cwd: HOSTED_APP, env: process.env },
   );
-  if (exitCode !== 0) throw new Error(stderr.toString());
+  if (exitCode !== 0) {
+    // The caller has no `stop` yet.
+    await stopPostgres();
+    throw new Error(stderr.toString());
+  }
   const { db } = await import("../apps/mcp/db/client");
   const database = new Pool({ connectionString: postgres.url });
   const pools = [database, db().$client];
@@ -42,8 +50,7 @@ export async function startInProcess() {
     database,
     async stop() {
       await Promise.all(pools.map((pool) => pool.end()));
-      await postgres.stop();
-      await rm(folder, { recursive: true });
+      await stopPostgres();
     },
   };
 }

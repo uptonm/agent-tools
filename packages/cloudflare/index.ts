@@ -18,6 +18,7 @@ import { updateDnsRecordTool } from "./tools/update-dns-record";
 export const cloudflare: Connector = {
   service: "cloudflare",
   label: "Cloudflare",
+  about: "domains, DNS and tunnels",
   runsOn: "hosted",
   fields,
   connection,

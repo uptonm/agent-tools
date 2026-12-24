@@ -4,6 +4,7 @@ import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
 import type { Level, Levels } from "../may-call";
+import type { ToolList } from "../tool-list";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
 import { agentLevels, agents, refusedAgents } from "./schema";
@@ -21,17 +22,22 @@ export async function findAgent(
   agentId: string,
 ): Promise<AgentCaller | undefined> {
   const rows = await db()
-    .select({ service: agentLevels.service, level: agentLevels.level })
+    .select({
+      toolList: agents.toolList,
+      service: agentLevels.service,
+      level: agentLevels.level,
+    })
     .from(agents)
     .leftJoin(agentLevels, eq(agentLevels.agentId, agents.id))
     .where(connected(userId, agentId));
-  if (rows.length === 0) return undefined;
+  const [agent] = rows;
+  if (!agent) return undefined;
   const levels: Levels = new Map(
     rows.flatMap(({ service, level }) =>
       service && level ? [[service, level]] : [],
     ),
   );
-  return { kind: "agent", userId, agentId, levels };
+  return { kind: "agent", userId, agentId, levels, toolList: agent.toolList };
 }
 
 /** Marks the agent as seen, and says what it may do now. Undefined when it was never here. */
@@ -51,8 +57,9 @@ type Transaction = Parameters<
   Parameters<ReturnType<typeof db>["transaction"]>[0]
 >[0];
 
-/** It may look at everything and change nothing, whatever it could do before. */
+/** It may look at everything and change nothing, whatever it could do or asked for before. */
 async function startOver(transaction: Transaction, agentId: string) {
+  await cancelRequests(transaction, agentId);
   await transaction.delete(agentLevels).where(eq(agentLevels.agentId, agentId));
   await transaction.insert(agentLevels).values(
     connectors.map(({ service }) => ({
@@ -170,6 +177,14 @@ export async function setLevel(
       await cancelRequests(transaction, agentId, service);
     }
   });
+}
+
+export async function setToolList(
+  userId: string,
+  agentId: string,
+  toolList: ToolList,
+): Promise<void> {
+  await db().update(agents).set({ toolList }).where(connected(userId, agentId));
 }
 
 export async function disconnectAgent(

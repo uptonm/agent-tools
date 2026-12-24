@@ -85,6 +85,8 @@ export function startFakeSonos() {
     calls: [] as SoapCall[],
     /** Refuse these actions, by room or everywhere. */
     refuse: new Map<string, number>(),
+    /** Refuse the next of these actions, and only that one. */
+    refuseOnce: new Map<string, number>(),
   };
 
   function topology() {
@@ -191,7 +193,10 @@ export function startFakeSonos() {
         try {
           const args = readArguments(await request.text(), action);
           household.calls.push({ room: speaker.name, action, args });
+          const once = household.refuseOnce.get(action);
+          household.refuseOnce.delete(action);
           const refusal =
+            once ??
             household.refuse.get(`${speaker.name} ${action}`) ??
             household.refuse.get(action);
           if (refusal) throw new Refusal(refusal);

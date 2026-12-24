@@ -19,6 +19,7 @@ import { updateProjectTool } from "./tools/update-project";
 export const linear: Connector = {
   service: "linear",
   label: "Linear",
+  about: "issues, tickets and projects",
   runsOn: "hosted",
   fields,
   connection,

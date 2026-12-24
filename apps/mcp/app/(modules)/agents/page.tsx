@@ -9,11 +9,12 @@ import {
   listAgents,
   listRefusals,
   setLevel,
+  setToolList,
 } from "../../../db/agents";
 import { offeredConnectors } from "../../../offered";
 import { PlainPage } from "../../plain-page";
 import { Untrusted } from "../../untrusted";
-import { LevelsForm, readLevels } from "./levels";
+import { LevelsForm, readLevels, readToolList } from "./levels";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
 
@@ -32,9 +33,14 @@ function Identity({ name, returnsTo }: { name: string; returnsTo: string }) {
 async function save(form: FormData) {
   "use server";
   const userId = await requireOwner();
-  for (const [service, level] of readLevels(form)) {
-    await setLevel(userId, idIn(form), service, level);
+  // All of it before the first change, so a refused form changes nothing.
+  const agentId = idIn(form);
+  const levels = readLevels(form);
+  const toolList = readToolList(form);
+  for (const [service, level] of levels) {
+    await setLevel(userId, agentId, service, level);
   }
+  await setToolList(userId, agentId, toolList);
   revalidatePath("/agents");
 }
 
@@ -108,6 +114,7 @@ export default async function Agents() {
               <LevelsForm
                 agentId={agent.id}
                 levels={agent.levels}
+                toolList={agent.toolList}
                 offered={offered}
                 connected={connected}
                 save={save}

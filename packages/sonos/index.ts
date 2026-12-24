@@ -52,6 +52,7 @@ import { ungroupAllRoomsTool } from "./tools/ungroup-all-rooms";
 export const sonos: HomeBoxConnector = {
   service: "sonos",
   label: "Sonos",
+  about: "speakers: music, volume and alarms",
   runsOn: "home-box",
   fields,
   tools: [

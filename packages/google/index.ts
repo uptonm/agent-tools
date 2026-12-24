@@ -9,6 +9,7 @@ import { gmailTools } from "./tools/gmail";
 export const google: Connector = {
   service: "google",
   label: "Google",
+  about: "email, calendar and files",
   runsOn: "hosted",
   fields: {},
   connection,

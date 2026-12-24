@@ -9,6 +9,7 @@ import { sendMessageTool } from "./tools/send-message";
 export const discord: Connector = {
   service: "discord",
   label: "Discord",
+  about: "channels and messages",
   runsOn: "hosted",
   fields: {},
   connection,

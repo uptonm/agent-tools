@@ -14,6 +14,7 @@ import { voucherTools } from "./tools/vouchers";
 export const unifi: HomeBoxConnector = {
   service: "unifi",
   label: "UniFi",
+  about: "the home network: Wi-Fi, connected devices and firewall",
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `https://${host}`, isAt: isSurelyNetwork },

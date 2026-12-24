@@ -7,6 +7,7 @@ import { addAgent, recordRefusal, seeAgent } from "../db/agents";
 import { findMachine, isMachineToken } from "../db/machines";
 import type { Levels } from "../may-call";
 import { settings } from "../settings";
+import type { ToolList } from "../tool-list";
 import { findAgentIdentity, readAgentToken } from "./clerk";
 import { AGENT_SCOPE, mcpAddress, signInGuideAddress } from "./mcp-address";
 
@@ -23,6 +24,7 @@ export interface AgentCaller {
   readonly userId: string;
   readonly agentId: string;
   readonly levels: Levels;
+  readonly toolList: ToolList;
 }
 
 export type Caller = MachineCaller | AgentCaller;

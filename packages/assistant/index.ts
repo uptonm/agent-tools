@@ -28,6 +28,7 @@ import { triggerAutomationTool } from "./tools/trigger-automation";
 export const assistant: HomeBoxConnector = {
   service: "assistant",
   label: "Home Assistant",
+  about: "the home: lights, heating, switches and sensors",
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `http://${host}:8123`, isAt: isHomeAssistant },

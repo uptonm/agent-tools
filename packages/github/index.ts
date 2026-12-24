@@ -20,6 +20,7 @@ export { readRelease } from "./operations/release-files";
 export const github: Connector = {
   service: "github",
   label: "GitHub",
+  about: "repositories, pull requests, issues and builds",
   runsOn: "hosted",
   fields,
   connection,
