@@ -25,7 +25,10 @@
   font-size: 15px;
   font-weight: 600;
   line-height: 24px;
-  /* So a link to it doesn't end under the bar on top. */
+}
+
+/* So a link to it doesn't end under the bar on top. */
+.text [id] {
   scroll-margin-top: 64px;
 }
 

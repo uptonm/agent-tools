@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
+import { destinationOf, type LinkTo, type Page } from "./addresses";
+import { Along } from "./along";
 import { count, markUp } from "./hidden";
-import { sectionNamed } from "./link-names";
 import styles from "./markdown.module.css";
 import {
   MOST_CHARACTERS,
@@ -8,26 +9,15 @@ import {
   type Paragraph,
   type Part,
   paragraphsOf,
-  readable,
-  withoutSigns,
 } from "./paragraphs";
 
-/**
- * Where a link such as `memory.md` or `../setup.md` goes, as a path on this
- * site. Undefined for what isn't there: that's then only text. The link shows
- * no address, so name only what you know, and never build one from the address.
- */
-export type LinkTo = (address: string) => string | undefined;
+/** Emphasis in emphasis, and so on. React can't show a thousand levels. */
+const MOST_LEVELS = 20;
 
-export interface Page {
-  readonly linkTo?: LinkTo;
-  /** The names of the sections that a link can go to. */
-  readonly names: ReadonlySet<string>;
-}
-
-/** While one paragraph is shown: everything that a reader gets to see of it. */
+/** While one paragraph is shown. */
 interface Showing extends Page {
-  readonly seen: string[];
+  readonly along: Along;
+  readonly level: number;
   readonly isInLink?: boolean;
 }
 
@@ -39,79 +29,49 @@ const showAll = (parts: readonly Part[], show: Show, showing: Showing) =>
     <Fragment key={index}>{show(part, showing)}</Fragment>
   ));
 
-/** Somebody else's text, and a note that a reader sees it. */
-function say(text: string, { seen }: Showing): ReactNode {
-  seen.push(text);
+/** Somebody else's text, and how it's written if that's not the same. */
+function say(text: string, { along }: Showing, written = text): ReactNode {
+  along.take(written);
   return markUp(text);
 }
 
-const OUTSIDE = new Set(["https:", "http:", "mailto:"]);
-
-/** A full address that's safe to open, as the browser reads it. */
-function outside(address: string): string | undefined {
-  const url = URL.parse(address);
-  if (!url || !OUTSIDE.has(url.protocol)) return;
-  // "https://github.com@example.com" doesn't go to GitHub.
-  if (url.username || url.password) return;
-  return url.href;
-}
-
-/** A path on this site, for another text or for a section of this one. */
-function inside(address: string, { linkTo, names }: Page): string | undefined {
-  const [, path = "", name] = /^([^#]*)(?:#(.*))?$/s.exec(address) ?? [];
-  const section = name ? sectionNamed(readable(name)) : undefined;
-  if (!path) return section && names.has(section) ? `#${section}` : undefined;
-  if (/^[/\\]{2}/.test(path)) return;
-  const found = linkTo?.(readable(path));
-  if (!found || !/^\/(?![/\\])/.test(found)) return;
-  return section ? `${found}#${encodeURIComponent(section)}` : found;
-}
-
-/** Whether a browser only wrote an address in another way, and took nothing out. */
-function isSameAddress(one: string, other: string): boolean {
-  const plain = (address: string) =>
-    readable(address).toLowerCase().replace(/\/$/, "");
-  return plain(one) === plain(other);
-}
-
-/**
- * The words, and where it goes: in full, unless the words say that already. A
- * link to what's surely on this site is only its words.
- */
+/** With where it goes next to its words. */
 function link(
-  address: string,
-  words: (showing: Showing) => ReactNode,
+  { token, parts }: Part,
+  words: () => ReactNode,
   showing: Showing,
 ): ReactNode {
-  const own = inside(address, showing);
-  const href = own ?? outside(address);
-  const goesTo = own ? address : (href ?? address);
-
-  const seen: string[] = [];
-  const children = words({ ...showing, seen, isInLink: true });
-  const said = seen.join("");
-  // Nobody has checked the name of a section in another text, so that's shown.
-  const isKnown = own !== undefined && said !== "" && !/[^#]#/.test(address);
-  const isSaid = [/$/, /\/$/, /^mailto:/].some(
-    (extra) => goesTo.replace(extra, "") === said,
+  const { along } = showing;
+  const isPicture = token.type === "image";
+  const [first, ...others] = parts;
+  const isText = first?.token.type === "text" && others.length === 0;
+  const { href, isOutside, notes, written } = destinationOf(
+    token,
+    isText ? first.token.content : undefined,
+    showing,
   );
-  const isShown = !isKnown && !isSaid;
-  showing.seen.push(...seen);
-  if (isKnown || isSaid) showing.seen.push(address, readable(address));
-  else if (isSameAddress(address, goesTo)) {
-    showing.seen.push(...newWords(readable(address), goesTo));
+
+  if (token.markup === "autolink") along.take("<");
+  else along.take(isPicture ? "![" : "[");
+  const children = words();
+  if (token.markup === "autolink") along.take(">");
+  else {
+    along.take("]");
+    // One with only a name says somewhere else where it goes, as `[a]` or `[a][]`.
+    if (token.meta?.label !== undefined) along.tryTake("[]");
+    else along.take(`(${written.address}${written.title})`);
   }
 
   const all = (
     <>
       {children}
-      {isShown && (
-        <span className={styles.address}> ({say(goesTo, showing)})</span>
+      {notes.length > 0 && (
+        <span className={styles.address}> ({markUp(notes.join(", "))})</span>
       )}
     </>
   );
   if (!href || showing.isInLink) return all;
-  if (own) return <a href={own}>{all}</a>;
+  if (!isOutside) return <a href={href}>{all}</a>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow">
       {all}
@@ -119,36 +79,55 @@ function link(
   );
 }
 
-/** What's in a line. Undefined for what it doesn't know, which `shownOf` then notices. */
-function inline({ token, parts }: Part, showing: Showing): ReactNode {
-  const all = (inner = showing) => showAll(parts, inline, inner);
+/** What's in a line. What it doesn't know isn't shown, and `along` is lost. */
+function inline(part: Part, showing: Showing): ReactNode {
+  const { token, parts } = part;
+  const { along, level, isInLink } = showing;
+  if (level > MOST_LEVELS) return along.lose();
+  const inner = { ...showing, level: level + 1 };
+  const marked = () => {
+    along.take(token.markup);
+    const all = showAll(parts, inline, inner);
+    along.take(token.markup);
+    return all;
+  };
   switch (token.type) {
     case "text":
-      return say(token.content, showing);
+      return say(token.content, showing, token.markup);
+    // A link is one line, so its words can't look like something above its address.
     case "softbreak":
-      return "\n";
+      return isInLink ? " " : "\n";
     case "hardbreak":
-      return <br />;
-    case "code_inline":
-      return <code>{say(token.content, showing)}</code>;
+      along.skipSigns("line that goes on");
+      return isInLink ? " " : <br />;
+    case "code_inline": {
+      const { content, markup } = token;
+      return (
+        <code>{say(content, showing, `${markup}${content}${markup}`)}</code>
+      );
+    }
     case "strong_open":
-      return <strong>{all()}</strong>;
+      return <strong>{marked()}</strong>;
     case "em_open":
-      return <em>{all()}</em>;
+      return <em>{marked()}</em>;
     case "s_open":
-      return <s>{all()}</s>;
-    case "link_open":
-      return link(String(token.attrGet("href") ?? ""), all, showing);
+      return <s>{marked()}</s>;
+    case "link_open": {
+      const words = () => showAll(parts, inline, { ...inner, isInLink: true });
+      return link(part, words, showing);
+    }
     case "image": {
       // Never loaded: whoever has it at that address would see that it was read.
-      const words = (inner: Showing) => (
+      const words = () => (
         <>
           Picture{token.content && ": "}
-          {say(token.content, inner)}
+          {say(token.content, showing)}
         </>
       );
-      return link(String(token.attrGet("src") ?? ""), words, showing);
+      return link(part, words, showing);
     }
+    default:
+      return along.lose();
   }
 }
 
@@ -157,19 +136,36 @@ const SIDES = ["left", "center", "right"] as const;
 
 const isTable = ({ token }: Part) => token.type === "table_open";
 
-/** The number that a list starts with. */
-const firstOf = ({ token }: Part) => Number(token.attrGet("start") ?? 1);
-
 function cell({ token, parts }: Part, showing: Showing): ReactNode {
   const Cell = token.type === "th_open" ? "th" : "td";
   const side = SIDES.find(
     (side) => token.attrGet("style") === `text-align:${side}`,
   );
+  showing.along.skipSigns("side of a cell");
   return (
     <Cell style={side && { textAlign: side }}>
       {showAll(parts, block, showing)}
     </Cell>
   );
+}
+
+function row({ parts }: Part, showing: Showing): ReactNode {
+  const { along } = showing;
+  const cells = showAll(parts, cell, showing);
+  along.skipSigns("side of a cell");
+  if (parts[0]?.token.type === "th_open") {
+    along.skipSigns("line under a table's first row");
+  }
+  return <tr>{cells}</tr>;
+}
+
+/** With the number that's written, also when the list doesn't count. */
+function point({ token, parts }: Part, showing: Showing): ReactNode {
+  const { along } = showing;
+  const number = token.info ? Number(token.info) : undefined;
+  if (number !== undefined && String(number) !== token.info) along.lose();
+  along.take(token.info + token.markup);
+  return <li value={number}>{showAll(parts, block, showing)}</li>;
 }
 
 /** A wide one moves sideways in a box of its own. */
@@ -179,9 +175,10 @@ const Table = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
-/** What starts on a line of its own. Undefined for what it doesn't know, as `inline`. */
+/** What starts on a line of its own. The same as `inline` for what it doesn't know. */
 function block(part: Part, showing: Showing): ReactNode {
   const { token, parts } = part;
+  const { along } = showing;
   const all = () => showAll(parts, block, showing);
   switch (token.type) {
     case "inline":
@@ -190,20 +187,25 @@ function block(part: Part, showing: Showing): ReactNode {
       return token.hidden ? all() : <p>{all()}</p>;
     case "heading_open": {
       const Heading = HEADINGS[Number(token.tag.slice(1)) - 1] ?? "h6";
-      return <Heading id={part.id}>{all()}</Heading>;
+      const isUnderlined = !token.markup.startsWith("#");
+      if (!isUnderlined) along.take(token.markup);
+      const words = all();
+      along.skipSigns(
+        isUnderlined ? "line under a heading" : "end of a heading",
+      );
+      return <Heading id={part.id}>{words}</Heading>;
     }
     case "hr":
+      along.take(token.markup);
       return <hr />;
     case "blockquote_open":
-      return <blockquote>{all()}</blockquote>;
+      return <blockquote>{along.inQuote(all)}</blockquote>;
     case "bullet_list_open":
       return <ul>{all()}</ul>;
     case "ordered_list_open":
-      return <ol start={firstOf(part)}>{all()}</ol>;
+      return <ol>{all()}</ol>;
     case "list_item_open":
-      // The list counts by itself.
-      showing.seen.push(token.info);
-      return <li>{all()}</li>;
+      return point(part, showing);
     case "table_open":
       return <Table>{all()}</Table>;
     case "thead_open":
@@ -211,63 +213,57 @@ function block(part: Part, showing: Showing): ReactNode {
     case "tbody_open":
       return <tbody>{all()}</tbody>;
     case "tr_open":
-      return <tr>{showAll(parts, cell, showing)}</tr>;
+      return row(part, showing);
     case "code_block":
-    case "fence": {
-      const language = /^[\w+#.-]{1,20}$/.exec(token.info.trim())?.[0];
       return (
         <pre>
-          {language && (
-            <span className={styles.language}>{say(language, showing)}</span>
-          )}
           <code>{say(token.content.replace(/\n$/, ""), showing)}</code>
         </pre>
       );
+    case "fence": {
+      along.take(token.markup);
+      const info = token.info.trim();
+      const language = info && say(info, showing);
+      const code = say(token.content.replace(/\n$/, ""), showing);
+      along.skipSigns("end of code");
+      return (
+        <pre>
+          {language && <span className={styles.language}>{language}</span>}
+          <code>{code}</code>
+        </pre>
+      );
     }
+    default:
+      return along.lose();
   }
-}
-
-/** Words, and the characters that nobody can see. */
-const TO_SEE =
-  /[\p{L}\p{M}\p{N}]+|[[\p{C}\p{Default_Ignorable_Code_Point}]--[\n\r\t]]/gv;
-
-const toSee = (text: string): string[] => text.match(TO_SEE) ?? [];
-
-/** The words of one text that another one doesn't have. */
-function newWords(text: string, other: string): string[] {
-  const known = new Set(toSee(other));
-  return toSee(text).filter((word) => !known.has(word));
-}
-
-/** Whether every word that's written was also shown, as many times. */
-function isAllShown(text: string, seen: readonly string[]): boolean {
-  const left = new Map<string, number>();
-  for (const word of toSee(seen.join("\n"))) {
-    left.set(word, (left.get(word) ?? 0) + 1);
-  }
-  for (const word of toSee(withoutSigns(text))) {
-    const times = left.get(word) ?? 0;
-    if (times === 0) return false;
-    left.set(word, times - 1);
-  }
-  return true;
 }
 
 /**
- * A paragraph as Markdown shows it, or undefined when a reader would miss a
- * word: a comment, the third cell of a row in a table of two, or any trick that
+ * A paragraph as Markdown shows it, or undefined when a reader would miss any
+ * of it: a comment, the third cell of a row in a table of two, or a trick that
  * nobody has thought of yet. An agent reads those, so its owner has to see them.
  */
 function shownOf({ part, text }: Paragraph, page: Page): ReactNode | undefined {
   if (!part) return;
-  const seen: string[] = [];
-  const shown = block(part, { ...page, seen });
-  return isAllShown(text, seen) ? shown : undefined;
+  const along = new Along(text);
+  const shown = block(part, { ...page, along, level: 0 });
+  return along.isDone ? shown : undefined;
 }
+
+/** The names of all headings in a part, also of those in a quote or a list. */
+const namesOf = ({ part }: Pick<Paragraph, "part">): string[] => {
+  if (!part) return [];
+  if (part.id !== undefined) return [part.id];
+  return part.parts.flatMap((inner) => namesOf({ part: inner }));
+};
+
+/** For links to headings that aren't shown as headings. */
+export const Names = ({ of }: { of: Pick<Paragraph, "part"> }) =>
+  namesOf(of).map((name) => <span key={name} id={name} />);
 
 /** The list or table around some of its points or rows. */
 function Around({
-  within: { part, place },
+  within: { part },
   page,
   children,
 }: {
@@ -276,28 +272,46 @@ function Around({
   children: ReactNode;
 }) {
   if (part.token.type === "bullet_list_open") return <ul>{children}</ul>;
-  if (part.token.type === "ordered_list_open") {
-    return <ol start={firstOf(part) + place}>{children}</ol>;
-  }
+  if (part.token.type === "ordered_list_open") return <ol>{children}</ol>;
   // The first row says what the others are, so it's always there.
   const [head] = part.parts;
   return (
     <Table>
-      {head && block(head, { ...page, seen: [] })}
+      {head && block(head, { ...page, along: new Along(""), level: 0 })}
       <tbody>{children}</tbody>
     </Table>
   );
 }
 
 /** What Markdown would leave out a part of. */
-const Written = ({ text }: { text: string }) => (
-  <div className={styles.written}>
-    <div className={styles.note}>
-      Shown as it's written, so that nothing is hidden
+function Written({
+  text,
+  paragraphs,
+}: {
+  text: string;
+  paragraphs: readonly Paragraph[];
+}) {
+  const nodes: ReactNode[] = [];
+  let start = paragraphs[0]?.start ?? 0;
+  const showTo = (end?: number) => {
+    nodes.push(markUp(text.slice(start, end).replaceAll("\r\n", "\n")));
+    start = end ?? start;
+  };
+  for (const paragraph of paragraphs) {
+    if (namesOf(paragraph).length === 0) continue;
+    showTo(paragraph.start);
+    nodes.push(<Names key={paragraph.start} of={paragraph} />);
+  }
+  showTo(paragraphs.at(-1)?.end);
+  return (
+    <div className={styles.written}>
+      <div className={styles.note}>
+        Shown as it's written, so that nothing is hidden
+      </div>
+      {nodes}
     </div>
-    {markUp(text)}
-  </div>
-);
+  );
+}
 
 /** Paragraphs of a text that follow each other, in the lists and tables that they're from. */
 export function showParagraphs(
@@ -322,13 +336,10 @@ export function showParagraphs(
   }
 
   return groups.map(({ by, all, nodes }) => {
-    const [first, last] = [all[0], all.at(-1)];
-    if (!first || !last) return [];
+    const [first] = all;
+    if (!first) return [];
     if (by === Written) {
-      const part = text.slice(first.start, last.end);
-      return (
-        <Written key={first.start} text={part.replaceAll(/\r\n?/g, "\n")} />
-      );
+      return <Written key={first.start} text={text} paragraphs={all} />;
     }
     if (!first.within) return nodes;
     return (
@@ -341,12 +352,13 @@ export function showParagraphs(
 
 /** For links from one section to another. */
 export const namesIn = (paragraphs: readonly Paragraph[]) =>
-  new Set(paragraphs.map(({ section }) => section));
+  new Set(paragraphs.flatMap(namesOf));
 
 /**
  * A text in Markdown that somebody else wrote, such as an agent. Its HTML stays
  * text, nothing in it is loaded, and a link says where it goes. A paragraph
- * that Markdown would hide a word of is shown as it's written.
+ * that Markdown would hide some of is shown as it's written. When `isTooLong`,
+ * the end is missing, and nobody may say yes to the text.
  */
 export function Markdown({ text, linkTo }: { text: string; linkTo?: LinkTo }) {
   const start = text.slice(0, MOST_CHARACTERS);

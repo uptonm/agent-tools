@@ -1,4 +1,4 @@
-import MarkdownIt, { type Token } from "markdown-it";
+import MarkdownIt, { type StateCore, type Token } from "markdown-it";
 import { namesForLinks } from "./link-names";
 
 /** A longer text isn't read as Markdown, so nobody can make a page too slow to open. */
@@ -6,8 +6,61 @@ export const MOST_CHARACTERS = 200_000;
 /** A short table can ask for this many empty cells, and so can other tricks. */
 const MOST_TOKENS = 60_000;
 
+/** Whether a text is cut before it's shown. Then nobody may say yes to it. */
+export const isTooLong = (text: string) => text.length > MOST_CHARACTERS;
+
 /** HTML stays text. What's nested deeper than this is left out, so `Markdown` shows it as it's written. */
 const markdown = new MarkdownIt({ html: false, maxNesting: 20 });
+
+/** What's written with other signs, such as `&amp;`, as a reader sees it. */
+export const withoutSigns = (text: string) => markdown.utils.unescapeAll(text);
+
+/** An address without signs such as `%C3%A9`, to look something up. */
+export const readable = markdown.normalizeLinkText.bind(markdown);
+
+/*
+ * The parser forgets how something was written. `Markdown` has to know that, to
+ * read along. So an address and a title stay as they are, with the signs around
+ * them, and `addresses.ts` reads them.
+ */
+const { parseLinkDestination, parseLinkTitle } = markdown.helpers;
+markdown.helpers.parseLinkDestination = (text, start, max) => {
+  const found = parseLinkDestination(text, start, max);
+  return { ...found, str: text.slice(start, found.pos) };
+};
+markdown.helpers.parseLinkTitle = (text, start, max, before) => {
+  const found = parseLinkTitle(text, start, max, before);
+  const written = text.slice(start, found.ok ? found.pos : max);
+  return { ...found, str: (before?.str ?? "") + written };
+};
+markdown.normalizeLink = (address) => address;
+markdown.normalizeLinkText = (address) => address;
+const isLinkFine = markdown.validateLink.bind(markdown);
+markdown.validateLink = (address) =>
+  isLinkFine(withoutSigns(address.replace(/^</, "")));
+
+/** Makes one text of those in a row. What it says is in `content`, and how that's written in `markup`. */
+function joinTexts({ tokens }: StateCore) {
+  for (const token of tokens) {
+    const joined: Token[] = [];
+    for (const child of token.children ?? []) {
+      const isText = child.type === "text";
+      if (!isText && child.type !== "text_special") {
+        joined.push(child);
+        continue;
+      }
+      if (isText) child.markup = child.content;
+      child.type = "text";
+      const previous = joined.at(-1);
+      if (previous?.type === "text") {
+        previous.content += child.content;
+        previous.markup += child.markup;
+      } else joined.push(child);
+    }
+    if (token.children) token.children = joined;
+  }
+}
+markdown.core.ruler.at("text_join", joinTexts);
 
 /** A part of the text, such as a list, with the parts in it. */
 export interface Part {
@@ -51,13 +104,6 @@ const FACTS = /^---[ \t]*\r?\n(?=[\w-]+:).*?\r?\n---[ \t]*(?=\r?\n|$)/s;
 const isEmpty = (line = "") => !/[^ \t]/.test(line);
 
 const linesIn = (text: string) => text.split(LINE_END).length;
-
-/** What's written with other signs, such as `&amp;`, as a reader sees it. */
-export const withoutSigns = (text: string) => markdown.utils.unescapeAll(text);
-
-/** An address without signs such as `%C3%A9`, to read and not to open. */
-export const readable = (address: string) =>
-  markdown.normalizeLinkText(address);
 
 /** The words of a heading, without its signs. */
 export const wordsOf = (heading: Part): string =>
@@ -128,7 +174,7 @@ function* plainParagraphs(lines: readonly string[]): Generator<Lines> {
 }
 
 function* read(text: string, lines: readonly string[]): Generator<Lines> {
-  if (text.length > MOST_CHARACTERS) return yield* plainParagraphs(lines);
+  if (isTooLong(text)) return yield* plainParagraphs(lines);
   const facts = FACTS.exec(text)?.[0];
   const start = facts === undefined ? 0 : linesIn(facts);
   // Empty lines in their place, so the others keep their number.

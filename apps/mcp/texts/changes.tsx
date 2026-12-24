@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { LinkTo, Page } from "./addresses";
 import styles from "./changes.module.css";
-import { compare, isSame, type Piece, type Step } from "./compare";
-import { count, markUp } from "./hidden";
-import { type LinkTo, namesIn, type Page, showParagraphs } from "./markdown";
+import { type Difference, isSame, type Piece, type Step } from "./compare";
+import { codesOf, count, markUp } from "./hidden";
+import { lookAlikesIn } from "./look-alikes";
+import { Names, namesIn, showParagraphs } from "./markdown";
 import markdown from "./markdown.module.css";
-import { MOST_CHARACTERS, type Paragraph, wordsOf } from "./paragraphs";
+import { type Paragraph, wordsOf } from "./paragraphs";
 
 /** Words that stay are cut in the middle when they're longer than this. */
 const STAYS = 600;
@@ -15,19 +17,47 @@ const Note = ({ children }: { children: ReactNode }) => (
   <p className={markdown.note}>{children}</p>
 );
 
-const show = (text: string) => markUp(text.replaceAll(/\r\n?/g, "\n"));
+/** As it's written, with everything named that a reader can't see or takes for something else. */
+function show(text: string, isEnglish: boolean): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let start = 0;
+  for (const { letters, end } of lookAlikesIn(text, isEnglish)) {
+    const many = Array.from(letters).length;
+    nodes.push(
+      markUp(text.slice(start, end)),
+      <mark key={`letters ${end}`}>
+        [{count(many, "look-alike letter")}: {codesOf(letters)}]
+      </mark>,
+    );
+    start = end;
+  }
+  nodes.push(markUp(text.slice(start)));
+  return nodes;
+}
 
-function PieceOf({ piece, isWhole }: { piece: Piece; isWhole?: boolean }) {
-  const { text, isChanged } = piece;
-  if (isChanged) return <span className={styles.word}>{show(text)}</span>;
-  if (isWhole || text.length <= STAYS) return show(text);
+function PieceOf({
+  piece,
+  isWhole,
+  isEnglish,
+}: {
+  piece: Piece;
+  isWhole?: boolean;
+  isEnglish: boolean;
+}) {
+  // Two ways to end a line are only different where that's the change.
+  const { isChanged } = piece;
+  if (isChanged) {
+    return <span className={styles.word}>{show(piece.text, isEnglish)}</span>;
+  }
+  const text = piece.text.replaceAll("\r\n", "\n");
+  if (isWhole || text.length <= STAYS) return show(text, isEnglish);
   return (
     <>
-      {show(text.slice(0, END))}
+      {show(text.slice(0, END), isEnglish)}
       <span className={markdown.note}>
         {` [${count(text.length - 2 * END, "more character")} that stay the same] `}
       </span>
-      {show(text.slice(-END))}
+      {show(text.slice(-END), isEnglish)}
     </>
   );
 }
@@ -43,6 +73,7 @@ function Version({
   isWhole?: boolean;
 }) {
   const Tag = isNew ? "ins" : "del";
+  const isEnglish = pieces.some(({ text }) => /[a-z]/i.test(text));
   return (
     <Tag className={styles.version}>
       <span aria-hidden="true">{isNew ? "+" : "−"}</span>
@@ -50,7 +81,7 @@ function Version({
       <span className={styles.text} dir="auto">
         {pieces.map((piece, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: pieces have no names, and never change places.
-          <PieceOf key={index} piece={piece} isWhole={isWhole} />
+          <PieceOf key={index} {...{ piece, isWhole, isEnglish }} />
         ))}
       </span>
     </Tag>
@@ -61,12 +92,12 @@ const all = ({ text }: Paragraph): Piece[] => [{ text, isChanged: false }];
 
 function Change({ step, isWhole }: { step: Step; isWhole?: boolean }) {
   const { before, after, words } = step;
-  const isOnlySpaces =
+  const isOnlyBreaks =
     words && ![...words.goes, ...words.comes].some((piece) => piece.isChanged);
   return (
     <div className={styles.change}>
-      {isOnlySpaces && <Note>Only spaces or line breaks are different</Note>}
-      {before && !isOnlySpaces && (
+      {isOnlyBreaks && <Note>Only line breaks are different</Note>}
+      {before && !isOnlyBreaks && (
         <Version
           isNew={false}
           pieces={words?.goes ?? all(before)}
@@ -82,19 +113,6 @@ function Change({ step, isWhole }: { step: Step; isWhole?: boolean }) {
       )}
     </div>
   );
-}
-
-const lengthOf = ({ before, after }: Step) =>
-  (before?.text.length ?? 0) + (after?.text.length ?? 0);
-
-/** As many as a page can hold. */
-function firstOf(steps: readonly Step[]): readonly Step[] {
-  let length = 0;
-  const end = steps.findIndex((step) => {
-    length += lengthOf(step);
-    return length > 2 * MOST_CHARACTERS;
-  });
-  return end < 0 ? steps : steps.slice(0, end);
 }
 
 const sectionOf = ({ before, after }: Step) => (after ?? before)?.section ?? "";
@@ -139,7 +157,7 @@ function inPlace(steps: readonly Step[], text: string, page: Page) {
   const nodes: ReactNode[] = [];
   let same: Paragraph[] = [];
   const showSame = () => {
-    nodes.push(...showParagraphs(text, same, page));
+    if (same.length > 0) nodes.push(showParagraphs(text, same, page));
     same = [];
   };
   for (const [index, step] of steps.entries()) {
@@ -148,7 +166,12 @@ function inPlace(steps: readonly Step[], text: string, page: Page) {
       continue;
     }
     showSame();
-    nodes.push(<Change key={`change ${index}`} step={step} isWhole />);
+    nodes.push(
+      <Fragment key={`change ${index}`}>
+        {step.after && <Names of={step.after} />}
+        <Change step={step} isWhole />
+      </Fragment>,
+    );
   }
   showSame();
   return nodes;
@@ -157,43 +180,32 @@ function inPlace(steps: readonly Step[], text: string, page: Page) {
 /**
  * What goes and what comes between two versions of a text, by paragraph, with
  * the changed words marked. A changed paragraph is shown as it's written,
- * because that's what is saved.
+ * because that's what is saved. `compare` says whether anything is missing.
  */
 export function Changes({
-  before,
-  after,
-  isWhole,
+  difference,
   linkTo,
 }: {
-  before: string;
-  after: string;
-  /** Shows what stays too, so the whole new text is there. */
-  isWhole?: boolean;
+  difference: Difference;
   linkTo?: LinkTo;
 }) {
-  const steps = compare(before, after);
-  const changes = steps.filter((step) => !isSame(step));
-  const wanted = isWhole ? steps : changes;
-  const shown = firstOf(wanted);
+  const { before, after, steps, shown, isWhole, missing } = difference;
   const names = namesIn(steps.flatMap(({ after }) => after ?? []));
   return (
     <div className={markdown.text} dir="auto">
-      {changes.length === 0 && (
+      {steps.every(isSame) && (
         <Note>
           {before === after
             ? "Nothing is different"
-            : "Only empty lines or the numbers of a list are different"}
+            : "Only empty lines or the ends of lines are different"}
         </Note>
       )}
       {isWhole
         ? inPlace(shown, after, { linkTo, names })
         : onlyChanges(shown, titlesOf(steps))}
-      {shown.length < wanted.length && (
+      {missing > 0 && (
         <p>
-          <mark>
-            [{count(wanted.length - shown.length, "more paragraph")}, too long
-            to show]
-          </mark>
+          <mark>[{count(missing, "more paragraph")}, too long to show]</mark>
         </p>
       )}
     </div>

@@ -13,7 +13,7 @@ export const count = (many: number, one: string) =>
   `${many.toLocaleString("en")} ${one}${many === 1 ? "" : "s"}`;
 
 /** Such as "U+202E", for the first few. */
-function codesOf(text: string): string {
+export function codesOf(text: string): string {
   const codes = Array.from(
     text,
     (character) =>

@@ -1,4 +1,9 @@
-import { type Paragraph, type Part, paragraphsOf } from "./paragraphs";
+import {
+  MOST_CHARACTERS,
+  type Paragraph,
+  type Part,
+  paragraphsOf,
+} from "./paragraphs";
 
 /** Some of a paragraph's text, and whether the other version has it too. */
 export interface Piece {
@@ -15,6 +20,10 @@ export interface Step {
   /** For a paragraph that changed: both versions, in pieces. */
   readonly words?: { readonly goes: Piece[]; readonly comes: Piece[] };
 }
+
+/** What a page can hold: changed paragraphs, and pieces of one of them. */
+const MOST_CHANGES = 5_000;
+const MOST_PIECES = 1_000;
 
 /** With more changes than this, only what's there once on both sides is matched. */
 const MOST_EDITS = 600;
@@ -35,7 +44,7 @@ const WORDS = new RegExp(
   "gv",
 );
 
-const wordsIn = ({ text }: Paragraph): string[] => text.match(WORDS) ?? [];
+const splitWords = (text: string): string[] => text.match(WORDS) ?? [];
 
 const isWord = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
@@ -175,21 +184,30 @@ function pieces(words: readonly string[], same: ReadonlySet<number>): Piece[] {
     if (previous?.isChanged === changed) previous.text += text;
     else joined.push({ text, isChanged: changed });
   }
-  return joined;
+  if (joined.length <= MOST_PIECES) return joined;
+  return [{ text: words.join(""), isChanged: true }];
 }
 
 const hasCode = ({ token, parts }: Part): boolean =>
   /^(fence|code_block)$/.test(token.type) || parts.some(hasCode);
 
-/** In code, every space counts. Anywhere else, a line may break in another place. */
-const isStrict = ({ part }: Paragraph) => !part || hasCode(part);
+/**
+ * What counts in a paragraph. The two ways to end a line mean the same, but not
+ * for what runs the code in it.
+ */
+const meaningOf = ({ part, text }: Paragraph) =>
+  !part || hasCode(part) ? text : text.replaceAll("\r\n", "\n");
 
 /** Both versions of one paragraph, with the words that changed. */
 function compareWords(before: Paragraph, after: Paragraph) {
-  const [goes, comes] = [wordsIn(before), wordsIn(after)];
-  const strict = isStrict(before) || isStrict(after);
+  const wordsOf = (paragraph: Paragraph) => splitWords(meaningOf(paragraph));
+  const [goes, comes] = [wordsOf(before), wordsOf(after)];
+  // There, a line may break in another place. Anywhere else, spaces say what belongs to what.
+  const isProse = [before, after].every(
+    ({ part }) => part?.token.type === "paragraph_open",
+  );
   const keys = (words: string[]) =>
-    strict ? words : words.map((word) => (/^\s/.test(word) ? " " : word));
+    isProse ? words.map((word) => (word === "\n" ? " " : word)) : words;
   const same = inBoth(keys(goes), keys(comes));
   return {
     goes: pieces(goes, new Set(same.map(([place]) => place))),
@@ -202,7 +220,7 @@ type Bag = { readonly words: Map<string, number>; readonly size: number };
 function bagOf(paragraph: Paragraph): Bag {
   const words = new Map<string, number>();
   let size = 0;
-  for (const word of wordsIn(paragraph).filter(isWord)) {
+  for (const word of splitWords(paragraph.text).filter(isWord)) {
     words.set(word, (words.get(word) ?? 0) + 1);
     size++;
   }
@@ -249,19 +267,22 @@ function* compareStretch(
   for (const after of added.slice(next)) yield { after };
 }
 
-/** The number of a point in a list doesn't count, or a new point would change all that follow. */
-function keyOf({ text, within }: Paragraph): string {
-  const key = text.replaceAll(/\r\n?/g, "\n");
-  return within?.part.token.type === "ordered_list_open"
-    ? key.replace(/^\s*\d+/, "")
-    : key;
+/**
+ * In a list that counts from 1, a number only says at which place a point is. If
+ * that did count here, a new point would change all that follow.
+ */
+function keyOf(paragraph: Paragraph): string {
+  const key = meaningOf(paragraph);
+  const { part, within } = paragraph;
+  const isPlace =
+    within?.part.token.type === "ordered_list_open" &&
+    part?.token.info === String(within.place + 1);
+  // No paragraph starts with an empty line, so this is never the same as another one.
+  return isPlace ? key.replace(/^([ \t]*)\d+/, "\n$1") : key;
 }
 
-/**
- * What's different between two versions of a text: by paragraph first, and then
- * by word. Every paragraph of both is in one step, in the order to read them.
- */
-export function compare(before: string, after: string): Step[] {
+/** Every paragraph of both versions is in one step, in the order to read them. */
+function stepsOf(before: string, after: string): Step[] {
   const [old, now] = [paragraphsOf(before), paragraphsOf(after)];
   const steps: Step[] = [];
   let [x, y] = [0, 0];
@@ -269,7 +290,10 @@ export function compare(before: string, after: string): Step[] {
     ...inBoth(old.map(keyOf), now.map(keyOf)),
     [old.length, now.length] as const,
   ]) {
-    steps.push(...compareStretch(old.slice(x, a), now.slice(y, b)));
+    // One by one: Node can't take a hundred thousand at once.
+    for (const step of compareStretch(old.slice(x, a), now.slice(y, b))) {
+      steps.push(step);
+    }
     if (a < old.length) steps.push({ before: old[a], after: now[b] });
     [x, y] = [a + 1, b + 1];
   }
@@ -279,3 +303,44 @@ export function compare(before: string, after: string): Step[] {
 /** Whether a step is a paragraph that stayed as it was. */
 export const isSame = ({ before, after, words }: Step) =>
   before !== undefined && after !== undefined && !words;
+
+/** What's different between two versions of a text, for `Changes` to show. */
+export interface Difference {
+  readonly before: string;
+  readonly after: string;
+  /** All paragraphs, with those that stay. */
+  readonly steps: readonly Step[];
+  /** What the page shows of them. */
+  readonly shown: readonly Step[];
+  /** Whether that's also what stays, so that the whole new text is there. */
+  readonly isWhole: boolean;
+  /** How many more there are to show. Unless it's 0, nobody may say yes to this. */
+  readonly missing: number;
+}
+
+const lengthOf = ({ before, after }: Step) =>
+  (before?.text.length ?? 0) + (after?.text.length ?? 0);
+
+/** How many of these a page can hold. */
+function fitting(steps: readonly Step[]): number {
+  let [length, changes] = [0, 0];
+  const end = steps.findIndex((step) => {
+    length += lengthOf(step);
+    if (!isSame(step)) changes++;
+    return length > 2 * MOST_CHARACTERS || changes > MOST_CHANGES;
+  });
+  return end < 0 ? steps.length : end;
+}
+
+/** Compares two versions of a text: by paragraph first, and then by word. */
+export function compare(
+  before: string,
+  after: string,
+  { isWhole = false } = {},
+): Difference {
+  const steps = stepsOf(before, after);
+  const wanted = isWhole ? steps : steps.filter((step) => !isSame(step));
+  const shown = wanted.slice(0, fitting(wanted));
+  const missing = wanted.length - shown.length;
+  return { before, after, steps, shown, isWhole, missing };
+}
