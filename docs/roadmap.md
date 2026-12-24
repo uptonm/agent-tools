@@ -74,7 +74,7 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 
 ### Identities for the CLI
 
-- Today everyone who can run the CLI on a signed-in machine may use every tool, without asking. Mike decided on December 24, 2026 to leave it that way for now.
+- Today whatever runs the CLI on a signed-in machine counts as Mike, an agent included, and may use every tool without asking. Mike decided on December 24, 2026 to leave it that way for now.
 - Later, the CLI tells apart who calls it, agents from people. An agent on a machine then has permissions of its own, as one that connects over MCP has today: off, read, ask and allow.
 - Until then, Activity is where Mike sees what was done through the CLI, and from which machine. It can't say who did it there.
 - Nothing starts before Mike says so.
