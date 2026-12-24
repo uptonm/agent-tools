@@ -16,17 +16,21 @@ const statusesSchema = z.object({
   }),
 });
 
-/** By id or name first. A type such as "started" works when only one status has it. */
-export async function findProjectStatusId(
-  client: LinearClient,
-  name: string,
-): Promise<string> {
+export async function readProjectStatuses(client: LinearClient) {
   const { projectStatuses } = await client.query(
     PROJECT_STATUSES,
     {},
     statusesSchema,
   );
-  const statuses = projectStatuses.nodes;
+  return projectStatuses.nodes;
+}
+
+/** By id or name first. A type such as "started" works when only one status has it. */
+export async function findProjectStatus(
+  client: LinearClient,
+  name: string,
+): Promise<{ id: string; name: string }> {
+  const statuses = await readProjectStatuses(client);
   const exact = statuses.filter(
     (status) => isSame(status.id, name) || isSame(status.name, name),
   );
@@ -38,5 +42,5 @@ export async function findProjectStatusId(
       : statuses.filter((status) => isSame(status.type, name)),
     (status) => `${status.name} (${status.type})`,
     statuses.map((status) => status.name),
-  ).id;
+  );
 }
