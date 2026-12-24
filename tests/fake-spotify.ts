@@ -3,9 +3,20 @@
  * follows the OpenAPI description of the Personal tier, December 2026, so it
  * has none of the endpoints that tier lost and refuses the same limits.
  */
-export const FAKE_CLIENT_ID = "fake-client-id";
-export const FAKE_CLIENT_SECRET = "fake-client-secret";
+export const FAKE_SPOTIFY_APP = {
+  clientId: "fake-client-id",
+  clientSecret: "fake-client-secret",
+};
+/** The app's own token sees only the public catalog. */
+const FAKE_APP_TOKEN = "fake-app-token";
 export const FAKE_ACCESS_TOKEN = "fake-access-token";
+export const FAKE_REFRESH_TOKEN = "fake-refresh-token";
+export const FAKE_SPOTIFY_SECRETS = [
+  FAKE_SPOTIFY_APP.clientSecret,
+  FAKE_APP_TOKEN,
+  FAKE_ACCESS_TOKEN,
+  FAKE_REFRESH_TOKEN,
+];
 
 /** Spotify's ids are 22 letters and digits. */
 export const spotifyId = (name: string) => name.padEnd(22, "0");
@@ -127,6 +138,7 @@ function search(query: URLSearchParams) {
 type Answer = (query: URLSearchParams, id?: string) => unknown;
 
 const ROUTES: Record<string, Answer> = {
+  me: () => ({ id: "ada", display_name: "Ada", type: "user" }),
   search,
   "tracks/{id}": (_query, id) => find(tracks, id),
   "albums/{id}": (_query, id) => find(albums, id),
@@ -154,6 +166,77 @@ const ROUTES: Record<string, Answer> = {
 const refuse = (status: number, message: string) =>
   Response.json({ error: { status, message } }, { status });
 
+/** What Spotify's docs list a permission for, or a user. */
+const ONLY_USERS = ["me", "playlists/{id}/items"];
+
+/**
+ * The user approves access on Spotify's page. Returns what Spotify then sends
+ * back. The code says what it's for, because the page is opened in another
+ * process than the one that takes the code.
+ */
+export function approveSpotify(page: URL): Record<string, string> {
+  const { client_id, redirect_uri, response_type, scope, state } =
+    Object.fromEntries(page.searchParams);
+  if (
+    page.origin + page.pathname !== "https://accounts.spotify.com/authorize" ||
+    client_id !== FAKE_SPOTIFY_APP.clientId ||
+    response_type !== "code" ||
+    scope !== "playlist-read-private"
+  ) {
+    throw new Error("Spotify doesn't know what this page is for.");
+  }
+  const nonce = crypto.randomUUID();
+  const code = btoa(JSON.stringify({ redirect_uri, nonce }));
+  return { code, state: state ?? "" };
+}
+
+const usedCodes = new Set<string>();
+
+function isGoodCode(form: URLSearchParams): boolean {
+  const code = form.get("code") ?? "";
+  if (usedCodes.has(code)) return false;
+  usedCodes.add(code);
+  try {
+    return JSON.parse(atob(code)).redirect_uri === form.get("redirect_uri");
+  } catch {
+    return false;
+  }
+}
+
+/** Spotify's sign-in. Both its addresses want the app's ID and secret. */
+function signIn(pathname: string, request: Request, form: URLSearchParams) {
+  const { clientId, clientSecret } = FAKE_SPOTIFY_APP;
+  const no = (error: string) => Response.json({ error }, { status: 400 });
+  const basic = `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+  if (request.headers.get("authorization") !== basic) {
+    return no("invalid_client");
+  }
+  // It says nothing about a token it doesn't know: RFC 7009.
+  if (pathname === "/oauth2/revoke/v1") return new Response();
+  if (pathname !== "/api/token") return new Response("", { status: 404 });
+
+  const token = { token_type: "Bearer", expires_in: 3600 };
+  switch (form.get("grant_type")) {
+    case "client_credentials":
+      return Response.json({ ...token, access_token: FAKE_APP_TOKEN });
+    case "authorization_code":
+      if (!isGoodCode(form)) return no("invalid_grant");
+      return Response.json({
+        ...token,
+        access_token: FAKE_ACCESS_TOKEN,
+        refresh_token: FAKE_REFRESH_TOKEN,
+      });
+    case "refresh_token":
+      if (form.get("refresh_token") !== FAKE_REFRESH_TOKEN) {
+        return no("invalid_grant");
+      }
+      // Spotify doesn't always send a new refresh token.
+      return Response.json({ ...token, access_token: FAKE_ACCESS_TOKEN });
+    default:
+      return no("unsupported_grant_type");
+  }
+}
+
 const realFetch = globalThis.fetch;
 
 async function fakeFetch(
@@ -162,25 +245,13 @@ async function fakeFetch(
 ): Promise<Response> {
   const request = new Request(input, init);
   const { host, pathname, searchParams } = new URL(request.url);
-  const authorization = request.headers.get("authorization");
   if (host === "accounts.spotify.com") {
     const form = new URLSearchParams(await request.text());
-    const basic = btoa(`${FAKE_CLIENT_ID}:${FAKE_CLIENT_SECRET}`);
-    const isGood =
-      pathname === "/api/token" &&
-      form.get("grant_type") === "client_credentials" &&
-      authorization === `Basic ${basic}`;
-    if (!isGood) {
-      return Response.json({ error: "invalid_client" }, { status: 400 });
-    }
-    return Response.json({
-      access_token: FAKE_ACCESS_TOKEN,
-      token_type: "Bearer",
-      expires_in: 3600,
-    });
+    return signIn(pathname, request, form);
   }
   if (host !== "api.spotify.com") return realFetch(input, init);
-  if (authorization !== `Bearer ${FAKE_ACCESS_TOKEN}`) {
+  const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
+  if (token !== FAKE_ACCESS_TOKEN && token !== FAKE_APP_TOKEN) {
     return refuse(401, "Invalid access token");
   }
   const [what, id, list] = pathname.replace("/v1/", "").split("/");
@@ -188,6 +259,9 @@ async function fakeFetch(
   try {
     const answer = ROUTES[route];
     if (!answer) return refuse(403, "Forbidden");
+    if (token === FAKE_APP_TOKEN && ONLY_USERS.includes(route)) {
+      return refuse(403, "Insufficient client scope");
+    }
     return Response.json(answer(searchParams, id));
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;

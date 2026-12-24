@@ -1,5 +1,6 @@
 import type { Connector } from "@agent-tools/internal";
-import { connect, fields } from "./connect";
+import { connect } from "./connect";
+import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
 import { getAlbumTool } from "./tools/get-album";
 import { getArtistTool } from "./tools/get-artist";
@@ -14,7 +15,8 @@ export const spotify: Connector = {
   service: "spotify",
   label: "Spotify",
   runsOn: "hosted",
-  fields,
+  fields: {},
+  connection,
   tools: [
     searchTool,
     getTrackTool,

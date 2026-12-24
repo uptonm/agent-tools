@@ -6,9 +6,9 @@ import {
   GENERAL,
 } from "./fake-discord";
 import {
-  FAKE_ACCESS_TOKEN,
-  FAKE_CLIENT_ID,
-  FAKE_CLIENT_SECRET,
+  approveSpotify,
+  FAKE_SPOTIFY_APP,
+  FAKE_SPOTIFY_SECRETS,
   spotifyId,
 } from "./fake-spotify";
 import {
@@ -72,8 +72,8 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
   },
   {
     service: "spotify",
-    fields: { clientId: FAKE_CLIENT_ID, clientSecret: FAKE_CLIENT_SECRET },
-    secrets: [FAKE_CLIENT_SECRET, FAKE_ACCESS_TOKEN],
+    connect: { app: FAKE_SPOTIFY_APP, approve: approveSpotify },
+    secrets: FAKE_SPOTIFY_SECRETS,
     calls: {
       spotify_search: { query: "radio", type: "track,artist", limit: 2 },
       spotify_get_track: {

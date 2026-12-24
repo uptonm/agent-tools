@@ -151,18 +151,15 @@ You need to connect again after you change your Google password, because that en
 
 **Decide first whether you want this one.** [Spotify's developer policy](https://developer.spotify.com/policy) forbids putting its content into an AI model, and building an AI agent or assistant with its service. When an agent calls these tools, that's what happens. Running them yourself in the CLI doesn't do that. If in doubt, leave Spotify out.
 
-| Field         | Where it comes from                                |
-| ------------- | -------------------------------------------------- |
-| client ID     | `home` has it: `clientId`, under `spotify`         |
-| client secret | `home` has it, as a secret: `spotify:clientSecret` |
+**Connect:** open https://tools.uptonm.dev/connectors and select **Connect Spotify**. It asks for one permission: reading your private playlists. Spotify's docs require it for listing any playlist's tracks.
 
-The same app can serve both. Spotify requires the app's owner to have Premium.
+Spotify ends every sign-in after six months. The tools then say to connect it again.
 
-For a new app:
+### The server's Spotify app
 
-1. Open https://developer.spotify.com/dashboard and select **Create app**.
-2. Enter a name and description, `http://127.0.0.1:3000` as the redirect URI (it's never used), and tick **Web API**.
-3. Under **Settings**, copy the client ID, then select **View client secret** and copy that.
+The server needs one app, which only the owner sets up, by following the steps at https://tools.uptonm.dev/server-setup#spotify. Nothing is saved unless Spotify accepts it.
+
+`home` has an app that can serve both. Its client ID is `clientId`, under `spotify`, and its secret is `spotify:clientSecret`. You still have to add the redirect address to it. Spotify requires the app's owner to have Premium, and lets five more people use it, listed under **User Management** in the app.
 
 ## The home box
 
