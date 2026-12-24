@@ -1,4 +1,5 @@
-import type { Connector, Tool } from "@agent-tools/internal";
+import type { Tool } from "@agent-tools/internal";
+import type { AnyToolbox } from "../toolboxes";
 
 /** As many as come with everything needed to call them. */
 const FOUND_IN_FULL = 8;
@@ -31,7 +32,7 @@ function isLike(one: string, other: string): boolean {
 }
 
 /** How well a word fits a tool. Its name says more about it than the rest. */
-function fit(word: string, { label, about }: Connector, tool: Tool): number {
+function fit(word: string, { label, about }: AnyToolbox, tool: Tool): number {
   const isIn = (text: string) =>
     wordsOf(text).some((each) => isLike(each, word));
   if (isIn(`${label} ${tool.name}`)) return 2;
@@ -44,13 +45,13 @@ function fit(word: string, { label, about }: Connector, tool: Tool): number {
  * much more when few tools have it, so "list" hardly matters.
  */
 export function findTools(
-  connectors: readonly Connector[],
+  toolboxes: readonly AnyToolbox[],
   wanted: string,
 ): { tools: Tool[]; others: string[]; notShown: number } {
   const named = new Set(wanted.match(/[\w-]+/g));
-  const all = connectors.flatMap((connector) =>
-    connector.tools.map((tool) => ({
-      connector,
+  const all = toolboxes.flatMap((toolbox) =>
+    toolbox.tools.map((tool) => ({
+      toolbox,
       tool,
       // One that's asked for by its exact name comes first.
       score: named.has(tool.name) ? Number.MAX_VALUE : 0,
@@ -58,7 +59,7 @@ export function findTools(
   );
   const words = new Set(wordsOf(wanted).filter((w) => !EMPTY_WORDS.has(w)));
   for (const word of words) {
-    const fits = all.map(({ connector, tool }) => fit(word, connector, tool));
+    const fits = all.map(({ toolbox, tool }) => fit(word, toolbox, tool));
     // Never 0: an agent with one service may ask for it by its name.
     const rarity =
       Math.log((all.length + 1) / fits.filter(Boolean).length) ** 2;

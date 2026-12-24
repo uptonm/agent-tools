@@ -128,6 +128,20 @@ Some tools work on the machine that calls them, such as `packages/graphite` on t
 
 They aren't connectors, because they have no key: export a list of tools, and add it to `packages/catalog/machine.ts`. Start other programs with `runProgram`, from `@agent-tools/internal/program`. It uses no shell, stops a program that takes too long, and says how to install a missing one. Text that isn't yours goes to stdin or as `--flag=value`, so it can't become a flag. The rules below hold here too. `tests/machine-tools.test.ts` tests them with fake programs.
 
+## Add a part of Agent Tools that has tools
+
+Tasks, messages and the like have tools for agents without being a connector: they have no keys, nothing to connect and no page under Connectors. Such a part is one entry in `ownToolboxes`, in `apps/mcp/toolboxes.ts`: its name, a label, a few words about it, one of the kit's icons, and its tools. There's none yet.
+
+- **Its name** stands where a connector has its service, and goes into `OwnPart` in `packages/internal/access.ts` too. That's only a type, so the CLI gets no release. It's in lowercase with dashes, and can't be a connector's name, a command of the CLI, or the name of tools on the calling machine, which are in `packages/catalog/machine.ts`: the CLI would never ask the site for it. It never changes: an agent's settings are saved under it.
+- **Its tools** are made with `defineTool`, in the part's own folder, and the rules below hold for them. Instead of keys they get who calls: `context.userId`, and `context.calledBy` with the agent or the machine. What they make of that is up to the part, and so is keeping one owner's rows from another's. A call that the owner approved is still the call of the agent that asked. None can be called `find_tools`, `call_tool` or `get_approval_result`, which MCP keeps for itself.
+- **No tool of a part asks the owner a question itself.** `ServiceAsks` is for a service that asks them, and a part never gets `context.answer`. What the owner has to decide is a decision, in Approvals.
+- **Its icon** is one of the kit's `iconNames`. Another name draws an empty circle.
+- **Everything else comes by itself:** a row with Reads and Writes for each agent, the presets, Approvals, Activity, MCP, the search for tools, and the CLI's commands, which it makes from the site's list. A machine gets every tool, like a connector's.
+- **It starts off** for every agent that's already in and in every preset, also a saved one. The owner decides what the presets give for it.
+- **An older version doesn't know it.** After a rollback no agent has its tools, and whatever that version saves has the part off afterwards.
+
+`tests/toolboxes.test.tsx` holds all of this with an invented part, and checks the names, the icon and the tools of the real ones. The first real part takes one line out of it, which says that there's none.
+
 ## Build a page
 
 Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, and its tokens for the little CSS that a page needs of its own. `packages/design-kit/export/README.md` has the rules for color, type, space and words. Don't build a second button, row or field next to it, and don't change it here. If a component can't do what a page needs, say which one and why, so it can change in the kit.

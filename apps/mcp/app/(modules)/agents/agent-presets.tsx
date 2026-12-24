@@ -12,7 +12,7 @@ import { saveAsPreset, startOver } from "./actions";
 import styles from "./agent-presets.module.css";
 import { differencesIn } from "./differences";
 import type { PermissionItem } from "./permission-rows";
-import { labelOf } from "./permission-words";
+import { changedTitle, labelOf } from "./permission-words";
 import { PresetCards } from "./preset-cards";
 import { MOST_IN_ABOUT, MOST_IN_NAME } from "./presets/words";
 
@@ -163,12 +163,12 @@ export function StartOver({
               <p className={styles.title}>
                 {changes.length === 0
                   ? "Nothing changes: it has these settings already"
-                  : `${changes.length} ${changes.length === 1 ? "connector changes" : "connectors change"}`}
+                  : changedTitle(changes)}
               </p>
               <ul>
-                {changes.map(({ id, service, label, columns, tools }) => (
+                {changes.map(({ id, service, icon, label, columns, tools }) => (
                   <li key={id}>
-                    <ServiceTile service={service} size={20} />
+                    <ServiceTile service={service} icon={icon} size={20} />
                     <span>{label}</span>
                     <div>
                       {columns.map(({ label, before, after }) => (

@@ -1,11 +1,11 @@
 import {
-  type Connector,
   ToolError,
   type ToolErrorCode,
   type ToolResult,
 } from "@agent-tools/internal";
 import { mayCall, mayHear, refusalFor } from "../access/may-call";
 import type { AgentCaller } from "../auth/caller";
+import type { AnyToolbox } from "../toolboxes";
 import type { FoundTool } from "./run-tool";
 
 /** These say how the connection or this app is doing, and never what is in a service. */
@@ -23,7 +23,7 @@ const SAFE_CODES: readonly ToolErrorCode[] = [
  * as "a label with that name exists". The owner finds an error in Activity.
  */
 function withoutDetails(
-  { label }: Pick<Connector, "label">,
+  { label }: Pick<AnyToolbox, "label">,
   result: ToolResult,
 ): ToolResult {
   if (result.ok) {
@@ -44,13 +44,13 @@ function withoutDetails(
 /** What an agent hears of a call that it made, or that the owner approved for it, by what it may do now. */
 export function heardBy(
   caller: AgentCaller,
-  { connector, tool }: FoundTool,
+  { toolbox, tool }: FoundTool,
   result: ToolResult,
 ): ToolResult {
-  if (tool.effect === "read" && mayCall(caller, connector, tool) === "refuse") {
+  if (tool.effect === "read" && mayCall(caller, toolbox, tool) === "refuse") {
     throw new ToolError("not_allowed", refusalFor(caller, tool.name));
   }
-  return mayHear(caller, connector, tool)
+  return mayHear(caller, toolbox, tool)
     ? result
-    : withoutDetails(connector, result);
+    : withoutDetails(toolbox, result);
 }

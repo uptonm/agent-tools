@@ -138,22 +138,15 @@
     {
       "idx": 19,
       "version": "7",
-      "when": 1798146441044,
-      "tag": "0019_go_live_1_until_the_merge",
+      "when": 1798149919092,
+      "tag": "0019_decisions_devices_suggestions",
       "breakpoints": true
     },
     {
       "idx": 20,
       "version": "7",
-      "when": 1798147670065,
-      "tag": "0020_suggestions_until_the_merge",
-      "breakpoints": true
-    },
-    {
-      "idx": 21,
-      "version": "7",
-      "when": 1798148341778,
-      "tag": "0021_repo_texts_until_the_merge",
+      "when": 1798152546051,
+      "tag": "0020_repo_texts",
       "breakpoints": true
     }
   ]

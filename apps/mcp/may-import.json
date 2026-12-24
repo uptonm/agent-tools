@@ -7,9 +7,9 @@
     "db",
     "home-box/call",
     "notify",
-    "packages/catalog",
     "server",
-    "services/words"
+    "services/words",
+    "toolboxes"
   ],
   "auth": ["access", "db/agents", "db/machines", "server"],
   "calls": [
@@ -21,7 +21,8 @@
     "db",
     "home-box/call",
     "packages/catalog",
-    "server"
+    "server",
+    "toolboxes"
   ],
   "clock": ["db/clock", "server"],
   "connect": [
@@ -90,7 +91,7 @@
     "texts"
   ],
   "server": [],
-  "services": ["packages/catalog", "packages/design-kit"],
+  "services": ["packages/design-kit", "toolboxes"],
   "suggestions": [
     "db/suggestions",
     "decisions",

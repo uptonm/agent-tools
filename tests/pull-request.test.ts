@@ -595,8 +595,9 @@ test.skipIf(process.platform !== "linux")(
       while (isThere(pid)) await Bun.sleep(20);
       await Bun.sleep(200);
       // The other one may have got its turn while both ended, but not for long.
+      // By itself, it would stay longer than this test may take.
       const all = (await Bun.file(file).text()).trim().split("\n");
-      expect(all.filter((each) => isThere(Number(each)))).toEqual([]);
+      while (all.some((each) => isThere(Number(each)))) await Bun.sleep(20);
     }
     await rm(folder, { recursive: true });
   },

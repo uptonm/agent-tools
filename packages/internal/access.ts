@@ -15,6 +15,14 @@ export const columnOf = ({ effect }: Pick<Tool, "effect">): Column =>
   effect === "read" ? "reads" : "writes";
 
 /**
+ * The parts of Agent Tools itself that have tools for agents, such as its
+ * tasks. None is a service: it has no keys and nothing to connect. Only the
+ * hosted app has them, in its `toolboxes.ts`, so a name here is all that a new
+ * one adds outside of it, and the CLI needs no release. There's none yet.
+ */
+export type OwnPart = never;
+
+/**
  * An agent's columns are saved under it. A new one is off for every agent
  * that's already in. Google alone has several, because an agent that plans a
  * day has no need for the mail.
@@ -23,7 +31,8 @@ export type PartId =
   | Exclude<Service, "google">
   | "google/gmail"
   | "google/calendar"
-  | "google/drive";
+  | "google/drive"
+  | OwnPart;
 
 /** Tools with two columns of their own: all of a connector's, or one of Google's three. */
 export interface Part {
@@ -36,17 +45,16 @@ export interface Part {
   readonly startOnAsk?: readonly string[];
 }
 
-/** What has its own two columns: the connector, or for Google, each of its three. */
+/** What has its own two columns: the connector, or for Google, each of its three. A part of Agent Tools itself is one. */
 export const partsOf = ({
   service,
   label,
   access,
   tools,
   startOnAsk = [],
-}: Pick<
-  Connector,
-  "service" | "label" | "access" | "tools" | "startOnAsk"
->): readonly Part[] => {
+}: Pick<Connector, "label" | "access" | "tools" | "startOnAsk"> & {
+  readonly service: Service | OwnPart;
+}): readonly Part[] => {
   if (typeof access !== "string") return access;
   if (service === "google") throw new Error("Google has three parts.");
   return [{ id: service, label, startsWith: access, tools, startOnAsk }];

@@ -1,4 +1,4 @@
-import { columnOf, partsOf } from "@agent-tools/internal";
+import { columnOf, type Part, partsOf } from "@agent-tools/internal";
 import { z } from "zod";
 import type { Change, Place } from "../../../access/permissions";
 import { MANY_TOOLS, type ToolList } from "../../../access/tool-list";
@@ -6,7 +6,7 @@ import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { GROUPS } from "../../../services/groups";
 import { titleOf } from "../../../services/words";
-import { toolboxes } from "../../../toolboxes";
+import { ownToolboxes, toolboxes } from "../../../toolboxes";
 import type { Entry } from "../connectors/entries";
 import type { PermissionItem } from "./permission-rows";
 import { COLUMNS, fieldOf } from "./permission-words";
@@ -75,6 +75,17 @@ export const readToolList = (form: FormData) =>
     ? z.enum(["auto", "all", "search"]).parse(form.get("toolList"))
     : undefined;
 
+const toolItems = (
+  service: PermissionItem["service"],
+  { tools }: Part,
+): PermissionItem["tools"] =>
+  tools.map((tool) => ({
+    name: tool.name,
+    title: titleOf(service, tool.name),
+    column: columnOf(tool),
+    careful: tool.careful,
+  }));
+
 /** One connector, or each of Google's three. */
 export const itemsFor = ({
   connector,
@@ -85,21 +96,30 @@ export const itemsFor = ({
     ...(isConnected ? [] : ["Not connected yet"]),
     ...(readsShow ? [`Reads show ${readsShow}`] : []),
   ];
-  return partsOf(connector).map(({ id, label, tools }) => ({
-    ...{ id, label, service, group, notes },
-    tools: tools.map((tool) => ({
-      name: tool.name,
-      title: titleOf(service, tool.name),
-      column: columnOf(tool),
-      careful: tool.careful,
-    })),
+  return partsOf(connector).map((part) => ({
+    ...{ id: part.id, label: part.label, service, group, notes },
+    tools: toolItems(service, part),
   }));
 };
 
+/** The parts of Agent Tools itself. They're always there, so none has to be connected. */
+const ownItems = (): PermissionItem[] =>
+  ownToolboxes.flatMap((toolbox) => {
+    const { service, icon } = toolbox;
+    return partsOf(toolbox).map((part) => ({
+      ...{ id: part.id, label: part.label, service, icon },
+      group: "own" as const,
+      notes: [],
+      tools: toolItems(service, part),
+    }));
+  });
+
 /** Everything with two columns of its own, in the order of the pages. */
-export const itemsOf = (entries: readonly Entry[]): PermissionItem[] =>
-  Object.keys(GROUPS).flatMap((group) =>
+export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
+  ...ownItems(),
+  ...Object.keys(GROUPS).flatMap((group) =>
     entries
       .filter(({ connector }) => connector.group === group)
       .flatMap(itemsFor),
-  );
+  ),
+];
