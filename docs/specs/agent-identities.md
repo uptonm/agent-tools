@@ -25,10 +25,12 @@ You choose **one level per connector, for each agent.** It counts for everything
 | **Ask** | yes | each change waits for you in Approvals |
 | **Allow** | yes | yes |
 
-**Some tools ask every time, even on Allow.** No level and no preset turns that off:
+**Some changes ask every time, even on Allow.** No level and no preset turns that off. It's what sends something to other people, deletes, shares, opens or unlocks something, puts something live, changes who can get in, or can't be undone.
 
-- **Risky changes:** sending something to other people, deleting, sharing, opening or unlocking something, putting something live, changing who can get in, and whatever can't be undone.
-- **Private looks:** a camera's picture, logs that can hold secrets, and lists of who visited or signed in.
+- **Merging doesn't ask on Allow,** and neither does the rest of the work on code: branches, pull requests, reviews, comments, issues, and running a build again. On Ask, all of it waits for you.
+- **What still asks on GitHub:** deleting a branch, a release, starting or canceling a workflow, and a file that goes straight onto the default branch.
+
+**Looking never asks.** What an agent shouldn't see is set to Off. What nobody is shown stays hidden at every level: passwords, keys, and the values of variables.
 
 ## Presets
 
@@ -57,10 +59,10 @@ Four come with it:
 
 ## Rules that always hold
 
-- An agent can't change permissions, its own or another's, and can't approve anything. There is no tool for it.
+- An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent with GitHub on Allow can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
-- When a connector learns something new, the level you chose counts for that too. What's risky or private still asks every time.
+- When a connector learns something new, the level you chose counts for that too. What's risky to change still asks every time.
 - A disconnected agent stays out. If you let it back in, it starts over with a preset.
 - Activity keeps every call that an agent or a machine makes: who, through MCP or the CLI, which tool, and what came of it. Secrets are never in it.
 

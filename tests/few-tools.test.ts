@@ -70,7 +70,7 @@ beforeEach(async () => {
   );
   agentId = rows[0].id;
   await app.allowAgent(OWNER, agentId);
-  // Many tools. Of all these, only three private looks of UniFi's have to be approved.
+  // Many tools, and none of them has to be approved.
   await app.setLevels(OWNER, agentId, [
     ...levelsOf("linear", "read"),
     ...levelsOf("unifi", "read"),

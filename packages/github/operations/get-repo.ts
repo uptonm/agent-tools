@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GithubClient } from "../client";
 import { nameOf, pathOf, type Repo } from "../refs";
 
-const repoSchema = z.object({
+export const repoSchema = z.object({
   name: z.string(),
   full_name: z.string(),
   description: z.string().nullable(),
@@ -14,22 +14,24 @@ const repoSchema = z.object({
   pushed_at: z.string().nullable(),
 });
 
-export async function getRepo(client: GithubClient, repo: Repo) {
-  const found = await client.get({
-    path: pathOf(repo),
-    what: `repo ${nameOf(repo)}`,
-    response: repoSchema,
-  });
-  return {
-    name: found.name,
-    nameWithOwner: found.full_name,
-    description: found.description,
-    defaultBranch: found.default_branch,
-    visibility: found.visibility,
-    isPrivate: found.visibility !== "public",
-    isArchived: found.archived,
-    isFork: found.fork,
-    url: found.html_url,
-    pushedAt: found.pushed_at,
-  };
-}
+export const toRepo = (found: z.output<typeof repoSchema>) => ({
+  name: found.name,
+  nameWithOwner: found.full_name,
+  description: found.description,
+  defaultBranch: found.default_branch,
+  visibility: found.visibility,
+  isPrivate: found.visibility !== "public",
+  isArchived: found.archived,
+  isFork: found.fork,
+  url: found.html_url,
+  pushedAt: found.pushed_at,
+});
+
+export const getRepo = async (client: GithubClient, repo: Repo) =>
+  toRepo(
+    await client.get({
+      path: pathOf(repo),
+      what: `repo ${nameOf(repo)}`,
+      response: repoSchema,
+    }),
+  );

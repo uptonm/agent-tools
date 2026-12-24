@@ -129,9 +129,6 @@ async function lastVerdictsOf(agentId: string) {
   );
   return (connector: Connector, tool: Tool): Verdict => {
     const { service } = connector;
-    const isPrivateLook = tool.effect === "read" && tool.alwaysAsks;
-    // It had none that asked. The ones it knew are in the services above, and the others it doesn't have.
-    if (isPrivateLook && !HAD_PARTS[service]) return "refuse";
     const known = HAD_PARTS[service]
       ? HAD_PARTS[service].map((part) => `${service}/${part}`)
       : partsOf(connector)

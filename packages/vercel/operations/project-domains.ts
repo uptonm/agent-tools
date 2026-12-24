@@ -21,17 +21,26 @@ const pageSchema = z.object({
 
 const pathOf = (project: string) => `/v9/projects/${pathPart(project)}/domains`;
 
+export type ProjectDomain = z.output<typeof projectDomainSchema>;
+
+export const eachProjectDomain = (
+  client: VercelClient,
+  project: string,
+  limit: string,
+) =>
+  eachItem(async (until) => {
+    const query = { limit, until };
+    const page = await client.get(pathOf(project), query, pageSchema);
+    return { items: page.domains, pagination: page.pagination };
+  });
+
 /** The domains attached to one project. */
 export async function listProjectDomains(
   client: VercelClient,
   project: string,
   limit: number,
 ) {
-  const all = eachItem(async (until) => {
-    const query = { limit: pageSize(limit), until };
-    const page = await client.get(pathOf(project), query, pageSchema);
-    return { items: page.domains, pagination: page.pagination };
-  });
+  const all = eachProjectDomain(client, project, pageSize(limit));
   const { items, hasMore } = await takeItems(all, limit);
   return { domains: items, hasMore };
 }

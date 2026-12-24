@@ -206,19 +206,38 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
   const token = await machine.token();
   const calls: [string, string[], object][] = [
     ["get-summary", ["--username", "mona"], { username: "mona" }],
+    ["list-repos", ["--name", "repo-1"], { name: "repo-1" }],
     ["get-repo", [], {}],
+    ["list-branches", ["--name", "e"], { name: "e" }],
+    ["list-tags", [], {}],
+    ["list-commits", ["--limit", "2"], { limit: 2 }],
+    ["get-commit", ["--commit", "main"], { commit: "main" }],
+    ["list-files", ["--recursive"], { recursive: true }],
+    ["get-file", ["--path", "docs/setup.md"], { path: "docs/setup.md" }],
     ["list-prs", ["--state", "all"], { state: "all" }],
     ["get-pr", ["--pr", "#3"], { pr: "#3" }],
     ["get-pr-checks", ["--pr", "3"], { pr: "3" }],
     ["get-pr-diff", ["--pr", "3", "--name-only"], { pr: "3", nameOnly: true }],
+    ["list-pr-files", ["--pr", "3", "--limit", "2"], { pr: "3", limit: 2 }],
+    ["list-pr-reviews", ["--pr", "3"], { pr: "3" }],
+    [
+      "list-pr-threads",
+      ["--pr", "3", "--unresolved-only"],
+      { pr: "3", unresolvedOnly: true },
+    ],
+    ["list-workflows", [], {}],
     ["list-runs", ["--status", "failure"], { status: "failure" }],
     ["get-run", ["--run", "900"], { run: 900 }],
+    ["get-run-log", ["--run", "900"], { run: 900 }],
     ["list-issues", ["--label", "bug"], { label: "bug" }],
     ["get-issue", ["--issue", "11"], { issue: "11" }],
+    ["list-comments", ["--item", "11"], { item: "11" }],
+    ["list-labels", [], {}],
     ["list-releases", ["--limit", "1"], { limit: 1 }],
     ["search-code", ["--query", "a b"], { query: "a b" }],
   ];
-  expect(calls).toHaveLength(github.tools.length);
+  const looks = github.tools.filter(({ effect }) => effect === "read");
+  expect(calls).toHaveLength(looks.length);
 
   for (const [command, flags, input] of calls) {
     const { stdout, stderr } = await machine.run("github", command, ...flags);
@@ -233,6 +252,28 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
       destructiveHint: false,
     });
   }
+
+  // One that changes something shows what it would do, and does it once it may.
+  const change = { item: "12", add: "bug" };
+  const flags = ["--item", "12", "--add", "bug"];
+  const asked = await machine.run("github", "label-issue", ...flags);
+  expect(asked.stderr).toContain("the labels from none to bug of issue #12");
+  const refused = await clients.callMcp(token, "github_label_issue", change);
+  expect(`${refused.text}\n`).toBe(asked.stderr);
+  expect(stack.github.made).toEqual([]);
+  const confirmed = await clients.callMcp(token, "github_label_issue", {
+    ...change,
+    confirm: true,
+  });
+  const labelled = await machine.run(
+    "github",
+    "label-issue",
+    ...flags,
+    "--confirm",
+  );
+  expect(labelled.stderr).toBe("");
+  expect(JSON.parse(confirmed.text)).toEqual(JSON.parse(labelled.stdout));
+  expect(stack.github.made).toHaveLength(2);
 
   // Refusals match too, and GitHub's own words don't reach the caller or the log.
   const pathless = await machine.run("github", "get-pr", "--pr", "99");

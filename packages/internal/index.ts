@@ -42,6 +42,7 @@ export {
   AppBlocked,
   AppRefused,
   describeError,
+  NeedsApproval,
   type Question,
   type QuestionChoice,
   ServiceAsks,
@@ -106,6 +107,7 @@ export {
   type Plan,
   planned,
 } from "./plan";
+export { definePlannedTool, type PlannedTool } from "./planned";
 export {
   type DeviceSearch,
   hasManifest,
