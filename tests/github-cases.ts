@@ -11,7 +11,16 @@ export const GITHUB_CHANGES: [string, object, string][] = [
   ["review_pr", { pr: "4", body: "A" }, "Pull requests"],
   ["merge_pr", { pr: "4" }, "Contents"],
   ["create_branch", { branch: "a" }, "Contents"],
-  ["write_file", { path: "a", content: "a", message: "A" }, "Contents"],
+  [
+    "write_file",
+    { path: "a", content: "a", message: "A", branch: "feature/x" },
+    "Contents",
+  ],
+  [
+    "write_file_to_default_branch",
+    { path: "a", content: "a", message: "A" },
+    "Contents",
+  ],
   ["create_release", { tag: "v3" }, "Contents"],
   ["delete_branch", { branch: "old" }, "Contents"],
   ["start_workflow", { workflow: "deploy.yml" }, "Actions"],

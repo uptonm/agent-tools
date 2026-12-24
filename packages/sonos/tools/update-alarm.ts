@@ -18,7 +18,7 @@ export const updateAlarmTool = definePreviewedTool({
   description:
     "Change a Sonos alarm: its time, days, room, volume or sound. What you leave out stays. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Plays out loud later",
   input: z
     .strictObject({
       id: alarmId,

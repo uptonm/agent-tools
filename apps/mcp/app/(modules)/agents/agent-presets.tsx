@@ -2,7 +2,7 @@
 
 import { AppIconTile, Button, Icon, ListRow } from "@agent-tools/design-kit";
 import { useState } from "react";
-import type { Levels } from "../../../access/may-call";
+import type { Permissions } from "../../../access/permissions";
 import type { Preset } from "../../../db/presets";
 import { TextField } from "../../../design/field";
 import { Over } from "../../../design/over";
@@ -10,19 +10,14 @@ import { SubmitButton } from "../../../design/submit-button";
 import { ServiceTile } from "../../../services/service-tile";
 import { saveAsPreset, startOver } from "./actions";
 import styles from "./agent-presets.module.css";
-import type { LevelItem } from "./level-rows";
-import { labelOf } from "./level-words";
+import { differencesIn } from "./differences";
+import type { PermissionItem } from "./permission-rows";
+import { labelOf } from "./permission-words";
 import { PresetCards } from "./preset-cards";
 import { MOST_IN_ABOUT, MOST_IN_NAME } from "./presets/words";
 
-/** Keeps the levels that an agent has now, for the next one. */
-export function SaveAsPreset({
-  agentId,
-  items,
-}: {
-  agentId: string;
-  items: readonly LevelItem[];
-}) {
+/** Keeps what an agent may do now, for the next one. */
+export function SaveAsPreset({ agentId }: { agentId: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
@@ -42,7 +37,7 @@ export function SaveAsPreset({
     <>
       <ListRow
         lead={<AppIconTile name="" icon="copy" size={24} />}
-        title="Keep these levels"
+        title="Keep these settings"
         subtitle={
           <span role="status">
             {saved ? `Saved as ${saved}` : "For the next agent"}
@@ -59,7 +54,7 @@ export function SaveAsPreset({
           <input type="hidden" name="id" value={agentId} />
           <Over
             title="Save as preset"
-            description={`It gets the ${items.length} levels that this agent has now.`}
+            description="It gets all the settings that this agent has now."
             onClose={close}
             buttons={
               <>
@@ -100,16 +95,16 @@ export function SaveAsPreset({
   );
 }
 
-/** Replaces all the levels of an agent with those of a preset, and says before what that changes. */
+/** Replaces all that an agent may do with a preset, and says before what that changes. */
 export function StartOver({
   agentId,
-  levels,
+  permissions,
   items,
   presets,
 }: {
   agentId: string;
-  levels: Levels;
-  items: readonly LevelItem[];
+  permissions: Permissions;
+  items: readonly PermissionItem[];
   presets: readonly Preset[];
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -119,10 +114,9 @@ export function StartOver({
   const changes = items
     .map((item) => ({
       ...item,
-      before: levels.get(item.id) ?? "off",
-      after: preset.levels.get(item.id) ?? "off",
+      ...differencesIn(item, permissions, preset.permissions),
     }))
-    .filter(({ before, after }) => before !== after);
+    .filter(({ columns, tools }) => columns.length > 0 || tools > 0);
   const close = () => setIsOpen(false);
   async function start(form: FormData) {
     // One that's gone isn't among the cards any more. The owner picks another.
@@ -132,7 +126,7 @@ export function StartOver({
     <>
       <ListRow
         lead={<AppIconTile name="" icon="refresh" size={24} />}
-        title="Replace these levels"
+        title="Replace these settings"
         subtitle="With those of a preset"
         trail={
           <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
@@ -146,7 +140,7 @@ export function StartOver({
           <input type="hidden" name="presetId" value={preset.id} />
           <Over
             title="Start over from a preset"
-            description="It replaces all the levels that this agent has now."
+            description="It replaces all the settings that this agent has now."
             onClose={close}
             buttons={
               <>
@@ -168,19 +162,30 @@ export function StartOver({
             <div className={styles.changes}>
               <p className={styles.title}>
                 {changes.length === 0
-                  ? "Nothing changes: it has these levels already"
+                  ? "Nothing changes: it has these settings already"
                   : `${changes.length} ${changes.length === 1 ? "connector changes" : "connectors change"}`}
               </p>
               <ul>
-                {changes.map(({ id, service, label, before, after }) => (
+                {changes.map(({ id, service, label, columns, tools }) => (
                   <li key={id}>
                     <ServiceTile service={service} size={20} />
                     <span>{label}</span>
-                    <span>
-                      {labelOf(before)}
-                      <Icon name="arrow-right" size={12} label="to" />
-                      <b>{labelOf(after)}</b>
-                    </span>
+                    <div>
+                      {columns.map(({ label, before, after }) => (
+                        <span key={label}>
+                          {label} {labelOf(before)}
+                          <Icon name="arrow-right" size={12} label="to" />
+                          <b>{labelOf(after)}</b>
+                        </span>
+                      ))}
+                      {tools > 0 && (
+                        <span>
+                          {tools === 1
+                            ? "1 tool changes"
+                            : `${tools} tools change`}
+                        </span>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>

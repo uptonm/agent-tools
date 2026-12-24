@@ -8,7 +8,7 @@ export const removeDomainTool = defineVercelChange({
   description:
     "Take a domain away from a Vercel project. Its DNS records stay. Without confirm: true, it shows what the domain does now.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Takes an address offline",
   input: z.strictObject({
     project: projectRef,
     domain: domain.describe("The domain, such as www.example.com."),

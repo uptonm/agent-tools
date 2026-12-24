@@ -7,7 +7,7 @@ export const createBranchTool = defineTool({
   description:
     "Create a branch on top of the one that's checked out, and commit what's staged to it. Stages nothing itself.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name: z
       .string()

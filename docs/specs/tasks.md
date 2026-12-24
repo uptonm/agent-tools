@@ -28,11 +28,12 @@ Not to follow along. Everything that waits for you is in Approvals.
 
 ## Who may take a task
 
-- **Tasks is one more line in an agent's levels.** Off: no tasks. Look: it sees work. Ask: each claim waits for you in Approvals. Allow: it takes work itself.
-- **A task says what it needs** as connectors and levels, such as "GitHub at Ask or more".
+- **Tasks is one more row on an agent's page,** with Reads and Writes like a connector. With Reads, it sees work. With Writes, it takes a task, says how it goes and adds others.
+- **Want to say yes to each claim?** Leave Writes on Allow, and set the one tool "Take a task" to Ask. The claim then waits for you in Approvals, and what comes after it doesn't.
+- **A task says what it needs to read and to write,** such as "writes in GitHub, reads in Vercel". An agent could take it if none of these is Off for it. Ask is enough: the agent can start, and its requests wait for you as always.
 - **A task can be for one agent by name.**
 - **An agent sees only tasks it could take.** A task about your mail can hold what your mail holds.
-- **Needs steer, levels protect.** Wrong needs cost one try: an agent that lacks access says what was missing, and the task needs that from then on.
+- **Needs steer, permissions protect.** Wrong needs cost one try: an agent that lacks access says what was missing, and the task needs that from then on. That can be a single tool, such as one you turned off by itself.
 - **"Nobody can take it" is never silent.** The page says how many agents could.
 
 ## Claims and tries
@@ -42,7 +43,7 @@ Not to follow along. Everything that waits for you is in Approvals.
 - **You can press Start on a task.** That's a claim you make for an agent.
 - What an agent takes by itself counts toward its daily limit in [Starting work](starting-work.md). What you start doesn't.
 - **A claim runs out after 30 minutes of silence.** Saying where it is keeps the claim, and you see that line under Working.
-- It also ends when the run is stopped, the agent is disconnected, or its levels fall below the needs.
+- It also ends when the run is stopped, the agent is disconnected, or it may no longer do what the task needs.
 - A task that waits for your answer to a question keeps its claim. The 30 minutes start again when you answer.
 - Each claim is one try, and a try is a run. It ends as done, failed, given back or gone quiet. Its report stays for the next agent.
 - **A task gets two tries, the second by a different agent if there is one.** After that it's yours. It waits in Approvals, where you say try again or drop it.

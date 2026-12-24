@@ -8,7 +8,7 @@ export const resumeSystemTool = definePreviewedTool({
   name: "beszel_resume_system",
   description: "Watch a paused machine in Beszel again. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ system }),
   action: ({ system }) => `watch ${system} again`,
   ...planned(planResume),

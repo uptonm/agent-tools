@@ -133,14 +133,14 @@ const BEFORE =
 const PREVIEW =
   'dpl_preview, from commit sha-preview "Change preview" on main, made 2026-06-30T00:00:00.000Z.';
 
-test("the owner approves every change, whatever the agent may do", async () => {
+test("every change shows first what it would do", async () => {
   expect(changes.map(({ name }) => name).toSorted()).toEqual(
     Object.keys(ONE_OF_EACH)
       .map((name) => `vercel_${name}`)
       .toSorted(),
   );
   for (const tool of changes) {
-    expect(tool).toMatchObject({ alwaysAsks: true, hasPreview: true });
+    expect(tool).toMatchObject({ hasPreview: true });
   }
   for (const [name, input] of Object.entries(ONE_OF_EACH)) {
     const [first = ""] = await previewOf(name, input);

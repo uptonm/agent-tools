@@ -8,7 +8,7 @@ export const setEnvVarTool = defineVercelChange({
   description:
     "Add an environment variable to a Vercel project, or give one a new value if vercel_list_env_vars says `canChange`: usually only those that Agent Tools made itself. The site only notices with its next deployment. The value never comes back, and the owner who approves it only sees how long it is. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can break a site",
   input: z.strictObject({
     project: projectRef,
     name: text()

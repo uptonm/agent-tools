@@ -24,17 +24,14 @@ export interface ToolContext {
    * recognizes it, and otherwise says in its preview that it can't tell.
    */
   readonly ownAddresses?: readonly string[];
-  /**
-   * Whether the owner makes this call themselves, or approved it. Left out, a
-   * plan with `asks` isn't carried out.
-   */
-  readonly isApproved?: boolean;
   /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
   readonly answer?: { readonly choice: string; readonly state: string };
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
   readonly name: `${Service}_${string}`;
+  /** What a person calls it, where its name in plain words would be wrong or say too little: "Reply to a mail". */
+  readonly title?: string;
   readonly description: string;
   readonly input: Input;
   /** Set when `run` returns a `file`, made with `toolFile`. */
@@ -44,15 +41,11 @@ interface ToolBasics<Input extends z.ZodObject, Context> {
   run(input: z.output<Input>, context: Context): Promise<unknown>;
 }
 
-/**
- * Looking never asks the owner, whatever it shows. An agent that mustn't see
- * something has that connector set to Off. What nobody may see, such as a key or
- * a password, a tool leaves out of its answer.
- */
+/** What nobody may see, such as a key or a password, it leaves out of its answer. */
 interface ReadTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "read";
-  readonly alwaysAsks?: never;
+  readonly careful?: never;
 }
 
 /** Gets a `confirm` input, and doesn't run without it. */
@@ -60,12 +53,16 @@ interface ChangingTool<Input extends z.ZodObject, Context>
   extends ToolBasics<Input, Context> {
   readonly effect: "write" | "destructive";
   /**
-   * Whether the owner approves each of an agent's calls, whatever else it may
-   * do: for what other people see, what can lock the owner out or let somebody
-   * in, and what's hard to undo. When that depends on what the call is about,
-   * say `false` here and give that call's plan an `asks`.
+   * Why to be careful with it, in two to four words that stand next to its
+   * name: "Sends to other people", "Deletes", "Opens a lock". For what other
+   * people see, what can lock the owner out or let somebody in, and what's hard
+   * to undo. It decides nothing. False when there's nothing to say.
+   *
+   * If one gets words that ran on Allow while levels were still there, the test
+   * of the older levels fails: put it in `RAN_ON_ALLOW` in `older-levels.ts`,
+   * or a rollback would give an agent more.
    */
-  readonly alwaysAsks: boolean;
+  readonly careful: string | false;
   /**
    * Inputs that nobody gets to see again, such as a password that it sets. The
    * activity log and the owner who approves the call only get their length.
@@ -103,10 +100,11 @@ export interface ToolSummary {
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
   readonly name: string;
+  readonly title: string | undefined;
   readonly description: string;
   readonly effect: ToolEffect;
-  /** Whether the owner approves each of an agent's calls. Never for one that only looks. */
-  readonly alwaysAsks: boolean;
+  /** Why to be careful with it, in a few words for whoever sets it. It decides nothing. */
+  readonly careful: string | undefined;
   /** Whether a refusal says more than `action`, after a look at what is there now. */
   readonly hasPreview: boolean;
   readonly returnsFile: boolean;
@@ -229,9 +227,10 @@ export function defineTool<Input extends z.ZodObject>(
 
   return {
     name,
+    title: definition.title,
     description,
     effect,
-    alwaysAsks: definition.alwaysAsks ?? false,
+    careful: definition.careful || undefined,
     hasPreview: "preview" in definition,
     returnsFile: definition.returnsFile ?? false,
     privateInputs: definition.privateInputs,

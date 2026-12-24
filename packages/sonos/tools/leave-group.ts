@@ -8,7 +8,7 @@ export const leaveGroupTool = defineSonosTool({
   description:
     "Take a Sonos room out of its group. The others play on. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room }),
   action: ({ room }) => `take ${room} out of its group`,
   run: ({ room }, client) => leaveGroup(client, room),

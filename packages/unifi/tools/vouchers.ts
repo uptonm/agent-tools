@@ -33,7 +33,7 @@ export const voucherTools = [
     description:
       "Create UniFi guest Wi-Fi vouchers and return their codes. Needs confirm: true.",
     effect: "write",
-    alwaysAsks: true,
+    careful: "Lets somebody in",
     input: z.strictObject({
       count: z.int().min(1).max(1000).default(1).describe("How many."),
       minutes: z
@@ -59,7 +59,7 @@ export const voucherTools = [
     description:
       "Delete a UniFi guest Wi-Fi voucher. This can't be undone. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can't be undone",
     input: z.strictObject({ id: voucherId }),
     action: ({ id }) => `delete voucher ${id}`,
     run: ({ id }, client) => deleteVoucher(client, id),

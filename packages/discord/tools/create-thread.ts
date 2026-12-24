@@ -9,7 +9,7 @@ export const createThreadTool = definePreviewedTool({
   description:
     "Start a public thread in a Discord channel, alone or from a message, or a post in a forum. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({
     channelId: channelId.describe(
       "The channel's ID, from discord_list_channels.",

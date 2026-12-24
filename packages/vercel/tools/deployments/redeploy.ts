@@ -5,10 +5,11 @@ import { deploymentRef } from "../inputs";
 
 export const redeployTool = defineVercelChange({
   name: "vercel_redeploy",
+  title: "Deploy again",
   description:
     "Build a Vercel deployment again, from the same commit. This is also how a preview goes live: send forProduction. Without confirm: true, it shows the commit, and what's live now.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "May go live",
   input: z.strictObject({
     deployment: deploymentRef,
     forProduction: z

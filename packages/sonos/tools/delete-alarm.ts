@@ -9,7 +9,7 @@ export const deleteAlarmTool = definePreviewedTool({
   description:
     "Delete a Sonos alarm. To keep it for later, use sonos_disable_alarm. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes",
   input: z.strictObject({ id: alarmId }),
   action: ({ id }) => `delete alarm ${id}`,
   ...planned(planAlarmDeletion),

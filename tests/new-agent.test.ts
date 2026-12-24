@@ -1,19 +1,28 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { catalog, connectors } from "@agent-tools/catalog";
-import { type Level, partsOf } from "@agent-tools/internal";
+import { partsOf, type Setting } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
+import { columnsOf, inShort } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
 import { FAKE_KEY } from "./fake-linear";
 import { callAs, connectAs } from "./mcp-caller";
-import { levelsOf } from "./part-levels";
 
 // From its sign-in to the owner's press, and what it may do then. On a real Postgres.
 
 const WAITS = "not_allowed: The owner hasn't allowed this agent yet";
+/** All that's saved about what an agent may do. */
+const TABLES = [
+  "agent_columns",
+  "agent_tools",
+  "agent_part_levels",
+  "agent_levels",
+];
 const COMMENT = { issue: "ENG-18", body: "Hello", confirm: true };
 
 let database: Pool;
@@ -83,13 +92,16 @@ const listFor = async (caller: AgentCaller) =>
 
 test("an agent that waits gets nothing, in every way it can call", async () => {
   const caller = await callerFor(await signIn());
-  expect(caller).toMatchObject({ isWaiting: true, levels: new Map() });
+  expect(caller).toMatchObject({ isWaiting: true, permissions: NOTHING });
   for (const connector of connectors) {
     for (const tool of connector.tools) {
       expect(app.mayCall(caller, connector, tool)).toBe("refuse");
-      // Not even with levels, if some were ever saved for it by mistake.
-      const levels = new Map(levelsOf(connector.service, "allow"));
-      const mistaken = { ...caller, levels };
+      // Not even with permissions, if some were ever saved for it by mistake.
+      const permissions = change(
+        NOTHING,
+        ...columnsOf(connector.service, "allow", "allow"),
+      );
+      const mistaken = { ...caller, permissions };
       expect(app.mayCall(mistaken, connector, tool)).toBe("refuse");
     }
   }
@@ -167,16 +179,20 @@ test("the list an agent got while it waited still fits after the press", async (
   expect(answer.isError).toBe(false);
 });
 
-test("levels can't be given to an agent that waits, only the defaults", async () => {
+test("an agent that waits can't be given anything but the way in", async () => {
   const id = await signIn();
-  await app.setLevels(OWNER, id, [["linear", "allow"]]);
-  await app.resetLevels(OWNER, id);
+  await app.changePermissions(
+    OWNER,
+    id,
+    ...columnsOf("linear", "allow", "allow"),
+  );
+  await app.resetPermissions(OWNER, id, standard());
   await app.allowAgent("user_other", id);
   expect(await callerFor(id)).toMatchObject({
     isWaiting: true,
-    levels: new Map(),
+    permissions: NOTHING,
   });
-  for (const table of ["agent_levels", "agent_part_levels"]) {
+  for (const table of TABLES) {
     const { rows } = await database.query(
       `select 1 from ${table} where agent_id = $1`,
       [id],
@@ -185,26 +201,32 @@ test("levels can't be given to an agent that waits, only the defaults", async ()
   }
 });
 
-test("one press gives the defaults of every app, connected or not", async () => {
-  const { isWaiting, levels } = await callerFor(await signInAndAllow());
+test("one press gives what the first preset has, for every app, connected or not", async () => {
+  const { isWaiting, permissions } = await callerFor(await signInAndAllow());
   expect(isWaiting).toBe(false);
-  expect(levels).toEqual(
-    new Map(
-      connectors.flatMap(partsOf).map(({ id, startsWith }) => [id, startsWith]),
-    ),
+  expect(inShort(permissions)).toEqual(inShort(standard()));
+  expect([...permissions.columns.keys()].sort()).toEqual(
+    connectors
+      .flatMap(partsOf)
+      .map(({ id }) => id)
+      .sort(),
   );
 });
 
-test("a new agent starts as the owner decided, and can ask wherever it may look", () => {
-  const starting = (level: Level) =>
+test("a new agent starts as the owner decided", () => {
+  const starting = (setting: Setting) =>
     connectors
       .flatMap(partsOf)
-      .filter(({ startsWith }) => startsWith === level)
+      .filter(({ startsWith }) => startsWith === setting)
       .map(({ id }) => id)
       .sort();
-  expect(starting("allow")).toEqual(["assistant", "linear", "sonos"]);
+  expect(starting("allow")).toEqual([
+    "assistant",
+    "linear",
+    "sonos",
+    "spotify",
+  ]);
   expect(starting("off")).toEqual(["google/drive", "google/gmail", "protect"]);
-  expect(starting("read")).toEqual([]);
 });
 
 test("an app counts from the moment it's connected, and can't be used before", async () => {
@@ -215,7 +237,7 @@ test("an app counts from the moment it's connected, and can't be used before", a
       name.startsWith("vercel_"),
     );
   expect(await vercelTools()).toEqual([]);
-  // On Ask, on Allow, and one that always asks.
+  // On Ask, on Allow, and one that's on Ask by itself.
   for (const [name, input] of [
     ["unifi_list_devices", {}],
     ["assistant_control_light", { light: "x", action: "on", confirm: true }],
@@ -239,16 +261,15 @@ test("an app counts from the moment it's connected, and can't be used before", a
 test("an app that a later version brings is off until the owner says otherwise", async () => {
   const id = await signInAndAllow();
   // As if it wasn't in the catalog at the press.
-  for (const [table, column] of [
-    ["agent_part_levels", "part"],
-    ["agent_levels", "service"],
-  ]) {
-    await database.query(
-      `delete from ${table} where agent_id = $1 and ${column} = 'discord'`,
-      [id],
-    );
-  }
-  const read = () => callerFor(id).then(({ levels }) => levels.get("discord"));
+  await database.query(
+    "delete from agent_columns where agent_id = $1 and part = 'discord'",
+    [id],
+  );
+  const read = async () => {
+    const { permissions } = await callerFor(id);
+    return permissions.columns.get("discord");
+  };
+  expect(await read()).toBeUndefined();
   const { text } = await callAs(
     await callerFor(id),
     "discord_list_channels",
@@ -256,16 +277,24 @@ test("an app that a later version brings is off until the owner says otherwise",
   );
   expect(text).toStartWith("not_allowed:");
   // Saving something else, or a late press, doesn't turn it on.
-  await app.setLevels(OWNER, id, [["linear", "read"]]);
+  await app.changePermissions(
+    OWNER,
+    id,
+    ...columnsOf("linear", "allow", "off"),
+  );
   await app.allowAgent(OWNER, id);
-  expect(await read()).toBe("off");
-  await app.resetLevels(OWNER, id);
-  expect(await read()).toBe("ask");
+  expect(await read()).toEqual({ reads: "off", writes: "off" });
+  await app.resetPermissions(OWNER, id, standard());
+  expect(await read()).toEqual({ reads: "allow", writes: "ask" });
 });
 
 test("a new agent can't bury the owner in requests, whatever it asks for and how", async () => {
   const [id, other] = [await signInAndAllow(), await signInAndAllow()];
-  await app.setLevels(OWNER, id, [["linear", "ask"]]);
+  await app.changePermissions(
+    OWNER,
+    id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
   const caller = await callerFor(id);
   const calls = Array.from({ length: 12 }, (_, number) => [
     [
@@ -305,9 +334,13 @@ test("two presses count once, and a late one changes nothing", async () => {
       .rows[0].allowed_at;
   const first = await allowedAt();
   expect(first).toBeInstanceOf(Date);
-  await app.setLevels(OWNER, id, [["linear", "off"]]);
+  await app.changePermissions(OWNER, id, ...columnsOf("linear", "off", "off"));
   await app.allowAgent(OWNER, id);
-  expect((await callerFor(id)).levels.get("linear")).toBe("off");
+  const { permissions } = await callerFor(id);
+  expect(permissions.columns.get("linear")).toEqual({
+    reads: "off",
+    writes: "off",
+  });
   expect(await allowedAt()).toEqual(first);
 });
 
@@ -334,13 +367,26 @@ test("a disconnected agent doesn't come back as one that waits", async () => {
 test("the list has what an agent may use, and says which ones ask", async () => {
   const id = await signInAndAllow();
   await app.setToolList(OWNER, id, "all");
-  for (const level of ["off", "read", "ask", "allow", "defaults"] as const) {
-    if (level === "defaults") await app.resetLevels(OWNER, id);
-    else {
-      const services = ["linear", "discord"] as const;
-      const levels = services.flatMap((each) => levelsOf(each, level));
-      await app.setLevels(OWNER, id, levels);
-    }
+  const services = ["linear", "discord"] as const;
+  const both = (reads: Setting, writes: Setting) =>
+    services.flatMap((each) => columnsOf(each, reads, writes));
+  const ways = {
+    standard: standard(),
+    off: change(NOTHING, ...both("off", "off")),
+    reads: change(NOTHING, ...both("allow", "off")),
+    writes: change(NOTHING, ...both("off", "ask")),
+    asks: change(NOTHING, ...both("ask", "ask")),
+    allow: change(NOTHING, ...both("allow", "allow")),
+    tools: change(
+      NOTHING,
+      ...both("allow", "ask"),
+      { tool: "linear_list_teams", setting: "ask" },
+      { tool: "linear_create_issue", setting: "allow" },
+      { tool: "discord_send_message", setting: "off" },
+    ),
+  };
+  for (const [way, permissions] of Object.entries(ways)) {
+    await app.resetPermissions(OWNER, id, permissions);
     const caller = await callerFor(id);
     const listed = (await listFor(caller))
       .filter(({ name }) => name !== "get_approval_result")
@@ -352,9 +398,9 @@ test("the list has what an agent may use, and says which ones ask", async () => 
           ? "ask"
           : "run",
       ]);
-    // The others have their levels too, but aren't connected.
+    // The others have settings too, but aren't connected.
     const connected = connectors.filter(({ service }) =>
-      ["linear", "discord"].includes(service),
+      services.some((each) => each === service),
     );
     const verdicts = connected.flatMap((connector) =>
       connector.tools.map((tool) => [
@@ -363,23 +409,26 @@ test("the list has what an agent may use, and says which ones ask", async () => 
       ]),
     );
     const usable = verdicts.filter(([, verdict]) => verdict !== "refuse");
-    expect({ level, listed }).toEqual({ level, listed: usable });
-    if (level === "off") expect(listed).toEqual([]);
+    expect({ way, listed }).toEqual({ way, listed: usable });
+    if (way === "off") expect(listed).toEqual([]);
     const names = (await listFor(caller)).map(({ name }) => name);
-    expect(names.includes("get_approval_result")).toBe(
-      usable.some(([, verdict]) => verdict === "ask"),
-    );
+    // With any tool at all: a service can ask the owner itself.
+    expect(names.includes("get_approval_result")).toBe(usable.length > 0);
   }
 });
 
-test("back to the defaults ends what they refuse, and only that", async () => {
+test("back to a preset ends what it refuses, and only that", async () => {
   await app.changeFields(OWNER, "protect", () => ({
     address: "https://192.0.2.1",
     username: "agent",
     password: "a password",
   }));
   const id = await signInAndAllow();
-  await app.setLevels(OWNER, id, [["protect", "ask"]]);
+  await app.changePermissions(
+    OWNER,
+    id,
+    ...columnsOf("protect", "allow", "ask"),
+  );
   const caller = await callerFor(id);
   await callAs(caller, "protect_turn_on_light", { light: "x", confirm: true });
   await callAs(caller, "discord_send_message", {
@@ -393,7 +442,7 @@ test("back to the defaults ends what they refuse, and only that", async () => {
     "discord_send_message",
     "protect_turn_on_light",
   ]);
-  await app.resetLevels(OWNER, id);
+  await app.resetPermissions(OWNER, id, standard());
   expect(await waiting()).toEqual(["discord_send_message"]);
 });
 
@@ -452,7 +501,7 @@ test("machines don't change: every tool runs, and none says it asks", async () =
   for (const { name, description } of tools) {
     expect(description).toBe(descriptions.get(name));
   }
-  // It always asks for an agent.
+  // An agent starts with it on Ask.
   const sent = await app.callTool(machine, "cli", "discord_send_message", {
     channelId: GENERAL,
     text: "From a machine",

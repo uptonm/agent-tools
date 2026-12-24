@@ -9,7 +9,7 @@ export const pauseSystemTool = definePreviewedTool({
   description:
     "Stop watching a machine in Beszel for now. Its alerts stop too. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Silences warnings",
   input: z.strictObject({ system }),
   action: ({ system }) => `stop watching ${system}`,
   ...planned(planPause),

@@ -8,7 +8,7 @@ export const setVolumeTool = defineSpotifyTool({
   description:
     "Set how loud my Spotify plays. Some devices don't allow it. Needs Premium and confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     percent: z.int().min(0).max(100).describe("From 0 to 100."),
     device: anyDevice,

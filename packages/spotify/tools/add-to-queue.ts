@@ -9,7 +9,7 @@ export const addToQueueTool = defineSpotifyTool({
   description:
     "Add a track to my Spotify queue, to play next. Needs Premium and confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ track: ref("track"), device: anyDevice }),
   action: ({ track, device }) =>
     `add spotify:track:${track} to the Spotify queue${onDevice(device)}`,

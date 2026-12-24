@@ -8,7 +8,7 @@ export const addTodoItemTool = defineAssistantTool({
   description:
     "Add an item to a to-do or shopping list in Home Assistant. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     list: toDoList,
     item: text().describe("What to add."),

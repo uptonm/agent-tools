@@ -27,10 +27,11 @@ export async function describeOpenFile(
 
 export const appendToDocTool = defineServerTool("driveFiles", {
   name: "google_drive_append_to_doc",
+  title: "Add to a Drive doc",
   description:
     "Add text at the end of a Google Doc, as a new paragraph. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Others may see it",
   input: z.strictObject({
     file,
     text: z.string().min(1).describe("The text. Plain."),
@@ -65,10 +66,11 @@ const MOST_SHOWN = 10;
 
 export const replaceInDocTool = defineServerTool("driveFiles", {
   name: "google_drive_replace_in_doc",
+  title: "Replace text in a Drive doc",
   description:
     "Replace a text everywhere in a Google Doc. Capital letters count. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Replaces what's there",
   input: z.strictObject({
     file,
     find: z

@@ -8,7 +8,7 @@ export const createMaintenanceTool = defineKumaChange({
   description:
     "Plan maintenance in Uptime Kuma, once. It tells nobody when the monitors go down in that time, and can show it on a public status page. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Silences warnings",
   input: z.strictObject({
     title: text()
       .max(200)

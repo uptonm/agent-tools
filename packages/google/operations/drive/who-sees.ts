@@ -29,8 +29,8 @@ export async function othersWithAccess(
 
 /**
  * Where to put something new. Whatever is in a folder that others can open is
- * shared with them, and only a tool that always asks may share. So this only
- * takes a folder that's the owner's alone.
+ * shared with them, and sharing is a tool of its own. So this only takes a
+ * folder that's the owner's alone.
  */
 export async function privateFolder(
   google: GoogleServers,

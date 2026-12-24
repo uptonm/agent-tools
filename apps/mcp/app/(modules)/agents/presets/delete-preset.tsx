@@ -35,8 +35,8 @@ export function DeletePreset({
             title={`Delete ${name}?`}
             description={
               isLast
-                ? "It's your last preset. A new agent then starts with everything off, until you make a preset or bring back the four. Agents you already allowed keep their levels."
-                : "Agents you already allowed keep their levels. You can't undo this."
+                ? "It's your last preset. A new agent then starts with everything off, until you make a preset or bring back the four. Agents you already allowed keep their settings."
+                : "Agents you already allowed keep their settings. You can't undo this."
             }
             onClose={close}
             buttons={

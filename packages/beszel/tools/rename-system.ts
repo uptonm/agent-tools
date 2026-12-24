@@ -8,7 +8,7 @@ export const renameSystemTool = definePreviewedTool({
   name: "beszel_rename_system",
   description: "Give a machine another name in Beszel. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ system, name: systemName }),
   action: ({ system, name }) => `call ${system} ${name} in Beszel`,
   ...planned(planRename),

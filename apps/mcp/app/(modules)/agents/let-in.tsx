@@ -8,8 +8,12 @@ import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { allow, disconnect } from "./actions";
-import { ChooseLevels, LevelInputs, useLevels } from "./choose-levels";
-import { Legend, type LevelItem } from "./level-rows";
+import {
+  ChoosePermissions,
+  PermissionInputs,
+  usePermissions,
+} from "./choose-permissions";
+import { Legend, type PermissionItem } from "./permission-rows";
 import { PresetCards } from "./preset-cards";
 import { bringBack } from "./presets/actions";
 import { Section, Sections } from "./sections";
@@ -21,20 +25,18 @@ export function LetIn({
   items,
   presets,
   about,
-  alwaysAsks,
 }: {
   agentId: string;
   /** Whether the owner disconnected it before. */
   wasIn: boolean;
-  items: readonly LevelItem[];
+  items: readonly PermissionItem[];
   presets: readonly Preset[];
   /** Who it is. */
   about: ReactNode;
-  alwaysAsks: ReactNode;
 }) {
   const [presetId, setPresetId] = useState<string>();
   const preset = presets.find(({ id }) => id === presetId) ?? presets[0];
-  const chosen = useLevels(items, preset?.levels);
+  const chosen = usePermissions(items, preset?.permissions);
   const { changed, on, forgetChanges } = chosen;
   return (
     <>
@@ -44,7 +46,7 @@ export function LetIn({
           {preset ? (
             <Section
               title="Start with a preset"
-              description="It fills in the levels below. Change any of them before you allow it, or later."
+              description="It fills in the settings below. Change any of them before you allow it, or later."
             >
               <PresetCards
                 label="Preset"
@@ -74,13 +76,12 @@ export function LetIn({
           )}
           <Section title="What it may do">
             <Legend />
-            <ChooseLevels
+            <ChoosePermissions
               chosen={chosen}
-              had={preset && `${preset.name} has`}
+              had={preset?.name}
               newer={preset?.newer}
               whyNew={`Newer than ${preset?.name}, so it's off`}
             />
-            {alwaysAsks}
           </Section>
         </Sections>
       </Page>
@@ -109,7 +110,7 @@ export function LetIn({
           )}
           <form action={allow}>
             <input type="hidden" name="id" value={agentId} />
-            <LevelInputs chosen={chosen} />
+            <PermissionInputs chosen={chosen} />
             <SubmitButton
               size="lg"
               variant="primary"

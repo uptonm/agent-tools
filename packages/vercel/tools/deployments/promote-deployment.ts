@@ -8,7 +8,7 @@ export const promoteDeploymentTool = defineVercelChange({
   description:
     "Take a Vercel deployment live that was built for production, without building it again. Without confirm: true, it shows what's live now. Vercel needs a moment after it's done.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Goes live",
   input: z.strictObject({ deployment: deploymentRef }),
   action: ({ deployment }) => `take deployment ${deployment} live`,
   plan: ({ deployment }, context) => planPromotion(context, deployment),

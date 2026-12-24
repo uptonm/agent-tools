@@ -1,4 +1,4 @@
-import { type Level, type PartId, partsOf } from "@agent-tools/internal";
+import { type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
   desc,
@@ -9,8 +9,23 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { defaultLevels, levelWithoutParts, lowest } from "../access/levels";
-import { type Levels, mayCall } from "../access/may-call";
+import { mayCall } from "../access/may-call";
+import {
+  type Level,
+  levelOfPart,
+  levelWithoutParts,
+  lowerTo,
+  lowest,
+} from "../access/older-levels";
+import {
+  type Change,
+  type Columns,
+  change,
+  NOTHING,
+  OFF,
+  type Permissions,
+} from "../access/permissions";
+import { standard } from "../access/presets";
 import type { ToolList } from "../access/tool-list";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
@@ -19,9 +34,11 @@ import { cancelRequests } from "./approvals";
 import { db } from "./client";
 import { activity } from "./schema/activity";
 import {
+  agentColumns,
   agentLevels,
   agentPartLevels,
   agents,
+  agentTools,
   pauses,
   refusedAgents,
 } from "./schema/agents";
@@ -39,76 +56,125 @@ const connected = (userId: string, agentId: string) =>
 const allowed = (userId: string, agentId: string) =>
   and(connected(userId, agentId), isNotNull(agents.allowedAt));
 
-type Transaction = Parameters<
+export type Transaction = Parameters<
   Parameters<ReturnType<typeof db>["transaction"]>[0]
 >[0];
 
 /**
- * The version before parts may have served since a level was saved, during a
- * deploy or after a rollback. Where a service has another level there now, the
- * lowest counts. One that was changed there and changed back looks untouched.
+ * An older version may have served since these were saved, during a deploy or
+ * after a rollback. Where it saved another level, the lowest counts. One that
+ * was changed there and changed back looks untouched, and an agent that was let
+ * in there may do nothing here.
  */
-async function readLevels(
+async function readPermissions(
   database: Pick<Transaction, "select">,
   agentIds: string[],
-): Promise<ReadonlyMap<string, Levels>> {
-  const rows = await database
-    .select({ saved: agentPartLevels, serviceLevel: agentLevels.level })
-    .from(agentPartLevels)
-    .leftJoin(
-      agentLevels,
-      and(
-        eq(agentLevels.agentId, agentPartLevels.agentId),
-        eq(
-          agentLevels.service,
-          sql`split_part(${agentPartLevels.part}, '/', 1)`,
+): Promise<ReadonlyMap<string, Permissions>> {
+  const [columns, tools] = await Promise.all([
+    database
+      .select({
+        saved: agentColumns,
+        level: agentPartLevels.level,
+        savedServiceLevel: agentPartLevels.serviceLevel,
+        serviceLevel: agentLevels.level,
+      })
+      .from(agentColumns)
+      .leftJoin(
+        agentPartLevels,
+        and(
+          eq(agentPartLevels.agentId, agentColumns.agentId),
+          eq(agentPartLevels.part, agentColumns.part),
         ),
-      ),
-    )
-    .where(inArray(agentPartLevels.agentId, agentIds));
-  const levels = new Map(
-    agentIds.map((id) => [id, new Map<PartId, Level>()] as const),
+      )
+      .leftJoin(
+        agentLevels,
+        and(
+          eq(agentLevels.agentId, agentColumns.agentId),
+          eq(
+            agentLevels.service,
+            sql`split_part(${agentColumns.part}, '/', 1)`,
+          ),
+        ),
+      )
+      .where(inArray(agentColumns.agentId, agentIds)),
+    database
+      .select()
+      .from(agentTools)
+      .where(inArray(agentTools.agentId, agentIds)),
+  ]);
+  /** The most that an older version left, or everything when it changed nothing. */
+  const leftBy = (saved: Level | null, now: Level | null): Level =>
+    saved !== null && saved === now ? "allow" : (now ?? "off");
+  return new Map(
+    agentIds.map((id) => {
+      const own = columns.filter(({ saved }) => saved.agentId === id);
+      const levels = own.map((row): [PartId, Level] => [
+        row.saved.part,
+        lowest(
+          leftBy(row.saved.level, row.level),
+          leftBy(row.savedServiceLevel, row.serviceLevel),
+        ),
+      ]);
+      const saved: Permissions = {
+        columns: new Map(
+          own.map(({ saved: { part, reads, writes } }): [PartId, Columns] => [
+            part,
+            { reads, writes },
+          ]),
+        ),
+        tools: new Map(
+          tools
+            .filter(({ agentId }) => agentId === id)
+            .map(({ tool, setting }) => [tool, setting]),
+        ),
+      };
+      return [id, lowerTo(new Map(levels), saved)];
+    }),
   );
-  for (const { saved, serviceLevel } of rows) {
-    const isSame = serviceLevel === saved.serviceLevel;
-    const level = isSame
-      ? saved.level
-      : lowest(saved.level, serviceLevel ?? "off");
-    levels.get(saved.agentId)?.set(saved.part, level);
-  }
-  return levels;
 }
 
-/** Saves all of an agent's levels, and ends what it asked for and may no longer do. */
-async function replaceLevels(
+/** Saves all that an agent may do, and ends what it asked for and may no longer do. */
+export async function replacePermissions(
   transaction: Transaction,
   agentId: string,
-  levels: Levels,
+  permissions: Permissions,
 ): Promise<void> {
-  const access = { kind: "agent", isWaiting: false, levels } as const;
+  const access = { kind: "agent", isWaiting: false, permissions } as const;
   const refused = toolboxes.flatMap((toolbox) =>
     toolbox.tools
       .filter((tool) => mayCall(access, toolbox, tool) === "refuse")
       .map(({ name }) => name),
   );
+  const parts = toolboxes.flatMap((toolbox) =>
+    partsOf(toolbox).map((part) => ({
+      agentId,
+      part: part.id,
+      ...(permissions.columns.get(part.id) ?? OFF),
+      level: levelOfPart(part, permissions),
+      serviceLevel: levelWithoutParts(toolbox, permissions),
+    })),
+  );
   const services = toolboxes.map((toolbox) => ({
     agentId,
     service: toolbox.service,
-    level: levelWithoutParts(toolbox, levels),
+    level: levelWithoutParts(toolbox, permissions),
   }));
-  const parts = toolboxes.flatMap((toolbox) =>
-    partsOf(toolbox).map(({ id }) => ({
-      agentId,
-      part: id,
-      level: levels.get(id) ?? "off",
-      serviceLevel: levelWithoutParts(toolbox, levels),
-    })),
-  );
+  const tools = [...permissions.tools].map(([tool, setting]) => ({
+    agentId,
+    tool,
+    setting,
+  }));
   await cancelRequests(transaction, agentId, refused);
-  await transaction
-    .delete(agentPartLevels)
-    .where(eq(agentPartLevels.agentId, agentId));
-  await transaction.delete(agentLevels).where(eq(agentLevels.agentId, agentId));
+  for (const table of [
+    agentColumns,
+    agentTools,
+    agentPartLevels,
+    agentLevels,
+  ]) {
+    await transaction.delete(table).where(eq(table.agentId, agentId));
+  }
+  await transaction.insert(agentColumns).values(parts);
+  if (tools.length > 0) await transaction.insert(agentTools).values(tools);
   await transaction.insert(agentPartLevels).values(parts);
   await transaction.insert(agentLevels).values(services);
 }
@@ -117,17 +183,17 @@ async function replaceLevels(
  * What an agent may do now, or undefined once it's disconnected. Until the
  * transaction ends, nobody can change that.
  */
-export async function holdLevels(
+export async function holdPermissions(
   transaction: Transaction,
   userId: string,
   agentId: string,
-): Promise<Levels | undefined> {
+): Promise<Permissions | undefined> {
   const [agent] = await transaction
     .select({ id: agents.id })
     .from(agents)
     .where(allowed(userId, agentId))
     .for("no key update");
-  return agent && (await readLevels(transaction, [agentId])).get(agentId);
+  return agent && (await readPermissions(transaction, [agentId])).get(agentId);
 }
 
 /** The agent as it is now, or undefined once it's disconnected. */
@@ -143,16 +209,16 @@ export async function findAgent(
   if (!found) return undefined;
   const { agent, pausedSince } = found;
   const isWaiting = agent.allowedAt === null;
-  const levels = isWaiting
+  const permissions = isWaiting
     ? undefined
-    : (await readLevels(db(), [agentId])).get(agentId);
+    : (await readPermissions(db(), [agentId])).get(agentId);
   return {
     kind: "agent",
     userId,
     agentId,
     isWaiting,
     isPaused: pausedSince !== null,
-    levels: levels ?? new Map(),
+    permissions: permissions ?? NOTHING,
     toolList: agent.toolList,
   };
 }
@@ -218,13 +284,13 @@ export async function addAgent(
 }
 
 /**
- * Lets in an agent that waits, or that was disconnected, with these levels and
- * none from before. Changes nothing for one that's in, so a second press doesn't either.
+ * Lets in an agent that waits, or that was disconnected, with these permissions
+ * and none from before. Changes nothing for one that's in, so a second press doesn't either.
  */
 export async function allowAgent(
   userId: string,
   agentId: string,
-  levels: Levels = defaultLevels(),
+  permissions: Permissions = standard(),
 ): Promise<void> {
   await db().transaction(async (transaction) => {
     const [agent] = await transaction
@@ -237,51 +303,50 @@ export async function allowAgent(
         ),
       )
       .returning({ id: agents.id });
-    if (agent) await replaceLevels(transaction, agentId, levels);
+    if (agent) await replacePermissions(transaction, agentId, permissions);
   });
 }
 
-/** Changes the levels of an agent that's in, one change at a time. */
-async function changeLevels(
+/** Changes what an agent that's in may do, one after the other. */
+async function changeAll(
   userId: string,
   agentId: string,
-  change: (levels: Levels) => Levels,
+  next: (permissions: Permissions) => Permissions,
 ): Promise<void> {
   await db().transaction(async (transaction) => {
-    const levels = await holdLevels(transaction, userId, agentId);
-    if (levels) await replaceLevels(transaction, agentId, change(levels));
+    const now = await holdPermissions(transaction, userId, agentId);
+    if (now) await replacePermissions(transaction, agentId, next(now));
   });
 }
 
-/** Leaves the other parts as they are. */
-export const setLevels = (
+/** Leaves everything else as it is. */
+export const changePermissions = (
   userId: string,
   agentId: string,
-  changed: Iterable<readonly [PartId, Level]>,
-) =>
-  changeLevels(userId, agentId, (levels) => new Map([...levels, ...changed]));
+  ...changes: readonly Change[]
+) => changeAll(userId, agentId, (now) => change(now, ...changes));
 
-/** Replaces all of them, whatever the owner chose before. */
-export const resetLevels = (
+/** Replaces all of it, whatever the owner chose before. */
+export const resetPermissions = (
   userId: string,
   agentId: string,
-  levels: Levels = defaultLevels(),
-) => changeLevels(userId, agentId, () => levels);
+  permissions: Permissions,
+) => changeAll(userId, agentId, () => permissions);
 
-/** Every agent that ever signed in, with its levels. The last one that was let in comes first. */
+/** Every agent that ever signed in, with what it may do. The last one that was let in comes first. */
 export async function listAgents(userId: string) {
   const rows = await db()
     .select()
     .from(agents)
     .where(eq(agents.userId, userId))
     .orderBy(desc(agents.allowedAt), desc(agents.approvedAt));
-  const levels = await readLevels(
+  const permissions = await readPermissions(
     db(),
     rows.map(({ id }) => id),
   );
   return rows.map((agent) => ({
     ...agent,
-    levels: levels.get(agent.id) ?? (new Map() as Levels),
+    permissions: permissions.get(agent.id) ?? NOTHING,
   }));
 }
 

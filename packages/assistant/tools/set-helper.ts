@@ -9,7 +9,7 @@ export const setHelperTool = definePreviewedTool({
   description:
     "Set the value of a Home Assistant helper, which automations may react to. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can set off automations",
   input: z.strictObject({
     helper: exactRef("helper").describe(
       "The helper's full name or its entity id, from assistant_list_helpers.",

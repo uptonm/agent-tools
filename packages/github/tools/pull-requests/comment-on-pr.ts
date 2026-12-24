@@ -9,7 +9,7 @@ export const commentOnPrTool = defineGithubChange({
   description:
     "Comment on a pull request on GitHub, as the Agent Tools App. Everyone who follows it gets a mail. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: "Sends to other people",
   input: z.strictObject({
     pr,
     body: markdown().describe("The comment, in Markdown."),

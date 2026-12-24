@@ -48,7 +48,7 @@ export const domainTools = [
     description:
       "Change one setting for a whole zone. Refuses what would cut off Agent Tools itself. Without confirm: true, it shows the setting as it is now.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can break a site",
     input: z.strictObject({
       zone: zoneRef,
       setting: z.enum(settingNames),
@@ -66,7 +66,7 @@ export const domainTools = [
     description:
       "Turn a zone's development mode on or off. While it's on, Cloudflare's cache is skipped, so changes to a site show at once. It ends by itself after 3 hours. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: false,
+    careful: false,
     input: z.strictObject({ zone: zoneRef, state: onOff }),
     action: ({ zone, state }) => `turn development mode ${state} for ${zone}`,
     plan: ({ zone, state }, context) =>
@@ -77,7 +77,7 @@ export const domainTools = [
     description:
       "Clear some addresses, or everything of a zone, from Cloudflare's cache, so visitors get the newest version. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can slow a site",
     input: z
       .strictObject({
         zone: zoneRef,

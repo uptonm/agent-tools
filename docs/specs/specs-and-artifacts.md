@@ -9,7 +9,7 @@ Two places for things to read that live longer than a chat.
 | Changes when | You approve it | Its agent wants |
 | Goes away | Never by itself | After 30 days, unless you keep it |
 
-Both are rows on an agent's page, with the same four levels as a connector. On a phone, both are under More.
+Both are rows on an agent's page, with Reads and Writes like a connector. On a phone, both are under More.
 
 ## Specs
 
@@ -29,7 +29,7 @@ Both are rows on an agent's page, with the same four levels as a connector. On a
 3. **Approve** saves it as one commit on the repo's main branch, with nothing else in it. If a repo refuses that, Agent Tools opens a pull request.
 4. **Deny** can take a sentence from you, which the agent reads.
 
-- **Every suggestion asks, also on Allow.**
+- **A suggestion changes nothing by itself.** On Allow, an agent may suggest without asking. What it suggests still waits for you, because that's what a suggestion is.
 - **Saving needs Agent Tools' GitHub app to write** to the repos that have specs. Only the step after your yes uses that, and no agent gets it.
 - **It has no clock,** unlike other approvals. Waiting does no harm, and a good one shouldn't be lost overnight.
 - **Two suggestions for the same paragraph** come as one request. You pick one, or deny both. The other agent hears that the text has changed.

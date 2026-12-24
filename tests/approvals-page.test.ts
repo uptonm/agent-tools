@@ -417,7 +417,7 @@ test("a service's own question comes after Approve, with the service's own answe
   const id = await agent.ask(SEND, MAIL);
   const page = await see(owner);
   expect(page).not.toContain("asks you");
-  expect(buttonsOf(page, id)).toEqual(["Deny", "Approve"]);
+  expect(buttonsOf(page, id)).toEqual(["Deny", "Always allow", "Approve"]);
 
   const asked = await press(owner, page, "Approve", id);
   for (const shown of [
@@ -458,6 +458,69 @@ test("a service's own question comes after Approve, with the service's own answe
   expect(await statusOf(other)).toBe("denied");
 });
 
+test("Always allow runs this one, and lets that agent use that tool from then on", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["cloudflare"]);
+  const id = await agent.ask(UPDATE, { ...RECORD, content: "e.example.net" });
+  const page = await see(owner);
+  expect(visible(page).replace(/<[^>]*>/g, "")).toContain(
+    "“Always allow” approves this one, and gives Muse a custom setting: “Update DNS record” on Allow.",
+  );
+
+  // Whatever else a form says, the agent and the tool come from the request.
+  const { hidden } = findForm(page, ">Always allow<", id);
+  const body = new FormData();
+  for (const [name, value] of hidden) body.append(name, value);
+  body.append("tool", "cloudflare_delete_dns_record");
+  body.append("agentId", crypto.randomUUID());
+  const send = () => owner.open("/approvals", { method: "POST", body });
+  const { headers } = await send();
+  const after = visible(await see(owner, headers.get("location") ?? ""));
+  expect(after).toContain("Approved, and done.");
+  await send();
+  expect(stack.cloudflare.state.changes).toHaveLength(1);
+  const { rows } = await database.query(
+    "select tool, setting from agent_tools where agent_id = (select agent_id from approvals where id = $1)",
+    [id],
+  );
+  expect(rows).toEqual([{ tool: UPDATE, setting: "allow" }]);
+
+  expect(await agent.answer(id)).toMatchObject({ ok: true });
+  const next = { ...RECORD, content: "f.example.net" };
+  expect(await agent.call(UPDATE, next)).toMatchObject({ ok: true });
+  expect(contentOfWww()).toBe("f.example.net");
+});
+
+test("Always allow isn't there while agents are paused, or for a tool that's on Allow by now", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Three" });
+  await owner.submit("/agents", ">Pause all agents<");
+  expect(buttonsOf(await see(owner), id)).toEqual(["Deny"]);
+  await owner.submit("/agents", ">Resume all agents<");
+  await database.query("update agent_columns set writes = 'allow'");
+  expect(buttonsOf(await see(owner), id)).toEqual(["Deny", "Approve"]);
+});
+
+test("a read on Ask shows what it looks for, and the agent gets what it finds", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  await database.query("update agent_columns set reads = 'ask'");
+  const id = await agent.ask("linear_get_issue", { issue: "ENG-12" });
+  const page = await see(owner);
+  const text = visible(page).replace(/<[^>]*>/g, "|");
+  expect(text).toContain("|ENG-12|");
+  expect(text).toContain(
+    "It only looks, and the agent gets to see what it finds.",
+  );
+  expect(await press(owner, page, "Approve", id)).toContain(
+    "Approved, and done.",
+  );
+  expect(await agent.answer(id)).toMatchObject({
+    output: { issue: { identifier: "ENG-12" } },
+  });
+});
+
 test("what a service asks can't pass for the app, and there's always a way to say no", async () => {
   const owner = clients.createBrowser(OWNER);
   const agent = await addAgent(["google"]);
@@ -478,7 +541,7 @@ test("what a service asks can't pass for the app, and there's always a way to sa
   });
   const page = visible(await see(owner));
   expect(page).toContain(
-    "This agent may do this without asking, but Gmail wants your answer first. It asked 3h ago.",
+    "This is on Allow for this agent, but Gmail wants your answer first. It asked 3h ago.",
   );
   expect(page).toContain(
     "<strong>Send <strong>this</strong>_mail?</strong>\n• To &lt;b&gt;Ann&lt;/b&gt;\nYour bank (https://evil.example/a) ![x](https://evil.example/b.png)\n<mark>[1 hidden character: U+202E]</mark>evil",
@@ -586,10 +649,14 @@ test("hostile text in every field stays text, and can't push the rest away", asy
   expect(section).toContain(id);
   expect(section).not.toContain("<h1>");
   expect(section).not.toContain("<script>alert");
-  expect(section).not.toContain("<a ");
-  expect(section.match(/<form/g)).toHaveLength(2);
-  expect(section.match(/<button[^>]* type="submit"/g)).toHaveLength(2);
-  expect(section.match(/<button/g)).toHaveLength(2);
+  // The only link is the app's own, to where the tool's setting is.
+  expect(section.match(/<a /g)).toHaveLength(1);
+  expect(section).toMatch(
+    /href="\/agents\/[0-9a-f-]{36}\?tool=linear_create_issue#linear_create_issue"/,
+  );
+  expect(section.match(/<form/g)).toHaveLength(3);
+  expect(section.match(/<button[^>]* type="submit"/g)).toHaveLength(3);
+  expect(section.match(/<button/g)).toHaveLength(3);
   expect(section).toContain("Claude<mark>[1 hidden character: U+202E]</mark>");
   expect(section).toContain("empty lines]</mark>");
   expect(section).toContain("and send the money");

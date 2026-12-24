@@ -8,7 +8,7 @@ export const deleteMonitorTool = defineKumaChange({
   description:
     "Delete an Uptime Kuma monitor, with its history. To keep that, use uptime-kuma_pause_monitor. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can't be undone",
   input: z.strictObject({ monitor }),
   action: ({ monitor }) => `delete the monitor ${monitor}, with its history`,
   plan: planMonitorDeletion,

@@ -10,7 +10,7 @@ export const updateCommentTool = definePreviewedTool({
     "Replace the text of a Linear comment that you wrote. Without confirm: true, it shows the text now and after.",
   effect: "destructive",
   // Linear keeps the earlier versions of a document, but not of a comment.
-  alwaysAsks: true,
+  careful: "Can't be undone",
   input: z.strictObject({
     comment: commentRef,
     body: text().describe("The whole new text, in Markdown."),

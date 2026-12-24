@@ -8,7 +8,7 @@ export const createProjectTool = defineVercelChange({
   description:
     "Add a project to the Vercel team. With a repo, Vercel builds every push there from then on. Without confirm: true, it shows what it would add.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "May go live",
   input: z.strictObject({
     name: projectName.describe("The new project's name."),
     repo: text()

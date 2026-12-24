@@ -162,15 +162,6 @@ test("each tool has a call here or in cloudflare.test.ts", () => {
   expect(new Set(tried).size).toBe(tried.length);
 });
 
-test("every change but development mode always asks", () => {
-  const without = cloudflare.tools.filter(
-    ({ effect, alwaysAsks }) => effect !== "read" && !alwaysAsks,
-  );
-  expect(without.map(({ name }) => name)).toEqual([
-    "cloudflare_set_development_mode",
-  ]);
-});
-
 test("a permission that was left out is named, and the other tools keep working", async () => {
   accessToken = fake.createToken(REQUIRED);
   const named = new Set<string>();

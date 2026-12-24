@@ -331,14 +331,6 @@ test("each tool says what it does to the world", () => {
     "resume_system",
     "delete_system",
   ]);
-  const free = beszel.tools.filter(
-    ({ effect, alwaysAsks }) => effect !== "read" && !alwaysAsks,
-  );
-  expect(free.map(({ name }) => name)).toEqual([
-    "beszel_create_alert",
-    "beszel_rename_system",
-    "beszel_resume_system",
-  ]);
 });
 
 test("every reading tool takes the inputs home's commands took", async () => {

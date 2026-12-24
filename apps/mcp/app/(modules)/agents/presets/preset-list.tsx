@@ -6,25 +6,32 @@ import {
   Icon,
   ListRow,
 } from "@agent-tools/design-kit";
+import { OFF } from "../../../../access/permissions";
 import type { Preset } from "../../../../db/presets";
 import { SubmitButton } from "../../../../design/submit-button";
-import type { LevelItem } from "../level-rows";
-import { LEVELS } from "../level-words";
+import type { PermissionItem } from "../permission-rows";
+import { COLUMNS, SETTINGS } from "../permission-words";
 import { Section } from "../sections";
 import { bringBack } from "./actions";
 import styles from "./preset-list.module.css";
 
-/** "3 Allow, 9 Ask, 3 Off". No line ends between a number and its level. */
-const describe = ({ levels }: Preset, items: readonly LevelItem[]) =>
-  LEVELS.toReversed()
-    .map(({ value, label }) => {
-      const many = items.filter(
-        ({ id }) => (levels.get(id) ?? "off") === value,
-      ).length;
-      return many > 0 && `${many}\u00a0${label}`;
-    })
-    .filter(Boolean)
-    .join(", ");
+/** "Reads 12 Allow" and "Writes 4 Allow, 8 Ask". What's off isn't in it. */
+const describe = (
+  { permissions }: Preset,
+  items: readonly PermissionItem[],
+): string[] =>
+  COLUMNS.map(({ column, label: name }) => {
+    const counts = SETTINGS.toReversed()
+      .filter(({ value }) => value !== "off")
+      .map(({ value, label }) => {
+        const many = items.filter(
+          ({ id }) => (permissions.columns.get(id) ?? OFF)[column] === value,
+        ).length;
+        return many > 0 && `${many} ${label}`;
+      })
+      .filter(Boolean);
+    return `${name} ${counts.join(", ") || "Off"}`;
+  });
 
 const NewPreset = ({ size }: { size?: "sm" }) => (
   <Button size={size} icon="plus" href="/agents/presets/new">
@@ -38,11 +45,11 @@ export const PresetList = ({
   items,
 }: {
   presets: readonly Preset[];
-  items: readonly LevelItem[];
+  items: readonly PermissionItem[];
 }) => (
   <Section
     title="Presets"
-    description="Levels to start a new agent with. They're copied, so changing one changes no agent."
+    description="What a new agent starts with. It's copied, so changing one changes no agent."
     actions={presets.length > 0 && <NewPreset size="sm" />}
   >
     <Card flush>
@@ -59,7 +66,7 @@ export const PresetList = ({
             </>
           }
         >
-          A new agent starts with everything off, and you choose each level
+          A new agent starts with everything off, and you choose each setting
           yourself. Agents you already allowed keep theirs.
         </EmptyState>
       )}
@@ -73,7 +80,9 @@ export const PresetList = ({
           trail={
             <>
               <span className={`ls-time ${styles.gives}`}>
-                {describe(preset, items)}
+                {describe(preset, items).map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
               </span>
               <Icon name="chevron-right" size={14} color="text-muted" />
             </>

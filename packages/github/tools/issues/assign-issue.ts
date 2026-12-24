@@ -9,7 +9,7 @@ export const assignIssueTool = defineGithubChange({
   description:
     "Assign people to a GitHub issue or pull request, or take them off. GitHub tells whoever is new. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: "Tells other people",
   input: z
     .strictObject({
       item,

@@ -9,7 +9,7 @@ export const createProjectUpdateTool = definePreviewedTool({
   description:
     "Post a status update on a Linear project, in your name. It also sets the project's health, and Linear tells the people who follow the project. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     project: projectRef,
     body: text().describe("The update, in Markdown."),
