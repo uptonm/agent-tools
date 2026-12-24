@@ -1,11 +1,12 @@
 import { connectors } from "@agent-tools/catalog";
-import type { Connector, ServerApp } from "@agent-tools/internal";
+import type { AppAddresses, Connector, ServerApp } from "@agent-tools/internal";
 import Link from "next/link";
 import { requireOwner } from "../../auth/clerk";
 import { appAddress, callbackOf } from "../../connect/pending";
 import { listServerApps } from "../../db/server-apps";
 import { AppForm } from "./app-form";
 import { CreateAppForm } from "./create-app-form";
+import { SetupSteps } from "./setup-steps";
 
 /** What identifies this server to each service. Only the owner gets here. */
 export default async function ServerSetup() {
@@ -17,7 +18,8 @@ export default async function ServerSetup() {
       <p>
         What identifies this server to each service, once for everyone who uses
         it. It's encrypted, and never shown again once saved. Accounts are
-        connected on the <Link href="/connectors">Connectors</Link> page.
+        connected on the <Link href="/connectors">Connectors</Link> page. Steps
+        without a secret can be done by somebody else, or by an agent.
       </p>
       {connectors.map(
         (connector) =>
@@ -27,11 +29,10 @@ export default async function ServerSetup() {
               <ServiceApp
                 connector={connector}
                 app={connector.connection.app}
-                callback={
-                  connector.connection.kind === "oauth"
-                    ? callbackOf(home, connector.service)
-                    : undefined
-                }
+                addresses={{
+                  home,
+                  connected: callbackOf(home, connector.service),
+                }}
                 userId={userId}
                 savedAt={apps.get(connector.service)}
               />
@@ -45,12 +46,11 @@ export default async function ServerSetup() {
 function ServiceApp(props: {
   connector: Connector;
   app: ServerApp;
-  /** Set when the service wants to know it before anyone can sign in. */
-  callback: string | undefined;
+  addresses: AppAddresses;
   userId: string;
   savedAt: Date | undefined;
 }) {
-  const { connector, app, callback, userId, savedAt } = props;
+  const { connector, app, addresses, userId, savedAt } = props;
   const { service, label } = connector;
   const { fields, creation } = app;
   const choices = (
@@ -63,16 +63,13 @@ function ServiceApp(props: {
             service={service}
             label={label}
             creation={creation}
+            addresses={addresses}
             userId={userId}
           />
           <h3>Or use one you already have</h3>
         </>
       )}
-      {callback && (
-        <p>
-          Give {label} this redirect address: <code>{callback}</code>
-        </p>
-      )}
+      <SetupSteps steps={app.steps(addresses)} />
       <AppForm service={service} fields={fields} isSaved={!!savedAt} />
     </>
   );

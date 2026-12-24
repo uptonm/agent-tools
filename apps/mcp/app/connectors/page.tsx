@@ -142,6 +142,11 @@ export default async function Connectors({
                   !connector.connection.app || apps.has(connector.service)
                 }
                 isConnected={connected.has(connector.service)}
+                hasOldKey={
+                  connector.connection.oldFields?.every((field) =>
+                    savedAt.has(field),
+                  ) ?? false
+                }
                 connect={connect}
                 disconnect={disconnect}
               />

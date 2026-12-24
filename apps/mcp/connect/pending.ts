@@ -97,3 +97,5 @@ export function takeCode(sent: URLSearchParams, label: string): string {
     `${label} was not connected, because access was not allowed.`,
   );
 }
+
+export const issuerIn = (sent: URLSearchParams) => sent.get("iss") ?? undefined;

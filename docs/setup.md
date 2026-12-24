@@ -59,15 +59,9 @@ A **default repo** is optional, under **Settings**. `home` may have it: `default
 The server needs one App, which only the owner sets up, at https://tools.uptonm.dev/server-setup. There are two ways:
 
 - **Make a new one:** select **Create the app on GitHub** and confirm on GitHub. There's nothing to copy.
-- **Use one you have,** which works from a phone:
-  1. Open https://github.com/settings/apps, select **Edit** next to the App, and note the App ID.
-  2. Go to **Credentials**, then **Key pairs**, and select **New key**. GitHub downloads a `.pem` file, once.
-  3. On Server setup, enter the App ID and choose the file, or paste all of its text. Select **Check and save**. Nothing is saved unless GitHub accepts it.
-  4. Delete the downloaded file.
+- **Use one you have:** follow the steps on Server setup, which work from a phone. Nothing is saved unless GitHub accepts it.
 
 The App must be private, or Connect refuses it: anyone could install a public one. It needs these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. When one is missing, the tool that needs it names it. It needs no webhook and no callback URL.
-
-**Optional:** set the App's **Setup URL** to `https://tools.uptonm.dev/connectors/github/callback`. GitHub then sends people back here after they install it. An App made with the button has it already.
 
 To replace the key, make a new one the same way and save it under **Replace the app or its key**. The App ID can stay empty. Then delete the old key on GitHub.
 

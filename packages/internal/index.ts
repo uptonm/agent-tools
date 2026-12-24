@@ -1,12 +1,14 @@
 export { attempt } from "./attempt";
 export type {
   Answer,
+  AppAddresses,
   AppCreation,
   Connection,
   InstalledApp,
   OAuthClient,
   OAuthSignIn,
   ServerApp,
+  SetupStep,
   Tokens,
   Values,
 } from "./connection";

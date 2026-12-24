@@ -34,3 +34,8 @@ small {
   color: #666;
   font-weight: normal;
 }
+
+/* Addresses are too long for a phone. */
+code {
+  overflow-wrap: anywhere;
+}

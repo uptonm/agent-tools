@@ -68,6 +68,9 @@ test("the server's App is checked first, saved from a file, and never shown", as
     return page;
   };
   expect(await see()).toContain("This server has no GitHub app yet.");
+  expect(await see("/server-setup")).toMatch(
+    /copy its App ID\..*No secret\..*select New key\..*Secret: do this yourself\./s,
+  );
 
   expect(visible(await save({ appId: "abc", privateKey: pem }))).toContain(
     "Not saved. The App ID is a number.",

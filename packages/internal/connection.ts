@@ -18,24 +18,43 @@ export interface ServerApp {
   readonly fields: ConnectorFields;
   /** The fields that the tools' own client needs. Tools never get the others. */
   readonly forTools: readonly string[];
+  /** How the owner makes the app, as Server setup shows it. */
+  steps(addresses: AppAddresses): readonly SetupStep[];
   /** Throws a ToolError unless the service accepts these. Nothing is saved before that. */
   check(app: Values): Promise<void>;
   /** Set when the service can make the app itself, from a form that the owner sends it. */
   readonly creation?: AppCreation;
 }
 
+/** What a service may want to know about this server. */
+export interface AppAddresses {
+  /** Where the hosted app lives. */
+  readonly home: string;
+  /** Where the service goes once a user has connected: the callback, or redirect address. */
+  readonly connected: string;
+}
+
+/** One thing to do at the service. */
+export interface SetupStep {
+  readonly text: string;
+  /** Where to do it. */
+  readonly link?: string;
+  /** What to enter there. Gets a copy button. */
+  readonly copy?: string;
+  /** Whether it shows a secret, or needs one. The owner can hand the other steps to somebody else. */
+  readonly hasSecret: boolean;
+}
+
 export interface AppCreation {
   /** Where the form goes, and what's in it. */
-  form(addresses: {
-    /** Where the hosted app lives. */
-    home: string;
-    /** Where the service goes with a one-time code once the app is made. */
-    created: string;
-    /** Where the service goes once a user has connected. */
-    connected: string;
-    /** Must come back unchanged. */
-    state: string;
-  }): { action: string; inputs: Values };
+  form(
+    addresses: AppAddresses & {
+      /** Where the service goes with a one-time code once the app is made. */
+      created: string;
+      /** Must come back unchanged. */
+      state: string;
+    },
+  ): { action: string; inputs: Values };
   /** Swaps the one-time code for the new app. */
   claim(code: string): Promise<Values>;
 }
@@ -44,12 +63,20 @@ export interface AppCreation {
 export interface Answer {
   /** Some services send none. */
   readonly code: string | undefined;
+  /** Who says it sent the code, from services that say so. Check it against the service's own: RFC 9207. */
+  readonly issuer: string | undefined;
   readonly verifier: string;
   readonly redirectUri: string;
 }
 
+/** For a service that asked for a key before it had a Connect button. */
+interface Replaces {
+  /** The saved fields that tools get until the user connects. Not in `fields`, so nobody is asked for them again. */
+  readonly oldFields?: readonly string[];
+}
+
 /** For services where the server's app is installed on an account, such as a GitHub App or a bot. */
-export interface InstalledApp {
+export interface InstalledApp extends Replaces {
   readonly kind: "installed";
   readonly app: ServerApp;
   /** The service's page where the user installs the app. */
@@ -96,7 +123,7 @@ export interface OAuthClient {
  *
  * The steps throw a ToolError when the service refuses.
  */
-export interface OAuthSignIn {
+export interface OAuthSignIn extends Replaces {
   readonly kind: "oauth";
   /** Left out when the service knows its clients by address alone, such as Home Assistant. */
   readonly app?: ServerApp;
@@ -108,7 +135,7 @@ export interface OAuthSignIn {
   /** Swaps the one-time code for tokens. */
   exchange(
     client: OAuthClient,
-    answer: { code: string; verifier: string },
+    answer: Pick<Answer, "issuer" | "verifier"> & { code: string },
   ): Promise<Tokens>;
   refresh(client: OAuthClient, refreshToken: string): Promise<Tokens>;
   /** Ends the sign-in at the service. One that already ended counts as done. */
