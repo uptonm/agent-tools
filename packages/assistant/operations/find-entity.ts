@@ -22,10 +22,16 @@ const describe = (state: State) => {
 const listOf = (states: State[]) => states.map(describe).join(", ");
 
 /** The one entity meant. Refuses to guess between several. */
-export async function findEntity(
+export async function findEntity(client: AssistantClient, wanted: Wanted) {
+  const state = await findState(client, wanted);
+  return { entity_id: state.entity_id, friendly_name: friendlyName(state) };
+}
+
+/** The same, as it is now. */
+export async function findState(
   client: AssistantClient,
   { domain, ref, match }: Wanted,
-) {
+): Promise<State> {
   const states = await listStates(client, domain);
   const wanted = ref.toLowerCase();
   const nameOf = (state: State) => (friendlyName(state) ?? "").toLowerCase();
@@ -48,5 +54,5 @@ export async function findEntity(
       `More than one ${domain} entity "${ref}": ${listOf(found)}. Use the entity id.`,
     );
   }
-  return { entity_id: entity.entity_id, friendly_name: friendlyName(entity) };
+  return entity;
 }

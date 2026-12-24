@@ -59,8 +59,7 @@ interface ChangingTool<Input extends z.ZodObject, Context>
 
 /**
  * For a change where `action` can't say enough, because it depends on what is
- * there now. Not for a home box tool: the hosted app checks `confirm` before
- * it sends anything to the box, so nobody would see the preview.
+ * there now. For a home box tool, the hosted app asks the box for it.
  */
 export interface PreviewedTool<Input extends z.ZodObject, Context = ToolContext>
   extends ChangingTool<Input, Context> {
@@ -88,6 +87,8 @@ export interface Tool {
   readonly effect: ToolEffect;
   /** Never for a `read`. */
   readonly alwaysAsks: boolean;
+  /** Whether a refusal says more than `action`, after a look at what is there now. */
+  readonly hasPreview: boolean;
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
   readonly secretInputs?: readonly string[];
@@ -107,7 +108,8 @@ export interface Tool {
   actionOf?(input: unknown): string;
   /**
    * The same with a preview, for whoever approves it. Throws for bad input, and
-   * when the preview throws.
+   * when the preview throws. It asks the service, so for a home box tool it only
+   * works on the box: the hosted app has `describeCall`.
    */
   describe?(input: unknown, context: ToolContext): Promise<ToolSummary>;
   run(input: unknown, context: ToolContext): Promise<unknown>;
@@ -208,6 +210,7 @@ export function defineTool<Input extends z.ZodObject>(
     description,
     effect,
     alwaysAsks: definition.effect !== "read" && definition.alwaysAsks,
+    hasPreview: "preview" in definition,
     returnsFile: definition.returnsFile ?? false,
     privateInputs: definition.privateInputs,
     secretInputs,

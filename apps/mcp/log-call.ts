@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { catalog } from "@agent-tools/catalog";
 import type { ToolResult } from "@agent-tools/internal";
 import type { Caller } from "./auth/caller";
-import { recordCall } from "./db/activity";
+import { recordCall, recordStart } from "./db/activity";
 import type { Via } from "./db/schema";
 import { note } from "./note";
 
@@ -44,8 +45,16 @@ const storable = (text: string) => text.replaceAll("\0", "\uFFFD");
 export const knownName = (name: string): string =>
   catalog.some((tool) => tool.name === name) ? name : "an unknown tool";
 
+/** How long a change waits for its start to be logged, before it runs anyway. */
+const PATIENCE_AT_START_MS = 2_000;
+
+/** Whether a call may change something. An agent's may still have to wait for its owner. */
+const isChange = (name: string, input: unknown): boolean =>
+  catalog.some((tool) => tool.name === name && tool.effect !== "read") &&
+  (Object(input) as { confirm?: unknown }).confirm === true;
+
 /**
- * Runs one call and logs it. `run` may name the approval that it's about. What
+ * Runs one call and logs it, a change also before it runs. `run` may name the approval that it's about. What
  * came of the call is returned even when it can't be logged.
  */
 export async function logged(
@@ -55,18 +64,29 @@ export async function logged(
   input: unknown,
   run: () => Promise<{ result: ToolResult; approvalId?: string | undefined }>,
 ): Promise<ToolResult> {
+  const call = {
+    id: randomUUID(),
+    userId: caller.userId,
+    machineId: caller.kind === "machine" ? caller.machineId : null,
+    agentId: caller.kind === "agent" ? caller.agentId : null,
+    via,
+    tool: storable(name.slice(0, MOST_NAME_CHARACTERS)),
+    input: forLog(name, input),
+  };
+  if (isChange(name, input)) {
+    await note(
+      `the start of ${name} in the activity log`,
+      () => recordStart(call),
+      { patienceMs: PATIENCE_AT_START_MS },
+    );
+  }
   const startedAt = performance.now();
   const { result, approvalId } = await run();
   const durationMs = Math.round(performance.now() - startedAt);
   const what = `${knownName(name)} (${result.ok ? "ok" : result.error.code})`;
   await note(`${what} in the activity log`, async () =>
     recordCall({
-      userId: caller.userId,
-      machineId: caller.kind === "machine" ? caller.machineId : null,
-      agentId: caller.kind === "agent" ? caller.agentId : null,
-      via,
-      tool: storable(name.slice(0, MOST_NAME_CHARACTERS)),
-      input: forLog(name, input),
+      ...call,
       errorCode: result.ok ? null : result.error.code,
       errorMessage: result.ok ? null : storable(result.error.message),
       durationMs,

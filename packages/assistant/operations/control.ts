@@ -1,7 +1,8 @@
 import { ToolError } from "@agent-tools/internal";
 import type { AssistantClient } from "../client";
-import { findEntity } from "./find-entity";
+import { findEntity, findState } from "./find-entity";
 import { callService } from "./services";
+import { friendlyName } from "./states";
 
 export const ACTIONS = ["on", "off", "toggle"] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -32,15 +33,31 @@ interface Look {
   color_name?: string;
 }
 
+const switchFor = (ref: string) =>
+  ({ domain: "switch", ref, match: "exact" }) as const;
+
+/** "Garden gate (switch.gate) is off now. Then it's on." */
+export async function describeSwitch(
+  client: AssistantClient,
+  { ref, action }: { ref: string; action: Action },
+): Promise<string> {
+  const entity = await findState(client, switchFor(ref));
+  const { entity_id, state } = entity;
+  const name = friendlyName(entity);
+  const next = action === "toggle" ? { on: "off", off: "on" }[state] : action;
+  return [
+    `${name ? `${name} (${entity_id})` : entity_id} is ${state} now.`,
+    next === state ? "Nothing would change." : next && `Then it's ${next}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export async function controlSwitch(
   client: AssistantClient,
   { ref, action }: { ref: string; action: Action },
 ) {
-  const entity = await findEntity(client, {
-    domain: "switch",
-    ref,
-    match: "exact",
-  });
+  const entity = await findEntity(client, switchFor(ref));
   const { entity_id } = entity;
   const service = `switch.${SERVICES[action]}`;
   const changed = await callService(client, service, { entity_id });

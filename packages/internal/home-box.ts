@@ -63,6 +63,8 @@ const askSchema = z.discriminatedUnion("kind", [
     /** Must match on both sides, so an older box can't run something as harmless that no longer is. */
     effect: z.string(),
     input: z.unknown(),
+    /** What `ToolContext.ownHosts` gives there. Left out when the hosted app can't tell, and for a tool that only reads. */
+    ownHosts: z.array(z.string()).optional(),
   }),
   /** Runs a connector's status check. */
   z.object({
