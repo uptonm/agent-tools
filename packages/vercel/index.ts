@@ -2,13 +2,7 @@ import type { Connector } from "@agent-tools/internal";
 import { connect, fields } from "./connect";
 import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
-import { getDeploymentTool } from "./tools/get-deployment";
-import { getDomainTool } from "./tools/get-domain";
-import { getProjectTool } from "./tools/get-project";
-import { listDeploymentEventsTool } from "./tools/list-deployment-events";
-import { listDeploymentsTool } from "./tools/list-deployments";
-import { listDomainsTool } from "./tools/list-domains";
-import { listProjectsTool } from "./tools/list-projects";
+import { tools } from "./tools";
 
 export const vercel: Connector = {
   service: "vercel",
@@ -18,20 +12,16 @@ export const vercel: Connector = {
   group: "infrastructure",
   abilities: {
     look: ["See projects and domains", "See deployments and why one failed"],
-    change: [],
+    change: [
+      "Take a deployment live, or go back to an earlier one",
+      "Set up projects and their domains",
+      "Set environment variables, without ever showing them",
+    ],
   },
   runsOn: "hosted",
   access: "ask",
   fields,
   connection,
-  tools: [
-    listProjectsTool,
-    getProjectTool,
-    listDeploymentsTool,
-    getDeploymentTool,
-    listDeploymentEventsTool,
-    listDomainsTool,
-    getDomainTool,
-  ],
+  tools,
   status: async (context) => checkStatus(await connect(context)),
 };

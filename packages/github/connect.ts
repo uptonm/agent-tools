@@ -56,7 +56,7 @@ export async function connect(context: ToolContext): Promise<GithubContext> {
       if (repo) return parseRepo(repo);
       throw new ToolError(
         "invalid_input",
-        "Say which repo, as owner/name, or set a default one on the Connectors page.",
+        "Say which repo, as owner/name, or set a default one on the Connectors page. github_list_repos shows which ones there are.",
       );
     },
   };

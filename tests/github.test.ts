@@ -47,13 +47,6 @@ async function errorOf(running: Promise<unknown>): Promise<string> {
 const numbersIn = (rows: { number: number }[]) =>
   rows.map(({ number }) => number);
 
-test("every tool only reads", () => {
-  expect(github.tools).toHaveLength(12);
-  expect(github.tools.map(({ effect }) => effect)).toEqual(
-    Array(12).fill("read"),
-  );
-});
-
 test("get_repo", async () => {
   expect(await call("get_repo")).toEqual({
     name: "widgets",
@@ -301,8 +294,8 @@ test("without a repo or a default one, it asks which", async () => {
   );
 });
 
-/** What each tool can't do without. Together, all that the App asks for. */
-test.each([
+/** What each tool that looks can't do without. */
+const NEEDS: [name: string, input: object, needs: string[]][] = [
   ["get_pr", { pr: "3" }, ["pull_requests"]],
   ["list_prs", {}, ["pull_requests"]],
   ["get_pr_diff", { pr: "3" }, ["pull_requests"]],
@@ -316,32 +309,65 @@ test.each([
     { username: "mona" },
     ["pull_requests", "checks", "statuses", "actions"],
   ],
+  ["list_pr_files", { pr: "3" }, ["pull_requests"]],
+  ["list_pr_reviews", { pr: "3" }, ["pull_requests"]],
+  ["list_pr_threads", { pr: "3" }, ["pull_requests"]],
   ["list_issues", {}, ["issues"]],
   ["get_issue", { issue: "11" }, ["issues"]],
+  ["list_comments", { item: "11" }, ["issues"]],
+  ["list_labels", {}, ["issues"]],
+  ["list_workflows", {}, ["actions"]],
   ["list_runs", {}, ["actions"]],
   ["get_run", { run: 900 }, ["actions"]],
+  ["get_run_log", { run: 900 }, ["actions"]],
+  ["list_branches", {}, ["contents"]],
+  ["list_tags", {}, ["contents"]],
+  ["list_commits", {}, ["contents"]],
+  ["get_commit", { commit: "main" }, ["contents"]],
+  ["list_files", {}, ["contents"]],
+  ["get_file", { path: "docs/setup.md" }, ["contents"]],
   ["list_releases", {}, ["contents"]],
   ["search_code", { query: "a" }, ["contents"]],
-])("%s names the permission it's missing", async (name, input, needs) => {
-  const labels: Record<string, string> = {
-    pull_requests: "Pull requests",
-    checks: "Checks",
-    statuses: "Commit statuses",
-    actions: "Actions",
-    issues: "Issues",
-    contents: "Contents",
-  };
-  const only = Object.fromEntries(needs.map((need) => [need, "read"]));
-  await call(name, input, createApp({ metadata: "read", ...only }).saved);
+];
 
-  for (const need of needs) {
-    const { [need as keyof typeof PERMISSIONS]: _, ...rest } = PERMISSIONS;
-    const error = await errorOf(call(name, input, createApp(rest).saved));
-    expect(error).toStartWith(
-      `unauthorized: The GitHub App is missing a permission: ${labels[need]} (read).`,
-    );
-  }
+test("reading is enough for every tool that looks", async () => {
+  // These two get by with what every App has.
+  const names = [...NEEDS.map(([name]) => name), "get_repo", "list_repos"];
+  const looks = github.tools.filter(({ effect }) => effect === "read");
+  expect(names.map((name) => `github_${name}`).toSorted()).toEqual(
+    looks.map(({ name }) => name).toSorted(),
+  );
+  const { workflows, ...most } = PERMISSIONS;
+  const reading = Object.keys(most).map((name) => [name, "read"]);
+  const { saved } = createApp(Object.fromEntries(reading));
+  for (const [name, input] of NEEDS) await call(name, input, saved);
+  await call("get_repo", {}, saved);
+  await call("list_repos", {}, saved);
 });
+
+test.each(NEEDS)(
+  "%s names the permission it's missing",
+  async (name, input, needs) => {
+    const labels: Record<string, string> = {
+      pull_requests: "Pull requests",
+      checks: "Checks",
+      statuses: "Commit statuses",
+      actions: "Actions",
+      issues: "Issues",
+      contents: "Contents",
+    };
+    const only = Object.fromEntries(needs.map((need) => [need, "read"]));
+    await call(name, input, createApp({ metadata: "read", ...only }).saved);
+
+    for (const need of needs) {
+      const { [need as keyof typeof PERMISSIONS]: _, ...rest } = PERMISSIONS;
+      const error = await errorOf(call(name, input, createApp(rest).saved));
+      expect(error).toStartWith(
+        `unauthorized: The GitHub App is missing a permission: ${labels[need]} (read).`,
+      );
+    }
+  },
+);
 
 test("an App that isn't usable says why, without quoting the key or GitHub", async () => {
   const { app, credential, saved } = createApp();
@@ -410,10 +436,20 @@ test("status says whose account it is and how many repos it can read", async () 
     account: "octo",
     app: "app-1000",
     repos: "35 repos",
+    warning: null,
   });
 
   const { contents, checks, ...rest } = PERMISSIONS;
   expect(await errorOf(status(createApp(rest).saved))).toBe(
     "missing_key: The GitHub App is missing permissions: Contents (read), Checks (read).",
   );
+
+  // An App from before the tools that change something. The others still work.
+  const { workflows, ...most } = PERMISSIONS;
+  const old = createApp({ ...most, contents: "read", issues: "read" }).saved;
+  expect(await status(old)).toMatchObject({
+    account: "octo",
+    warning:
+      "The App may not change these on GitHub: Contents, Issues, Workflows. Tools that do need Read and write for them.",
+  });
 });

@@ -22,11 +22,14 @@ export async function checkStatus(
   context: VercelContext,
 ): Promise<Record<string, string | null>> {
   const { client, defaultProject } = context;
-  const missing = await context.findMissing();
-  const warning =
-    missing.length > 0
-      ? `Vercel may be missing permissions: ${missing.join(", ")}. Each needs at least Read.`
-      : null;
+  const { toLook, toChange } = await context.findMissing();
+  const warnings = [
+    toLook.length > 0 &&
+      `Vercel may be missing permissions: ${toLook.join(", ")}. Each needs at least Read.`,
+    toChange.length > 0 &&
+      `Agent Tools may not change these on Vercel: ${toChange.join(", ")}. Tools that do need Read and write for them.`,
+  ];
+  const warning = warnings.filter(Boolean).join(" ") || null;
   const team = await nameTeam(context);
   if (!defaultProject) {
     await listProjects(client, 1);

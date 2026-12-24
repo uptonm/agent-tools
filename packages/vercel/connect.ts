@@ -1,4 +1,4 @@
-import { readFields, type ToolContext } from "@agent-tools/internal";
+import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
 import {
   createAppClient,
   createVercelClient,
@@ -6,7 +6,11 @@ import {
   type Team,
   type VercelClient,
 } from "./client";
-import { missingPermissions } from "./permissions";
+import {
+  type Missing,
+  missingPermissions,
+  NOTHING_MISSING,
+} from "./permissions";
 
 export const fields = {
   defaultProject: {
@@ -66,11 +70,13 @@ export interface VercelContext {
   readonly team: Team;
   readonly defaultProject: string | undefined;
   /** What the tools need and the integration doesn't seem to have, by its name on Vercel's pages. */
-  findMissing(): Promise<string[]>;
+  findMissing(): Promise<Missing>;
+  /** The host names that Agent Tools itself needs. Throws when they aren't known. */
+  ownHosts(): Promise<readonly string[]>;
 }
 
 const FORBIDDEN =
-  "Vercel doesn't let Agent Tools see that. On Vercel, under Integrations, check that it may reach this project, and that it may read deployments, projects, domains and the team.";
+  "Vercel doesn't let Agent Tools see that. On Vercel, under Integrations, check that it may reach this project, and that it may read deployments, projects, environment variables, domains and the team.";
 
 export async function connect(context: ToolContext): Promise<VercelContext> {
   const { installationId, teamId, defaultProject, ...app } = await readFields(
@@ -78,6 +84,13 @@ export async function connect(context: ToolContext): Promise<VercelContext> {
     { ...fields, ...connected },
     context,
   );
+  const ownHosts = async () => {
+    if (context.ownHosts) return context.ownHosts();
+    throw new ToolError(
+      "internal",
+      "Vercel can only be changed through the hosted app, which knows the project that it runs in itself.",
+    );
+  };
   if (!installationId || !teamId) {
     const { token, team } = await readFields("vercel", byHand, context);
     return {
@@ -87,7 +100,8 @@ export async function connect(context: ToolContext): Promise<VercelContext> {
       }),
       team: { slug: team },
       defaultProject,
-      findMissing: async () => [],
+      findMissing: async () => NOTHING_MISSING,
+      ownHosts,
     };
   }
 
@@ -108,7 +122,8 @@ export async function connect(context: ToolContext): Promise<VercelContext> {
     defaultProject,
     async findMissing() {
       const { scope } = await createdToken();
-      return scope === undefined ? [] : missingPermissions(scope);
+      return missingPermissions(scope ?? "");
     },
+    ownHosts,
   };
 }

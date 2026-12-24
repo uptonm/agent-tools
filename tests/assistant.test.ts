@@ -318,15 +318,77 @@ test("the rooms come with their floor and what's in them", async () => {
   expect(fake.calls.at(-1)?.body).toEqual({ template: ROOMS_TEMPLATE });
 });
 
-test("a template gives text, or says what's wrong with it", async () => {
-  expect(await call("render_template", { template: "{{ 1 }}" })).toEqual({
-    text: "It is 21.5 degrees",
-  });
-  expect(
-    await refusal(call("render_template", { template: "{{ broken" })),
-  ).toBe(
-    "invalid_input: Home Assistant refused the input: Error rendering template: unexpected end of template",
+const render = (template: string) => call("render_template", { template });
+
+test("a template gives text as it is, or says what's wrong with it", async () => {
+  for (const text of ["It is 21.5 degrees", "21.50", "007", "True"]) {
+    fake.state.template = text;
+    expect(await render("{{ states('sensor.outside') }}")).toEqual({ text });
+  }
+  expect(await refusal(render("{{ broken"))).toBe(
+    "invalid_input: Home Assistant refused the input: TemplateSyntaxError: unexpected end of template",
   );
+});
+
+test("a template that looks at a password is refused, however it hides that", async () => {
+  // As it comes out of the last of these templates.
+  fake.state.template = [...HIDE_ME].reverse().join("");
+  for (const template of [
+    "{{ states('input_text.pin') }}",
+    "{{ states.text.wifi.state }}",
+    "{% for each in states.input_text %}{{ each.state }}{% endfor %}",
+    "{{ states | map(attribute='state') | list }}",
+    "{{ states('input_text.pin') | reverse }}",
+  ]) {
+    const refused = await refusal(render(template));
+    expect(refused).toStartWith("not_allowed: That template looks at ");
+    expect(refused).toMatch(/input_text\.pin|text\.wifi/);
+    expect(refused).not.toContain(fake.state.template);
+  }
+  // Neither does an error say it.
+  const failed = await refusal(render("{{ states('input_text.pin') | int }}"));
+  expect(failed).toStartWith("invalid_input: Home Assistant couldn't work out");
+  expect(failed).not.toContain(HIDE_ME);
+  // Those that look elsewhere go on working.
+  fake.state.template = "off";
+  for (const template of [
+    "{{ states('light.hall') }}",
+    "{{ states.light | list }}",
+  ]) {
+    expect(await render(template)).toEqual({ text: "off" });
+  }
+});
+
+test("without any password there, a template goes the usual way", async () => {
+  const all = [...fake.states];
+  const open = all.filter(({ attributes }) => !("mode" in attributes));
+  fake.states.splice(0, all.length, ...open);
+  try {
+    expect(await render("{{ states | list }}")).toEqual({
+      text: "It is 21.5 degrees",
+    });
+    expect(fake.calls.map(({ path }) => path)).toEqual([
+      "/api/states",
+      "/api/template",
+    ]);
+    expect(await refusal(render("{{ broken"))).toBe(
+      "invalid_input: Home Assistant refused the input: Error rendering template: unexpected end of template",
+    );
+  } finally {
+    fake.states.splice(0, open.length, ...all);
+  }
+});
+
+test("a template needs a sign-in that still counts", async () => {
+  const tool = assistant.tools.find(
+    ({ name }) => name === "assistant_render_template",
+  );
+  const ended = { address: fake.address, token: "ended" };
+  const keys = { read: async () => ended };
+  const input = { template: "{{ 1 }}" };
+  expect(
+    await refusal(Promise.resolve(tool?.run(input, { ...context, keys }))),
+  ).toStartWith("unauthorized: ");
 });
 
 test("a picture that's too large is asked for again, smaller", async () => {
@@ -574,6 +636,24 @@ test("a helper is set with its own service, and a password is never shown", asyn
   expect(JSON.stringify([said, ...shown])).not.toContain(HIDE_ME);
 });
 
+test("an automation that ran in between can still be switched", async () => {
+  // An approval only counts while the preview is word for word the same.
+  const leak = fake.states.find(
+    ({ entity_id }) => entity_id === "automation.leak",
+  );
+  if (!leak) throw new Error("There is no such automation.");
+  const input = { automation: "Leak warning", action: "off" };
+  const before = await previewOf("switch_automation", input);
+  const { attributes } = leak;
+  const last_triggered = "2026-12-24T17:00:00+00:00";
+  Object.assign(leak, { attributes: { ...attributes, last_triggered } });
+  try {
+    expect(await previewOf("switch_automation", input)).toBe(before);
+  } finally {
+    leak.attributes = attributes;
+  }
+});
+
 test("what opens, unlocks or stops warning says how it is now", async () => {
   expect(
     await previewOf("control_cover", { cover: "Garage door", action: "open" }),
@@ -595,7 +675,7 @@ test("what opens, unlocks or stops warning says how it is now", async () => {
       action: "off",
     }),
   ).toBe(
-    "Leak warning (automation.leak) is on now. It last ran at 2026-12-01T08:00:00+00:00. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
+    "Leak warning (automation.leak) is on now. Then it no longer runs by itself, and stops what it's doing now. If it warns about something, nobody hears about that.",
   );
   expect(services()).toEqual([]);
 

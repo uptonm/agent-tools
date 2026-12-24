@@ -4,8 +4,9 @@ import { findSystem, listSystems, type System } from "./systems";
 
 const COLLECTION = "systems";
 
-const describe = ({ name, host, port, status }: System) =>
-  `${name}, at ${host}${port ? `:${port}` : ""}, is ${status} now`;
+/** Not whether it's up. That changes by itself, and an approval only counts for what the owner saw. */
+const describe = ({ name, host, port }: System) =>
+  `${name}, at ${host}${port ? `:${port}` : ""}`;
 
 /** Two systems with one name could no longer be told apart by it. */
 function refuseTaken(systems: readonly System[], name: string) {
@@ -62,7 +63,7 @@ export async function planRename(
   );
   return {
     description: [
-      `${describe(system)}.`,
+      `${describe(system)}:`,
       ...describeChanges([{ name: "Name", before: system.name, after: name }]),
     ].join("\n"),
     async apply() {
@@ -82,7 +83,7 @@ export async function planPause(
     description:
       system.status === "paused"
         ? `${name} is paused already.`
-        : `${describe(system)}. Beszel would stop watching it, and none of its alerts fire until it's resumed.`,
+        : `Beszel would stop watching ${describe(system)}. None of its alerts fire until it's resumed.`,
     async apply() {
       if (system.status !== "paused") {
         await client.sendTo("PATCH", COLLECTION, id, { status: "paused" });
@@ -105,7 +106,7 @@ export async function planResume(
     );
   }
   return {
-    description: `${describe(system)}. Beszel would watch it again.`,
+    description: `Beszel would watch ${describe(system)} again.`,
     async apply() {
       // The hub makes it up or down once it has asked the agent.
       await client.sendTo("PATCH", COLLECTION, id, { status: "pending" });
@@ -122,7 +123,7 @@ export async function planSystemDeletion(
   const { id, name } = system;
   const alerts = await client.count("alerts", `system=${quote(id)}`);
   return {
-    description: `${describe(system)}. It would be deleted with everything Beszel recorded about it, and your alerts on it: ${alerts}. That can't be undone.`,
+    description: `Would delete ${describe(system)}, with everything Beszel recorded about it, and your alerts on it: ${alerts}. That can't be undone.`,
     async apply() {
       await client.sendTo("DELETE", COLLECTION, id);
       return { deleted: { id, name } };

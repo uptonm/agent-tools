@@ -27,3 +27,18 @@ export async function readUpTo(
   }
   return { text: text + decoder.decode(), isTruncated: false };
 }
+
+/** A long text line by line, without keeping all of it. */
+export async function* linesOf(
+  body: ReadableStream<Uint8Array> | null,
+): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const chunk of body ?? []) {
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+    rest = lines.pop() ?? "";
+    yield* lines;
+  }
+  rest += decoder.decode();
+  if (rest) yield rest;
+}

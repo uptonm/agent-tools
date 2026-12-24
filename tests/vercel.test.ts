@@ -42,11 +42,6 @@ async function call(name: string, input: object = {}, fields = {}) {
 const idsIn = (output: { deployments: { id: string }[] }) =>
   output.deployments.map(({ id }) => id);
 
-test("every tool only reads", () => {
-  expect(vercel.tools).toHaveLength(7);
-  for (const { effect } of vercel.tools) expect(effect).toBe("read");
-});
-
 test("list_projects says when there are more", async () => {
   const first = await call("list_projects", { limit: 2 });
   expect(first).toEqual({
@@ -127,12 +122,19 @@ test("get_deployment takes an id or a whole address", async () => {
     id: "dpl_site2",
     state: "error",
     readySubstate: "PROMOTED",
+    error: {
+      code: "BUILD_FAILED",
+      message: 'Command "bun run build" exited with 1',
+      ...{ step: "buildStep", link: null },
+    },
     aliases: ["www.example.com"],
     commit: { sha: "sha-from-git", message: "Fix the header", ref: "main" },
     timing: { ready: "2026-06-30T00:01:00.000Z" },
   });
   const address = "https://site-2.vercel.app/some/page?x=1";
   expect(await call("get_deployment", { deployment: address })).toEqual(byId);
+  const working = await call("get_deployment", { deployment: "dpl_site1" });
+  expect(working.error).toBeNull();
 });
 
 test("list_deployment_events shows the build log", async () => {
@@ -147,8 +149,30 @@ test("list_deployment_events shows the build log", async () => {
     expect.objectContaining({ text: "Type error: no such page" }),
     expect.objectContaining({ type: "exit", text: null }),
   ]);
-  const one = await call("list_deployment_events", { ...input, limit: 1 });
-  expect(one.events).toHaveLength(1);
+  // A long log ends with what went wrong.
+  const last = await call("list_deployment_events", { ...input, limit: 2 });
+  expect(last).toMatchObject({
+    events: [{ type: "stderr" }, { type: "exit" }],
+    hasMore: true,
+  });
+  const first = { ...input, limit: 1, fromStart: true };
+  expect(await call("list_deployment_events", first)).toMatchObject({
+    events: [{ type: "command" }],
+    hasMore: true,
+  });
+});
+
+test("the way from all projects to a failed build needs no ID", async () => {
+  const { projects } = await call("list_projects", { limit: 100 });
+  expect(projects[0].name).toBe("app-0");
+  const failed = { project: "site", state: "error" };
+  const { deployments } = await call("list_deployments", failed);
+  const deployment = deployments[0].id;
+  expect((await call("get_deployment", { deployment })).error.code).toBe(
+    "BUILD_FAILED",
+  );
+  const { events } = await call("list_deployment_events", { deployment });
+  expect(JSON.stringify(events)).toContain("Type error: no such page");
 });
 
 test("list_domains lists the team's, or one project's", async () => {
@@ -238,11 +262,14 @@ const ONE_OF_EACH: [string, object][] = [
   ["list_domains", {}],
   ["list_domains", { project: "site" }],
   ["get_domain", { domain: "www.example.com" }],
+  ["list_env_vars", { project: "site" }],
 ];
 
-test("every tool answers the same through the button as with a token", async () => {
+// Those that change something are in vercel-changes.test.ts.
+test("every tool that looks answers the same through the button as with a token", async () => {
   const names = new Set(ONE_OF_EACH.map(([name]) => `vercel_${name}`));
-  expect(names).toEqual(new Set(vercel.tools.map(({ name }) => name)));
+  const looks = vercel.tools.filter(({ effect }) => effect === "read");
+  expect(names).toEqual(new Set(looks.map(({ name }) => name)));
   for (const [name, input] of ONE_OF_EACH) {
     const before = countTokens();
     const answer = await run(name, input, connectedTo(FAKE_INSTALLATION));
@@ -269,7 +296,7 @@ test("the status check names the team, and only hints at a missing permission", 
   expect(await vercel.status(limited)).toEqual({
     team: FAKE_VERCEL_TEAM,
     warning:
-      "Vercel may be missing permissions: Domains. Each needs at least Read.",
+      "Vercel may be missing permissions: Domains. Each needs at least Read. Agent Tools may not change these on Vercel: Deployments, Project Environment Variables. Tools that do need Read and write for them.",
   });
   expect(await vercel.status(connectedTo(WITHOUT_TEAM_NAME))).toEqual({
     team: "team_1",

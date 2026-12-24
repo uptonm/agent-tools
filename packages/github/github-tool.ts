@@ -1,10 +1,29 @@
 import {
+  definePlannedTool,
   defineTool,
+  type PlannedTool,
   type Tool,
   type ToolDefinition,
 } from "@agent-tools/internal";
 import type { z } from "zod";
 import { connect, type GithubContext } from "./connect";
+
+/** `definePlannedTool` with GitHub connected, for everything that changes something. */
+export function defineGithubChange<Input extends z.ZodObject>({
+  plan,
+  ...definition
+}: PlannedTool<Input, GithubContext>): Tool {
+  return definePlannedTool<Input, GithubContext>(
+    {
+      ...definition,
+      async plan(input, context) {
+        const { apply, ...rest } = await plan(input, context);
+        return { ...rest, apply: async () => ({ content: await apply() }) };
+      },
+    },
+    connect,
+  );
+}
 
 /** `defineTool` with GitHub connected. */
 export function defineGithubTool<Input extends z.ZodObject>(
