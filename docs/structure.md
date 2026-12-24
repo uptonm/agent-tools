@@ -7,9 +7,9 @@ For Claude and the threads that build them. What each part does is in [its spec]
 ## Rules
 
 1. **A module has one job, and it's named after that job.** "Specs" or "Memory" isn't a module but a page, put together from several.
-2. **Imports only go down:** `packages/internal` ← `packages/<service>` ← `apps/mcp/db/<module>` ← shared modules ← modules of the parts ← pages, tools and routes.
+2. **Imports only go down:** `packages/internal` ← `packages/<service>` ← `apps/mcp/db/<module>` ← shared modules ← modules of the parts ← pages, tools and routes. `db/agents.ts` and `db/presets.ts` still use `access`, from before this page. Nothing new does.
 3. **Sideways only as the tables below say.** They're written down in `apps/mcp/may-import.json`, and a test fails at any other import. Whoever adds a module adds its line.
-4. **Each table in the database has one file that reads and writes it.**
+4. **Each new table in the database has one file that reads and writes it.** Some that we have are read in two.
 5. **One adapter for each outside service.** Tasks uses `packages/linear`, Specs uses `packages/github`. Neither gets a second client.
 6. **Three lists join it all, as the catalog does for connectors:** `toolboxes.ts` (what has a level, with its tools), `decision-kinds.ts` (what a yes and a no do, and comes with `decisions`), `jobs.ts` (what runs by itself). So a shared module never knows who uses it.
 
