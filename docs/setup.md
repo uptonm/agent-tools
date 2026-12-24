@@ -144,7 +144,7 @@ Do the steps in this order. The lock comes before the address works, so the addr
 ### 1. Install agent-tools on the box
 
 ```sh
-gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools
+gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools --clobber
 sudo install -m 755 agent-tools /usr/local/bin/agent-tools
 ```
 
@@ -221,7 +221,7 @@ If Cloudflare refuses the service token although it's right, look at **Security*
 
 ### Afterwards
 
-- **To update the box**, repeat the first two commands of step 1, then run `sudo systemctl restart agent-tools-serve`. The Home box page says when the box is older than the app.
+- **To update the box**, repeat the first two commands of step 1, then run `sudo systemctl restart agent-tools-serve`. The box never updates itself. The Home box page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
 - **To replace the Cloudflare token**, make a new one as in step 3 and add it to the policy. Then select **Replace** on the Home box page, and delete the old one on Cloudflare.
 - **To replace our token**, select **Replace** next to it. The box picks up the new one by itself.
 - **If the box is lost**, revoke its machine on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
