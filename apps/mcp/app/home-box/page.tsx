@@ -47,8 +47,11 @@ export default async function HomeBoxPage(props: {
       <p>
         <Link href="/connectors">← Connectors</Link>
       </p>
-      <h1>Home box</h1>
-      <p>Home lab calls go through this machine.</p>
+      <h1>Home Connection</h1>
+      <p>
+        A private tunnel from Agent Tools to one machine at home. Local
+        connectors go through it.
+      </p>
       {notice && <p role="status">{notice.text}</p>}
       {problem && (
         <p role="alert">
@@ -112,9 +115,9 @@ async function Saved(props: {
         <>
           <h2>Waiting for {box.machine.name} to open the tunnel</h2>
           <p>
-            That takes a minute or two. If it doesn't happen, check on the box
-            that agent-tools is up to date and that <code>cloudflared</code> is
-            installed, then restart it:{" "}
+            That takes a minute or two. If it doesn't happen, check on that
+            machine that agent-tools is up to date and that{" "}
+            <code>cloudflared</code> is installed, then restart it:{" "}
             <code>sudo systemctl restart agent-tools-serve</code>
           </p>
           <CheckButton check={checkBox} />
@@ -124,7 +127,7 @@ async function Saved(props: {
           <button type="submit">Check now</button>
         </form>
       )}
-      {!isNew && <h2>{isOnline ? "Online" : "Home box is offline"}</h2>}
+      {!isNew && <h2>{isOnline ? "Online" : "Home Connection is offline"}</h2>}
       {guard === "none" && (
         <p role="alert">
           <strong>Not protected.</strong> {UNGUARDED}
@@ -136,14 +139,14 @@ async function Saved(props: {
         <summary>Remove</summary>
         <form action={remove}>
           <p>
-            Home lab tools stop working right away. What's on Cloudflare stays
+            Local tools stop working right away. What's on Cloudflare stays
             there: the tunnel, its DNS record, the application and the service
             token.{" "}
             {box.isOurTunnel
               ? "The next setup with Cloudflare deletes what this one made. You can also delete it there yourself."
               : "Delete them there yourself."}
           </p>
-          <button type="submit">Remove home box</button>
+          <button type="submit">Remove Home Connection</button>
         </form>
       </details>
     </>

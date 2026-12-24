@@ -96,9 +96,12 @@ export async function serve(argv: string[]): Promise<void> {
     console.log(error instanceof ToolError ? error.message : "No answer.");
     return undefined;
   });
-  if (isSetUp === true) console.log("Ready: this machine is the home box.");
+  if (isSetUp === true)
+    console.log("Ready: Home Connection runs on this machine.");
   if (isSetUp === false) {
-    console.log(`Not the home box yet. Choose it on ${login.app}/home-box.`);
+    console.log(
+      `Home Connection doesn't run on this machine yet. Choose it on ${login.app}/home-box.`,
+    );
   }
   await keepTunnelOpen(() => getHomeBoxTokens(login));
 }

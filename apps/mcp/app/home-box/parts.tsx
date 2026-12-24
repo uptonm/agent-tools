@@ -73,7 +73,7 @@ export function Parts(props: { box: SavedBox; sent: Sent; userId: string }) {
             </td>
           </tr>
           <tr>
-            <th>Home lab connectors</th>
+            <th>Local connectors</th>
             {isOnline ? (
               <Suspense fallback={<td colSpan={2}>Checking...</td>}>
                 <ConnectorsAnswering userId={userId} />
@@ -86,16 +86,15 @@ export function Parts(props: { box: SavedBox; sent: Sent; userId: string }) {
       </table>
       {isOnline && isOutdated(sent.reply.code) && (
         <p>
-          <strong>The home box runs an older CLI than this app.</strong> Calls
-          still work, except for tools it doesn't have yet. To update it, run{" "}
-          this there: <code>{UPGRADE_BOX}</code>
+          <strong>The machine at home runs an older CLI than this app.</strong>{" "}
+          Calls still work, except for tools it doesn't have yet. To update it,
+          run this there: <code>{UPGRADE_BOX}</code>
         </p>
       )}
       {!isOnline && (
         <p>
           <strong>To fix it:</strong> {EXPLANATIONS[sent.problem].message} Until
-          then home lab calls fail with this message. Everything else still
-          works.
+          then local tools fail with this message. Everything else still works.
         </p>
       )}
     </>

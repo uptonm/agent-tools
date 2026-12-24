@@ -30,7 +30,7 @@ export default async function PlanPage(props: {
           such as home-box.example.com, and the machine one that isn't revoked.
         </p>
         <p>
-          <Link href="/home-box">← Home box</Link>
+          <Link href="/home-box">← Home Connection</Link>
         </p>
       </>
     );
@@ -40,7 +40,7 @@ export default async function PlanPage(props: {
   return (
     <>
       <p>
-        <Link href="/home-box">← Home box</Link>
+        <Link href="/home-box">← Home Connection</Link>
       </p>
       <h1>Set up with Cloudflare</h1>
       {made && (

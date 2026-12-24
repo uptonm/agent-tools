@@ -60,7 +60,7 @@ export async function hostSound(
   } catch (cause) {
     throw new ToolError(
       "upstream",
-      `The home box can't serve the sound to ${speaker.name}.`,
+      `The machine at home can't serve the sound to ${speaker.name}.`,
       { cause },
     );
   }

@@ -69,7 +69,7 @@ export function createSearch(
     if (isBusy) {
       throw new ToolError(
         "rate_limited",
-        "The home box is still searching. Try again in a few seconds.",
+        "The machine at home is still searching. Try again in a few seconds.",
       );
     }
     isBusy = true;

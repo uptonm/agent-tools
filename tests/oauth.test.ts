@@ -402,7 +402,7 @@ test("25 calls at once refresh a sign-in at home once, and fail together when th
     Array.from({ length: 25 }, () => errorOf(read(assistant))),
   );
   expect(new Set(failed)).toEqual(
-    new Set(["home_box_offline: Home box offline: it did not answer."]),
+    new Set(["home_box_offline: Home Connection offline: it did not answer."]),
   );
   expect(performance.now() - started).toBeLessThan(9_000);
 }, 30_000);

@@ -177,10 +177,10 @@ export default async function Connectors({
       )}
       <h2>Cloud</h2>
       {sections(false)}
-      <h2>Home lab</h2>
+      <h2>Local</h2>
       <p>
-        These go through the <Link href="/home-box">home box</Link>, which has
-        to be online.
+        Devices and servers in your home. They need your{" "}
+        <Link href="/home-box">Home Connection</Link>, which has to be online.
       </p>
       {sections(true)}
     </>

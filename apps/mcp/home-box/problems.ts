@@ -20,10 +20,10 @@ interface Explanation {
 export const UPGRADE_BOX =
   "sudo env HOME=/var/lib/agent-tools agent-tools upgrade";
 
-const PAGE = "on the Home box page";
+const PAGE = "on the Home Connection page";
 const offline = (message: string): Explanation => ({
   code: "home_box_offline",
-  message: `Home box offline: ${message}`,
+  message: `Home Connection offline: ${message}`,
 });
 const refused = (message: string): Explanation => ({
   code: "unauthorized",
@@ -33,32 +33,32 @@ const refused = (message: string): Explanation => ({
 export const EXPLANATIONS: Record<Problem, Explanation> = {
   "not-set-up": {
     code: "missing_key",
-    message: `No home box yet. Set it up ${PAGE}.`,
+    message: `There's no Home Connection yet. Set it up ${PAGE}.`,
   },
   revoked: refused(
-    `The home box's machine was revoked. Set the home box up again ${PAGE}.`,
+    `The machine at home was revoked. Set Home Connection up again ${PAGE}.`,
   ),
   "no-answer": offline("it did not answer."),
   tunnel: offline(
-    "its Cloudflare Tunnel is down. Check that the box is on and that cloudflared runs.",
+    "its Cloudflare Tunnel is down. Check that the machine at home is on and that cloudflared runs.",
   ),
-  serve: offline("agent-tools serve isn't running on it."),
+  serve: offline("agent-tools serve isn't running on the machine at home."),
   access: refused(
-    `Cloudflare refused the home box's service token. Replace it ${PAGE}.`,
+    `Cloudflare refused Home Connection's service token. Replace it ${PAGE}.`,
   ),
   token: refused(
-    `The home box doesn't have the current agent-tools token. Restart agent-tools serve, or replace the token ${PAGE}.`,
+    `The machine at home doesn't have the current agent-tools token. Restart agent-tools serve, or replace the token ${PAGE}.`,
   ),
   old: refused(
-    "The home box refused the request because of its time. The box's clock may be wrong, or it was just started: then try again.",
+    "The machine at home refused the request because of its time. Its clock may be wrong, or it was just started: then try again.",
   ),
-  repeated: refused("The home box refused the request as a repeat."),
+  repeated: refused("The machine at home refused the request as a repeat."),
   version: {
     code: "home_box_outdated",
-    message: `The home box runs an older agent-tools CLI than this app. To update it, run this there: ${UPGRADE_BOX}`,
+    message: `The machine at home runs an older agent-tools CLI than this app. To update it, run this there: ${UPGRADE_BOX}`,
   },
   stranger: {
     code: "upstream",
-    message: `Something other than agent-tools serve answered at the home box's address. Check the address ${PAGE}.`,
+    message: `Something other than agent-tools serve answered at Home Connection's address. Check the address ${PAGE}.`,
   },
 };

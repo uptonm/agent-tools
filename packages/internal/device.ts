@@ -8,7 +8,7 @@ export const selfSignedField = {
   label: "accept a self-signed certificate",
   kind: "switch",
   required: false,
-  help: "Only for a device you trust on your own network. It only ever applies on the home box.",
+  help: "Only for a device you trust on your own network. It only ever applies to the machine at home.",
 } as const satisfies ConnectorField;
 
 const READ_TIMEOUT_MS = 15_000;
@@ -67,7 +67,9 @@ export function deviceAddress({ label, address }: Device, path = ""): string {
 function tlsOf({ acceptSelfSigned }: Device) {
   if (acceptSelfSigned !== "yes") return {};
   if (!("Bun" in globalThis)) {
-    throw new Error("Only the home box may accept a self-signed certificate.");
+    throw new Error(
+      "Only the machine at home may accept a self-signed certificate.",
+    );
   }
   return { tls: { rejectUnauthorized: false } };
 }
@@ -145,7 +147,7 @@ export async function askDevice(
         : "";
     throw new ToolError(
       "upstream",
-      `${label} did not answer the home box.${caution}`,
+      `${label} did not answer the machine at home.${caution}`,
       { cause },
     );
   }

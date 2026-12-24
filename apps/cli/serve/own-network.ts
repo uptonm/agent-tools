@@ -86,6 +86,6 @@ export async function ownNeighbours(): Promise<string[]> {
   if (neighbours) return neighbours;
   throw new ToolError(
     "not_found",
-    "The home box can't tell which network is your home network, because it's in a container or its traffic goes through a VPN. Type the address in instead.",
+    "The machine at home can't tell which network is your home network, because it's in a container or its traffic goes through a VPN. Type the address in instead.",
   );
 }

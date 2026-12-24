@@ -194,7 +194,7 @@ async function run(
 ): Promise<void> {
   const { machineId, hostname, tag, removes } = plan;
   if (await soon(findHomeBox(userId))) {
-    throw refuse("There's a home box already. Remove it first.");
+    throw refuse("There's a Home Connection already. Remove it first.");
   }
   if (!(await soon(findUsableMachine(userId, machineId)))) {
     throw refuse("That machine was revoked. Pick another one.");

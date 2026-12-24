@@ -228,7 +228,7 @@ test("a failed sign-in never repeats the password or email", async () => {
   const nobody = listSystems(connect({ address: "http://127.0.0.1:1" }));
   await expect(nobody).rejects.toMatchObject({
     code: "upstream",
-    message: "Beszel did not answer the home box.",
+    message: "Beszel did not answer the machine at home.",
   });
 });
 

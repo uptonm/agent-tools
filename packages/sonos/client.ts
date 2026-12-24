@@ -189,7 +189,7 @@ export function createSonosClient(subnet: string | undefined): SonosClient {
         "upstream",
         subnet
           ? `No Sonos speaker answers at ${subnet}. Check the subnet on the Connectors page.`
-          : "No Sonos speaker answers on the home box's own network. If they are on another one, add its subnet on the Connectors page.",
+          : "No Sonos speaker answers on the network of the machine at home. If they are on another one, add its subnet on the Connectors page.",
       );
     },
     async call(speaker, service, action, args, answer) {

@@ -66,7 +66,7 @@ export async function keepTunnelOpen(
       const ending = await runCloudflared(tokens.tunnelToken, fetchTokens);
       if (ending === "not installed") return;
       if (ending === "another tunnel") {
-        console.log("The tunnel isn't this box's any more. Looking again.");
+        console.log("The tunnel isn't this machine's any more. Looking again.");
         continue;
       }
       if (Date.now() - openedAt > LONGEST_WAIT_MS) wait = SHORTEST_WAIT_MS;

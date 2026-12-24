@@ -23,7 +23,10 @@ const keysIn = (ask: Extract<HomeBoxAsk, { saved: unknown }>): KeyStore => ({
 
 const UNKNOWN: ToolResult = {
   ok: false,
-  error: { code: "home_box_outdated", message: "This home box can't do that." },
+  error: {
+    code: "home_box_outdated",
+    message: "The machine at home can't do that.",
+  },
 };
 
 /** Asks the service for tokens, or ends a sign-in. Nothing else on this box sees them. */
@@ -93,5 +96,5 @@ export async function answer(
 function logUnexpected(error: unknown): string {
   const kind = error instanceof Error ? error.name : "unknown";
   console.error(`Unexpected: ${kind}`);
-  return `The home box failed (${kind}).`;
+  return `The machine at home failed (${kind}).`;
 }

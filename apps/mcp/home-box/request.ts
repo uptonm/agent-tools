@@ -41,12 +41,12 @@ export async function askHomeBox(
       if (!known) {
         throw new ToolError(
           "home_box_outdated",
-          `The home box runs an older agent-tools CLI, without this version of ${name}. To update it, run this there: ${UPGRADE_BOX}`,
+          `The machine at home runs an older agent-tools CLI, without this version of ${name}. To update it, run this there: ${UPGRADE_BOX}`,
         );
       }
       if (result.ok) return result.output;
       const hint = isOutdated(code)
-        ? " The home box runs an older agent-tools CLI than this app, which may be why."
+        ? " The machine at home runs an older agent-tools CLI than this app, which may be why."
         : "";
       throw new ToolError(result.error.code, result.error.message + hint);
     },
