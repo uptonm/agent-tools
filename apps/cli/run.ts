@@ -1,12 +1,13 @@
 import { type CatalogTool, ToolError } from "@agent-tools/internal";
 import { parseFlags } from "./args";
+import { complete, completion } from "./completion";
 import { fileBytes, saveFile } from "./files";
 import { commandOf, overview, serviceHelp, toolHelp } from "./help";
-import { callTool, getCatalog, getConnectorStatuses } from "./hosted-app";
+import { callTool, getConnectorStatuses } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
+import { fetchCatalog } from "./saved-catalog";
 import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
-import { serve } from "./serve";
 import { skill } from "./skill";
 import { upgrade } from "./upgrade";
 import { version } from "./version";
@@ -72,7 +73,13 @@ function helpFor(
 export async function run(argv: string[]): Promise<void> {
   const [service, action, ...flags] = argv;
   if (service === "login") return login(argv.slice(1));
-  if (service === "serve") return serve(argv.slice(1));
+  if (service === "serve") {
+    // Loaded only here: it holds every connector for the devices at home, and doubles the time to start.
+    const { serve } = await import("./serve");
+    return serve(argv.slice(1));
+  }
+  if (service === "completion") return completion(argv.slice(1));
+  if (service === "complete") return complete(argv.slice(1));
   if (service === "skill") return skill(argv.slice(1));
   if (service === "upgrade") return upgrade();
   if (service === "version" || service === "--version") return version();
@@ -101,7 +108,7 @@ export async function run(argv: string[]): Promise<void> {
     throw new ToolError("signed_out", SIGNED_OUT);
   }
 
-  const catalog = saved && !isMachineService ? await getCatalog(saved) : [];
+  const catalog = saved && !isMachineService ? await fetchCatalog(saved) : [];
   const tool = find(catalog);
   if (!saved || !tool) {
     return console.log(

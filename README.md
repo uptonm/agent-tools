@@ -99,6 +99,16 @@ To install it on a new machine, press **Make an install command** on the Machine
 
 Coding agents find it through a short [skill file](apps/cli/skill/SKILL.md) that names the services and points to `--help`. `login` writes it for Claude Code and Codex, if they're on the machine, and `upgrade` keeps it current. `agent-tools skill` writes it again, for an agent you installed later. To opt out, delete the file: `upgrade` doesn't bring it back.
 
+The tab key completes services, tools, flags and fixed values. Add the line for your shell to its settings:
+
+| Shell | File                                       | Line                                                   |
+| ----- | ------------------------------------------ | ------------------------------------------------------ |
+| zsh   | `~/.zshrc`                                 | `source <(agent-tools completion zsh)`                 |
+| bash  | `~/.bashrc`, or `~/.bash_profile` on a Mac | `eval "$(agent-tools completion bash)"`                |
+| fish  | `~/.config/fish/config.fish`               | <code>agent-tools completion fish &#124; source</code> |
+
+It completes from the tools it saw at the last command, so a new tool shows up after you've used the CLI once.
+
 ## Add a tool or a connector
 
 [AGENTS.md](AGENTS.md) has the recipe.
