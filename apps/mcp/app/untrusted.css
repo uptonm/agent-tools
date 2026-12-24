@@ -56,6 +56,7 @@
 .own-words {
   overflow: hidden;
   overflow-wrap: anywhere;
+  line-height: 20px;
   white-space: normal;
 }
 
@@ -76,6 +77,10 @@
 }
 
 @media (width <= 768px) {
+  .ls-btn:has(.own-words) {
+    min-height: var(--touch);
+  }
+
   .untrusted summary {
     padding-block: 13px;
   }
