@@ -671,6 +671,31 @@ test.each([
   expect(kuma.state.changes).toEqual([]);
 });
 
+test("maintenance that begins leaves the preview of deleting it as it is", async () => {
+  // An approval only counts while the preview is word for word the same.
+  const previews = async () => [
+    await previewOf("delete_maintenance", { id: 4 }),
+    await previewOf("delete_maintenance", { id: 5 }),
+  ];
+  const before = await previews();
+  expect(before[0]).toContain(
+    '"Router firmware", from 2026-07-20 06:00 to 2026-07-20 08:00 UTC',
+  );
+  expect(before[1]).toContain('"Nightly backup", which repeats (cron)');
+  const [once, nightly] = kuma.state.maintenances;
+  Object.assign(once ?? {}, { status: "ended" });
+  Object.assign(nightly ?? {}, {
+    status: "under-maintenance",
+    timeslotList: [
+      {
+        startDate: "2026-07-18T09:00:00.000Z",
+        endDate: "2026-07-18T10:00:00.000Z",
+      },
+    ],
+  });
+  expect(await previews()).toEqual(before);
+});
+
 test("maintenance that can't get its monitors is taken back", async () => {
   kuma.state.refuses = "addMonitorMaintenance";
   await expect(change("create_maintenance", WINDOW)).rejects.toThrow();
