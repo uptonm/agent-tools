@@ -28,24 +28,17 @@ const META = {
   "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
 };
 
-const contentSchema = z.array(
-  z.looseObject({
-    text: z.string().optional(),
-    resource: z
-      .looseObject({
-        blob: z.string().optional(),
-        mimeType: z.string().optional(),
-      })
-      .optional(),
-  }),
-);
+const contentSchema = z.array(z.looseObject({ text: z.string().optional() }));
 const resultSchema = z.looseObject({
   resultType: z.string().default("complete"),
   isError: z.boolean().default(false),
   content: contentSchema.default([]),
-  structuredContent: z.unknown(),
+  // A question and a file come without it.
+  structuredContent: z.unknown().optional(),
 });
 type Result = z.output<typeof resultSchema>;
+
+const fileSchema = z.object({ content: z.base64().default("") });
 
 /** The inputs of one of Google's tools. What's undefined is left out. */
 type Input = Readonly<Record<string, unknown>>;
@@ -58,11 +51,8 @@ export interface GoogleServers {
     input: Input,
     schema: Schema,
   ): Promise<z.output<Schema>>;
-  /** The same for one that answers with a file. */
-  readFile(
-    tool: string,
-    input: Input,
-  ): Promise<{ bytes: Buffer; mimeType: string | undefined }>;
+  /** The bytes of a file in Drive, or of what it's converted to. */
+  readFile(input: Input): Promise<Buffer>;
   /**
    * Uses one that changes something. Throws `ServiceAsks` when Google wants to
    * ask the owner first. A tool of ours should only do this once, because
@@ -190,17 +180,10 @@ export function createGoogleServers(
       return outputOf(await look(server, tool, input), schema);
     },
 
-    async readFile(tool, input) {
-      const { content, structuredContent } = await look("drive", tool, input);
-      const file = content.find(({ resource }) => resource?.blob)?.resource;
-      // Google doesn't say in which of these two ways it sends one.
-      const inline = z
-        .object({ content: z.base64(), mimeType: z.string().optional() })
-        .safeParse(structuredContent).data;
-      const base64 = file?.blob ?? inline?.content;
-      if (base64 === undefined) throw unexpected();
-      const mimeType = file?.mimeType ?? inline?.mimeType;
-      return { bytes: Buffer.from(base64, "base64"), mimeType };
+    async readFile(input) {
+      const result = await look("drive", "download_file_content", input);
+      const { content } = outputOf(result, fileSchema);
+      return Buffer.from(content, "base64");
     },
 
     async change(server, tool, input, schema) {

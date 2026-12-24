@@ -58,19 +58,15 @@ export const appendText = (
   );
 
 const repliesSchema = z.object({
-  content: z
-    .object({
-      replies: z
-        .array(
-          z.looseObject({
-            replaceAllText: z
-              .object({ occurrencesChanged: z.number().default(0) })
-              .optional(),
-          }),
-        )
-        .default([]),
-    })
-    .optional(),
+  replies: z
+    .array(
+      z.looseObject({
+        replaceAllText: z
+          .object({ occurrencesChanged: z.number().default(0) })
+          .optional(),
+      }),
+    )
+    .default([]),
 });
 
 /** Replaces a text everywhere. Returns how often, if Google says it. */
@@ -80,7 +76,7 @@ export async function replaceText(
   text: string,
   replaceText: string,
 ): Promise<number | undefined> {
-  const { content } = await google.change(
+  const { replies } = await google.change(
     "docs",
     "update_doc",
     {
@@ -96,5 +92,5 @@ export async function replaceText(
     },
     repliesSchema,
   );
-  return content?.replies[0]?.replaceAllText?.occurrencesChanged;
+  return replies[0]?.replaceAllText?.occurrencesChanged;
 }

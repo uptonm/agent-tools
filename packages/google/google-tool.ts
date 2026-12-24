@@ -17,7 +17,7 @@ import {
 import { readAccessToken } from "./connect";
 import { notGranted } from "./errors";
 import { createGoogleServers, type GoogleServers } from "./servers/client";
-import { way } from "./way";
+import { WAY } from "./way";
 
 /** Vercel caps a response at 4.5 MB, and MCP escapes the text a second time. */
 const MAX_TEXT = 3_000_000;
@@ -67,40 +67,42 @@ export function defineServerTool<Input extends z.ZodObject>(
   });
 }
 
+/** The same through Google's own servers, with whatever is different about it there. */
+interface ThroughServers<Input extends z.ZodObject> {
+  description?: string;
+  run(input: z.output<Input>, servers: GoogleServers): Promise<unknown>;
+}
+
 type EarlierTool<Input extends z.ZodObject> = ToolDefinition<
   Input,
   GoogleClient
 > & {
-  /**
-   * The same through Google's own servers, for once `way.today` says so. Left
-   * out where they can't do it, and then the tool disappears with the APIs.
-   */
-  throughServers?(
-    input: z.output<Input>,
-    servers: GoogleServers,
-  ): Promise<unknown>;
+  /** `undefined` where Google's servers can't do it. Then the tool goes away with the APIs. */
+  throughServers: ThroughServers<Input> | undefined;
 };
 
-/** For the tools from before Google had servers for agents: `way.today` says how they get there. */
+/**
+ * For the tools from before Google had servers for agents. `WAY` says how they
+ * get to Google, and leaves out those that can't get there any more.
+ */
 export function defineGoogleTool<Input extends z.ZodObject>(
   access: ApiAccess,
   { throughServers, ...definition }: EarlierTool<Input>,
-): Tool {
-  return defineTool<Input>({
-    ...definition,
-    async run(input, context) {
-      let output: unknown;
-      if (way.today === "api") {
+): readonly Tool[] {
+  if (WAY === "servers") {
+    if (!throughServers) return [];
+    return [defineServerTool(access, { ...definition, ...throughServers })];
+  }
+  return [
+    defineTool<Input>({
+      ...definition,
+      async run(input, context) {
         const accessToken = await readAccessToken(context);
         const client = createGoogleClient(accessToken, access);
-        output = await definition.run(input, client);
-      } else {
-        if (!throughServers) throw new Error(`${definition.name} is gone.`);
-        const servers = await connectServers(access, context);
-        output = await throughServers(input, servers);
-      }
-      if (!definition.returnsFile) checkSize(output);
-      return output;
-    },
-  });
+        const output = await definition.run(input, client);
+        if (!definition.returnsFile) checkSize(output);
+        return output;
+      },
+    }),
+  ];
 }

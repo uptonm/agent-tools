@@ -1,3 +1,4 @@
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { defineServerTool } from "../../google-tool";
 import { lines, parts } from "../../lines";
@@ -35,6 +36,19 @@ async function describeFile(
     ["Others who can open it", others.length > 0 ? others : "nobody"],
     ["Link", found.viewUrl],
   ]);
+}
+
+/** The name of the folder that a file is in, unless the owner can't open that one. */
+async function folderOf(google: GoogleServers, { parentId }: DriveFile) {
+  if (!parentId) return undefined;
+  try {
+    return (await readFile(google, parentId)).title;
+  } catch (error) {
+    if (error instanceof ToolError && error.code === "not_found") {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 export const renameFileTool = defineServerTool("driveFiles", {
@@ -92,14 +106,14 @@ export const moveFileTool = defineServerTool("driveFiles", {
       findFolder(google, folder),
     ]);
     const [from, isNow, willSee] = await Promise.all([
-      found.parentId ? readFile(google, found.parentId) : undefined,
+      folderOf(google, found),
       describeFile(google, found),
       othersWithAccess(google, target.id),
     ]);
     return parts(
       isNow,
       lines([
-        ["From", from?.title],
+        ["From", from],
         ["To", target.title],
         [
           "Others who can open that folder",

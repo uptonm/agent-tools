@@ -7,4 +7,4 @@
  * To be changed to `servers` once a real read through them has worked. Then
  * whatever only the APIs can do disappears: see `defineGoogleTool`.
  */
-export const way: { today: "api" | "servers" } = { today: "api" };
+export const WAY = "api" as "api" | "servers";

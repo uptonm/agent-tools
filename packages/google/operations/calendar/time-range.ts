@@ -1,5 +1,3 @@
-import type { GoogleClient } from "../../client";
-import { getPrimaryCalendar } from "./calendars";
 import { isDate, startOfDay } from "./time";
 
 /**
@@ -9,7 +7,8 @@ import { isDate, startOfDay } from "./time";
 export async function resolveRange<
   Range extends { from?: string; to?: string },
 >(
-  client: GoogleClient,
+  /** The time zone of the account's main calendar. Only asked for when a date needs it. */
+  readTimeZone: () => Promise<string | undefined>,
   range: Range,
   { includesLastDay }: { includesLastDay: boolean },
 ): Promise<Range> {
@@ -17,7 +16,7 @@ export async function resolveRange<
   const hasDate = (from && isDate(from)) || (to && isDate(to));
   if (!hasDate) return range;
 
-  const { timeZone = "UTC" } = await getPrimaryCalendar(client);
+  const timeZone = (await readTimeZone()) ?? "UTC";
   const resolve = (bound: string, daysLater: number) =>
     isDate(bound) ? startOfDay(bound, timeZone, daysLater) : bound;
   return {

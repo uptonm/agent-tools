@@ -21,10 +21,10 @@ import { listFilesTool } from "./list-files";
 import { appendRowsTool, readSheetTool, writeCellsTool } from "./sheets";
 
 export const driveTools: readonly Tool[] = [
-  listFilesTool,
-  getFileTool,
-  downloadFileTool,
-  exportFileTool,
+  ...listFilesTool,
+  ...getFileTool,
+  ...downloadFileTool,
+  ...exportFileTool,
   readSheetTool,
   listFileAccessTool,
 ];

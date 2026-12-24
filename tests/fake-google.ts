@@ -9,6 +9,7 @@ import {
   PDF,
   toGmail,
 } from "./fake-google-data.ts";
+import { answerServer } from "./fake-google-servers.ts";
 import { answerSignIn, SCOPES, scopesOf } from "./fake-google-sign-in.ts";
 
 /**
@@ -306,6 +307,9 @@ async function fakeFetch(
   const request = new Request(input, init);
   const url = new URL(request.url);
   if (url.host === "oauth2.googleapis.com") return answerSignIn(request);
+  if (url.host.endsWith("mcp.googleapis.com")) {
+    return (await answerServer(request)) ?? realFetch(input, init);
+  }
   if (!["gmail.googleapis.com", "www.googleapis.com"].includes(url.host)) {
     return realFetch(input, init);
   }

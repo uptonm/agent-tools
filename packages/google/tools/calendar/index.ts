@@ -11,11 +11,11 @@ import { respondToInvitationTool } from "./respond-to-invitation";
 import { updateEventTool } from "./update-event";
 
 export const calendarTools: readonly Tool[] = [
-  getAgendaTool,
-  listEventsTool,
-  getEventTool,
-  listCalendarsTool,
-  getFreeBusyTool,
+  ...getAgendaTool,
+  ...listEventsTool,
+  ...getEventTool,
+  ...listCalendarsTool,
+  ...getFreeBusyTool,
 ];
 
 /** For changing events. A part of its own, because looking can start without asking. */

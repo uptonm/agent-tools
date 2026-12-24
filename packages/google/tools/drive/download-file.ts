@@ -2,8 +2,19 @@ import { toolFile } from "@agent-tools/internal";
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { downloadFile } from "../../operations/drive/file-content";
+import { downloadFile as downloadThroughServers } from "../../operations/drive/through-servers";
 import { untrusted } from "../../untrusted";
 import { file } from "./inputs";
+
+const answerWith = ({
+  id,
+  name,
+  mimeType,
+  bytes,
+}: Awaited<ReturnType<typeof downloadFile>>) => ({
+  ...untrusted({ id, name, mimeType, size: bytes.length }),
+  file: toolFile(name, mimeType, bytes),
+});
 
 export const downloadFileTool = defineGoogleTool("drive", {
   name: "google_drive_download_file",
@@ -12,11 +23,9 @@ export const downloadFileTool = defineGoogleTool("drive", {
   effect: "read",
   returnsFile: true,
   input: z.strictObject({ file }),
-  async run({ file }, client) {
-    const { id, name, mimeType, bytes } = await downloadFile(client, file);
-    return {
-      ...untrusted({ id, name, mimeType, size: bytes.length }),
-      file: toolFile(name, mimeType, bytes),
-    };
+  run: async ({ file }, client) => answerWith(await downloadFile(client, file)),
+  throughServers: {
+    run: async ({ file }, servers) =>
+      answerWith(await downloadThroughServers(servers, file)),
   },
 });

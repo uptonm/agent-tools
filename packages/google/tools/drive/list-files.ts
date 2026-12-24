@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { listFiles } from "../../operations/drive/files";
+import { findFiles } from "../../operations/drive/through-servers";
 import { untrusted } from "../../untrusted";
 import { limit, pageToken, text } from "../inputs";
 
@@ -25,4 +26,10 @@ export const listFilesTool = defineGoogleTool("drive", {
   }),
   run: async ({ limit: pageSize, ...input }, client) =>
     untrusted(await listFiles(client, { ...input, pageSize })),
+  throughServers: {
+    description:
+      "Find files in Google Drive, including shared drives, up to 100 at a time. Without q, lists everything that isn't in the trash. Only sorts by modifiedTime or viewedByMeTime, and always returns the same fields.",
+    run: async ({ limit: pageSize, fields: _, ...input }, servers) =>
+      untrusted(await findFiles(servers, { ...input, pageSize })),
+  },
 });

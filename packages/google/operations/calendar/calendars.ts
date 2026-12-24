@@ -43,3 +43,7 @@ export function getPrimaryCalendar(client: GoogleClient) {
   const path = ["users", "me", "calendarList", "primary"];
   return client.json({ path }, calendarSchema);
 }
+
+/** A date in the inputs means a day there. */
+export const mainTimeZone = async (client: GoogleClient) =>
+  (await getPrimaryCalendar(client)).timeZone;

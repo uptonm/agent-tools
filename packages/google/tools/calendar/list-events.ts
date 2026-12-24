@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
+import { mainTimeZone } from "../../operations/calendar/calendars";
 import { listEvents, MAX_EVENTS } from "../../operations/calendar/events";
+import {
+  findEvents,
+  mainTimeZone as mainTimeZoneThroughServers,
+} from "../../operations/calendar/through-servers";
 import { resolveRange } from "../../operations/calendar/time-range";
 import { untrusted } from "../../untrusted";
 import { limit, pageToken, text } from "../inputs";
@@ -25,11 +30,25 @@ export const listEventsTool = defineGoogleTool("calendar", {
   }),
   async run({ calendarId, from, to, limit: maxResults, ...query }, client) {
     const range = await resolveRange(
-      client,
+      () => mainTimeZone(client),
       { from, to },
       { includesLastDay: true },
     );
     const search = { ...query, ...range, maxResults };
     return untrusted(await listEvents(client, calendarId, search));
+  },
+  throughServers: {
+    description:
+      "List the events on one Google calendar by start time, up to 250 at a time, with each repeat of an event on its own. Starts now without from, and ends a year later without to. For everything at once, use google_calendar_get_agenda.",
+    async run({ calendarId, from, to, limit: maxResults, ...query }, servers) {
+      const timeZone = await mainTimeZoneThroughServers(servers);
+      const range = await resolveRange(
+        async () => timeZone,
+        { from, to },
+        { includesLastDay: true },
+      );
+      const search = { ...query, ...range, maxResults };
+      return untrusted(await findEvents(servers, calendarId, search, timeZone));
+    },
   },
 });

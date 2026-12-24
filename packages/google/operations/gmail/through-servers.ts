@@ -4,9 +4,9 @@ import type { GoogleServers } from "../../servers/client";
 import {
   addressIn,
   listDrafts,
+  MAX_THREADS,
   type Mail,
   type MailFormat,
-  MAX_THREADS,
   moveMail,
   ownAddresses,
   readDraft,
@@ -106,14 +106,13 @@ export async function findMessages(
   const { threads, nextPageToken, omittedContent } = await search(
     google,
     wanted,
-    details ? "THREAD_VIEW_MINIMAL" : "THREAD_VIEW_IDS_ONLY",
+    // With less, Google leaves out the messages.
+    details ? "THREAD_VIEW_MINIMAL" : "THREAD_VIEW_METADATA_ONLY",
   );
   return {
     messages: threads.flatMap(({ id: threadId, messages }) =>
       messages.map((mail) =>
-        details
-          ? { ...summaryOf(mail), threadId }
-          : { id: mail.id, threadId },
+        details ? { ...summaryOf(mail), threadId } : { id: mail.id, threadId },
       ),
     ),
     nextPageToken,
@@ -223,7 +222,8 @@ export async function countThreads(
       "THREAD_VIEW_IDS_ONLY",
     );
     count += page.threads.length;
-    pageToken = page.nextPageToken === pageToken ? undefined : page.nextPageToken;
+    pageToken =
+      page.nextPageToken === pageToken ? undefined : page.nextPageToken;
   } while (pageToken && count < MOST_COUNTED);
   return {
     matchedConversations: count,
@@ -290,10 +290,7 @@ export async function trashOne(google: GoogleServers, selection: Selection) {
   return { trashed: id ? 1 : 0, failed: [], hasMore: false };
 }
 
-export async function untrashEach(
-  google: GoogleServers,
-  selection: Selection,
-) {
+export async function untrashEach(google: GoogleServers, selection: Selection) {
   const { affected, failed } = await changeEach(
     onlyIds(selection, MOST_RELABELLED),
     (id) => moveMail(google, id, "untrash"),

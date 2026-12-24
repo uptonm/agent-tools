@@ -11,12 +11,13 @@ const FOLDER = `${GOOGLE_TYPE}folder`;
 
 const refuse = (message: string) => new ToolError("invalid_input", message);
 
-const tooLarge = ({ webViewLink }: FoundFile) =>
+type Known = Pick<FoundFile, "mimeType" | "size" | "webViewLink">;
+
+const tooLarge = ({ webViewLink }: Known) =>
   `The file is over 3 MB, which is too large to send here. ${webViewLink ? `Open it in Drive: ${webViewLink}` : "Open it in Drive."}`;
 
-/** The bytes of a file that was uploaded to Drive. */
-export async function downloadFile(client: GoogleClient, idOrName: string) {
-  const file = await findFile(client, idOrName);
+/** Refuses what can't be downloaded, before asking for it. */
+export function checkDownload(file: Known): void {
   if (file.mimeType === FOLDER) {
     throw refuse("That is a folder. List its files and download those.");
   }
@@ -24,7 +25,27 @@ export async function downloadFile(client: GoogleClient, idOrName: string) {
     throw refuse("That is a Google document. Export it instead.");
   }
   if (Number(file.size ?? 0) > MAX_BYTES) throw refuse(tooLarge(file));
+}
 
+/** The same for what can't be converted. */
+export function checkExport(file: Known): void {
+  if (!file.mimeType.startsWith(GOOGLE_TYPE)) {
+    throw refuse("That is not a Google document. Download it instead.");
+  }
+  if (file.mimeType === FOLDER) {
+    throw refuse("That is a folder. List its files and export those.");
+  }
+}
+
+/** For a file whose size nobody knew before. */
+export function checkBytes(bytes: Buffer, file: Known): void {
+  if (bytes.length > MAX_BYTES) throw refuse(tooLarge(file));
+}
+
+/** The bytes of a file that was uploaded to Drive. */
+export async function downloadFile(client: GoogleClient, idOrName: string) {
+  const file = await findFile(client, idOrName);
+  checkDownload(file);
   const request = {
     path: ["files", file.id],
     query: { alt: "media", supportsAllDrives: true },
@@ -40,12 +61,7 @@ export async function exportFile(
   format: string,
 ) {
   const file = await findFile(client, idOrName);
-  if (!file.mimeType.startsWith(GOOGLE_TYPE)) {
-    throw refuse("That is not a Google document. Download it instead.");
-  }
-  if (file.mimeType === FOLDER) {
-    throw refuse("That is a folder. List its files and export those.");
-  }
+  checkExport(file);
   const { mimeType, extension } = exportFormat(format);
   const request = {
     path: ["files", file.id, "export"],
