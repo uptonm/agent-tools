@@ -12,7 +12,7 @@ import { accessTo, OLD_SCOPES } from "./fake-google-sign-in";
  */
 
 mock.module("../packages/google/way", () => ({ WAY: "servers" }));
-const { google } = await import("@agent-tools/google");
+const { googleTools } = await import("./google-tools");
 
 const hosts = new Set<string>();
 const fake = globalThis.fetch;
@@ -33,7 +33,7 @@ const contextWith = (accessToken: string): ToolContext => ({
 const everything = contextWith(accessTo());
 
 function call(name: string, input: object = {}, context = everything) {
-  const tool = google.tools.find((each) => each.name === `google_${name}`);
+  const tool = googleTools.find((each) => each.name === `google_${name}`);
   if (!tool) throw new Error(`No tool ${name}.`);
   // biome-ignore lint/suspicious/noExplicitAny: each test checks the shape it needs.
   return tool.run(input, context) as Promise<any>;
@@ -72,7 +72,7 @@ afterAll(() => {
 });
 
 test("only the two tools that Google's servers can't do are gone", () => {
-  const names = google.tools.map(({ name }) => name);
+  const names = googleTools.map(({ name }) => name);
   expect(names).toHaveLength(53);
   expect(new Set(names).size).toBe(53);
   expect(names).not.toContain("google_gmail_delete_label");
