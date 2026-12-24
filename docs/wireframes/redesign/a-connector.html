@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Linear</title>
+    <link rel="stylesheet" href="a.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="a-connectors.html" style="text-decoration: none">
+        <svg viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 4.5v13M5 11h12" fill="none" stroke="var(--text)" stroke-width="2" />
+          <circle cx="5" cy="4.5" r="3" fill="var(--text)" />
+          <circle cx="5" cy="17.5" r="3" fill="var(--text)" />
+          <circle cx="17" cy="11" r="3" fill="var(--live)" />
+        </svg>
+        Agent Tools
+      </a>
+      <nav>
+        <a href="a-connectors.html" aria-current="page">Connectors</a>
+        <a href="a-activity.html">Activity</a>
+        <a href="a-machines.html">Machines</a>
+        <a href="a-server-setup.html">Server setup</a>
+      </nav>
+      <div class="find"><span class="icon i-find"></span>Find a service<kbd>/</kbd></div>
+      <button type="button" class="me" aria-label="Your account">A</button>
+    </header>
+    <main>
+      <a class="back" href="a-connectors.html"><span class="icon i-back"></span>Connectors</a>
+      <div class="title">
+        <span class="tile big" aria-hidden="true">Li</span>
+        <div>
+          <h1>Linear</h1>
+          <p class="state is-ok"><span class="mark ok"></span>Connected</p>
+        </div>
+      </div>
+
+      <section class="panel facts">
+        <dl>
+          <div><dt>Signed in as</dt><dd>Ada Moreno<br /><span class="muted">ada@example.com</span></dd></div>
+          <div><dt>Workspace</dt><dd>Fernwood</dd></div>
+          <div><dt>Connected</dt><dd>3 weeks ago</dd></div>
+          <div><dt>Last used</dt><dd>8 min ago</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel pad">
+        <h2>Settings</h2>
+        <div class="field">
+          <label for="team">Default team <span class="muted">Optional</span></label>
+          <input id="team" value="ENG" />
+          <p>A team's key or exact name. Used when an agent doesn't name a team.</p>
+        </div>
+        <button type="button" class="button wide">Save</button>
+      </section>
+
+      <section class="panel">
+        <div class="group">
+          <h2>Tools</h2>
+          <p>13</p>
+        </div>
+        <div class="kind">
+          <span class="effect destructive"></span>
+          <h3>Destructive</h3>
+          <p>Changes or removes something. Asks first.</p>
+        </div>
+        <ul class="names">
+          <li><code>linear_update_issue</code></li>
+          <li><code>linear_update_project</code></li>
+        </ul>
+        <div class="kind">
+          <span class="effect write"></span>
+          <h3>Write</h3>
+          <p>Only adds. Asks first.</p>
+        </div>
+        <ul class="names">
+          <li><code>linear_comment_on_issue</code></li>
+          <li><code>linear_create_issue</code></li>
+        </ul>
+        <div class="kind">
+          <span class="effect read"></span>
+          <h3>Read</h3>
+          <p>Only looks.</p>
+        </div>
+        <ul class="names">
+          <li><code>linear_get_issue</code></li>
+          <li><code>linear_get_project</code></li>
+          <li><code>linear_get_summary</code></li>
+          <li><code>linear_list_cycles</code></li>
+          <li><code>linear_list_issues</code></li>
+          <li><code>linear_list_my_issues</code></li>
+          <li><code>linear_list_projects</code></li>
+          <li><code>linear_list_teams</code></li>
+          <li><code>linear_search_issues</code></li>
+        </ul>
+      </section>
+
+      <section class="end">
+        <button type="button" class="button danger wide">Disconnect Linear</button>
+        <p>Your agents lose Linear right away. Your settings stay, and you can connect again at any time.</p>
+      </section>
+    </main>
+    <nav class="tabs">
+      <a href="a-connectors.html" aria-current="page"><span class="icon i-plug"></span>Connectors</a>
+      <a href="a-activity.html"><span class="icon i-pulse"></span>Activity</a>
+      <a href="a-machines.html"><span class="icon i-machine"></span>Machines</a>
+      <a href="a-server-setup.html"><span class="icon i-setup"></span>Server setup</a>
+    </nav>
+  </body>
+</html>

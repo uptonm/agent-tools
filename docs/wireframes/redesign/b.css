@@ -1,0 +1,357 @@
+/* Direction B, "Patch panel". Hardware modules on flat colour; orange means you're needed. */
+@font-face {
+  font-family: "Archivo";
+  src: url("fonts/archivo-latin-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+}
+:root {
+  --ground: #dfe3df;
+  --module: #f8f9f7;
+  --ink: #15181a;
+  --soft: #4b5357;
+  --seam: #c3c9c5;
+  --need: #ff6a2b;
+  --on: #11734b;
+  --gutter: max(40px, calc((100vw - 1200px) / 2));
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font:
+    400 15px / 21px "Archivo",
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+ul {
+  list-style: none;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+  height: 64px;
+  padding: 0 var(--gutter);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  font-size: 17px;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+header nav {
+  display: flex;
+  gap: 24px;
+  margin-right: auto;
+}
+header nav a {
+  padding: 12px 0;
+  color: var(--soft);
+  font-weight: 500;
+}
+header nav a[aria-current] {
+  box-shadow: inset 0 -3px var(--ink);
+  color: var(--ink);
+}
+.me {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -4px;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: var(--ink) padding-box;
+  color: var(--module);
+  font-weight: 700;
+}
+.intro {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 32px;
+  align-items: end;
+  padding: 40px var(--gutter) 36px;
+}
+h1 {
+  font-size: 68px;
+  font-stretch: 122%;
+  font-weight: 760;
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+}
+.intro p {
+  color: var(--soft);
+  font-size: 16px;
+  line-height: 23px;
+}
+.rack {
+  padding: 0 var(--gutter) 44px;
+}
+h2 {
+  margin-bottom: 12px;
+  font-size: 20px;
+  font-stretch: 116%;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.rack ul {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.module {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 196px;
+  padding: 18px;
+  border-radius: 5px;
+  background: var(--module);
+}
+.wide {
+  grid-column: span 2;
+}
+.letter {
+  margin-bottom: auto;
+  font-size: 40px;
+  font-stretch: 112%;
+  font-weight: 720;
+  line-height: 40px;
+  letter-spacing: -0.06em;
+}
+h3 {
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 680;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+}
+h3 a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.to {
+  max-width: 330px;
+  color: var(--soft);
+}
+.state {
+  font-weight: 640;
+}
+.ok .state {
+  color: var(--on);
+}
+.press {
+  position: relative;
+  border: 0;
+  font-family: inherit;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin-top: 14px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--module);
+  font-weight: 640;
+}
+.blank .press {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
+}
+.wide .press {
+  align-self: flex-start;
+  padding: 0 24px;
+}
+
+/* The socket, and what is in it */
+.port {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  overflow: visible;
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+.port .cable {
+  stroke-linecap: butt;
+  stroke-width: 11;
+}
+.port .hollow {
+  stroke: var(--soft);
+  stroke-dasharray: 3 5;
+  stroke-width: 4;
+}
+.port .frayed {
+  stroke-width: 2.5;
+}
+.ok .ring {
+  fill: var(--module);
+}
+.port .plug {
+  fill: var(--on);
+  stroke: none;
+}
+.port .tick {
+  stroke: #ffffff;
+}
+.port .bang {
+  stroke-width: 4;
+}
+.port .hole {
+  fill: var(--ink);
+  stroke: none;
+}
+.port .dash {
+  stroke-dasharray: 5 4;
+}
+
+/* Needs you */
+.out,
+.down {
+  background: var(--need);
+  --soft: #15181a;
+}
+.out .state,
+.down .state {
+  order: -1;
+  position: absolute;
+  top: 28px;
+  right: 70px;
+}
+
+/* The home lab sits on its own ground */
+.home {
+  padding-top: 32px;
+  background: #191d1f;
+  color: #f2f4f1;
+}
+.home .module:not(.down) {
+  --ink: #f2f4f1;
+  --soft: #b3bbb8;
+  background: #272c2f;
+}
+.home .down {
+  color: #15181a;
+}
+.home .state {
+  color: inherit;
+}
+.dead .letter,
+.dead .state {
+  color: #b3bbb8;
+}
+.tabs {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  :root {
+    --gutter: 12px;
+  }
+  header {
+    justify-content: space-between;
+    height: 56px;
+    padding: 0 8px 0 16px;
+  }
+  header nav {
+    display: none;
+  }
+  .me {
+    margin: 0;
+  }
+  .intro {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 18px 16px 24px;
+  }
+  h1 {
+    font-size: 50px;
+  }
+  h2 {
+    padding: 0 4px;
+  }
+  .rack {
+    padding-bottom: 28px;
+  }
+  .home {
+    padding-top: 24px;
+  }
+  .rack ul {
+    grid-template-columns: 1fr 1fr;
+  }
+  .module {
+    min-height: 164px;
+    padding: 14px;
+  }
+  .letter {
+    font-size: 34px;
+    line-height: 38px;
+  }
+  .port {
+    top: 14px;
+    right: 14px;
+  }
+  .out .state,
+  .down .state {
+    top: 23px;
+    right: 64px;
+  }
+  h3 {
+    margin-top: 16px;
+    font-size: 17px;
+    line-height: 22px;
+  }
+  .press,
+  .wide .press {
+    align-self: stretch;
+  }
+  .tabs {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 8px 12px 14px;
+    background: var(--module);
+  }
+  .tabs a {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    border-radius: 4px;
+    color: var(--soft);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .tabs a[aria-current] {
+    background: var(--ink);
+    color: var(--module);
+  }
+}
