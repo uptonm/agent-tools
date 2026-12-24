@@ -40,7 +40,9 @@ function inside(address: string, { linkTo, names }: Page): string | undefined {
   const url = found?.startsWith("/") ? URL.parse(found, HERE) : undefined;
   // And "/.//example.com" is a path here, but what's left of it isn't.
   if (url?.origin !== HERE || url.pathname.startsWith("//")) return;
-  return `${url.pathname}${url.search}${section ? `#${encodeURIComponent(section)}` : url.hash}`;
+  // It throws at half a character, which a text can have.
+  const hash = section && `#${encodeURIComponent(section.toWellFormed())}`;
+  return `${url.pathname}${url.search}${hash ?? url.hash}`;
 }
 
 /** With "ü" for "%C3%BC". Everything but letters and digits stays, and so does what looks like another one. */

@@ -1,0 +1,540 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { db } from "./client";
+import { repoFolders, repoLooks, repoTexts } from "./schema/repo-texts";
+import { digestOf, openValues, sealValues } from "./sealed-values";
+
+/** Every Markdown file in this folder of a repo is a spec. `kind` is what `suggestions` call them. */
+export const SPECS = { kind: "specs", folder: "docs/specs" } as const;
+
+/** How long the owner can still read the copy of a repo that's gone. */
+const DAYS_GONE = 30;
+/** A look that saves a whole repo sends this many rows at a time. */
+const ROWS_AT_ONCE = 500;
+
+type Transaction = Parameters<
+  Parameters<ReturnType<typeof db>["transaction"]>[0]
+>[0];
+
+const now = sql`now()`;
+/** So the next look at all repos doesn't wait. */
+const LONG_AGO = new Date(0);
+
+/** Which copy: one folder, such as `docs/specs`, in all repos of one user. */
+export interface Shelf {
+  readonly userId: string;
+  readonly folder: string;
+}
+
+/** The right to change a copy, until somebody else takes it. */
+export interface Turn extends Shelf {
+  readonly turn: string;
+}
+
+/** A text as the database has it. Only this file opens it. */
+export type Sealed = string & { readonly sealed: true };
+
+/** What GitHub says about a repo. */
+export interface RepoNow {
+  readonly id: number;
+  readonly name: string;
+  readonly branch: string;
+  readonly pushedAt: Date | null;
+  readonly isArchived: boolean;
+}
+
+export type Folder = Omit<typeof repoFolders.$inferSelect, "userId" | "folder">;
+
+/** What the list says about a file. */
+export interface About {
+  readonly path: string;
+  /** Null for one that was deleted in the repo. */
+  readonly blob: string | null;
+  /** Null for one that the owner never approved. */
+  readonly approvedBlob: string | null;
+  /** The one on top of its text. */
+  readonly heading: string | null;
+  /** Who changed it last. */
+  readonly by: string | null;
+  readonly changedIn: string | null;
+  readonly changedAt: Date | null;
+}
+
+/** One file with its texts. */
+export interface Copy extends About {
+  /** Null when there's none, or when it can't be shown. */
+  readonly text: Sealed | null;
+  /** What the owner last approved, while that's another text. */
+  readonly approved: Sealed | null;
+}
+
+/** Where a file is. */
+export interface FilePlace {
+  readonly repoId: number;
+  readonly path: string;
+}
+
+type Row = typeof repoTexts.$inferSelect;
+
+const onShelf = (
+  table: typeof repoLooks | typeof repoFolders | typeof repoTexts,
+  { userId, folder }: Shelf,
+) => and(eq(table.userId, userId), eq(table.folder, folder));
+
+const inRepo = (shelf: Shelf, repoId: number) =>
+  and(onShelf(repoTexts, shelf), eq(repoTexts.repoId, repoId));
+
+const isFolder = (shelf: Shelf, repoId: number) =>
+  and(onShelf(repoFolders, shelf), eq(repoFolders.repoId, repoId));
+
+/** By what's in it and not by its path, so a file that moves keeps its text. */
+const textLabel = (userId: string, repoId: number, blob: string) =>
+  `${userId}/repo-text/${repoId}/${blob}`;
+
+const aboutLabel = (
+  { userId, folder }: Shelf,
+  { repoId, path }: FilePlace,
+): string => `${userId}/repo-text-about/${folder}/${repoId}/${path}`;
+
+export const sealText = (
+  { userId }: Shelf,
+  repoId: number,
+  blob: string,
+  text: string,
+) => sealValues(textLabel(userId, repoId, blob), { text }) as Sealed;
+
+const openText = (
+  { userId }: Shelf,
+  repoId: number,
+  blob: string | null,
+  sealed: string | null,
+): string | undefined =>
+  blob === null || sealed === null
+    ? undefined
+    : openValues(textLabel(userId, repoId, blob), sealed).text;
+
+const aboutColumns = {
+  userId: repoTexts.userId,
+  folder: repoTexts.folder,
+  repoId: repoTexts.repoId,
+  path: repoTexts.path,
+  blob: repoTexts.blob,
+  approvedBlob: repoTexts.approvedBlob,
+  encryptedAbout: repoTexts.encryptedAbout,
+  changedIn: repoTexts.changedIn,
+  changedAt: repoTexts.changedAt,
+};
+
+function toAbout(row: Pick<Row, keyof typeof aboutColumns>): About {
+  const { path, blob, approvedBlob, changedIn, changedAt } = row;
+  const about = openValues(aboutLabel(row, row), row.encryptedAbout);
+  return {
+    ...{ path, blob, approvedBlob, changedIn, changedAt },
+    heading: about.heading ?? null,
+    by: about.by ?? null,
+  };
+}
+
+const toCopy = (row: Row): Copy => ({
+  ...toAbout(row),
+  text: row.encryptedText as Sealed | null,
+  approved: row.encryptedApproved as Sealed | null,
+});
+
+const toRow = (shelf: Shelf, repoId: number, copy: Copy): Row => {
+  const { path, blob, approvedBlob, heading, by, changedIn, changedAt } = copy;
+  return {
+    ...{ userId: shelf.userId, folder: shelf.folder, repoId, path },
+    ...{ blob, approvedBlob, changedIn, changedAt },
+    encryptedText: copy.text,
+    encryptedApproved: copy.approved,
+    encryptedAbout: sealValues(aboutLabel(shelf, { repoId, path }), {
+      ...(heading !== null && { heading }),
+      ...(by !== null && { by }),
+    }),
+  };
+};
+
+/**
+ * In a commit, it proves that the site saved this suggestion there: an agent
+ * can write commits too, and knows the ID of its suggestion.
+ */
+export const proofOf = (
+  { userId }: Shelf,
+  { repoId, path }: FilePlace,
+  suggestionId: string,
+): string =>
+  digestOf("saved in a repo", userId, `${repoId}`, path, suggestionId);
+
+/**
+ * Takes the right to change the copy from whoever has it. With `afterSeconds`,
+ * only if nobody looked for that long, and undefined when somebody did. With
+ * `isPartial`, it's for one repo, and the others are still to be looked at.
+ */
+export async function takeTurn(
+  { userId, folder }: Shelf,
+  { afterSeconds = 0, isPartial = false } = {},
+): Promise<Turn | undefined> {
+  const turn = randomUUID();
+  const lookedAt = isPartial ? LONG_AGO : now;
+  const taken = await db()
+    .insert(repoLooks)
+    .values({ userId, folder, turn, lookedAt })
+    .onConflictDoUpdate({
+      target: [repoLooks.userId, repoLooks.folder],
+      set: { turn, lookedAt },
+      setWhere: sql`${repoLooks.lookedAt} <= now() - make_interval(secs => ${afterSeconds})`,
+    })
+    .returning({ turn: repoLooks.turn });
+  return taken.length > 0 ? { userId, folder, turn } : undefined;
+}
+
+/** Changes the copy, or nothing and returns undefined when the turn is somebody else's by now. */
+const inTurn = <Result>(
+  turn: Turn,
+  run: (transaction: Transaction) => Promise<Result>,
+): Promise<Result | undefined> =>
+  db().transaction(async (transaction) => {
+    // Until the end, nobody else can take it.
+    const [own] = await transaction
+      .select({ turn: repoLooks.turn })
+      .from(repoLooks)
+      .where(and(onShelf(repoLooks, turn), eq(repoLooks.turn, turn.turn)))
+      .for("update");
+    return own ? run(transaction) : undefined;
+  });
+
+/** Of one user's repos, all that were there so far. Those that are gone too. */
+export async function listFolders(shelf: Shelf): Promise<Folder[]> {
+  const rows = await db()
+    .select()
+    .from(repoFolders)
+    .where(onShelf(repoFolders, shelf));
+  return rows.map(({ userId, folder, ...rest }) => rest);
+}
+
+/** Saves GitHub's whole list of repos. Says how each one was before, and which ones are gone. */
+export const noteRepos = (turn: Turn, repos: readonly RepoNow[]) =>
+  inTurn(turn, async (transaction) => {
+    const { userId, folder } = turn;
+    const rows = await transaction
+      .select()
+      .from(repoFolders)
+      .where(onShelf(repoFolders, turn));
+    const before = new Map(rows.map((row) => [row.repoId, row]));
+    const changed = repos.filter((repo) => {
+      const row = before.get(repo.id);
+      return (
+        !row ||
+        row.goneSince !== null ||
+        row.name !== repo.name ||
+        row.branch !== repo.branch ||
+        row.isArchived !== repo.isArchived
+      );
+    });
+    if (changed.length > 0) {
+      await transaction
+        .insert(repoFolders)
+        .values(
+          changed.map(({ id, name, branch, isArchived, pushedAt }) => ({
+            ...{ userId, folder, repoId: id, name, branch, isArchived },
+            // There's nothing to read before the first push.
+            readAt: pushedAt === null ? now : null,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [repoFolders.userId, repoFolders.folder, repoFolders.repoId],
+          set: {
+            name: sql`excluded.name`,
+            branch: sql`excluded.branch`,
+            isArchived: sql`excluded.is_archived`,
+            goneSince: null,
+          },
+        });
+    }
+    const there = new Set(repos.map(({ id }) => id));
+    await transaction
+      .update(repoFolders)
+      .set({ goneSince: now })
+      .where(
+        and(
+          onShelf(repoFolders, turn),
+          isNull(repoFolders.goneSince),
+          notInArray(repoFolders.repoId, [...there]),
+        ),
+      );
+    const gone = [...before.keys()].filter((id) => !there.has(id));
+    return { before, gone };
+  });
+
+async function saveCopies(
+  transaction: Transaction,
+  shelf: Shelf,
+  repoId: number,
+  copies: readonly Copy[],
+): Promise<void> {
+  for (let from = 0; from < copies.length; from += ROWS_AT_ONCE) {
+    await transaction
+      .insert(repoTexts)
+      .values(
+        copies
+          .slice(from, from + ROWS_AT_ONCE)
+          .map((copy) => toRow(shelf, repoId, copy)),
+      )
+      .onConflictDoUpdate({
+        target: [
+          repoTexts.userId,
+          repoTexts.folder,
+          repoTexts.repoId,
+          repoTexts.path,
+        ],
+        set: {
+          blob: sql`excluded.blob`,
+          encryptedText: sql`excluded.encrypted_text`,
+          encryptedAbout: sql`excluded.encrypted_about`,
+          approvedBlob: sql`excluded.approved_blob`,
+          encryptedApproved: sql`excluded.encrypted_approved`,
+          changedIn: sql`excluded.changed_in`,
+          changedAt: sql`excluded.changed_at`,
+        },
+      });
+  }
+}
+
+/** Up to where the copy of one repo is read. */
+export type ReadUpTo = Pick<Folder, "pushedAt" | "commit" | "tree">;
+
+/**
+ * Notes that a repo was read. `merge` gets all that the copy has of it, and
+ * returns all that it should have.
+ */
+export const saveFolder = (
+  turn: Turn,
+  repoId: number,
+  upTo: ReadUpTo,
+  merge?: (copies: readonly Copy[]) => readonly Copy[],
+) =>
+  inTurn(turn, async (transaction) => {
+    if (merge) {
+      const rows = await transaction
+        .select()
+        .from(repoTexts)
+        .where(inRepo(turn, repoId))
+        .for("update");
+      const before = rows.map(toCopy);
+      const after = merge(before);
+      const paths = new Set(after.map(({ path }) => path));
+      const over = before.filter(({ path }) => !paths.has(path));
+      if (over.length > 0) {
+        await transaction.delete(repoTexts).where(
+          and(
+            inRepo(turn, repoId),
+            inArray(
+              repoTexts.path,
+              over.map(({ path }) => path),
+            ),
+          ),
+        );
+      }
+      const known = new Set(before);
+      const changed = after.filter((copy) => !known.has(copy));
+      await saveCopies(transaction, turn, repoId, changed);
+    }
+    await transaction
+      .update(repoFolders)
+      .set({ ...upTo, readAt: now, problem: null })
+      .where(isFolder(turn, repoId));
+    return true;
+  });
+
+/** One commit that the site made in a repo. */
+export interface OwnCommit {
+  /** The one right before it. */
+  readonly onto: string;
+  readonly commit: string;
+}
+
+/**
+ * For one file, right after the site saved it in the repo. A look that's under
+ * way knows less than this, so it's overtaken. The next one reads the repo in
+ * any case. `change` gets what the copy has, and whether that's from right
+ * before this commit. It returns what the copy should have, or undefined to
+ * leave it to that look.
+ */
+export const changeCopy = (
+  shelf: Shelf,
+  { repoId, path }: FilePlace,
+  { onto, commit }: OwnCommit,
+  change: (copy: Copy | undefined, isNext: boolean) => Copy | undefined,
+): Promise<void> =>
+  db().transaction(async (transaction) => {
+    // Nobody makes a copy again that was deleted together with the connection.
+    await transaction
+      .update(repoLooks)
+      .set({ turn: randomUUID(), lookedAt: LONG_AGO })
+      .where(onShelf(repoLooks, shelf));
+    const [folder] = await transaction
+      .update(repoFolders)
+      .set({ pushedAt: null, tree: "" })
+      .where(isFolder(shelf, repoId))
+      .returning({ commit: repoFolders.commit });
+    if (!folder) return;
+    const [row] = await transaction
+      .select()
+      .from(repoTexts)
+      .where(and(inRepo(shelf, repoId), eq(repoTexts.path, path)))
+      .for("update");
+    const isNext = folder.commit === onto;
+    const changed = change(row && toCopy(row), isNext);
+    if (!changed) return;
+    await saveCopies(transaction, shelf, repoId, [changed]);
+    // Only together with the text, because the next save goes by it.
+    if (isNext) {
+      await transaction
+        .update(repoFolders)
+        .set({ commit })
+        .where(isFolder(shelf, repoId));
+    }
+  });
+
+/** Why a repo couldn't be read. The copy stays as it is, and the next look tries again. */
+export const noteProblem = (turn: Turn, repoId: number, problem: string) =>
+  inTurn(turn, async (transaction) => {
+    await transaction
+      .update(repoFolders)
+      .set({ problem })
+      .where(isFolder(turn, repoId));
+    return true;
+  });
+
+/** All files, or those of one repo, without their texts. */
+export async function listAbout(
+  shelf: Shelf,
+  repoId?: number,
+): Promise<(About & FilePlace)[]> {
+  const rows = await db()
+    .select(aboutColumns)
+    .from(repoTexts)
+    .where(
+      repoId === undefined ? onShelf(repoTexts, shelf) : inRepo(shelf, repoId),
+    );
+  return rows.map((row) => ({ ...toAbout(row), repoId: row.repoId }));
+}
+
+/**
+ * One file with its text, and with what the owner approved if that's another
+ * one. `commit` is the one that the copy of its repo is from, whether or not
+ * there's such a file. It's null while nothing was read, and for an empty repo.
+ */
+export async function readCopy(shelf: Shelf, { repoId, path }: FilePlace) {
+  // In one step, or a look could come between the two.
+  const [found] = await db()
+    .select({ commit: repoFolders.commit, row: repoTexts })
+    .from(repoFolders)
+    .leftJoin(
+      repoTexts,
+      and(
+        eq(repoTexts.userId, repoFolders.userId),
+        eq(repoTexts.folder, repoFolders.folder),
+        eq(repoTexts.repoId, repoFolders.repoId),
+        eq(repoTexts.path, path),
+      ),
+    )
+    .where(isFolder(shelf, repoId));
+  const { commit = null, row } = found ?? {};
+  if (!row) return { commit, copy: undefined };
+  const { blob, approvedBlob, encryptedText, encryptedApproved } = row;
+  const copy = {
+    ...toAbout(row),
+    repoId,
+    text: openText(shelf, repoId, blob, encryptedText),
+    approved: openText(shelf, repoId, approvedBlob, encryptedApproved),
+  };
+  return { commit, copy };
+}
+
+/** The texts of these files as they are now, by the ID of what's in them. */
+export async function readTexts(
+  shelf: Shelf,
+  places: readonly FilePlace[],
+): Promise<{ repoId: number; blob: string; text: string }[]> {
+  const byRepo = Map.groupBy(places, ({ repoId }) => repoId);
+  if (byRepo.size === 0) return [];
+  const { repoId, path, blob, encryptedText } = repoTexts;
+  const rows = await db()
+    .select({ repoId, blob, encryptedText })
+    .from(repoTexts)
+    .where(
+      and(
+        onShelf(repoTexts, shelf),
+        or(
+          ...[...byRepo].map(([id, inIt]) =>
+            and(
+              eq(repoId, id),
+              inArray(
+                path,
+                inIt.map((each) => each.path),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  return rows.flatMap((row) => {
+    const text = openText(shelf, row.repoId, row.blob, row.encryptedText);
+    return text === undefined || row.blob === null
+      ? []
+      : [{ repoId: row.repoId, blob: row.blob, text }];
+  });
+}
+
+/**
+ * The owner accepts a file as they saw it, by the ID of what's in it, or that
+ * it's gone. False when it isn't like that any more, and then nothing changes.
+ */
+export async function acceptCopy(
+  shelf: Shelf,
+  { repoId, path }: FilePlace,
+  blob: string | null,
+): Promise<boolean> {
+  const isFile = and(inRepo(shelf, repoId), eq(repoTexts.path, path));
+  const accepted =
+    blob === null
+      ? await db()
+          .delete(repoTexts)
+          .where(and(isFile, isNull(repoTexts.blob)))
+          .returning({ path: repoTexts.path })
+      : await db()
+          .update(repoTexts)
+          .set({ approvedBlob: blob, encryptedApproved: null })
+          .where(and(isFile, eq(repoTexts.blob, blob)))
+          .returning({ path: repoTexts.path });
+  return accepted.length > 0;
+}
+
+/** Everybody who ever looked at such a folder. */
+export async function listLookers(folder: string): Promise<string[]> {
+  const rows = await db()
+    .select({ userId: repoLooks.userId })
+    .from(repoLooks)
+    .where(eq(repoLooks.folder, folder));
+  return rows.map(({ userId }) => userId);
+}
+
+/** Together with the connection to GitHub. A look that's under way then saves nothing any more. */
+export async function forgetRepoTexts(
+  transaction: Transaction,
+  userId: string,
+): Promise<void> {
+  await transaction.delete(repoLooks).where(eq(repoLooks.userId, userId));
+  await transaction.delete(repoFolders).where(eq(repoFolders.userId, userId));
+}
+
+/** Deletes the copy of repos that are gone for long enough. */
+export async function tidyRepoTexts(): Promise<void> {
+  await db()
+    .delete(repoFolders)
+    .where(
+      sql`${repoFolders.goneSince} < now() - make_interval(days => ${DAYS_GONE})`,
+    );
+}

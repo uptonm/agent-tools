@@ -1,0 +1,183 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  connect,
+  github,
+  proposeText,
+  readHead,
+  type SavedText,
+  saveText,
+  toProposeIn,
+  toSaveIn,
+} from "@agent-tools/github";
+import { ToolError } from "@agent-tools/internal";
+import { toolContext } from "../calls/tool-context";
+import {
+  changeCopy,
+  type FilePlace,
+  type Folder,
+  listFolders,
+  readCopy,
+  type Shelf,
+  sealText,
+} from "../db/repo-texts";
+import { note } from "../server/note";
+import type { Proposed } from "../suggestions/home";
+import { mergeOwn } from "./merge";
+import { approvedHeading, commitTitle, headingOf } from "./title";
+
+/** Refused so often although nobody pushed: a rule of the repo is against it. */
+const REFUSALS = 3;
+const BETWEEN_TRIES_MS = 500;
+/** Others can push at that very moment. */
+const TRIES = 4;
+
+/** A repo where something can be saved. */
+export async function openRepo(shelf: Shelf, repoId: number): Promise<Folder> {
+  const repo = (await listFolders(shelf)).find((one) => one.repoId === repoId);
+  if (!repo || repo.goneSince) {
+    throw new ToolError(
+      "not_found",
+      "There's no such repo, or the GitHub App can't see it any more.",
+    );
+  }
+  if (repo.isArchived) {
+    throw new ToolError(
+      "not_allowed",
+      `${repo.name} is archived, so nothing can be saved there.`,
+    );
+  }
+  if (!repo.readAt) {
+    throw new ToolError("upstream", `${repo.name} hasn't been read yet.`);
+  }
+  return repo;
+}
+
+/** One file in such a repo, as of the commit that the copy is from. */
+export async function openFile(shelf: Shelf, at: FilePlace) {
+  const [repo, { commit, copy }] = await Promise.all([
+    openRepo(shelf, at.repoId),
+    readCopy(shelf, at),
+  ]);
+  if (commit === null) {
+    throw new ToolError(
+      "not_allowed",
+      `${repo.name} is empty, so nothing can be saved there. It needs a first commit.`,
+    );
+  }
+  return { repo, commit, copy };
+}
+
+export interface NewText {
+  /** The commit that it's made from. */
+  readonly onto: string;
+  /** What was in the file then, by its ID. Null for a new file. */
+  readonly from: string | null;
+  readonly text: string;
+  /** Nothing in it may be an agent's words: a commit stays, and others read it. */
+  readonly title: string;
+  /** The same for the lines below it. */
+  readonly lines: readonly string[];
+  /** For a pull request, in case the repo takes no commit. Another one for each new text. */
+  readonly branch: string;
+}
+
+/**
+ * One commit on the main branch of a repo, and the copy has it right after.
+ * Only for what the owner said yes to.
+ *
+ * GitHub takes it only right after the commit that it's made from. So when
+ * anybody has pushed anything since, nothing is saved, and this returns false.
+ * A try can hang and arrive at any time, and it's no different then: also when
+ * the file is back to what it was, the repo isn't back at that commit.
+ *
+ * When a rule of the repo is against it, it's in a pull request instead.
+ */
+export async function saveInRepo(
+  shelf: Shelf,
+  { repoId, path }: FilePlace,
+  { onto, from, text, title, lines, branch }: NewText,
+): Promise<boolean | Proposed> {
+  const repo = await openRepo(shelf, repoId);
+  const context = toolContext(shelf.userId, github);
+  const { client } = await connect(context, toSaveIn(repoId));
+  const file = { path, text, title, more: lines.join("\n") };
+  for (let refusals = 0; ; refusals++) {
+    const head = await readHead(client, repo.name);
+    if (head.commit !== onto) return false;
+    if (refusals === REFUSALS) {
+      // Only now, because the App may do the rest without being allowed to open one.
+      const proposing = await connect(context, toProposeIn(repoId));
+      const link = await proposeText(proposing.client, repo.name, head, {
+        ...{ ...file, branch },
+        about:
+          "The owner said yes to this in Agent Tools. It's here because this repo takes no commits on its main branch.",
+      });
+      return { link };
+    }
+    const saved = await saveText(client, repo.name, head, file);
+    if (saved) {
+      await noteOwn(shelf, { repoId, path }, { onto, from, text, saved });
+      return true;
+    }
+    await sleep(BETWEEN_TRIES_MS);
+  }
+}
+
+/** Into the copy. It's saved, whatever happens to that. The next look would only mark it. */
+const noteOwn = (
+  shelf: Shelf,
+  at: FilePlace,
+  {
+    onto,
+    from,
+    text,
+    saved,
+  }: Pick<NewText, "onto" | "from" | "text"> & { saved: SavedText },
+): Promise<void> =>
+  note("the copy of a text in a repo", () => {
+    const { blob, commit, by, at: changedAt } = saved;
+    const own = {
+      ...{ path: at.path, from, blob },
+      text: sealText(shelf, at.repoId, blob, text),
+      heading: headingOf(text),
+      last: { by, changedAt, changedIn: commit },
+    };
+    return changeCopy(shelf, at, { onto, commit }, (copy, isNext) =>
+      mergeOwn(copy, own, isNext),
+    );
+  });
+
+/**
+ * Makes a file what the owner last approved, by what they saw: the ID of
+ * what's in it, or null when it was deleted. False when that isn't how it is
+ * any more. `refresh` brings the copy of its repo up to date.
+ */
+export async function putBack(
+  shelf: Shelf,
+  at: FilePlace,
+  blob: string | null,
+  refresh: () => Promise<void>,
+): Promise<boolean | Proposed> {
+  for (let left = TRIES; left > 0; left--) {
+    const { commit, copy } = await openFile(shelf, at);
+    // Somebody was faster, such as this one a moment ago.
+    if (copy?.blob && copy.blob === copy.approvedBlob) return true;
+    if (!copy?.approvedBlob || copy.blob !== blob) return false;
+    if (copy.approved === undefined) {
+      throw new ToolError(
+        "invalid_input",
+        "What you approved is too long to be put back here. Do it in the repo.",
+      );
+    }
+    const isBack = await saveInRepo(shelf, at, {
+      ...{ onto: commit, from: blob, text: copy.approved },
+      title: commitTitle("Put back", approvedHeading(copy), "text"),
+      lines: [],
+      // The same for a second press, and another one after the next change.
+      branch: `agent-tools/put-back-${copy.changedIn ?? copy.approvedBlob}`,
+    });
+    if (isBack !== false) return isBack;
+    await refresh();
+  }
+  throw new ToolError("upstream", "Others are pushing to this repo right now.");
+}

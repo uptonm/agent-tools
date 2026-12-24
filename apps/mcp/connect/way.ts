@@ -1,10 +1,13 @@
 import type { Connector } from "@agent-tools/internal";
+import type { OneRequest } from "../db/suggestions";
 
 /** What the Connectors page then says. */
 export interface Disconnected {
   text: string;
   /** Where to go on, at the service. */
   link?: string;
+  /** What the owner has nothing left to decide about, for `withdrawEmpty`. */
+  empty?: readonly OneRequest[];
 }
 
 /** One way to connect a service. All three throw a ToolError that says what went wrong. */

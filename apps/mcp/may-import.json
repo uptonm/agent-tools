@@ -74,12 +74,21 @@
     "connect/renew",
     "db",
     "db/decisions",
-    "decisions/carry-out"
+    "decisions/carry-out",
+    "repo-texts/daily"
   ],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
   "public": [],
+  "repo-texts": [
+    "calls/tool-context",
+    "db/repo-texts",
+    "packages/github",
+    "server",
+    "suggestions",
+    "texts"
+  ],
   "server": [],
   "services": ["packages/catalog", "packages/design-kit"],
   "suggestions": [

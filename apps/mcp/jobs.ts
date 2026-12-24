@@ -6,6 +6,7 @@ import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
+import { lookAtAll } from "./repo-texts/daily";
 
 /**
  * What the site does by itself, each when it's due: `clock` runs them. Anybody
@@ -20,5 +21,6 @@ export const jobs: readonly Job[] = [
   daily("renew-sign-ins", renewSignIns),
   daily("tidy-decisions", tidyDecisions),
   daily("tidy-suggestions", tidySuggestions),
+  daily("look-at-repos", lookAtAll),
   { name: "decisions", due: nextTime, run: runDue },
 ];

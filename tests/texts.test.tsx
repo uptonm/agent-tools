@@ -256,6 +256,10 @@ test("a link on this site goes only where the page knows something", () => {
   expect(html("[memory.md](memory.md)", known)).toBe(
     '<p><a href="/specs/memory">memory.md</a></p>',
   );
+  // Half a character has no place in an address.
+  expect(html("[M](memory.md#\ud800)", known)).toContain(
+    'href="/specs/memory#section-%EF%BF%BD"',
+  );
   expect(html("[a](https://example.com/a)", known)).toContain(
     'href="https://example.com/a"',
   );

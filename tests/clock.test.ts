@@ -622,6 +622,7 @@ test("the site's own jobs are the daily ones and the decisions", async () => {
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-suggestions",
+    "look-at-repos",
     "decisions",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
@@ -634,6 +635,7 @@ test("the site's own jobs are the daily ones and the decisions", async () => {
     "select name from jobs where ran_at is not null and failed_at is null and held_until is null order by name",
   );
   expect(rows.map(({ name }) => name)).toEqual([
+    "look-at-repos",
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-machine-requests",
