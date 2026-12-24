@@ -66,10 +66,15 @@ export async function bring(form: FormData) {
   };
   const tried = await tryValues(userId, connector, values);
   if (!tried.ok) {
+    const { code, message } = tried.error;
+    const isRefused =
+      code === "unauthorized" && keyPage?.bringsBack.length === 1;
     redirect(
       draftPath(userId, {
         service,
-        text: tried.error.message,
+        text: isRefused
+          ? `${message} Copy it again, or make a new one.`
+          : message,
         tone: "danger",
         chosen,
         entered: withoutSecrets(connector, brought),
@@ -79,7 +84,7 @@ export async function bring(form: FormData) {
   await changeFields(userId, service, () => replaceWith(connector, values));
   redirect(
     noticePath(userId, pathOf(service), {
-      text: `${label} is connected.`,
+      text: `${label} is connected`,
       facts: factsOf(tried.output),
     }),
   );

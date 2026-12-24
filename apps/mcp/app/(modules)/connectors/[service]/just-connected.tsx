@@ -16,7 +16,8 @@ export async function JustConnected({
   notice: Notice;
 }) {
   const next = runsOn === "home-box" && (await nextAtHome(userId, service));
-  const found = facts.flatMap((fact) => headlineOf(Object.fromEntries([fact])));
+  // How much is there says the most: "42 connected devices".
+  const count = facts.find(([, value]) => /^\d+$/.test(value)) ?? facts[0];
   return (
     <div role="status">
       <Card>
@@ -40,7 +41,7 @@ export async function JustConnected({
             )
           }
         >
-          {found.join(" · ")}
+          {count && headlineOf(Object.fromEntries([count]))}
         </SuccessState>
       </Card>
     </div>

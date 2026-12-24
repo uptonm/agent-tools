@@ -33,6 +33,8 @@
 .address {
   font-family: var(--font-mono);
   font-weight: 400;
+  /* Joined, the slashes look as if there were a space before them. */
+  font-variant-ligatures: none;
   color: var(--text-strong);
   overflow-wrap: anywhere;
 }
@@ -41,18 +43,31 @@
   color: var(--text-muted);
 }
 
-.quiet > span {
-  display: block;
+.lines,
+.quiet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
-.quiet svg {
-  margin-right: var(--space-6);
-  vertical-align: -2px;
-}
-
-.lines {
-  margin: 0;
+.lines > p {
+  position: relative;
   padding-left: var(--space-16);
+}
+
+.lines > p::before {
+  content: "";
+  position: absolute;
+  top: 0.65em;
+  left: var(--space-4);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.again {
+  margin-top: var(--space-8);
 }
 
 .actions {

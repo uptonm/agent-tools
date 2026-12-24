@@ -28,12 +28,12 @@ export const unifi: HomeBoxConnector = {
   keyPage: {
     open: "/network/default/integrations/",
     steps: [
-      "Sign in as the console’s owner or as a Super Admin. Others may not see this page.",
-      "Press Create New API Key and name it Agent Tools. A read-only key can’t change anything.",
+      "Sign in as the console’s owner or as a Super Admin.",
+      "Press Create New API Key. Name it Agent Tools, and don’t make it read-only.",
       "Copy the key. UniFi shows it only once.",
     ],
     elsewhere:
-      "On an older version, it's in Network under Settings, Control Plane, Integrations.",
+      "Not there? Older versions have it under Settings, Control Plane, Integrations.",
     bringsBack: ["apiKey"],
   },
   find: {

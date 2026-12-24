@@ -43,13 +43,12 @@ export function Steps({
 }) {
   const [current, setCurrent] = useState(start);
   const list = useRef<HTMLDivElement>(null);
-  const isFirst = current === start && !hasMoved;
   useEffect(() => {
-    if (isFirst) return;
+    if (current === start && !hasMoved) return;
     list.current
-      ?.querySelector<HTMLElement>(`[aria-current="step"] .main-action`)
+      ?.querySelector<HTMLElement>('[aria-current="step"] .main-action')
       ?.focus();
-  }, [isFirst]);
+  }, [current, start, hasMoved]);
   const shown = steps.map(({ title, todo, done }, at) => {
     if (at === current) return { title };
     if (at < current) return { title, description: done };

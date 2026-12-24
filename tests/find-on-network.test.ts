@@ -326,7 +326,9 @@ test("UniFi in three steps: where it is, its key, and back with that", async () 
   expect(link).toContain('rel="noreferrer"');
 
   const wrong = await submit(BRING_KEY, { apiKey: "wrong-key" }, chosen.path);
-  expect(wrong.text).toContain("Not connected yet");
+  expect(wrong.text).toContain(
+    "Not connected yet UniFi rejected the API key. Copy it again, or make a new one.",
+  );
   expect(wrong.text).toContain("Press Create New API Key");
   expect(await savedFields()).toEqual([]);
 
@@ -336,7 +338,7 @@ test("UniFi in three steps: where it is, its key, and back with that", async () 
     { apiKey: UNIFI_KEY, address: beszel.address, site: "elsewhere" },
     wrong.path,
   );
-  expect(done.text).toContain("UniFi is connected.");
+  expect(done.text).toContain("UniFi is connected");
   expect(done.text).toContain("121 connected devices");
   expect(done.text).toContain("Next: UniFi Protect");
   expect(await savedFields()).toEqual([

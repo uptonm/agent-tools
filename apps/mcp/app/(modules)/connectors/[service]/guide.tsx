@@ -1,4 +1,8 @@
-import { Icon, InlineAlert, TextLink } from "@agent-tools/design-kit";
+import {
+  Button,
+  ExternalLinkButton,
+  InlineAlert,
+} from "@agent-tools/design-kit";
 import {
   addressFields,
   type Connector,
@@ -37,7 +41,7 @@ export function Guide(props: Props) {
       title: "Get the key",
       ...(isPlaced && {
         todo: <GetKey {...props} />,
-        done: <Lines {...props} />,
+        done: <GotKey {...props} />,
       }),
     },
     { title: "Bring it back", ...(isPlaced && { todo: <Bring {...props} /> }) },
@@ -89,8 +93,8 @@ function Find({ connector, draft, sealed }: Props) {
               </p>
               {!isTrusted && (
                 <p className={styles.quiet}>
-                  Its certificate is its own, which is normal at home. If you go
-                  on, Home Connection accepts it at this address.
+                  It made its own certificate, which is normal at home. If you
+                  go on, Home Connection accepts it at this address.
                 </p>
               )}
               <SubmitButton
@@ -151,10 +155,10 @@ function Find({ connector, draft, sealed }: Props) {
 function Chosen({ connector: { service }, draft }: Props) {
   return (
     <>
-      <span className={styles.address}>{draft?.chosen?.address}</span>{" "}
-      <TextLink href={pathOf(service)} inline>
+      <span className={styles.address}>{draft?.chosen?.address}</span>
+      <Button href={pathOf(service)} size="sm" variant="ghost">
         Change
-      </TextLink>
+      </Button>
     </>
   );
 }
@@ -165,20 +169,36 @@ function pageOf({ connector: { label }, keyPage: { open }, draft }: Props) {
   return deviceAddress({ label, address: draft?.chosen?.address ?? "" }, open);
 }
 
-/** What to do on that page. Stays there for whoever comes back to look. */
-function Lines(props: Props) {
+/** What to do on that page. */
+function Lines({ steps }: { steps: readonly string[] }) {
+  return (
+    // The kit's stepper would take real list items for steps of its own.
+    // biome-ignore lint/a11y/useSemanticElements: see above.
+    <div role="list" className={styles.lines}>
+      {steps.map((line) => (
+        // biome-ignore lint/a11y/useSemanticElements: see above.
+        <p key={line} role="listitem">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Stays there while the user is away, and may come back to look what to press. */
+function GotKey(props: Props) {
   const { connector, keyPage } = props;
   return (
     <>
-      <ul className={styles.lines}>
-        {keyPage.steps.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      <Lines steps={keyPage.steps} />
       {keyPage.elsewhere && <p>{keyPage.elsewhere}</p>}
-      <TextLink href={pageOf(props)} external>
+      <ExternalLinkButton
+        href={pageOf(props)}
+        size="sm"
+        className={styles.again}
+      >
         {`Open ${connector.label} again`}
-      </TextLink>
+      </ExternalLinkButton>
     </>
   );
 }
@@ -193,11 +213,7 @@ function GetKey(props: Props) {
   const isLocal = runsOn === "home-box";
   return (
     <div className={styles.step}>
-      <ul className={styles.lines}>
-        {steps.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      <Lines steps={steps} />
       {draft?.chosen?.isTrusted === false && (
         <InlineAlert title="Your browser will warn you first">
           {`It doesn’t know ${label}’s own certificate. Press Advanced or Show Details, then go on to the page.`}
@@ -207,15 +223,12 @@ function GetKey(props: Props) {
         <OpenPage href={pageOf(props)}>{`Open ${label}`}</OpenPage>
         <HaveIt />
       </div>
-      <p className={styles.quiet}>
+      <div className={styles.quiet}>
+        {elsewhere && <p>{elsewhere}</p>}
         {isLocal && (
-          <span>
-            <Icon name="home" size={14} />
-            Opens only while this device is on your home network.
-          </span>
+          <p>It only opens while this device is on your home network.</p>
         )}
-        {elsewhere && <span>{elsewhere}</span>}
-      </p>
+      </div>
     </div>
   );
 }
