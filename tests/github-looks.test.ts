@@ -340,6 +340,21 @@ test("get_run_log ends with the error that broke the job", async () => {
   expect(whole.jobs[0].log).toStartWith("##[group]Run bun test\ntest 0 passed");
 });
 
+test("the way from all repos to a failed build needs no name and no ID", async () => {
+  const { repos } = await call("list_repos", { limit: 200 });
+  const withRuns = await Promise.all(
+    repos.map(async ({ nameWithOwner: repo }: { nameWithOwner: string }) => {
+      const failed = { repo, status: "failure" };
+      const found = await call("list_runs", failed).catch(() => ({ runs: [] }));
+      return found.runs.map(({ id }: { id: number }) => ({ repo, run: id }));
+    }),
+  );
+  const [failed] = withRuns.flat();
+  expect(failed).toEqual({ repo: REPO, run: 900 });
+  const { jobs } = await call("get_run_log", failed);
+  expect(jobs[0].log).toEndWith("exit code 1.");
+});
+
 test("get_run_log reads three failed jobs, or the one that's asked for", async () => {
   const many = await call("get_run_log", { run: 902, lines: 1 });
   expect(many.jobs.map(({ id }: { id: number }) => id)).toEqual([5, 6, 7]);

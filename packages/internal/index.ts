@@ -100,13 +100,13 @@ export { requestJson } from "./http";
 export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
-export { definePlannedTool, type Plan, type PlannedTool } from "./planned";
 export {
   describeChanges,
   type FieldChange,
   type Plan,
   planned,
 } from "./plan";
+export { definePlannedTool, type PlannedTool } from "./planned";
 export {
   type DeviceSearch,
   hasManifest,

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { GithubClient } from "../client";
 import { nameOf, pathOf, type Repo } from "../refs";
 import { runSchema, toRun } from "./list-runs";
+import { takeItems } from "./pages";
 
 const MAX_JOBS = 100;
 
@@ -11,25 +12,18 @@ const detailSchema = runSchema.extend({
   head_sha: z.string(),
 });
 
-const jobsSchema = z.object({
-  total_count: z.int(),
-  jobs: z.array(
-    z.object({
-      id: z.int(),
-      name: z.string(),
-      status: z.string(),
-      conclusion: z.string().nullable(),
-      started_at: z.string().nullable(),
-      completed_at: z.string().nullable(),
-      html_url: z.string().nullable(),
-      steps: z
-        .array(z.object({ name: z.string(), conclusion: z.string().nullish() }))
-        .default([]),
-    }),
-  ),
+const jobSchema = z.object({
+  id: z.int(),
+  name: z.string(),
+  status: z.string(),
+  conclusion: z.string().nullable(),
+  started_at: z.string().nullable(),
+  completed_at: z.string().nullable(),
+  html_url: z.string().nullable(),
+  steps: z
+    .array(z.object({ name: z.string(), conclusion: z.string().nullish() }))
+    .default([]),
 });
-
-type Job = z.output<typeof jobsSchema>["jobs"][number];
 
 /** For a job or one of its steps. */
 export const hasFailed = ({
@@ -38,18 +32,26 @@ export const hasFailed = ({
   conclusion?: string | null | undefined;
 }) => conclusion === "failure" || conclusion === "timed_out";
 
-export const failedSteps = ({ steps }: Job) =>
+export const failedSteps = ({ steps }: z.output<typeof jobSchema>) =>
   steps.filter(hasFailed).map(({ name }) => name);
 
 const whatRun = (repo: Repo, id: number) =>
   `workflow run ${id} in ${nameOf(repo)}`;
 
 /** Those of the newest attempt. */
-export const listJobs = (client: GithubClient, repo: Repo, id: number) =>
-  client.get({
-    path: `${pathOf(repo)}/actions/runs/${id}/jobs?per_page=${MAX_JOBS}`,
-    what: whatRun(repo, id),
-    response: jobsSchema,
+export const listJobs = (
+  client: GithubClient,
+  repo: Repo,
+  id: number,
+  limit: number,
+) =>
+  takeItems(limit, async (page) => {
+    const { jobs } = await client.get({
+      path: `${pathOf(repo)}/actions/runs/${id}/jobs?${new URLSearchParams(page)}`,
+      what: whatRun(repo, id),
+      response: z.object({ jobs: z.array(jobSchema) }),
+    });
+    return jobs;
   });
 
 function secondsBetween(start?: string | null, end?: string | null) {
@@ -58,13 +60,13 @@ function secondsBetween(start?: string | null, end?: string | null) {
 }
 
 export async function getRun(client: GithubClient, repo: Repo, id: number) {
-  const [run, { jobs, total_count }] = await Promise.all([
+  const [run, { items: jobs, hasMore }] = await Promise.all([
     client.get({
       path: `${pathOf(repo)}/actions/runs/${id}`,
       what: whatRun(repo, id),
       response: detailSchema,
     }),
-    listJobs(client, repo, id),
+    listJobs(client, repo, id, MAX_JOBS),
   ]);
   const startedAt = run.run_started_at ?? null;
   return {
@@ -85,6 +87,6 @@ export async function getRun(client: GithubClient, repo: Repo, id: number) {
       durationSeconds: secondsBetween(job.started_at, job.completed_at),
       url: job.html_url,
     })),
-    jobsTruncated: total_count > jobs.length,
+    jobsTruncated: hasMore,
   };
 }

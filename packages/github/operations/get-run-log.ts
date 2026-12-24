@@ -7,6 +7,8 @@ import { failedSteps, hasFailed, listJobs } from "./get-run";
 
 /** One broken change can fail a job for each version of everything. Their logs say the same. */
 const MAX_LOGS = 3;
+/** To look for the failed ones in. */
+const MAX_JOBS = 1000;
 /** For each job. */
 const MAX_TEXT = 60_000;
 
@@ -49,7 +51,7 @@ export async function getRunLog(
   run: number,
   { job, lines }: Options,
 ) {
-  const { jobs } = await listJobs(client, repo, run);
+  const { items: jobs } = await listJobs(client, repo, run, MAX_JOBS);
   const chosen = jobs.filter((each) =>
     job === undefined ? hasFailed(each) : each.id === job,
   );
