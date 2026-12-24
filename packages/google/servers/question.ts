@@ -22,7 +22,8 @@ const requestSchema = z.object({
   method: z.literal("elicitation/create"),
   params: z.object({
     mode: z.literal("form").default("form"),
-    message: z.string(),
+    // More than anybody reads on a phone before they decide.
+    message: z.string().max(20_000),
     requestedSchema: z.object({
       properties: z.record(
         z.string(),

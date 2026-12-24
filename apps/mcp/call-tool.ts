@@ -4,7 +4,7 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import { requestApproval } from "./approvals/request";
+import { requestApproval, runUnlessAsked } from "./approvals/request";
 import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import type { Via } from "./db/schema";
@@ -39,8 +39,22 @@ export function callTool(
     let approvalId: string | undefined;
     let question: TerminalQuestion | undefined;
 
-    /** Only a CLI has somebody in front of it. Everybody else gets the question as the error that it is. */
+    /** What the agent hears instead of an answer, while its owner has to decide. */
+    function waitFor(request: { id: string; message: string }): never {
+      approvalId = request.id;
+      throw new ToolError("approval_required", request.message);
+    }
+
+    /**
+     * A service may ask the owner something before it does this. An agent's
+     * owner finds that in Approvals, and a CLI has somebody in front of it.
+     * Everybody else gets the question as the error that it is.
+     */
     async function runFor({ userId }: Caller, found: FoundTool) {
+      if (caller.kind === "agent" && isConfirmed(input)) {
+        const ran = await runUnlessAsked(caller, found, input);
+        return "output" in ran ? ran.output : waitFor(ran.request);
+      }
       if (caller.kind !== "machine" || via !== "cli") {
         return runTool(userId, found, input);
       }
@@ -70,9 +84,7 @@ export function callTool(
           // Set again, so that this can only ever be the tool's own refusal.
           return runTool(userId, found, { ...Object(input), confirm: false });
         }
-        const request = await requestApproval(caller, found, input);
-        approvalId = request.id;
-        throw new ToolError("approval_required", request.message);
+        return waitFor(await requestApproval(caller, found, input));
       }
       throw notAllowed(caller, name);
     }, knownName(name));

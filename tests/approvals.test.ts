@@ -119,6 +119,10 @@ async function see(id: string) {
 const approve = async (id: string) =>
   app.approve(OWNER, id, (await see(id)).seen);
 
+/** For a request without a question from the service. */
+const start = (id: string) =>
+  app.startRequest({ userId: OWNER, id, encryptedQuestion: null });
+
 async function rowOf(id: string) {
   const { rows } = await database.query(
     "select * from approvals where id = $1",
@@ -290,7 +294,7 @@ test("a request runs out after a day", async () => {
   });
   await wait(id, "2 minutes");
   // Even before anything tidied up.
-  expect(await app.startRequest(OWNER, id)).toBe(false);
+  expect(await start(id)).toBeUndefined();
   expect(await app.approve(OWNER, id, seen)).toEqual({ status: "expired" });
   expect(await answerFor(agent, id)).toMatchObject({
     output: { status: "expired" },
@@ -337,8 +341,8 @@ test("a server that stops halfway leaves a call that may have run, and nothing r
   const id = await ask(agent);
   const { seen } = await see(id);
   // What is left when the server stops right after it started.
-  expect(await app.startRequest(OWNER, id)).toBe(true);
-  expect(await app.startRequest(OWNER, id)).toBe(false);
+  expect(await start(id)).toBeString();
+  expect(await start(id)).toBeUndefined();
   expect(await app.approve(OWNER, id, seen)).toEqual({ status: "running" });
   expect(await ask(agent)).toBe(id);
   expect(await answerFor(agent, id)).toMatchObject({
@@ -367,7 +371,7 @@ test("a server that stops halfway leaves a call that may have run, and nothing r
 test("an answer that comes after all still counts", async () => {
   const agent = await addAgent();
   const id = await ask(agent);
-  await app.startRequest(OWNER, id);
+  await start(id);
   await wait(id, "11 minutes");
   await app.tidyRequests();
   const request = await app.readRequest(OWNER, id);

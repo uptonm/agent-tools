@@ -257,6 +257,8 @@ export const approvals = pgTable(
     status: text("status").$type<ApprovalStatus>().notNull().default("waiting"),
     /** Null once it can't run any more. */
     encryptedInput: text("encrypted_input"),
+    /** What the service itself asks the owner before it does this. Null while nothing is open. */
+    encryptedQuestion: text("encrypted_question"),
     /** Null until it ran, and again soon after the agent got it. */
     encryptedResult: text("encrypted_result"),
     createdAt: time("created_at").notNull().defaultNow(),
