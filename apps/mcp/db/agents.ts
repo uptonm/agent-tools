@@ -26,6 +26,7 @@ import {
   refusedAgents,
 } from "./schema/agents";
 import { approvals } from "./schema/approvals";
+import { cancelSuggestions } from "./suggestions";
 
 /** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
 const MOST_WAITING = 20;
@@ -328,6 +329,8 @@ export async function disconnectAgent(
       .set({ disconnectedAt: new Date() })
       .where(connected(userId, agentId))
       .returning({ id: agents.id });
-    if (disconnected.length > 0) await cancelRequests(transaction, agentId);
+    if (disconnected.length === 0) return;
+    await cancelRequests(transaction, agentId);
+    await cancelSuggestions(transaction, agentId);
   });
 }
