@@ -1,0 +1,20 @@
+<!-- @dsCard group="Patterns" height=425 subtitle="One request from an agent, ready to approve or deny." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ApprovalCard</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { ApprovalCard } = window.LS;
+function Demo() {
+  const details = [{ label: "To", value: "team@relay.example (42 people)" }, { label: "Subject", value: "Relay 4.12 is out" }, { label: "From", value: "dana@relay.example" }];
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col", style: { maxWidth: 560 } }, /* @__PURE__ */ React.createElement(ApprovalCard, { agent: "Release notes", title: "Send an email to 42 people", reason: "The 4.12 release was merged and you asked for an announcement.", risk: "medium", seconds: 272, details, onOpen: () => {
+  }, remember: [{ label: "Approve for this list", description: "team@relay.example, always" }, { label: "Approve for 1 hour" }] }), /* @__PURE__ */ React.createElement(ApprovalCard, { agent: "Inbox triage", title: "Archive 38 newsletters", decision: "approved", decidedBy: "Approved by Dana, 8:41 PM" }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

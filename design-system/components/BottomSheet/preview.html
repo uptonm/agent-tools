@@ -1,0 +1,24 @@
+<!-- @dsCard group="Overlays" height=640 width=960 subtitle="A dialog or menu for phones. It floats just off the bottom edge and drags down to close." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>BottomSheet</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Button, IconButton, Avatar, DescriptionList, GroupedList, ListRow, Tag, BottomSheet, SheetGroup, BottomTabBar, PageHeader } = window.LS;
+function Demo() {
+  const Phone = ({ children }) => /* @__PURE__ */ React.createElement("div", { className: "ls-stage", style: { width: 390, height: 600, flex: "none", borderRadius: 40, boxShadow: "0 0 0 var(--hairline) var(--border-strong)", display: "flex", flexDirection: "column" } }, /* @__PURE__ */ React.createElement("div", { style: { height: 20 } }), /* @__PURE__ */ React.createElement(PageHeader, { title: "Approvals", actions: /* @__PURE__ */ React.createElement(IconButton, { icon: "filter", label: "Filter" }) }), /* @__PURE__ */ React.createElement("div", { style: { padding: 8, flex: 1 } }, /* @__PURE__ */ React.createElement(GroupedList, { groups: [{ title: "Waiting", count: 3, children: /* @__PURE__ */ React.createElement(React.Fragment, null, [["Inbox triage", "Archive 38 messages"], ["Release notes", "Send an email to 42 people"], ["Trip planner", "Create an event with 3 guests"]].map(([a, t]) => /* @__PURE__ */ React.createElement(ListRow, { key: a, onClick: () => {
+  }, unread: true, lead: /* @__PURE__ */ React.createElement(Avatar, { name: a, bot: true, size: 28 }), title: t, subtitle: a }))) }, { title: "Decided today", count: 2, children: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ListRow, { onClick: () => {
+  }, lead: /* @__PURE__ */ React.createElement(Avatar, { name: "Release notes", bot: true, size: 28 }), title: "Tag release 4.12", subtitle: "Approved by Dana" }), /* @__PURE__ */ React.createElement(ListRow, { onClick: () => {
+  }, lead: /* @__PURE__ */ React.createElement(Avatar, { name: "Trip sync", bot: true, size: 28 }), title: "Change a file in rider-app", subtitle: "Approved by Dana" })) }] })), /* @__PURE__ */ React.createElement(BottomTabBar, { active: "approvals", items: [{ id: "approvals", label: "Approvals", icon: "inbox", count: 3 }, { id: "agents", label: "Agents", icon: "bot" }, { id: "activity", label: "Activity", icon: "activity" }] }), children);
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { justifyContent: "center", gap: 48, padding: 20, flexWrap: "nowrap" } }, /* @__PURE__ */ React.createElement(Phone, null, /* @__PURE__ */ React.createElement(BottomSheet, { contained: true, onClose: () => {
+  }, lead: /* @__PURE__ */ React.createElement(Avatar, { name: "Inbox triage", bot: true, size: 40 }), title: "Archive 38 messages?", description: "Inbox triage", footer: /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(Button, { size: "touch", block: true }, "Deny"), /* @__PURE__ */ React.createElement(Button, { size: "touch", block: true, variant: "primary" }, "Approve")) }, /* @__PURE__ */ React.createElement("p", null, "All are newsletters older than 90 days that you never opened."), /* @__PURE__ */ React.createElement(SheetGroup, null, /* @__PURE__ */ React.createElement(DescriptionList, { items: [{ label: "From", value: "12 senders" }, { label: "Account", value: "dana@relay.example" }, { label: "Undo", value: "For 30 days" }] })))), /* @__PURE__ */ React.createElement(Phone, null, /* @__PURE__ */ React.createElement(BottomSheet, { contained: true, onClose: () => {
+  }, lead: /* @__PURE__ */ React.createElement(Avatar, { name: "Inbox triage", bot: true, size: 40 }), title: "Inbox triage", description: "Waiting on you", items: [{ label: "Pause agent", icon: "pause" }, { label: "Change permissions", icon: "shield", end: "5 rules" }, { label: "View activity", icon: "activity" }, { label: "Copy link", icon: "link" }, "sep", { label: "Delete agent", icon: "trash", danger: true }] })));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

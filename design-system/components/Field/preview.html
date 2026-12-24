@@ -1,0 +1,18 @@
+<!-- @dsCard group="Inputs" height=226 subtitle="Joins one control to its label, help text and validation." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Field</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Field, TextField } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { alignItems: "flex-start" } }, /* @__PURE__ */ React.createElement("div", { style: { width: 260 } }, /* @__PURE__ */ React.createElement(Field, { label: "Server address", help: "Shown on the back of the box." }, /* @__PURE__ */ React.createElement(TextField, { mono: true, placeholder: "relay.local" }))), /* @__PURE__ */ React.createElement("div", { style: { width: 260 } }, /* @__PURE__ */ React.createElement(Field, { label: "Server address", error: "No server answers here. Check the port." }, /* @__PURE__ */ React.createElement(TextField, { mono: true, defaultValue: "relay.local:80" }))), /* @__PURE__ */ React.createElement("div", { style: { width: 260 } }, /* @__PURE__ */ React.createElement(Field, { label: "Server address", success: "Found Relay 4.12" }, /* @__PURE__ */ React.createElement(TextField, { mono: true, defaultValue: "relay.local:8443" }))), /* @__PURE__ */ React.createElement("div", { style: { width: 260 } }, /* @__PURE__ */ React.createElement(Field, { label: "Server address", checking: "Looking for a server", optional: true }, /* @__PURE__ */ React.createElement(TextField, { mono: true, defaultValue: "relay.local" }))));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

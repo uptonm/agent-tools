@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=339 width=960 subtitle="What each agent may do: allow, ask or block." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PermissionMatrix</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, PermissionMatrix } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo col" }, /* @__PURE__ */ React.createElement(PermissionMatrix, { caption: "Calendar permissions", columns: [{ id: "trip", label: "Trip planner" }, { id: "inbox", label: "Inbox triage" }], groups: [{ label: "Read", actions: [{ id: "list", label: "See events" }, { id: "free", label: "See when you’re free" }] }, { label: "Change", actions: [{ id: "create", label: "Create events", help: "Invites go out from your account" }, { id: "delete", label: "Delete events" }] }], defaultValue: { list: { trip: "allow", inbox: "allow" }, free: { trip: "allow", inbox: "ask" }, create: { trip: "ask", inbox: "block" }, delete: { trip: "ask" } } }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>

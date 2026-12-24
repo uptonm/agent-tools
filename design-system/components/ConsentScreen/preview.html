@@ -1,0 +1,18 @@
+<!-- @dsCard group="Patterns" height=529 subtitle="Asks a person to let an app use a service." -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ConsentScreen</title></head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+const { useState } = React;
+const { Calendar, Select, ConsentScreen } = window.LS;
+function Demo() {
+  return /* @__PURE__ */ React.createElement("div", { className: "ls-demo", style: { background: "var(--bg-sidebar)" } }, /* @__PURE__ */ React.createElement(ConsentScreen, { app: { name: "Trip planner", icon: "compass", color: "var(--teal)" }, service: { name: "Calendar", icon: "calendar", color: "var(--info)" }, user: "dana@relay.example", allows: [{ title: "See your events", detail: "Titles, times, places and guests", icon: "eye" }, { title: "Create and change events", detail: "It asks you before each one", icon: "pencil" }], denies: [{ title: "Can’t delete events or share your calendar" }], duration: /* @__PURE__ */ React.createElement(Select, { "aria-label": "Duration", defaultValue: "30", options: [{ value: "1", label: "Allow for 1 hour" }, { value: "30", label: "Allow for 30 days" }, { value: "0", label: "Allow until I remove it" }] }) }));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(Demo));
+})();
+</script>
+</body>
+</html>
