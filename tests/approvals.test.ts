@@ -193,13 +193,13 @@ test("an approved call runs, and the agent gets the tool's own answer", async ()
   const decision = await approve(id);
   expect(decision).toMatchObject({ status: "done", result: { ok: true } });
   expect(sent).toEqual([COMMENT.body]);
+  const answer = await answerFor(agent, id);
   const direct = await app.callTool(
     { ...agent, levels: new Map([["linear", "allow"]]) },
     "mcp",
     "linear_comment_on_issue",
     COMMENT,
   );
-  const answer = await answerFor(agent, id);
   if (!answer.ok || !direct.ok) throw new Error("It failed.");
   expect(Object.keys(Object(answer.output))).toEqual(
     Object.keys(Object(direct.output)),
@@ -261,6 +261,7 @@ test("the tool's own failure is the answer too", async () => {
   const agent = await addAgent();
   const id = await ask(agent, { issue: "ENG-999" });
   await approve(id);
+  const answer = await answerFor(agent, id);
   const direct = await app.callTool(
     { ...agent, levels: new Map([["linear", "allow"]]) },
     "mcp",
@@ -268,7 +269,7 @@ test("the tool's own failure is the answer too", async () => {
     { ...COMMENT, issue: "ENG-999" },
   );
   expect(direct.ok).toBe(false);
-  expect(await answerFor(agent, id)).toEqual(direct);
+  expect(answer).toEqual(direct);
 });
 
 test("a denied call never runs, and the agent hears no", async () => {
@@ -504,6 +505,27 @@ test("another level that still allows it, or another service, changes nothing", 
   await app.changeFields(OWNER, "vercel", () => ({ team: "new" }));
   await app.setLevels(OWNER, agent.agentId, [["linear", "allow"]]);
   expect(await approve(id)).toMatchObject({ status: "done" });
+});
+
+test("a call that already asked isn't made again on Allow until the agent has the answer", async () => {
+  const agent = await addAgent();
+  const now = { ...agent, levels: new Map([["linear", "allow"]] as const) };
+  // Otherwise it would run now, and once more with the owner's yes.
+  const id = await ask(agent);
+  expect(await ask(now)).toBe(id);
+  expect(sent).toEqual([]);
+  expect(await approve(id)).toMatchObject({ status: "done" });
+  expect(await ask(now)).toBe(id);
+  expect(sent).toHaveLength(1);
+  expect((await answerFor(now, id)).ok).toBe(true);
+  expect((await comment(now)).ok).toBe(true);
+  expect(sent).toHaveLength(2);
+
+  // Their no holds just as long.
+  const other = await ask(agent, { body: "Another" });
+  await app.deny(OWNER, other);
+  expect(await ask(now, { body: "Another" })).toBe(other);
+  expect(sent).toHaveLength(2);
 });
 
 test.each([
