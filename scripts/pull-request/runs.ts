@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
-import { exists, mkdir, open, rename } from "node:fs/promises";
+import { exists, mkdir, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import type { Printed } from "./output/run";
 import { findBrowser } from "./pictures/browser";
-import type { Shot } from "./pictures/shot";
+import { NO_PAGE, type Shot } from "./pictures/shot";
+import { failedWith, runLogged } from "./processes";
 import {
   CACHE,
   checkOut,
@@ -61,34 +62,6 @@ const sandbox = (work: string) => [
   ...["--unshare-uts", "--hostname", "little-server"],
 ];
 
-/**
- * Ends its whole group once this command isn't there any more, however it
- * ended: then nobody holds the other end of what `cat` reads. So nothing runs
- * on, or waits for a turn that nobody wants.
- */
-const ENDS_WITH_US = `exec 3<&0
-"$@" 3<&- &
-work=$!
-(cat <&3 >/dev/null; kill -TERM 0) &
-guard=$!
-wait $work
-code=$?
-kill $guard
-exit $code`;
-
-/** Starts something that ends with us. */
-export const start = (
-  argv: string[],
-  options: {
-    cwd?: string;
-    stdio: ["pipe", number | "ignore", number | "ignore"];
-  },
-) =>
-  Bun.spawn(["sh", "-c", ENDS_WITH_US, "sh", ...argv], {
-    ...options,
-    detached: true,
-  });
-
 const SAMPLE = join(import.meta.dir, "sample/run.ts");
 
 /** Runs something heavy, and returns its exit code. */
@@ -99,22 +72,7 @@ export async function runHeavy(
   for (const name of ["home", "tmp"]) {
     await mkdir(join(work, name), { recursive: true });
   }
-  // Opened once, or what it prints and its errors would write over each other.
-  const file = await open(log, "w");
-  const child = start([...queue, ...sandbox(work), ...argv], {
-    cwd,
-    stdio: ["pipe", file.fd, file.fd],
-  });
-  const code = await child.exited;
-  child.stdin.end();
-  await file.close();
-  return code;
-}
-
-/** The end of a log says what went wrong. */
-export async function failedWith(log: string) {
-  const end = (await Bun.file(log).text()).trim().split("\n").slice(-15);
-  return new Error(`This failed, and ${log} has it all:\n${end.join("\n")}`);
+  return runLogged([...queue, ...sandbox(work), ...argv], { log, cwd });
 }
 
 /** What makes the pictures: this command, its data, and the names of the connectors. */
@@ -131,38 +89,65 @@ async function hashOfCode() {
   return hash.digest("hex").slice(0, 16);
 }
 
-async function show(commit: string, { work, queue }: Place): Promise<Shown> {
-  // The same for the same code, so it's kept for the next run.
-  const content = await contentOf(commit);
-  const kept = join(CACHE, `shown-${content}-${await hashOfCode()}`);
-  if (await exists(kept)) await keepLonger(kept);
-  else {
-    const out = join(work, "shown", commit);
-    const folder = join(work, "versions", commit);
-    await mkdir(out, { recursive: true });
-    await checkOut(commit, folder);
-    const log = join(out, "log");
-    const code = await runHeavy(["bun", SAMPLE, folder, out, findBrowser()], {
-      ...{ log, work, queue },
-    });
-    if (code !== 0) throw await failedWith(log);
-    // Fails when another run was faster. Its result is as good.
-    await rename(out, kept).catch(async (error) => {
-      if (!(await exists(kept))) throw error;
-    });
-  }
-  const shown: Shown = await Bun.file(join(kept, "shown.json")).json();
-  // It was written into another folder, and moved since.
+/**
+ * Is there nothing in it that may only have gone wrong this once? A page that
+ * the version before doesn't have is as it should be.
+ */
+export const isWhole = (
+  { shots, problems }: Shown,
+  { isNew }: { isNew: boolean },
+): boolean =>
+  problems.length === 0 &&
+  shots.every(({ missing }) => !missing || (!isNew && missing === NO_PAGE));
+
+async function readShown(folder: string): Promise<Shown> {
+  const shown: Shown = await Bun.file(join(folder, "shown.json")).json();
+  // It may have been written into another folder, and moved since.
   for (const { picture } of shown.shots) {
-    if (picture) picture.file = join(kept, "pictures", basename(picture.file));
+    if (picture)
+      picture.file = join(folder, "pictures", basename(picture.file));
   }
   return shown;
 }
 
+async function show(
+  commit: string,
+  { work, queue }: Place,
+  version: { isNew: boolean },
+): Promise<Shown> {
+  // The same for the same code, so it's kept for the next run.
+  const content = await contentOf(commit);
+  const kept = join(CACHE, `shown-${content}-${await hashOfCode()}`);
+  if (await exists(kept)) {
+    const shown = await readShown(kept);
+    if (isWhole(shown, version)) {
+      await keepLonger(kept);
+      return shown;
+    }
+  }
+  const out = join(work, "shown", commit);
+  const folder = join(work, "versions", commit);
+  await mkdir(out, { recursive: true });
+  await checkOut(commit, folder);
+  const log = join(out, "log");
+  const code = await runHeavy(["bun", SAMPLE, folder, out, findBrowser()], {
+    ...{ log, work, queue },
+  });
+  if (code !== 0) throw await failedWith(log);
+  const shown = await readShown(out);
+  // The next run may have more luck.
+  if (!isWhole(shown, version) || (await exists(kept))) return shown;
+  await rename(out, kept).catch(async (error) => {
+    // Another run was faster, and its result is as good.
+    if (!(await exists(kept))) throw error;
+  });
+  return readShown(kept);
+}
+
 export async function showBoth({ before, after }: Versions, place: Place) {
   const [old, now] = await Promise.all([
-    show(before, place),
-    show(after, place),
+    show(before, place, { isNew: false }),
+    show(after, place, { isNew: true }),
   ]);
   return { before: old, after: now };
 }

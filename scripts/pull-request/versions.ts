@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { $ } from "bun";
+import { failedWith, runLogged } from "./processes";
 import { git, REPO } from "./repo";
 
 /** The two versions that a pull request is about, and a folder of its own for each. */
@@ -90,7 +90,12 @@ export default { ...config, typescript: { ignoreBuildErrors: true } };
 export async function checkOut(commit: string, folder: string): Promise<void> {
   await rm(folder, { recursive: true, force: true });
   await mkdir(folder, { recursive: true });
-  await $`git archive ${commit} | tar x -C ${folder}`.cwd(REPO).quiet();
-  await $`bun install --frozen-lockfile`.cwd(folder).quiet();
+  const log = `${folder}.checkout.log`;
+  const script =
+    'git archive "$0" | tar x -C "$1" && cd "$1" && bun install --frozen-lockfile';
+  const code = await runLogged(["sh", "-c", script, commit, folder], {
+    ...{ log, cwd: REPO },
+  });
+  if (code !== 0) throw await failedWith(log);
   await skipTypes(folder);
 }

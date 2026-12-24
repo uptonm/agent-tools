@@ -135,10 +135,9 @@ async function lookAt({
     }
     return true;
   };
-  const differs = (at: number, there: number) =>
-    isUnlike(before, at, after, there) &&
-    (isMissing(before, at, after, there) ||
-      isMissing(after, there, before, at));
+  const differs = (one: ImageData, at: number, two: ImageData, to: number) =>
+    isUnlike(one, at, two, to) &&
+    (isMissing(one, at, two, to) || isMissing(two, to, one, at));
   const looksDifferent = ([one, other]: [Box, Box]) => {
     const [width, height] = [one.width, one.height].map((each) =>
       Math.floor(each * scale),
@@ -151,7 +150,7 @@ async function lookAt({
       for (let column = 0; column < width; column++) {
         const at = ((y + row) * before.width + x + column) * 4;
         const there = ((toY + row) * after.width + toX + column) * 4;
-        if (differs(at, there)) unlike++;
+        if (differs(before, at, after, there)) unlike++;
       }
     }
     return unlike > Math.max(20, width * height * 0.01);
@@ -159,31 +158,90 @@ async function lookAt({
   const changed = pairs.flatMap((each, index) =>
     looksDifferent(each) ? [index] : [],
   );
-  // What no piece covers: lines, backgrounds, the space between.
-  const rest: Box[] = [];
-  if (before.width === after.width && before.height === after.height) {
+  if (changed.length > 0) return { changed, rest: { before: [], after: [] } };
+  // What no piece covers: lines, backgrounds, the space between. It moved as
+  // far as one of the pieces did, or not at all.
+  const moves = new Map([["0 0", [0, 0]]]);
+  for (const [one, other] of pairs) {
+    const right = Math.round(other.x * scale) - Math.round(one.x * scale);
+    const down = Math.round(other.y * scale) - Math.round(one.y * scale);
+    moves.set(`${right} ${down}`, [right, down]);
+  }
+  /** The places of one picture that the other one has nowhere. */
+  const findRest = (one: ImageData, two: ImageData, sign: 1 | -1) => {
     const CELL = 16;
-    for (let y = 0; y < before.height; y += CELL) {
-      for (let x = 0; x < before.width; x += CELL) {
-        let unlike = 0;
-        for (let row = y; row < Math.min(y + CELL, before.height); row++) {
-          for (
-            let column = x;
-            column < Math.min(x + CELL, before.width);
-            column++
-          ) {
-            const at = (row * before.width + column) * 4;
-            if (differs(at, at)) unlike++;
+    const all = [...moves.values()] as [number, number][];
+    /** Its neighbour moved as far, most of the time. */
+    let last = all[0] ?? [0, 0];
+    const isNowhere = (x: number, y: number) => {
+      const at = (y * one.width + x) * 4;
+      // Below the end of a shorter picture there's nothing to compare with.
+      let isOutside = true;
+      const isThere = (move: [number, number]) => {
+        const [toX, toY] = [x + sign * move[0], y + sign * move[1]];
+        const isInside =
+          toX >= 0 && toX < two.width && toY >= 0 && toY < two.height;
+        if (!isInside) return false;
+        isOutside = false;
+        return !differs(one, at, two, (toY * two.width + toX) * 4);
+      };
+      if (isThere(last)) return false;
+      const move = all.find(isThere);
+      if (move) last = move;
+      return !move && !isOutside;
+    };
+    const [rights, downs] = [0, 1].map((side) => {
+      const moved = all.map((move) => sign * (move[side] ?? 0));
+      return [Math.min(...moved), Math.max(...moved)];
+    }) as [[number, number], [number, number]];
+    /** Two things that moved apart have more of the same between them. That was there before, just less of it. */
+    const isSpace = (places: [number, number][]) => {
+      const [[x, y] = [0, 0]] = places;
+      const at = (y * one.width + x) * 4;
+      const isPlain = places.every(
+        ([column, row]) =>
+          !isUnlike(one, at, one, (row * one.width + column) * 4),
+      );
+      if (!isPlain) return false;
+      const isThere = (toX: number, toY: number) =>
+        toX >= 0 &&
+        toX < two.width &&
+        toY >= 0 &&
+        toY < two.height &&
+        !isUnlike(one, at, two, (toY * two.width + toX) * 4);
+      for (let down = downs[0]; down <= downs[1]; down++) {
+        if (isThere(x, y + down)) return true;
+      }
+      for (let right = rights[0]; right <= rights[1]; right++) {
+        if (isThere(x + right, y)) return true;
+      }
+      return false;
+    };
+    const rest: Box[] = [];
+    for (let y = 0; y < one.height; y += CELL) {
+      for (let x = 0; x < one.width; x += CELL) {
+        const unlike: [number, number][] = [];
+        for (let row = y; row < y + CELL && row < one.height; row++) {
+          for (let column = x; column < x + CELL; column++) {
+            if (unlike.length > 8 || column >= one.width) break;
+            if (isNowhere(column, row)) unlike.push([column, row]);
           }
         }
-        if (unlike > 8) {
+        if (unlike.length > 8 && !isSpace(unlike)) {
           const side = CELL / scale;
           rest.push({ x: x / scale, y: y / scale, width: side, height: side });
         }
       }
     }
-  }
-  return { changed, rest, width: before.width / scale };
+    return rest;
+  };
+  return {
+    changed,
+    rest: {
+      before: findRest(before, after, 1),
+      after: findRest(after, before, -1),
+    },
+  };
 }
 
 const COLORS = { before: "#e5534b", after: "#3fb950" };
@@ -205,7 +263,7 @@ function find(
   before: Piece[],
   after: Piece[],
   pairs: [Piece, Piece][],
-  seen: { changed: number[]; rest: Box[] },
+  seen: { changed: number[]; rest: Record<"before" | "after", Box[]> },
 ): Found | undefined {
   const changed = new Set(seen.changed.map((index) => pairs[index]));
   const same = pairs.filter((each) => !changed.has(each));
@@ -245,14 +303,17 @@ function find(
       after: { marks: marksFor(added.unlike), near: gone.there },
     };
   }
-  if (isMoved) {
-    const none = { marks: [], near: [] };
-    return { kind: "moved", share: 0, before: none, after: none };
+  const [lost, won] = [joinClose(seen.rest.before), joinClose(seen.rest.after)];
+  if (lost.length + won.length > 0) {
+    return {
+      ...{ kind: "changed", share: 0 },
+      before: { marks: lost, near: won },
+      after: { marks: won, near: lost },
+    };
   }
-  const marks = joinClose(seen.rest);
-  if (marks.length === 0) return undefined;
-  const both = { marks, near: [] };
-  return { kind: "changed", share: 0, before: both, after: both };
+  if (!isMoved) return undefined;
+  const none = { marks: [], near: [] };
+  return { kind: "moved", share: 0, before: none, after: none };
 }
 
 /** The part of a page to show. Null for all of it. */

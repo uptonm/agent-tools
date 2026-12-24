@@ -81,7 +81,7 @@ interface Push {
   base: string;
 }
 
-/** Is that commit still to be pushed? Throws when this command mustn't do it. */
+/** Is that commit still to be pushed? Throws when this command mustn't do it, or GitHub wouldn't take it. */
 export async function needsPush({ commit, branch, base }: Push) {
   const place = `refs/heads/${branch}`;
   if (branch === base) {
@@ -93,6 +93,17 @@ export async function needsPush({ commit, branch, base }: Push) {
     throw new Error(
       `This command never pushes to ${branch}. Push ${commit.slice(0, 7)} there yourself first.`,
     );
+  }
+  if (there) {
+    await git("fetch", "--quiet", "origin", place);
+    const [onGitHub = ""] = there.split("\t");
+    // Where both last had the same.
+    const shared = await git("merge-base", onGitHub, commit).catch(() => "");
+    if (shared !== onGitHub) {
+      throw new Error(
+        `${branch} has commits on GitHub that aren't in ${commit.slice(0, 7)}. Get them with git pull. If they're old ones of yours, push yours over them yourself.`,
+      );
+    }
   }
   return true;
 }

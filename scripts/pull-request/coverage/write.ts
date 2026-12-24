@@ -67,13 +67,13 @@ export function writeCoverage(
     );
   }
   summary.push(LEFT_OUT);
-  for (const [when, { failed, tests }] of [
-    [`On \`${base}\`, `, before],
-    ["Now, ", after],
+  for (const [when, { failed }] of [
+    [`on \`${base}\``, before],
+    ["now", after],
   ] as const) {
     if (failed.length === 0) continue;
     summary.push(
-      `**${when}${count(failed.length, "test")} of ${tests.toLocaleString("en-US")} failed,** so the number is too low: ${failed.join("; ")}.`,
+      `**Not everything passed ${when},** so that number is too low. This failed: ${failed.join("; ")}.`,
     );
   }
   if (after.notCounted.length > 0) {

@@ -27,7 +27,7 @@ const HELP = `bun run pull-request: makes the text of this branch's pull request
   --title <text>           Needed to open one.
   --pictures <folder>      Pictures that you took, above its own: "Agents.before.png", "Agents, phone.after.png".
   --skip <part>=<why>      Leaves out its own pictures or coverage, and says why: --skip coverage="..."
-  --base <branch>          Where a new one goes. main if you don't say.
+  --base <branch>          Where it goes, such as main or next. Needed to open one.
   --queue <command>        What says whose turn it is with heavy work, if not this machine's own.
   --try <folder>           Only writes the text and its files there. Nothing goes to GitHub or Linear.
 
@@ -67,7 +67,8 @@ async function run() {
   if (flags.help) return console.log(HELP);
   const { commit, branch } = await findHead();
   const existing = await findPullRequest(branch, commit);
-  const base = existing?.base ?? flags.base ?? "main";
+  const base = existing?.base ?? flags.base;
+  if (!base) throw new Error("Say where it goes: --base main or --base next.");
   if (flags.base && flags.base !== base) {
     throw new Error(
       `${existing?.url} goes into ${base}. Change that on GitHub first, or leave out --base.`,

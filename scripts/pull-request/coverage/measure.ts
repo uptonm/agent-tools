@@ -1,6 +1,7 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { failedWith, type Place, runHeavy } from "../runs";
+import { failedWith } from "../processes";
+import { type Place, runHeavy } from "../runs";
 import { CACHE, checkOut, contentOf } from "../versions";
 import { countIn, type Ran } from "./count";
 import { joinRuns, type Lines, linesOf } from "./lines";
@@ -13,7 +14,7 @@ export interface Measured {
   tests: number;
   /** The names of those that only fail on code that counts, such as a test that reads the code itself. */
   notCounted: string[];
-  /** Those that really fail. */
+  /** What really fails. */
   failed: string[];
 }
 
@@ -43,8 +44,14 @@ export async function measure(commit: string, place: Place): Promise<Measured> {
     ),
   );
   const all = joinRuns(runs);
-  const suspects = parts.flatMap(({ failed }) => failed);
-  const failed = await runAgain(commit, suspects, { ...place, out });
+  const [suspects, broken] = [
+    parts.flatMap(({ failed }) => failed.filter(hasName)),
+    parts.flatMap(({ failed }) => failed.filter((each) => !hasName(each))),
+  ];
+  const failed = [
+    ...broken.map(({ file }) => file),
+    ...(await runAgain(commit, suspects, { ...place, out })),
+  ];
   const measured: Measured = {
     lines: Object.fromEntries(
       Object.entries(parts[0]?.files ?? {}).map(([path, { text, map }]) => [
@@ -70,31 +77,74 @@ export async function measure(commit: string, place: Place): Promise<Measured> {
 
 interface Failed {
   file: string;
-  name: string;
+  /** Not there when it's about the whole file: it didn't load, or what it does before or after its tests failed. */
+  name?: string;
 }
 
-/** What failed, by file. Bun names a file once, above everything about it. */
-export function failedIn(log: string): Failed[] {
+const hasName = (each: Failed): each is Required<Failed> =>
+  each.name !== undefined;
+
+export interface Result {
+  tests: number;
+  failed: Failed[];
+}
+
+/** What Bun says about a run. Undefined when that didn't come to its end. */
+export function readLog(log: string, code: number): Result | undefined {
+  const tests = log.match(/^Ran (\d+) tests? across/m)?.[1];
+  if (!tests) return undefined;
   const failed: Failed[] = [];
   let file = "";
   for (const line of log.split("\n")) {
+    // Bun names a file once, above everything about it.
     file = line.match(/^(\S+\.test\.tsx?):$/)?.[1] ?? file;
     const name = line.match(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/)?.[1];
-    if (name) failed.push({ file, name });
+    if (name === "(unnamed)" || line === "# Unhandled error between tests") {
+      failed.push({ file });
+    } else if (name) failed.push({ file, name });
   }
-  return failed;
+  const said = Number(log.match(/^ *(\d+) fail$/m)?.[1] ?? 0);
+  if (said !== failed.length || (code === 0) !== (failed.length === 0)) {
+    failed.push({ file: "something that Bun doesn't name" });
+  }
+  return { tests: Number(tests), failed };
 }
 
 async function runTests(
   argv: string[],
   { log, ...place }: Place & { log: string; cwd: string },
-): Promise<{ tests: number; failed: Failed[] }> {
-  await runHeavy([...TEST, ...argv], { ...place, log });
-  const text = await Bun.file(log).text();
-  // A failed test is part of the result. Tests that never came to their end aren't.
-  const tests = text.match(/^Ran (\d+) tests? across/m)?.[1];
-  if (!tests) throw await failedWith(log);
-  return { tests: Number(tests), failed: failedIn(text) };
+): Promise<Result | undefined> {
+  const code = await runHeavy([...TEST, ...argv], { ...place, log });
+  return readLog(await Bun.file(log).text(), code);
+}
+
+/**
+ * Gives whole files that failed a second try, still on code that counts. Often
+ * the site only didn't start in time, and all that its tests run would be
+ * missing in the number.
+ */
+async function retryFiles(
+  first: Result,
+  place: Place & { log: string; cwd: string },
+): Promise<Result> {
+  const files = new Set(
+    first.failed.filter((each) => !hasName(each)).map(({ file }) => file),
+  );
+  const known = [...files].filter((file) => /\.test\.tsx?$/.test(file));
+  if (known.length === 0) return first;
+  const second = await runTests(
+    known.map((file) => `./${file}`),
+    place,
+  );
+  if (!second) return first;
+  return {
+    // Bun counted each of those as one test.
+    tests: first.tests - known.length + second.tests,
+    failed: [
+      ...first.failed.filter(({ file }) => !known.includes(file)),
+      ...second.failed,
+    ],
+  };
 }
 
 async function runPart(
@@ -105,15 +155,20 @@ async function runPart(
   const cwd = join(out, `part-${part}`);
   await checkOut(commit, cwd);
   const files = await countIn(cwd, ran);
+  const log = join(out, `part-${part}.log`);
   const timings = "tests/timings.json";
   const isTimed = await Bun.file(join(cwd, timings)).exists();
-  const result = await runTests(
+  const first = await runTests(
     [
       `--shard=${part}/${PARTS.length}`,
       ...(isTimed ? [`--timings=${timings}`] : []),
     ],
-    { ...place, cwd, log: join(out, `part-${part}.log`) },
+    { ...place, cwd, log },
   );
+  // A failed test is part of the result. Tests that never came to their end aren't.
+  if (!first) throw await failedWith(log);
+  const second = join(out, `part-${part}.files.log`);
+  const result = await retryFiles(first, { ...place, cwd, log: second });
   await rm(cwd, { recursive: true });
   return { ...result, files };
 }
@@ -121,26 +176,30 @@ async function runPart(
 /** Counting changes the code, and some tests read it. So these run again on the code as it is. Returns what still fails. */
 async function runAgain(
   commit: string,
-  suspects: Failed[],
+  suspects: Required<Failed>[],
   { out, ...place }: Place & { out: string },
 ): Promise<string[]> {
   if (suspects.length === 0) return [];
   const cwd = join(out, "again");
   await checkOut(commit, cwd);
   // `-t` knows a test in a group by both names, without what stands between them here.
-  const names = suspects.map(({ name }) =>
+  const patterns = suspects.map(({ name }) =>
     name.replaceAll(" > ", " ").replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"),
   );
-  const { tests, failed } = await runTests(
+  const result = await runTests(
     [
-      ...new Set(suspects.map(({ file }) => file)),
-      `--test-name-pattern=^(${names.join("|")})$`,
+      ...new Set(suspects.map(({ file }) => `./${file}`)),
+      `--test-name-pattern=^(${patterns.join("|")})$`,
     ],
     { ...place, cwd, log: join(out, "again.log") },
   );
-  if (tests < suspects.length) {
-    throw new Error(`${join(out, "again.log")} doesn't have all the tests.`);
-  }
   await rm(cwd, { recursive: true });
-  return failed.map(({ name }) => name);
+  const names = suspects.map(({ name }) => name);
+  const failed = result?.failed.filter(hasName).map(({ name }) => name) ?? [];
+  // Otherwise it doesn't say about each of them that it passed.
+  const isClear =
+    result &&
+    result.tests >= names.length &&
+    result.failed.length === failed.length;
+  return isClear ? failed : names;
 }

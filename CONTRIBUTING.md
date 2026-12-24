@@ -19,12 +19,12 @@ Commit everything first, and then:
 
 ```sh
 bun run pull-request --title "Let an agent in with a preset" --what what.md \
-  --spec docs/specs/agent-identities.md#presets --issue UPT-81,UPT-83
+  --spec docs/specs/agent-identities.md#presets --issue UPT-81,UPT-83 --base main
 ```
 
 `what.md` is the part "What changes", in your words. The command makes the other three, pushes the branch, opens the pull request, and adds its link to the issues. It stops before that if a section or an issue doesn't exist.
 
-It compares with the branch that the pull request goes into. That's `main`, or what you say with `--base next` when you open it. The text names it. It pushes only the commit that it's about, and never to `main` or `next`.
+`--base` is the branch that the pull request goes into, and the text compares with that one and names it. Once it's open, the command reads it from there. It pushes only the commit that it's about, and never to `main` or `next`.
 
 - **Look at it first** with `--try <folder>`. It then only writes the text and its files there. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
 - **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.

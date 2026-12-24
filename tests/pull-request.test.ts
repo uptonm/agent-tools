@@ -12,7 +12,7 @@ import {
 } from "../scripts/pull-request/coverage/compare";
 import { countIn } from "../scripts/pull-request/coverage/count";
 import { joinRuns, linesOf } from "../scripts/pull-request/coverage/lines";
-import { failedIn, TEST } from "../scripts/pull-request/coverage/measure";
+import { readLog, TEST } from "../scripts/pull-request/coverage/measure";
 import { rangesOf } from "../scripts/pull-request/coverage/write";
 import { addressIn, type Kept } from "../scripts/pull-request/keep";
 import {
@@ -25,7 +25,9 @@ import {
 import { compareOutput } from "../scripts/pull-request/output/compare";
 import { cutFor, joinClose } from "../scripts/pull-request/pictures/compare";
 import { PAGES } from "../scripts/pull-request/pictures/pages";
+import { NO_PAGE } from "../scripts/pull-request/pictures/shot";
 import { writeComparison } from "../scripts/pull-request/pictures/write";
+import { isWhole } from "../scripts/pull-request/runs";
 import { sameOrder } from "../scripts/pull-request/same-order";
 import {
   fill,
@@ -537,6 +539,16 @@ test("it never pushes to a branch that others build on, and only the commit it's
     expect(await push(first, "mine", "main")).toBeNull();
     expect(await refs()).toBe(`mine ${first}\n`);
 
+    // Somebody else pushed there in the meantime.
+    const later = await commit("By somebody else");
+    await $`git -C ${repo} push --quiet origin ${later}:refs/heads/mine`.quiet();
+    await $`git -C ${repo} reset --quiet --hard ${first}`;
+    const mine = await commit("Mine");
+    expect(await push(mine, "mine", "main")).toContain(
+      "Get them with git pull",
+    );
+    expect(await refs()).toBe(`mine ${later}\n`);
+
     // Somebody may have a pull request from next. Its text is fine once the commit is there.
     await $`git -C ${repo} push --quiet origin ${first}:refs/heads/next`.quiet();
     expect(await push(first, "next", "main")).toBeNull();
@@ -555,15 +567,18 @@ test.skipIf(process.platform !== "linux")(
         return false;
       }
     };
-    const runs = JSON.stringify(join(REPO, "scripts/pull-request/runs.ts"));
+    const module = JSON.stringify(
+      join(REPO, "scripts/pull-request/processes.ts"),
+    );
     for (const signal of ["SIGTERM", "SIGKILL"] as const) {
       const file = join(folder, signal);
       // The second one waits for its turn.
       const command = Bun.spawn([
         ...["bun", "-e"],
-        `const { start } = await import(${runs});
-      for (const each of [1, 2]) start(["flock", ${JSON.stringify(`${file}.turn`)}, "sh", "-c", 'echo $$ >> "$0"; sleep 60', ${JSON.stringify(file)}], { stdio: ["pipe", "ignore", "ignore"] });
-      await Bun.sleep(60_000);`,
+        `const { runLogged } = await import(${module});
+        const argv = ["flock", ${JSON.stringify(`${file}.turn`)}, "sh", "-c", 'echo $$ >> "$0"; sleep 60', ${JSON.stringify(file)}];
+        const place = { log: "/dev/null", cwd: "/" };
+        await Promise.all([runLogged(argv, place), runLogged(argv, place)]);`,
       ]);
       let pid = 0;
       while (!pid) {
@@ -586,20 +601,71 @@ test.skipIf(process.platform !== "linux")(
   },
 );
 
-test("a failed test is known by its file", () => {
-  const log = `
-tests/one.test.ts:
-error: expect(received).toBe(expected)
-(fail) one is (one) [1.20ms]
+test("no failure in a run of tests is overlooked", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "failures-"));
+  /** Runs these files as Bun does, because only that says how it writes about them. */
+  const run = async (files: Record<string, string>) => {
+    await rm(folder, { recursive: true, force: true });
+    for (const [name, text] of Object.entries(files)) {
+      const start =
+        'import { beforeAll, describe, expect, test } from "bun:test";';
+      await Bun.write(
+        join(folder, `tests/${name}.test.ts`),
+        `${start}\n${text}`,
+      );
+    }
+    const child = Bun.spawn(["bun", "test", "--isolate"], {
+      // As the command does it. Bun writes something else in CI.
+      ...{ cwd: folder, env: { PATH: process.env.PATH } },
+      ...{ stdout: "ignore", stderr: "pipe" },
+    });
+    const log = await new Response(child.stderr).text();
+    return { log, code: await child.exited };
+  };
+  const good = 'test("works", () => {});';
+  const failed = "test('one (1)', () => expect(1).toBe(2));";
+  const all = await run({
+    good,
+    named: `${failed} describe("group", () => { ${failed} });`,
+    import: `import "./not-there"; ${good}`,
+    top: `await Promise.reject(new Error("The site didn't start")); ${good}`,
+    before: `beforeAll(() => { throw new Error("No site"); }); ${good}`,
+  });
+  const result = readLog(all.log, all.code);
+  expect(result?.failed).toHaveLength(5);
+  expect(result?.failed).toEqual(
+    expect.arrayContaining([
+      { file: "tests/named.test.ts", name: "one (1)" },
+      { file: "tests/named.test.ts", name: "group > one (1)" },
+      { file: "tests/import.test.ts" },
+      { file: "tests/top.test.ts" },
+      { file: "tests/before.test.ts" },
+    ]),
+  );
+  const fine = await run({ good });
+  expect(readLog(fine.log, fine.code)).toEqual({ tests: 1, failed: [] });
+  // What it can't name is a failure too.
+  const unknown = [{ file: "something that Bun doesn't name" }];
+  expect(readLog(fine.log, 1)?.failed).toEqual(unknown);
+  const more = fine.log.replace(" 0 fail", " 1 fail");
+  expect(readLog(more, 1)?.failed).toEqual(unknown);
+  // It ended before its tests did.
+  expect(readLog("tests/good.test.ts:\n", 1)).toBeUndefined();
+  await rm(folder, { recursive: true });
+});
 
-tests/two.test.ts:
-(pass) two is two
-(fail) two > is 2
-`;
-  expect(failedIn(log)).toEqual([
-    { file: "tests/one.test.ts", name: "one is (one)" },
-    { file: "tests/two.test.ts", name: "two > is 2" },
-  ]);
+test("pictures are only kept when nothing may have gone wrong", () => {
+  const shot = { name: "Agents", size: "phone" } as const;
+  const shown = (missing?: string, problems: string[] = []) => ({
+    ...{ shots: [{ ...shot, missing }], printed: {}, problems, unfit: [] },
+  });
+  const [before, after] = [{ isNew: false }, { isNew: true }];
+  expect(isWhole(shown(), after)).toBe(true);
+  expect(isWhole(shown("it answers 500"), before)).toBe(false);
+  expect(isWhole(shown(undefined, ["Connecting Discord"]), before)).toBe(false);
+  // Only the version before may not have a page yet.
+  expect(isWhole(shown(NO_PAGE), before)).toBe(true);
+  expect(isWhole(shown(NO_PAGE), after)).toBe(false);
 });
 
 test("no path of this machine gets into a text", () => {
