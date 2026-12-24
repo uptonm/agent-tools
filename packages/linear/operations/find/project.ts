@@ -17,10 +17,10 @@ const projectsSchema = z.object({
 });
 
 /** The one project with this id or exact name. */
-export async function findProjectId(
+export async function findProject(
   client: LinearClient,
   name: string,
-): Promise<string> {
+): Promise<{ id: string; name: string }> {
   const filter = isUuid(name)
     ? { id: { eq: name.toLowerCase() } }
     : { name: { eqIgnoreCase: name } };
@@ -34,5 +34,5 @@ export async function findProjectId(
     name,
     nodes,
     (project) => `${project.name} (${project.id})`,
-  ).id;
+  );
 }

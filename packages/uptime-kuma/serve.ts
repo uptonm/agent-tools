@@ -2,6 +2,7 @@ import type { ServedConnector } from "@agent-tools/internal";
 import { isKuma } from "./client";
 import { connect } from "./connect";
 import { checkStatus } from "./operations/status";
+import { signIn } from "./sign-in";
 import { getMonitorTool } from "./tools/get-monitor";
 import { getPageTool } from "./tools/get-page";
 import { getSummaryTool } from "./tools/get-summary";
@@ -25,4 +26,5 @@ export const served: ServedConnector = {
     listMaintenancesTool,
   ],
   status: async (context) => checkStatus((await connect(context)).settings),
+  signIn,
 };

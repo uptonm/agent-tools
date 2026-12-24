@@ -171,9 +171,20 @@ test("every tool has one level, and only Google's have three", () => {
  * agents that are already in. So it always asks, unless it's as harmless as these.
  */
 const WITHOUT_ASKING = [
+  "assistant_add_todo_item",
   "assistant_control_light",
+  "assistant_update_todo_item",
+  "linear_archive_issue",
+  "linear_attach_link",
   "linear_comment_on_issue",
+  "linear_create_document",
   "linear_create_issue",
+  "linear_create_label",
+  "linear_create_project",
+  "linear_link_issues",
+  "linear_restore_issue",
+  "linear_update_comment",
+  "linear_update_document",
   "linear_update_issue",
   "linear_update_project",
   "sonos_clear_queue",

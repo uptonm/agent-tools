@@ -92,6 +92,8 @@ export const servers = {
   asks: new Set<string>(),
   /** Whether an answer comes as an event, which Google may do for any. */
   sendsEvents: false,
+  /** Whether every page of a search for files names a next one, so that only an empty page is the end. */
+  endsEmpty: false,
   /** What went wrong here and must never happen, such as a no being sent. */
   faults: [] as string[],
   reset() {
@@ -99,6 +101,7 @@ export const servers = {
     servers.faults.length = 0;
     servers.asks.clear();
     servers.sendsEvents = false;
+    servers.endsEmpty = false;
   },
 };
 
@@ -635,7 +638,11 @@ const drive: Record<string, (input: Input) => unknown> = {
   search_files(input) {
     const found = searchDrive(input.query ?? "");
     const { items, nextPageToken } = page(found, input, 100);
-    return { files: items.map(toFile), nextPageToken };
+    const next = servers.endsEmpty ? String(found.length) : undefined;
+    return {
+      files: items.map(toFile),
+      nextPageToken: nextPageToken ?? next,
+    };
   },
   list_shared_drives(input) {
     const { items, nextPageToken } = page(sharedDrives, input, 100);

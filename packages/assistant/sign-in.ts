@@ -16,7 +16,7 @@ export const clientIdOf = (redirectUri: string) =>
   `${new URL(redirectUri).origin}/`;
 
 /** What the machine at home does of signing in. The page to open is in connection.ts. */
-export const signIn: SignInSteps = {
+export const signIn = {
   // Home Assistant sends no issuer.
   exchange: ({ settings, redirectUri }, { code, verifier }) =>
     askForTokens(
@@ -44,4 +44,4 @@ export const signIn: SignInSteps = {
   async revoke({ settings }, { refreshToken }) {
     if (refreshToken) await endSignIn(signInFields(settings), refreshToken);
   },
-};
+} satisfies SignInSteps;

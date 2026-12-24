@@ -1,6 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GoogleClient } from "../../client";
+import { pickFile } from "../../pick-file";
 import { getFile, listFiles } from "./files";
 
 const FIELDS = "id,name,mimeType,size,webViewLink";
@@ -40,27 +41,18 @@ export async function findFile(
   if (byId) return foundSchema.parse(byId);
 
   const name = quote(idOrName);
-  const { files } = await listFiles(client, {
-    // `contains` alone only looks at how words start.
-    q: `(name = ${name} or name contains ${name}) and trashed = false`,
-    pageSize: 1000,
-    fields: `files(${FIELDS})`,
-  });
-  const found = z.array(foundSchema).parse(files);
-  const wanted = idOrName.toLowerCase();
-  const exact = found.filter(({ name }) => name.toLowerCase() === wanted);
-  const [file, ...others] = exact;
-  if (file && others.length === 0) return file;
-
-  // Names stay out of errors, because errors are logged.
-  const candidates = exact.length > 0 ? exact : found;
-  const ids = candidates.slice(0, 10).map(({ id }) => id);
-  const hint = `Pass an ID. These come close: ${ids.join(", ")}.`;
-  if (exact.length > 0) {
-    throw new ToolError("ambiguous", `Several files have that name. ${hint}`);
-  }
-  throw new ToolError(
-    "not_found",
-    `No file has that ID or exact name.${ids.length > 0 ? ` ${hint}` : ""}`,
+  return pickFile<FoundFile>(
+    idOrName,
+    (file) => file.name,
+    async (pageToken) => {
+      const { files, nextPageToken } = await listFiles(client, {
+        // `contains` alone only looks at how words start.
+        q: `(name = ${name} or name contains ${name}) and trashed = false`,
+        pageSize: 1000,
+        fields: `nextPageToken,files(${FIELDS})`,
+        ...(pageToken && { pageToken }),
+      });
+      return { files: z.array(foundSchema).parse(files), nextPageToken };
+    },
   );
 }

@@ -23,16 +23,30 @@ const peopleSchema = z.object({
   ),
 });
 
-const ME = `query Me { viewer { id } }`;
-const meSchema = z.object({ viewer: z.object({ id: z.string() }) });
+const ME = `query Me { viewer { id name displayName } }`;
+const meSchema = z.object({
+  viewer: z.object({
+    id: z.string(),
+    name: z.string(),
+    displayName: z.string(),
+  }),
+});
 
 /** "me", or the one person with this id, email or name. */
-export async function findPersonId(
+export async function findPerson(
   client: LinearClient,
   name: string,
-): Promise<string> {
+): Promise<{ id: string; name: string }> {
+  const toFound = (person: {
+    id: string;
+    name: string;
+    displayName: string;
+  }) => ({
+    id: person.id,
+    name: person.displayName || person.name,
+  });
   if (isSame(name, "me")) {
-    return (await client.query(ME, {}, meSchema)).viewer.id;
+    return toFound((await client.query(ME, {}, meSchema)).viewer);
   }
   const is = { eqIgnoreCase: name };
   const filter = isUuid(name)
@@ -45,10 +59,12 @@ export async function findPersonId(
   );
   const byEmail = nodes.filter(({ email }) => isSame(email, name));
   const matches = byEmail.length > 0 ? byEmail : nodes;
-  return pickOne(
-    "person",
-    name,
-    matches,
-    (person) => `${person.name} (${person.email})`,
-  ).id;
+  return toFound(
+    pickOne(
+      "person",
+      name,
+      matches,
+      (person) => `${person.name} (${person.email})`,
+    ),
+  );
 }

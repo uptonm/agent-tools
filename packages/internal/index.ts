@@ -6,8 +6,11 @@ export {
   type InstalledApp,
   type OAuthClient,
   type OAuthSignIn,
+  type PasswordSignIn,
   type ServerApp,
+  type SignedIn,
   type SignInSteps,
+  signedInSchema,
   type Tokens,
   tokensSchema,
   type Values,
@@ -18,6 +21,7 @@ export {
   type ConnectorField,
   type ConnectorFields,
   type HomeBoxConnector,
+  type KeyPage,
   type RunsOn,
   readFields,
   type ServedConnector,
@@ -63,6 +67,8 @@ export {
   type HomeBoxRequest,
   homeBoxPathOf,
   homeBoxRefusalSchema,
+  type Looked,
+  lookedSchema,
   MAX_FOUND,
   openRequest,
   type SignInStep,
@@ -94,8 +100,15 @@ export {
   toolResultSchema,
 } from "./hosted-api";
 export { requestJson } from "./http";
+export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
+export {
+  describeChanges,
+  type FieldChange,
+  type Plan,
+  planned,
+} from "./plan";
 export {
   type DeviceSearch,
   hasManifest,
@@ -103,6 +116,7 @@ export {
   isConsoleApp,
   jsonIn,
   makeSure,
+  type Recognise,
 } from "./recognise";
 export { seal, unseal } from "./seal";
 export { soundTypeOf } from "./sound-type";

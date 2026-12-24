@@ -5,12 +5,15 @@ import styles from "./fold.module.css";
 /** A title that opens what's below it. Looks like the kit's Accordion, which opens nothing without a script. */
 export const Fold = ({
   title,
+  isOpen,
   children,
 }: {
   title: string;
+  /** Whether it's open from the start. */
+  isOpen?: boolean;
   children: ReactNode;
 }) => (
-  <details className={`ls-acc ${styles.fold}`}>
+  <details className={`ls-acc ${styles.fold}`} open={isOpen}>
     <summary className="ls-acc-head">
       {title}
       <span className="caret">

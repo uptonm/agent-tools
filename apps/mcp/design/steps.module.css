@@ -1,0 +1,15 @@
+/* What there's to do is no side note, wherever the kit puts it. */
+.later {
+  margin-top: var(--space-12);
+  color: var(--text-body);
+}
+
+@media (scripting: enabled) {
+  .later {
+    display: none;
+  }
+}
+
+.steps li:last-child {
+  padding-bottom: 0;
+}

@@ -31,13 +31,11 @@ export function signInOf({ connection, label }: Connector): OAuthSignIn {
 export async function stepsOf(userId: string, connector: Connector) {
   const app = serverAppOf(connector);
   const settings = await settingsOf(userId, connector);
-  const signIn = signInOf(connector);
   const steps: RemoteSteps =
     connector.runsOn === "home-box"
       ? await stepsOnHomeBox(userId, connector)
-      : signIn;
+      : signInOf(connector);
   return {
-    signIn,
     steps,
     settings,
     clientFor: ({ redirectUri, tied }: Origin): OAuthClient => ({

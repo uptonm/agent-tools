@@ -100,6 +100,9 @@ export const makeFolders = (): Record<string, Item[]> => ({
 export const ALARM_METADATA =
   '<DIDL-Lite><item id="a"><dc:title>Rise & "shine"</dc:title></item></DIDL-Lite>';
 
+/** Can be deleted any number of times, for the test that makes each change twice. */
+export const STEADY_ALARM = "7";
+
 export const makeAlarms = () => [
   {
     ID: "7",

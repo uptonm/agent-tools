@@ -195,5 +195,55 @@ const changes: ToolCase[] = [
   },
 ];
 
-/** One for each UniFi Protect tool but two: taking a picture and opening the speaker have tests of their own. */
+/** With a local user: one for each tool that needs no API key, but two. Taking a picture and opening the speaker have tests of their own. */
 export const protectCases = [...reads, ...changes];
+
+/** The tools that need an API key. */
+export const protectKeyCases: ToolCase[] = [
+  {
+    tool: "protect_list_alarm_profiles",
+    output: {
+      profiles: [
+        { id: "arm1", name: "Away", state: "off", delaySeconds: 60 },
+        { id: "arm2", name: "Night", state: "off", delaySeconds: 0 },
+      ],
+    },
+  },
+  {
+    tool: "protect_arm_alarm",
+    input: { profile: "night" },
+    output: { profile: "Night", state: "armed" },
+    change: { path: "integration/v1/arm-profiles/enable" },
+  },
+  {
+    tool: "protect_disarm_alarm",
+    input: { profile: "Night" },
+    output: { profile: "Night", state: "off" },
+    change: { path: "integration/v1/arm-profiles/disable" },
+  },
+  {
+    tool: "protect_set_doorbell_message",
+    input: { camera: "Front Door", text: "Back at six" },
+    output: { camera: "Front Door", shows: "Back at six", minutes: null },
+    change: {
+      method: "PATCH",
+      path: "integration/v1/cameras/cam1",
+      body: { lcdMessage: { type: "CUSTOM_MESSAGE", text: "Back at six" } },
+    },
+  },
+  {
+    tool: "protect_set_chime_volume",
+    input: { chime: "Kitchen", volume: 20, doorbell: "Back Door" },
+    output: { chime: "Kitchen", doorbells: ["Back Door"], volume: 20 },
+    change: {
+      method: "PATCH",
+      path: "integration/v1/chimes/chime1",
+      body: {
+        ringSettings: [
+          { cameraId: "cam1", repeatTimes: 1, ringtoneId: "ring1", volume: 80 },
+          { cameraId: "cam2", repeatTimes: 1, ringtoneId: "ring1", volume: 20 },
+        ],
+      },
+    },
+  },
+];
