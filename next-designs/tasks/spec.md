@@ -39,6 +39,7 @@ Not to follow along. What needs a yes or no from you is in Approvals.
 - An agent claims a task before it starts. One claim wins.
 - **A claim runs out after 30 minutes of silence.** Saying where it is keeps the claim, and you see that line under Working.
 - It also ends when the agent is disconnected or its levels fall below the needs.
+- **A task that waits for your answer to a question keeps its claim.** The 30 minutes start again when you answer.
 - Each claim is one try (a run). It ends as done, failed, given back or gone quiet. Its notes stay for the next agent.
 - **After three tries that didn't end in done, the task stops** and asks you in Approvals: try again, or drop it.
 
@@ -52,16 +53,16 @@ Not to follow along. What needs a yes or no from you is in Approvals.
 ## Lineage
 
 - **Came from:** one thing, set when the task is made and never changed: you, a schedule or trigger, an epic's plan, a spec change or another task. So a task can't lead back to itself.
-- **Made:** pull requests, files, parts and follow-up tasks.
+- **Made:** pull requests, files, parts and follow-up tasks. Something new here is progress. Saying where it is isn't.
 - **Tries:** who, how long, and how each ended.
 - "Comes after" is separate. A circle there is refused. One made by hand in Linear is shown, and neither task is offered.
 
 ## Gates
 
 - A gate is a task that only you can do, and you do it in Approvals. What's behind it doesn't start.
-- **It doesn't run out,** unlike other requests.
+- **It doesn't run out.**
 - "Not yet" takes your words and opens the task you name again.
-- An agent can add a gate anywhere. No tool passes or removes one, over MCP or the CLI. A message doesn't either.
+- An agent can add a gate anywhere. No tool passes or removes one, over MCP or the CLI, and no message does.
 - A gate holds work back. It takes no access away.
 
 ## Epics
@@ -74,5 +75,8 @@ Not to follow along. What needs a yes or no from you is in Approvals.
 
 ## Not decided yet
 
-- How many tasks one agent may hold at once. See starting-work.
-- Whether a task keeps its claim while it waits for your answer to a message.
+These three differ from [starting-work](../starting-work/spec.md). They're in [questions.md](questions.md).
+
+- How many tasks one agent may hold at once. There one, in these pictures more.
+- How many failed tries before you're asked. Here three, there one.
+- Whether a task that an agent adds to an approved epic starts without you. Here yes, there no.
