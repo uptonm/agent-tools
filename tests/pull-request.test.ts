@@ -207,6 +207,9 @@ test("chance is taken out, and nothing else", () => {
   expect(withoutChance("2027-01-14T15:20:33.123Z")).toBe(
     "2027-01-14T15:20:00Z",
   );
+  expect(withoutChance('"start": 1799939700009')).toBe(
+    '"start": 1799939700000',
+  );
   expect(withoutChance("Port 8443, 3 min ago")).toBe("Port 8443, 3 min ago");
 });
 

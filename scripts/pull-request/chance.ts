@@ -12,6 +12,8 @@ export const CHANCE: readonly (readonly [string, string])[] = [
   ["[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<id>"],
   // It all happens in the same minute, but not in the same second.
   ["(\\dT\\d\\d:\\d\\d):\\d\\d(\\.\\d+)?", "$1:00"],
+  // The same as a number of milliseconds.
+  ["(?<=\\b1[789]\\d{6})\\d{5}\\b", "00000"],
 ];
 
 export const withoutChance = (text: string) =>

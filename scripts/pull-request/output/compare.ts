@@ -143,9 +143,14 @@ export function compareOutput(
       .map(toolOf),
   );
   const uncalled = [...now].filter((tool) => !called.has(tool)).length;
+  const others = same.filter((each) => before[each] !== after[each]).length;
   const parts = [
-    `${count(same.filter((each) => before[each] !== after[each]).length, "prints", "print")} something else`,
-    `${count(added.length, "tool is", "tools are")} new`,
+    others > 0
+      ? `${count(others, "prints", "print")} something else`
+      : "They all print the same",
+    added.length > 0
+      ? `${count(added.length, "tool is", "tools are")} new`
+      : "no tool is new",
     gone.length > 0
       ? `${count(gone.length, "is", "are")} gone`
       : "none is gone",
