@@ -70,7 +70,7 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 
 **Custom, on Ask,** in the columns above that are on Allow:
 
-- **Home Assistant:** locks, covers such as the garage door, the alarm, and the tools that can call any service or run any script.
+- **Home Assistant:** locks, covers such as the garage door, and the tools that can call any service, run a script or trigger an automation.
 - **GitHub:** deleting a branch, a release, starting or canceling a workflow, and a file straight onto the default branch. Merging isn't one of them.
 - **Linear:** deleting, and what goes out to others.
 - **Sonos and Spotify:** none.
