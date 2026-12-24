@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
@@ -383,8 +383,8 @@ const APP = join(import.meta.dir, "../apps/mcp/app");
 
 /** Every address that opens in a browser, found by its file. So a new page is tried as well. */
 const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
-  // The first only leads to another one, the last says "Not allowed", and the API checks tokens of its own.
-  .filter((file) => !/^(page\.tsx|api\/|not-allowed\/)/.test(file))
+  // The first only leads to another one, two have nothing of the owner's, and the API checks tokens of its own.
+  .filter((file) => !/^(page\.tsx|api\/|not-allowed\/|renew\/)/.test(file))
   .map((file) =>
     `/${dirname(file)}`
       .replace(/\/\([^/]+\)/g, "")
@@ -392,53 +392,166 @@ const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
       .replace(/\[\w+\]/g, crypto.randomUUID()),
   );
 
+/** Where a new session says it's from after signing in: the page where that happens. */
+const signInSite = () =>
+  new URL(stack.clerk.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL).origin;
+
 /**
  * Other sites and other people use the same Clerk instance. So its signature
  * alone says nothing: it has to be the owner, signed in at this very site.
  */
 test.each([
-  ["nobody", () => createBrowser(), "/sign-in"],
-  ["another user", () => createBrowser("user_stranger"), "/not-allowed"],
+  ["nobody", () => createBrowser(), "/sign-in", "/sign-in"],
+  [
+    "another user",
+    () => createBrowser("user_stranger"),
+    "/not-allowed",
+    "/not-allowed",
+  ],
   [
     "the owner, signed in at another site",
     () => clients.createBrowser(OWNER, "https://home.example.com"),
+    "&ask=1",
     "/sign-in",
   ],
   [
     "the owner, signed in at our address without encryption",
     () => clients.createBrowser(OWNER, "http://tools.example.com"),
+    "&ask=1",
     "/sign-in",
   ],
   [
-    "the owner, signed in at a site that Clerk doesn't name",
-    () => clients.createBrowser(OWNER, null),
+    "the owner, signed in at an address that starts like our sign-in page's",
+    () => clients.createBrowser(OWNER, `${signInSite()}.evil.example`),
+    "&ask=1",
     "/sign-in",
   ],
-] as const)("no page opens for %s", async (_, visit, leadsTo) => {
-  const machine = await createSignedInMachine();
-  const { hidden } = findForm(
-    await (await createBrowser(OWNER).open("/machines")).text(),
-    ">Revoke<",
-  );
-  const body = new FormData();
-  for (const [name, value] of hidden) body.append(name, value);
+] as const)(
+  "no page opens for %s",
+  async (_, visit, pageLeadsTo, buttonLeadsTo) => {
+    const machine = await createSignedInMachine();
+    const { hidden } = findForm(
+      await (await createBrowser(OWNER).open("/machines")).text(),
+      ">Revoke<",
+    );
+    const body = new FormData();
+    for (const [name, value] of hidden) body.append(name, value);
 
-  const browser = visit();
-  // Naming another site as the host makes no difference.
-  const headers = { "x-forwarded-host": "home.example.com" };
-  const visits: [string, Parameters<typeof browser.open>[1]?][] = [
-    ...PAGES.map((path): [string] => [path]),
-    ["/machines", { headers }],
-    ["/machines", { method: "POST", body }],
-  ];
-  expect(PAGES).toContain("/machines");
-  for (const [path, init] of visits) {
-    const answer = await browser.open(path, init);
-    const location = answer.headers.get("location");
-    expect([path, location]).toEqual([path, expect.stringContaining(leadsTo)]);
-    expect(await answer.text()).not.toContain("<h1>");
-  }
-  expect((await machine.run("--help")).exitCode).toBe(0);
+    const browser = visit();
+    // Naming another site as the host makes no difference.
+    const headers = { "x-forwarded-host": "home.example.com" };
+    const visits: [string, Parameters<typeof browser.open>[1]?][] = [
+      ...PAGES.map((path): [string] => [path]),
+      ["/machines", { headers }],
+      ["/machines", { method: "POST", body }],
+    ];
+    expect(PAGES).toContain("/machines");
+    for (const [path, init] of visits) {
+      const answer = await browser.open(path, init);
+      const location = answer.headers.get("location");
+      const leadsTo = init?.method ? buttonLeadsTo : pageLeadsTo;
+      expect([path, location]).toEqual([
+        path,
+        expect.stringContaining(leadsTo),
+      ]);
+      expect(await answer.text()).not.toContain("<h1>");
+    }
+    expect((await machine.run("--help")).exitCode).toBe(0);
+  },
+);
+
+const RENEWED = "renewed=1";
+
+/** What Clerk makes when a page is opened, and not by a script on it. */
+const FROM_CLERK_ITSELF = [
+  ["that names no site", () => null],
+  ["that names our sign-in page", signInSite],
+] as const;
+
+describe.each(FROM_CLERK_ITSELF)("a session %s", (_, madeFor) => {
+  test("opens nothing, and gets one chance to become a better one", async () => {
+    for (const path of PAGES) {
+      // Without what an answer sets, as in a browser that keeps no cookies.
+      const visit = async (address: string) => {
+        const browser = clients.createBrowser(OWNER, madeFor());
+        const answer = await browser.open(address);
+        expect(await answer.text()).not.toContain("<h1>");
+        const { pathname, search } = new URL(
+          answer.headers.get("location") ?? "",
+          stack.app,
+        );
+        return `${pathname}${decodeURIComponent(search)}`;
+      };
+      const asked = `${path}?page=2`;
+      expect(await visit(`${asked}&__clerk_db_jwt=once`)).toBe(
+        `/renew?to=${asked}`,
+      );
+      // It came back, and is no better.
+      expect(await visit(`${asked}&${RENEWED}`)).toBe("/renew?failed=1");
+    }
+  });
+
+  test("gets that only for opening a page: a button does nothing, not even later", async () => {
+    const machine = await createSignedInMachine();
+    const page = await (await createBrowser(OWNER).open("/machines")).text();
+    const body = new FormData();
+    for (const [name, value] of findForm(page, ">Revoke<").hidden) {
+      body.append(name, value);
+    }
+    const browser = clients.createBrowser(OWNER, madeFor());
+    for (const init of [
+      { method: "POST", body },
+      { headers: { "sec-fetch-dest": "empty" } },
+    ]) {
+      const answer = await browser.open("/machines", init);
+      expect(answer.headers.get("location")).toContain("/sign-in");
+      expect(answer.headers.get("location")).not.toContain("renew");
+    }
+    browser.renewSession();
+    await browser.open(`/machines?${RENEWED}`);
+    expect((await browser.open("/machines")).status).toBe(200);
+    expect((await machine.run("--help")).exitCode).toBe(0);
+  });
+});
+
+test("with a better session it goes on, and the mark is gone", async () => {
+  const browser = clients.createBrowser(OWNER, null);
+  browser.renewSession();
+  const answer = await browser.open(`/activity?page=2&${RENEWED}`);
+  expect(answer.headers.get("location")).toEndWith("/activity?page=2");
+  expect((await browser.open("/activity?page=2")).status).toBe(200);
+
+  const { headers } = await browser.open(`/.//evil.example/?${RENEWED}`);
+  const leadsTo = new URL(headers.get("location") ?? "/", stack.app);
+  expect(leadsTo.origin).toBe(stack.app);
+});
+
+test.each([
+  ["/activity?page=2", "/activity?page=2"],
+  ["https://evil.example/", "/"],
+  ["//evil.example/", "/"],
+  ["/\\evil.example/", "/"],
+  ["/\t/evil.example/", "/"],
+  ["/\n/evil.example/", "/"],
+  ["/.//evil.example/", "/evil.example/"],
+  ["https://tools.example.com@evil.example/", "/"],
+  ["http://tools.example.com/activity", "/"],
+  ["javascript:alert(1)", "/"],
+  ["/renew", "/"],
+  ["/renew?to=/renew", "/"],
+])("a fresh session for %j leads to %s, whoever asks", async (to, leadsTo) => {
+  const address = `/renew?${new URLSearchParams({ to })}`;
+  const [forNobody, ...others] = await Promise.all(
+    [
+      createBrowser(),
+      createBrowser(OWNER),
+      createBrowser("user_stranger"),
+      clients.createBrowser(OWNER, null),
+    ].map(async (browser) => (await browser.open(address)).text()),
+  );
+  const code = forNobody?.replaceAll('\\"', '"');
+  expect(code?.match(/"page":"([^"]*)"/)?.[1]).toBe(leadsTo);
+  expect(others).toEqual(others.map(() => forNobody ?? ""));
 });
 
 test("the ID token that an agent gets isn't a sign-in", async () => {

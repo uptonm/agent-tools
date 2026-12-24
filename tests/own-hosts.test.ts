@@ -74,3 +74,41 @@ test.each(["auth.example.com/sign-in", "auth.example.com:443", "/sign-in"])(
     );
   },
 );
+
+test("only a session from exactly the sign-in page is renewed without asking", () => {
+  const leadsTo = (madeFor: string, page: string | undefined) =>
+    run(
+      `
+    import { NextRequest } from "next/server";
+    import { detourFor } from "./renew";
+    const request = new NextRequest("https://tools.example.com/activity");
+    try {
+      console.log(detourFor(request, ${JSON.stringify(madeFor)}).headers.get("location"));
+    } catch ({ message }) {
+      console.log(message);
+    }`,
+      {
+        VERCEL_PROJECT_PRODUCTION_URL: "tools.example.com",
+        NEXT_PUBLIC_CLERK_SIGN_IN_URL: page,
+      },
+    ).trim();
+  const renews = "https://tools.example.com/renew?to=%2Factivity";
+  const page = "https://auth.example.com/sign-in";
+  expect(leadsTo("https://auth.example.com", page)).toBe(renews);
+  for (const [madeFor, setting] of [
+    ["https://auth.example.com", undefined],
+    ["https://auth.example.com", ""],
+    ["undefined", undefined],
+    ["https://auth.example.com/", page],
+    ["https://auth.example.com/sign-in", page],
+    ["https://auth.example.com:8443", page],
+    ["http://auth.example.com", page],
+    ["https://auth.example.com.evil.example", page],
+  ] as const) {
+    expect(leadsTo(madeFor, setting)).toBe(`${renews}&ask=1`);
+  }
+  // Then no page opens at all, and check-clerk.ts stops the deploy before that.
+  expect(
+    leadsTo("http://auth.example.com", "http://auth.example.com/sign-in"),
+  ).toStartWith("NEXT_PUBLIC_CLERK_SIGN_IN_URL isn't an address");
+});

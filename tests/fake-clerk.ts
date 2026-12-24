@@ -332,7 +332,7 @@ export function startFakeClerk(
       CLERK_CLI_CLIENT_ID: CLI_CLIENT_ID,
       OWNER_USER_ID: OWNER,
       ...(isDevelopment ? {} : { CLERK_OWNER_ID: CLERK_OWNER }),
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_${isDevelopment ? "test" : "live"}_${btoa(`${clerk.url.host}$`)}`,
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_${isDevelopment ? "test" : "live"}_${btoa(`${clerk.url.host}$`).replace(/=+$/, "")}`,
       NEXT_PUBLIC_CLERK_SIGN_IN_URL: `https://localhost:${clerk.port}/sign-in`,
       NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED: "1",
     },
