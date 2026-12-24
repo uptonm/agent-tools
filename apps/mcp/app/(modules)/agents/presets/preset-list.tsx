@@ -14,14 +14,14 @@ import { Section } from "../sections";
 import { bringBack } from "./actions";
 import styles from "./preset-list.module.css";
 
-/** "3 Allow, 9 Ask, 3 Off". */
+/** "3 Allow, 9 Ask, 3 Off". No line ends between a number and its level. */
 const describe = ({ levels }: Preset, items: readonly LevelItem[]) =>
   LEVELS.toReversed()
     .map(({ value, label }) => {
       const many = items.filter(
         ({ id }) => (levels.get(id) ?? "off") === value,
       ).length;
-      return many > 0 && `${many} ${label}`;
+      return many > 0 && `${many}\u00a0${label}`;
     })
     .filter(Boolean)
     .join(", ");

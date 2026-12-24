@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
+import { GROUPS } from "../../../services/groups";
 import { MANY_TOOLS, type ToolList } from "../../../tool-list";
 import type { Entry } from "../connectors/entries";
 import type { LevelItem } from "./level-rows";
@@ -82,9 +83,14 @@ export const readToolList = (form: FormData) =>
     ? z.enum(["auto", "all", "search"]).parse(form.get("toolList"))
     : undefined;
 
-/** Everything with a level of its own, as the pages list it. */
+const inGroups = (entries: readonly Entry[]) =>
+  Object.keys(GROUPS).flatMap((group) =>
+    entries.filter(({ connector }) => connector.group === group),
+  );
+
+/** Everything with a level of its own, in the order of the pages. */
 export const itemsOf = (entries: readonly Entry[]): LevelItem[] =>
-  entries.flatMap(({ connector, isConnected }) => {
+  inGroups(entries).flatMap(({ connector, isConnected }) => {
     const { service, group, evenOnLook } = connector;
     const notes = [
       ...(isConnected ? [] : ["Not connected yet"]),

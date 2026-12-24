@@ -76,7 +76,7 @@ export async function Inbox({
       title={titleOf(each.service, each.tool)}
       subtitle={
         <>
-          {subtitle}
+          <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
           <span className={styles.from}>
             From <Name text={each.agentName} />{" "}
             <span className="ls-sr">at</span>{" "}

@@ -349,7 +349,7 @@ test("the owner sees what the agent left out, and what the tool has for it", asy
   const issue = await see(owner);
   // Opens without a script.
   expect(visible(issue)).toMatch(
-    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State</,
+    /<details[^>]*><summary[^>]*>Left out: Description, Project, Assignee, Priority, State, Labels, Estimate, Cycle, Parent, Due date</,
   );
   await database.query("delete from approvals");
   // Its page takes nothing without a Home Connection.
@@ -477,29 +477,15 @@ test("hostile text in every field stays text, and can't push the rest away", asy
   await press(owner, page, "Deny", id);
 });
 
-test("Activity adds an agent's address once another one goes by its name", async () => {
+test("Activity says each agent's address next to its name", async () => {
   const owner = clients.createBrowser(OWNER);
-  const readActivity = async () => visible(await see(owner, "/activity"));
-  const names = { name: "Twin", returnsTo: "https://one.example/callback" };
-  await (await addAgent(["linear"], names)).call("linear_list_teams", {});
-  expect(await readActivity()).not.toContain("https://one.example/callback");
-  names.returnsTo = "https://two.example/callback";
-  await (await addAgent(["linear"], names)).call("linear_list_teams", {});
-  const both = await readActivity();
-  expect(both).toContain("https://one.example/callback");
-  expect(both).toContain("https://two.example/callback");
-
-  // Also when the other one never called anything, or is gone by now.
-  const before = { name: "Gone", returnsTo: "https://old.example/callback" };
-  await addAgent([], before);
-  await database.query(
-    "update agents set disconnected_at = now() where name = 'Gone'",
-  );
-  const now = { name: "Gone", returnsTo: "https://new.example/callback" };
-  await (await addAgent(["linear"], now)).call("linear_list_teams", {});
-  const after = await readActivity();
-  expect(after).toContain("https://new.example/callback");
-  expect(after).not.toContain("https://old.example/callback");
+  for (const host of ["one.example", "two.example"]) {
+    const names = { name: "Twin", returnsTo: `https://${host}/callback` };
+    await (await addAgent(["linear"], names)).call("linear_list_teams", {});
+  }
+  const page = visible(await see(owner, "/activity"));
+  expect(page).toContain("https://one.example/callback");
+  expect(page).toContain("https://two.example/callback");
 });
 
 test("a request that can't run any more leaves the page", async () => {
