@@ -640,64 +640,18 @@ Pick an address, such as `home-connection.<your domain>`.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
 
-## When the sign-in moves to auth.uptonm.dev
+## The sign-in that Agent Tools shares
 
-Agent Tools will share the Clerk app of the other sites. What changes for you, on the day:
+Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, and signing in happens at https://auth.uptonm.dev.
 
-**Before**
+- **Sign out** in Agent Tools signs you out of the other sites too.
+- If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
+- The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
+- **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, and starts with the defaults. If its old entry is still there, open that and select **Disconnect**.
 
-1. Approve or deny everything on the [Approvals page](https://tools.uptonm.dev/approvals). An agent that's added again is a new one, and can't pick up what the old one asked for.
+**Left to clean up,** once it has run well for a while:
 
-**After**
-
-1. Sign in again, once in each browser. If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**. From then on, **Sign out** in Agent Tools signs you out of the other sites too, because they share the sign-in.
-2. **Your machines need nothing.** Each has a token of Agent Tools' own, which has nothing to do with Clerk. The same goes for the one that runs Home Connection. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
-3. Let each agent in again: in Muse, Claude or ChatGPT, remove Agent Tools, then [connect it](#connect-one) as before. Until then it only gets an error, and doesn't ask you by itself.
-4. On the [Agents page](https://tools.uptonm.dev/agents), a new one is under **Waiting for you**, and can't use anything yet. Select **Allow**: it then has the defaults, not the levels that you chose for its old entry. If there's an old entry, open it and select **Disconnect**. An agent that works and isn't under **Waiting for you** kept its entry and its levels, and needs nothing.
-
-Everything you saved stays: connectors, keys, Home Connection and the activity.
-
-The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google at auth.uptonm.dev asks for your approval once more.
-
-### The move itself
-
-For whoever makes it. **None of it needs a secret:** the shared app's key is already in the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables) as `CLERK_SECRET_KEY`, and today's as `CLERK_DEVELOPMENT_SECRET_KEY`. The publishable key says which one counts. **Don't overwrite either:** Vercel can't show them again. All settings are for **Production** only.
-
-**Any day before**
-
-1. In [Clerk's dashboard](https://dashboard.clerk.com), in the app `uptonm.dev`, with **Production** picked: do [Let agents sign in](#let-agents-sign-in). Under **OAuth applications**, delete `Agent Tools CLI` if it's there: machines don't sign in at Clerk any more, and its tokens could count as an agent's. In **Settings** there, turn on **Include Audience**. Clerk's test of the server fails until the move is done.
-2. Has the shared app an older secret key that's going to be deleted? **Delete it there first.** Vercel can't show which key is in `CLERK_SECRET_KEY`, and `Clerk: right.` only says that it's a valid one. Once the old key is gone, that can only be the new one. Otherwise signing in could break on the day somebody deletes the old key.
-3. In Vercel, check that both secret keys are there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. **Compare it with the dashboard:** the deploy only checks that this user exists, and whoever it is gets in. Add `NEXT_PUBLIC_CLERK_SIGN_IN_URL` with an empty value. Neither counts yet.
-4. In Clerk's dashboard, under **Users**, make a second user, only to see that others stay out. It needs an email address that you can read, without a `+`, because nobody can sign up by themselves in that app. If Clerk's form doesn't take an email address, invite a second Google account of yours under **Invitations** instead, and accept with Google. Delete the user afterwards.
-
-**On the day.** Nothing may be merged until the end, and no deploy may be running.
-
-1. In the [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments), note the address of the one marked **Current**. Note today's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` too. If Vercel doesn't show it, it's in the source of any page of the site. `CLERK_CLI_CLIENT_ID` is `tEqY3A70jVSaZy28` today.
-2. Set these three:
-
-   | Setting                             | Value                                                                    |
-   | ----------------------------------- | ------------------------------------------------------------------------ |
-   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, copied from Clerk's API keys                              |
-   | `CLERK_CLI_CLIENT_ID`               | `ojlubvpA4yHXu636`, so that tokens of the old `Agent Tools CLI` stay out |
-   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                                                |
-
-   Copy the key, and don't put it together yourself. With a `=` at the end it names the same app, but nobody could sign in. The deploy refuses that.
-
-3. Deploy without going live. In a clean checkout of the commit that's live, run `vercel deploy --prod --skip-domain --force`. The last flag leaves out the build cache. Its log says one of these:
-   - `Clerk: right.`, and later `Migrations applied.` Go on.
-   - `Clerk: WRONG.`, and which setting. The deploy stopped. Correct it, or put the old values back.
-   - `Clerk: not fully checked`. Clerk gave no clear answer, so nobody knows yet whether the key is right. Don't make it live. Try again later.
-4. Make it live: `vercel promote` with the address of that deployment.
-5. Sign in at https://tools.uptonm.dev with the second user, in a private window. It has to end at **This account can't use Agent Tools**, with that user's address below it, whichever page you open. **One moment** may show for a second before. **Signing in didn't work** means just that. Until this step has worked, nobody knows whether signing in works at all, so take the way back if it hasn't after ten minutes.
-6. On a machine that was signed in, `agent-tools status` and a reading command for each service have to work, without signing in again.
-7. The owner signs in at https://tools.uptonm.dev/connectors, by email and once by Google. Every service has to be connected as before. The menu with the owner's address has to open, and **Manage account** in it: both come from Clerk's script, which is the shared app's now.
-8. `agent-tools login --app https://tools.uptonm.dev` on a machine that wasn't signed in: its link leads through the new sign-in to a page with the same code, and **Connect** lets the machine in. Revoke it on the Machines page if it was only for this.
-9. In Clerk's dashboard, test the MCP server again.
-
-**The way back.** Nothing that's saved changes in the move, so it needs no backup, and no secret either.
-
-1. In the menu of the deployment you noted, select **Instant Rollback**. It takes seconds. A deployment keeps the settings it was built with, so the old ones are in there.
-2. **Before anything is merged,** put the two old values back, and set `NEXT_PUBLIC_CLERK_SIGN_IN_URL` to an empty value, which counts as missing. An agent can do that, but Vercel doesn't let it delete a setting without a person's approval. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
-3. **After a rollback, merges look fine and don't go live.** So deploy once more as in step 3, and make that one live with `vercel promote`. From then on, merges go live again.
-
-**Once it has run well for a while,** delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID` in Vercel. Then delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.
+1. In [Clerk's dashboard](https://dashboard.clerk.com), under **Users**, delete the second user that was only there to test that others stay out.
+2. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
+3. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.
