@@ -1,6 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
-import type { z } from "zod";
-import { describeNeeded, missingPermissions } from "./permissions";
+import { z } from "zod";
+import { describeNeeded, isGranted, missingPermissions } from "./permissions";
 
 /** GitHub's own error text is never passed on: it can quote what is in a private repo. */
 
@@ -64,6 +64,59 @@ export function refusedError(
     default:
       return new ToolError("upstream", `GitHub returned ${status}.`);
   }
+}
+
+/** For a change whose answer got lost. */
+export const CHECK_FIRST =
+  " The change may have been saved, so check before trying again.";
+
+const refusalSchema = z.object({
+  message: z.string(),
+  errors: z
+    .array(z.union([z.string(), z.object({ message: z.string().optional() })]))
+    .catch([]),
+});
+
+/**
+ * For a change that GitHub didn't make. Its own words say why, and can quote
+ * what is in a private repo. So they only go in the preview, which isn't logged.
+ */
+export async function refusedChange(
+  response: Response,
+  what: string,
+  granted: Granted,
+): Promise<ToolError> {
+  const { status, headers } = response;
+  const body = await response.json().catch(() => undefined);
+  const { data } = refusalSchema.safeParse(body);
+  const reasons = data?.errors.map((each) =>
+    typeof each === "string" ? each : each.message,
+  );
+  const said = data && [data.message, ...(reasons ?? [])].filter(Boolean);
+  const preview = said && `GitHub says: ${said.join(" ")}`;
+
+  const accepted = headers.get("x-accepted-github-permissions");
+  const isAllowed = !accepted || isGranted(accepted, granted);
+  const isLimited =
+    headers.get("x-ratelimit-remaining") === "0" || headers.has("retry-after");
+  if (status === 403 && isAllowed && !isLimited) {
+    return new ToolError(
+      "unauthorized",
+      `GitHub doesn't let the App change ${what}. A rule of the repo may forbid it.`,
+      { preview },
+    );
+  }
+  if ([400, 405, 409, 422].includes(status)) {
+    return new ToolError(
+      "invalid_input",
+      `GitHub refused this change to ${what}.`,
+      { preview },
+    );
+  }
+  if (status >= 500) {
+    return new ToolError("upstream", `GitHub returned ${status}.${CHECK_FIRST}`);
+  }
+  return refusedError(response, what, granted);
 }
 
 /** For GraphQL, which answers 200 and names the kind of error. */

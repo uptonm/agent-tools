@@ -3,7 +3,13 @@ import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
 import { describeNeeded } from "./permissions";
 import { nameOf, pathOf, type Repo } from "./refs";
-import { queryError, readJson, refusedError } from "./responses";
+import {
+  CHECK_FIRST,
+  queryError,
+  readJson,
+  refusedChange,
+  refusedError,
+} from "./responses";
 
 const API = "https://api.github.com";
 const JSON_TYPE = "application/vnd.github+json";
@@ -23,6 +29,16 @@ interface Request<Schema extends z.ZodType> {
   what: string;
   response: Schema;
   accept?: string;
+}
+
+interface Change<Schema extends z.ZodType> {
+  method: "POST" | "PUT" | "PATCH" | "DELETE";
+  path: string;
+  /** What is being changed, such as "issue a/b#1", for error messages. */
+  what: string;
+  body?: object;
+  /** Left out when the answer says nothing. */
+  response?: Schema;
 }
 
 const appSchema = z.object({
@@ -237,6 +253,35 @@ export function createGithubClient(
         headers: { accept },
       });
       return response.body;
+    },
+
+    /** Sent once. Without an answer, nobody knows whether it went through. */
+    async change<Schema extends z.ZodType = z.ZodUnknown>({
+      method,
+      path,
+      what,
+      body,
+      response: schema,
+    }: Change<Schema>): Promise<z.output<Schema>> {
+      const { token, permissions } = await installationToken();
+      const unknown = (cause: unknown) =>
+        new ToolError("upstream", `GitHub did not answer.${CHECK_FIRST}`, {
+          cause,
+        });
+      const response = await send(path, {
+        method,
+        headers: { authorization: `Bearer ${token}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      }).catch((cause) => {
+        throw unknown(cause);
+      });
+      if (!response.ok) throw await refusedChange(response, what, permissions);
+      // biome-ignore lint/suspicious/noExplicitAny: nobody reads an answer without a schema.
+      if (!schema) return undefined as any;
+      return readJson(response, schema).catch((cause) => {
+        throw unknown(cause);
+      });
     },
 
     async query<Schema extends z.ZodType>(

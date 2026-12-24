@@ -19,6 +19,27 @@ export function missingPermissions(granted: Record<string, string>): string[] {
     .map((name) => `${labelOf(name)} (read)`);
 }
 
+const LEVELS = ["read", "write", "admin"];
+
+/** Whether the App has one of the choices in `accepted`, such as `issues=write; pull_requests=write`. */
+export function isGranted(
+  accepted: string,
+  granted: Record<string, string>,
+): boolean {
+  return accepted.split(";").some((choice) =>
+    choice.split(",").every((each) => {
+      const [name = "", level = ""] = each.trim().split("=");
+      return LEVELS.indexOf(granted[name] ?? "") >= LEVELS.indexOf(level);
+    }),
+  );
+}
+
+/** The ones that only the tools that change something need. Without them, the others work all the same. */
+const TO_CHANGE = ["contents", "pull_requests", "issues", "actions"];
+
+export const missingToChange = (granted: Record<string, string>): string[] =>
+  TO_CHANGE.filter((name) => !isGranted(`${name}=write`, granted)).map(labelOf);
+
 /** `contents=read; pull_requests=read` becomes "Contents (read) or Pull requests (read)". */
 export function describeNeeded(accepted: string): string {
   return accepted

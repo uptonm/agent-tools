@@ -86,6 +86,7 @@ export {
 export { requestJson } from "./http";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
+export { definePlannedTool, type Plan, type PlannedTool } from "./planned";
 export {
   type DeviceSearch,
   hasManifest,
