@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+    # The site saves a spec with a commit of its own, and nothing here needs one.
+    paths-ignore: ["docs/specs/**"]
 
 # One run at a time on main, so deploys and release numbers stay in order.
 concurrency:

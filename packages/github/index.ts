@@ -4,7 +4,11 @@ import { connection } from "./connection";
 import { checkStatus } from "./operations/status";
 import { tools } from "./tools";
 
+export type { GithubClient } from "./client";
+export * from "./operations/folder";
 export { readRelease } from "./operations/release-files";
+export * from "./operations/save-text";
+export { connect };
 
 export const github: Connector = {
   service: "github",

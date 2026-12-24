@@ -13,6 +13,7 @@ import {
   LOOK_QUERIES,
   LOOKS_AROUND,
 } from "./fake-github-looks";
+import { KeptRepos } from "./fake-github-repos";
 
 /**
  * Stands in for GitHub, both the website and the API, from the App's point of
@@ -52,6 +53,7 @@ const CLI_REPO = "/repos/uptonm/agent-tools";
 
 const limitsSchema = z.strictObject({
   repositories: z.array(z.string()).optional(),
+  repository_ids: z.array(z.int()).optional(),
   permissions: z.record(z.string(), z.string()),
 });
 type TokenLimits = z.output<typeof limitsSchema>;
@@ -281,6 +283,7 @@ export function startFakeGithub() {
   const asked: string[] = [];
   /** What each token may do. */
   const given: Permissions[] = [];
+  const repos = new KeptRepos();
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -435,6 +438,8 @@ export function startFakeGithub() {
           : notFound();
       }
       const granted = limits?.permissions ?? app.permissions;
+      const kept = await repos.answer(request, granted, limits?.repository_ids);
+      if (kept) return kept;
       return pathname === "/graphql"
         ? answerQuery(await request.json(), granted)
         : answerRest(request, granted, made);
@@ -446,6 +451,8 @@ export function startFakeGithub() {
     asked,
     given,
     made,
+    /** Those that keep their files. */
+    repos,
     goDown(requests: number) {
       failures = requests;
     },

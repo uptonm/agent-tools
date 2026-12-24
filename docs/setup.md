@@ -267,6 +267,8 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
+**Specs** use Contents and Pull requests too. When you say yes to a change, the site makes one commit on the main branch of that repo. If a rule of the repo is against that, it opens a pull request, and you merge it on GitHub. No agent can do either without your yes.
+
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
 - deleting a branch
@@ -276,7 +278,7 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
-**Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
+**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
 ## Discord
 

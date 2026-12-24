@@ -22,6 +22,8 @@ export const foundSchema = z.union([
       path: z.string(),
       type: z.string(),
       size: z.int(),
+      /** Another one as soon as anything in it changes. */
+      sha: z.string(),
     }),
   ),
 ]);
@@ -42,7 +44,9 @@ export function readText({
   content,
   encoding,
   size,
-}: z.output<typeof fileSchema>): string | undefined {
+}: Pick<z.output<typeof fileSchema>, "content" | "encoding" | "size">):
+  | string
+  | undefined {
   if (encoding !== "base64") return undefined;
   const bytes = Buffer.from(content, "base64");
   return bytes.length === size ? asText(bytes) : undefined;

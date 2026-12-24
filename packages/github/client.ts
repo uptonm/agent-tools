@@ -21,9 +21,11 @@ const LOG_STORAGE =
   /\.(blob\.core\.windows\.net|actions\.githubusercontent\.com)$/;
 
 /** Less than the App may do, for a token that only has one job. */
-interface TokenLimits {
+export interface TokenLimits {
   /** Left out, it's every repo that the App can see. */
   repositories?: string[];
+  /** The same by GitHub's IDs, which stay when a repo gets another name. */
+  repository_ids?: number[];
   permissions: Record<string, string>;
 }
 

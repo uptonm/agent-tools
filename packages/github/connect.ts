@@ -1,5 +1,9 @@
 import { readFields, type ToolContext, ToolError } from "@agent-tools/internal";
-import { createGithubClient, type GithubClient } from "./client";
+import {
+  createGithubClient,
+  type GithubClient,
+  type TokenLimits,
+} from "./client";
 import { parseRepo, type Repo } from "./refs";
 
 export const fields = {
@@ -43,10 +47,10 @@ export interface GithubContext {
   repoFrom(asked: string | undefined): Repo;
 }
 
-/** With "look", the client can only read, whatever the App may do. */
+/** With "look", the client can only read, whatever the App may do. With other limits, it can only do that. */
 export async function connect(
   context: ToolContext,
-  limits?: "look",
+  limits?: "look" | TokenLimits,
 ): Promise<GithubContext> {
   const { defaultRepo, installationId, ...credential } = await readFields(
     "github",
