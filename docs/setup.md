@@ -16,15 +16,11 @@ Save each service's values at https://tools.uptonm.dev/connectors, under its nam
 
 ## Install the CLI and sign in
 
-The repo is private, so this needs GitHub's `gh`, signed in. Pick the file for your machine: `agent-tools-darwin-arm64` for a Mac, `agent-tools-linux-x64` or `agent-tools-linux-arm64` for Linux.
+1. Open https://tools.uptonm.dev/machines and press **Make an install command**.
+2. Paste the command on the machine you want to set up, within ten minutes. It works once.
+3. Open the link it prints, on any device, and approve.
 
-```sh
-gh release download --repo uptonm/agent-tools --pattern agent-tools-darwin-arm64 --output agent-tools --clobber
-sudo install -m 755 agent-tools /usr/local/bin/agent-tools
-agent-tools login --app https://tools.uptonm.dev
-```
-
-Open the link that `login` prints, on any device, and approve. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, repeat the first two commands.
+This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
 
 ## Get the values `home` already has
 
@@ -389,7 +385,7 @@ Pick an address, such as `home-box.<your domain>`.
 
 ### Afterwards
 
-- **To update the box**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A box with v18 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. The box never updates itself. The Home box page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
+- **To update the box**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A box with v21 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. The box never updates itself. The Home box page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
 - **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then select **Replace** on the Home box page, and delete the old one on Cloudflare.
 - **To replace our token**, select **Replace** next to it. The box picks up the new one by itself.
 - **To start over, or for another box or address**, select **Remove home box**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the box: within a minute or two it notices that its tunnel is gone, and opens the new one.

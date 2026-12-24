@@ -166,6 +166,12 @@ export const approvals = pgTable(
   (table) => [index().on(table.userId, table.createdAt)],
 );
 
+/** Codes that download the CLI once, for a new machine. A used one is deleted. */
+export const installCodes = pgTable("install_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  expiresAt: time("expires_at").notNull(),
+});
+
 /** The one machine that home lab calls go through, and how to reach it. */
 export const homeBoxes = pgTable("home_boxes", {
   userId: text("user_id").primaryKey(),

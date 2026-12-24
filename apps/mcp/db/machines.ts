@@ -1,11 +1,8 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "./client";
+import { hashOf } from "./hash";
 import { machines } from "./schema";
-
-/** Only the hash is stored, so reading the database doesn't give working tokens. */
-const hashOf = (token: string) =>
-  createHash("sha256").update(token).digest("hex");
 
 /** Tells our own tokens from Clerk's. */
 const PREFIX = "atm_";
