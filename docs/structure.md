@@ -24,7 +24,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `clock`       | Looks every 15 minutes, and runs each job that's due, once                      | Schedules, triggers, claims, files, notes, today's daily clean-up             | nothing                        |
 | `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since | Approvals, decisions                                                          | nothing                        |
 | `texts`       | Splits a text at its headings, shows it safely, marks the words that changed    | Specs, skills, rules, artifacts                                               | nothing                        |
-| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once      | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`                       |
+| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once      | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`, `clock`              |
 | `inbox`       | Puts everything that waits for Mike in one order, and counts it                 | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
 | `suggestions` | Holds a suggested change to a text, and knows whether it still fits             | Specs, skills, rules                                                          | `decisions`, `texts`           |
 | `wake`        | Starts an agent, writes to it or stops it, and counts what Mike didn't press    | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
@@ -65,6 +65,8 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 - **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
 - **The loose files in `apps/mcp` are in three folders now,** `access`, `calls` and `server`, and `schema.ts` is one file for each module. That came first, because it touches what everybody touches.
 - **One way to plan a change, in `packages/internal/plan.ts`.** Four threads each wrote their own, for Cloudflare, UniFi, Vercel with GitHub, and the rest. They became one in that same step. Uptime Kuma keeps its own, because its plan needs an open socket.
+
+- **`clock` may be used by every module that has something with a time.** It never knows who they are: they're in `jobs.ts`.
 
 ## A decision isn't an approval
 
