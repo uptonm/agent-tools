@@ -1,5 +1,7 @@
 import type { Service, ToolErrorCode } from "@agent-tools/internal";
+import { sql } from "drizzle-orm";
 import {
+  check,
   date,
   index,
   integer,
@@ -8,8 +10,10 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Level } from "../may-call";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -70,6 +74,37 @@ export const machines = pgTable("machines", {
   revokedAt: time("revoked_at"),
 });
 
+/** Cloud agents that the owner approved. Each is one of Clerk's OAuth clients. */
+export const agents = pgTable(
+  "agents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    clientId: text("client_id").notNull(),
+    /** What the agent calls itself. Anyone can choose any name. */
+    name: text("name").notNull(),
+    /** The address that got the approval. Says more than the name about who it is. */
+    returnsTo: text("returns_to").notNull(),
+    approvedAt: time("approved_at").notNull().defaultNow(),
+    lastSeenAt: time("last_seen_at"),
+    disconnectedAt: time("disconnected_at"),
+  },
+  (table) => [unique().on(table.userId, table.clientId)],
+);
+
+/** What an agent may do with each service. Nothing, when there is no row. */
+export const agentLevels = pgTable(
+  "agent_levels",
+  {
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    service: text("service").$type<Service>().notNull(),
+    level: text("level").$type<Level>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.agentId, table.service] })],
+);
+
 /** The one machine that home lab calls go through, and how to reach it. */
 export const homeBoxes = pgTable("home_boxes", {
   userId: text("user_id").primaryKey(),
@@ -84,15 +119,14 @@ export const homeBoxes = pgTable("home_boxes", {
   lastSeenAt: time("last_seen_at"),
 });
 
-/** One row per tool call: what was sent, never what came back. */
+/** One row per tool call, of a machine or an agent: what was sent, never what came back. */
 export const activity = pgTable(
   "activity",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id").notNull(),
-    machineId: uuid("machine_id")
-      .notNull()
-      .references(() => machines.id),
+    machineId: uuid("machine_id").references(() => machines.id),
+    agentId: uuid("agent_id").references(() => agents.id),
     tool: text("tool").notNull(),
     /** Null when the request body was not JSON. */
     input: json("input"),
@@ -101,5 +135,11 @@ export const activity = pgTable(
     durationMs: integer("duration_ms").notNull(),
     createdAt: time("created_at").notNull().defaultNow(),
   },
-  (table) => [index().on(table.userId, table.createdAt)],
+  (table) => [
+    index().on(table.userId, table.createdAt),
+    check(
+      "activity_one_caller",
+      sql`num_nonnulls(${table.machineId}, ${table.agentId}) = 1`,
+    ),
+  ],
 );

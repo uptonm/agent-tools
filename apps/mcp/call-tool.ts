@@ -1,17 +1,14 @@
 import { catalog, connectors } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { attempt } from "./attempt";
+import type { Caller } from "./auth/caller";
 import { recordCall } from "./db/activity";
 import { callOnHomeBox } from "./home-box/call";
+import { mayCall } from "./may-call";
 import { toolContext } from "./tool-context";
 
-export interface Caller {
-  readonly userId: string;
-  readonly machineId: string;
-}
-
 function run(
-  userId: string,
+  caller: Caller,
   name: string,
   input: unknown,
 ): Promise<ToolResult> {
@@ -22,6 +19,14 @@ function run(
     const tool = connector?.tools.find((each) => each.name === name);
     if (!connector || !tool) {
       throw new ToolError("invalid_input", "No such tool.");
+    }
+    const { userId } = caller;
+    // Nobody can be asked yet, so `ask` is a refusal too.
+    if (mayCall(caller, connector, tool) !== "run") {
+      throw new ToolError(
+        "not_allowed",
+        `The owner doesn't let this agent use ${name}. They can change that on the Agents page.`,
+      );
     }
     if (connector.runsOn === "home-box") {
       return callOnHomeBox(userId, connector, tool, input);
@@ -60,15 +65,16 @@ function forLog(name: string, input: unknown): unknown {
 
 /** The one way to run a tool, for the CLI and MCP alike, so every call is logged. */
 export async function callTool(
-  { userId, machineId }: Caller,
+  caller: Caller,
   name: string,
   input: unknown,
 ): Promise<ToolResult> {
   const startedAt = performance.now();
-  const result = await run(userId, name, input);
+  const result = await run(caller, name, input);
   await recordCall({
-    userId,
-    machineId,
+    userId: caller.userId,
+    machineId: caller.kind === "machine" ? caller.machineId : null,
+    agentId: caller.kind === "agent" ? caller.agentId : null,
     tool: name,
     input: forLog(name, input),
     errorCode: result.ok ? null : result.error.code,

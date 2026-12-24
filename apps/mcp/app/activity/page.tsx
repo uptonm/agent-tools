@@ -20,7 +20,13 @@ export default async function Activity() {
           {calls.map((call) => (
             <tr key={call.id}>
               <td>{call.createdAt.toISOString()}</td>
-              <td>{call.machine}</td>
+              <td>
+                {call.machine ?? (
+                  <>
+                    {call.agent} <small>Agent at {call.agentReturnsTo}</small>
+                  </>
+                )}
+              </td>
               <td>
                 <code>{call.tool}</code>
               </td>
