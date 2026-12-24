@@ -46,6 +46,17 @@ export class AppRefused extends ToolError {
   }
 }
 
+/**
+ * The same no from a service that may have blocked an app that was set right.
+ * That's its decision, and nothing else here may stop working because of it.
+ * So it doesn't stop a deploy, and signing in again wouldn't help.
+ */
+export class AppBlocked extends ToolError {
+  constructor(message: string) {
+    super("not_allowed", message);
+  }
+}
+
 /** One answer to a service's own question, in the service's own words. */
 export interface QuestionChoice {
   readonly value: string;

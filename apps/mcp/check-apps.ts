@@ -1,5 +1,5 @@
 import { connectors } from "@agent-tools/catalog";
-import { AppRefused, type Connector } from "@agent-tools/internal";
+import { AppBlocked, AppRefused, type Connector } from "@agent-tools/internal";
 import { readServerApp, settingNamesOf } from "./connect/saved";
 
 /**
@@ -36,6 +36,11 @@ async function report(
     await Promise.race([connection.app.check(app), timeUp]);
     return { line: `${label}: right.` };
   } catch (error) {
+    if (error instanceof AppBlocked) {
+      return {
+        line: `${label}: REFUSED. Either it blocked the app, or ${names.join(" or ")} is wrong. The deploy goes on, and only ${label} doesn't work.`,
+      };
+    }
     // Being down, or a firewall in between, says nothing about the values.
     if (!(error instanceof AppRefused)) {
       return {

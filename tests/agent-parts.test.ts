@@ -92,6 +92,7 @@ const LATER_PARTS = [
   "google/gmail-write",
   "google/calendar-events",
   "google/drive-files",
+  "spotify/control",
 ];
 
 const isMore = (one: Verdict, other: Verdict) =>

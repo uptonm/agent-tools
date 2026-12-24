@@ -1,7 +1,8 @@
 /**
  * Stands in for Spotify: importing this answers its two hosts from memory. It
  * follows the OpenAPI description of the Personal tier, December 2026, so it
- * has none of the endpoints that tier lost and refuses the same limits.
+ * has none of the endpoints that tier lost and refuses the same limits. What
+ * the player says when it refuses is from before, because it isn't in there.
  */
 export const FAKE_SPOTIFY_APP = {
   clientId: "fake-client-id",
@@ -10,6 +11,8 @@ export const FAKE_SPOTIFY_APP = {
 /** The app's own token sees only the public catalog. */
 const FAKE_APP_TOKEN = "fake-app-token";
 export const FAKE_ACCESS_TOKEN = "fake-access-token";
+/** From before Spotify was asked for more than reading private playlists. */
+export const OLD_ACCESS_TOKEN = "fake-old-access-token";
 export const FAKE_REFRESH_TOKEN = "fake-refresh-token";
 export const FAKE_SPOTIFY_SECRETS = [
   FAKE_SPOTIFY_APP.clientSecret,
@@ -76,6 +79,7 @@ const playlist = (name: string, total: number) => ({
   type: "playlist",
   name,
   owner: { id: "ada", display_name: "Ada" },
+  description: "",
   public: true,
   items: { href: "https://api.spotify.com/v1/playlists/x/items", total },
 });
@@ -87,10 +91,61 @@ const playlists = [
 
 class Refusal extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly reason: string | undefined;
+  constructor(status: number, message: string, reason?: string) {
     super(message);
     this.status = status;
+    this.reason = reason;
   }
+}
+
+/** One that the user follows. Only its owner can change it. */
+const followed = {
+  ...playlist("Followed", 1),
+  owner: { id: "ben", display_name: "Ben" },
+};
+
+/** What the user has and does. A test can look at it and change it. */
+export const mine = startAgain();
+
+function startAgain() {
+  return {
+    devices: [
+      { ...device("phone", "Phone"), is_active: true, volume_percent: 40 },
+      { ...device("kitchen", "Kitchen"), volume_percent: 20 },
+      { ...device("tv", "TV"), is_restricted: true },
+    ],
+    isPlaying: true,
+    playing: [`spotify:track:${spotifyId("Radio1")}`],
+    queue: [`spotify:track:${spotifyId("Radio2")}`],
+    /** In playlists that were made or changed here, by the playlist's ID. */
+    contents: { [spotifyId("RadioMix")]: [] as string[] },
+    playlists: [...playlists.slice(0, 1), followed],
+    library: new Set([
+      `spotify:track:${spotifyId("Radio3")}`,
+      `spotify:artist:${spotifyId("Radio")}`,
+    ]),
+    hasPremium: true,
+    /** Some devices refuse what's already so, such as a pause while it's paused. */
+    isPicky: false,
+    /** Spotify stops taking the app, in one of the ways that people have seen. */
+    block: undefined as "forbidden" | "quota" | "app" | undefined,
+  };
+}
+
+export const resetSpotify = () => void Object.assign(mine, startAgain());
+
+function device(id: string, name: string) {
+  return {
+    id,
+    name,
+    type: "Speaker",
+    is_active: false,
+    is_restricted: false,
+    is_private_session: false,
+    supports_volume: true,
+    volume_percent: 50,
+  };
 }
 
 const find = <Item extends { id: string }>(items: Item[], id = ""): Item => {
@@ -135,9 +190,180 @@ function search(query: URLSearchParams) {
   );
 }
 
-type Answer = (query: URLSearchParams, id?: string) => unknown;
+type Answer = (
+  query: URLSearchParams,
+  id: string | undefined,
+  // biome-ignore lint/suspicious/noExplicitAny: whatever the tools send.
+  body: any,
+) => unknown;
 
-const ROUTES: Record<string, Answer> = {
+/** Spotify answers a change with nothing. */
+const NOTHING = undefined;
+
+/** The device that's meant. Only an account with Premium may do more than look. */
+function deviceFor(id: string | null) {
+  if (!mine.hasPremium) {
+    throw new Refusal(
+      403,
+      "Player command failed: Premium required",
+      "PREMIUM_REQUIRED",
+    );
+  }
+  const device = mine.devices.find((each) =>
+    id ? each.id === id : each.is_active,
+  );
+  if (device) return device;
+  if (id) throw new Refusal(404, "Device not found");
+  throw new Refusal(
+    404,
+    "Player command failed: No active device found",
+    "NO_ACTIVE_DEVICE",
+  );
+}
+
+const restricted = () =>
+  new Refusal(403, "Player command failed: Restriction violated", "UNKNOWN");
+
+const itemOf = (uri = "") => find(tracks, uri.split(":")[2]);
+
+function ownPlaylist(id: string | undefined) {
+  const found = find(mine.playlists, id);
+  if (found.owner.id !== "ada") {
+    throw new Refusal(403, "You cannot change a playlist you don't own.");
+  }
+  mine.contents[found.id] ??= [];
+  return { found, contents: mine.contents[found.id] as string[] };
+}
+
+function urisIn(query: URLSearchParams, kinds: string): string[] {
+  const uris = (query.get("uris") ?? "").split(",").filter(Boolean);
+  const form = new RegExp(`^spotify:(${kinds}):[A-Za-z0-9]{22}$`);
+  if (
+    uris.length === 0 ||
+    uris.length > 40 ||
+    !uris.every((uri) => form.test(uri))
+  ) {
+    throw new Refusal(400, "Invalid uris");
+  }
+  return uris;
+}
+const SAVABLE = "track|album|artist|episode|show|audiobook|user|playlist";
+
+const PLAYER: Record<string, Answer> = {
+  "GET me/player": () => {
+    const [uri] = mine.playing;
+    return uri
+      ? {
+          is_playing: mine.isPlaying,
+          progress_ms: 1000,
+          item: itemOf(uri),
+          device: mine.devices.find(({ is_active }) => is_active),
+          context: {
+            type: "album",
+            uri: `spotify:album:${spotifyId("Album1")}`,
+          },
+          shuffle_state: false,
+          repeat_state: "off",
+        }
+      : NOTHING;
+  },
+  "GET me/player/devices": () => ({ devices: mine.devices }),
+  "GET me/player/queue": () => ({
+    currently_playing: mine.playing[0] ? itemOf(mine.playing[0]) : null,
+    queue: mine.queue.map(itemOf),
+  }),
+  "PUT me/player/play": (query, _id, body) => {
+    deviceFor(query.get("device_id"));
+    if (body?.context_uri && body.uris) {
+      throw new Refusal(400, "Can't have both context_uri and uris");
+    }
+    if (body?.context_uri?.startsWith("spotify:track:")) {
+      throw new Refusal(400, "Unsupported context uri");
+    }
+    const isMore = body?.uris || body?.context_uri;
+    if (mine.isPicky && !isMore && mine.isPlaying) throw restricted();
+    mine.playing = body?.uris ?? (body?.context_uri ? [] : mine.playing);
+    mine.isPlaying = true;
+  },
+  "PUT me/player/pause": (query) => {
+    deviceFor(query.get("device_id"));
+    if (mine.isPicky && !mine.isPlaying) throw restricted();
+    mine.isPlaying = false;
+  },
+  "POST me/player/next": (query) => {
+    deviceFor(query.get("device_id"));
+    mine.playing = mine.queue.splice(0, 1);
+  },
+  "POST me/player/previous": (query) => {
+    deviceFor(query.get("device_id"));
+  },
+  "PUT me/player/volume": (query) => {
+    const percent = Number(query.get("volume_percent") ?? Number.NaN);
+    if (!(percent >= 0 && percent <= 100)) {
+      throw new Refusal(400, "Invalid volume");
+    }
+    deviceFor(query.get("device_id")).volume_percent = percent;
+  },
+  "POST me/player/queue": (query) => {
+    deviceFor(query.get("device_id"));
+    mine.queue.push(itemOf(query.get("uri") ?? "").uri);
+  },
+  "PUT me/player": (_query, _id, body) => {
+    const target = deviceFor(body.device_ids[0]);
+    for (const each of mine.devices) each.is_active = each === target;
+  },
+};
+
+const OWN: Record<string, Answer> = {
+  "GET me/playlists": (query) => page([null, ...mine.playlists], query, 50),
+  "POST me/playlists": (_query, _id, body) => {
+    const made = {
+      ...playlist(`Made${mine.playlists.length}`, 0),
+      name: body.name,
+      description: body.description ?? "",
+      // As Spotify has it, unless it's told otherwise.
+      public: body.public ?? true,
+    };
+    mine.playlists.push(made);
+    return made;
+  },
+  "PUT playlists/{id}": (_query, id, body) => {
+    Object.assign(ownPlaylist(id).found, body);
+  },
+  "POST playlists/{id}/items": (_query, id, body) => {
+    const { contents } = ownPlaylist(id);
+    if (body.uris.length > 100) throw new Refusal(400, "Too many");
+    contents.splice(body.position ?? contents.length, 0, ...body.uris);
+    return { snapshot_id: "snapshot" };
+  },
+  "DELETE playlists/{id}/items": (_query, id, body) => {
+    const { contents, found } = ownPlaylist(id);
+    const gone = body.items.map(({ uri }: { uri: string }) => uri);
+    mine.contents[found.id] = contents.filter((uri) => !gone.includes(uri));
+    return { snapshot_id: "snapshot" };
+  },
+  "GET me/tracks": (query) =>
+    page(
+      [...mine.library]
+        .filter((uri) => uri.startsWith("spotify:track:"))
+        .map((uri) => ({
+          added_at: "2026-12-01T10:00:00Z",
+          track: itemOf(uri),
+        })),
+      query,
+      50,
+    ),
+  "GET me/library/contains": (query) =>
+    urisIn(query, SAVABLE).map((uri) => mine.library.has(uri)),
+  "PUT me/library": (query) => {
+    for (const uri of urisIn(query, SAVABLE)) mine.library.add(uri);
+  },
+  "DELETE me/library": (query) => {
+    for (const uri of urisIn(query, SAVABLE)) mine.library.delete(uri);
+  },
+};
+
+const CATALOG_ROUTES: Record<string, Answer> = {
   me: () => ({ id: "ada", display_name: "Ada", type: "user" }),
   search,
   "tracks/{id}": (_query, id) => find(tracks, id),
@@ -154,7 +380,7 @@ const ROUTES: Record<string, Answer> = {
   "artists/{id}": (_query, id) => find([radio, cover], id),
   "artists/{id}/albums": (query, id) =>
     page(id === radio.id ? albums : [], query, 10),
-  "playlists/{id}": (_query, id) => find(playlists, id),
+  "playlists/{id}": (_query, id) => find([...playlists, ...mine.playlists], id),
   "playlists/{id}/items": (query, id) => {
     if (find(playlists, id) !== playlists[0]) {
       throw new Refusal(404, "Resource not found");
@@ -163,13 +389,36 @@ const ROUTES: Record<string, Answer> = {
   },
 };
 
-const refuse = (status: number, message: string) =>
-  Response.json({ error: { status, message } }, { status });
+const ROUTES: Record<string, Answer> = {
+  ...PLAYER,
+  ...OWN,
+  ...Object.fromEntries(
+    Object.entries(CATALOG_ROUTES).map(([path, run]) => [`GET ${path}`, run]),
+  ),
+};
 
-/** What Spotify's docs list a permission for, or a user. */
-const ONLY_USERS = ["me", "playlists/{id}/items"];
+const refuse = (status: number, message: string, reason?: string) =>
+  Response.json({ error: { status, message, reason } }, { status });
 
-/** Everything that the tools need, with those that come later. */
+/** The permission that each of these needs, by Spotify's docs. `me` only needs a user. */
+function permissionFor(route: string): string | undefined {
+  const [method, path = ""] = route.split(" ");
+  const isRead = method === "GET";
+  if (path === "me") return "";
+  if (path.startsWith("me/player")) {
+    return `user-${isRead ? "read" : "modify"}-playback-state`;
+  }
+  if (path.startsWith("me/tracks") || path.startsWith("me/library")) {
+    return `user-library-${isRead ? "read" : "modify"}`;
+  }
+  if (path === "me/playlists" || path.startsWith("playlists")) {
+    if (!isRead) return "playlist-modify-private";
+    return path === "playlists/{id}" ? undefined : "playlist-read-private";
+  }
+  return undefined;
+}
+
+/** Everything that the tools need. */
 const SCOPES = [
   "playlist-read-private playlist-read-collaborative",
   "playlist-modify-private playlist-modify-public",
@@ -217,7 +466,7 @@ function signIn(pathname: string, request: Request, form: URLSearchParams) {
   const { clientId, clientSecret } = FAKE_SPOTIFY_APP;
   const no = (error: string) => Response.json({ error }, { status: 400 });
   const basic = `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
-  if (request.headers.get("authorization") !== basic) {
+  if (request.headers.get("authorization") !== basic || mine.block === "app") {
     return no("invalid_client");
   }
   // It says nothing about a token it doesn't know: RFC 7009.
@@ -246,6 +495,20 @@ function signIn(pathname: string, request: Request, form: URLSearchParams) {
   }
 }
 
+/** What the user of a token allowed, or undefined for the app's own token. */
+const ALLOWED: Record<string, string[] | undefined> = {
+  [FAKE_ACCESS_TOKEN]: ["", ...SCOPES.split(" ")],
+  [OLD_ACCESS_TOKEN]: ["", "playlist-read-private"],
+  [FAKE_APP_TOKEN]: undefined,
+};
+
+/** What Spotify says to everything once it has blocked the app. */
+function refusalOfAll(): Response | undefined {
+  if (mine.block === "forbidden") return refuse(403, "Forbidden");
+  if (mine.block !== "quota") return undefined;
+  return refuse(429, "Too many requests", "QUOTA_EXCEEDED");
+}
+
 const realFetch = globalThis.fetch;
 
 async function fakeFetch(
@@ -260,21 +523,28 @@ async function fakeFetch(
   }
   if (host !== "api.spotify.com") return realFetch(input, init);
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
-  if (token !== FAKE_ACCESS_TOKEN && token !== FAKE_APP_TOKEN) {
-    return refuse(401, "Invalid access token");
-  }
-  const [what, id, list] = pathname.replace("/v1/", "").split("/");
-  const route = [what, id && "{id}", list].filter(Boolean).join("/");
+  if (!token || !(token in ALLOWED)) return refuse(401, "Invalid access token");
+  const all = refusalOfAll();
+  if (all) return all;
+  const [what = "", id, list] = pathname.replace("/v1/", "").split("/");
+  const path = what === "me" ? [what, id, list] : [what, id && "{id}", list];
+  const route = `${request.method} ${path.filter(Boolean).join("/")}`;
   try {
     const answer = ROUTES[route];
     if (!answer) return refuse(403, "Forbidden");
-    if (token === FAKE_APP_TOKEN && ONLY_USERS.includes(route)) {
+    const permission = permissionFor(route);
+    if (permission !== undefined && !ALLOWED[token]?.includes(permission)) {
       return refuse(403, "Insufficient client scope");
     }
-    return Response.json(answer(searchParams, id));
+    const text = await request.text();
+    const body = text ? JSON.parse(text) : undefined;
+    const result = answer(searchParams, id, body);
+    return result === NOTHING
+      ? new Response(null, { status: 204 })
+      : Response.json(result);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    return refuse(error.status, error.message);
+    return refuse(error.status, error.message, error.reason);
   }
 }
 

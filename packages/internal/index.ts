@@ -33,6 +33,7 @@ export {
 } from "./device";
 export {
   AnswerOutdated,
+  AppBlocked,
   AppRefused,
   describeError,
   type Question,
