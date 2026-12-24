@@ -12,7 +12,12 @@ export function InstallCommand({ minutes }: { minutes: number }) {
   return (
     <>
       <form action={make}>
-        <SubmitButton size="lg" variant="primary" working="Making it…">
+        <SubmitButton
+          size="lg"
+          variant="primary"
+          className="main-action"
+          working="Making it…"
+        >
           Make an install command
         </SubmitButton>
       </form>

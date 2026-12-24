@@ -136,12 +136,11 @@ function Outcome({ request, next }: { request: Asked; next: Next }) {
       icon="ban"
       title="Nothing was connected"
       description="The code no longer works. You can close this page."
-      foot={
-        <TextLink tone="quiet" href="/device">
-          Enter another code
-        </TextLink>
-      }
-    />
+    >
+      <Button href="/device" variant="primary" size="touch" block>
+        Enter another code
+      </Button>
+    </LonePage>
   );
 }
 

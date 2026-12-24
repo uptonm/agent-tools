@@ -72,7 +72,7 @@ export async function HomeProblem({ userId }: { userId: string }) {
       tone="danger"
       title="Home Connection is offline"
       actions={
-        <Button href="/home-box" variant="primary">
+        <Button href="/home-box" variant="primary" className="main-action">
           Fix Home Connection
         </Button>
       }

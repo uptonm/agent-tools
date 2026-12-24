@@ -106,6 +106,7 @@ export default async function AgentPage({
                     <SubmitButton
                       size="lg"
                       variant="primary"
+                      className="main-action"
                       working="Letting it in…"
                     >
                       Let it back in

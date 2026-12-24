@@ -43,7 +43,7 @@ export async function Problem({ connector, userId }: Props) {
           tone="danger"
           title="The machine at home needs an update"
           actions={
-            <Button href="/home-box" variant="primary">
+            <Button href="/home-box" variant="primary" className="main-action">
               Fix Home Connection
             </Button>
           }
@@ -74,7 +74,11 @@ export async function Problem({ connector, userId }: Props) {
       title={`${label} doesn't work`}
       actions={
         again ?? (
-          <Button href={pathOf(service)} variant="primary">
+          <Button
+            href={pathOf(service)}
+            variant="primary"
+            className="main-action"
+          >
             Check again
           </Button>
         )
@@ -101,7 +105,12 @@ export function Again({
   return (
     <form action={connect}>
       <input type="hidden" name="service" value={connector.service} />
-      <SubmitButton variant="primary" iconEnd="external" working="Connecting…">
+      <SubmitButton
+        variant="primary"
+        iconEnd="external"
+        working="Connecting…"
+        className="main-action"
+      >
         {verb}
       </SubmitButton>
     </form>
