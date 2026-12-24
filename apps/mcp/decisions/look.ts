@@ -29,8 +29,10 @@ export interface Buttons {
   readonly no: boolean;
   /**
    * For one whose answer can't be carried out. Not when something else is there
-   * by now and the answer doesn't count for that. When nothing can be shown,
-   * nobody knows, so it's there: its kind compares before it does anything.
+   * by now and the answer doesn't count for that. The same when nothing is left
+   * and its kind has said that trying again won't help. In any other case the
+   * answer can still work, or has worked already, so it's there: its kind
+   * compares before it does anything.
    */
   readonly tryAgain: boolean;
   readonly drop: boolean;
@@ -42,7 +44,7 @@ export interface LookedUp extends Decision {
   readonly shown: Shown | undefined;
   /** It has another version now than the one that the owner answered. So it isn't shown: under "You approved", it would look like that. */
   readonly hasChanged: boolean;
-  /** It has changed, and its kind can't say right now whether the answer still counts. */
+  /** It has changed or nothing is left of it, and its kind can't say right now whether the answer still counts. */
   readonly isUnsure: boolean;
   /** Stands for all of what the owner is shown, with its version. Their answer has to bring it back. */
   readonly seen: string | undefined;
@@ -83,7 +85,7 @@ export async function stillCounts(
   return inTime(kind.stillCounts(asked, said), TO_SHOW);
 }
 
-/** The same for the answer of a stuck one. Undefined when nobody can tell right now. */
+/** The same for the answer of a stuck one. No when nobody answered, and undefined when nobody can tell right now. */
 async function canGoOn(decision: Decision): Promise<boolean | undefined> {
   const version = decision.saved?.version;
   const said = saidIn(decision);
@@ -106,6 +108,8 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
   const isOpen = isWaiting || isStuck || status === "answered";
   let shown: Shown | undefined;
   let seen: string | undefined;
+  /** Its kind says so. After an error, nobody knows. */
+  let isNothingLeft = false;
   try {
     const show = async () =>
       isOpen ? kind?.show(askedOf(decision)) : undefined;
@@ -114,9 +118,9 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
     // rest of the page can: one kind's mistake is only its own.
     if (now && isWaiting) seen = seenOf(decision, now);
     shown = now;
-    const isGone = kind !== undefined && !shown && isWaiting;
+    isNothingLeft = kind !== undefined && isOpen && !shown;
     // Unless the owner answered at this moment.
-    if (isGone && (await endUndecided(decision))) {
+    if (isNothingLeft && isWaiting && (await endUndecided(decision))) {
       status = "gone";
     }
   } catch (error) {
@@ -131,7 +135,12 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
     saved.answer !== "late" &&
     saved.version !== shown.version;
   const open = isWaiting ? shown : undefined;
-  const goesOn = isStuck && (!hasChanged || (await canGoOn(decision)));
+  // Nothing is left either when the answer has worked and nobody could note
+  // that. Trying again ends it as done then. But its kind would have noticed
+  // that before it said that trying again won't help.
+  const isHopeless = isNothingLeft && decision.problem?.isFinal === true;
+  const goesOn =
+    isStuck && (!(hasChanged || isHopeless) || (await canGoOn(decision)));
   return {
     ...decision,
     status,

@@ -21,11 +21,18 @@ interface Outcome {
 /** What became of one that's over. */
 export function outcomeOf(decision: Decision): Outcome {
   const said = saidOf(decision);
-  switch (decision.status) {
-    case "done":
-      return decision.saved?.answer === "no"
-        ? { text: `${said}.`, tone: "neutral", short: said }
-        : { text: `${said}, and it's done.`, tone: "success", short: said };
+  const { status, saved, ending } = decision;
+  switch (status) {
+    case "done": {
+      const isNo = saved?.answer === "no";
+      const plain = isNo ? `${said}.` : `${said}, and it's done.`;
+      return {
+        // It says what's true instead: a pull request isn't the end of it.
+        text: ending ? `${said}. ${ending.line}.` : plain,
+        tone: isNo ? "neutral" : "success",
+        short: said,
+      };
+    }
     case "dropped":
       return {
         text: "You dropped this. Your answer isn't tried again, and what a try has already done stays.",

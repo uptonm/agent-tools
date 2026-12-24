@@ -53,6 +53,18 @@ export type Answered =
   | { readonly answer: "choice"; readonly choice: string };
 
 /**
+ * How an answer ended, when "it's done" doesn't say enough, such as when a
+ * change waits in a pull request. It's from that moment and stays for as long
+ * as the decision is listed, so the page doesn't notice when that's merged.
+ */
+export interface Ending {
+  /** In Agent Tools' own words, with no word of an agent or a service in them, not even a name: "Waiting in a pull request". The page puts the full stop. */
+  readonly line: string;
+  /** Where to see it, on `https://github.com`. A link to anywhere else is left out, and the line stays. */
+  readonly link?: string | undefined;
+}
+
+/**
  * What the owner is shown, as things are now. An answer only counts for
  * exactly this, unless `stillCounts` says otherwise. So as long as nothing
  * changed, `show` returns exactly the same each time, in the same order. With
@@ -95,15 +107,17 @@ export interface Shown<Details = unknown> {
  *
  * An answer is saved first and then carried out: at once, and up to four times
  * more in the next 17 hours if that fails. Any error counts as "try again
- * later". `NotAgain` says that it won't help. Each of them may `ask` for the
- * next decision, also about the same thing.
+ * later". `NotNow` says why in Agent Tools' own words, and a `ToolError` in
+ * somebody else's. `NotAgain` says that it won't help. Each of them may `ask`
+ * for the next decision, also about the same thing.
  *
  * Only the kind can take care of these, each time that it carries something out:
  *
  * 1. It can be done already. It's repeated when it had worked and the server
- *    stopped before it could note that. Then return, and do nothing. An earlier
- *    try can also have done a part, such as refused one of two. Then do the
- *    rest. What this answer did itself counts as still the same.
+ *    stopped before it could note that. Then do nothing, and return the same
+ *    `Ending` as the first time, if there was one. An earlier try can also have
+ *    done a part, such as refused one of two. Then do the rest. What this
+ *    answer did itself counts as still the same.
  * 2. Otherwise, what the owner answered can be different by now. It can change
  *    between `show` and the moment when the answer is saved, and before each
  *    try. So `yes`, `choose` and `no` compare `asked.version` with what's there,
@@ -154,20 +168,26 @@ export interface DecisionKind<Details = unknown> {
    *   now don't matter.
    *
    * It only looks, and changes nothing. It's asked at a press, and each time
-   * that Approvals opens while a stuck one has changed. It has 5 seconds. After
-   * an error nobody knows, so nothing is saved, and the owner can come back.
+   * that Approvals opens while a stuck one has changed, or while `show` has
+   * nothing left of one that failed with `NotAgain`. It has 5 seconds. After an
+   * error nobody knows, so nothing is saved, and the owner can come back.
    *
    * This only decides whether the answer is saved, and later whether the owner
    * can have a stuck one tried again. `yes`, `choose` and `no` compare the same
    * thing once more before they change anything.
+   *
+   * Without this, the answer is always no: nothing counts for another version,
+   * and in those two cases a stuck one can only be dropped. When nothing is left
+   * after any other error, the owner can still have it tried again, and this
+   * isn't asked. The answer may have worked, and then that ends it as done.
    */
   stillCounts?(asked: Asked, said: Answered): Promise<boolean>;
   /** Left out when the owner can't just say yes. */
-  yes?(asked: Asked): Promise<void>;
+  yes?(asked: Asked): Promise<Ending | undefined>;
   /** For `Shown.choices`. The choice was one of them when the owner answered, or `stillCounts` said that it counts. */
-  choose?(asked: Asked, choice: string): Promise<void>;
+  choose?(asked: Asked, choice: string): Promise<Ending | undefined>;
   /** With the owner's own sentence, if they wrote one: `LONGEST_SENTENCE` at most. Left out when they can't say no. */
-  no?(asked: Asked, why: string | undefined): Promise<void>;
+  no?(asked: Asked, why: string | undefined): Promise<Ending | undefined>;
   /**
    * When an answer got stuck and the owner drops it. Whatever still waits for
    * it is free again. It's tried as often as an answer, and after that it's
@@ -179,7 +199,11 @@ export interface DecisionKind<Details = unknown> {
   late?(asked: Asked): Promise<void>;
 }
 
-/** Why it can't be carried out, however often it's tried. The owner reads the message. */
+/**
+ * Why it can't be carried out, however often it's tried. The owner reads the
+ * message. They can still have it tried again, such as when they've put
+ * something right. But not when `show` has nothing left either: see `stillCounts`.
+ */
 export class NotAgain extends Error {
   /**
    * `ours` for Agent Tools' own words, with no word of an agent or a service in
@@ -192,6 +216,14 @@ export class NotAgain extends Error {
     super(message);
   }
 }
+
+/**
+ * Why it didn't work this time, such as "Others are changing this text right
+ * now." It's tried again later, as after any other error. The owner reads the
+ * message as Agent Tools' own, so there's no word of an agent or a service in
+ * it, not even a name. For those there's `ToolError`: the page puts it in a box.
+ */
+export class NotNow extends Error {}
 
 /** What a module says when it puts something in front of the owner. */
 export interface NewDecision {

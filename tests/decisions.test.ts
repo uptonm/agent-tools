@@ -15,8 +15,10 @@ import type { NoteStore } from "../apps/mcp/clock/note";
 import {
   type Asked,
   type DecisionKind,
+  type Ending,
   type NewDecision,
   NotAgain,
+  NotNow,
   type Shown,
 } from "../apps/mcp/decisions/kind";
 import { startInProcess } from "./app-in-process";
@@ -43,6 +45,8 @@ let done: unknown[][] = [];
 let shown: Shown | undefined;
 /** Runs in the middle of carrying out an answer. */
 let whileDoing: (asked: Asked) => Promise<void> = async () => {};
+/** What a kind says about how an answer ended. */
+let ending: Ending | undefined;
 
 const push = startFakePush();
 let database: Pool;
@@ -112,19 +116,21 @@ beforeEach(async () => {
   done = [];
   shown = { title: "Change Backups", version: "v1", words: PRIVATE };
   whileDoing = async () => {};
+  ending = undefined;
   for (const name of Object.keys(kinds)) delete kinds[name];
   const does =
     (what: string) =>
-    async (asked: Asked, words?: string): Promise<void> => {
+    async (asked: Asked, words?: string): Promise<Ending | undefined> => {
       done.push([what, asked.about, words, asked.version]);
       await whileDoing(asked);
+      return ending;
     };
   kinds.suggestion = {
     show: async () => shown,
     yes: does("yes"),
     no: does("no"),
     choose: does("choose"),
-    dropped: does("dropped"),
+    dropped: async (asked) => void (await does("dropped")(asked)),
   };
 });
 
@@ -572,6 +578,98 @@ test("a stuck one can only be tried again for what was answered", async () => {
   ]);
 });
 
+test("one with nothing left is only tried again when the answer can have worked", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const asks: unknown[] = [];
+  const says = (isStill: () => Promise<boolean>) => {
+    suggestion.stillCounts = async ({ version }, said) => {
+      asks.push([version, said]);
+      return isStill();
+    };
+  };
+
+  // Its kind has said that it doesn't help, and has nothing to show for it.
+  const id = await getStuck();
+  shown = undefined;
+  const pointless = { hasChanged: false, isUnsure: false };
+  expect(await open(id)).toMatchObject({
+    ...pointless,
+    status: "stuck",
+    problem: { text: "The file is gone." },
+    can: { tryAgain: false, drop: true },
+  });
+  const calls = done.length;
+  expect(await app.tryAgain(OWNER, id)).toBe("changed");
+  // It's asked, if it can say more than that.
+  says(async () => false);
+  expect((await open(id)).can.tryAgain).toBe(false);
+  expect(asks).toEqual([["v1", { answer: "yes" }]]);
+  says(fails(LINEAR_IS_DOWN) as () => Promise<never>);
+  expect(await open(id)).toMatchObject({
+    isUnsure: true,
+    can: { tryAgain: false, drop: true },
+  });
+  await expect(app.tryAgain(OWNER, id)).rejects.toThrow("Nobody can tell");
+  says(async () => true);
+  expect((await open(id)).can.tryAgain).toBe(true);
+  expect(done).toHaveLength(calls);
+
+  // An error says nothing about what's left.
+  says(async () => false);
+  const { show } = suggestion;
+  suggestion.show = fails(LINEAR_IS_DOWN) as () => Promise<never>;
+  expect((await open(id)).can.tryAgain).toBe(true);
+  suggestion.show = show;
+  expect(await app.drop(OWNER, id)).toBe("dropped");
+
+  // It has worked, and nobody could note that. So it's done, and not dropped.
+  shown = { title: "Change Backups", version: "v1" };
+  const other = await getStuckAfterAll();
+  shown = undefined;
+  asks.length = 0;
+  expect(await open(other)).toMatchObject({
+    ...pointless,
+    can: { tryAgain: true, drop: true },
+  });
+  expect(await app.tryAgain(OWNER, other)).toBe("done");
+  expect(asks).toEqual([]);
+
+  // Or it hasn't, and then it's only tried this once.
+  shown = { title: "Change Backups", version: "v1" };
+  const last = await getStuckAfterAll();
+  shown = undefined;
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  expect(await app.tryAgain(OWNER, last)).toBe("stuck");
+  expect((await open(last)).can).toMatchObject({ tryAgain: false, drop: true });
+});
+
+test("what's done when nobody answered can be tried again", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  suggestion.stillCounts = async () => {
+    throw new Error("There's no answer to ask about.");
+  };
+  suggestion.late = (asked) => whileDoing(asked);
+  // Nothing is shown either, because nobody can answer it any more.
+  suggestion.show = async ({ version }) => (version ? shown : undefined);
+  whileDoing = fails(LINEAR_IS_DOWN);
+  const id = await ask({ endsAt: after(HOUR) });
+  for (let tries = 1; tries <= 5; tries++) await runNext(new Date());
+  expect(await open(id)).toMatchObject({
+    status: "stuck",
+    isUnsure: false,
+    can: { tryAgain: true, drop: true },
+  });
+  whileDoing = fails(new NotAgain("Its agent is gone.", "ours"));
+  expect(await app.tryAgain(OWNER, id)).toBe("stuck");
+  expect(await open(id)).toMatchObject({
+    isUnsure: false,
+    can: { tryAgain: false, drop: true },
+  });
+  expect(await app.drop(OWNER, id)).toBe("dropped");
+});
+
 test("a stuck one is asked about with the answer that the owner gave", async () => {
   const { suggestion } = kinds;
   if (!suggestion) throw new Error("No such kind.");
@@ -931,6 +1029,132 @@ async function getStuck(said?: Parameters<typeof app.answer>[3]) {
   whileDoing = async () => {};
   return id;
 }
+
+/** One whose answer failed five times, with anything but `NotAgain`. */
+async function getStuckAfterAll() {
+  const id = await ask();
+  whileDoing = fails(LINEAR_IS_DOWN);
+  expect(await press(id)).toBe("answered");
+  for (let tries = 2; tries <= 5; tries++) await runNext(new Date());
+  expect(await statusOf(id)).toBe("stuck");
+  whileDoing = async () => {};
+  return id;
+}
+
+test("a kind can say in our own words that it's tried again later", async () => {
+  const id = await ask();
+  const text = "Others are changing this text right now.";
+  whileDoing = fails(new NotNow(text));
+  expect(await press(id)).toBe("answered");
+  expect((await open(id)).problem).toEqual({ text, isOurs: true });
+  // It's nothing that went wrong in Agent Tools.
+  expect(errors.mock.calls).toEqual([]);
+  whileDoing = async () => {};
+  expect(await runNext(MINUTE_NOW)).toBe(15);
+  expect(await statusOf(id)).toBe("done");
+
+  // The same when it can't be shown.
+  const other = await ask();
+  if (kinds.suggestion) {
+    kinds.suggestion.show = fails(new NotNow(text)) as () => Promise<never>;
+  }
+  expect(await open(other)).toMatchObject({
+    status: "waiting",
+    problem: { text, isOurs: true },
+  });
+  expect(errors.mock.calls).toEqual([]);
+});
+
+const IN_A_PULL_REQUEST = {
+  line: "Waiting in a pull request",
+  link: "https://github.com/octo/privately/pull/7",
+};
+
+test("a kind can say how an answer ended", async () => {
+  const choices = [
+    { value: "a", label: "Seven days" },
+    { value: "b", label: "Thirty days" },
+  ];
+  for (const [said, now] of [
+    [{ answer: "yes" }, shown],
+    [{ answer: "no", why: "Not now." }, shown],
+    [
+      { answer: "choice", choice: "b" },
+      { ...shown, choices },
+    ],
+  ] as const) {
+    shown = now as Shown;
+    ending = IN_A_PULL_REQUEST;
+    const id = await ask();
+    expect((await open(id)).ending).toBeUndefined();
+    expect(await press(id, said)).toBe("done");
+    expect(await app.readDecision(OWNER, id)).toMatchObject({
+      status: "done",
+      saved: { answer: said.answer, words: undefined },
+      ending: IN_A_PULL_REQUEST,
+    });
+    // Most say nothing.
+    ending = undefined;
+    const other = await ask();
+    expect(await press(other, said)).toBe("done");
+    expect((await open(other)).ending).toBeUndefined();
+  }
+
+  // It's in the list, sealed, for as long as the rest is.
+  const { rows } = await database.query("select * from decisions");
+  expect(JSON.stringify(rows)).not.toContain("privately");
+  const listed = await app.listOver(OWNER);
+  expect(listed.filter((each) => each.ending)).toHaveLength(3);
+
+  // A try that comes after the one that worked has the same to say.
+  ending = IN_A_PULL_REQUEST;
+  shown = { title: "Change Backups", version: "v1" };
+  const id = await ask();
+  const start = new Date();
+  await app.saveAnswer(await open(id), { answer: "yes" }, start);
+  await app.startTry({ userId: OWNER, id }, start, () => after(MINUTE, start));
+  await runNext(start);
+  expect((await open(id)).ending).toEqual(IN_A_PULL_REQUEST);
+
+  // Nothing is said about one that's dropped.
+  const dropped = await getStuck();
+  await app.drop(OWNER, dropped);
+  expect(await open(dropped)).toMatchObject({
+    status: "dropped",
+    ending: undefined,
+  });
+});
+
+test("whatever is wrong with an ending, the answer has worked", async () => {
+  const { line } = IN_A_PULL_REQUEST;
+  ending = { line, link: "https://github.com.privately.example/octo" };
+  const id = await ask();
+  expect(await press(id)).toBe("done");
+  expect((await open(id)).ending).toEqual({ line });
+  const [[said] = []] = errors.mock.calls;
+  expect(said).toBe(`A suggestion ended with a link to somewhere else: ${id}`);
+
+  // Without the ending, when that alone can't be saved.
+  ending = IN_A_PULL_REQUEST;
+  await database.query(
+    "alter table decisions add constraint broken check (encrypted_ending is null) not valid",
+  );
+  try {
+    const calls = done.length;
+    const other = await ask();
+    expect(await press(other)).toBe("done");
+    expect(await app.readDecision(OWNER, other)).toMatchObject({
+      status: "done",
+      ending: undefined,
+    });
+    expect(done).toHaveLength(calls + 1);
+    expect(errors.mock.calls.at(-1)).toEqual([
+      `How a suggestion ended isn't kept: ${other}`,
+    ]);
+  } finally {
+    await database.query("alter table decisions drop constraint broken");
+  }
+});
 
 test("dropping it lets go of it, and nothing more is done", async () => {
   expect(await app.drop(OWNER, await ask())).toBe("waiting");

@@ -20,7 +20,9 @@ import type {
 } from "../apps/mcp/app/(modules)/approvals/decisions/views";
 import {
   type DecisionKind,
+  type Ending,
   NotAgain,
+  NotNow,
   type Shown,
 } from "../apps/mcp/decisions/kind";
 import { startInProcess } from "./app-in-process";
@@ -39,6 +41,8 @@ const views: Record<string, DecisionView> = {};
 let shown: Shown | undefined;
 let done: unknown[][] = [];
 let whileDoing: () => Promise<void> = async () => {};
+/** What a kind says about how an answer ended. */
+let ending: Ending | undefined;
 /** What the site itself has, without the invented ones. */
 let real: { kinds: string[]; views: Record<string, DecisionView> };
 
@@ -83,6 +87,9 @@ async function loadApp() {
   const jump = await import("../apps/mcp/app/(modules)/notifications/jump");
   const { ask } = await import("../apps/mcp/decisions/ask");
   const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  const { endAnswered, readDecision, saveAnswer } = await import(
+    "../apps/mcp/db/decisions"
+  );
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { changePermissions, findAgent } = await import(
@@ -99,6 +106,9 @@ async function loadApp() {
     ...jump,
     ask,
     runDue,
+    endAnswered,
+    readDecision,
+    saveAnswer,
     views: ownViews.decisionViews as typeof views,
   };
 }
@@ -132,6 +142,7 @@ beforeEach(async () => {
   await database.query("delete from decisions; delete from approvals");
   done = [];
   whileDoing = async () => {};
+  ending = undefined;
   shown = {
     title: "Change Backups",
     version: "v1",
@@ -143,6 +154,7 @@ beforeEach(async () => {
   const does = (what: string) => async (_: unknown, words?: string) => {
     done.push(words === undefined ? [what] : [what, words]);
     await whileDoing();
+    return ending;
   };
   kinds.gate = {
     show: async () => ({ title: "Try the app", version: "v1" }),
@@ -154,7 +166,7 @@ beforeEach(async () => {
     yes: does("yes"),
     no: does("no"),
     choose: does("choose"),
-    dropped: does("dropped"),
+    dropped: async () => void (await does("dropped")("")),
   };
   app.views.gate = { group: "Gates", name: "Gate", icon: "user", words: WORDS };
   app.views.suggestion = {
@@ -342,6 +354,7 @@ test("only somebody else's words are in a box", async () => {
   for (const [error, text, isBoxed] of [
     [new Error("secret"), "Something went wrong in Agent Tools.", false],
     [new NotAgain("The text has changed.", "ours"), "", false],
+    [new NotNow("Others are changing this text right now."), "", false],
     [new NotAgain("The file “Backups” is gone.", "theirs"), "", true],
     [new ToolError("upstream", "GitHub is down."), "", true],
   ] as const) {
@@ -410,6 +423,66 @@ test("what the owner approved isn't shown as something else", async () => {
   expect(await see(other)).toMatch(
     /It has changed since you answered, .* It's tried again in about/,
   );
+});
+
+test("one that can't work any more has no Try again", async () => {
+  const id = await ask();
+  whileDoing = fails(new NotAgain("The text has changed since.", "ours"));
+  await press("sayYes", id);
+  expect(await see(id)).toContain("|Drop it|Try again|");
+  shown = undefined;
+  const text = await see(id);
+  expect(text).toContain(
+    "|You approved, but it didn't finish:|The text has changed since.|It can't be tried again. Drop it ends this",
+  );
+  expect(text).toContain("|Suggestion: Backups|");
+  expect(text).toContain("|Drop it|");
+  expect(text).not.toContain("|Try again|");
+  done = [];
+  await press("tryItAgain", id);
+  expect(done).toEqual([]);
+  await press("dropIt", id);
+  expect(await see(id)).toContain("|You dropped this. Your answer isn't tried");
+});
+
+test("says how an answer ended, and only links to GitHub", async () => {
+  const link = "https://github.com/octo/basement/pull/7";
+  const line = "Waiting in a pull request";
+  const links = (html: string) =>
+    [...html.matchAll(/<a [^>]*href="(https[^"]*)"[^>]*>(.*?)<\/a>/gs)].map(
+      ([, to, text = ""]) => [to, read(text).replace(/\|/g, "")],
+    );
+  ending = { line, link };
+  const id = await ask();
+  await press("sayYes", id);
+  const html = await open(id);
+  expect(read(html)).toContain(`|You approved. ${line}.|Open on GitHub`);
+  expect(read(html)).not.toContain("it's done");
+  expect(read(html)).not.toContain(IN_A_BOX);
+  expect(read(html)).toContain("|You approved, just now|");
+  expect(links(html)).toMatchObject([[link, "Open on GitHub"]]);
+  expect(html).toMatch(/<a [^>]*rel="noreferrer"/);
+
+  ending = { line: "Its agent stops now" };
+  const other = await ask("gate");
+  await press("sayNo", other);
+  const without = await open(other);
+  expect(read(without)).toContain("|You denied. Its agent stops now.|");
+  expect(links(without)).toEqual([]);
+
+  // However it got there, another link isn't shown.
+  const last = await ask();
+  const saved = { answer: "yes" } as const;
+  const decision = await app.readDecision(OWNER, last);
+  if (!decision) throw new Error("It's gone.");
+  await app.saveAnswer(decision, saved, new Date());
+  const elsewhere = "https://github.com.example/octo";
+  const answered = { ...decision, saved };
+  await app.endAnswered(answered, "done", { line, link: elsewhere });
+  expect((await app.readDecision(OWNER, last))?.ending?.link).toBe(elsewhere);
+  const elsewhereNot = await open(last);
+  expect(read(elsewhereNot)).toContain(`|You approved. ${line}.|`);
+  expect(elsewhereNot).not.toContain("github.com");
 });
 
 test("nobody's answer isn't called one", async () => {
