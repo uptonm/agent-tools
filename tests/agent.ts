@@ -6,10 +6,10 @@ import { rerouteCloudflare } from "./fake-cloudflare-api";
 import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
 
 /**
- * Agents that have to ask before they change something. They can't sign in
- * yet, so their calls run through the app's own code in this process, on the
- * stack's database and with its settings and `apps`. What the owner approves
- * runs in the stack's server.
+ * Agents that have to ask before they change something. They never sign in:
+ * their calls run through the app's own code in this process, on the stack's
+ * database and with its settings and `apps`. What the owner approves runs in
+ * the stack's server. For one that signs in, see agent-client.ts.
  */
 export async function createAgents(
   stack: LocalStack,

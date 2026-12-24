@@ -2,6 +2,7 @@ import { auth, clerkClient } from "@clerk/nextjs/server";
 import { parsePublishableKey } from "@clerk/shared/keys";
 import { redirect } from "next/navigation";
 import { settings } from "../settings";
+import { mcpAddress } from "./mcp-address";
 
 /** The only file that asks Clerk who someone is. */
 
@@ -18,12 +19,11 @@ function clerkHost(): string {
   return key.frontendApi;
 }
 
+export const clerkIssuer = () => `https://${clerkHost()}`;
+
 /** Where the CLI starts Clerk's device flow. */
 export function cliSignIn(): { issuer: string; clientId: string } {
-  return {
-    issuer: `https://${clerkHost()}`,
-    clientId: settings().CLERK_CLI_CLIENT_ID,
-  };
+  return { issuer: clerkIssuer(), clientId: settings().CLERK_CLI_CLIENT_ID };
 }
 
 /** The names that a production instance of Clerk needs in our own domain, for signing in and its mail. */
@@ -59,4 +59,100 @@ export async function ownerFromCliToken(
   return clientId === CLERK_CLI_CLIENT_ID && userId === OWNER_USER_ID
     ? OWNER_USER_ID
     : undefined;
+}
+
+/** A token that Clerk issued to an agent, after the owner approved it on Clerk's page. */
+export interface AgentToken {
+  clientId: string;
+  /** Whether it was issued for our MCP server. Without that, it gets the agent nowhere. */
+  isForUs: boolean;
+  /** The address it was issued for. Null when the agent didn't say. */
+  issuedFor: string | null;
+}
+
+/** Clerk couldn't say, which is no reason to make an agent throw its sign-in away. */
+function checkAnswered(reason: string | null, message: string): void {
+  const isDown =
+    ["unexpected-error", "jwk-remote-failed-to-load"].includes(reason ?? "") ||
+    /^(Error loading Clerk JWKS|fetch failed)/.test(message);
+  if (isDown) throw new Error(`Clerk can't check tokens now. ${message}`);
+}
+
+/** Clerk's client ID, if the token is valid and the owner gave it to an agent. */
+async function agentClientId(
+  request: Request,
+  audience?: string,
+): Promise<string | undefined> {
+  const clerk = await clerkClient();
+  const state = await clerk.authenticateRequest(request, {
+    acceptsToken: "oauth_token",
+    audience,
+  });
+  checkAnswered(state.reason, state.message ?? "");
+  const { clientId, userId } = state.toAuth();
+  const { CLERK_CLI_CLIENT_ID, OWNER_USER_ID } = settings();
+  return clientId &&
+    clientId !== CLERK_CLI_CLIENT_ID &&
+    userId === OWNER_USER_ID
+    ? clientId
+    : undefined;
+}
+
+/** Only for telling the owner why a token was refused. Clerk decides whether it's valid. */
+function audienceOf(token: string): string | null {
+  try {
+    const [, claims = ""] = token.split(".");
+    const { aud } = JSON.parse(Buffer.from(claims, "base64url").toString());
+    return aud ? String(aud) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The agent's token in a request. Undefined for one that's invalid, somebody else's, or the CLI's. */
+export async function readAgentToken(
+  request: Request,
+  token: string,
+): Promise<AgentToken | undefined> {
+  const address = mcpAddress();
+  const ours = await agentClientId(request, address);
+  if (ours) return { clientId: ours, isForUs: true, issuedFor: address };
+  const other = await agentClientId(request);
+  return other
+    ? { clientId: other, isForUs: false, issuedFor: audienceOf(token) }
+    : undefined;
+}
+
+export interface AgentIdentity {
+  clientId: string;
+  /** What it calls itself. Anyone can choose any name. */
+  name: string;
+  /** Where Clerk sends the browser with the approval. Says more about who it is. */
+  returnsTo: string;
+}
+
+/** The part of an address that says whose it is. An app on a computer has one of its own, such as `cursor:`. */
+function ownerOfAddress(address: string): string {
+  const { origin, protocol, host } = new URL(address);
+  return origin === "null" ? `${protocol}//${host}` : origin;
+}
+
+/** Undefined when Clerk doesn't know the client, or lets it skip the page where the owner approves. */
+export async function findAgentIdentity(
+  clientId: string,
+): Promise<AgentIdentity | undefined> {
+  const clerk = await clerkClient();
+  const query = {
+    nameQuery: clientId,
+    // An agent that describes itself in a document has that document's address as its ID.
+    clientIdMetadataDocument: URL.canParse(clientId),
+  };
+  const { data } = await clerk.oauthApplications.list(query);
+  const client = data.find((each) => each.clientId === clientId);
+  if (!client?.consentScreenEnabled) return undefined;
+  return {
+    clientId,
+    name: client.name,
+    returnsTo: [...new Set(client.redirectUris.map(ownerOfAddress))].join(", "),
+  };
 }

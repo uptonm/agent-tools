@@ -1,0 +1,530 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { dirname, join } from "node:path";
+import { catalog } from "@agent-tools/catalog";
+import { Pool } from "pg";
+import { createAgent, MCP_ADDRESS, MUSE_CALLBACK } from "./agent-client";
+import { createClients, visible } from "./clients";
+import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
+import { LINEAR_APP } from "./fake-linear-sign-in";
+import { type LocalStack, startLocalStack } from "./local-stack";
+
+// Agents sign in and call tools, against the production build of the hosted app.
+
+const PAGES = join(import.meta.dir, "../apps/mcp/app");
+const STRANGER = "user_stranger";
+/** All that the SDK's client says when it's refused while connecting. A 401 would send it to sign in again. */
+const DISCONNECTED = "HTTP 403";
+
+let stack: LocalStack;
+let database: Pool;
+let clients: Awaited<ReturnType<typeof createClients>>;
+/** Describes an agent, at an address of its own. */
+let site: ReturnType<typeof Bun.serve>;
+
+beforeAll(async () => {
+  stack = await startLocalStack({ linear: LINEAR_APP });
+  clients = await createClients(stack);
+  database = new Pool({ connectionString: stack.databaseUrl });
+  await clients.connectLinear(clients.createBrowser(OWNER));
+  site = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    tls: stack.clerk.tls,
+    fetch: ({ url }) =>
+      Response.json({
+        client_id: url,
+        client_name: "Claude",
+        redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+        token_endpoint_auth_method: "none",
+      }),
+  });
+}, 60_000);
+
+afterAll(async () => {
+  await site.stop(true);
+  await database.end();
+  await stack.stop();
+}, 20_000);
+
+const owner = () => clients.createBrowser(OWNER);
+const readPage = async (path: string) =>
+  visible(await (await owner().open(path)).text());
+
+const agentRow = async (clientId: string) =>
+  (
+    await database.query("select * from agents where client_id = $1", [
+      clientId,
+    ])
+  ).rows[0];
+
+/** Presses a button on the Agents page, for one agent. */
+async function press(button: string, clientId: string, fields = {}) {
+  const { id } = await agentRow(clientId);
+  await owner().submit("/agents", [`value="${id}"`, `>${button}<`], fields);
+}
+
+/** Asks for the tools with nothing but a token. */
+function ask(path: string, token?: string, init: RequestInit = {}) {
+  return fetch(new URL(path, stack.app), {
+    method: "POST",
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    redirect: "manual",
+    ...init,
+    headers: {
+      ...(token && { authorization: `Bearer ${token}` }),
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+  });
+}
+
+const namesOf = (service: string, isRead?: boolean) =>
+  catalog
+    .filter(({ name }) => name.startsWith(`${service}_`))
+    .filter(({ effect }) => !isRead || effect === "read")
+    .map(({ name }) => name);
+
+const CHANGE = { title: "From an agent", team: "ENG", confirm: true };
+
+test("without a sign-in, an agent learns where to get one", async () => {
+  for (const method of ["GET", "POST"]) {
+    const refused = await ask(
+      "/api/mcp",
+      undefined,
+      method === "GET" ? { method, body: undefined } : {},
+    );
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("www-authenticate")).toContain(
+      'scope="profile", resource_metadata="https://tools.example.com/.well-known/oauth-protected-resource/api/mcp"',
+    );
+  }
+  const guide = await ask(
+    "/.well-known/oauth-protected-resource/api/mcp",
+    undefined,
+    { method: "GET", body: undefined },
+  );
+  expect(await guide.json()).toMatchObject({
+    resource: MCP_ADDRESS,
+    authorization_servers: [stack.clerk.issuer],
+    scopes_supported: ["profile"],
+  });
+});
+
+test("as long as Clerk has registration turned off, an agent can't sign in", async () => {
+  await expect(createAgent(stack).connect()).rejects.toThrow(
+    /dynamic client registration/i,
+  );
+  Object.assign(stack.clerk.agents.settings, {
+    registration: true,
+    documents: true,
+    audience: true,
+  });
+});
+
+test.each(["registers", "describes itself in a document"])(
+  "an agent that %s signs in, looks, and can't change anything",
+  async (way) => {
+    const isMuse = way === "registers";
+    const agent = isMuse
+      ? createAgent(stack, { protocol: "legacy" })
+      : createAgent(stack, {
+          name: "Not used",
+          callback: "https://claude.ai/api/mcp/auth_callback",
+          document: `${site.url}claude.json`,
+          protocol: { pin: "2026-07-28" },
+        });
+    const { shown, location } = await agent.signIn();
+    const name = isMuse ? "Muse" : "Claude";
+    expect(shown).toContain(name);
+    expect(location.href).toStartWith(
+      isMuse ? MUSE_CALLBACK : "https://claude.ai/api/mcp/auth_callback",
+    );
+    expect(agent.page?.searchParams.get("resource")).toBe(MCP_ADDRESS);
+    expect(agent.asked.some((url) => url.endsWith("/oauth/register"))).toBe(
+      isMuse,
+    );
+    if (!isMuse) expect(agent.clientId).toBe(`${site.url}claude.json`);
+
+    // Linear is the only service that's connected.
+    expect(await agent.toolNames()).toEqual(namesOf("linear", true));
+    expect(await agent.call("linear_list_teams")).toMatchObject({
+      isError: false,
+    });
+    const refused = await agent.call("linear_create_issue", CHANGE);
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
+
+    const origin = isMuse ? "https://agent.meta.ai" : "https://claude.ai";
+    const asText = `<div class="untrusted" dir="auto">${origin}</div>`;
+    expect(await readPage("/agents")).toContain(`Returns to ${asText}`);
+    const activity = await readPage("/activity");
+    expect(activity).toContain(`Agent at ${asText}`);
+    expect(activity).toContain("linear_create_issue");
+  },
+);
+
+test("an agent stays signed in when its token expires", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.call("linear_list_teams");
+  const { access_token, refresh_token } = agent.tokens;
+  const { issueToken } = stack.clerk;
+  const old = { audience: MCP_ADDRESS, expiresIn: -60 };
+  agent.useToken(issueToken(agent.clientId, OWNER, old));
+
+  expect((await agent.call("linear_list_teams")).isError).toBe(false);
+  expect(agent.tokens.access_token).not.toBe(access_token);
+  expect(agent.tokens.refresh_token).not.toBe(refresh_token as string);
+  const { rowCount } = await database.query(
+    "select 1 from agents where client_id = $1",
+    [agent.clientId],
+  );
+  expect(rowCount).toBe(1);
+});
+
+test("each level counts from the next call, for the list and for a call by name", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  const look = () => agent.call("linear_list_teams");
+  const change = () => agent.call("linear_create_issue", CHANGE);
+
+  await press("Save", agent.clientId, { linear: "off" });
+  expect(await agent.toolNames()).toEqual([]);
+  expect((await look()).text).toStartWith("not_allowed:");
+  expect((await change()).text).toStartWith("not_allowed:");
+
+  await press("Save", agent.clientId, { linear: "allow" });
+  expect(await agent.toolNames()).toEqual(namesOf("linear"));
+  expect((await look()).isError).toBe(false);
+  expect((await change()).isError).toBe(false);
+
+  await press("Save", agent.clientId, { linear: "read" });
+  expect(await agent.toolNames()).toEqual(namesOf("linear", true));
+  expect((await look()).isError).toBe(false);
+  expect((await change()).text).toStartWith("not_allowed:");
+
+  await press("Save", agent.clientId, { linear: "ask" });
+  expect(await agent.toolNames()).toEqual([
+    "get_approval_result",
+    ...namesOf("linear"),
+  ]);
+  expect((await look()).isError).toBe(false);
+  expect((await change()).text).toStartWith("approval_required:");
+});
+
+test("an agent that has to ask gets its answer once the owner approves", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  await press("Save", agent.clientId, { linear: "ask" });
+  const asked = await agent.call("linear_create_issue", {
+    ...CHANGE,
+    title: "Asked for first",
+  });
+  const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
+  const answer = () => agent.call("get_approval_result", { request });
+  expect((await answer()).text).toContain('"waiting"');
+
+  await owner().submit("/approvals", [`${request}`, ">Approve<"]);
+  const { isError, text } = await answer();
+  expect(isError).toBe(false);
+  expect(text).toContain("Asked for first");
+});
+
+test("the page takes no level that isn't one", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  await press("Save", agent.clientId, { linear: "everything" });
+  const { rows } = await database.query(
+    "select level from agent_levels where agent_id = $1 and service = 'linear'",
+    [(await agentRow(agent.clientId)).id],
+  );
+  expect(rows).toEqual([{ level: "read" }]);
+});
+
+test("a disconnected agent stays out until the owner lets it back in", async () => {
+  const agent = createAgent(stack);
+  const other = createAgent(stack, { name: "Another" });
+  await agent.signIn();
+  await other.signIn();
+  const connected = await agent.connect();
+  const callAgain = () => connected.callTool({ name: "linear_list_teams" });
+  await press("Save", agent.clientId, { linear: "allow" });
+  expect((await callAgain()).isError).toBe(false);
+
+  await press("Disconnect", agent.clientId);
+  // Clerk's token is still valid, and it's the very next call.
+  await expect(callAgain()).rejects.toThrow(
+    "The owner disconnected this agent. Only they can let it back in, at https://tools.example.com/agents.",
+  );
+  expect((await other.call("linear_list_teams")).isError).toBe(false);
+
+  // A new token from Clerk doesn't help.
+  const { issueToken } = stack.clerk;
+  const old = { audience: MCP_ADDRESS, expiresIn: -60 };
+  agent.useToken(issueToken(agent.clientId, OWNER, old));
+  const { access_token } = agent.tokens;
+  await expect(agent.call("linear_list_teams")).rejects.toThrow(DISCONNECTED);
+  expect(agent.tokens.access_token).not.toBe(access_token);
+
+  // Neither does a new approval on Clerk's page, with the same client ID.
+  const { clientId } = agent;
+  agent.forgetTokens();
+  await agent.signIn();
+  expect(agent.clientId).toBe(clientId);
+  await expect(agent.call("linear_list_teams")).rejects.toThrow(DISCONNECTED);
+
+  await press("Let it back in", agent.clientId);
+  expect((await agent.call("linear_list_teams")).isError).toBe(false);
+  // It could change things before. That doesn't come back by itself.
+  const change = await agent.call("linear_create_issue", CHANGE);
+  expect(change.text).toStartWith("not_allowed:");
+});
+
+test("an agent that the owner turns away gets nothing", async () => {
+  const agent = createAgent(stack);
+  await expect(agent.connect()).rejects.toThrow();
+  const { location } = await agent.answerPage("Deny");
+  expect(location.searchParams.get("error")).toBe("access_denied");
+  expect(location.searchParams.has("code")).toBe(false);
+  expect(await agentRow(agent.clientId)).toBeUndefined();
+});
+
+test("somebody else can't let an agent in with their own account", async () => {
+  const agent = createAgent(stack);
+  await agent.signIn(STRANGER);
+  await expect(agent.connect()).rejects.toThrow();
+  expect(await agentRow(agent.clientId)).toBeUndefined();
+  expect((await ask("/api/mcp", agent.tokens.access_token)).status).toBe(401);
+});
+
+test.each(["jwt", "opaque"] as const)(
+  "only a token for this server, from the owner to an agent, gets in: %s",
+  async (format) => {
+    const { issueToken, agents } = stack.clerk;
+    const id = `client_${format}`;
+    agents.addClient({ id });
+    agents.addClient({ id: `${id}_silent`, hasConsentPage: false });
+    const ours = { format, audience: MCP_ADDRESS };
+    const refused = {
+      "another server": issueToken(id, OWNER, {
+        format,
+        audience: "https://other.example/mcp",
+      }),
+      "an address that begins like ours": issueToken(id, OWNER, {
+        format,
+        audience: `${MCP_ADDRESS}/more`,
+      }),
+      "no server": issueToken(id, OWNER, { format }),
+      "somebody else": issueToken(id, STRANGER, ours),
+      "the CLI": issueToken(CLI_CLIENT_ID, OWNER, ours),
+      "the CLI, as it signs in today": issueToken(CLI_CLIENT_ID, OWNER, {
+        format,
+      }),
+      "an app without Clerk's page": issueToken(`${id}_silent`, OWNER, ours),
+      "an app that Clerk doesn't know": issueToken("client_gone", OWNER, ours),
+      ...(format === "jwt" && {
+        "another Clerk": issueToken(id, OWNER, {
+          ...ours,
+          isFromStranger: true,
+        }),
+        yesterday: issueToken(id, OWNER, { ...ours, expiresIn: -60 }),
+        "a browser": stack.clerk
+          .sessionCookies(OWNER)[0]
+          ?.replace("__session=", ""),
+      }),
+      nobody: "oat_made_up",
+    };
+    for (const [from, token] of Object.entries(refused)) {
+      const response = await ask("/api/mcp", token);
+      expect([from, response.status]).toEqual([from, 401]);
+      expect(response.headers.get("www-authenticate")).toContain(
+        "resource_metadata=",
+      );
+    }
+    const { rows } = await database.query(
+      "select 1 from agents where client_id = any($1)",
+      [[id, `${id}_silent`, "client_gone", CLI_CLIENT_ID]],
+    );
+    expect(rows).toEqual([]);
+
+    // The same agent gets in with the right one.
+    const good = await ask("/api/mcp", issueToken(id, OWNER, ours));
+    expect(good.status).toBe(200);
+  },
+);
+
+test("the owner sees why an agent couldn't connect", async () => {
+  const { issueToken, agents } = stack.clerk;
+  agents.addClient({
+    id: "client_vague",
+    // Turns the text after it around, which would hide the address.
+    name: "Muse \u202e<b>",
+    redirectUris: [MUSE_CALLBACK, "http://localhost:8787/x", "cursor://mcp/x"],
+  });
+  const refused = await ask("/api/mcp", issueToken("client_vague", OWNER));
+  expect(await refused.json()).toEqual({
+    error: "invalid_token",
+    error_description: `This sign-in is for no server in particular. Sign in again, and send resource=${MCP_ADDRESS} with it.`,
+  });
+  const page = await readPage("/agents");
+  expect(page).toContain("Couldn't connect");
+  expect(page).toContain("[1 hidden character: U+202E]</mark>&lt;b&gt;<");
+  expect(page).toContain(
+    ">https://agent.meta.ai, http://localhost:8787, cursor://mcp<",
+  );
+  expect(page).toContain("doesn't say which server it's for");
+  expect(page).toContain(">client_vague<");
+
+  // Once it gets in, there's nothing left to explain.
+  const audience = MCP_ADDRESS;
+  await ask("/api/mcp", issueToken("client_vague", OWNER, { audience }));
+  expect(await readPage("/agents")).not.toContain("doesn't say which server");
+});
+
+test.each(["jwt", "opaque"] as const)(
+  "an agent's token opens nothing but MCP: %s",
+  async (format) => {
+    const id = `client_elsewhere_${format}`;
+    stack.clerk.agents.addClient({ id });
+    const token = stack.clerk.issueToken(id, OWNER, {
+      format,
+      audience: MCP_ADDRESS,
+    });
+    expect((await ask("/api/mcp", token)).status).toBe(200);
+    await press("Save", id, { linear: "allow" });
+
+    const post = (body: object) => ({ body: JSON.stringify(body) });
+    const get = { method: "GET", body: undefined };
+    const refused: Record<string, [path: string, init: RequestInit][]> = {
+      "api/machines": [
+        ["/api/machines", post({ name: "agent", system: "linux" })],
+      ],
+      "api/tools": [["/api/tools", get]],
+      "api/tools/[name]": [["/api/tools/linear_list_teams", post({})]],
+      "api/connectors": [["/api/connectors", get]],
+      "api/home-box/token": [["/api/home-box/token", post({})]],
+      "api/cli/release": [
+        ["/api/cli/release", get],
+        ["/api/cli/release", post({ platform: "linux-x64" })],
+      ],
+    };
+    for (const [path, init] of Object.values(refused).flat()) {
+      const response = await ask(path, token, init);
+      expect([path, response.status]).toEqual([path, 401]);
+    }
+    // These two are for everybody. One only says where the CLI signs in, and
+    // the other answers nothing.
+    const cleanUp = await ask("/api/clean-up", token, get);
+    expect([cleanUp.status, await cleanUp.text()]).toEqual([204, ""]);
+    expect(await (await ask("/api/cli/sign-in", token, get)).json()).toEqual({
+      issuer: stack.clerk.issuer,
+      clientId: CLI_CLIENT_ID,
+    });
+    // A new route has to be added above, or to the ones that are tested elsewhere.
+    const routes = [
+      ...new Bun.Glob("**/route.ts").scanSync({ cwd: PAGES, dot: true }),
+    ];
+    expect(routes.map(dirname).sort()).toEqual(
+      [
+        ...Object.keys(refused),
+        ".well-known/oauth-protected-resource/api/mcp",
+        "api/clean-up",
+        "api/cli/sign-in",
+        "api/mcp",
+        "approvals/[id]/file/[name]",
+        "connectors/[service]/callback",
+        "home-box/cloudflare/callback",
+      ].sort(),
+    );
+
+    // One of its own requests has a file, which only the owner can get.
+    await database.query(
+      "update agent_levels set level = 'ask' where agent_id = $1 and service = 'sonos'",
+      [(await agentRow(id)).id],
+    );
+    const sound = Buffer.from("ID3 a sound").toString("base64");
+    const notify = { room: "Kitchen", file: sound, confirm: true };
+    const params = { name: "sonos_notify", arguments: notify };
+    const asked = await ask(
+      "/api/mcp",
+      token,
+      post({ jsonrpc: "2.0", id: 1, method: "tools/call", params }),
+    );
+    const [request] = (await asked.text()).match(/[0-9a-f-]{36}/) ?? [];
+    const file = `approvals/${request}/file/file`;
+    const download = await owner().open(`/${file}`);
+    expect(await download.text()).toBe("ID3 a sound");
+
+    // Pages, and the forms on them: here, one that would let an agent do more.
+    const pages = [
+      "connectors",
+      "connectors/linear/callback?code=x&state=x",
+      "machines",
+      "agents",
+      "activity",
+      "approvals",
+      file,
+      "home-box",
+      "home-box/cloudflare",
+      "home-box/cloudflare/callback?code=x&state=x",
+    ];
+    for (const path of ["/", ...pages.map((page) => `/${page}`)]) {
+      const response = await ask(path, token, get);
+      const isOut = [307, 401, 404].includes(response.status);
+      expect([path, isOut]).toEqual([path, true]);
+      const text = await response.text();
+      expect(text).not.toContain("<h1>");
+      expect(text).not.toContain("a sound");
+    }
+    await press("Save", id, { linear: "off" });
+    const { body } = await owner().submit(
+      "/agents",
+      [`value="${(await agentRow(id)).id}"`, ">Save<"],
+      { linear: "off" },
+    );
+    body.set("linear", "allow");
+    await fetch(new URL("/agents", stack.app), {
+      method: "POST",
+      body,
+      redirect: "manual",
+      headers: { authorization: `Bearer ${token}`, origin: stack.app },
+    });
+    const { rows } = await database.query(
+      "select level from agent_levels where agent_id = $1 and service = 'linear'",
+      [(await agentRow(id)).id],
+    );
+    expect(rows).toEqual([{ level: "off" }]);
+  },
+);
+
+test("first calls at the same time add an agent once", async () => {
+  const id = "client_hasty";
+  stack.clerk.agents.addClient({ id });
+  const audience = MCP_ADDRESS;
+  const token = stack.clerk.issueToken(id, OWNER, { audience });
+  const answers = await Promise.all(
+    Array.from({ length: 8 }, () => ask("/api/mcp", token)),
+  );
+  expect(answers.map(({ status }) => status)).toEqual(Array(8).fill(200));
+  const { rows } = await database.query(
+    "select count(*)::int as n from agents where client_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([{ n: 1 }]);
+});
+
+test("while Clerk can't be asked, an agent isn't told to sign in again", async () => {
+  const id = "client_patient";
+  stack.clerk.agents.addClient({ id });
+  const token = stack.clerk.issueToken(id, OWNER, {
+    audience: MCP_ADDRESS,
+    hasNewKeyId: true,
+  });
+  stack.clerk.setDown(true);
+  const { status } = await ask("/api/mcp", token);
+  stack.clerk.setDown(false);
+  expect(status).toBe(500);
+});

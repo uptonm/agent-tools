@@ -3,20 +3,16 @@ import {
   isLegacyRequest,
   WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
-import { resolveMachine, signedOut } from "../../../auth/caller";
+import { resolveMcpCaller } from "../../../auth/caller";
 import { createMcpServer } from "../../../mcp-server";
 
 /** As much as Vercel lets through. The SDK's own limit is too low for a 3 MB file in base64. */
 const maxRequestBodySize = 4_500_000;
 
-/**
- * Takes a machine token for now. Agents get their own sign-in later.
- *
- * There are no sessions: each request gets its own server, which suits Vercel.
- */
+/** There are no sessions: each request gets its own server, which suits Vercel. */
 export async function POST(request: Request): Promise<Response> {
-  const caller = await resolveMachine(request);
-  if (!caller) return signedOut();
+  const caller = await resolveMcpCaller(request);
+  if (caller instanceof Response) return caller;
 
   // Clients from before MCP 2026-07-28. The handler below would take them too,
   // but answers them with an event stream, and some only read plain JSON.
@@ -35,4 +31,12 @@ export async function POST(request: Request): Promise<Response> {
     maxSubscriptions: 0,
   });
   return fetch(request);
+}
+
+/** Some agents look here first to find out how to sign in. There's nothing else to get. */
+export async function GET(request: Request): Promise<Response> {
+  const caller = await resolveMcpCaller(request);
+  return caller instanceof Response
+    ? caller
+    : new Response(null, { status: 405, headers: { allow: "POST" } });
 }

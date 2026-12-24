@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
@@ -82,12 +83,6 @@ async function addAgent(): Promise<AgentCaller> {
   if (!agent) throw new Error("No such agent.");
   return agent;
 }
-
-/** With the same level as before. */
-const letBackIn = (id: string) =>
-  database.query("update agents set disconnected_at = null where id = $1", [
-    id,
-  ]);
 
 const comment = (agent: AgentCaller, change: object = {}) =>
   app.callTool(agent, "linear_comment_on_issue", { ...COMMENT, ...change });
@@ -387,10 +382,16 @@ test.each([
     },
   ],
   [
-    "disconnected and let back in",
+    "disconnected, let back in and set to ask again",
     async (id: string) => {
       await app.disconnectAgent(OWNER, id);
-      await letBackIn(id);
+      await app.letBackIn(OWNER, id);
+      const agent = await app.findAgent(OWNER, id);
+      expect(agent?.levels).toEqual(
+        new Map(connectors.map(({ service }) => [service, "read"])),
+      );
+      expect(await app.listRequests(OWNER, ["waiting"])).toEqual([]);
+      await app.setLevel(OWNER, id, "linear", "ask");
     },
   ],
 ])("nothing runs for an agent that was %s since", async (_, change) => {
@@ -413,7 +414,7 @@ test("a call that was on its way during a disconnect isn't saved", async () => {
   expect(await comment(agent)).toMatchObject({
     error: { code: "not_allowed" },
   });
-  await letBackIn(agent.agentId);
+  await app.letBackIn(OWNER, agent.agentId);
   expect(await app.listRequests(OWNER, ["waiting"])).toEqual([]);
 });
 

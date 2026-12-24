@@ -1,10 +1,11 @@
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { join } from "node:path";
+import { createFakeAgentSignIn } from "./fake-clerk-agents";
 
 /**
  * Stands in for Clerk's servers, so the real Clerk SDK and the real CLI run
  * against it. Follows Clerk's device flow docs. Everyone is `OWNER` unless a
- * test says otherwise.
+ * test says otherwise. Agents sign in with `fake-clerk-agents.ts`.
  */
 export const OWNER = "user_owner";
 export const CLI_CLIENT_ID = "fake-cli-client";
@@ -14,6 +15,18 @@ interface Attempt {
   userCode: string;
   clientId: string;
   state: "pending" | "denied" | "expired" | { approvedBy: string };
+}
+
+interface TokenOptions {
+  format?: "jwt" | "opaque";
+  /** The address it's for. Clerk leaves it out when the client didn't say. */
+  audience?: string;
+  /** In seconds. */
+  expiresIn?: number;
+  /** Signed by another instance of Clerk. */
+  isFromStranger?: boolean;
+  /** Signed with a key that the hosted app has to ask Clerk for. */
+  hasNewKeyId?: boolean;
 }
 
 const base64url = (value: unknown) =>
@@ -33,13 +46,17 @@ export function createCertificate(folder: string) {
 }
 
 export function startFakeClerk(folder: string) {
-  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
-    modulusLength: 2048,
-  });
+  const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const { publicKey, privateKey } = newKeys();
+  const strangerKey = newKeys().privateKey;
+  let isDown = false;
   const attempts = new Map<string, Attempt>();
-  const opaqueTokens = new Map<string, { clientId: string; userId: string }>();
+  const opaqueTokens = new Map<
+    string,
+    { clientId: string; userId: string; audience?: string }
+  >();
 
-  function signJwt(header: object, claims: object): string {
+  function signJwt(header: object, claims: object, key = privateKey): string {
     const now = Math.floor(Date.now() / 1000);
     const unsigned = [
       { alg: "RS256", kid: "fake", ...header },
@@ -53,7 +70,7 @@ export function startFakeClerk(folder: string) {
     ]
       .map(base64url)
       .join(".");
-    const signature = sign("sha256", Buffer.from(unsigned), privateKey);
+    const signature = sign("sha256", Buffer.from(unsigned), key);
     return `${unsigned}.${signature.toString("base64url")}`;
   }
 
@@ -61,17 +78,25 @@ export function startFakeClerk(folder: string) {
   function issueToken(
     clientId: string,
     userId: string,
-    format: "jwt" | "opaque" = "jwt",
+    { format = "jwt", audience, expiresIn = 86_400, ...odd }: TokenOptions = {},
   ): string {
-    if (format === "jwt") {
-      return signJwt(
-        { typ: "at+jwt" },
-        { sub: userId, client_id: clientId, scope: "profile" },
-      );
+    if (format === "opaque") {
+      const token = `oat_${randomBytes(16).toString("hex")}`;
+      opaqueTokens.set(token, { clientId, userId, audience });
+      return token;
     }
-    const token = `oat_${randomBytes(16).toString("hex")}`;
-    opaqueTokens.set(token, { clientId, userId });
-    return token;
+    return signJwt(
+      { typ: "at+jwt", ...(odd.hasNewKeyId && { kid: "new" }) },
+      {
+        sub: userId,
+        client_id: clientId,
+        scope: "profile",
+        jti: `oat_${randomBytes(8).toString("hex")}`,
+        exp: Math.floor(Date.now() / 1000) + expiresIn,
+        ...(audience && { aud: audience }),
+      },
+      odd.isFromStranger ? strangerKey : privateKey,
+    );
   }
 
   function decide(userCode: string, state: Attempt["state"]): void {
@@ -94,6 +119,18 @@ export function startFakeClerk(folder: string) {
 
   // What Clerk serves to browsers and to the CLI.
   const { key, cert } = createCertificate(folder);
+  const agents = createFakeAgentSignIn({
+    issueToken: (clientId, userId, audience) =>
+      issueToken(clientId, userId, { audience }),
+    userOf(request) {
+      const cookies = request.headers.get("cookie") ?? "";
+      const [, claims] = cookies.match(/__session=[^.]+\.([^.]+)/) ?? [];
+      return claims && JSON.parse(atob(claims)).sub;
+    },
+    certificate: cert,
+  });
+  // To Clerk, the CLI is an app like the others.
+  agents.addClient({ id: CLI_CLIENT_ID, name: "Agent Tools CLI" });
   const clerk = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -105,8 +142,10 @@ export function startFakeClerk(folder: string) {
           issuer: origin,
           device_authorization_endpoint: `${origin}/oauth/device_authorization`,
           token_endpoint: `${origin}/oauth/token`,
+          ...agents.metadata(origin),
         });
       },
+      ...agents.routes,
       "/oauth/device_authorization": {
         async POST(request) {
           const clientId = (await request.formData()).get("client_id");
@@ -131,7 +170,9 @@ export function startFakeClerk(folder: string) {
       },
       "/oauth/token": {
         async POST(request) {
-          const code = String((await request.formData()).get("device_code"));
+          const form = await request.formData();
+          if (!form.has("device_code")) return agents.exchange(form);
+          const code = String(form.get("device_code"));
           const attempt = attempts.get(code);
           const refuse = (error: string) =>
             Response.json({ error }, { status: 400 });
@@ -197,7 +238,11 @@ export function startFakeClerk(folder: string) {
       if (request.headers.get("authorization") !== `Bearer ${SECRET_KEY}`) {
         return reply({ errors: [] }, 401);
       }
-      const { pathname } = new URL(request.url);
+      if (isDown) return reply({ errors: [] }, 500);
+      const { pathname, searchParams } = new URL(request.url);
+      if (pathname === "/v1/oauth_applications") {
+        return reply(agents.listClients(searchParams));
+      }
       if (pathname === "/v1/jwks") {
         const jwk = publicKey.export({ format: "jwk" });
         return reply({
@@ -213,6 +258,7 @@ export function startFakeClerk(folder: string) {
             id: "oat_fake",
             client_id: grant.clientId,
             subject: grant.userId,
+            ...(grant.audience && { aud: [grant.audience] }),
             scopes: ["profile"],
             revoked: false,
             expired: false,
@@ -225,6 +271,9 @@ export function startFakeClerk(folder: string) {
 
   return {
     certificate: cert,
+    /** For the other https servers that a test needs. */
+    tls: { key: Bun.file(key), cert: Bun.file(cert) },
+    issuer: clerk.url.origin,
     env: {
       CLERK_API_URL: backend.url.origin,
       CLERK_SECRET_KEY: SECRET_KEY,
@@ -237,6 +286,11 @@ export function startFakeClerk(folder: string) {
     issueToken,
     decide,
     sessionCookies,
+    agents,
+    /** Makes Clerk's API fail, or work again. */
+    setDown(value: boolean) {
+      isDown = value;
+    },
     async stop() {
       await Promise.all([clerk.stop(true), backend.stop(true)]);
     },
