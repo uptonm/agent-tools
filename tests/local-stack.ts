@@ -100,7 +100,11 @@ export async function startLocalStack(
     }
   }
 
+  /** What the server in use was started with. */
+  let inUse: Record<string, string | undefined> = {};
+
   async function startServer(settings: Record<string, string | undefined>) {
+    inUse = settings;
     const child = Bun.spawn(
       ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
       {
@@ -191,6 +195,24 @@ export async function startLocalStack(
     async changeSettings(settings: Record<string, string | undefined>) {
       await endServer();
       server = await startServer({ ...toSettings(apps), ...settings });
+    },
+    /**
+     * What `clock` does on a day when the daily jobs haven't run yet, with the
+     * settings of the server in use. Its own look at `/api/clock` only runs
+     * them once a day.
+     */
+    async runDailyJobs() {
+      const preloads = FAKE_SERVICES.map((path) => `--preload=${path}`);
+      const script = join(REPO, "tests/run-daily-jobs.ts");
+      await runInApp(["bun", ...preloads, script], {
+        ...env,
+        ...fakes,
+        ...Object.fromEntries(
+          Object.entries(inUse).flatMap(([name, value]) =>
+            value === undefined ? [] : [[name, value]],
+          ),
+        ),
+      });
     },
     /** The check that a deploy runs first, with these settings. */
     /** With an `answer`, that's what every service says to it. */
