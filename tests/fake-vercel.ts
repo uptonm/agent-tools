@@ -1,4 +1,4 @@
-import { answerChange } from "./fake-vercel-changes";
+import { answerChange } from "./fake-vercel-changes.ts";
 import {
   deployments,
   envOf,
@@ -15,13 +15,13 @@ import {
   Refusal,
   teamDomains,
   teams,
-} from "./fake-vercel-data";
+} from "./fake-vercel-data.ts";
 
 export {
   FAKE_ENV_VALUE,
   FAKE_INSTALLATION,
   FAKE_VERCEL_TEAM,
-} from "./fake-vercel-data";
+} from "./fake-vercel-data.ts";
 
 /**
  * Stands in for Vercel: importing this answers api.vercel.com from memory.
