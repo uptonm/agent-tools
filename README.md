@@ -6,8 +6,8 @@ The approved screens to compare with are in `screens/` on the `design-kit` branc
 
 - `1-base`: the frame, navigation, fonts, colors and logos (#53). What is inside the pages still has its old arrangement. Steps 2 to 4 replace it.
 - `design-kit`: the page "not allowed", the first one that is made of the design kit's own components.
-- `2-connectors`: Connectors, a page for one connector, Home Connection in every state, and the new icon.
-- `3-approvals-agents`: Approvals, one request, Agents, one agent. Text in a box was written by an agent or a service.
-- `4-the-rest`: Activity, Machines, not allowed and not found. **Activity isn't finished**: its rows get simpler.
+- `2-connectors`: made of the design kit. The list of what's connected, the page to add one, a page for each connector (new, connected, signed out, not working, locked, offline), Home Connection in every state and its Cloudflare plan.
+- `3-approvals-agents`: **from before the design kit**, new ones follow. Approvals, one request, Agents, one agent. Text in a box was written by an agent or a service.
+- `4-the-rest`: **from before the design kit**, new ones follow. Activity, Machines, not allowed and not found. Activity isn't finished: its rows get simpler.
 
-Steps 2 to 4 are pictures of one sample app with all of them, taken before their pull requests are merged.
+Pictures of a step are taken before its pull request is merged.
