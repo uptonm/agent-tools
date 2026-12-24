@@ -5,9 +5,11 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import { Server } from "@modelcontextprotocol/server";
-import { ANSWER_TOOL, getAnswer } from "./approvals/answer";
-import { attempt } from "./attempt";
-import type { Caller } from "./auth/caller";
+import { isStopped, mayCall, refusalFor } from "../access/may-call";
+import { MANY_TOOLS } from "../access/tool-list";
+import { ANSWER_TOOL, getAnswer } from "../approvals/answer";
+import type { Caller } from "../auth/caller";
+import { attempt } from "../server/attempt";
 import { callTool } from "./call-tool";
 import { connectedConnectors } from "./connected";
 import {
@@ -18,11 +20,9 @@ import {
   findFor,
   refuse,
 } from "./few-tools";
-import { isStopped, mayCall, refusalFor } from "./may-call";
 import { toMcp } from "./mcp-result";
 import { toMcpTool } from "./mcp-tool";
 import { offeredConnectors } from "./offered";
-import { MANY_TOOLS } from "./tool-list";
 
 const ASKS_FIRST = "The owner has to approve each call before it runs.";
 

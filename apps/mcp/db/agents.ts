@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import { type Level, type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
@@ -10,22 +9,23 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { defaultLevels, levelWithoutParts, lowest } from "../access/levels";
+import { type Levels, mayCall } from "../access/may-call";
+import type { ToolList } from "../access/tool-list";
 import type { AgentCaller } from "../auth/caller";
 import type { AgentIdentity } from "../auth/clerk";
-import { defaultLevels, levelWithoutParts, lowest } from "../levels";
-import { type Levels, mayCall } from "../may-call";
-import type { ToolList } from "../tool-list";
+import { toolboxes } from "../toolboxes";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
+import { activity } from "./schema/activity";
 import {
-  activity,
   agentLevels,
   agentPartLevels,
   agents,
-  approvals,
   pauses,
   refusedAgents,
-} from "./schema";
+} from "./schema/agents";
+import { approvals } from "./schema/approvals";
 
 /** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
 const MOST_WAITING = 20;
@@ -86,22 +86,22 @@ async function replaceLevels(
   levels: Levels,
 ): Promise<void> {
   const access = { kind: "agent", isWaiting: false, levels } as const;
-  const refused = connectors.flatMap((connector) =>
-    connector.tools
-      .filter((tool) => mayCall(access, connector, tool) === "refuse")
+  const refused = toolboxes.flatMap((toolbox) =>
+    toolbox.tools
+      .filter((tool) => mayCall(access, toolbox, tool) === "refuse")
       .map(({ name }) => name),
   );
-  const services = connectors.map((connector) => ({
+  const services = toolboxes.map((toolbox) => ({
     agentId,
-    service: connector.service,
-    level: levelWithoutParts(connector, levels),
+    service: toolbox.service,
+    level: levelWithoutParts(toolbox, levels),
   }));
-  const parts = connectors.flatMap((connector) =>
-    partsOf(connector).map(({ id }) => ({
+  const parts = toolboxes.flatMap((toolbox) =>
+    partsOf(toolbox).map(({ id }) => ({
       agentId,
       part: id,
       level: levels.get(id) ?? "off",
-      serviceLevel: levelWithoutParts(connector, levels),
+      serviceLevel: levelWithoutParts(toolbox, levels),
     })),
   );
   await cancelRequests(transaction, agentId, refused);

@@ -1,5 +1,5 @@
 import Form from "next/form";
-import type { Via } from "../../../db/schema";
+import type { Via } from "../../../db/schema/activity";
 import styles from "./filter.module.css";
 
 /** What the page's address asks for. */

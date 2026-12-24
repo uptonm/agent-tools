@@ -1,10 +1,10 @@
 import type { PartId } from "@agent-tools/internal";
 import { and, asc, eq, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { fillIn, levelsFrom } from "../levels";
-import { firstPresets, type NewPreset } from "../presets";
+import { fillIn, levelsFrom } from "../access/levels";
+import { firstPresets, type NewPreset } from "../access/presets";
 import { db } from "./client";
-import { givenPresets, presets } from "./schema";
+import { givenPresets, presets } from "./schema/presets";
 
 export interface Preset extends NewPreset {
   readonly id: string;

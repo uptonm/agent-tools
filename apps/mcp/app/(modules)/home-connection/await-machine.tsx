@@ -8,7 +8,7 @@ import {
 } from "@agent-tools/design-kit";
 import { useState } from "react";
 import { SubmitButton } from "../../../design/submit-button";
-import { systemName } from "../../../system-name";
+import { systemName } from "../../../server/system-name";
 import type { MachineChoice } from "./machine-field";
 import { useRepeatedCheck } from "./repeated-check";
 import styles from "./setup.module.css";

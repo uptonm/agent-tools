@@ -1,7 +1,5 @@
-import { ToolError } from "@agent-tools/internal";
+import { refuse } from "@agent-tools/internal";
 import type { Cell } from "../servers/tables";
-
-const refuse = (message: string) => new ToolError("invalid_input", message);
 
 /** Splits CSV into rows. A cell in quotes can hold commas, line breaks and doubled quotes. */
 function split(csv: string): string[][] {

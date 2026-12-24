@@ -1,7 +1,7 @@
 import { Button, Icon, InlineAlert, TextLink } from "@agent-tools/design-kit";
 import { Suspense } from "react";
 import { type HomeBoxState, readHomeBox } from "../../../home-box/state";
-import { lengthOf } from "../../../time";
+import { lengthOf } from "../../../server/time";
 import styles from "./home.module.css";
 
 const THROUGH = "Through your Home Connection";

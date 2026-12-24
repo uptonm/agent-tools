@@ -1,4 +1,10 @@
-import { type Plan, pathPart, ToolError } from "@agent-tools/internal";
+import {
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { VercelContext } from "../../connect";
 import {
@@ -7,8 +13,7 @@ import {
   ONLY_OWN,
   type Variable,
 } from "../env-vars";
-import { lines } from "./describe";
-import { openProject, projectPath, refuse } from "./open-project";
+import { openProject, projectPath } from "./open-project";
 
 const NEEDS = "Project Environment Variables";
 

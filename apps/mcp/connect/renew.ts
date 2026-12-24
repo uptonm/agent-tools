@@ -1,6 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import { listConnectedTo } from "../db/connections";
-import { note } from "../note";
+import { note } from "../server/note";
 import { readSignIn } from "./oauth-tokens";
 
 /** Longer than the home box takes for it. */

@@ -3,9 +3,9 @@ import "./secret-key";
 import { auth, clerkClient, clerkMiddleware } from "@clerk/nextjs/server";
 import { parsePublishableKey } from "@clerk/shared/keys";
 import { redirect } from "next/navigation";
-import { ownAddress } from "../own-address";
-import { detourFor } from "../renew";
-import { settings, signInPage } from "../settings";
+import { ownAddress } from "../server/own-address";
+import { detourFor } from "../server/renew";
+import { settings, signInPage } from "../server/settings";
 import { mcpAddress } from "./mcp-address";
 
 /**

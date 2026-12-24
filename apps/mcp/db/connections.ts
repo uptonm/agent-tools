@@ -1,7 +1,7 @@
 import type { Service, Values } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
-import { connections } from "./schema";
+import { connections } from "./schema/connections";
 import { openValues, sealValues } from "./sealed-values";
 
 const labelOf = (userId: string, service: Service) =>

@@ -1,12 +1,12 @@
 import {
-  type Connector,
   type Level,
   type PartId,
   partsOf,
   type Tool,
 } from "@agent-tools/internal";
-import type { AgentCaller, Caller, MachineCaller } from "./auth/caller";
-import { agentsPage } from "./auth/mcp-address";
+import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
+import { agentsPage } from "../auth/mcp-address";
+import type { Toolbox } from "../toolboxes";
 
 /** One for each connector, and three for Google. One that's missing, such as a connector added later, is off. */
 export type Levels = ReadonlyMap<PartId, Level>;
@@ -24,12 +24,12 @@ export const isStopped = (caller: Caller): boolean =>
  */
 export function mayCall(
   caller: MachineCaller | AgentAccess,
-  connector: Pick<Connector, "service" | "label" | "access" | "tools">,
+  toolbox: Toolbox,
   { name, effect, alwaysAsks }: Pick<Tool, "name" | "effect" | "alwaysAsks">,
 ): "run" | "ask" | "refuse" {
   if (caller.kind === "machine") return "run";
   if (caller.isWaiting) return "refuse";
-  const part = partsOf(connector).find(({ tools }) =>
+  const part = partsOf(toolbox).find(({ tools }) =>
     tools.some((tool) => tool.name === name),
   );
   // Looking never asks. What an agent mustn't see is off.

@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { answerQuestion, approve, deny } from "../../../approvals/decide";
-import { attempt } from "../../../attempt";
 import { requireOwner } from "../../../auth/clerk";
+import { attempt } from "../../../server/attempt";
 import type { NotRun } from "./outcome";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));

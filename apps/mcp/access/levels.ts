@@ -1,10 +1,5 @@
-import { connectors } from "@agent-tools/catalog";
-import {
-  type Connector,
-  type Level,
-  type PartId,
-  partsOf,
-} from "@agent-tools/internal";
+import { type Level, type PartId, partsOf } from "@agent-tools/internal";
+import { type Toolbox, toolboxes } from "../toolboxes";
 import type { Levels } from "./may-call";
 
 /** From the least to the most. */
@@ -20,7 +15,7 @@ export const levelsFrom = (named: Partial<Record<PartId, Level>>): Levels =>
 /** One for everything that has a level in this version. What `levels` doesn't name is off. */
 export const fillIn = (levels: Levels): Levels =>
   new Map(
-    connectors
+    toolboxes
       .flatMap(partsOf)
       .map(({ id }) => [id, lowest(levels.get(id) ?? "off")]),
   );
@@ -31,7 +26,7 @@ export const fillIn = (levels: Levels): Levels =>
  */
 export const defaultLevels = (): Levels =>
   new Map(
-    connectors.flatMap(partsOf).map(({ id, startsWith }) => [id, startsWith]),
+    toolboxes.flatMap(partsOf).map(({ id, startsWith }) => [id, startsWith]),
   );
 
 /**
@@ -39,11 +34,11 @@ export const defaultLevels = (): Levels =>
  * parts and no tool that always asks. After a rollback, an agent may do the
  * same or less, and never more.
  */
-export function levelWithoutParts(connector: Connector, levels: Levels): Level {
+export function levelWithoutParts(toolbox: Toolbox, levels: Levels): Level {
   const level = lowest(
-    ...partsOf(connector).map(({ id }) => levels.get(id) ?? "off"),
+    ...partsOf(toolbox).map(({ id }) => levels.get(id) ?? "off"),
   );
   const canSkipAsking =
-    level === "allow" && connector.tools.some(({ alwaysAsks }) => alwaysAsks);
+    level === "allow" && toolbox.tools.some(({ alwaysAsks }) => alwaysAsks);
   return canSkipAsking ? "ask" : level;
 }

@@ -23,7 +23,7 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { makePlan } from "../../../../home-box/setup/plan";
 import { isSetupOffered } from "../../../../home-box/setup/run";
-import { systemName } from "../../../../system-name";
+import { systemName } from "../../../../server/system-name";
 import rows from "../rows.module.css";
 import { start } from "./actions";
 import styles from "./page.module.css";

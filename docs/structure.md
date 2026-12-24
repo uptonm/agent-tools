@@ -1,0 +1,166 @@
+# Structure of the six next parts
+
+For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
+
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January, and the first one in December if there are enough minutes. Three threads build at once.
+
+## Rules
+
+1. **A module has one job, and it's named after that job.** "Specs" or "Memory" isn't a module but a page, put together from several.
+2. **Imports only go down:** `packages/internal` ← `packages/<service>` ← `apps/mcp/db/<module>` ← shared modules ← modules of the parts ← pages, tools and routes.
+3. **Sideways only as the tables below say.** They're written down in `apps/mcp/may-import.json`, and a test fails at any other import. Whoever adds a module adds its line.
+4. **Each table in the database has one file that reads and writes it.**
+5. **One adapter for each outside service.** Tasks uses `packages/linear`, Specs uses `packages/github`. Neither gets a second client.
+6. **Three lists join it all, as the catalog does for connectors:** `toolboxes.ts` (what has a level, with its tools), `decision-kinds.ts` (what a yes and a no do, and comes with `decisions`), `jobs.ts` (what runs by itself). So a shared module never knows who uses it.
+
+## Modules
+
+All in `apps/mcp`, except where it says `packages`.
+
+### Shared, built once and first
+
+| Module        | Its one job                                                                     | Used by                                                                       | May import                     |
+| ------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                      | Schedules, triggers, claims, files, notes, today's daily clean-up             | nothing                        |
+| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since | Approvals, decisions                                                          | nothing                        |
+| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed    | Specs, skills, rules, artifacts                                               | nothing                        |
+| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once      | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`                       |
+| `inbox`       | Puts everything that waits for Mike in one order, and counts it                 | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
+| `suggestions` | Holds a suggested change to a text, and knows whether it still fits             | Specs, skills, rules                                                          | `decisions`, `texts`           |
+| `wake`        | Starts an agent, writes to it or stops it, and counts what Mike didn't press    | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
+
+### For the parts
+
+| Module       | Its one job                                                                         | Page              | May import                                |
+| ------------ | ----------------------------------------------------------------------------------- | ----------------- | ----------------------------------------- |
+| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit | Specs, Skills     | `packages/github`, `suggestions`, `texts` |
+| `work`       | Knows who holds a Linear task, what it needs, its tries and what it made            | Tasks             | `packages/linear`, `decisions`            |
+| `schedules`  | Turns a time or an event into one open task                                         | Tasks, second tab | `work`, the adapters it looks with        |
+| `starts`     | Picks who does a task, and starts them                                              | Tasks             | `work`, `wake`                            |
+| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress  | Messages          | `work`, `wake`, `decisions`               |
+| `rules`      | Keeps Mike's rules, and hands them to agents                                        | Memory            | `suggestions`                             |
+| `notes`      | Keeps facts: who may read one, and when it ends                                     | Memory            | nothing                                   |
+| `files`      | Keeps files by version, within our limits                                           | Artifacts         | `packages/file-store`                     |
+| `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is      | Machines, Agents  | nothing                                   |
+
+New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
+
+### For building, not part of the site
+
+| Module               | Its one job                                                                                 | Used by                                         |
+| -------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Pull request command | Fills in `.github/pull_request_template.md`: links, pictures and coverage, before and after | Every pull request                              |
+| Its picture script   | Takes a page with invented data, on a desktop and on a phone                                | That command, and everybody who looks at a page |
+| Its coverage         | Says how much of the changed code is tested                                                 | That command                                    |
+
+One thread builds these first, on the branch `pull-request-proof`, because every builder uses them. Whoever adds a page adds it to the picture script in the same pull request. No part gets a picture script of its own. `CONTRIBUTING.md` will say how it's done.
+
+### What changes in what we have
+
+- **Levels.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name, tools and a level. So the lines, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
+- **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in go-live 2, together with Tasks.
+- **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in Vercel Blob. The limits are ours, because Vercel only warns: 50 MB for one file, 200 MB and 1,000 files a day, and 3 GB for what Mike keeps. `files` counts before it gives out an address, and that address takes no more than the size it was asked for.
+- **A note about a person needs nothing new either.** It's a tool that always asks, with today's 24 hours.
+- **`may-call.ts` stays the only place that decides.** It gets one more input: the levels of the agents whose messages the caller has read for its task.
+- **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
+- **The loose files in `apps/mcp` are in three folders now,** `access`, `calls` and `server`, and `schema.ts` is one file for each module. That came first, because it touches what everybody touches.
+- **One way to plan a change, in `packages/internal/plan.ts`.** Four threads each wrote their own, for Cloudflare, UniFi, Vercel with GitHub, and the rest. They became one in that same step. Uptime Kuma keeps its own, because its plan needs an open socket.
+
+## A decision isn't an approval
+
+`approvals` stays as it is, with its own table, because it makes sure that a call runs at most once. A decision has other rules:
+
+|               | Approval                                              | Decision                                                                   |
+| ------------- | ----------------------------------------------------- | -------------------------------------------------------------------------- |
+| What it holds | One tool call                                         | A gate, a suggestion, a question, or a task or conversation that got stuck |
+| Clock         | 24 hours                                              | None, or a time with what happens then                                     |
+| Mike's answer | Yes or no                                             | Yes, no with a sentence, or one of a few answers                           |
+| After a yes   | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out. Repeated until it worked, but not forever   |
+
+- **Every kind of decision has to notice that it's done already.** For a spec, that's the file having the new text. Otherwise repeating it isn't safe.
+- **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**.
+- **It comes back at once when trying again can't help,** such as when the file is gone, the text no longer fits, or the service says that it isn't allowed.
+- **Until it worked, it doesn't look done.** The page says "Not saved yet" and when it's tried next.
+
+**No tool can answer a decision,** over MCP or the CLI. Only the page can, with Mike's own sign-in.
+
+## The clock and the database
+
+The plan is made as if Neon is on the free plan. That has 100 compute hours a month, and when they're gone, the site stops until the next month. The smallest database uses a quarter of one for each hour that it's awake, and it stays awake for 5 minutes after the last question. Nobody can change those 5 minutes on that plan. Checked on December 24, 2026.
+
+**So a look must not ask the database whether something is due.** A look every 15 minutes that does costs 61 of the 100 hours.
+
+- **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a claim or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
+- **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most. Without one, `clock` asks the database once and writes a new one. A job can be late by that much, and never forgotten.
+- **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
+- **`clock` wakes the database at most 40 times a day.** Then it waits until somebody else wakes it, and the page for schedules says so.
+
+|                                                | A day                                        | Compute hours a month |
+| ---------------------------------------------- | -------------------------------------------- | --------------------- |
+| Nothing is due                                 | 4 looks, because the note ends after 6 hours | 2.5                   |
+| 10 schedules, and 5 times something happened   | 15 more                                      | 9                     |
+| **Together, on a usual day**                   | 19                                           | **about 12**          |
+| The worst that `clock` can do                  | 40                                           | 25                    |
+| Left for Mike and his agents, on the worst day | awake for 10 hours                           | 75                    |
+
+Claims don't add to this. One only runs out while an agent works, and then the database is awake already.
+
+**What this doesn't solve:** agents that call tools for more than 10 hours a day, every day, use up the free plan without any clock. Neon's page shows how much is used, and I look there one week after go-live 2.
+
+## Migrations
+
+All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number.
+
+| Number       | Adds                                                                             | After a rollback                                                         |
+| ------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live           | As told with each                                                        |
+| 0018         | `decisions`, `suggestions`, `devices`, `jobs`                                    | What waits stays saved. Nobody can answer it until we're back            |
+| 0019         | `repo_texts`, `tasks`, `tries`, `made`                                           | The tasks are in Linear and the specs in their repos, so nothing is lost |
+| 0020         | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
+| 0021         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
+| 0022         | `schedules`, `starts`, `who_does_what`                                           | Nothing starts by itself                                                 |
+
+New levels need no migration: they have a name of their own in the table we have, and an older version treats one it doesn't know as Off.
+
+**One thing a rollback of 0020 does undo:** on a Guarded machine, a call without a name counts as Mike again, as it does today. Starting work comes later, so nothing starts by itself in such a version.
+
+## Order
+
+| Go-live                        | What                                                                    | Who builds, at the same time                                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1. Shared                      | First the folders and lists, by the lead alone. Then the shared modules | Messages: `notify`, `decisions`, `inbox`. Specs and Artifacts: `texts`, `suggestions`. Tasks: toolboxes, `clock` |
+| 2. Specs and Tasks             | `repo-texts` with its page, `work` with its page                        | Specs and Artifacts. Tasks                                                                                       |
+| 3. Identities for the CLI      | `sign-ins`, by itself, so a rollback takes nothing else along           | Identities, at the same time as 2                                                                                |
+| 4. Messages, Memory, Artifacts | `talks`, `rules`, `notes`, `files`. Skills                              | One thread each                                                                                                  |
+| 5. Starting work               | `starts`, `schedules`, and Claude on Boris last                         | Starting work                                                                                                    |
+
+- **What Mike notices first is go-live 1:** notifications on his phone for the approvals he has today.
+- **`wake` is built next to 2 and 3,** by the thread for Starting work, and goes live with 4.
+- **`wake` itself refuses to start what Mike didn't press** on a machine where the CLI still counts as him. That's one check in one place, for Messages and Starting work alike.
+- **Home Connection's narrow sign-in,** the first step in the spec for the CLI, is live already.
+
+## How many can work at once
+
+This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` take about 3.3 GB. A type check takes 0.6 GB for a second. A heavy run may take 1.5 GB. A builder who runs the site with a database and a browser needs about 1.5 GB. That last number is an estimate.
+
+- **Three builders at once,** next to the lead and one reviewer.
+- **Two heavy runs at once,** the second only while 4 GB are free. One command gives out both places.
+- **Looking at the site in a browser counts as a heavy run.**
+- **Go-lives 1 and 4 have three threads each,** so nobody waits. A review starts when a builder is done.
+
+## Going live
+
+- **Go-live 1 may come in December, if at least 200 Actions minutes are left after it.** Otherwise it waits for January 1, when it's 2,000 again. 247 were left on December 24, after pull request 75. Each pull request takes about 42. **So there's room for exactly one more before January, and only if it's green at the first try.**
+- **Everything after go-live 1 is January.**
+- **A go-live costs about 40 minutes:** one pull request and one deploy. Five are 200, and with one fix each 400.
+- **Until then, everything goes to a branch `next`.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here, under the lock.
+- **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
+- **Each part gets a review by a fresh Claude Fable 5.2** before it goes into `next`.
+- **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
+- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `wake`, who gets which note, and the closed box for pages in Artifacts.
+
+## To find out before anyone builds on it
+
+1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. That's part of go-live 1.
+2. **Starting a thread in T3 Code from outside.** Nobody has tried it. One try with a real sign-in, before `packages/t3-code` is written.
+3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.

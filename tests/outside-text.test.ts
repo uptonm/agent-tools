@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { connectors } from "@agent-tools/catalog";
 import { toolFile } from "@agent-tools/internal";
-import { attempt } from "../apps/mcp/attempt";
-import { toMcp } from "../apps/mcp/mcp-result";
-import { runTool } from "../apps/mcp/run-tool";
+import { toMcp } from "../apps/mcp/calls/mcp-result";
+import { runTool } from "../apps/mcp/calls/run-tool";
+import { attempt } from "../apps/mcp/server/attempt";
 
 // What a service returns may be written by somebody who wants the agent to do something.
 

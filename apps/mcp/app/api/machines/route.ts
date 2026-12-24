@@ -2,7 +2,7 @@ import { newMachineSchema } from "@agent-tools/internal";
 import { signedOut, tokenOf } from "../../../auth/caller";
 import { answerFor, askForMachine } from "../../../db/machine-requests";
 import { isMachineToken } from "../../../db/machines";
-import { networkOf } from "../../../network-of";
+import { networkOf } from "../../../server/network-of";
 
 /**
  * A machine asks to be connected, with the hash of the token that it made.

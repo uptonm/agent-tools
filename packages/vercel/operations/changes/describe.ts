@@ -38,6 +38,3 @@ export function describeDeployment({ id, createdAt, meta }: Described): string {
     .filter(Boolean)
     .join(", ");
 }
-
-export const lines = (...parts: (string | false | undefined)[]) =>
-  parts.filter(Boolean).join("\n");

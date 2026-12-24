@@ -1,7 +1,13 @@
-import { ToolError } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import type { CloudflareContext } from "../../connect";
 import { isAtOrUnder, plainName } from "../names";
-import { ALREADY, lines, type Plan, refuse, refuseOwn } from "../plan";
+import { refuseOwn } from "../refuse-own";
 import { eachZone, findZone, type Zone } from "../zones";
 import { type RecordsOf, traceHost } from "./answers";
 import { findClash } from "./clash";

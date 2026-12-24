@@ -1,4 +1,4 @@
-import { ToolError } from "@agent-tools/internal";
+import { refuse } from "@agent-tools/internal";
 import type { CalendarEvent } from "../../servers/calendar";
 import { clockAt, dayAfter, isDate, lastDay, momentOf } from "./time";
 
@@ -37,8 +37,6 @@ export function timesText(times: Times, timeZone: string): string {
   const until = `${isSameDay ? "" : `${dayText(day(end))}, `}${clock.format(end)}`;
   return `${dayText(day(start))}, ${clock.format(start)} to ${until} (${timeZone})`;
 }
-
-const refuse = (message: string) => new ToolError("invalid_input", message);
 
 /** Reads what the caller sent: two dates, or two times. */
 export function readTimes(start: string, end: string, timeZone: string): Times {

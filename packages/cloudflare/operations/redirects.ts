@@ -1,10 +1,11 @@
+import { ALREADY, lines, type Plan, refuse } from "@agent-tools/internal";
 import type { CloudflareContext } from "../connect";
 import { answersFor } from "./dns/answers";
 import { readAllRecords } from "./dns/records";
 import { quoted, readExpression, writeExpression } from "./expression";
 import { isAtOrUnder } from "./names";
 import { hostOf, ownHostsIn } from "./own";
-import { ALREADY, lines, type Plan, refuse, refuseOwn } from "./plan";
+import { refuseOwn } from "./refuse-own";
 import {
   addRule,
   changeRule,

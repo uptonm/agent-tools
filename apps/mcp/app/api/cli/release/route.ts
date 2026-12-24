@@ -1,7 +1,7 @@
 import { cliDownloadAskSchema } from "@agent-tools/internal";
-import { attempt } from "../../../../attempt";
 import { resolveAnyMachine, signedOut } from "../../../../auth/caller";
-import { cliDownload, newestRelease } from "../../../../cli-release";
+import { cliDownload, newestRelease } from "../../../../connect/cli-release";
+import { attempt } from "../../../../server/attempt";
 
 /** The newest release's number, for a signed-in machine. */
 export async function GET(request: Request): Promise<Response> {

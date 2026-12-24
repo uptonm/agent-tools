@@ -5,12 +5,12 @@ import {
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import { requestApproval, runUnlessAsked } from "./approvals/request";
-import { attempt } from "./attempt";
-import type { Caller, MachineCaller } from "./auth/caller";
-import type { Via } from "./db/schema";
+import { isStopped, mayCall, refusalFor } from "../access/may-call";
+import { requestApproval, runUnlessAsked } from "../approvals/request";
+import type { Caller, MachineCaller } from "../auth/caller";
+import type { Via } from "../db/schema/activity";
+import { attempt } from "../server/attempt";
 import { knownName, logged } from "./log-call";
-import { isStopped, mayCall, refusalFor } from "./may-call";
 import { type FoundTool, findTool, runTool } from "./run-tool";
 import {
   type Answered,

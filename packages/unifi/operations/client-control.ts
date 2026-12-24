@@ -1,3 +1,4 @@
+import { lines, type Plan } from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiClient } from "../client";
 import type { UnifiContext } from "../context";
@@ -9,7 +10,6 @@ import {
 } from "./find-client";
 import { findOfficialPath } from "./find-official";
 import { guardOwnClient } from "./own-machine";
-import { lines, type Plan } from "./plan";
 
 export async function planBlock(
   context: UnifiContext,

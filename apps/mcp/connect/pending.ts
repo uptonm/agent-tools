@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
-import { open, seal } from "../sealed";
+import { open, seal } from "../server/sealed";
 
 /** What this browser is in the middle of connecting, in a cookie that only this app can read. */
 

@@ -5,7 +5,7 @@ import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { dayOf, shortDayOf } from "../../../time";
+import { dayOf, shortDayOf } from "../../../server/time";
 import { type Call, CallRow } from "./call-row";
 import { type Chosen, Filter } from "./filter";
 import styles from "./page.module.css";

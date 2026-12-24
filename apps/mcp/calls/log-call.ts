@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { catalog } from "@agent-tools/catalog";
 import type { ToolResult } from "@agent-tools/internal";
-import type { Caller } from "./auth/caller";
-import { recordCall, recordStart } from "./db/activity";
-import type { Via } from "./db/schema";
-import { note } from "./note";
+import type { Caller } from "../auth/caller";
+import { recordCall, recordStart } from "../db/activity";
+import type { Via } from "../db/schema/activity";
+import { note } from "../server/note";
 
 const isPlain = (value: unknown) => Object(value) !== value;
 

@@ -23,7 +23,7 @@ async function loadApp() {
   const presets = await import("../apps/mcp/db/presets");
   const { listRequests } = await import("../apps/mcp/db/approvals");
   const { changeFields } = await import("../apps/mcp/db/key-store");
-  const { levelsFrom } = await import("../apps/mcp/levels");
+  const { levelsFrom } = await import("../apps/mcp/access/levels");
   return { ...agents, ...presets, listRequests, changeFields, levelsFrom };
 }
 

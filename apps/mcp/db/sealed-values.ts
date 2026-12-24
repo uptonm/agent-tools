@@ -1,6 +1,6 @@
 import { seal, unseal, type Values } from "@agent-tools/internal";
 import { z } from "zod";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 
 const valuesSchema = z.record(z.string(), z.string());
 

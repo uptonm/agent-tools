@@ -10,8 +10,8 @@ import {
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { mayCall } from "../apps/mcp/access/may-call";
 import type { AgentCaller, Caller } from "../apps/mcp/auth/caller";
-import { mayCall } from "../apps/mcp/may-call";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { levelsOf } from "./part-levels";
@@ -24,7 +24,7 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const agents = await import("../apps/mcp/db/agents");
   const { listCalls } = await import("../apps/mcp/db/activity");
   return { callTool, ...agents, listCalls };

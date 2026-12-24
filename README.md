@@ -6,23 +6,27 @@ One list of tools, usable from a CLI and from an MCP server. A hosted app, https
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
   home-connection/ sets up the machine at home that `serve` runs on, and looks after it
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
-apps/mcp           the hosted app, on Next.js
+apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
+  toolboxes.ts     the one list of what an agent gets with a level: today, every connector
+  jobs.ts          the one list of what runs by itself once a day
+  access/          who may do what: levels, presets, and which tools an agent sees
+    may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
+    levels.ts        what a new agent may do, and what a rollback would let one do
   app/             pages, and the API the CLI and MCP clients call. Those in (modules) are inside the frame
   approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
   auth/            clerk.ts (the only file that asks Clerk who someone is), machine tokens
+  calls/           one call of a tool, from the CLI or over MCP
+    call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
+    tool-context.ts  the only values a connector's tools get: their own service's, to read
   connect/         the Connect buttons, one way for each kind of service
-  db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
+  db/              the only code that talks to Neon: schema/ with one file for each part, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
   design/          what the design kit has nothing for: the frame's own sizes, and parts that haven't moved to it yet
   frame/           what stays around every page. modules.ts is the one list of the site's modules: a new one goes there
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
   public/logos/    one file for each service
+  server/          what the app needs to run at all. settings.ts is the only file that reads the environment
   services/        how the site shows a service: its logo, and whether it's cloud or local
-  call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
-  may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
-  levels.ts        what a new agent may do, and what a rollback would let one do
-  tool-context.ts  the only values a connector's tools get: their own service's, to read
-  settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
 packages/design-kit  Mike's design system, and what every page is made of

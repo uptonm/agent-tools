@@ -1,8 +1,8 @@
 import { ToolError } from "@agent-tools/internal";
-import { clerkHosts } from "./auth/clerk";
-import { homeBoxAddress } from "./db/home-box";
-import { readSetup } from "./db/home-box-setups";
-import { settings } from "./settings";
+import { clerkHosts } from "../auth/clerk";
+import { homeBoxAddress } from "../db/home-box";
+import { readSetup } from "../db/home-box-setups";
+import { settings } from "../server/settings";
 
 /**
  * The host names without which this server stops working: its own, Clerk's and

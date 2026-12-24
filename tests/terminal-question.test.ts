@@ -34,7 +34,7 @@ let otherMachine: MachineCaller;
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { saveConnection } = await import("../apps/mcp/db/connections");
   return { callTool, saveConnection };
 }

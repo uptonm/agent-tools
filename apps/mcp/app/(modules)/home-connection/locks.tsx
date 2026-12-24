@@ -7,7 +7,7 @@ import { Fold } from "../../../design/fold";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import type { HomeBoxState } from "../../../home-box/state";
-import { dayOf, lengthOf } from "../../../time";
+import { dayOf, lengthOf } from "../../../server/time";
 import { AccessFields } from "./access-fields";
 import { replaceAccess, replaceToken } from "./actions";
 import styles from "./setup.module.css";

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { ToolError } from "@agent-tools/internal";
-import { attempt } from "../apps/mcp/attempt";
+import { attempt } from "../apps/mcp/server/attempt";
 
 // What the hosted app's log says about an error that nobody expected.
 

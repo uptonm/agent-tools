@@ -17,7 +17,7 @@ import {
   toolFile,
 } from "@agent-tools/internal";
 import { z } from "zod";
-import { toMcp } from "../apps/mcp/mcp-result";
+import { toMcp } from "../apps/mcp/calls/mcp-result";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
 const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x0a]);

@@ -1,9 +1,9 @@
-import { type Plan, pathPart } from "@agent-tools/internal";
+import { type Plan, pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../../client";
 import { nameOf, pathOf, type Repo } from "../../refs";
 import { runSchema } from "../list-runs";
-import { openRepo, refuse } from "./open-repo";
+import { openRepo } from "./open-repo";
 
 const LIVE = "It does whatever that workflow does, which can be a deploy.";
 

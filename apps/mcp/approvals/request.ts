@@ -5,6 +5,8 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import type { AgentCaller } from "../auth/caller";
+import { type FoundTool, runTool } from "../calls/run-tool";
+import { toolContext } from "../calls/tool-context";
 import {
   type AskedCall,
   findRequestFor,
@@ -12,8 +14,6 @@ import {
   saveRequest,
   tidyRequests,
 } from "../db/approvals";
-import { type FoundTool, runTool } from "../run-tool";
-import { toolContext } from "../tool-context";
 import { ANSWER_TOOL } from "./answer";
 import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";

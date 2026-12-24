@@ -4,7 +4,7 @@ import type { SavedRequest } from "../../../db/approvals";
 import { OneOf } from "../../../design/one-of";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { agoAfter } from "../../../time";
+import { agoAfter } from "../../../server/time";
 import { ButtonWords, Untrusted } from "../../untrusted";
 import { answerRequest } from "./actions";
 import { Deny } from "./deny";

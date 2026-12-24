@@ -61,7 +61,7 @@ test("a connector escapes a path only with pathPart", async () => {
 });
 
 test("the hosted app's settings file can", async () => {
-  expect(await lint("apps/mcp/settings.ts", DIRECT_READ)).toEqual([]);
+  expect(await lint("apps/mcp/server/settings.ts", DIRECT_READ)).toEqual([]);
 });
 
 test("other uses of process are fine", async () => {

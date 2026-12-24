@@ -3,11 +3,11 @@ import {
   OAuthError,
   OAuthErrorCode,
 } from "@modelcontextprotocol/server";
+import type { Levels } from "../access/may-call";
+import type { ToolList } from "../access/tool-list";
 import { addAgent, recordRefusal, seeAgent } from "../db/agents";
 import { findMachine, isMachineToken } from "../db/machines";
-import type { Levels } from "../may-call";
-import { settings } from "../settings";
-import type { ToolList } from "../tool-list";
+import { settings } from "../server/settings";
 import { findAgentIdentity, readAgentToken } from "./clerk";
 import {
   AGENT_SCOPE,

@@ -20,7 +20,7 @@ export async function createAgents(
 ) {
   Object.assign(process.env, stack.env, toSettings(apps));
   rerouteCloudflare(stack.cloudflare.url);
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const { findAgent, setLevels } = await import("../apps/mcp/db/agents");
   const { db } = await import("../apps/mcp/db/client");

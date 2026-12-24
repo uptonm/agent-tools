@@ -1,7 +1,7 @@
 import type { Connector } from "@agent-tools/internal";
-import { listConnections } from "./db/connections";
-import { homeBoxAddress } from "./db/home-box";
-import { listSavedFields } from "./db/key-store";
+import { listConnections } from "../db/connections";
+import { homeBoxAddress } from "../db/home-box";
+import { listSavedFields } from "../db/key-store";
 import { offeredConnectors } from "./offered";
 
 /** The connectors that this user set up. Whether each one works right now is another matter. */

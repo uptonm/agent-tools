@@ -1,4 +1,11 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiClient } from "../client";
 import type { UnifiContext } from "../context";
@@ -6,7 +13,6 @@ import { textOf } from "../record";
 import { type FoundDevice, findDevice } from "./find-device";
 import { findOfficialPath } from "./find-official";
 import { guardOwnPort, warnOwnPath } from "./own-path";
-import { ALREADY, lines, type Plan, refuse } from "./plan";
 import { findPort } from "./port-table";
 
 /** Processor, memory, uptime and radio numbers, as of now. */

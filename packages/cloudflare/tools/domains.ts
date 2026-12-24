@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { defineCloudflareTool, definePlannedTool } from "../cloudflare-tool";
+import {
+  defineCloudflareChange,
+  defineCloudflareTool,
+} from "../cloudflare-tool";
 import { planPurge } from "../operations/cache";
 import { listCertificates, listRegistrations } from "../operations/domains";
 import {
@@ -40,7 +43,7 @@ export const domainTools = [
     input: z.strictObject({ zone: zoneRef }),
     run: ({ zone }, context) => getZoneSettings(context, zone),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_change_zone_setting",
     description:
       "Change one setting for a whole zone. Refuses what would cut off Agent Tools itself. Without confirm: true, it shows the setting as it is now.",
@@ -58,7 +61,7 @@ export const domainTools = [
     plan: ({ zone, setting, value }, context) =>
       planZoneSetting(context, zone, setting, value),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_set_development_mode",
     description:
       "Turn a zone's development mode on or off. While it's on, Cloudflare's cache is skipped, so changes to a site show at once. It ends by itself after 3 hours. Needs confirm: true.",
@@ -69,7 +72,7 @@ export const domainTools = [
     plan: ({ zone, state }, context) =>
       planDevelopmentMode(context, zone, state),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_purge_cache",
     description:
       "Clear some addresses, or everything of a zone, from Cloudflare's cache, so visitors get the newest version. Needs confirm: true.",

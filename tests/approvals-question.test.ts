@@ -41,7 +41,7 @@ const fake = globalThis.fetch;
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const decide = await import("../apps/mcp/approvals/decide");
   const requests = await import("../apps/mcp/db/approvals");
@@ -49,7 +49,7 @@ async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const pause = await import("../apps/mcp/db/pause");
   const { saveConnection } = await import("../apps/mcp/db/connections");
-  const { findTool } = await import("../apps/mcp/run-tool");
+  const { findTool } = await import("../apps/mcp/calls/run-tool");
   return {
     callTool,
     getAnswer,

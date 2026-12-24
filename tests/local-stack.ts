@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,6 +82,11 @@ export async function startLocalStack(
   const hostedApp = join(repo, "apps/mcp");
   const runInApp = (command: string[], env: Record<string, string>) =>
     run(hostedApp, command, env);
+  // An older version has it somewhere else.
+  const checkApps =
+    ["connect/check-apps.ts", "check-apps.ts"].find((file) =>
+      existsSync(join(hostedApp, file)),
+    ) ?? "";
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
   let clerk = startFakeClerk(folder, options);
   const github = startFakeGithub();
@@ -219,7 +224,7 @@ export async function startLocalStack(
         ? [join(REPO, "tests/fake-answer.ts")]
         : FAKE_SERVICES;
       const preloads = paths.map((path) => `--preload=${path}`);
-      const child = Bun.spawn(["bun", ...preloads, "check-apps.ts"], {
+      const child = Bun.spawn(["bun", ...preloads, checkApps], {
         cwd: hostedApp,
         env: {
           PATH: process.env.PATH,

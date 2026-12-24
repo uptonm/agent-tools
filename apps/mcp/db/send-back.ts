@@ -1,11 +1,11 @@
-import type { ServiceAsks } from "@agent-tools/internal";
+import type { ServiceAsks, Tool } from "@agent-tools/internal";
 import { and, eq, sql } from "drizzle-orm";
-import { mayCall } from "../may-call";
-import type { FoundTool } from "../run-tool";
+import { mayCall } from "../access/may-call";
+import type { Toolbox } from "../toolboxes";
 import { holdLevels } from "./agents";
 import { NOTHING_LEFT, type SavedRequest, sealQuestion } from "./approvals";
 import { db } from "./client";
-import { approvals } from "./schema";
+import { approvals } from "./schema/approvals";
 
 /**
  * Gives a request back to the owner after it started, because nothing was
@@ -18,7 +18,7 @@ import { approvals } from "./schema";
  */
 export async function sendBack(
   request: SavedRequest,
-  { connector, tool }: FoundTool,
+  { connector, tool }: { connector: Toolbox; tool: Tool },
   startedAt: string,
   asks: ServiceAsks | undefined,
 ): Promise<void> {

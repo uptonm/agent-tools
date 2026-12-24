@@ -2,7 +2,7 @@ import { newTag } from "@agent-tools/cloudflare/home-box";
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { listMachines } from "../../db/machines";
-import { open, seal } from "../../sealed";
+import { open, seal } from "../../server/sealed";
 
 /** What the owner saw and agreed to. The run gets exactly this, and takes nothing else from the browser. */
 const planSchema = z.object({

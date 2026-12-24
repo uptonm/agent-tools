@@ -1,11 +1,18 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import {
+  ALREADY,
+  count,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { UnifiContext } from "../context";
 import { textOf, type UnifiRecord } from "../record";
 import { findByName } from "./find-official";
 import { isSameText } from "./find-one";
 import { guardOwnMachine } from "./own-machine";
-import { ALREADY, count, lines, type Plan, refuse } from "./plan";
 
 /** Wi-Fi networks, through the official API. It takes one only as a whole, with its password. */
 

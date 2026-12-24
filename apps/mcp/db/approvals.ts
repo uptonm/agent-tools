@@ -23,15 +23,11 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 import { db } from "./client";
-import {
-  type ApprovalStatus,
-  activity,
-  agents,
-  approvals,
-  pauses,
-} from "./schema";
+import { activity } from "./schema/activity";
+import { agents, pauses } from "./schema/agents";
+import { type ApprovalStatus, approvals } from "./schema/approvals";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;

@@ -1,5 +1,5 @@
 import type { Connector, Tool, ToolContext } from "@agent-tools/internal";
-import { callOnHomeBox } from "./home-box/call";
+import { callOnHomeBox } from "../home-box/call";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
 import { toolContext } from "./tool-context";

@@ -1,6 +1,6 @@
+import { refuse } from "@agent-tools/internal";
 import type { UnifiRecord } from "../../record";
 import { findByName } from "../find-official";
-import { refuse } from "../plan";
 import type { Site } from "./policies";
 
 /** A new policy as the API takes it, from plain names, addresses and ports. */

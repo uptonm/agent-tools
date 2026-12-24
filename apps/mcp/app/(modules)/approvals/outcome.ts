@@ -1,6 +1,6 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
 import type { SavedRequest } from "../../../db/approvals";
-import type { ApprovalStatus } from "../../../db/schema";
+import type { ApprovalStatus } from "../../../db/schema/approvals";
 
 interface Outcome {
   /** What became of a request. */

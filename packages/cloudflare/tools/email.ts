@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { defineCloudflareTool, definePlannedTool } from "../cloudflare-tool";
+import {
+  defineCloudflareChange,
+  defineCloudflareTool,
+} from "../cloudflare-tool";
 import {
   listEmailRules,
   listMailboxes,
@@ -47,7 +50,7 @@ export const emailTools = [
     input: z.strictObject({}),
     run: (_input, context) => listMailboxes(context),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_create_email_address",
     description:
       "Add a mailbox that Cloudflare may send mail on to. It gets a message with a link, and has to open that first. Needs confirm: true.",
@@ -58,7 +61,7 @@ export const emailTools = [
       `add ${email} as a mailbox for forwarded mail, which sends a message there`,
     plan: ({ email }, context) => planMailbox(context, email),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_email_address",
     description:
       "Delete a mailbox that Cloudflare sends mail on to. Without confirm: true, it shows which rules would stop working.",
@@ -70,7 +73,7 @@ export const emailTools = [
     action: ({ email }) => `delete the mailbox ${email} for forwarded mail`,
     plan: ({ email }, context) => planMailboxDeletion(context, email),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_create_email_rule",
     description:
       "Say where mail to one address of a zone goes: on to a mailbox, or away. Needs confirm: true.",
@@ -87,7 +90,7 @@ export const emailTools = [
         : `send mail to ${address} on to ${forwardTo ?? "nowhere"}`,
     plan: ({ zone, ...rule }, context) => planEmailRule(context, zone, rule),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_update_email_rule",
     description:
       "Change where mail to one address goes, or turn its rule on or off. Leaves alone what you don't send. Without confirm: true, it shows the rule as it is now and as it would be.",
@@ -110,7 +113,7 @@ export const emailTools = [
         given({ ...changes, isOn: isOn(state) }),
       ),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_email_rule",
     description:
       "Delete an email rule. Without confirm: true, it shows the rule, and what happens to that mail afterwards.",
@@ -121,7 +124,7 @@ export const emailTools = [
     plan: ({ zone, rule }, context) =>
       planEmailRuleDeletion(context, zone, rule),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_set_catch_all_email",
     description:
       "Say what happens to mail to every address of a zone that has no rule: it goes on to a mailbox, is thrown away, or goes back. Without confirm: true, it shows what happens now.",

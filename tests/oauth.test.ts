@@ -55,7 +55,7 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 /** After the settings and the fake browser are in place. */
 async function loadApp() {
   const { oauth } = await import("../apps/mcp/connect/oauth");
-  const { toolContext } = await import("../apps/mcp/tool-context");
+  const { toolContext } = await import("../apps/mcp/calls/tool-context");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { changesFor } = await import("../apps/mcp/connect/new-settings");
   const { db } = await import("../apps/mcp/db/client");

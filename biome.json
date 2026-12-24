@@ -69,7 +69,7 @@
       "path": "./lint/no-direct-key-read.grit",
       "includes": [
         "**",
-        "!apps/mcp/settings.ts",
+        "!apps/mcp/server/settings.ts",
         "!scripts/pull-request/coverage/count.ts",
         "!tests/**"
       ]
