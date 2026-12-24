@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { judgePresent } from "../../apps/cli/home-connection/look/conflicts";
-import type { Present } from "../../apps/cli/home-connection/look/present";
+import {
+  checkMayReplace,
+  type Present,
+} from "../../apps/cli/home-connection/look/present";
 import {
   CLI_FILE,
   CLOUDFLARE_KEYRING,
@@ -21,6 +24,7 @@ const NOTHING: Present = {
   cli: "missing",
   cliWriters: undefined,
   release: undefined,
+  copy: undefined,
   user: "missing",
   hasFolder: false,
   unit: "missing",
@@ -151,6 +155,9 @@ test("uninstall takes away only what's on the list and unchanged", () => {
   const changed = planRemoval({ ...INSTALLED, unit: "changed", cli: "theirs" });
   expect(changed.files).toEqual([CLOUDFLARE_SOURCE, CLOUDFLARE_KEYRING]);
   expect(changed.keeps).toHaveLength(2);
+  // A run was killed while it copied the CLI.
+  const copy = "/usr/local/bin/.agent-tools-x";
+  expect(planRemoval({ ...INSTALLED, copy }).files).toContain(copy);
   // apt needs the key for as long as it has the source.
   const source = planRemoval({ ...INSTALLED, source: "changed" });
   expect(source.files).toEqual([UNIT_FILE, CLI_FILE]);
@@ -162,4 +169,21 @@ test("uninstall takes away only what's on the list and unchanged", () => {
   expect(planRemoval({ ...INSTALLED, user: "theirs" }).steps).not.toContain(
     "user",
   );
+});
+
+test("upgrade only replaces what install made, or what says its release", () => {
+  const refuses = (...cli: Parameters<typeof checkMayReplace>) => {
+    try {
+      checkMayReplace(...cli);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  expect(refuses("ours", 28)).toBe(false);
+  // One that doesn't start any more is repaired like that.
+  expect(refuses("ours", undefined)).toBe(false);
+  expect(refuses("theirs", 28)).toBe(false);
+  expect(refuses("theirs", undefined)).toBe(true);
+  expect(refuses("changed", undefined)).toBe(true);
 });
