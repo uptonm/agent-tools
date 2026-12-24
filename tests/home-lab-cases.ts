@@ -56,6 +56,7 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
     secrets: [ACCESS, REFRESH],
     privateText: ["door-code-4711", "privately"],
     calls: {
+      assistant_list_rooms: { domain: "light" },
       assistant_list_states: { domain: "light" },
       assistant_search_states: { query: "kitchen" },
       assistant_get_state: { entity: "light.kitchen" },

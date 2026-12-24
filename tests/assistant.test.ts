@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { assistant } from "@agent-tools/assistant";
+import { ROOMS_TEMPLATE } from "../packages/assistant/operations/rooms";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
-import { PICTURE } from "./fake-home-assistant-data";
+import { PICTURE, ROOMS } from "./fake-home-assistant-data";
 import { HIDE_ME } from "./hide-me";
 
 let fake: ReturnType<typeof startFakeHomeAssistant>;
@@ -284,6 +285,15 @@ test("calendars show the coming week, and none is an empty list", async () => {
   ).toBe("not_found: Home Assistant has no calendar calendar.no.");
   fake.state.hasCalendars = false;
   expect(await call("list_calendars")).toEqual([]);
+});
+
+test("the rooms come with their floor and what's in them", async () => {
+  expect(await call("list_rooms")).toEqual(ROOMS);
+  expect(await call("list_rooms", { domain: "light" })).toEqual([
+    { ...ROOMS[0], entities: ["light.kitchen"] },
+    ROOMS[1],
+  ]);
+  expect(fake.calls.at(-1)?.body).toEqual({ template: ROOMS_TEMPLATE });
 });
 
 test("a template gives text, or says what's wrong with it", async () => {

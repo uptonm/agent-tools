@@ -166,3 +166,14 @@ export const ERROR_LOG = "first line\nsecond line\nthird line\n";
 
 /** The smallest thing that starts like a JPEG. */
 export const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+/** What a template can find out about its areas. */
+export const ROOMS = [
+  {
+    id: "kitchen",
+    name: "Kitchen",
+    floor: "Downstairs",
+    entities: ["light.kitchen", "sensor.outside"],
+  },
+  { id: "attic", name: "Attic", floor: null, entities: [] },
+];

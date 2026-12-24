@@ -456,7 +456,7 @@ It needs Home Connection, so set that up first, and update the machine at home i
 
 1. Open https://tools.uptonm.dev/connectors/assistant and select **Find Home Assistant for me**, or type its address. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
 2. Check that the address is yours, and go on. If it made its own certificate, the page says so first.
-3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
+3. Select **Open Home Assistant** and sign in there. It brings you back by itself. The tools can then do whatever that user can. Changing a state, templates, the error log and the list of rooms need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
 Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
@@ -478,9 +478,19 @@ The password goes to Beszel once, through the machine at home, and is never save
 
 If you had saved the password here before, it keeps working. The page asks you to sign in once more, and then forgets it.
 
-Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
+Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it.
 
 It has to be a user with a password. One that signs in through another service can't be used.
+
+A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can add an alert, rename a machine and end a machine's pause without asking. These still ask you each time:
+
+- Reading a container's logs, because passwords and what people did can be in them.
+- Changing or deleting an alert, and quiet hours, because Beszel then tells you less. The approval shows quiet hours in UTC.
+- Adding, pausing or deleting a machine. Deleting one takes its history and alerts along.
+
+Changing machines takes a user that isn't read-only in Beszel. Alerts and quiet hours work with any user, and are only that user's. Adding a machine only tells the hub to look for it: Beszel's agent still has to be installed there.
+
+One thing is left out on purpose: where Beszel sends its notifications.
 
 ## Uptime Kuma
 
@@ -497,7 +507,17 @@ If you had saved the password here before, it keeps working. The page asks you t
 
 Signed in, agents see every monitor live, with the reason for each failed check and the certificates. **A public status page** shows only the monitors on it, up to five minutes late, and works without an account: open **No account?** in the second step and enter its name. It's also the only place with incidents, so you may want both: enter the name under **Settings** once you're signed in. To make a page: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`. `home` has it: `statusPageSlug`, under `uptime-kuma`.
 
-This was written for Uptime Kuma 1.23. For another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`.
+This was written for Uptime Kuma 1.23 and 2.x. To read another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`. Changes never work on another version.
+
+A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can end a monitor's pause without asking. These still ask you each time:
+
+- Adding, changing, pausing or deleting a monitor. A new one tells the notifications that are on by default.
+- Planning or deleting maintenance. Uptime Kuma tells nobody about its monitors in that time.
+- Putting an incident on a public status page or taking it down, because everyone who can open the page sees it.
+
+Every change takes a sign-in. A status page alone isn't enough. A new monitor can check a web page, a text on one, a ping or a port.
+
+These are left out on purpose: maintenance that repeats, tags, and changing status pages or notifications.
 
 ## UniFi
 

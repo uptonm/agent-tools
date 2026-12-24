@@ -325,6 +325,9 @@ test("a saved status page fills in what a signed-in user can't see", async () =>
     incidents: [],
     note: expect.stringContaining("Connectors page"),
   });
+  expect(await call("list_incidents", { page: KUMA_SLUG }, USER)).toMatchObject(
+    { incidents: [{ title: expect.any(String) }] },
+  );
   const both = { ...USER, ...PAGE };
   expect(await call("list_incidents", {}, both)).toMatchObject({
     incidents: [{ createdAt: "2026-07-16T20:00:00.000Z" }],

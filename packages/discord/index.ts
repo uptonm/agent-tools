@@ -9,6 +9,7 @@ import { deleteMessageTool } from "./tools/delete-message";
 import { editMessageTool } from "./tools/edit-message";
 import { getMessagesTool } from "./tools/get-messages";
 import { listChannelsTool } from "./tools/list-channels";
+import { listEmojisTool } from "./tools/list-emojis";
 import { listPinsTool } from "./tools/list-pins";
 import { listThreadsTool } from "./tools/list-threads";
 import { pinMessageTool } from "./tools/pin-message";
@@ -44,6 +45,7 @@ export const discord: Connector = {
     listThreadsTool,
     getMessagesTool,
     listPinsTool,
+    listEmojisTool,
     sendMessageTool,
     replyToMessageTool,
     sendFileTool,

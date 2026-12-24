@@ -6,6 +6,7 @@ import {
   HISTORY,
   LOGBOOK,
   PICTURE,
+  ROOMS,
   SERVICES,
   TODO_ITEMS,
 } from "./fake-home-assistant-data";
@@ -121,7 +122,11 @@ export function startFakeHomeAssistant(
     "POST /api/template": ({ body }) =>
       String(body.template).includes("{{ broken")
         ? refuse(400, "Error rendering template: unexpected end of template")
-        : new Response(state.template),
+        : new Response(
+            String(body.template).includes("areas()")
+              ? JSON.stringify(ROOMS)
+              : state.template,
+          ),
     "GET /api/camera_proxy/camera\\.door": ({ query }) => {
       // The real one scales only when it's told both.
       const isScaled = query.has("width") && query.has("height");

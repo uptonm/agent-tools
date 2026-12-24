@@ -24,7 +24,7 @@ export function listIncidents(board: Board) {
     incidents: board.incidents,
     freshness: freshnessOf(board),
     ...(!board.isCached && {
-      note: "Uptime Kuma only gives incidents on its public status page. Add the page's name on the Connectors page to see them.",
+      note: "Uptime Kuma only gives the incidents of one public status page. Send page, or add the page's name on the Connectors page.",
     }),
   };
 }

@@ -19,6 +19,7 @@ import { listEventsTool } from "./list-events";
 import { listHelpersTool } from "./list-helpers";
 import { listLogbookTool } from "./list-logbook";
 import { listNotificationTargetsTool } from "./list-notification-targets";
+import { listRoomsTool } from "./list-rooms";
 import { listServicesTool } from "./list-services";
 import { listStatesTool } from "./list-states";
 import { listTodoItemsTool } from "./list-todo-items";
@@ -36,6 +37,7 @@ import { updateTodoItemTool } from "./update-todo-item";
 export const tools: readonly Tool[] = [
   controlLightTool,
   activateSceneTool,
+  listRoomsTool,
   listStatesTool,
   searchStatesTool,
   getStateTool,
