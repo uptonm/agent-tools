@@ -10,6 +10,8 @@ import {
   text,
 } from "./inputs";
 
+const dateOrTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })]);
+
 export const listIssuesTool = defineLinearTool({
   name: "linear_list_issues",
   description:
@@ -22,8 +24,12 @@ export const listIssuesTool = defineLinearTool({
       .describe("The state's name or UUID, from linear_list_states."),
     assignee,
     project: projectRef.optional(),
-    updatedSince: z
-      .union([z.iso.date(), z.iso.datetime({ offset: true })])
+    // Not a union of the two: the CLI makes no flag of that.
+    updatedSince: text()
+      .refine(
+        (when) => dateOrTime.safeParse(when).success,
+        "Must be a date or a time, such as 2026-12-24.",
+      )
       .optional()
       .describe(
         "Only what changed since then: 2026-12-24, which starts at midnight UTC, or 2026-12-24T14:30:00-05:00.",

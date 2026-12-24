@@ -101,7 +101,8 @@
   }
 
   .actions > .scripted,
-  .actions > :global(a) {
+  .actions > :global(a),
+  .actions > :global(button) {
     width: 100%;
   }
 

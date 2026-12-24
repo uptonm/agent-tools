@@ -1,12 +1,19 @@
 import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { AssistantClient } from "../client";
+import { findPasswords, HIDDEN, isPassword } from "./states";
 
 /** Home Assistant stops a day after the start unless it's told where the end is. */
 const untilNow = () => ({ end_time: new Date().toISOString() });
 
 const historySchema = z.array(
-  z.array(z.looseObject({ state: z.string(), last_changed: z.string() })),
+  z.array(
+    z.looseObject({
+      state: z.string(),
+      last_changed: z.string(),
+      attributes: z.record(z.string(), z.unknown()).optional(),
+    }),
+  ),
 );
 
 /** One entity's states since then, oldest first. */
@@ -23,13 +30,28 @@ export async function getHistory(
     `/api/history/period/${pathPart(since.toISOString())}?${query}`,
     historySchema,
   );
-  return states;
+  const isHidden = (await findPasswords(client, [entity]))(entity);
+  return states.map((each) => {
+    // It may have been a password only back then.
+    const { attributes = {} } = each;
+    return isHidden || isPassword({ entity_id: entity, attributes })
+      ? { ...each, state: HIDDEN }
+      : each;
+  });
 }
 
 const logbookSchema = z.array(z.looseObject({ when: z.string() }));
+type Entry = z.output<typeof logbookSchema>[number];
+
+const hide = (entry: Entry, ...fields: string[]): Entry => ({
+  ...entry,
+  ...Object.fromEntries(
+    fields.filter((field) => field in entry).map((field) => [field, HIDDEN]),
+  ),
+});
 
 /** What happened since then, in words. */
-export function listLogbook(
+export async function listLogbook(
   client: AssistantClient,
   since: Date,
   entity?: string,
@@ -38,8 +60,21 @@ export function listLogbook(
     ...untilNow(),
     ...(entity && { entity }),
   });
-  return client.get(
+  const entries = await client.get(
     `/api/logbook/${pathPart(since.toISOString())}?${query}`,
     logbookSchema,
   );
+  const isPassword = await findPasswords(
+    client,
+    entries.flatMap((entry) => [entry.entity_id, entry.context_entity_id]),
+  );
+  return entries.map((entry) => {
+    const own = isPassword(entry.entity_id)
+      ? hide(entry, "state", "message")
+      : entry;
+    // What caused it comes with its state too.
+    return isPassword(entry.context_entity_id)
+      ? hide(own, "context_state", "context_message")
+      : own;
+  });
 }

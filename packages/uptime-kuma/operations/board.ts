@@ -13,6 +13,8 @@ export interface Monitor {
   readonly url: string | null;
   readonly certExpiryDays: number | null;
   readonly validCert: boolean | null;
+  /** Null from the public page, which doesn't say. */
+  readonly paused: boolean | null;
 }
 
 /** Everything one read of Kuma gives, whichever way it was read. */
@@ -27,7 +29,7 @@ export interface Board {
     readonly name: string;
     readonly monitors: readonly Monitor[];
   }[];
-  readonly incident: Incident | null;
+  readonly incidents: readonly Incident[];
   readonly maintenances: readonly Maintenance[];
   /** By monitor id, oldest first. */
   readonly beats: ReadonlyMap<string, readonly Beat[]>;

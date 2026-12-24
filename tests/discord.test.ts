@@ -90,6 +90,7 @@ test("each tool says what it does to the world", () => {
     "list_threads",
     "get_messages",
     "list_pins",
+    "list_emojis",
   ]);
   expect(namesOf("write")).toEqual([
     "send_message",
@@ -107,6 +108,15 @@ test("each tool says what it does to the world", () => {
     "discord_add_reaction",
     "discord_remove_reaction",
   ]);
+});
+
+test("list_emojis has the server's own that can be used, both ways", async () => {
+  expect(await call("list_emojis")).toEqual({
+    emojis: [
+      { name: "party", emoji: "party:77", inText: "<a:party:77>" },
+      { name: "cat", emoji: "cat:79", inText: "<:cat:79>" },
+    ],
+  });
 });
 
 test("list_channels has every channel with its type, and the categories", async () => {
@@ -480,8 +490,8 @@ test("the tools only reach the connected server", async () => {
     update_thread: { name: "Hello" },
     update_channel: { name: "hello" },
   };
-  // All but the two that take no ID of a channel.
-  expect(Object.keys(inputs)).toHaveLength(discord.tools.length - 2);
+  // All but the three that take no ID of a channel.
+  expect(Object.keys(inputs)).toHaveLength(discord.tools.length - 3);
   for (const [name, input] of Object.entries(inputs)) {
     const isRead = /^(get|list)_/.test(name);
     for (const id of elsewhere) {

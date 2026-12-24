@@ -56,6 +56,7 @@ async function runStep(
 export async function answer(
   ask: HomeBoxAsk,
   search: Search,
+  ownAddresses: readonly string[],
 ): Promise<{ known: boolean; result: ToolResult }> {
   if (ask.kind === "hello") {
     return { known: true, result: { ok: true, output: null } };
@@ -100,9 +101,11 @@ export async function answer(
   const tool = connector?.tools.find(({ name }) => name === ask.tool);
   if (tool?.effect !== ask.effect) return { known: false, result: UNKNOWN };
   const { ownHosts } = ask;
-  const forTool = ownHosts
-    ? { ...context, ownHosts: async () => ownHosts }
-    : context;
+  const forTool = {
+    ...context,
+    ownAddresses,
+    ...(ownHosts && { ownHosts: async () => ownHosts }),
+  };
   return {
     known: true,
     result: await attempt(() => tool.run(ask.input, forTool), logUnexpected),

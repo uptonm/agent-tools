@@ -11,9 +11,12 @@ export const bandwidth = z
   .nullable()
   .catch(null);
 
-/** PocketBase writes `2026-07-17 09:59:30.123Z`. */
+/** PocketBase writes `2026-07-17 09:59:30.123Z`, and nothing for a date that isn't set. */
 export const optionalDate = z
   .string()
-  .transform((value) => new Date(value.replace(" ", "T")).toISOString())
+  .transform((value) => {
+    const date = new Date(value.replace(" ", "T"));
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  })
   .nullable()
   .catch(null);

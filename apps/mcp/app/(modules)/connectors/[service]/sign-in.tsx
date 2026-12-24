@@ -14,10 +14,18 @@ interface Props {
   draft: Draft | undefined;
   /** The same as it came, for the next form. */
   sealed: string;
+  /** Where it already works without. */
+  isQuiet?: boolean;
 }
 
 /** For a service that only knows passwords: typed in once, and never saved. */
-export function SignIn({ connector, connection, draft, sealed }: Props) {
+export function SignIn({
+  connector,
+  connection,
+  draft,
+  sealed,
+  isQuiet,
+}: Props) {
   const { service, label } = connector;
   const { asks, code, ends } = connection;
   const isCode = draft?.goesOn !== undefined && code !== undefined;
@@ -43,8 +51,7 @@ export function SignIn({ connector, connection, draft, sealed }: Props) {
       <div className={styles.actions}>
         <SubmitButton
           size="lg"
-          variant="primary"
-          className="main-action"
+          {...(!isQuiet && { variant: "primary", className: "main-action" })}
           working={`Asking ${label}…`}
         >
           {isCode ? "Go on" : `Sign in to ${label}`}

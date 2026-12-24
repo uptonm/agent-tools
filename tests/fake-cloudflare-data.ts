@@ -121,6 +121,7 @@ export interface Ingress {
   hostname?: string;
   path?: string;
   service: string;
+  originRequest?: object;
 }
 
 export const createRoutes = (): Map<string, Ingress[]> =>
@@ -134,7 +135,7 @@ export const createRoutes = (): Map<string, Ingress[]> =>
     ],
   ]);
 
-const allowAda = {
+const allowAda = () => ({
   id: "policy-ada",
   name: "Ada",
   decision: "allow",
@@ -142,7 +143,7 @@ const allowAda = {
   include: [{ email: { email: "ada@example.com" } }],
   require: [{ geo: { country_code: "NL" } }],
   exclude: [{ new_kind: { some: "thing" } }],
-};
+});
 
 export interface FakeApplication {
   id: string;
@@ -161,7 +162,7 @@ export const createApplications = (): FakeApplication[] => [
     domain: "wiki.example.com",
     destinations: [{ type: "public", uri: "wiki.example.com" }],
     aud: "aud-wiki",
-    policies: [allowAda],
+    policies: [allowAda()],
     created_at: CREATED,
     updated_at: CREATED,
     scim_config: {
@@ -175,6 +176,19 @@ export const createApplications = (): FakeApplication[] => [
     },
   },
   {
+    id: "app-notes",
+    name: "Notes",
+    type: "self_hosted",
+    domain: "notes.example.com",
+    destinations: [{ type: "public", uri: "notes.example.com" }],
+    aud: "aud-notes",
+    allowed_idps: ["idp-1"],
+    session_duration: "24h",
+    policies: [{ ...allowAda(), precedence: 1 }],
+    created_at: CREATED,
+    updated_at: CREATED,
+  },
+  {
     id: "app-saas",
     name: "Payroll",
     type: "saas",
@@ -186,7 +200,7 @@ export const createApplications = (): FakeApplication[] => [
   },
 ];
 
-export const createPolicies = () => [allowAda];
+export const createPolicies = () => [allowAda()];
 
 export const createServiceTokens = () => [
   {
