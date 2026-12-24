@@ -28,8 +28,8 @@ export const unifi: HomeBoxConnector = {
   keyPage: {
     open: "/network/default/integrations/",
     steps: [
-      "Sign in there as an admin.",
-      "Press Create New API Key and name it Agent Tools.",
+      "Sign in as the console’s owner or as a Super Admin. Others may not see this page.",
+      "Press Create New API Key and name it Agent Tools. A read-only key can’t change anything.",
       "Copy the key. UniFi shows it only once.",
     ],
     elsewhere:

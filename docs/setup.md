@@ -406,22 +406,17 @@ There are two ways in, and you can save both:
 
 It needs Home Connection, so set that up first.
 
-Open https://tools.uptonm.dev/connectors/unifi and select **Find it**. Check that the address is yours, enter the API key, and select **Connect UniFi**. Nothing is saved unless it works. You can also enter everything yourself:
+Open https://tools.uptonm.dev/connectors/unifi and go through its three steps:
 
-| Field                            | Where it comes from                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `unifi`                                                       |
-| API key                          | `home` has it, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone  |
-| site                             | `home` may have it: `site`, under `unifi`. Leave it empty for `default`                   |
-| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+1. **Where it is.** Select **Find UniFi for me**, or type the address of your console, which is usually your router. The machine at home looks whether UniFi answers there. Most consoles have a certificate of their own, and you say yes to that once.
+2. **Get the key.** Select **Open UniFi**. The console opens in a new tab, on the page that makes keys. Your browser warns you about the console's certificate first. Sign in as the console's owner or as a Super Admin: other admins may not see the page. Select **Create New API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+3. **Bring it back.** Go back to the first tab and select **Paste and connect**. Nothing is saved unless the key works.
 
-To make a new key:
+If the console shows another page in step 2, it has an older version: open **Network**, then **Settings**, **Control Plane**, **Integrations**. It has to be the console's own address. A key from unifi.ui.com doesn't work there.
 
-1. Open the console by its own address, such as https://192.168.1.1, and sign in with a local admin.
-2. Open **Network**, then **Settings**, **Control Plane**, **Integrations**. Newer consoles may show **Integrations** in the menu on the left instead.
-3. Select **Create API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+The key can do what the admin who made it can do. With a read-only key, agents can look but not change anything.
 
-The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
+`home` has a key too, as a secret: `unifi:apiKey`. With a new one you can revoke this one alone. If your console has more than one site, enter the name of the right one under **Settings** once UniFi is connected. `home` may have it: `site`, under `unifi`. Leave it empty for `default`.
 
 The key is for UniFi only. The Protect tools need a username and password.
 
