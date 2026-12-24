@@ -265,5 +265,32 @@ function Lineage() {
       <Card title="Tries"><DescriptionList labelWidth={84} items={[{ label: "2", value: <StatusIndicator tone="warning">Opus in T3 Code, 6 min</StatusIndicator> }, { label: "1", value: <StatusIndicator tone="danger">Muse, no access to fix it</StatusIndicator> }]} /></Card></div></div></Frame>;
 }
 
-const PAGES = { epic: Epic, specs: Specs, spec: Spec, change: Change, messages: Messages, chat: Chat, lineage: Lineage, tasks: Tasks, schedule: Tasks, task: Task, memory: Memory, connectors: Connectors, agent: Agent, approvals: Approvals, home: HomeConnection, activity: Activity };
+/* Signing in, outside the app's frame */
+const { Field, TextField, Divider, TextLink } = L;
+const Auth = ({ children, wide }) => <div className={"ls-auth at-auth" + (wide ? " wide" : "")}><div className="box">{children}</div></div>;
+const Logo = () => <span className="at-mark">AT</span>;
+const G = () => <button className="ls-btn at-google"><i style={{ "--logo": "url(/mono/google.svg)" }} />Continue with Google</button>;
+function SignIn() {
+  const none = state === "none";
+  return <Auth><Logo /><h1>Sign in to Agent Tools</h1><G /><Divider label="or" />
+    <Field label="Email" error={none ? "No account uses this email." : undefined}><TextField type="email" autoComplete="email" placeholder="you@example.com" defaultValue={none ? "someone@example.com" : undefined} /></Field>
+    <Button variant="primary" size="touch" block>Email me a code</Button></Auth>;
+}
+function Code() {
+  const bad = state === "bad", d = bad ? "482917" : "482";
+  return <Auth><Logo /><h1>Check your email</h1><p className="lead">We sent a code to <b>mike@example.com</b>.</p>
+    <div className={"at-otp" + (bad ? " bad" : "")} role="group" aria-label="Code">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className={i === d.length ? "on" : ""}>{d[i] || ""}</span>)}</div>
+    {bad && <p className="err"><Icon name="alert" size={14} />That code isn’t right. Try again.</p>}
+    <Button variant="primary" size="touch" block disabled={!bad}>Sign in</Button>
+    <div className="foot"><TextLink tone="quiet">Send a new code</TextLink><TextLink tone="quiet">Use another way</TextLink></div></Auth>;
+}
+function Consent() {
+  return <Auth wide><div className="pair"><Avatar name="Muse" bot size={40} /><Icon name="link" size={16} /><Logo /></div>
+    <h1>Let Muse use Agent Tools?</h1><p className="lead">Signed in as mike@example.com</p>
+    <Card flush><div className="at-access"><Icon name="eye" size={16} color="var(--text-muted)" /><div className="t"><b>It can only look at first</b><span>You choose what it may change on Agents</span></div></div><div className="at-access"><Icon name="user" size={16} color="var(--text-muted)" /><div className="t"><b>It sees your name and email</b><span>Nothing else about your account</span></div></div></Card>
+    <div className="back"><span>Sends you back to</span><b>agent.meta.ai</b></div>
+    <div className="two"><Button size="touch" block>Don’t allow</Button><Button size="touch" variant="primary" block>Allow</Button></div></Auth>;
+}
+
+const PAGES = { signin: SignIn, code: Code, consent: Consent, epic: Epic, specs: Specs, spec: Spec, change: Change, messages: Messages, chat: Chat, lineage: Lineage, tasks: Tasks, schedule: Tasks, task: Task, memory: Memory, connectors: Connectors, agent: Agent, approvals: Approvals, home: HomeConnection, activity: Activity };
 ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(PAGES[page]));
