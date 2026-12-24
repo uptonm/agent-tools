@@ -1,8 +1,8 @@
 # Structure of the six next parts
 
-For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Nothing here starts before `collected` is live.
+For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. Nothing here starts before `collected` is live.
 
-**In short:** 7 shared modules, 9 for the parts, 2 new adapters. Five go-lives, all in January. With 16 GB, four threads build at once, with 8 GB two.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters. Five go-lives, in January, and the first one in December if there are enough minutes. Three threads build at once.
 
 ## Rules
 
@@ -21,7 +21,7 @@ All in `apps/mcp`, except where it says `packages`.
 
 | Module | Its one job | Used by | May import |
 | --- | --- | --- | --- |
-| `clock` | Runs each job that's due, once, every 15 minutes | Schedules, triggers, claims, files, notes, today's daily clean-up | nothing |
+| `clock` | Looks every 15 minutes, and runs each job that's due, once | Schedules, triggers, claims, files, notes, today's daily clean-up | nothing |
 | `notify` | Sends one notification to Mike's devices, and knows whether he has looked since | Approvals, decisions | nothing |
 | `texts` | Splits a text at its headings, shows it safely, marks the words that changed | Specs, skills, rules, artifacts | nothing |
 | `decisions` | Holds what waits for Mike and isn't a tool call, and takes his answer once | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify` |
@@ -43,13 +43,13 @@ All in `apps/mcp`, except where it says `packages`.
 | `files` | Keeps files by version, within our limits | Artifacts | `packages/file-store` |
 | `sign-ins` | Says which sign-in on a machine is which agent, and what kind of machine it is | Machines, Agents | nothing |
 
-New adapters: `packages/t3-code`, and `packages/file-store` once it's settled where files are kept.
+New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
 
 ### What changes in what we have
 
 - **Levels.** A connector becomes one kind of "group", and Tasks, Memory, Specs and Artifacts are the other. Both have a name, tools and a level. So the lines, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
 - **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in go-live 2, together with Tasks.
-- **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in the storage.
+- **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in Vercel Blob. The limits are ours, because Vercel only warns: 50 MB for one file, 200 MB and 1,000 files a day, and 3 GB for what Mike keeps. `files` counts before it gives out an address, and that address takes no more than the size it was asked for.
 - **A note about a person needs nothing new either.** It's a tool that always asks, with today's 24 hours.
 - **`may-call.ts` stays the only place that decides.** It gets one more input: the levels of the agents whose messages the caller has read for its task.
 - **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
@@ -65,11 +65,37 @@ New adapters: `packages/t3-code`, and `packages/file-store` once it's settled wh
 | What it holds | One tool call | A gate, a suggestion, a question, or a task or conversation that got stuck |
 | Clock | 24 hours | None, or a time with what happens then |
 | Mike's answer | Yes or no | Yes, no with a sentence, or one of a few answers |
-| After a yes | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out, and repeated until it worked |
+| After a yes | Runs once. If the end is unknown, it's never repeated | Saved first, then carried out. Repeated until it worked, but not forever |
 
-So every kind of decision has to notice that it's done already. For a spec, that's the file having the new text.
+- **Every kind of decision has to notice that it's done already.** For a spec, that's the file having the new text. Otherwise repeating it isn't safe.
+- **It's tried five times:** at once, then after 15 minutes, 1 hour, 4 hours and 12 hours. After that it's back in Approvals, says what's wrong in the service's own words, and offers **Try again** and **Drop it**.
+- **It comes back at once when trying again can't help,** such as when the file is gone, the text no longer fits, or the service says that it isn't allowed.
+- **Until it worked, it doesn't look done.** The page says "Not saved yet" and when it's tried next.
 
 **No tool can answer a decision,** over MCP or the CLI. Only the page can, with Mike's own sign-in.
+
+## The clock and the database
+
+The plan is made as if Neon is on the free plan. That has 100 compute hours a month, and when they're gone, the site stops until the next month. The smallest database uses a quarter of one for each hour that it's awake, and it stays awake for 5 minutes after the last question. Nobody can change those 5 minutes on that plan. Checked on December 24, 2026.
+
+**So a look must not ask the database whether something is due.** A look every 15 minutes that does costs 61 of the 100 hours.
+
+- **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a claim or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
+- **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most. Without one, `clock` asks the database once and writes a new one. A job can be late by that much, and never forgotten.
+- **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
+- **`clock` wakes the database at most 40 times a day.** Then it waits until somebody else wakes it, and the page for schedules says so.
+
+| | A day | Compute hours a month |
+| --- | --- | --- |
+| Nothing is due | 4 looks, because the note ends after 6 hours | 2.5 |
+| 10 schedules, and 5 times something happened | 15 more | 9 |
+| **Together, on a usual day** | 19 | **about 12** |
+| The worst that `clock` can do | 40 | 25 |
+| Left for Mike and his agents, on the worst day | awake for 10 hours | 75 |
+
+Claims don't add to this. One only runs out while an agent works, and then the database is awake already.
+
+**What this doesn't solve:** agents that call tools for more than 10 hours a day, every day, use up the free plan without any clock. Neon's page shows how much is used, and I look there one week after go-live 2.
 
 ## Migrations
 
@@ -77,7 +103,8 @@ All of them only add. One for each go-live, made by the lead after the branches 
 
 | Number | Adds | After a rollback |
 | --- | --- | --- |
-| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Come with `collected` | As told with each |
+| 0014 to 0016 | Home Connection's sign-in, presets, the pause. Come with `collected` | As told with each |
+| 0017 | Google's question. Comes with Google's changing tools | As told with it |
 | 0018 | `decisions`, `suggestions`, `devices`, `jobs` | What waits stays saved. Nobody can answer it until we're back |
 | 0019 | `repo_texts`, `tasks`, `tries`, `made` | The tasks are in Linear and the specs in their repos, so nothing is lost |
 | 0020 | `agent_sign_ins`, and the kind of a machine | An agent with such a sign-in is signed out. It never becomes Mike |
@@ -105,21 +132,17 @@ New levels need no migration: they have a name of their own in the table we have
 
 ## How many can work at once
 
-Measured today in this container, which has 8 GB. T3 Code, all sleeping threads and `/tmp` take about 3.3 GB. A type check takes 0.6 GB for a second. A heavy run may take 1.5 GB. A builder who runs the site with a database and a browser needs about 1.5 GB. That last number is an estimate.
+This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` take about 3.3 GB. A type check takes 0.6 GB for a second. A heavy run may take 1.5 GB. A builder who runs the site with a database and a browser needs about 1.5 GB. That last number is an estimate.
 
-| | 16 GB | 8 GB |
-| --- | --- | --- |
-| Builders at once | 4 | 2 |
-| Heavy runs at once | 2 | 1 |
-| Next to them | The lead and one reviewer | The lead and one reviewer |
-| Go-lives 1 and 4 | All at once | Two threads at a time |
-| Looking at the site in a browser | Everybody | One at a time, under the lock |
-
-With 8 GB, the order and the go-lives stay the same. Only the waiting gets longer.
+- **Three builders at once,** next to the lead and one reviewer.
+- **Two heavy runs at once,** the second only while 4 GB are free. One command gives out both places.
+- **Looking at the site in a browser counts as a heavy run.**
+- **Go-lives 1 and 4 have three threads each,** so nobody waits. A review starts when a builder is done.
 
 ## Going live
 
-- **Nothing of this in December.** 289 Actions minutes are left. `collected` takes about 40, and the rest stays for a fix. On January 1, it's 2,000 again.
+- **Go-live 1 may come in December, if at least 200 Actions minutes are left after it.** Otherwise it waits for January 1, when it's 2,000 again. 289 are left now. `collected` takes about 40, and so does each pull request after it. So there's room for one more before January, at the first try. Google's changing tools are nearly done and want to be that one. **Both fit only if they go up in the same pull request.**
+- **Everything after go-live 1 is January.**
 - **A go-live costs about 40 minutes:** one pull request and one deploy. Five are 200, and with one fix each 400.
 - **Until then, everything goes to a branch `next`.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here, under the lock.
 - **Each part gets a review by a fresh Claude Fable 5.2** before it goes into `next`.
@@ -127,8 +150,6 @@ With 8 GB, the order and the go-lives stay the same. Only the waiting gets longe
 
 ## To find out before anyone builds on it
 
-1. **Which plan Neon is on.** Looking every 15 minutes keeps the database awake for a third of the time. That's about 60 of the 100 compute hours that the free plan has each month, before anybody uses the site. When they run out, the site stops. On the free plan, I'd look only while a schedule, a trigger or a claim needs it.
-2. **That Vercel is on Pro,** as the spec says. On the free plan, a job may run once a day, and a deploy with more fails.
-3. **Starting a thread in T3 Code from outside.** Nobody has tried it. One try with a real sign-in, before `packages/t3-code` is written.
-4. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
-5. **Where files are kept: R2 or Vercel Blob.** Only `packages/file-store` waits for it.
+1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. That's part of go-live 1.
+2. **Starting a thread in T3 Code from outside.** Nobody has tried it. One try with a real sign-in, before `packages/t3-code` is written.
+3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
