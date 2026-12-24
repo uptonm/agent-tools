@@ -98,6 +98,7 @@ const USED =
 
 test("one command installs the CLI and signs the machine in, once", async () => {
   const machine = await createNewMachine();
+  await mkdir(join(machine.home, ".claude"));
   const command = await makeCommand();
   const { stdout, stderr, exitCode } = await machine.paste(command);
   expect(stderr).toBe("");
@@ -106,12 +107,17 @@ test("one command installs the CLI and signs the machine in, once", async () => 
     `Downloading agent-tools v2...\nInstalled ${machine.home}/.local/bin/agent-tools.\nOpen http`,
   );
   expect(stdout).toContain("\nSigned in as ");
+  expect(stdout).toEndWith("\nClaude Code can now find agent-tools.\n");
   // On the PATH, and signed in.
   const version = await machine.paste("agent-tools version");
   expect(version.stdout).toBe("v2\nThis is the newest release.\n");
   expect(await machine.installed()).toEqual(["agent-tools"]);
   // It was on the PATH already, so no file of the shell's was touched.
-  expect((await readdir(machine.home)).sort()).toEqual([".config", ".local"]);
+  expect((await readdir(machine.home)).sort()).toEqual([
+    ".claude",
+    ".config",
+    ".local",
+  ]);
 
   const other = await createNewMachine();
   expect(await other.paste(command)).toMatchObject({

@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFakeClerk } from "./fake-clerk";
+import { APP_HOST, startFakeClerk } from "./fake-clerk";
 import {
   CLOUDFLARE_CLIENT,
   startFakeCloudflareApi,
@@ -62,9 +62,12 @@ export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
  * services the tools talk to are fakes. It only has the services whose `apps`
  * it gets.
  */
-export async function startLocalStack(apps: ServiceApps = {}) {
+export async function startLocalStack(
+  apps: ServiceApps = {},
+  options?: Parameters<typeof startFakeClerk>[1],
+) {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
-  const clerk = startFakeClerk(folder);
+  let clerk = startFakeClerk(folder, options);
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
   const postgres = await startPostgres(folder);
@@ -76,8 +79,7 @@ export async function startLocalStack(apps: ServiceApps = {}) {
     DATABASE_URL: postgres.url,
     DATABASE_URL_UNPOOLED: postgres.url,
     KEY_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
-    // A name in one of the fake Cloudflare's zones.
-    VERCEL_PROJECT_PRODUCTION_URL: "tools.example.com",
+    VERCEL_PROJECT_PRODUCTION_URL: APP_HOST,
   };
   await runInApp(["bun", "run", "db:migrate"], env);
   await runInApp(["bun", "run", "build"], env);
@@ -94,7 +96,7 @@ export async function startLocalStack(apps: ServiceApps = {}) {
     }
   }
 
-  async function startServer(settings: Record<string, string>) {
+  async function startServer(settings: Record<string, string | undefined>) {
     const child = Bun.spawn(
       ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
       {
@@ -131,7 +133,10 @@ export async function startLocalStack(apps: ServiceApps = {}) {
 
   return {
     app,
-    clerk,
+    /** The one in use. */
+    get clerk() {
+      return clerk;
+    },
     github,
     cloudflare,
     /** The hosted app's settings, for running its scripts. */
@@ -152,6 +157,25 @@ export async function startLocalStack(apps: ServiceApps = {}) {
       server.kill();
       await server.exited;
       server = await startServer(toSettings(apps));
+    },
+    /**
+     * What a deploy with the keys of another instance of Clerk does. The keys
+     * are part of the build, so it builds again. Settings that the other
+     * instance doesn't have stay as they were.
+     */
+    async switchClerk(other: typeof clerk) {
+      server.kill();
+      await server.exited;
+      clerk = other;
+      Object.assign(env, other.env);
+      await runInApp(["bun", "run", "build"], env);
+      server = await startServer(toSettings(apps));
+    },
+    /** What changing some settings and deploying again does. Undefined removes one. */
+    async changeSettings(settings: Record<string, string | undefined>) {
+      server.kill();
+      await server.exited;
+      server = await startServer({ ...toSettings(apps), ...settings });
     },
     /** The check that a deploy runs first, with these settings. */
     /** With an `answer`, that's what every service says to it. */

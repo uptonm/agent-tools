@@ -6,18 +6,44 @@ import { mcpAddress } from "./mcp-address";
 
 /** The only file that asks Clerk who someone is. */
 
+/** Which instance of Clerk this app uses. */
+function clerkInstance() {
+  const key = parsePublishableKey(settings().NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  if (!key) throw new Error("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is not valid.");
+  return key;
+}
+
+/**
+ * OWNER_USER_ID, if this user of Clerk's is the owner. The rest of the app only
+ * ever gets that ID, because everything is saved and encrypted under it.
+ *
+ * It's the owner's ID at Clerk's development instance. The production instance
+ * has another one for them, CLERK_OWNER_ID. Each counts at its own instance
+ * only, so when the keys and the IDs don't belong together, nobody gets in.
+ */
+function ownerIdFor(clerkUserId: string | null): string | undefined {
+  if (!clerkUserId) return undefined;
+  const { OWNER_USER_ID, CLERK_OWNER_ID } = settings();
+  const [name, owner] =
+    clerkInstance().instanceType === "production"
+      ? ["CLERK_OWNER_ID", CLERK_OWNER_ID]
+      : ["OWNER_USER_ID", OWNER_USER_ID];
+  if (clerkUserId === owner) return OWNER_USER_ID;
+  console.warn(
+    owner
+      ? `Refused ${clerkUserId}, who isn't the user in ${name}.`
+      : `Refused ${clerkUserId}. ${name} is missing, so nobody can get in.`,
+  );
+  return undefined;
+}
+
 /** For pages and their actions. Sends anyone but the owner away. */
 export async function requireOwner(): Promise<string> {
   const { userId } = await auth.protect();
-  if (userId !== settings().OWNER_USER_ID) redirect("/not-allowed");
-  return userId;
+  return ownerIdFor(userId) ?? redirect("/not-allowed");
 }
 
-function clerkHost(): string {
-  const key = parsePublishableKey(settings().NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
-  if (!key) throw new Error("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY is not valid.");
-  return key.frontendApi;
-}
+const clerkHost = () => clerkInstance().frontendApi;
 
 export const clerkIssuer = () => `https://${clerkHost()}`;
 
@@ -33,6 +59,7 @@ const CLERK_NAMES = [
   "clkmail",
   "clk._domainkey",
   "clk2._domainkey",
+  "_dmarc",
 ];
 
 /** Every host name that signing in depends on. */
@@ -55,10 +82,8 @@ export async function ownerFromCliToken(
     acceptsToken: "oauth_token",
   });
   const { clientId, userId } = state.toAuth();
-  const { CLERK_CLI_CLIENT_ID, OWNER_USER_ID } = settings();
-  return clientId === CLERK_CLI_CLIENT_ID && userId === OWNER_USER_ID
-    ? OWNER_USER_ID
-    : undefined;
+  const isCli = clientId === settings().CLERK_CLI_CLIENT_ID;
+  return isCli ? ownerIdFor(userId) : undefined;
 }
 
 /** A token that Clerk issued to an agent, after the owner approved it on Clerk's page. */
@@ -90,12 +115,8 @@ async function agentClientId(
   });
   checkAnswered(state.reason, state.message ?? "");
   const { clientId, userId } = state.toAuth();
-  const { CLERK_CLI_CLIENT_ID, OWNER_USER_ID } = settings();
-  return clientId &&
-    clientId !== CLERK_CLI_CLIENT_ID &&
-    userId === OWNER_USER_ID
-    ? clientId
-    : undefined;
+  const isAgent = clientId && clientId !== settings().CLERK_CLI_CLIENT_ID;
+  return isAgent && ownerIdFor(userId) ? clientId : undefined;
 }
 
 /** Only for telling the owner why a token was refused. Clerk decides whether it's valid. */

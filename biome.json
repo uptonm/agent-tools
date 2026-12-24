@@ -33,6 +33,12 @@
   },
   "overrides": [
     {
+      "includes": ["**/SKILL.md"],
+      "formatter": {
+        "enabled": false
+      }
+    },
+    {
       "includes": ["packages/**", "!packages/internal/path-part.ts"],
       "linter": {
         "rules": {

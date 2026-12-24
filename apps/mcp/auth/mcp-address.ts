@@ -1,15 +1,8 @@
 import { getOAuthProtectedResourceMetadataUrl } from "@modelcontextprotocol/server";
-import { settings } from "../settings";
+import { ownAddress } from "../own-address";
 
-/**
- * Where agents connect to. Their tokens have to name exactly this address, so
- * it comes from the settings: whoever sends a request chooses its Host header.
- */
-export function mcpAddress(): string {
-  const host = settings().VERCEL_PROJECT_PRODUCTION_URL;
-  if (!host) throw new Error("VERCEL_PROJECT_PRODUCTION_URL is missing.");
-  return `https://${host}/api/mcp`;
-}
+/** Where agents connect to. Their tokens have to name exactly this address. */
+export const mcpAddress = () => `${ownAddress()}/api/mcp`;
 
 /** Where an agent reads how to sign in. */
 export const signInGuideAddress = () =>
