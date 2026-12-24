@@ -5,8 +5,8 @@ import type { Tool, ToolContext } from "./tool";
 /** One value a connector needs from the user. The Connectors page asks for it. */
 export interface ConnectorField {
   readonly label: string;
-  /** A secret is never shown again once saved. A setting is. */
-  readonly kind: "secret" | "setting";
+  /** A secret is never shown again once saved. A setting is. A switch is "yes" when it's on. */
+  readonly kind: "secret" | "setting" | "switch";
   readonly required: boolean;
   /** Where to find it, or what it does. */
   readonly help: string;
@@ -22,9 +22,9 @@ export type FieldValues<Fields extends ConnectorFields> = {
 };
 
 /**
- * Where a connector's tools run. Only `hosted` works so far. `home-box` is for
- * services on the home network. Tools that run inside the CLI aren't connectors:
- * see packages/catalog/machine.ts.
+ * Where a connector's tools run. `home-box` is for services on the home
+ * network: see HomeBoxConnector. Tools that run inside the CLI aren't
+ * connectors: see packages/catalog/machine.ts.
  */
 export type RunsOn = "hosted" | "home-box";
 
@@ -68,6 +68,11 @@ export interface Connector {
    * to. Throws a ToolError when they don't.
    */
   status(context: ToolContext): Promise<Record<string, string | null>>;
+}
+
+/** Its calls go through the home box. List it in packages/catalog/home-box.ts. */
+export interface HomeBoxConnector extends Connector {
+  readonly runsOn: "home-box";
 }
 
 /** Throws a `missing_key` ToolError when a required field isn't saved. */

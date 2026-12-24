@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { readFile, stat } from "node:fs/promises";
 import { hostname } from "node:os";
-import { catalog, connectors } from "@agent-tools/catalog";
+import { catalog } from "@agent-tools/catalog";
 import { Pool } from "pg";
-import { createClients, githubFields } from "./clients";
+import { checkConnectorCase } from "./check-connector-case";
+import { createClients } from "./clients";
 import { CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
-import { PERMISSIONS } from "./fake-github-server";
-import { approve, GOOGLE_CLIENT } from "./fake-google-sign-in";
 import { FAKE_KEY } from "./fake-linear";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
@@ -195,62 +194,7 @@ test("a write needs confirmation over the CLI and MCP, and takes piped text", as
 
 test.each(CONNECTOR_CASES)(
   "every $service tool gives the CLI and MCP the same answer",
-  async ({ service, fields, secrets, privateText = [], calls }) => {
-    const connector = connectors.find((each) => each.service === service);
-    const names = connector?.tools.map(({ name }) => name);
-    expect(Object.keys(calls).toSorted()).toEqual(names?.toSorted() ?? []);
-
-    const machine = await createSignedInMachine();
-    const token = await machine.token();
-    await saveFields(service, fields);
-    const seen: string[] = [];
-
-    for (const [name, input] of Object.entries(calls)) {
-      const [, ...action] = name.split("_");
-      const flags = Object.entries(input).flatMap(([key, value]) => {
-        const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
-        return value === true ? [flag] : [flag, String(value)];
-      });
-      const command = [service, action.join("-"), ...flags];
-      const isRead =
-        connector?.tools.find((tool) => tool.name === name)?.effect === "read";
-      if (!isRead) {
-        const refused = await machine.run(...command);
-        expect(refused.stderr).toStartWith("confirmation_required:");
-        const { text } = await callMcp(token, input, name);
-        expect(`${text}\n`).toBe(refused.stderr);
-        command.push("--confirm");
-      }
-      const viaCli = await machine.run(...command);
-      expect({ name, stderr: viaCli.stderr }).toEqual({ name, stderr: "" });
-      const confirmed = isRead ? input : { ...input, confirm: true };
-      const viaMcp = await callMcp(token, confirmed, name);
-      expect(viaMcp.isError).toBe(false);
-      const [fromMcp, fromCli] = [viaMcp.text, viaCli.stdout].map((text) =>
-        JSON.parse(text),
-      );
-      // A change happens twice, so only its shape is the same.
-      if (isRead) expect(fromMcp).toEqual(fromCli);
-      else expect(Object.keys(fromMcp)).toEqual(Object.keys(fromCli));
-      seen.push(viaCli.stdout);
-    }
-
-    const { stdout } = await machine.run("status");
-    const statuses: { service: string }[] = JSON.parse(stdout);
-    expect(statuses.find((each) => each.service === service)).toMatchObject({
-      status: { ok: true },
-    });
-
-    const page = await createBrowser(OWNER).open("/connectors");
-    seen.push(stdout, await page.text());
-    const { rows } = await database.query(
-      "select activity::text as row from activity union all select connector_fields::text from connector_fields",
-    );
-    const stored = rows.map(({ row }) => row).join("\n");
-    for (const text of privateText) expect(stored).not.toContain(text);
-    seen.push(stored);
-    for (const secret of secrets) expect(seen.join("\n")).not.toContain(secret);
-  },
+  (connectorCase) => checkConnectorCase(clients, database, connectorCase),
 );
 
 test("a connector's settings are shown, its secrets never, and both are checked", async () => {
@@ -261,17 +205,6 @@ test("a connector's settings are shown, its secrets never, and both are checked"
     const { stdout, exitCode } = await machine.run("status");
     return { exitCode, ...JSON.parse(stdout)[0] };
   };
-
-  // `status` fails while any connector isn't set up. Google needs a browser, and GitHub an App.
-  const browser = createBrowser(OWNER);
-  await browser.submit("/connectors", "Google Auth Platform", GOOGLE_CLIENT);
-  const consent = await browser.submit("/connectors", "Connect Google");
-  const consentUrl = consent.response.headers.get("location") ?? "";
-  await browser.open(approve(consentUrl));
-  const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
-  app.isInstalled = true;
-  const githubApp = githubFields({ appId: String(app.id), pastedKey: pem });
-  await browser.submit("/connectors", 'name="keyFile"', githubApp);
 
   // An empty secret keeps the saved one.
   await saveLinear({ defaultTeam: "OPS" });
@@ -358,7 +291,7 @@ test("a browser session can't add a machine or call a tool", async () => {
   }
 });
 
-test.each(["/connectors", "/machines", "/activity"])(
+test.each(["/connectors", "/home-box", "/machines", "/activity"])(
   "%s is only for the owner",
   async (path) => {
     const signedOut = await createBrowser().open(path);

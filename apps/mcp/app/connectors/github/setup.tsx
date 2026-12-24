@@ -22,9 +22,9 @@ export function GithubSetup({ userId, page, ...form }: Props) {
   const hasApp = form.savedAt.has("privateKey");
   const choices = (
     <>
-      <h3>Use an App you already have</h3>
+      <h4>Use an App you already have</h4>
       <ExistingAppForm savedAppId={form.settings.appId} />
-      <h3>Or create a new one</h3>
+      <h4>Or create a new one</h4>
       <p>
         GitHub shows you the App first. It can only read, and you pick the repos
         afterwards.

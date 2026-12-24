@@ -8,7 +8,7 @@ out=dist/release
 rm -rf "$out"
 
 build() {
-  bun build apps/cli/index.ts --compile --target="$2" --outfile "$out/$1"
+  sh apps/cli/build.sh --target="$2" --outfile "$out/$1"
 }
 # "baseline" also runs on processors without AVX2.
 build agent-tools-linux-x64 bun-linux-x64-baseline

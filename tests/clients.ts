@@ -2,6 +2,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { buildCli } from "./cli-binary";
 import { OWNER } from "./fake-clerk";
 import type { LocalStack } from "./local-stack";
 
@@ -46,8 +47,7 @@ export const githubFields = (fields: Record<string, string | File>) => ({
 export async function createClients(stack: LocalStack) {
   // The CLI as people get it: one compiled file.
   const cli = join(stack.folder, "agent-tools");
-  const source = join(import.meta.dir, "../apps/cli/index.ts");
-  await Bun.$`${process.execPath} build ${source} --compile --outfile ${cli}`.quiet();
+  await buildCli(cli);
 
   /** A machine of its own: a home folder and the real CLI, in its own process. */
   async function createMachine() {
@@ -75,6 +75,7 @@ export async function createClients(stack: LocalStack) {
     }
 
     return {
+      home,
       loginFile: join(home, ".config/agent-tools/login.json"),
       run: (...argv: string[]) => run(argv),
       runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
@@ -161,5 +162,11 @@ export async function createClients(stack: LocalStack) {
     return { tools, isError, content, text: content[0]?.text ?? "" };
   }
 
-  return { createMachine, createSignedInMachine, createBrowser, callMcp };
+  return {
+    cli,
+    createMachine,
+    createSignedInMachine,
+    createBrowser,
+    callMcp,
+  };
 }

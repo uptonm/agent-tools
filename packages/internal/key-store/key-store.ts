@@ -1,6 +1,7 @@
 /** Every connector. Each tool's name starts with one of these. */
 export type Service =
   | "linear"
+  | "assistant"
   | "vercel"
   | "discord"
   | "spotify"

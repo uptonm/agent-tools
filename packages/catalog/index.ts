@@ -5,6 +5,7 @@ import type { Connector, Tool } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
 import { spotify } from "@agent-tools/spotify";
 import { vercel } from "@agent-tools/vercel";
+import { homeBoxConnectors } from "./home-box";
 
 /** Every connector, listed once. The Connectors page and the status check read this. */
 export const connectors: readonly Connector[] = [
@@ -14,6 +15,7 @@ export const connectors: readonly Connector[] = [
   spotify,
   google,
   github,
+  ...homeBoxConnectors,
 ];
 
 /** Every tool. The CLI and the MCP server both read this. */

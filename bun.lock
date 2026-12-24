@@ -45,9 +45,17 @@
         "drizzle-kit": "0.31.11",
       },
     },
+    "packages/assistant": {
+      "name": "@agent-tools/assistant",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "packages/catalog": {
       "name": "@agent-tools/catalog",
       "dependencies": {
+        "@agent-tools/assistant": "workspace:*",
         "@agent-tools/discord": "workspace:*",
         "@agent-tools/github": "workspace:*",
         "@agent-tools/google": "workspace:*",
@@ -143,6 +151,8 @@
     },
   },
   "packages": {
+    "@agent-tools/assistant": ["@agent-tools/assistant@workspace:packages/assistant"],
+
     "@agent-tools/catalog": ["@agent-tools/catalog@workspace:packages/catalog"],
 
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],

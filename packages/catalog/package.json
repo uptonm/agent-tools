@@ -4,9 +4,11 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./home-box": "./home-box.ts",
     "./machine": "./machine.ts"
   },
   "dependencies": {
+    "@agent-tools/assistant": "workspace:*",
     "@agent-tools/discord": "workspace:*",
     "@agent-tools/github": "workspace:*",
     "@agent-tools/graphite": "workspace:*",

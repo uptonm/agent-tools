@@ -1,5 +1,6 @@
 import type { Service, ToolErrorCode } from "@agent-tools/internal";
 import {
+  date,
   index,
   integer,
   json,
@@ -48,6 +49,20 @@ export const machines = pgTable("machines", {
   createdAt: time("created_at").notNull().defaultNow(),
   lastSeenAt: time("last_seen_at"),
   revokedAt: time("revoked_at"),
+});
+
+/** The one machine that home lab calls go through, and how to reach it. */
+export const homeBoxes = pgTable("home_boxes", {
+  userId: text("user_id").primaryKey(),
+  machineId: uuid("machine_id")
+    .notNull()
+    .references(() => machines.id),
+  address: text("address").notNull(),
+  accessId: text("access_id").notNull(),
+  encryptedAccessSecret: text("encrypted_access_secret").notNull(),
+  accessExpiresOn: date("access_expires_on"),
+  encryptedToken: text("encrypted_token").notNull(),
+  lastSeenAt: time("last_seen_at"),
 });
 
 /** One row per tool call: what was sent, never what came back. */

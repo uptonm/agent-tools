@@ -1,0 +1,109 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { type ToolResult, toolResultSchema } from "./hosted-api";
+import { seal, unseal } from "./seal";
+
+/**
+ * What the hosted app and `agent-tools serve` say to each other. Both sides
+ * hold the home box token. It never travels: every message is encrypted with
+ * it, so a message that opens came from the other side, and Cloudflare can't
+ * read the connector keys inside.
+ */
+
+/** Change this when an older `serve` could no longer understand a request. */
+export const HOME_BOX_PATH = "/v1/ask";
+
+const savedFields = z.record(z.string(), z.string());
+
+const askSchema = z.discriminatedUnion("kind", [
+  /** Are you there, and which code do you run? */
+  z.object({ kind: z.literal("hello") }),
+  z.object({
+    kind: z.literal("call"),
+    userId: z.string(),
+    service: z.string(),
+    saved: savedFields,
+    tool: z.string(),
+    /** Must match on both sides, so an older box can't run something as harmless that no longer is. */
+    effect: z.string(),
+    input: z.unknown(),
+  }),
+  /** Runs a connector's status check. */
+  z.object({
+    kind: z.literal("check"),
+    userId: z.string(),
+    service: z.string(),
+    saved: savedFields,
+  }),
+]);
+export type HomeBoxAsk = z.output<typeof askSchema>;
+
+const requestSchema = z.object({
+  id: z.uuid(),
+  sentAt: z.int(),
+  ask: askSchema,
+});
+export type HomeBoxRequest = z.output<typeof requestSchema>;
+
+const replySchema = z.object({
+  /** Which code the box runs. See apps/cli/serve/code-id.ts. */
+  code: z.string(),
+  /** False when this box has no such tool or connector, or an older kind of it. */
+  known: z.boolean(),
+  result: toolResultSchema,
+});
+export type HomeBoxReply = z.output<typeof replySchema>;
+
+/** Why `serve` wouldn't open a request. Sent in the clear, so it says no more than this. */
+export const homeBoxRefusalSchema = z.object({
+  refused: z.enum(["token", "old", "repeated", "version"]),
+});
+export type HomeBoxRefusal = z.output<typeof homeBoxRefusalSchema>["refused"];
+
+const keyOf = (token: string) => createHash("sha256").update(token).digest();
+const REQUEST = "home box request";
+const replyTo = (id: string) => `home box reply to ${id}`;
+
+export function sealRequest(token: string, ask: HomeBoxAsk) {
+  const request: HomeBoxRequest = {
+    id: randomUUID(),
+    sentAt: Date.now(),
+    ask,
+  };
+  return {
+    body: seal(keyOf(token), REQUEST, JSON.stringify(request)),
+    /** Undefined when this isn't the box's reply to this very request. */
+    openReply(text: string): HomeBoxReply | undefined {
+      return tryToOpen(token, replyTo(request.id), text, replySchema);
+    },
+  };
+}
+
+/** Undefined when the token is wrong. */
+export function openRequest(
+  token: string,
+  text: string,
+): HomeBoxRequest | undefined {
+  return tryToOpen(token, REQUEST, text, requestSchema);
+}
+
+export function sealReply(
+  token: string,
+  id: string,
+  reply: { code: string; known: boolean; result: ToolResult },
+): string {
+  return seal(keyOf(token), replyTo(id), JSON.stringify(reply));
+}
+
+function tryToOpen<Schema extends z.ZodType>(
+  token: string,
+  label: string,
+  text: string,
+  schema: Schema,
+): z.output<Schema> | undefined {
+  try {
+    return schema.parse(JSON.parse(unseal(keyOf(token), label, text)));
+  } catch {
+    return undefined;
+  }
+}

@@ -1,0 +1,100 @@
+import {
+  askDevice,
+  type Device,
+  type DeviceAnswer,
+  type DeviceRequest,
+  ToolError,
+} from "@agent-tools/internal";
+import { z } from "zod";
+
+const LABEL = "Home Assistant";
+
+export interface AssistantClient {
+  /** `missing` is what to say when Home Assistant has no such thing. */
+  get<Data extends z.ZodType>(
+    path: string,
+    schema: Data,
+    missing?: string,
+  ): Promise<z.output<Data>>;
+  post<Data extends z.ZodType>(
+    path: string,
+    body: unknown,
+    schema: Data,
+    missing?: string,
+  ): Promise<z.output<Data>>;
+}
+
+const refusalSchema = z.object({ message: z.string().min(1) });
+
+function textOf({ bytes }: DeviceAnswer): string {
+  return new TextDecoder().decode(bytes);
+}
+
+function jsonOf(answer: DeviceAnswer): unknown {
+  try {
+    return JSON.parse(textOf(answer));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Home Assistant says in a 400 what's wrong with the input. Other bodies are never shown. */
+function toToolError(answer: DeviceAnswer, missing?: string): ToolError {
+  const { status } = answer;
+  if (status === 401 || status === 403) {
+    return new ToolError("unauthorized", `${LABEL} rejected the token.`);
+  }
+  if (status === 404) {
+    return new ToolError(
+      "not_found",
+      missing ?? `${LABEL} doesn't offer this. Check its address.`,
+    );
+  }
+  if (status === 400) {
+    const refusal = refusalSchema.safeParse(jsonOf(answer));
+    const why = refusal.success ? refusal.data.message.slice(0, 300) : "";
+    return new ToolError(
+      "invalid_input",
+      `${LABEL} refused the input${why && `: ${why}`}`,
+    );
+  }
+  return new ToolError("upstream", `${LABEL} returned ${status}.`);
+}
+
+/** The only file that talks to Home Assistant. */
+export function createAssistantClient(
+  options: Omit<Device, "label"> & { token: string },
+): AssistantClient {
+  const { token, ...rest } = options;
+  const device = { ...rest, label: LABEL };
+
+  async function send(
+    request: DeviceRequest,
+    missing?: string,
+  ): Promise<DeviceAnswer> {
+    const answer = await askDevice(device, {
+      ...request,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (answer.status >= 200 && answer.status < 300) return answer;
+    throw toToolError(answer, missing);
+  }
+
+  function parse<Data extends z.ZodType>(answer: DeviceAnswer, schema: Data) {
+    const parsed = schema.safeParse(jsonOf(answer));
+    if (parsed.success) return parsed.data;
+    throw new ToolError("upstream", `${LABEL} sent an unexpected response.`, {
+      cause: parsed.error,
+    });
+  }
+
+  return {
+    get: async (path, schema, missing) =>
+      parse(await send({ path, effect: "read" }, missing), schema),
+    post: async (path, body, schema, missing) =>
+      parse(
+        await send({ path, method: "POST", body, effect: "write" }, missing),
+        schema,
+      ),
+  };
+}

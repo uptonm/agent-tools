@@ -132,3 +132,108 @@ These run on the machine you call them from, not in the hosted app, so there's n
 | `graphite` | Graphite's `gt`     | Graphite's `gt`              |
 
 For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth`. Run `gt init` once in each repository.
+
+## The home box
+
+Home lab tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.
+
+You need a Linux machine that is always on and can reach the devices, and a domain on Cloudflare. The commands are for x64. On a Raspberry Pi or another ARM machine, use `arm64` in the file name.
+
+Do the steps in this order. The lock comes before the address works, so the address is never open.
+
+### 1. Install agent-tools on the box
+
+```sh
+gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools
+sudo install -m 755 agent-tools /usr/local/bin/agent-tools
+```
+
+Give it a user of its own, and sign that user in. Open the link it prints, on any device, and approve.
+
+```sh
+sudo useradd --system --create-home --home-dir /var/lib/agent-tools agent-tools
+sudo -u agent-tools -H agent-tools login --app https://tools.uptonm.dev
+```
+
+### 2. Run `serve` as a service
+
+Save this as `/etc/systemd/system/agent-tools-serve.service`:
+
+```ini
+[Unit]
+Description=agent-tools serve
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=agent-tools
+Environment=HOME=/var/lib/agent-tools
+ExecStart=/usr/local/bin/agent-tools serve
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now agent-tools-serve
+journalctl -u agent-tools-serve -n 5
+```
+
+It should say `Listening on http://127.0.0.1:8765.` and `Not the home box yet.` Only programs on the same machine can reach that port. For another port, add `--port <number>` to `ExecStart` and use it in step 5 too.
+
+Requests older than a minute are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
+
+### 3. Make the Cloudflare service token
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Zero Trust**, **Access controls**, **Service credentials**, **Service Tokens**, and select **Create Service Token**.
+2. Name it `agent-tools`, pick a duration, and select **Generate token**.
+3. Copy the client ID and the client secret into your password manager. Cloudflare shows the secret once. Note the day it expires.
+
+### 4. Lock the address
+
+Pick an address, such as `home-box.<your domain>`.
+
+1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
+2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
+
+### 5. Make the tunnel
+
+1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-box`.
+2. Pick your operating system and run the commands it shows on the box. They install `cloudflared` as a service that starts with the machine.
+3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the address from step 4, and `http://127.0.0.1:8765` as the service URL.
+
+`systemctl status cloudflared` on the box should say `active`, and the dashboard should call the tunnel `Healthy`. Don't set cloudflared's log level to `debug`: it would log the service token.
+
+### 6. Connect the two
+
+1. Open https://tools.uptonm.dev/home-box. Choose the box under **Machine**, and enter the address, the client ID and the client secret.
+2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
+3. The page should then say **Online**.
+
+If Cloudflare refuses the service token although it's right, look at **Security**, **Events** in the dashboard. Its bot protection may be blocking the hosted app, and then needs an exception for this address.
+
+### Afterwards
+
+- **To update the box**, repeat the first two commands of step 1, then run `sudo systemctl restart agent-tools-serve`. The Home box page says when the box is older than the app.
+- **To replace the Cloudflare token**, make a new one as in step 3 and add it to the policy. Then select **Replace** on the Home box page, and delete the old one on Cloudflare.
+- **To replace our token**, select **Replace** next to it. The box picks up the new one by itself.
+- **If the box is lost**, revoke its machine on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
+
+## Home Assistant
+
+It runs on the home box, so set that up first.
+
+| Field                            | Where it comes from                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------- |
+| address                          | `home` has it: `url`, under `assistant`. The box has to be able to reach it                 |
+| access token                     | `home` has it, as a secret: `assistant:token`. With a new one you can revoke this one alone |
+| accept a self-signed certificate | Only for an `https://` address with a certificate that you made yourself                    |
+
+To make a token: in Home Assistant, open your profile, **Security**, **Long-lived access tokens**, and select **Create token**. It can do everything its user can.

@@ -1,6 +1,7 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector } from "@agent-tools/internal";
 import { revalidatePath } from "next/cache";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireOwner } from "../../auth/clerk";
@@ -35,7 +36,7 @@ async function save(form: FormData) {
     const value = String(form.get(key) ?? "").trim();
     if (value) await saveField(userId, service, key, value);
     // The page never shows a secret, so an empty one means "keep it".
-    else if (kind === "setting") await removeField(userId, service, key);
+    else if (kind !== "secret") await removeField(userId, service, key);
   }
   revalidatePath("/connectors");
 }
@@ -68,7 +69,7 @@ async function readSettings(userId: string, { service, fields }: Connector) {
     return {};
   });
   return Object.fromEntries(
-    Object.entries(values).filter(([key]) => fields[key]?.kind === "setting"),
+    Object.entries(values).filter(([key]) => fields[key]?.kind !== "secret"),
   );
 }
 
@@ -92,13 +93,14 @@ export default async function Connectors({
       ),
     })),
   );
-  return (
-    <>
-      <h1>Connectors</h1>
-      {notice && <p role="status">{notice}</p>}
-      {rows.map(({ connector, settings, savedAt }) => (
+  const sections = (isHomeLab: boolean) =>
+    rows
+      .filter(
+        ({ connector }) => (connector.runsOn === "home-box") === isHomeLab,
+      )
+      .map(({ connector, settings, savedAt }) => (
         <section key={connector.service}>
-          <h2>{connector.label}</h2>
+          <h3>{connector.label}</h3>
           {connector.service === "github" ? (
             <GithubSetup
               userId={userId}
@@ -129,7 +131,19 @@ export default async function Connectors({
             </>
           )}
         </section>
-      ))}
+      ));
+  return (
+    <>
+      <h1>Connectors</h1>
+      {notice && <p role="status">{notice}</p>}
+      <h2>Cloud</h2>
+      {sections(false)}
+      <h2>Home lab</h2>
+      <p>
+        These go through the <Link href="/home-box">home box</Link>, which has
+        to be online.
+      </p>
+      {sections(true)}
     </>
   );
 }

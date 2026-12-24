@@ -49,6 +49,8 @@ export interface Tool {
   readonly returnsFile: boolean;
   readonly privateInputs?: readonly string[];
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
+  /** Throws the ToolError that `run` would for bad input or a missing confirmation. */
+  check(input: unknown): void;
   run(input: unknown, context: ToolContext): Promise<unknown>;
 }
 
@@ -74,6 +76,22 @@ export function defineTool<Input extends z.ZodObject>(
 ): Tool {
   const { name, description, effect, input } = definition;
   const shown = effect === "read" ? input : input.extend(CONFIRM);
+
+  /** The values for `run`, or a ToolError. */
+  function prepare(rawInput: unknown): z.output<Input> {
+    if (definition.effect === "read") return check(input, rawInput);
+    // Taken out first, so the tool's own checks never see it.
+    const { confirm, ...rest } = check(confirmSchema, rawInput);
+    const values = check(input, rest);
+    if (!confirm) {
+      throw new ToolError(
+        "confirmation_required",
+        `Refusing to ${definition.action(values)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
+      );
+    }
+    return values;
+  }
+
   return {
     name,
     description,
@@ -84,20 +102,8 @@ export function defineTool<Input extends z.ZodObject>(
       ...z.toJSONSchema(shown, { io: "input" }),
       type: "object",
     },
-    async run(rawInput, context) {
-      if (definition.effect === "read") {
-        return definition.run(check(input, rawInput), context);
-      }
-      // Taken out first, so the tool's own checks never see it.
-      const { confirm, ...rest } = check(confirmSchema, rawInput);
-      const values = check(input, rest);
-      if (!confirm) {
-        throw new ToolError(
-          "confirmation_required",
-          `Refusing to ${definition.action(values)} without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.`,
-        );
-      }
-      return definition.run(values, context);
-    },
+    check: (rawInput) => void prepare(rawInput),
+    run: async (rawInput, context) =>
+      definition.run(prepare(rawInput), context),
   };
 }

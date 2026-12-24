@@ -16,6 +16,9 @@ export const newMachineSchema = z.object({
 });
 export const machineTokenSchema = z.object({ token: z.string() });
 
+/** POST /api/home-box/token, from `agent-tools serve`. Null when that machine isn't the home box. */
+export const homeBoxTokenSchema = z.object({ token: z.string().nullable() });
+
 /** GET /api/tools, with the machine token as the bearer from here on. */
 const catalogToolSchema = z.object({
   name: z.string(),

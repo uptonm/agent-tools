@@ -1,0 +1,113 @@
+import type { ConnectorField } from "./connector";
+import { ToolError } from "./errors";
+
+/** For connectors that run on the home box and talk to something on the home network. */
+
+/** A field for connectors whose device may have a certificate that nobody signed. */
+export const selfSignedField = {
+  label: "accept a self-signed certificate",
+  kind: "switch",
+  required: false,
+  help: "Only for a device you trust on your own network. It only ever applies on the home box.",
+} as const satisfies ConnectorField;
+
+const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 30_000;
+
+export interface Device {
+  /** What to call it in errors: "Home Assistant". */
+  readonly label: string;
+  /** Its address on the home network: `http://192.168.1.5:8123`. */
+  readonly address: string;
+  /** From `selfSignedField`. */
+  readonly acceptSelfSigned?: string | undefined;
+}
+
+export interface DeviceRequest {
+  /** With a leading slash. Encode what goes into it. */
+  readonly path: string;
+  readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  readonly headers?: Record<string, string>;
+  /** Sent as JSON. */
+  readonly body?: unknown;
+  /** Whether this changes anything, for what an error should say. */
+  readonly effect: "read" | "write";
+}
+
+export interface DeviceAnswer {
+  readonly status: number;
+  readonly headers: Headers;
+  readonly bytes: Uint8Array;
+}
+
+/** A base address without a slash at the end, which may have a path of its own. */
+function urlOf({ label, address }: Device, path: string): string {
+  const url = URL.parse(address);
+  if (url?.protocol !== "http:" && url?.protocol !== "https:") {
+    throw new ToolError(
+      "invalid_input",
+      `The ${label} address must start with http:// or https://. Change it on the Connectors page.`,
+    );
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}${path}`;
+}
+
+/** Bun's option to skip checking a certificate. The hosted app runs on Node, and stops here. */
+function tlsOf({ acceptSelfSigned }: Device) {
+  if (acceptSelfSigned !== "yes") return {};
+  if (!("Bun" in globalThis)) {
+    throw new Error("Only the home box may accept a self-signed certificate.");
+  }
+  return { tls: { rejectUnauthorized: false } };
+}
+
+function isCertificateError(error: unknown): boolean {
+  return /CERT|SIGNATURE|ISSUER/.test(String(Object(error).code));
+}
+
+/**
+ * Sends one request to a device and returns whatever it answers, for the
+ * connector's client to judge. Only throws when there's no answer. Never
+ * follows a redirect, which could take the key somewhere else.
+ */
+export async function askDevice(
+  device: Device,
+  { path, method = "GET", headers, body, effect }: DeviceRequest,
+): Promise<DeviceAnswer> {
+  const { label } = device;
+  const url = urlOf(device, path);
+  const tls = tlsOf(device);
+  const timeout = effect === "read" ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: {
+        ...(body !== undefined && { "content-type": "application/json" }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeout),
+      ...tls,
+    });
+    const { status } = response;
+    return { status, headers: response.headers, bytes: await response.bytes() };
+  } catch (cause) {
+    if (isCertificateError(cause)) {
+      throw new ToolError(
+        "upstream",
+        `${label}'s certificate isn't trusted. If it's self-signed, accept that on the Connectors page.`,
+        { cause },
+      );
+    }
+    const caution =
+      effect === "write"
+        ? " The change may have been made, so check before trying again."
+        : "";
+    throw new ToolError(
+      "upstream",
+      `${label} did not answer the home box.${caution}`,
+      { cause },
+    );
+  }
+}

@@ -1,12 +1,21 @@
+export { attempt } from "./attempt";
 export {
   type BrowserSignIn,
   type Connector,
   type ConnectorField,
   type ConnectorFields,
+  type HomeBoxConnector,
   type PendingSignIn,
   type RunsOn,
   readFields,
 } from "./connector";
+export {
+  askDevice,
+  type Device,
+  type DeviceAnswer,
+  type DeviceRequest,
+  selfSignedField,
+} from "./device";
 export { ToolError, type ToolErrorCode } from "./errors";
 export {
   checkFileSize,
@@ -15,11 +24,23 @@ export {
   toolFile,
 } from "./file";
 export {
+  HOME_BOX_PATH,
+  type HomeBoxAsk,
+  type HomeBoxRefusal,
+  type HomeBoxReply,
+  type HomeBoxRequest,
+  homeBoxRefusalSchema,
+  openRequest,
+  sealReply,
+  sealRequest,
+} from "./home-box";
+export {
   type CatalogTool,
   type ConnectorStatus,
   catalogSchema,
   cliSignInSchema,
   connectorStatusesSchema,
+  homeBoxTokenSchema,
   machineTokenSchema,
   newMachineSchema,
   type ToolResult,
@@ -27,6 +48,7 @@ export {
 } from "./hosted-api";
 export { requestJson } from "./http";
 export type { KeyStore, Service } from "./key-store/key-store";
+export { seal, unseal } from "./seal";
 export {
   defineTool,
   type Tool,

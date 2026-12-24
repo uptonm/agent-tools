@@ -5,6 +5,7 @@ import { callTool, getCatalog, getConnectorStatuses } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
 import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
+import { serve } from "./serve";
 
 /** `linear_list_my_issues` becomes `linear list-my-issues`. */
 function commandOf(tool: CatalogTool): string {
@@ -20,6 +21,7 @@ function help(catalog: CatalogTool[]): string {
   return [
     "Usage: agent-tools <command> [flags]\n",
     "  login [--app <address>]\n      Sign this machine in.",
+    "  serve [--port <number>]\n      Run home lab tools for the hosted app, on the home box.",
     "  status\n      Check that each connector's saved keys work.",
     ...commands,
     "\nA flag set to - takes its text from what you pipe in.",
@@ -47,7 +49,11 @@ async function readPiped(): Promise<string> {
 async function status(saved: SavedLogin): Promise<void> {
   const statuses = await getConnectorStatuses(saved);
   console.log(JSON.stringify(statuses, null, 2));
-  if (statuses.some((each) => !each.status.ok)) process.exitCode = 1;
+  // A connector that nobody set up has no keys to check.
+  const isBroken = statuses.some(
+    ({ status }) => !status.ok && status.error.code !== "missing_key",
+  );
+  if (isBroken) process.exitCode = 1;
 }
 
 /** Calls a tool with what the flags say, then prints or saves what it returns. */
@@ -71,6 +77,7 @@ async function runTool(
 export async function run(argv: string[]): Promise<void> {
   const [service, action, ...flags] = argv;
   if (service === "login") return login(argv.slice(1));
+  if (service === "serve") return serve(argv.slice(1));
 
   const isAsked = (tool: CatalogTool) =>
     commandOf(tool) === `${service} ${action}`;

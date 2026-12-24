@@ -1,4 +1,4 @@
-import { decrypt, encrypt } from "./db/encryption";
+import * as internal from "@agent-tools/internal";
 import { settings } from "./settings";
 
 /** Text that passes through the browser, which can't read, change or reuse it elsewhere. */
@@ -8,7 +8,7 @@ const labelOf = (userId: string, purpose: string) =>
 
 export function seal(userId: string, purpose: string, text: string): string {
   const key = settings().KEY_ENCRYPTION_KEY;
-  return encrypt(key, labelOf(userId, purpose), text);
+  return internal.seal(key, labelOf(userId, purpose), text);
 }
 
 /** Undefined when it isn't something this app sealed for this user and purpose. */
@@ -19,7 +19,7 @@ export function open(
 ): string | undefined {
   try {
     const key = settings().KEY_ENCRYPTION_KEY;
-    return decrypt(key, labelOf(userId, purpose), sealed);
+    return internal.unseal(key, labelOf(userId, purpose), sealed);
   } catch {
     return undefined;
   }

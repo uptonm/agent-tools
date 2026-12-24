@@ -4,6 +4,7 @@ import {
   catalogSchema,
   cliSignInSchema,
   connectorStatusesSchema,
+  homeBoxTokenSchema,
   machineTokenSchema,
   ToolError,
   type ToolResult,
@@ -84,6 +85,19 @@ export async function getConnectorStatuses(
     { token: login.token },
   );
   return connectors;
+}
+
+/** This machine's home box token, if it's the home box. */
+export async function getHomeBoxToken(
+  login: SavedLogin,
+): Promise<string | undefined> {
+  const { token } = await send(
+    login.app,
+    "/api/home-box/token",
+    homeBoxTokenSchema,
+    { token: login.token, body: {} },
+  );
+  return token ?? undefined;
 }
 
 export function callTool(

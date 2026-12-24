@@ -8,18 +8,29 @@
 
 1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`.
 2. **Declare what it needs** in `packages/acme/connect.ts`: one entry in `fields` for each value the user has to give.
-   - `kind: "secret"` is never shown again once saved. `kind: "setting"` is.
+   - `kind: "secret"` is never shown again once saved. `kind: "setting"` is. `kind: "switch"` is a checkbox, and `"yes"` when it's on.
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
    - The Connectors page builds its form from this, and saves every value encrypted. There's nothing to add there or in the database.
    - A service that is connected on its own page, with OAuth, also exports a `signIn`, as `packages/google/sign-in.ts` does. The page then gets a Connect button, and the hosted app checks the state and saves the result.
 3. **Write `client.ts`**, the only file that talks to the service. Check every response with Zod. Say whether a request is a `read` or a `write`: `requestJson` retries reads, and never writes. Turn the service's refusals into `ToolError`s with a fitting code.
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
 5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`.
-6. **Export a `Connector`** from `index.ts`, with its `tools` and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. `runsOn` is `"hosted"` for now; the type says what the others are for.
+6. **Export a `Connector`** from `index.ts`, with its `tools` and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. `runsOn` is `"hosted"`, or `"home-box"` for something on the home network: see below.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
 8. **Test it** against a fake of the service, as `tests/linear.test.ts` does. Copy the fake's refusals from what the real service sends. Add the fake to `FAKES` in `tests/local-stack.ts` and one call for each tool to `tests/connector-cases.ts`: those run through the compiled CLI and MCP.
 9. **Record it.** If it replaces commands from `home`, add them to `scripts/parity-map.ts` and run `bun run parity <path to home>`. Give a reason for each one that won't get a tool.
 10. **Say how to set it up** in `docs/setup.md`: the exact clicks, and which values `home` already has.
+
+## Add a connector that runs on the home box
+
+For a device at home, which the hosted app can't reach. The hosted app sends the call and the saved values through a Cloudflare Tunnel to `agent-tools serve`, which runs the same tool there. `packages/assistant` is the one to copy. Follow the steps above, except:
+
+1. **Export a `HomeBoxConnector`**, with `runsOn: "home-box"`, and list it in `packages/catalog/home-box.ts` instead of `index.ts`. `serve` is built from that list alone.
+2. **Ask for an `address`**, as a setting. If the device can have a self-signed certificate, add `acceptSelfSigned: selfSignedField`.
+3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and it's the only thing that may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself.
+4. **Test it** by adding a fake device to `tests/home-lab-cases.ts`, instead of `connector-cases.ts` and `FAKES`. Its calls go through the compiled CLI, MCP and the real `serve`.
+
+Nothing in a tool should depend on the box remembering something from an earlier call: `serve` keeps nothing, and may restart. Never print anything in a tool, because `serve`'s output goes to the box's log. A call may take 40 seconds in all.
 
 ## Add a tool that runs on the calling machine
 

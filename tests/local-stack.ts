@@ -14,7 +14,7 @@ const HOSTED_APP = join(REPO, "apps/mcp");
 /** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
 const FAKES = ["linear", "vercel", "discord", "spotify", "google", "github"];
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const address = server.address();
