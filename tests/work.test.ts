@@ -1641,9 +1641,22 @@ test("drop it cancels the task in Linear, where the owner can bring it back", as
     expect(await press(task, "no")).toBe("done");
     expect(task.state).toBe(canceled);
     expect(await offeredTo(muse)).toEqual([]);
-    // The owner brings it back in Linear. Its tries still count, so they're asked again at once.
+    expect((await decisionAbout(task))?.status).toBe("done");
+    // The owner brings it back in Linear. Its tries still count, so it waits
+    // for them again, as soon as somebody asks what's ready.
     task.state = todo;
+    expect(await countOf("decisions")).toBe(1);
     expect(await offeredTo(muse)).toEqual([]);
+    expect(await countOf("decisions")).toBe(2);
+    expect(await decisionAbout(task)).toMatchObject({
+      status: "waiting",
+      shown: { details: { tries: [{ by: "Muse" }, { by: "Claude" }] } },
+    });
+    // Asking what's ready once more asks them nothing new.
+    expect(await offeredTo(claude)).toEqual([]);
+    expect(await countOf("decisions")).toBe(2);
+    expect(await press(task, "yes")).toBe("done");
+    expect(await offeredTo(muse)).toEqual([task.identifier]);
   } finally {
     states.splice(states.indexOf(canceled), 1);
   }
@@ -1659,6 +1672,14 @@ test("when the owner settles it in Linear instead, there's nothing left to decid
     status: "gone",
     shown: undefined,
   });
+  // Nobody is asked about a task that isn't ready.
+  expect(await offeredTo(muse)).toEqual([]);
+  expect(await countOf("decisions")).toBe(1);
+  // If they make it ready again, it has no try left, so it waits for them again.
+  task.state = todo;
+  expect(await offeredTo(muse)).toEqual([]);
+  expect(await countOf("decisions")).toBe(2);
+  expect((await decisionAbout(task))?.status).toBe("waiting");
 });
 
 test("an answer to what the owner saw doesn't count for a task that has changed since", async () => {

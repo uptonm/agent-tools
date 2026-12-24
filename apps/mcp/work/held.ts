@@ -9,6 +9,7 @@ import {
   knownTasks,
   settle,
   type Try,
+  taskIdOf,
   UNKNOWN_TASK,
 } from "../db/work";
 import { ask } from "../decisions/ask";
@@ -65,6 +66,40 @@ export async function settleOrLeave(tried: Try, ending: Ending, now: Date) {
   }
 }
 
+/** Puts a task that has no try left in front of the owner. While they're asked about it already, this changes nothing. */
+const askOwner = (
+  userId: string,
+  taskId: string,
+  title: string,
+  save?: Parameters<typeof ask>[2],
+) =>
+  ask(
+    userId,
+    {
+      kind: FAILED_TWICE,
+      about: taskId,
+      notice: {
+        title: "Failed twice",
+        text: "A task was tried twice and isn't done. Say whether to try again.",
+      },
+      named: title,
+    },
+    save,
+  );
+
+/**
+ * For a task that's ready in Linear and has no try left. It waits for the
+ * owner, whatever became of their last answer: they may have dropped it and
+ * brought it back in Linear, or moved it away while they were asked.
+ */
+export async function askAgain(
+  userId: string,
+  { id, title }: Pick<TaskText, "id" | "title">,
+): Promise<void> {
+  const taskId = await taskIdOf(userId, id);
+  if (taskId) await askOwner(userId, taskId, title);
+}
+
 /** Thrown inside the owner's question, so that it isn't asked about a try that didn't end. */
 class NotEnded extends Error {}
 
@@ -89,22 +124,10 @@ export async function endHeld(
   let hasEnded: boolean | undefined;
   if (isLast) {
     try {
-      await ask(
-        userId,
-        {
-          kind: FAILED_TWICE,
-          about: taskId,
-          notice: {
-            title: "Failed twice",
-            text: "A task was tried twice and isn't done. Say whether to try again.",
-          },
-          named: title,
-        },
-        async (transaction) => {
-          hasEnded = await endTry(tried, ending, now, words, transaction);
-          if (!hasEnded) throw new NotEnded();
-        },
-      );
+      await askOwner(userId, taskId, title, async (transaction) => {
+        hasEnded = await endTry(tried, ending, now, words, transaction);
+        if (!hasEnded) throw new NotEnded();
+      });
     } catch (error) {
       if (!(error instanceof NotEnded)) throw error;
     }

@@ -8,7 +8,14 @@ import {
   UNKNOWN_TASK,
 } from "../db/work";
 import { couldTake, mayClaim, type Taker } from "./could-take";
-import { holderOf, issueOrNone, MOST_TRIES, stillHeld, type Who } from "./held";
+import {
+  askAgain,
+  holderOf,
+  issueOrNone,
+  MOST_TRIES,
+  stillHeld,
+  type Who,
+} from "./held";
 import { isReady, listReady, type TaskIssue, type TaskText } from "./linear";
 import { needsInWords } from "./needs";
 
@@ -69,6 +76,10 @@ export async function offering(who: Who) {
   return { taker, isOffered };
 }
 
+/** It's nobody's, Linear knows how its last try ended, and both tries are used up. */
+const hasNoTryLeft = ({ heldBy, isSettling, tried }: TaskNow) =>
+  !heldBy && !isSettling && tried.length >= MOST_TRIES;
+
 /** What a caller gets to know about a task in a list. Everything but `needs` is Linear's. */
 export function toTask(issue: TaskIssue, { needs }: Pick<TaskNow, "needs">) {
   return {
@@ -123,6 +134,8 @@ export async function listOffered(who: Who, limit: number, now = new Date()) {
   for (const issue of issues) {
     const task = known.get(issue.id) ?? UNKNOWN_TASK;
     if (await isOffered(issue, task)) offered.push(toTask(issue, task));
+    // Ready, and nobody may try it: then it waits for the owner, always.
+    else if (hasNoTryLeft(task)) await askAgain(who.userId, issue);
   }
   return {
     ...(held.length > 0 && {
