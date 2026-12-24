@@ -7,9 +7,11 @@ import {
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
+import { PROTECT_LOGIN, startFakeProtect } from "./fake-protect";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
 import { HIDE_ME } from "./hide-me";
+import { protectCases } from "./protect-cases";
 import { callsOf } from "./tool-case";
 import { unifiCases } from "./unifi-cases";
 
@@ -209,6 +211,19 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       sonos_leave_group: { room: "Living Room" },
       sonos_group_all_rooms: { room: "Kitchen" },
       sonos_ungroup_all_rooms: {},
+    },
+  },
+  {
+    service: "protect",
+    start() {
+      const { address, stop } = startFakeProtect();
+      return { fields: { address, ...PROTECT_LOGIN }, stop };
+    },
+    secrets: [PROTECT_LOGIN.password, HIDE_ME],
+    calls: {
+      ...callsOf(protectCases),
+      protect_take_snapshot: { camera: "Front Door" },
+      protect_open_talkback: { camera: "Front Door" },
     },
   },
 ];

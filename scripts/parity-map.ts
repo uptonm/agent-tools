@@ -541,6 +541,107 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     note: "Destructive, because it interrupts what is on, even though that comes back. No `--delete-after`: whoever calls it deletes the file. Takes sounds of up to 3 MB and 25 seconds, because a call may take 40.",
   },
   "sonos spotify-accounts list": { tool: "sonos_list_spotify_accounts" },
+  "protect cameras list": {
+    tool: "protect_list_cameras",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect cameras get": {
+    tool: "protect_get_camera",
+    note: "Stream links are hidden.",
+  },
+  "protect lights list": {
+    tool: "protect_list_lights",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect lights get": { tool: "protect_get_light" },
+  "protect sensors list": {
+    tool: "protect_list_sensors",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect sensors get": { tool: "protect_get_sensor" },
+  "protect doorlocks list": {
+    tool: "protect_list_doorlocks",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect doorlocks get": {
+    tool: "protect_get_doorlock",
+    note: "Tokens and credentials are hidden.",
+  },
+  "protect chimes list": {
+    tool: "protect_list_chimes",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect chimes get": { tool: "protect_get_chime" },
+  "protect viewers list": {
+    tool: "protect_list_viewers",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect viewers get": { tool: "protect_get_viewer" },
+  "protect bridges list": {
+    tool: "protect_list_bridges",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect bridges get": { tool: "protect_get_bridge" },
+  "protect liveviews list": {
+    tool: "protect_list_liveviews",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect liveviews get": { tool: "protect_get_liveview" },
+  "protect users list": {
+    tool: "protect_list_users",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect users get": { tool: "protect_get_user" },
+  "protect groups list": {
+    tool: "protect_list_groups",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect groups get": { tool: "protect_get_group" },
+  "protect ringtones list": {
+    tool: "protect_list_ringtones",
+    note: "Returns the main fields. `full` returns everything, as home did.",
+  },
+  "protect nvr info": {
+    tool: "protect_get_nvr",
+    note: "Passwords, keys and tokens are hidden.",
+  },
+  "protect events list": {
+    tool: "protect_list_events",
+    note: "A time it can't read is refused. home used the last hour instead.",
+  },
+  "protect events get": { tool: "protect_get_event" },
+  "protect events recent": {
+    tool: "protect_list_detections",
+    note: "A time it can't read is refused, as in protect_list_events.",
+  },
+  "protect snapshot": {
+    tool: "protect_take_snapshot",
+    note: "Read, because it changes nothing in Protect. Returns the picture. home saved a file.",
+  },
+  "protect cameras ptz": {
+    tool: "protect_move_camera",
+    note: "Destructive, because it replaces where the camera points. Sends Protect's own move request. home tried guesses and could report success when nothing moved.",
+  },
+  "protect cameras led": {
+    tool: "protect_set_infrared",
+    note: "Destructive, because it replaces a setting. Two tools: also protect_set_spotlight. Turning infrared on or off now sends the values Protect knows.",
+  },
+  "protect cameras talkback": {
+    tool: "protect_open_talkback",
+    note: "Also needs confirming over MCP.",
+  },
+  "protect lights on": {
+    tool: "protect_turn_on_light",
+    note: "Destructive, because it replaces the light's state. Brightness is turned into Protect's levels, 1 to 6. home sent the percentage as it was.",
+  },
+  "protect lights off": {
+    tool: "protect_turn_off_light",
+    note: "Destructive, because it replaces the light's state.",
+  },
+  "protect lights toggle": {
+    tool: "protect_toggle_light",
+    note: "Destructive, because it replaces the light's state.",
+  },
 };
 
 const REPLACED_BY_KEY_STORE =

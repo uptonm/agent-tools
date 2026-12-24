@@ -1,0 +1,94 @@
+import { ToolError } from "@agent-tools/internal";
+import { z } from "zod";
+import type { ProtectClient } from "../client";
+import { cameras, getToChange } from "./collections";
+
+export const DIRECTIONS = ["left", "right", "up", "down", "home"] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+
+/** About 10 degrees on a G4 PTZ. Protect allows up to 4095 at once. */
+const STEP = 1000;
+const SPEED = 50;
+
+const MOVES: Record<
+  Exclude<Direction, "home">,
+  { pan: number; tilt: number }
+> = {
+  left: { pan: -STEP, tilt: 0 },
+  right: { pan: STEP, tilt: 0 },
+  up: { pan: 0, tilt: STEP },
+  down: { pan: 0, tilt: -STEP },
+};
+
+const canMoveSchema = z.object({
+  featureFlags: z.object({ isPtz: z.literal(true) }),
+});
+
+export async function moveCamera(
+  client: ProtectClient,
+  ref: string,
+  direction: Direction,
+) {
+  const camera = await getToChange(client, cameras, ref);
+  if (!canMoveSchema.safeParse(camera).success) {
+    throw new ToolError("invalid_input", `${camera.name} can't pan or tilt.`);
+  }
+  if (direction === "home") {
+    await client.goToHomePosition(camera.id);
+  } else {
+    await client.move(camera.id, { ...MOVES[direction], speed: SPEED });
+  }
+  return { camera: camera.name, direction };
+}
+
+export const INFRARED_MODES = ["on", "off", "auto"] as const;
+
+/** The light a camera uses to see in the dark. */
+export async function setInfrared(
+  client: ProtectClient,
+  ref: string,
+  mode: (typeof INFRARED_MODES)[number],
+) {
+  const camera = await getToChange(client, cameras, ref);
+  await client.update("cameras", camera.id, {
+    ispSettings: { irLedMode: mode },
+  });
+  return { camera: camera.name, feature: "ir", state: mode };
+}
+
+const ledSettingsSchema = z.object({ ledSettings: z.looseObject({}) });
+
+/**
+ * The flood light, on cameras that have one. On the others `isEnabled` is the
+ * status light, which is all there is to switch.
+ */
+export async function setSpotlight(
+  client: ProtectClient,
+  ref: string,
+  isOn: boolean,
+) {
+  const camera = await getToChange(client, cameras, ref);
+  const settings = ledSettingsSchema.safeParse(camera).data?.ledSettings;
+  const hasFloodLight = settings !== undefined && "floodLed" in settings;
+  await client.update("cameras", camera.id, {
+    ledSettings: {
+      isEnabled: isOn,
+      ...(hasFloodLight ? { floodLed: isOn } : {}),
+    },
+  });
+  return {
+    camera: camera.name,
+    feature: hasFloodLight ? "flood light" : "status light",
+    state: isOn ? "on" : "off",
+  };
+}
+
+/** Opens two-way audio. The address only works on the home network. */
+export async function openTalkback(client: ProtectClient, ref: string) {
+  const camera = await getToChange(client, cameras, ref);
+  return {
+    camera: camera.name,
+    url: await client.talkbackUrl(camera.id),
+    hint: "Connect to this WebSocket from the home network and send AAC audio in ADTS frames.",
+  };
+}
