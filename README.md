@@ -6,13 +6,17 @@ One list of tools, usable from a CLI and from an MCP server. A hosted app, https
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js
-  app/             pages, and the API the CLI and MCP clients call
+  app/             pages, and the API the CLI and MCP clients call. Those in (modules) are inside the frame
   approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
-  auth/            clerk.ts (the only file that talks to Clerk), machine tokens
+  auth/            clerk.ts (the only file that asks Clerk who someone is), machine tokens
   connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
+  design/          how the site looks: tokens.css (every color and type style), fonts, icons, one file for each component
+  frame/           what stays around every page. modules.ts is the one list of the site's modules: a new one goes there
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
+  public/logos/    one file for each service
+  services/        how the site shows a service: its logo, and whether it's cloud or local
   call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
   tool-context.ts  the only values a connector's tools get: their own service's, to read
   settings.ts      the only file that reads the environment

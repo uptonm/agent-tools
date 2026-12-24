@@ -1,27 +1,26 @@
-import { ClerkProvider, UserButton } from "@clerk/nextjs";
-import type { Metadata } from "next";
-import Link from "next/link";
+import { ClerkProvider } from "@clerk/nextjs";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "./app.css";
+import "../design/base.css";
+import { fontVariables } from "../design/fonts";
+import "./clerk.css";
 
-export const metadata: Metadata = { title: "agent-tools" };
+export const metadata: Metadata = {
+  title: { default: "Agent Tools", template: "%s · Agent Tools" },
+};
+
+export const viewport: Viewport = {
+  // A browser can't read --bg-base here.
+  themeColor: "#121213",
+  // The tab bar and the header leave room for the notch themselves.
+  viewportFit: "cover",
+};
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark" className={fontVariables}>
       <body>
-        <ClerkProvider>
-          <nav>
-            <strong>agent-tools</strong>
-            <Link href="/approvals">Approvals</Link>
-            <Link href="/connectors">Connectors</Link>
-            <Link href="/machines">Machines</Link>
-            <Link href="/agents">Agents</Link>
-            <Link href="/activity">Activity</Link>
-            <UserButton />
-          </nav>
-          <main>{children}</main>
-        </ClerkProvider>
+        <ClerkProvider>{children}</ClerkProvider>
       </body>
     </html>
   );

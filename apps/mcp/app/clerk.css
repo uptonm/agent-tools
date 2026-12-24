@@ -1,0 +1,19 @@
+/* Clerk's own window, for managing the account, in our colors. */
+:root {
+  --clerk-color-background: var(--bg-panel);
+  --clerk-color-foreground: var(--text);
+  --clerk-color-muted: var(--bg-control);
+  --clerk-color-muted-foreground: var(--text-muted);
+  --clerk-color-neutral: var(--text-strong);
+  --clerk-color-primary: var(--accent);
+  --clerk-color-primary-foreground: var(--on-accent);
+  --clerk-color-input: var(--bg-base);
+  --clerk-color-input-foreground: var(--text);
+  --clerk-color-border: var(--border-strong);
+  --clerk-color-ring: var(--focus);
+  --clerk-color-danger: var(--danger);
+  --clerk-color-success: var(--success);
+  --clerk-color-warning: var(--warning);
+  --clerk-color-modal-backdrop: var(--scrim);
+  --clerk-font-family: var(--font-sans);
+}

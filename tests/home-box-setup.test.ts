@@ -868,7 +868,8 @@ test("without the server's client, only the way by hand is there, and nothing sa
   const back = stack.cloudflare.approve(agreed);
   await stack.deploy({});
   try {
-    const page = await seeAt(browser);
+    // Without the navigation, which has <details> of its own.
+    const [page = ""] = (await seeAt(browser)).match(/<main.*<\/main>/s) ?? [];
     expect(page).toContain("Check and save");
     expect(page).not.toMatch(/by hand|<details|Show what it will make/);
     expect(page).not.toMatch(/Server setup|isn't (set|available)/);

@@ -211,6 +211,10 @@ export async function listRequests(
   return rows.map(openRequest);
 }
 
+/** How many requests the owner can still decide about. */
+export const countWaiting = (userId: string): Promise<number> =>
+  db().$count(approvals, and(eq(approvals.userId, userId), isWaiting));
+
 /** What ended in the last day, newest first, and why the tool refused if it did. */
 export function listEnded(userId: string) {
   return db()

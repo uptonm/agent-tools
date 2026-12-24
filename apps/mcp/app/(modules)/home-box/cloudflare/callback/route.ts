@@ -1,0 +1,17 @@
+import { redirect } from "next/navigation";
+import { attempt } from "../../../../../attempt";
+import { requireOwner } from "../../../../../auth/clerk";
+import { finishRun } from "../../../../../home-box/setup/run";
+import { noticePath } from "../../../connectors/notice";
+
+/** What Vercel allows on every plan. The run gives up well before that: see run.ts. */
+export const maxDuration = 300;
+
+/** Where Cloudflare sends the browser back to. Makes everything, once, and only for whoever started it here. */
+export async function GET(request: Request): Promise<Response> {
+  const userId = await requireOwner();
+  const answer = new URL(request.url).searchParams;
+  const result = await attempt(() => finishRun(userId, answer));
+  const text = result.ok ? String(result.output) : result.error.message;
+  redirect(noticePath(userId, text, undefined, "/home-box"));
+}

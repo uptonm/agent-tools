@@ -1,0 +1,32 @@
+.header {
+  position: sticky;
+  /* Where the frame's panel starts. */
+  top: var(--page-top);
+  z-index: var(--layer-header);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  /* Below a phone's notch, when the page is opened from the home screen. */
+  min-height: calc(var(--bar) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) var(--space-10) 0 var(--space-16);
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--bg-base);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-ui-strong);
+  color: var(--text-strong);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: auto;
+}

@@ -1,0 +1,13 @@
+.count {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--count, var(--neutral-tint));
+  color: var(--on-count, var(--text));
+  font: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+}

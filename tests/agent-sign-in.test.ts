@@ -567,7 +567,7 @@ test.each(["jwt", "opaque"] as const)(
       const isOut = [307, 401, 404].includes(response.status);
       expect([path, isOut]).toEqual([path, true]);
       const text = await response.text();
-      expect(text).not.toContain("<h1>");
+      expect(text).not.toContain("<h1");
       expect(text).not.toContain("a sound");
     }
     await press("Save", id, { linear: "off" });

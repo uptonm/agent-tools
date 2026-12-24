@@ -1,0 +1,60 @@
+import type { IconName } from "../design/icon";
+
+/** One part of Agent Tools, with its own page. */
+export interface Module {
+  label: string;
+  path: string;
+  icon: IconName;
+}
+
+const approvals: Module = {
+  label: "Approvals",
+  path: "/approvals",
+  icon: "inbox",
+};
+const activity: Module = {
+  label: "Activity",
+  path: "/activity",
+  icon: "activity",
+};
+const connectors: Module = {
+  label: "Connectors",
+  path: "/connectors",
+  icon: "grid",
+};
+const agents: Module = { label: "Agents", path: "/agents", icon: "bot" };
+const homeConnection: Module = {
+  label: "Home Connection",
+  path: "/home-box",
+  icon: "home",
+};
+const machines: Module = {
+  label: "Machines",
+  path: "/machines",
+  icon: "laptop",
+};
+
+/** Add a new module here. The sidebar shows it, and phones do under More. */
+export const SECTIONS: readonly {
+  title?: string;
+  modules: readonly Module[];
+}[] = [
+  { modules: [approvals, activity] },
+  { title: "Workspace", modules: [connectors, agents] },
+  { title: "Infrastructure", modules: [homeConnection, machines] },
+];
+
+/** The ones a phone keeps in reach. With More, five is the most that fits. */
+export const TABS: readonly Module[] = [
+  approvals,
+  connectors,
+  agents,
+  activity,
+];
+
+export const MORE: readonly Module[] = SECTIONS.flatMap(
+  ({ modules }) => modules,
+).filter((module) => !TABS.includes(module));
+
+/** The module whose waiting requests the navigation counts. */
+export const COUNTED = approvals;

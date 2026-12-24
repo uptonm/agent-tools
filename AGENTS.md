@@ -6,7 +6,7 @@
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
 
-1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`.
+1. **Name it.** Add `"acme"` to `Service` in `packages/internal/key-store/key-store.ts`, and its logo as `apps/mcp/public/logos/acme.svg`: one shape without a color, with the empty space around it that the others have, its name as `<title>`, and a line in `LICENSES.md` there.
 2. **Declare what it needs** in `packages/acme/connect.ts`: one entry in `fields` for each value the user has to give.
    - `kind: "secret"` is never shown again once saved. `kind: "setting"` is. `kind: "switch"` is a checkbox, and `"yes"` when it's on.
    - `required: true` makes it a `string` in the code, and tools fail with `missing_key` without it.
