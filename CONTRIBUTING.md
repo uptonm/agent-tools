@@ -11,7 +11,7 @@ Mike reviews by these texts, often several in a row and weeks later. So half a m
 3. **What changes,** as somebody notices it. A few plain sentences.
 4. **Test coverage, before and after.** First how much of the changed code runs in a test. That says more than the number for all code.
 
-CI checks this before anything else. If a part is missing, it fails within seconds and names it.
+CI checks this before anything else. If a part is missing, it names it and stops within seconds.
 
 ## Make it with one command
 
@@ -24,22 +24,25 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 
 `what.md` is the part "What changes", in your words. The command makes the other three, pushes the branch, opens the pull request, and adds its link to the issues. It stops before that if a section or an issue doesn't exist.
 
-- **Look at it first** with `--try <folder>`. It then only writes the text and its files there. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
-- **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays. This also works after the merge, for a proof that wasn't ready in time.
-- **On a machine that others use too,** `--queue <command>` has the heavy work wait for its turn.
-- **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too.
+It compares with the branch that the pull request goes into. That's `main`, or what you say with `--base next` when you open it. The text names it. It pushes only the commit that it's about, and never to `main` or `next`.
 
-It needs `bwrap`, and `gh` and `agent-tools` signed in. If there's no browser for the pictures, it says how to install one.
+- **Look at it first** with `--try <folder>`. It then only writes the text and its files there. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
+- **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
+- **On a machine that others use too,** the heavy work waits for its turn by itself. `--queue <command>` names another way to wait.
+- **Stop it** whenever you like. Everything that it started ends with it.
+- **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too, and so do both.
+
+It needs `bwrap`, and `gh` and `agent-tools` signed in. For Linear it uses the released `agent-tools`, not the one in your checkout. If there's no browser for the pictures, it says how to install one.
 
 By hand works too: fill in the template. Leave nothing empty.
 
 ## How the pictures are made
 
-The command builds both versions: the commit on `main` that the branch started from, and the branch. Each runs on its own with the tests' fakes, the same made-up data and the same time, and without a network. So nothing of anybody's own is ever in a picture.
+The command builds both versions: the commit that the branch started from, and the branch. Each runs on its own with the tests' fakes, the same made-up data and the same time, and without a network or your settings. So nothing of anybody's own is ever in a picture.
 
-A page is only shown if somebody could see a difference. The text says how many were compared.
+A page is only shown if somebody could see a difference. The text says how many were compared, and names each that couldn't be. If a page doesn't open in the new version, the command stops and says what's there instead.
 
-**Add a page:** a new page needs a line in [`pages.ts`](scripts/pull-request/pictures/pages.ts), and a test fails without one. If it shows something new, add made-up data for it in [`data.ts`](scripts/pull-request/sample/data.ts).
+**Add a page:** a new page needs a line in [`pages.ts`](scripts/pull-request/pictures/pages.ts), and a test fails without one. If it shows something new, add made-up data for it in [`data.ts`](scripts/pull-request/sample/data.ts). When that data doesn't fit a table any more, the text says so.
 
 **What the made-up data can't show,** you can photograph yourself. Put the pictures in a folder, as `Agents.before.png`, `Agents.after.png` and `Agents, phone.after.png`, and add `--pictures <folder>`. They come first, and the command leaves out its own picture of a page with the same name. Never sign in anywhere for that, and never show real data.
 
@@ -51,7 +54,7 @@ Run the same command. It then says that all pages are the same, and that's worth
 
 ## How the coverage is measured
 
-Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about ten minutes, and about twice that the first time, because `main` has to be measured once for each commit.
+Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about ten minutes, and about twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
 
 What only runs in a browser counts as not tested, because no test has one.
 

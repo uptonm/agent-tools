@@ -1,12 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, normalize } from "node:path";
-import { REPO } from "./repo";
+import { GITHUB, REPO } from "./repo";
 
 /**
  * Which spec and which issues a pull request belongs to. Without any
  * dependencies, because the check runs before they're installed.
  */
-const FILES = "https://github.com/uptonm/agent-tools/blob";
 const ISSUES = "https://linear.app/uptonm/issue";
 
 /** Where the rules for work on the repo itself are, which has no spec. */
@@ -57,7 +56,7 @@ export function findSection(place: string): Section {
 export const placesIn = (text: string): string[] =>
   Array.from(
     text.matchAll(
-      /https:\/\/github\.com\/uptonm\/agent-tools\/blob\/[^/\s]+\/([^\s)#]+#[^\s)]+)/g,
+      new RegExp(`${GITHUB}/blob/[^/\\s]+/([^\\s)#]+#[^\\s)]+)`, "g"),
     ),
     ([, place = ""]) => decodeURIComponent(place),
   );
@@ -79,7 +78,7 @@ export interface Issue {
 
 /** At this commit, so that the link still leads there after the spec has changed. */
 const linkTo = ({ path, anchor }: Section, commit: string) =>
-  `${FILES}/${commit}/${path}#${anchor}`;
+  `${GITHUB}/blob/${commit}/${path}#${anchor}`;
 
 export function writeLinks(
   sections: Section[],

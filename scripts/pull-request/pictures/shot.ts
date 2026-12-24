@@ -8,19 +8,27 @@ export type Size = keyof typeof SIZES;
 /** Twice as sharp, as on most screens. */
 export const SCALE = 2;
 
-/** One thing on a page that somebody can see: a text, a picture or something to press. In CSS pixels. */
-export interface Piece {
-  kind: "text" | "picture" | "control";
-  text: string;
+/** A place on a page. In CSS pixels. */
+export interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
+/** One thing on a page that somebody can see: a text, a picture or something to press. */
+export interface Piece extends Box {
+  kind: "text" | "picture" | "control";
+  text: string;
+}
+
+/** For a page that this version doesn't have. */
+export const NO_PAGE = "there's no such page";
+
 export interface Shot {
   name: string;
   size: Size;
-  /** Undefined when this version has no such page. */
-  picture?: { file: string; pieces: Piece[]; isNotFound: boolean };
+  picture?: { file: string; pieces: Piece[] };
+  /** Why there's no picture: NO_PAGE, or what came instead. */
+  missing?: string;
 }

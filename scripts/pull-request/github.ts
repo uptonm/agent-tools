@@ -1,5 +1,4 @@
-import { $ } from "bun";
-import { REPO } from "./repo";
+import { ask, git } from "./repo";
 
 /** The pull request on GitHub, through `gh` and its sign-in. */
 
@@ -8,9 +7,14 @@ export interface PullRequest {
   url: string;
   title: string;
   body: string;
-  /** The commit on main that it became. Undefined while it's open. */
+  /** The branch it goes into. */
+  base: string;
+  /** The commit there that it became. Undefined while it's open. */
   mergedAs?: string;
 }
+
+const FIELDS =
+  "number,url,title,body,state,baseRefName,headRefOid,mergeCommit" as const;
 
 /**
  * The open one of a branch. Or the one that this commit was merged with,
@@ -20,30 +24,40 @@ export async function findPullRequest(
   branch: string,
   commit: string,
 ): Promise<PullRequest | undefined> {
-  const found: (Omit<PullRequest, "mergedAs"> & {
+  const found: (Pick<PullRequest, "number" | "url" | "title" | "body"> & {
     state: "OPEN" | "MERGED" | "CLOSED";
+    baseRefName: string;
     headRefOid: string;
     mergeCommit: { oid: string } | null;
-  })[] =
-    await $`gh pr list --state all --head ${branch} --json number,url,title,body,state,headRefOid,mergeCommit`
-      .cwd(REPO)
-      .json();
+  })[] = JSON.parse(
+    await ask([
+      ...["gh", "pr", "list", "--state", "all"],
+      ...["--head", branch, "--json", FIELDS],
+    ]),
+  );
   const request =
     found.find(({ state }) => state === "OPEN") ??
     found.find(
       ({ state, headRefOid }) => state === "MERGED" && headRefOid === commit,
     );
   if (!request) return undefined;
-  const { number, url, title, body, mergeCommit } = request;
-  return { number, url, title, body, mergedAs: mergeCommit?.oid };
+  const { number, url, title, body, baseRefName, mergeCommit } = request;
+  return {
+    ...{ number, url, title, body, base: baseRefName },
+    mergedAs: mergeCommit?.oid,
+  };
 }
 
 async function send(method: "POST" | "PATCH", path: string, values: object) {
-  const input = Buffer.from(JSON.stringify(values));
-  const answer =
-    await $`gh api --method ${method} repos/{owner}/{repo}/${path} --input - < ${input}`
-      .cwd(REPO)
-      .json();
+  const answer = JSON.parse(
+    await ask(
+      [
+        ...["gh", "api", "--method", method],
+        ...[`repos/{owner}/{repo}/${path}`, "--input", "-"],
+      ],
+      JSON.stringify(values),
+    ),
+  );
   return { number: answer.number, url: answer.html_url };
 }
 
@@ -58,6 +72,34 @@ export const openPullRequest = (branch: string, base: string, text: Text) =>
 export const changePullRequest = (number: number, text: Text) =>
   send("PATCH", `pulls/${number}`, text);
 
-export const pushBranch = async (branch: string) => {
-  await $`git push --quiet origin HEAD:refs/heads/${branch}`.cwd(REPO);
-};
+/** Others build on these. GitHub can't protect them on our plan, so this is what does. */
+const SHARED = ["main", "next"];
+
+interface Push {
+  commit: string;
+  branch: string;
+  base: string;
+}
+
+/** Is that commit still to be pushed? Throws when this command mustn't do it. */
+export async function needsPush({ commit, branch, base }: Push) {
+  const place = `refs/heads/${branch}`;
+  if (branch === base) {
+    throw new Error(`Switch to a branch of your own. This is ${base} itself.`);
+  }
+  const there = await git("ls-remote", "origin", place);
+  if (there.startsWith(commit)) return false;
+  if (SHARED.includes(branch)) {
+    throw new Error(
+      `This command never pushes to ${branch}. Push ${commit.slice(0, 7)} there yourself first.`,
+    );
+  }
+  return true;
+}
+
+/** Only this commit, whatever is checked out by now. Never over what somebody else pushed. */
+export async function pushBranch(push: Push): Promise<void> {
+  if (!(await needsPush(push))) return;
+  const { commit, branch } = push;
+  await git("push", "--quiet", "origin", `${commit}:refs/heads/${branch}`);
+}

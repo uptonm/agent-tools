@@ -9,6 +9,8 @@ export interface PagePlan {
   /** Undefined when this version has no such page. */
   path: string | ((database: Pool) => Promise<string | undefined>);
   state: State;
+  /** For the page about an address that has none. */
+  isNotFound?: boolean;
 }
 
 /** The newest request with this status. */
@@ -84,7 +86,10 @@ export const PAGES: readonly PagePlan[] = [
   },
   { name: "Sign in again", path: "/renew?failed=1", state: "new" },
   { name: "Not allowed", path: "/not-allowed", state: "new" },
-  { name: "Not found", path: "/nothing/here", state: "new" },
+  {
+    ...{ name: "Not found", path: "/nothing/here", state: "new" },
+    isNotFound: true,
+  },
   { name: "Privacy", path: "/privacy", state: "new" },
   { name: "Terms", path: "/terms", state: "new" },
 

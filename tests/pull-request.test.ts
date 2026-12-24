@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { layOut, pageOf, withAddresses } from "../scripts/pull-request/blocks";
-import { withoutChance } from "../scripts/pull-request/chance";
+import { withoutChance, withoutPaths } from "../scripts/pull-request/chance";
 import { problemsOf } from "../scripts/pull-request/check";
 import {
   changedLines,
@@ -12,8 +12,9 @@ import {
 } from "../scripts/pull-request/coverage/compare";
 import { countIn } from "../scripts/pull-request/coverage/count";
 import { joinRuns, linesOf } from "../scripts/pull-request/coverage/lines";
-import { TEST } from "../scripts/pull-request/coverage/measure";
+import { failedIn, TEST } from "../scripts/pull-request/coverage/measure";
 import { rangesOf } from "../scripts/pull-request/coverage/write";
+import { addressIn, type Kept } from "../scripts/pull-request/keep";
 import {
   anchorOf,
   findSection,
@@ -30,6 +31,7 @@ import {
   fill,
   PARTS,
   readText,
+  replaceWords,
   type Text,
   writeText,
 } from "../scripts/pull-request/template";
@@ -49,6 +51,7 @@ const LINKS = writeLinks(
 );
 
 const complete = (commit = COMMIT): Text => ({
+  above: "",
   links: fill("", LINKS, commit),
   changes: "An agent starts with a preset.",
   pictures: fill("", "49 pages compared: all the same.", commit),
@@ -138,6 +141,8 @@ test("the step in CI fails without a part, before anything is installed", async 
   expect(ci.indexOf("pull-request/check.ts")).toBeLessThan(
     ci.indexOf("bun ci"),
   );
+  // The other jobs would cost minutes for a run that can't pass any more.
+  expect(ci).toContain('gh run cancel "$GITHUB_RUN_ID"; exit 1;');
 });
 
 test("the command replaces only what it made itself", () => {
@@ -151,12 +156,21 @@ test("the command replaces only what it made itself", () => {
   expect(fill("<!-- pictures: … -->\nBy hand", "Made", COMMIT)).toMatch(
     /Made[\s\S]+By hand$/,
   );
-  // Headings that the template doesn't have, also in a block of code.
-  const { changes } = readText(
-    "Hello\n\n## What changes\n\nThis\n\n## Notes\n\n```\n## Spec and issues\n```\n",
-  );
-  expect(changes).toContain("Hello");
-  expect(changes).toContain("## Notes\n\n```\n## Spec and issues\n```");
+});
+
+test("new words leave what somebody else added", () => {
+  const notes = "## Notes\n\n~~~\n## Spec and issues\n~~~";
+  const body = `Hello\n\n## What changes\n\nThis\n\n${notes}\n\n## Tests\n\nAll\n`;
+  const text = readText(body);
+  expect(text.above).toBe("Hello\n\n");
+  expect(text.links).toBe("");
+  expect(writeText(text)).toBe(body);
+  // The note above it, and a heading that the new words don't have.
+  const changes = replaceWords(text.changes, "That\n\n## Tests\n\nSome\n");
+  expect(changes).toBe(`That\n\n## Tests\n\nSome\n\n${notes}`);
+  expect(replaceWords(changes, "That\n\n## Tests\n\nSome\n")).toBe(changes);
+  // From before there was a template.
+  expect(readText("Fixes a bug").changes).toBe("Fixes a bug\n");
 });
 
 test("the links lead to the section at that commit, and never close an issue", () => {
@@ -290,8 +304,8 @@ test("the CLI's changes are shown once, however many commands have them", () => 
     ...help("github get-pull", "--confirm  Do it"),
     ...help("google send-mail", "--confirm  Do it"),
   };
-  const { summary, blocks } = compareOutput(before, after);
-  expect(summary).toContain("4 commands of the CLI compared");
+  const { summary, blocks } = compareOutput(before, after, "main");
+  expect(summary).toContain("4 commands of the CLI compared with `main`");
   expect(summary).toContain("4 print something else");
   expect(blocks.map(({ title }) => title)).toEqual([
     "1 new tool",
@@ -301,30 +315,49 @@ test("the CLI's changes are shown once, however many commands have them", () => 
     "<code>agent-tools linear</code>",
   ]);
   expect(blocks[3]?.text).toContain("- --confirm  Yes\n+ --confirm  Do it");
-  expect(compareOutput(before, before).summary).toContain("all the same");
+  expect(compareOutput(before, before, "main").summary).toContain(
+    "all the same",
+  );
 });
 
 test("the pictures say how many pages are the same", () => {
-  expect(writeComparison({ pages: 41, differences: [] })).toEqual({
+  const nothing = { pages: 41, differences: [], notCompared: [] };
+  expect(writeComparison(nothing, "next")).toEqual({
     summary:
-      "**41 pages compared, each on a desktop and on a phone, with made-up data: all the same.**",
+      "**41 pages compared with `next`, each on a desktop and on a phone, with made-up data: all the same.**",
     blocks: [],
   });
-  const { summary, blocks } = writeComparison({
-    pages: 41,
-    differences: [
-      { name: "Moved", size: "phone", kind: "moved", share: 0, before: "a" },
-      { name: "New", size: "phone", kind: "new", share: 1, after: "b.webp" },
-      {
-        ...{ name: "Agents", size: "desktop", kind: "changed", share: 0.2 },
-        ...{ before: "c.webp", after: "d.webp" },
-      },
-    ],
-  });
+  const goesOn = false;
+  const { summary, blocks } = writeComparison(
+    {
+      pages: 41,
+      differences: [
+        {
+          ...{ name: "Moved", size: "phone", kind: "moved", share: 0 },
+          ...{ before: "a.webp", after: "a.webp", goesOn },
+        },
+        {
+          ...{ name: "New", size: "phone", kind: "new", share: 1 },
+          ...{ after: "b.webp", goesOn: true },
+        },
+        {
+          ...{ name: "Agents", size: "desktop", kind: "changed", share: 0.2 },
+          ...{ before: "c.webp", after: "d.webp", goesOn },
+        },
+      ],
+      notCompared: [{ name: "Activity", why: "it answers 500" }],
+    },
+    "main",
+  );
+  // What didn't open isn't the same.
+  expect(summary).toStartWith("**40 pages compared with `main`");
   expect(summary).toContain("1 is new, 1 looks different");
-  expect(summary).toContain("38 look the same");
+  expect(summary).toContain("37 look the same");
   expect(summary).toContain("Things only moved on: Moved.");
+  expect(summary).toContain("- Activity: it answers 500");
   expect(blocks.map(({ title }) => title)).toEqual(["New", "Agents"]);
+  expect(blocks[0]?.text).toContain("only the first part");
+  expect(blocks[1]?.text).not.toContain("only the first part");
 });
 
 test("marks next to each other become one, and the cut has them all", () => {
@@ -404,70 +437,175 @@ test("only changed lines of code count for the first number", () => {
   ]);
 });
 
-test("pictures are kept next to the branches, and old ones go", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "kept-pictures-"));
-  const [origin, repo, files, bin] = ["origin", "repo", "files", "bin"].map(
-    (name) => join(folder, name),
-  ) as [string, string, string, string];
-  await $`git init --quiet --bare ${origin}`;
+/** Two repos: one that stands for GitHub, and a clone. And a `gh` that says what it's told. */
+async function withRepos(
+  gh: string,
+  work: (place: {
+    folder: string;
+    origin: string;
+    repo: string;
+    /** Runs code in that clone, in a process of its own, because the command works where it's called. */
+    run: (module: string, code: string) => Promise<unknown>;
+  }) => Promise<void>,
+) {
+  const folder = await mkdtemp(join(tmpdir(), "pull-request-"));
+  const [origin, repo, bin] = ["origin", "repo", "bin"].map((name) =>
+    join(folder, name),
+  ) as [string, string, string];
+  await $`git init --quiet --bare --initial-branch main ${origin}`;
   await $`git clone --quiet ${origin} ${repo}`.quiet();
   await $`git -C ${repo} config user.name Test && git -C ${repo} config user.email test@example.com`;
-  await mkdir(files);
-  await Bun.write(join(files, "a.webp"), "first");
-  // Says of each branch when its pull request was closed.
   await mkdir(bin);
-  await Bun.write(
-    join(bin, "gh"),
-    `#!/bin/sh
-case "$*" in
-  *"--head old "*) echo '[{"closedAt":"2026-01-01T00:00:00Z"}]' ;;
-  *"--head open "*) echo '[{"closedAt":null}]' ;;
-  *) echo '[]' ;;
-esac
-`,
-  );
+  await Bun.write(join(bin, "gh"), `#!/bin/sh\necho '${gh}'\n`);
   await chmod(join(bin, "gh"), 0o755);
-  /** In a process of its own, because it works in the folder that it's called in. */
-  const run = async (code: string) => {
-    const keep = JSON.stringify(join(REPO, "scripts/pull-request/keep.ts"));
-    const text = `const { keepFiles, removeOld } = await import(${keep}); console.log(JSON.stringify(${code}));`;
+  const run = (module: string, code: string) => {
+    const path = JSON.stringify(join(REPO, "scripts/pull-request", module));
+    const text = `const it = await import(${path}); console.log(JSON.stringify(await (${code}).catch(({ message }) => message)) ?? "null");`;
     return $`bun -e ${text}`
       .cwd(repo)
       .env({ ...process.env, PATH: `${bin}:${process.env.PATH}` })
       .json();
   };
-  const keepFor = (branch: string) =>
-    run(
-      `await keepFiles(${JSON.stringify(files)}, "${branch}", "abc").then((kept) => ({ ...kept, at: kept.addressOf("a.webp"), page: kept.addressOf("more.md") }))`,
-    );
   try {
-    const first = await keepFor("open");
-    expect(first).toMatchObject({ files: 1, bytes: 5 });
-    const [, commit = ""] =
-      first.at.match(/\/blob\/(\w{40})\/a\.webp\?raw=true$/) ?? [];
-    expect(first.page).toEndWith(`/blob/${commit}/more.md`);
-    expect(await $`git -C ${origin} show ${commit}:a.webp`.text()).toBe(
-      "first",
-    );
+    await work({ folder, origin, repo, run });
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+}
+
+test("pictures are kept next to the branches, and old ones go", async () => {
+  // Says of each branch when its pull request was closed.
+  const requests = [
+    { headRefName: "old", closedAt: "2026-01-01T00:00:00Z" },
+    { headRefName: "open", closedAt: null },
+    { headRefName: "open", closedAt: "2026-01-01T00:00:00Z" },
+  ];
+  await withRepos(JSON.stringify(requests), async ({ folder, origin, run }) => {
+    const files = join(folder, "files");
+    await mkdir(files);
+    const commit = () =>
+      run("keep.ts", `it.commitFiles(${JSON.stringify(files)}, "Pictures")`);
+    expect(await commit()).toEqual({ files: 0, bytes: 0 });
+    const keepFor = async (branch: string) => {
+      const kept = (await commit()) as Kept;
+      await run("keep.ts", `it.sendFiles("${kept.at}", "${branch}")`);
+      return kept;
+    };
+    await Bun.write(join(files, "a.webp"), "first");
+    const { at = "", ...size } = await keepFor("open");
+    expect(size).toEqual({ files: 1, bytes: 5 });
+    expect(await $`git -C ${origin} show ${at}:a.webp`.text()).toBe("first");
+    expect(addressIn(at, "a.webp")).toEndWith(`/blob/${at}/a.webp?raw=true`);
+    expect(addressIn(at, "more.md")).toEndWith(`/blob/${at}/more.md`);
 
     await Bun.write(join(files, "a.webp"), "second");
-    await keepFor("open");
-    await keepFor("old");
+    for (const branch of ["open", "old", "nobody"]) await keepFor(branch);
     const refs = () =>
-      $`git -C ${origin} for-each-ref --format=${"%(refname)"}`.text();
-    expect(await refs()).toBe("refs/pictures/old\nrefs/pictures/open\n");
+      $`git -C ${origin} for-each-ref --format=${"%(refname:lstrip=2)"}`.text();
+    expect(await refs()).toBe("nobody\nold\nopen\n");
     // Without the first ones, or a branch would carry all it ever had.
     expect(
       await $`git -C ${origin} rev-list --count refs/pictures/open`.text(),
     ).toBe("1\n");
-    await $`git clone --quiet ${origin} ${join(folder, "clone")}`.quiet();
-    expect(await $`git -C ${join(folder, "clone")} for-each-ref`.text()).toBe(
-      "",
-    );
+    const clone = join(folder, "clone");
+    await $`git clone --quiet ${origin} ${clone}`.quiet();
+    expect(await $`git -C ${clone} for-each-ref`.text()).toBe("");
 
-    expect(await run("await removeOld()")).toEqual(["old"]);
-    expect(await refs()).toBe("refs/pictures/open\n");
-  } finally {
+    expect(await run("keep.ts", "it.removeOld()")).toEqual(["old"]);
+    expect(await refs()).toBe("nobody\nopen\n");
+  });
+});
+
+test("it never pushes to a branch that others build on, and only the commit it's about", async () => {
+  await withRepos("[]", async ({ origin, repo, run }) => {
+    const commit = async (text: string) => {
+      await $`git -C ${repo} commit --quiet --allow-empty -m ${text}`;
+      return (await $`git -C ${repo} rev-parse HEAD`.text()).trim();
+    };
+    const push = (commit: string, branch: string, base: string) =>
+      run(
+        "github.ts",
+        `it.pushBranch(${JSON.stringify({ commit, branch, base })})`,
+      );
+    const refs = () =>
+      $`git -C ${origin} for-each-ref --format=${"%(refname:short) %(objectname)"}`.text();
+    const first = await commit("First");
+    await commit("Made while the pictures were taken");
+
+    expect(await push(first, "main", "next")).toContain("never pushes to main");
+    expect(await push(first, "next", "main")).toContain("never pushes to next");
+    expect(await push(first, "mine", "mine")).toContain("Switch to a branch");
+    expect(await refs()).toBe("");
+    expect(await push(first, "mine", "main")).toBeNull();
+    expect(await refs()).toBe(`mine ${first}\n`);
+
+    // Somebody may have a pull request from next. Its text is fine once the commit is there.
+    await $`git -C ${repo} push --quiet origin ${first}:refs/heads/next`.quiet();
+    expect(await push(first, "next", "main")).toBeNull();
+  });
+});
+
+// Pictures and coverage are only made on Linux, and that has flock.
+test.skipIf(process.platform !== "linux")(
+  "what it started ends with it, however it ends",
+  async () => {
+    const folder = await mkdtemp(join(tmpdir(), "stop-"));
+    const isThere = (pid: number) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    const runs = JSON.stringify(join(REPO, "scripts/pull-request/runs.ts"));
+    for (const signal of ["SIGTERM", "SIGKILL"] as const) {
+      const file = join(folder, signal);
+      // The second one waits for its turn.
+      const command = Bun.spawn([
+        ...["bun", "-e"],
+        `const { start } = await import(${runs});
+      for (const each of [1, 2]) start(["flock", ${JSON.stringify(`${file}.turn`)}, "sh", "-c", 'echo $$ >> "$0"; sleep 60', ${JSON.stringify(file)}], { stdio: ["pipe", "ignore", "ignore"] });
+      await Bun.sleep(60_000);`,
+      ]);
+      let pid = 0;
+      while (!pid) {
+        await Bun.sleep(20);
+        pid = Number(
+          await Bun.file(file)
+            .text()
+            .catch(() => ""),
+        );
+      }
+      expect(isThere(pid)).toBe(true);
+      command.kill(signal);
+      await command.exited;
+      while (isThere(pid)) await Bun.sleep(20);
+      await Bun.sleep(200);
+      // The other one didn't get its turn after that.
+      expect(await Bun.file(file).text()).toBe(`${pid}\n`);
+    }
     await rm(folder, { recursive: true });
-  }
+  },
+);
+
+test("a failed test is known by its file", () => {
+  const log = `
+tests/one.test.ts:
+error: expect(received).toBe(expected)
+(fail) one is (one) [1.20ms]
+
+tests/two.test.ts:
+(pass) two is two
+(fail) two > is 2
+`;
+  expect(failedIn(log)).toEqual([
+    { file: "tests/one.test.ts", name: "one is (one)" },
+    { file: "tests/two.test.ts", name: "two > is 2" },
+  ]);
+});
+
+test("no path of this machine gets into a text", () => {
+  expect(withoutPaths("No /home/mike/x/run-1/a.png. See /agents/new")).toBe(
+    "No …/a.png. See /agents/new",
+  );
 });

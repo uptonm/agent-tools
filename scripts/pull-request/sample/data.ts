@@ -13,6 +13,8 @@ interface Place {
   database: Pool;
   clients: Awaited<ReturnType<typeof createClients>>;
   stack: LocalStack;
+  /** Gets what this version has no table or column for. */
+  unfit: Set<string>;
 }
 
 const id = (number: number) =>
@@ -36,7 +38,7 @@ type Value = string | number | boolean | null | object | undefined;
  * out, because it can't show it either.
  */
 async function insert(
-  database: Pool,
+  { database, unfit }: Pick<Place, "database" | "unfit">,
   table: string,
   rows: Record<string, Value>[],
 ) {
@@ -45,8 +47,14 @@ async function insert(
     [table],
   );
   const known = new Set<string>(columns.map(({ name }) => name));
-  if (known.size === 0) return;
+  if (known.size === 0) {
+    unfit.add(table);
+    return;
+  }
   for (const row of rows) {
+    for (const name of Object.keys(row)) {
+      if (!known.has(name)) unfit.add(`${table}.${name}`);
+    }
     const cells = Object.entries(row).filter(([name]) => known.has(name));
     const values: unknown[] = [];
     const places = cells.map(([, value]) => {
@@ -66,21 +74,16 @@ async function insert(
 type Levels = Partial<Record<string, Level>>;
 
 /** Each version divides its connectors in its own way, so its own list says for what there's a level. */
-async function saveLevels(
-  { repo, database }: Place,
-  agent: string,
-  levels: Levels,
-) {
+async function saveLevels(place: Place, agent: string, levels: Levels) {
+  const { repo } = place;
   const { connectors } = await import(`${repo}/packages/catalog/index.ts`);
   const { partsOf } = await import(`${repo}/packages/internal/index.ts`);
   for (const connector of connectors) {
     const { service } = connector;
     const level = levels[service] ?? "off";
-    await insert(database, "agent_levels", [
-      { agent_id: agent, service, level },
-    ]);
+    await insert(place, "agent_levels", [{ agent_id: agent, service, level }]);
     await insert(
-      database,
+      place,
       "agent_part_levels",
       partsOf(connector).map((part: { id: string }) => ({
         agent_id: agent,
@@ -291,13 +294,13 @@ export async function fillWithData(place: Place) {
   await database.query(
     "update machines set name = 'little-server', system = 'linux', created_at = now() - interval '21 days'",
   );
-  await insert(database, "machines", MACHINES);
-  await insert(database, "agents", AGENTS);
-  await insert(database, "refused_agents", REFUSED);
+  await insert(place, "machines", MACHINES);
+  await insert(place, "agents", AGENTS);
+  await insert(place, "refused_agents", REFUSED);
   for (const [agent, levels] of Object.entries(LEVELS)) {
     await saveLevels(place, agent, levels);
   }
-  await insert(database, "activity", CALLS);
+  await insert(place, "activity", CALLS);
   await askForChanges(place);
   // An agent was only now seen because it asked.
   for (const { id: agent, last_seen_at } of AGENTS) {

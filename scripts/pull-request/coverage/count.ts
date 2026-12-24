@@ -9,9 +9,9 @@ import { createInstrumenter, type FileMap } from "istanbul-lib-instrument";
  */
 
 const CODE = new Bun.Glob("{apps,packages,scripts}/**/*.{ts,tsx}");
-/** Not written here, or made from something else. */
+/** Not written here, or made from something else, such as the settings for a build without types. */
 const LEFT_OUT =
-  /node_modules|\.next\/|\.d\.ts$|^packages\/design-kit\/(export|built)\//;
+  /node_modules|\.next\/|\.d\.ts$|^packages\/design-kit\/(export|built)\/|^apps\/mcp\/(app|next)\.config\.ts$/;
 
 /** Next reads these without running the file, so they have to stay as they are. */
 const FOR_NEXT =

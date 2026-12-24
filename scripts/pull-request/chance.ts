@@ -21,3 +21,10 @@ export const withoutChance = (text: string) =>
     (all, [pattern, same]) => all.replaceAll(new RegExp(pattern, "g"), same),
     text,
   );
+
+/** A path on this machine is nobody's business in a pull request. Only its end stays. */
+export const withoutPaths = (text: string) =>
+  text.replaceAll(
+    /(?<![\w.:/])\/(?:home|root|tmp|var|Users|private)\/[^\s"'`<>(),:]*/g,
+    (path) => `…/${path.split("/").at(-1)}`,
+  );

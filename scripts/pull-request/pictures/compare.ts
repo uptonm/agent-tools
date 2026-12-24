@@ -1,34 +1,39 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Browser, Page } from "playwright-core";
 import { inParallel } from "../in-parallel";
 import { sameOrder } from "../same-order";
-import { type Piece, SCALE, type Shot, type Size } from "./shot";
+import { draw, openForFiles, urlOf } from "./files";
+import {
+  type Box,
+  NO_PAGE,
+  type Piece,
+  SCALE,
+  type Shot,
+  type Size,
+} from "./shot";
 
 /** Finds what differs between two pictures of a page, marks it, and cuts out where it is. */
-
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 export interface Difference {
   name: string;
   size: Size;
   /** `moved` is when everything is still there, only somewhere else. */
-  kind: "new" | "gone" | "changed" | "moved";
+  kind: "new" | "changed" | "moved";
   /** How much of what's on the page differs, from 0 to 1. */
   share: number;
   /** File names. One is missing when that version has no such page. */
   before?: string;
   after?: string;
+  /** The page is longer than its picture here. */
+  goesOn: boolean;
 }
 
 export interface Comparison {
   /** How many pages, each counted once for all of its sizes. */
   pages: number;
   differences: Difference[];
+  /** What the old version showed instead of a page. */
+  notCompared: { name: string; why: string }[];
 }
 
 /** Marks that are this close become one. In CSS pixels, like everything here. */
@@ -107,7 +112,7 @@ async function lookAt({
   );
   if (!before || !after) throw new Error("No pictures.");
   /** A color has to differ by this much, of 255. Less is how the edge of a letter comes out. */
-  const VISIBLE = 40;
+  const VISIBLE = 12;
   const isUnlike = (one: ImageData, at: number, two: ImageData, to: number) => {
     for (let color = 0; color < 3; color++) {
       const unlike = (one.data[at + color] ?? 0) - (two.data[to + color] ?? 0);
@@ -181,62 +186,8 @@ async function lookAt({
   return { changed, rest, width: before.width / scale };
 }
 
-/** Runs in a page of its own. Cuts out a part of a picture and draws the marks on it. */
-async function draw({
-  file,
-  cut,
-  marks,
-  color,
-  scale,
-}: {
-  file: string;
-  cut: Box | null;
-  marks: Box[];
-  color: string;
-  scale: number;
-}) {
-  const picture = await createImageBitmap(await (await fetch(file)).blob());
-  const { x, y, width, height } = cut ?? {
-    ...{ x: 0, y: 0 },
-    ...{ width: picture.width / scale, height: picture.height / scale },
-  };
-  const canvas = new OffscreenCanvas(width * scale, height * scale);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("No canvas.");
-  context.scale(scale, scale);
-  context.translate(-x, -y);
-  context.drawImage(
-    picture,
-    0,
-    0,
-    picture.width / scale,
-    picture.height / scale,
-  );
-  context.strokeStyle = color;
-  context.lineWidth = 2;
-  for (const mark of marks) {
-    const space = 5;
-    context.beginPath();
-    context.roundRect(
-      mark.x - space,
-      mark.y - space,
-      mark.width + 2 * space,
-      mark.height + 2 * space,
-      6,
-    );
-    context.stroke();
-  }
-  // A quarter of what it takes to keep every pixel, and nobody sees it.
-  const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.9 });
-  let text = "";
-  for (const byte of new Uint8Array(await blob.arrayBuffer())) {
-    text += String.fromCharCode(byte);
-  }
-  return btoa(text);
-}
-
 const COLORS = { before: "#e5534b", after: "#3fb950" };
-/** Longer cuts end here. The link behind the picture leads to the whole page. */
+/** Longer cuts end here, and the text says so. */
 const MOST_CUT = { desktop: 1000, phone: 900 };
 const LEAST_WIDTH = 640;
 const AT_ONCE = 4;
@@ -335,25 +286,7 @@ export async function comparePictures(
   shots: { before: Shot[]; after: Shot[] },
   folder: string,
 ): Promise<Comparison> {
-  const context = await browser.newContext();
-  const HOST = "http://pictures.invalid";
-  await context.route(`${HOST}/**`, (route) => {
-    const path = decodeURIComponent(new URL(route.request().url()).pathname);
-    return path === "/"
-      ? route.fulfill({
-          contentType: "text/html",
-          body: "<title>Pictures</title>",
-        })
-      : route.fulfill({ path });
-  });
-  const workers = await Promise.all(
-    Array.from({ length: AT_ONCE }, async () => {
-      const page = await context.newPage();
-      await page.goto(`${HOST}/`);
-      return page;
-    }),
-  );
-  const urlOf = (file: string) => HOST + encodeURI(file);
+  const { pages: workers, close } = await openForFiles(browser, AT_ONCE);
 
   async function save(
     page: Page,
@@ -375,26 +308,22 @@ export async function comparePictures(
     { name, size, picture: after }: Shot,
     page: Page,
   ): Promise<Difference | undefined> {
-    const before = shots.before.find(
+    const then = shots.before.find(
       (each) => each.name === name && each.size === size,
-    )?.picture;
-    const isNew =
-      after && (!before || (before.isNotFound && !after.isNotFound));
-    const isGone =
-      before && (!after || (after.isNotFound && !before.isNotFound));
+    );
     const nameFor = (file: string, side: string) =>
-      `${file.split("/").at(-1)?.replace(".png", "")}-${side}.webp`;
-    const only = isNew ? after : isGone ? before : undefined;
-    if (only) {
-      const side = isNew ? "after" : "before";
-      const { width, height } = await sizeOf(only);
-      const cut = cutFor({ marks: [], near: [] }, { width, height }, size);
+      `${basename(file, ".png")}-${side}.webp`;
+    if (!after) return undefined;
+    const before = then?.picture;
+    if (!before) {
+      if (then && then.missing !== NO_PAGE) return undefined;
+      const cut = cutFor({ marks: [], near: [] }, await sizeOf(after), size);
+      const file = nameFor(after.file, "after");
       return {
-        ...{ name, size, share: 1, kind: isNew ? "new" : "gone" },
-        [side]: await save(page, only, side, nameFor(only.file, side), [], cut),
+        ...{ name, size, share: 1, kind: "new", goesOn: cut !== null },
+        after: await save(page, after, "after", file, [], cut),
       };
     }
-    if (!before || !after) return undefined;
     const pairs = pair(before.pieces, after.pieces);
     const seen = await page.evaluate(lookAt, {
       files: [urlOf(before.file), urlOf(after.file)] as [string, string],
@@ -404,16 +333,20 @@ export async function comparePictures(
     const found = find(before.pieces, after.pieces, pairs, seen);
     if (!found) return undefined;
     const { kind, share } = found;
+    const [oldSize, nowSize] = [await sizeOf(before), await sizeOf(after)];
     const [old, now] = [
-      cutFor(found.before, await sizeOf(before), size),
-      cutFor(found.after, await sizeOf(after), size),
+      cutFor(found.before, oldSize, size),
+      cutFor(found.after, nowSize, size),
     ];
     // Side by side, both show the same width of the page.
     const [oldCut, nowCut] = [old, now].map((cut) =>
       cut && old && now ? { ...cut, ...widest(old, now) } : cut,
     );
+    const goesOn =
+      isLonger(found.before.marks, oldCut) ||
+      isLonger(found.after.marks, nowCut);
     return {
-      ...{ name, size, kind, share },
+      ...{ name, size, kind, share, goesOn },
       before: await save(
         page,
         before,
@@ -440,12 +373,24 @@ export async function comparePictures(
       return page && compare(shot, page);
     },
   );
-  await context.close();
+  await close();
+  const notCompared = new Map(
+    shots.before.flatMap(({ name, missing }): [string, string][] =>
+      missing && missing !== NO_PAGE ? [[name, missing]] : [],
+    ),
+  );
   return {
     pages: new Set(shots.after.map(({ name }) => name)).size,
     differences: differences.filter((each) => each !== undefined),
+    notCompared: Array.from(notCompared, ([name, why]) => ({ name, why })),
   };
 }
+
+/** Is there more to see below what's cut out? Without marks, all of the page counts. */
+const isLonger = (marks: Box[], cut: Box | null | undefined) =>
+  cut != null &&
+  (marks.length === 0 ||
+    marks.some(({ y, height }) => y + height > cut.y + cut.height));
 
 const widest = (one: Box, other: Box) => {
   const x = Math.min(one.x, other.x);

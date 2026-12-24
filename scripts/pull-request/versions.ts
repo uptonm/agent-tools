@@ -1,16 +1,27 @@
-import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  stat,
+  utimes,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
-import { REPO } from "./repo";
+import { git, REPO } from "./repo";
 
 /** The two versions that a pull request is about, and a folder of its own for each. */
 
 /** On the disk, because on some machines /tmp is in memory. */
 export const CACHE = join(homedir(), ".cache/agent-tools-pull-requests");
 
-const git = async (...argv: string[]) =>
-  (await $`git ${argv}`.cwd(REPO).quiet().text()).trim();
+/** Keeps a folder for another day. */
+export async function keepLonger(folder: string): Promise<void> {
+  const now = new Date();
+  await utimes(folder, now, now);
+}
 
 /** A folder for one run of the command. Several can run at the same time. */
 export async function newWork(): Promise<string> {
@@ -18,7 +29,9 @@ export async function newWork(): Promise<string> {
   // A run that failed stays for a day, so that somebody can read its logs. So do pictures, for the next run.
   for (const name of await readdir(CACHE)) {
     const folder = join(CACHE, name);
-    const isOld = Date.now() - (await stat(folder)).mtimeMs > 86_400_000;
+    // Another run may do the same right now.
+    const changed = await stat(folder).catch(() => undefined);
+    const isOld = changed && Date.now() - changed.mtimeMs > 86_400_000;
     if (/^(run|shown)-/.test(name) && isOld) {
       await rm(folder, { recursive: true, force: true });
     }
@@ -27,7 +40,9 @@ export async function newWork(): Promise<string> {
 }
 
 export interface Versions {
-  /** The commit on main that the branch started from. */
+  /** The branch that the change goes into, such as `main`. */
+  base: string;
+  /** The commit there that the branch started from. */
   before: string;
   after: string;
 }
@@ -42,15 +57,17 @@ export async function findHead(): Promise<{ commit: string; branch: string }> {
   return { commit: await git("rev-parse", "HEAD"), branch };
 }
 
-/** Where `after` left `base`, such as `origin/main`. */
+/** Where `after` left its base. That's not one of GitHub's branches any more when it's merged: `mergedAs` says what it became. */
 export async function findVersions(
   base: string,
   after: string,
+  mergedAs?: string,
 ): Promise<Versions> {
   await git("fetch", "--quiet", "origin");
-  const before = await git("merge-base", base, after);
+  const start = mergedAs ? `${mergedAs}^` : `origin/${base}`;
+  const before = await git("merge-base", start, after);
   if (before === after) throw new Error(`${base} has all of this already.`);
-  return { before, after };
+  return { base, before, after };
 }
 
 /** What's in a commit. After a squash, the one on main often has the same as the branch had, and what's known about it still counts. */

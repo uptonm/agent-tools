@@ -1,18 +1,40 @@
+import { chmod, exists, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { $ } from "bun";
 import type { Issue } from "./links";
-import { REPO } from "./repo";
+import { ask } from "./repo";
+import { CACHE } from "./versions";
 
-/** Issues in Linear, through our own CLI as it is in this checkout, with this machine's sign-in. */
+/** Issues in Linear, through our own CLI, with this machine's sign-in. */
 
-const CLI = join(REPO, "apps/cli/index.ts");
+/**
+ * A released one, because it works with real issues: the one that's installed,
+ * or the newest. Never the code of a branch.
+ */
+async function findCli(): Promise<string> {
+  const installed = Bun.which("agent-tools");
+  if (installed) return installed;
+  const [{ tagName = "" } = {}]: { tagName?: string }[] = JSON.parse(
+    await ask(["gh", "release", "list", "--limit", "1", "--json", "tagName"]),
+  );
+  const folder = join(CACHE, "cli");
+  const cli = join(folder, `agent-tools-${tagName}`);
+  if (await exists(cli)) return cli;
+  await mkdir(folder, { recursive: true });
+  // In two steps, because another run may do the same.
+  const file = `${cli}.${process.pid}`;
+  const name = `agent-tools-${process.platform}-${process.arch}`;
+  const what = ["--pattern", name, "--output", file];
+  await ask(["gh", "release", "download", tagName, ...what]);
+  await chmod(file, 0o755);
+  await rename(file, cli);
+  return cli;
+}
+
+let found: Promise<string> | undefined;
 
 async function linear(...argv: string[]) {
-  const { exitCode, stdout, stderr } = await $`bun ${CLI} linear ${argv}`
-    .quiet()
-    .nothrow();
-  if (exitCode !== 0) throw new Error(stderr.toString().trim());
-  return JSON.parse(stdout.toString());
+  found ??= findCli();
+  return JSON.parse(await ask([await found, "linear", ...argv]));
 }
 
 /** Throws when there's no such issue. */

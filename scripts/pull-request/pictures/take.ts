@@ -7,7 +7,14 @@ import { CHANCE } from "../chance";
 import { inParallel } from "../in-parallel";
 import { type Sample, STATES } from "../sample/start";
 import { PAGES, type PagePlan } from "./pages";
-import { type Piece, SCALE, type Shot, SIZES, type Size } from "./shot";
+import {
+  NO_PAGE,
+  type Piece,
+  SCALE,
+  type Shot,
+  SIZES,
+  type Size,
+} from "./shot";
 
 /** Photographs every page of one version that runs, on a desktop and on a phone. */
 
@@ -90,16 +97,32 @@ const fullHeight = () =>
     }),
   );
 
-async function open(page: Page, address: string, size: Size) {
+/** What the app shows instead of a page that broke: see its two error.tsx. */
+const BROKEN = "Something went wrong";
+
+/** Opens a page at its full height. Returns what's there instead of it, if something is. */
+async function open(
+  page: Page,
+  address: string,
+  size: Size,
+  isNotFound = false,
+): Promise<string | undefined> {
   await page.setViewportSize(SIZES[size]);
   const response = await page.goto(address, { waitUntil: "networkidle" });
+  const status = response?.status() ?? 0;
+  if (status === 404 && !isNotFound) return NO_PAGE;
+  if (status >= 400 && status !== 404) return `it answers ${status}`;
+  const [asked, there] = [new URL(address), new URL(page.url())];
+  if (asked.origin + asked.pathname !== there.origin + there.pathname) {
+    return `it leads to ${there.pathname}`;
+  }
+  if (await page.getByText(BROKEN).count()) return `it says "${BROKEN}"`;
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(hideChance, CHANCE);
   const height = Math.min(await page.evaluate(fullHeight), MOST_HEIGHT);
   if (height > SIZES[size].height) {
     await page.setViewportSize({ width: SIZES[size].width, height });
   }
-  return response?.status() === 404;
 }
 
 async function pathOf({ path }: PagePlan, database: Pool) {
@@ -154,14 +177,15 @@ export async function takePictures(
     page: Page,
     { plan, size }: { plan: PagePlan; size: Size },
   ): Promise<Shot> {
-    const { name } = plan;
+    const { name, isNotFound } = plan;
     const path = await pathOf(plan, sample.database);
-    if (!path) return { name, size };
-    const isNotFound = await open(page, sample.app + path, size);
+    if (!path) return { name, size, missing: NO_PAGE };
+    const missing = await open(page, sample.app + path, size, isNotFound);
+    if (missing) return { name, size, missing };
     const file = join(folder, `${fileNameOf(name)}-${size}.png`);
     const pieces = await page.evaluate(findPieces);
     await page.screenshot({ path: file, animations: "disabled" });
-    return { name, size, picture: { file, pieces, isNotFound } };
+    return { name, size, picture: { file, pieces } };
   }
   const shots: Shot[] = [];
   for (const state of STATES) {

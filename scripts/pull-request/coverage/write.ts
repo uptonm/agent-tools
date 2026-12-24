@@ -1,4 +1,6 @@
 import { type Block, keptFile } from "../blocks";
+import { GITHUB } from "../repo";
+import type { Versions } from "../versions";
 import { count } from "../words";
 import type { CoverageChange, Share } from "./compare";
 import { percent } from "./draw";
@@ -6,7 +8,6 @@ import type { Measured } from "./measure";
 
 /** Writes about the coverage: the changed code first, then each area, then each file. */
 
-const FILES = "https://github.com/uptonm/agent-tools/blob";
 /** Longer lists don't help anyone here. */
 const MOST_RANGES = 6;
 
@@ -37,13 +38,13 @@ export function rangesOf(lines: readonly number[]): [number, number][] {
 export function writeCoverage(
   change: CoverageChange,
   { before, after }: Record<"before" | "after", Measured>,
-  commit: string,
+  { base, after: commit }: Versions,
 ): { summary: string; blocks: Block[] } {
   const { changed, areas, files } = change;
   const summary = [
     changed.total > 0
-      ? `**${changed.tested.toLocaleString("en-US")} of ${count(changed.total, "changed line")} of code ran in a test: ${percent(changed)}.** Of all code, it's ${percent(change.after, 1)}, and it was ${percent(change.before, 1)}.`
-      : `**No code changed.** ${percent(change.after, 1)} of all code ran in a test, and it was ${percent(change.before, 1)}.`,
+      ? `**${changed.tested.toLocaleString("en-US")} of ${count(changed.total, "changed line")} of code ran in a test: ${percent(changed)}.** Of all code, it's ${percent(change.after, 1)}, and it was ${percent(change.before, 1)} on \`${base}\`.`
+      : `**No code changed.** ${percent(change.after, 1)} of all code ran in a test, and it was ${percent(change.before, 1)} on \`${base}\`.`,
     `<picture><source media="(prefers-color-scheme: dark)" srcset="${keptFile("coverage-dark.svg")}"><img src="${keptFile("coverage-light.svg")}" alt="How much of the code is tested" width="720"></picture>`,
   ];
   const same = areas.filter(
@@ -67,7 +68,7 @@ export function writeCoverage(
   }
   summary.push(LEFT_OUT);
   for (const [when, { failed, tests }] of [
-    ["Before, ", before],
+    [`On \`${base}\`, `, before],
     ["Now, ", after],
   ] as const) {
     if (failed.length === 0) continue;
@@ -86,8 +87,8 @@ export function writeCoverage(
       .slice(0, MOST_RANGES)
       .map(([from, to]) =>
         from === to
-          ? `[${from}](${FILES}/${commit}/${path}#L${from})`
-          : `[${from}–${to}](${FILES}/${commit}/${path}#L${from}-L${to})`,
+          ? `[${from}](${GITHUB}/blob/${commit}/${path}#L${from})`
+          : `[${from}–${to}](${GITHUB}/blob/${commit}/${path}#L${from}-L${to})`,
       );
     const more = ranges.length - links.length;
     return `| \`${path}\` | ${changed.tested} of ${changed.total} | ${percent(before, 1)} | ${percent(after, 1)} | ${links.join(", ")}${more > 0 ? ` and ${more} more` : ""} |`;

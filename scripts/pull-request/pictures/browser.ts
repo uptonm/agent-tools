@@ -11,7 +11,7 @@ const newest = (pattern: string) =>
     .at(-1);
 
 /** Playwright's own, or the one that comes with T3 Code. */
-function findBrowser(): string {
+export function findBrowser(): string {
   const own = chromium.executablePath();
   if (own && existsSync(own)) return own;
   const found =
@@ -24,10 +24,12 @@ function findBrowser(): string {
   );
 }
 
-export const launchBrowser = () =>
+export const launchBrowser = (executablePath = findBrowser()) =>
   chromium.launch({
-    executablePath: findBrowser(),
+    executablePath,
     // Text looks the same at every place on a page, so that it can be compared.
     args: ["--font-render-hinting=none", "--disable-lcd-text"],
     chromiumSandbox: false,
+    // Or a stopped command would only lose its browser, and go on.
+    ...{ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false },
   });

@@ -14,6 +14,7 @@ import { LINEAR_APP } from "../../../tests/fake-linear-sign-in";
 import { HOME_LAB_CASES } from "../../../tests/home-lab-cases";
 import { startLocalStack } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
+import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
 import { fillWithData } from "./data";
 
@@ -77,6 +78,8 @@ export async function startSample(repo: string) {
 
   /** What didn't work in this version, so that nobody takes it for a difference. */
   const problems: string[] = [];
+  /** What the made-up data has, and this version's tables don't. */
+  const unfit = new Set<string>();
   async function attempt(what: string, work: () => Promise<unknown>) {
     try {
       await work();
@@ -87,7 +90,8 @@ export async function startSample(repo: string) {
         /<(script|style)[\s\S]*?<\/\1>|<[^>]*>|\s+/g,
         " ",
       );
-      problems.push(`${what}: ${text.replaceAll(/ +/g, " ").slice(0, 300)}`);
+      const line = withoutPaths(text).replaceAll(/ +/g, " ");
+      problems.push(`${what}: ${line.slice(0, 300)}`);
     }
   }
 
@@ -175,7 +179,7 @@ export async function startSample(repo: string) {
       }
       await connectOnline();
       await attempt("Adding the sample data", () =>
-        fillWithData({ repo, database, clients, stack }),
+        fillWithData({ repo, database, clients, stack, unfit }),
       );
     },
     async "in trouble"() {
@@ -202,6 +206,7 @@ export async function startSample(repo: string) {
     database,
     states,
     problems,
+    unfit,
     repair: () => attempt("Putting it right again", repair),
     /** A machine of the owner's, to run the CLI on. */
     signInMachine: () => clients.createSignedInMachine({ env }),

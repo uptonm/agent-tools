@@ -1,4 +1,4 @@
-import { mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { withAddresses } from "./blocks";
@@ -6,14 +6,16 @@ import { problemsOf } from "./check";
 import {
   changePullRequest,
   findPullRequest,
+  needsPush,
   openPullRequest,
   pushBranch,
 } from "./github";
 import { attachLink, readIssue } from "./issues";
-import { keepFiles, removeOld } from "./keep";
+import { addressIn, commitFiles, removeOld, sendFiles } from "./keep";
 import { findSection, issuesIn, placesIn, writeLinks } from "./links";
 import { makeCoverage, makePictures } from "./proof";
-import { fill, isEmpty, readText, writeText } from "./template";
+import { findQueue } from "./runs";
+import { fill, isEmpty, readText, replaceWords, writeText } from "./template";
 import { findHead, findVersions, newWork } from "./versions";
 import { count } from "./words";
 
@@ -25,8 +27,8 @@ const HELP = `bun run pull-request: makes the text of this branch's pull request
   --title <text>           Needed to open one.
   --pictures <folder>      Pictures that you took, above its own: "Agents.before.png", "Agents, phone.after.png".
   --skip <part>=<why>      Leaves out its own pictures or coverage, and says why: --skip coverage="..."
-  --base <branch>          Where it goes. main if you don't say.
-  --queue <command>        Waits for its turn with heavy work: ~/.cache/att/heavy
+  --base <branch>          Where a new one goes. main if you don't say.
+  --queue <command>        What says whose turn it is with heavy work, if not this machine's own.
   --try <folder>           Only writes the text and its files there. Nothing goes to GitHub or Linear.
 
 The next time, --spec and --issue are only needed when they change. CONTRIBUTING.md has the rest.`;
@@ -39,7 +41,7 @@ const { values: flags } = parseArgs({
     title: { type: "string" },
     pictures: { type: "string" },
     skip: { type: "string", multiple: true, default: [] },
-    base: { type: "string", default: "main" },
+    base: { type: "string" },
     queue: { type: "string" },
     try: { type: "string" },
     help: { type: "boolean", default: false },
@@ -65,63 +67,86 @@ async function run() {
   if (flags.help) return console.log(HELP);
   const { commit, branch } = await findHead();
   const existing = await findPullRequest(branch, commit);
-  const versions = await findVersions(
-    existing?.mergedAs ? `${existing.mergedAs}^` : `origin/${flags.base}`,
-    commit,
-  );
-  const text = readText(existing?.body ?? "");
-  if (flags.what) text.changes = await Bun.file(flags.what).text();
-
-  const places = flags.spec ?? placesIn(text.links);
-  const ids = flags.issue?.join(",").split(/[,\s]+/) ?? issuesIn(text.links);
+  const base = existing?.base ?? flags.base ?? "main";
+  if (flags.base && flags.base !== base) {
+    throw new Error(
+      `${existing?.url} goes into ${base}. Change that on GitHub first, or leave out --base.`,
+    );
+  }
+  // At once, and not after all the work.
+  if (!flags.try && !existing?.mergedAs) {
+    await needsPush({ commit, branch, base });
+  }
+  const versions = await findVersions(base, commit, existing?.mergedAs);
+  const words = flags.what && (await Bun.file(flags.what).text());
+  const old = readText(existing?.body ?? "");
+  if (isEmpty(words || old.changes)) {
+    throw new Error("Say what changes with --what.");
+  }
+  const places = flags.spec ?? placesIn(old.links);
+  const ids = flags.issue?.join(",").split(/[,\s]+/) ?? issuesIn(old.links);
   if (places.length === 0) throw new Error("Name the spec with --spec.");
   if (ids.length === 0) throw new Error("Name the issue with --issue.");
-  const title = flags.title ?? existing?.title;
-  if (!title) throw new Error("Give it a --title.");
-  if (isEmpty(text.changes)) throw new Error("Say what changes with --what.");
+  if (!flags.title && !existing) throw new Error("Give it a --title.");
   const sections = places.map(findSection);
   const issues = await Promise.all(ids.map(readIssue));
-  text.links = fill(text.links, writeLinks(sections, issues, commit), commit);
 
   const work = await newWork();
-  const folder = flags.try ? resolve(flags.try) : join(work, "files");
-  await mkdir(folder, { recursive: true });
+  const folder = join(work, "files");
+  await mkdir(folder);
   const wishes = {
     work,
     pictures: flags.pictures,
     skip: readSkips(flags.skip),
-    queue: flags.queue?.split(" ") ?? [],
+    queue: findQueue(work, flags.queue),
   };
-  const pictures = await makePictures(versions, folder, wishes);
-  const coverage = await makeCoverage(versions, folder, wishes);
-  const writeBody = (addressOf: (file: string) => string) => {
-    const made = (part: "pictures" | "coverage", proof: string) =>
-      fill(text[part], withAddresses(proof, addressOf), commit);
-    const body = writeText({
-      ...text,
-      pictures: made("pictures", pictures),
-      coverage: made("coverage", coverage),
-    });
-    const problems = problemsOf(body, commit);
-    if (problems.length > 0) throw new Error(problems.join("\n"));
-    return body;
+  const made = {
+    links: writeLinks(sections, issues, commit),
+    pictures: await makePictures(versions, folder, wishes),
+    coverage: await makeCoverage(versions, folder, wishes),
   };
-  // Before anything leaves this machine.
-  const draft = writeBody((file) => file);
-  if (flags.try) {
-    await Bun.write(join(folder, "text.md"), draft);
-    await rm(work, { recursive: true });
-    return console.log(`${join(folder, "text.md")}: "${title}"`);
-  }
 
-  const kept = await keepFiles(folder, branch, commit);
-  await rm(work, { recursive: true });
-  const body = writeBody(kept.addressOf);
-  // The text goes first: the check runs on the push, and wants a text for that commit.
-  if (existing) await changePullRequest(existing.number, { title, body });
-  if (!existing?.mergedAs) await pushBranch(branch);
+  // As it is now, because somebody may have written in it in the meantime.
+  const now = await findPullRequest(branch, commit);
+  if (now && now.base !== base) {
+    throw new Error(`${now.url} goes into ${now.base} by now. Run this again.`);
+  }
+  const text = readText(now?.body ?? "");
+  if (words) text.changes = replaceWords(text.changes, words);
+  const writeBody = (addressOf: (file: string) => string) => {
+    const put = (part: keyof typeof made) =>
+      fill(text[part], withAddresses(made[part], addressOf), commit);
+    return writeText({
+      ...text,
+      links: put("links"),
+      pictures: put("pictures"),
+      coverage: put("coverage"),
+    });
+  };
+  const kept = await commitFiles(folder, `Pictures of ${branch} at ${commit}`);
+  const body = writeBody((file) => addressIn(kept.at ?? "", file));
+  // Before anything leaves this machine.
+  const problems = problemsOf(body, commit);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
+  const title = flags.title ?? now?.title ?? "";
+
+  if (flags.try) {
+    const out = resolve(flags.try);
+    await cp(folder, out, { recursive: true });
+    await Bun.write(
+      join(out, "text.md"),
+      writeBody((file) => file),
+    );
+    await rm(work, { recursive: true });
+    return console.log(`${join(out, "text.md")}: "${title}"`);
+  }
+  if (kept.at) await sendFiles(kept.at, branch);
+  // Before the text, or that would be about a commit that isn't there.
+  if (!now?.mergedAs) await pushBranch({ commit, branch, base });
+  if (now) await changePullRequest(now.number, { title, body });
   const { number, url } =
-    existing ?? (await openPullRequest(branch, flags.base, { title, body }));
+    now ?? (await openPullRequest(branch, base, { title, body }));
+  await rm(work, { recursive: true });
   const size = (kept.bytes / 1_000_000).toFixed(1);
   console.log(`${url}\nIt shows ${count(kept.files, "file")}, ${size} MB.`);
 
@@ -131,13 +156,14 @@ async function run() {
       console.log(`${id} doesn't have the link yet: ${message}`),
     );
   }
-  const old = await removeOld();
-  if (old.length > 0) console.log(`Removed old pictures: ${old.join(", ")}`);
+  const gone = await removeOld();
+  if (gone.length > 0) console.log(`Removed old pictures: ${gone.join(", ")}`);
 }
 
 try {
   await run();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+  // At once, so that nothing it started goes on.
+  process.exit(1);
 }

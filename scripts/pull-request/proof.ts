@@ -50,12 +50,33 @@ function writeProblems({ before, after }: Record<"before" | "after", Shown>) {
   );
 }
 
+/** A page of the list has to be there in the new version, or a broken one would pass for one that nobody changed. */
+function checkAllShown({ shots }: Shown) {
+  const missing = new Map(
+    shots.flatMap(({ name, missing }): [string, string][] =>
+      missing ? [[name, missing]] : [],
+    ),
+  );
+  if (missing.size === 0) return;
+  const all = Array.from(missing, ([name, why]) => `  ${name}: ${why}`);
+  throw new Error(
+    `The new version doesn't show every page. Fix them, or take those that are gone out of scripts/pull-request/pictures/pages.ts.\n${all.join("\n")}`,
+  );
+}
+
 export async function makePictures(
   versions: Versions,
   folder: string,
   { pictures, skip, ...place }: Wishes,
 ): Promise<string> {
-  const ready = pictures ? await useReady(resolve(pictures), folder) : [];
+  const { base } = versions;
+  if (skip.pictures && !pictures) {
+    return `The command took no pictures: ${skip.pictures}`;
+  }
+  const browser = await launchBrowser();
+  const ready = pictures
+    ? await useReady(browser, resolve(pictures), folder)
+    : [];
   // Somebody chose these, so they're all open.
   const chosen = await write(
     {
@@ -67,22 +88,22 @@ export async function makePictures(
     ["more-taken-by-hand.md", "The others that were taken by hand"],
   );
   if (skip.pictures) {
-    return [`The command took no pictures: ${skip.pictures}`, chosen]
-      .filter(Boolean)
-      .join("\n\n");
+    await browser.close();
+    return `The command took no pictures: ${skip.pictures}\n\n${chosen}`;
   }
   const shown = await showBoth(versions, place);
-  const browser = await launchBrowser();
+  checkAllShown(shown.after);
   const comparison = await comparePictures(
     browser,
     { before: shown.before.shots, after: shown.after.shots },
     folder,
   );
   await browser.close();
-  const { summary, blocks } = writeComparison(comparison);
+  const { summary, blocks } = writeComparison(comparison, base);
   const others = blocks.filter(
     ({ title }) => !ready.some((page) => page.title === title),
   );
+  const { unfit } = shown.after;
   const parts = [
     summary,
     chosen,
@@ -95,12 +116,14 @@ export async function makePictures(
     ),
     "### What the CLI prints",
     await write(
-      compareOutput(shown.before.printed, shown.after.printed),
+      compareOutput(shown.before.printed, shown.after.printed, base),
       { open: 0, most: 9_000 },
       folder,
       ["more-output.md", "The other commands"],
     ),
     writeProblems(shown),
+    unfit.length > 0 &&
+      `**The made-up data is out of date.** The new version has no ${unfit.map((name) => `\`${name}\``).join(", ")} for it any more, so the pictures don't show that. It's in \`scripts/pull-request/sample/data.ts\`.`,
   ];
   return parts.filter(Boolean).join("\n\n");
 }
@@ -120,7 +143,7 @@ export async function makeCoverage(
     await Bun.write(join(folder, `coverage-${look}.svg`), draw(change, look));
   }
   return write(
-    writeCoverage(change, { before, after }, versions.after),
+    writeCoverage(change, { before, after }, versions),
     { open: 0, most: 8_000 },
     folder,
     ["more-coverage.md", "The other files"],

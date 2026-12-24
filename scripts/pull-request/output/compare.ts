@@ -81,6 +81,7 @@ function rankOf(command: string) {
 export function compareOutput(
   before: Printed,
   after: Printed,
+  base: string,
 ): { summary: string; blocks: Block[] } {
   const helpOf = (printed: Printed) =>
     new Set(
@@ -135,7 +136,7 @@ export function compareOutput(
     });
   }
 
-  const compared = `${count(same.length, "command")} of the CLI compared, with what they print`;
+  const compared = `${count(same.length, "command")} of the CLI compared with \`${base}\`, and what they print`;
   /** Those that no test has a good call for. */
   const called = new Set(
     Object.keys(after)
