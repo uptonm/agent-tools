@@ -55,6 +55,7 @@ const catalogToolSchema = z.object({
         z.string(),
         z.looseObject({
           type: z.string().optional(),
+          description: z.string().optional(),
           contentEncoding: z.string().optional(),
           enum: z.array(z.unknown()).optional(),
         }),
