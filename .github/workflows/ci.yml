@@ -19,8 +19,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      # To stop this run when the pull request's text isn't complete.
-      actions: write
       contents: read
       pull-requests: read
     strategy:
@@ -33,8 +31,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
-      # Before the installation, so that it fails within seconds, and then it
-      # stops the other jobs too. It asks for the text as it is now, so after a
+      # Before the installation, so that it fails within seconds, and the
+      # other parts stop with it. It asks for the text as it is now, so after a
       # correction the same run can go again. The command pushes first and
       # changes the text right after, so it looks a second time.
       - name: Check that the pull request shows what it changes
@@ -44,7 +42,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           check() { gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" | bun scripts/pull-request/check.ts; }
-          check > /dev/null || { sleep 15; check; } || { gh run cancel "$GITHUB_RUN_ID"; exit 1; }
+          check > /dev/null || { sleep 15; check; }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: apps/mcp/package.json

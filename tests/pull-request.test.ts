@@ -141,8 +141,6 @@ test("the step in CI fails without a part, before anything is installed", async 
   expect(ci.indexOf("pull-request/check.ts")).toBeLessThan(
     ci.indexOf("bun ci"),
   );
-  // The other jobs would cost minutes for a run that can't pass any more.
-  expect(ci).toContain('gh run cancel "$GITHUB_RUN_ID"; exit 1;');
 });
 
 test("the command replaces only what it made itself", () => {
