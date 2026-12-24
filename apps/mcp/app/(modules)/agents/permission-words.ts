@@ -21,6 +21,16 @@ export const fieldOf = (place: Place) =>
 export const labelOf = (setting: Setting) =>
   SETTINGS.find(({ value }) => value === setting)?.label;
 
+/** "2 connectors change". A part of Agent Tools itself is no connector, so with one among them it's rows. */
+export function changedTitle(
+  changes: readonly { readonly group: string }[],
+): string {
+  const [one, more] = changes.some(({ group }) => group === "own")
+    ? ["row changes", "rows change"]
+    : ["connector changes", "connectors change"];
+  return `${changes.length} ${changes.length === 1 ? one : more}`;
+}
+
 /** For tools that are still on though their column is off. */
 export function turnOff(many: number): string {
   if (many === 1) return "Turn it off";

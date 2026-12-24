@@ -12,7 +12,7 @@ import { saveAsPreset, startOver } from "./actions";
 import styles from "./agent-presets.module.css";
 import { differencesIn } from "./differences";
 import type { PermissionItem } from "./permission-rows";
-import { labelOf } from "./permission-words";
+import { changedTitle, labelOf } from "./permission-words";
 import { PresetCards } from "./preset-cards";
 import { MOST_IN_ABOUT, MOST_IN_NAME } from "./presets/words";
 
@@ -93,14 +93,6 @@ export function SaveAsPreset({ agentId }: { agentId: string }) {
       )}
     </>
   );
-}
-
-/** "2 connectors change". A part of Agent Tools itself is no connector, so with one among them it's rows. */
-function changedTitle(changes: readonly Pick<PermissionItem, "group">[]) {
-  const [one, more] = changes.some(({ group }) => group === "own")
-    ? ["row changes", "rows change"]
-    : ["connector changes", "connectors change"];
-  return `${changes.length} ${changes.length === 1 ? one : more}`;
 }
 
 /** Replaces all that an agent may do with a preset, and says before what that changes. */
