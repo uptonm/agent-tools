@@ -1,0 +1,21 @@
+import { join } from "node:path";
+import { launchBrowser } from "../pictures/browser";
+import { takePictures } from "../pictures/take";
+import { startSample } from "./start";
+
+/** Runs one version, and writes down what it shows: bun run.ts <its folder> <folder for the result> */
+const [repo = "", out = ""] = process.argv.slice(2);
+
+const sample = await startSample(repo);
+try {
+  const browser = await launchBrowser();
+  const shots = await takePictures(browser, sample, join(out, "pictures"));
+  await browser.close();
+  await Bun.write(
+    join(out, "shown.json"),
+    JSON.stringify({ shots, problems: sample.problems }),
+  );
+  for (const problem of sample.problems) console.log(problem);
+} finally {
+  await sample.stop();
+}

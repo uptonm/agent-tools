@@ -1,0 +1,311 @@
+import type { Level } from "@agent-tools/internal";
+import type { Pool } from "pg";
+import type { createClients } from "../../../tests/clients";
+import { OWNER } from "../../../tests/fake-clerk";
+import { idOf } from "../../../tests/fake-cloudflare-data";
+import type { LocalStack } from "../../../tests/local-stack";
+
+/** What the site has in it when somebody has used it for a while. All of it is invented. */
+
+interface Place {
+  /** The version that runs. */
+  repo: string;
+  database: Pool;
+  clients: Awaited<ReturnType<typeof createClients>>;
+  stack: LocalStack;
+}
+
+const id = (number: number) =>
+  `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
+
+const LAPTOP = id(1);
+const DESKTOP = id(2);
+const OLD_LAPTOP = id(3);
+export const ASSISTANT = id(11);
+export const CODER = id(12);
+const INSPECTOR = id(13);
+export const NEWCOMER = id(14);
+export const FORMER = id(15);
+
+/** How long ago, in the app's own time. */
+const ago = (words: string) => ({ ago: words });
+type Value = string | number | boolean | null | object | undefined;
+
+/**
+ * Adds rows. What this version's database has no table or column for is left
+ * out, because it can't show it either.
+ */
+async function insert(
+  database: Pool,
+  table: string,
+  rows: Record<string, Value>[],
+) {
+  const { rows: columns } = await database.query(
+    "select column_name as name from information_schema.columns where table_schema = 'public' and table_name = $1",
+    [table],
+  );
+  const known = new Set<string>(columns.map(({ name }) => name));
+  if (known.size === 0) return;
+  for (const row of rows) {
+    const cells = Object.entries(row).filter(([name]) => known.has(name));
+    const values: unknown[] = [];
+    const places = cells.map(([, value]) => {
+      const isAgo =
+        typeof value === "object" && value !== null && "ago" in value;
+      values.push(isAgo ? value.ago : value);
+      const place = `$${values.length}`;
+      return isAgo ? `now() - ${place}::interval` : place;
+    });
+    await database.query(
+      `insert into ${table} (${cells.map(([name]) => name).join(", ")}) values (${places.join(", ")})`,
+      values,
+    );
+  }
+}
+
+type Levels = Partial<Record<string, Level>>;
+
+/** Each version divides its connectors in its own way, so its own list says for what there's a level. */
+async function saveLevels(
+  { repo, database }: Place,
+  agent: string,
+  levels: Levels,
+) {
+  const { connectors } = await import(`${repo}/packages/catalog/index.ts`);
+  const { partsOf } = await import(`${repo}/packages/internal/index.ts`);
+  for (const connector of connectors) {
+    const { service } = connector;
+    const level = levels[service] ?? "off";
+    await insert(database, "agent_levels", [
+      { agent_id: agent, service, level },
+    ]);
+    await insert(
+      database,
+      "agent_part_levels",
+      partsOf(connector).map((part: { id: string }) => ({
+        agent_id: agent,
+        part: part.id,
+        level: levels[part.id] ?? level,
+        service_level: level,
+      })),
+    );
+  }
+}
+
+const MACHINES = [
+  {
+    id: LAPTOP,
+    name: "laptop",
+    system: "darwin",
+    created_at: ago("20 days"),
+    last_seen_at: ago("6 hours 5 minutes"),
+  },
+  {
+    id: DESKTOP,
+    name: "desktop",
+    system: "linux",
+    created_at: ago("3 days 1 hour"),
+  },
+  {
+    id: OLD_LAPTOP,
+    name: "old-laptop",
+    system: "darwin",
+    created_at: ago("90 days"),
+    last_seen_at: ago("60 days"),
+    revoked_at: ago("40 days"),
+  },
+].map((each) => ({ ...each, user_id: OWNER, token_hash: each.name }));
+
+const AGENTS = [
+  {
+    id: ASSISTANT,
+    name: "House assistant",
+    returns_to: "https://assistant.example",
+    approved_at: ago("12 days"),
+    allowed_at: ago("12 days"),
+    last_seen_at: ago("2 minutes 20 seconds"),
+  },
+  {
+    id: CODER,
+    name: "Coding agent",
+    returns_to: "https://code.example",
+    approved_at: ago("9 days"),
+    allowed_at: ago("9 days"),
+    last_seen_at: ago("1 hour 5 minutes"),
+  },
+  {
+    id: INSPECTOR,
+    name: "Inspector",
+    returns_to: "http://localhost:6274",
+    approved_at: ago("8 days"),
+    allowed_at: ago("8 days"),
+  },
+  {
+    id: NEWCOMER,
+    name: "Trip planner",
+    returns_to: "https://trips.example",
+    approved_at: ago("4 minutes 20 seconds"),
+  },
+  {
+    id: FORMER,
+    name: "Old helper",
+    returns_to: "https://helper.example",
+    approved_at: ago("30 days"),
+    allowed_at: ago("30 days"),
+    last_seen_at: ago("5 days"),
+    disconnected_at: ago("4 days 1 hour"),
+  },
+].map((each) => ({ ...each, user_id: OWNER, client_id: `client-${each.id}` }));
+
+const REFUSED = [
+  {
+    user_id: OWNER,
+    client_id: "client-refused",
+    name: "Shopping helper",
+    returns_to: "https://shopping.example",
+    issued_for: "https://other.example.com/mcp",
+    last_tried_at: ago("2 hours 5 minutes"),
+  },
+];
+
+const LEVELS: Record<string, Levels> = {
+  [ASSISTANT]: {
+    linear: "allow",
+    google: "ask",
+    "google/gmail": "read",
+    "google/calendar": "ask",
+    "google/drive": "off",
+    assistant: "allow",
+    sonos: "allow",
+    spotify: "allow",
+    cloudflare: "ask",
+    discord: "ask",
+    unifi: "read",
+  },
+  [CODER]: { linear: "ask", github: "ask", vercel: "ask", cloudflare: "read" },
+  [INSPECTOR]: { linear: "read" },
+};
+
+/** What agents and machines called before today. */
+const CALLS = [
+  { machine_id: LAPTOP, via: "cli", tool: "github_search_code", minutes: 2 },
+  { agent_id: ASSISTANT, via: "mcp", tool: "linear_list_issues", minutes: 66 },
+  {
+    ...{ agent_id: CODER, via: "mcp", tool: "github_get_pr", minutes: 125 },
+    error_code: "not_found",
+    error_message: "GitHub: There's no pull request 4711 in example/site.",
+  },
+  {
+    ...{ agent_id: ASSISTANT, via: "mcp", minutes: 190 },
+    tool: "assistant_control_light",
+    input: JSON.stringify({ light: "kitchen", action: "on", brightness: 60 }),
+  },
+  { machine_id: LAPTOP, via: "cli", tool: "sonos_list_groups", minutes: 1450 },
+  {
+    ...{ machine_id: LAPTOP, via: "cli", minutes: 1510 },
+    tool: "linear_create_issue",
+    input: JSON.stringify({ team: "ENG", title: "Clean up the old images" }),
+  },
+  {
+    ...{ agent_id: ASSISTANT, via: "mcp", minutes: 3000 },
+    tool: "cloudflare_list_dns_records",
+    error_code: "upstream",
+    error_message: "Cloudflare: The zone could not be read. Try again later.",
+  },
+  { agent_id: CODER, via: "mcp", tool: "vercel_list_projects", minutes: 4400 },
+].map(({ minutes, ...call }, index) => ({
+  ...call,
+  user_id: OWNER,
+  duration_ms: 180 + index * 90,
+  created_at: ago(`${minutes} minutes 20 seconds`),
+}));
+
+/** What agents ask for, and what became of it. The last one was asked last. */
+const REQUESTS = [
+  {
+    agent: ASSISTANT,
+    tool: "cloudflare_delete_dns_record",
+    input: { zone: "example.com", record: idOf("www") },
+    is: "denied",
+    asked: "6 hours",
+    changed: "5 hours 2 minutes",
+  },
+  {
+    agent: CODER,
+    tool: "linear_comment_on_issue",
+    input: { issue: "ENG-15", body: "The build is green again." },
+    is: "done",
+    asked: "4 hours",
+    changed: "3 hours 2 minutes",
+  },
+  {
+    agent: CODER,
+    tool: "linear_comment_on_issue",
+    input: {
+      issue: "ENG-18",
+      body: "The disk of the third runner was full.\n\nI cleaned it up and started the build again.",
+    },
+    is: "waiting",
+    asked: "1 hour 5 minutes",
+  },
+  {
+    agent: ASSISTANT,
+    tool: "cloudflare_update_dns_record",
+    input: {
+      zone: "example.com",
+      record: idOf("www"),
+      content: "new.example.net",
+    },
+    is: "waiting",
+    asked: "2 minutes 20 seconds",
+  },
+];
+
+/** The agents really ask, so that each version saves a request in its own way. */
+async function askForChanges({ database, clients, stack }: Place) {
+  for (const { agent, tool, input, is, asked, changed } of REQUESTS) {
+    const token = stack.clerk.issueToken(`client-${agent}`, OWNER, {
+      audience: "https://tools.example.com/api/mcp",
+    });
+    const { text } = await clients.callMcp(token, tool, {
+      ...input,
+      confirm: true,
+    });
+    const [request] = text.match(/[0-9a-f-]{36}/) ?? [];
+    if (!request) throw new Error(`${tool} didn't ask: ${text}`);
+    await database.query(
+      `update approvals set status = $2, created_at = now() - $3::interval, changed_at = now() - $4::interval,
+        encrypted_input = case when $2 = 'waiting' then encrypted_input end where id = $1`,
+      [request, is, asked, changed ?? asked],
+    );
+    await database.query(
+      "update activity set created_at = now() - $1::interval, duration_ms = 40 where approval_id = $2",
+      [asked, request],
+    );
+  }
+}
+
+/** Fills the site as if the owner, a few agents and machines had used it for some weeks. */
+export async function fillWithData(place: Place) {
+  const { database } = place;
+  await database.query(
+    "update machines set name = 'little-server', system = 'linux', created_at = now() - interval '21 days'",
+  );
+  await insert(database, "machines", MACHINES);
+  await insert(database, "agents", AGENTS);
+  await insert(database, "refused_agents", REFUSED);
+  for (const [agent, levels] of Object.entries(LEVELS)) {
+    await saveLevels(place, agent, levels);
+  }
+  await insert(database, "activity", CALLS);
+  await askForChanges(place);
+  // An agent was only now seen because it asked.
+  for (const { id: agent, last_seen_at } of AGENTS) {
+    if (last_seen_at) {
+      await database.query(
+        "update agents set last_seen_at = now() - $2::interval where id = $1",
+        [agent, last_seen_at.ago],
+      );
+    }
+  }
+}
