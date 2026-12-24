@@ -12,6 +12,7 @@ import { describeRequest } from "../../../approvals/decide";
 import { attempt } from "../../../attempt";
 import { HOURS_TO_DECIDE, type SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
+import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
@@ -85,21 +86,23 @@ export async function Request({ request, notRun, isAlone }: Props) {
             </InlineAlert>
           )}
           <div className={styles.buttons}>
-            <form action={denyRequest}>
-              <input type="hidden" name="id" value={request.id} />
-              <SubmitButton size="lg" working="Denying…">
-                Deny
-              </SubmitButton>
-            </form>
-            {seen && (
-              <form action={approveRequest}>
+            <OneOf>
+              <form action={denyRequest}>
                 <input type="hidden" name="id" value={request.id} />
-                <input type="hidden" name="seen" value={seen} />
-                <SubmitButton size="lg" variant="primary" working="Running…">
-                  Approve
+                <SubmitButton size="lg" working="Denying…">
+                  Deny
                 </SubmitButton>
               </form>
-            )}
+              {seen && (
+                <form action={approveRequest}>
+                  <input type="hidden" name="id" value={request.id} />
+                  <input type="hidden" name="seen" value={seen} />
+                  <SubmitButton size="lg" variant="primary" working="Running…">
+                    Approve
+                  </SubmitButton>
+                </form>
+              )}
+            </OneOf>
           </div>
         </>
       }

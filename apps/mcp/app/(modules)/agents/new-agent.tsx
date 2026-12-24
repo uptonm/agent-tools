@@ -1,5 +1,6 @@
 import { Avatar, Card, InlineAlert } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
+import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { ago } from "../../../time";
@@ -43,18 +44,20 @@ export function NewAgent({
         {children}
       </Stack>
       <div className={styles.buttons}>
-        <form action={disconnect}>
-          <input type="hidden" name="id" value={id} />
-          <SubmitButton size="lg" working="Keeping it out…">
-            Don't allow
-          </SubmitButton>
-        </form>
-        <form action={allow}>
-          <input type="hidden" name="id" value={id} />
-          <SubmitButton size="lg" variant="primary" working="Allowing…">
-            Allow
-          </SubmitButton>
-        </form>
+        <OneOf>
+          <form action={disconnect}>
+            <input type="hidden" name="id" value={id} />
+            <SubmitButton size="lg" working="Keeping it out…">
+              Don't allow
+            </SubmitButton>
+          </form>
+          <form action={allow}>
+            <input type="hidden" name="id" value={id} />
+            <SubmitButton size="lg" variant="primary" working="Allowing…">
+              Allow
+            </SubmitButton>
+          </form>
+        </OneOf>
       </div>
     </Card>
   );
