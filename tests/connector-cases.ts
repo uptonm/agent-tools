@@ -45,6 +45,8 @@ export const appsOfCases = (): Record<string, Record<string, string>> =>
     ),
   );
 
+const song = (name: string) => `spotify:track:${spotifyId(name)}`;
+
 /** Run by hosted-app.test.ts, through both the compiled CLI and MCP. */
 export const CONNECTOR_CASES: ConnectorCase[] = [
   {
@@ -91,6 +93,33 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
       spotify_list_album_tracks: { album: spotifyId("Album1"), offset: 1 },
       spotify_list_artist_albums: { artist: spotifyId("Radio"), limit: 12 },
       spotify_list_playlist_tracks: { playlist: spotifyId("RadioMix") },
+      spotify_get_playback: {},
+      spotify_list_devices: {},
+      spotify_get_queue: {},
+      spotify_list_my_playlists: { limit: 10 },
+      spotify_list_liked_songs: {},
+      spotify_list_saved_albums: {},
+      spotify_list_followed_artists: {},
+      spotify_play: { items: song("Radio1"), device: "Kitchen" },
+      spotify_pause: {},
+      spotify_skip_next: {},
+      spotify_skip_previous: {},
+      spotify_set_volume: { percent: 30 },
+      spotify_add_to_queue: { track: song("Radio2") },
+      spotify_move_playback: { device: "Phone" },
+      spotify_create_playlist: { name: "Trip", description: "For the car" },
+      spotify_update_playlist: { playlist: spotifyId("RadioMix"), name: "Mix" },
+      spotify_add_to_playlist: {
+        playlist: spotifyId("RadioMix"),
+        tracks: `${song("Radio1")},${song("Radio2")}`,
+        position: 0,
+      },
+      spotify_remove_from_playlist: {
+        playlist: spotifyId("RadioMix"),
+        tracks: song("Radio1"),
+      },
+      spotify_save: { items: `spotify:artist:${spotifyId("Radio")}` },
+      spotify_unsave: { items: song("Radio3") },
     },
   },
 ];

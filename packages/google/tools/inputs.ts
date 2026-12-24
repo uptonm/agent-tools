@@ -26,3 +26,10 @@ export const limit = (byDefault: number, max: number) =>
 export const pageToken = text()
   .optional()
   .describe("nextPageToken from the page before.");
+
+/** Plain addresses, without names. */
+export const emails = () =>
+  list().refine(
+    (all) => all.every((each) => z.email().safeParse(each).success),
+    "Must be email addresses, separated by commas: ann@example.com,ben@example.com.",
+  );

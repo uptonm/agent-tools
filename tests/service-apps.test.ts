@@ -506,20 +506,28 @@ test("the deploy's check accepts the right values, and says what isn't offered",
   }
 });
 
-test("the deploy's check stops for each wrong value, and names only the setting", async () => {
+test("the deploy's check stops for each wrong value but Spotify's, and names only the setting", async () => {
   const right = allSettings();
   const checkWithout = async (name: string) => {
     const service = name.split("_")[0]?.toLowerCase();
     const label = connectors.find((each) => each.service === service)?.label;
     const wrong = `wrong-value-of-${name}`;
     const refused = await stack.checkApps({ ...right, [name]: wrong });
-    expect({ name, ...refused }).toMatchObject({ name, exitCode: 1 });
-    expect(refused.stdout).toMatch(
-      new RegExp(`^${label}: WRONG\\. It refuses .*${name}`, "m"),
-    );
-    expect(refused.stdout.match(/WRONG/g)).toHaveLength(1);
     expect(refused.stdout.match(/: right\./g)).toHaveLength(withApp.length - 1);
-    expect(refused.stderr).toContain("remove all of a service's to hide it");
+    if (service === "spotify") {
+      // It may block the app some day, and then everything else has to go on.
+      expect({ name, ...refused }).toMatchObject({ exitCode: 0, stderr: "" });
+      expect(refused.stdout).toMatch(
+        new RegExp(`^Spotify: REFUSED\\. Either it blocked .*${name}`, "m"),
+      );
+    } else {
+      expect({ name, ...refused }).toMatchObject({ name, exitCode: 1 });
+      expect(refused.stdout).toMatch(
+        new RegExp(`^${label}: WRONG\\. It refuses .*${name}`, "m"),
+      );
+      expect(refused.stdout.match(/WRONG/g)).toHaveLength(1);
+      expect(refused.stderr).toContain("remove all of a service's to hide it");
+    }
     const output = refused.stdout + refused.stderr;
     for (const value of [wrong, ...Object.values(right)]) {
       expect(output).not.toContain(value);

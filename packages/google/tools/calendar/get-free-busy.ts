@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
+import { mainTimeZone } from "../../operations/calendar/calendars";
 import { getFreeBusy } from "../../operations/calendar/free-busy";
+import {
+  busyTimes,
+  mainTimeZone as mainTimeZoneThroughServers,
+} from "../../operations/calendar/through-servers";
 import { resolveRange } from "../../operations/calendar/time-range";
 import { calendarIds, moment } from "./inputs";
 
@@ -17,7 +22,18 @@ export const getFreeBusyTool = defineGoogleTool("calendar", {
     ),
   }),
   async run({ calendarIds = ["primary"], ...input }, client) {
-    const range = await resolveRange(client, input, { includesLastDay: false });
+    const range = await resolveRange(() => mainTimeZone(client), input, {
+      includesLastDay: false,
+    });
     return getFreeBusy(client, range, calendarIds);
+  },
+  throughServers: {
+    async run({ calendarIds = ["primary"], ...input }, servers) {
+      const timeZone = await mainTimeZoneThroughServers(servers);
+      const range = await resolveRange(async () => timeZone, input, {
+        includesLastDay: false,
+      });
+      return busyTimes(servers, range, calendarIds, timeZone);
+    },
   },
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { moveAll } from "../../operations/gmail/change-messages";
 import { findIds, selectionFrom } from "../../operations/gmail/select-messages";
+import { trashOne } from "../../operations/gmail/through-servers";
 import { ids, q } from "./inputs";
 import { MAX_MOVED } from "./limits";
 
@@ -18,5 +19,10 @@ export const trashMessagesTool = defineGoogleTool("gmail", {
     const found = await findIds(client, selection, MAX_MOVED);
     const { affected, failed } = await moveAll(client, found.ids, "trash");
     return { trashed: affected, failed, hasMore: found.hasMore };
+  },
+  throughServers: {
+    description:
+      "Move one Gmail message to Trash, where Gmail deletes it after 30 days. Takes one ID: q doesn't work here. Needs confirm: true.",
+    run: ({ q, ids = [] }, servers) => trashOne(servers, selectionFrom(q, ids)),
   },
 });

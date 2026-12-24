@@ -109,6 +109,13 @@ export const calendars = [
     timeZone: "Europe/Berlin",
     accessRole: "reader",
   },
+  {
+    id: "old@group.calendar.google.com",
+    summary: "Old job",
+    timeZone: "America/New_York",
+    accessRole: "owner",
+    hidden: true,
+  },
 ];
 
 const inHours = (hours: number) =>

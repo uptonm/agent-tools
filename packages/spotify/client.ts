@@ -1,19 +1,16 @@
 import {
-  AppRefused,
+  AppBlocked,
   requestJson,
   type Tokens,
-  ToolError,
+  type ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
+import { explain, Forbidden, signInEnded } from "./refusals";
 
 const API = "https://api.spotify.com/v1";
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 /** From https://accounts.spotify.com/.well-known/oauth-authorization-server */
 const REVOKE_URL = "https://accounts.spotify.com/oauth2/revoke/v1";
-
-const refusalSchema = z.object({
-  error: z.object({ message: z.string(), reason: z.string().optional() }),
-});
 
 const tokenRefusalSchema = z.object({ error: z.string() });
 
@@ -30,62 +27,99 @@ export interface AppCredential {
 
 type Query = Record<string, string | number | undefined>;
 
+interface Change {
+  query?: Query;
+  /** Left out for what Spotify wants in the address alone. */
+  body?: Record<string, unknown>;
+}
+
 export interface SpotifyClient {
   get<Data extends z.ZodType>(
     path: string,
     query: Query,
     response: Data,
   ): Promise<z.output<Data>>;
+  /** Changes something, once. Without `response`, whatever Spotify answers is fine. */
+  change<Data extends z.ZodType = z.ZodUnknown>(
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    change?: Change,
+    response?: Data,
+  ): Promise<z.output<Data>>;
 }
 
-const signInEnded = () =>
-  new ToolError(
-    "unauthorized",
-    "The sign-in at Spotify has ended. Connect it again on the Connectors page.",
-  );
-
-function explain(body: unknown, status: number): ToolError | undefined {
-  const refusal = refusalSchema.safeParse(body);
-  if (!refusal.success) return undefined;
-  const { message, reason } = refusal.data.error;
-  if (reason === "QUOTA_EXCEEDED") {
-    return new ToolError(
-      "rate_limited",
-      "The Spotify account's quota is used up. Trying again soon won't help.",
-    );
-  }
-  switch (status) {
-    case 400:
-      return new ToolError("invalid_input", `Spotify: ${message}`);
-    case 401:
-      return signInEnded();
-    case 403:
-      return new ToolError("unauthorized", `Spotify: ${message}`);
-    case 404:
-      return new ToolError(
-        "not_found",
-        "Spotify has no such item, or doesn't show it to apps.",
-      );
-    default:
-      return undefined;
-  }
-}
-
-/** Reads from Spotify, as whoever the token belongs to. */
+/** Talks to Spotify as whoever the token belongs to. */
 export function createSpotifyClient(token: string): SpotifyClient {
+  const headers = { authorization: `Bearer ${token}` };
+
+  function addressOf(path: string, query: Query = {}): string {
+    const url = new URL(`${API}${path}`);
+    for (const [name, value] of Object.entries(query)) {
+      if (value !== undefined) url.searchParams.set(name, String(value));
+    }
+    return url.href;
+  }
+
+  const look = <Data extends z.ZodType>(
+    path: string,
+    query: Query,
+    response: Data,
+  ) =>
+    requestJson({
+      url: addressOf(path, query),
+      headers,
+      response,
+      effect: "read",
+      explain,
+    });
+
+  /**
+   * Whether Spotify still lets this app in at all. A search needs no
+   * permission, so when that is forbidden too, everything is.
+   */
+  async function isLetIn(): Promise<boolean> {
+    try {
+      await look("/search", { q: "a", type: "track", limit: 1 }, z.unknown());
+    } catch (error) {
+      return !(error instanceof Forbidden);
+    }
+    return true;
+  }
+
+  /** Tells a no to one thing from a no to everything. */
+  async function orBlocked<Answer>(running: Promise<Answer>): Promise<Answer> {
+    try {
+      return await running;
+    } catch (error) {
+      if (!(error instanceof Forbidden) || (await isLetIn())) throw error;
+      throw new AppBlocked(
+        "Spotify doesn't let this app in any more. Either it blocked the app, because its policy forbids AI agents, or the app's owner has no Premium. https://developer.spotify.com/dashboard shows which. Everything else in Agent Tools goes on working.",
+      );
+    }
+  }
+
   return {
-    get(path, query, response) {
-      const url = new URL(`${API}${path}`);
-      for (const [name, value] of Object.entries(query)) {
-        if (value !== undefined) url.searchParams.set(name, String(value));
-      }
-      return requestJson({
-        url: url.href,
-        headers: { authorization: `Bearer ${token}` },
-        response,
-        effect: "read",
-        explain,
-      });
+    get: (path, query, response) => orBlocked(look(path, query, response)),
+
+    change<Data extends z.ZodType = z.ZodUnknown>(
+      method: "POST" | "PUT" | "DELETE",
+      path: string,
+      { query, body }: Change = {},
+      response?: Data,
+    ) {
+      const isPost = method === "POST";
+      return orBlocked(
+        requestJson({
+          url: addressOf(path, query),
+          headers,
+          // Without a method, it's a POST as soon as there's a body.
+          ...(!isPost && { method }),
+          body: body ?? (isPost ? {} : undefined),
+          response: (response ?? z.unknown()) as Data,
+          effect: "write",
+          explain,
+        }),
+      );
     },
   };
 }
@@ -94,8 +128,8 @@ function explainSignIn(body: unknown): ToolError | undefined {
   const refusal = tokenRefusalSchema.safeParse(body);
   switch (refusal.data?.error) {
     case "invalid_client":
-      return new AppRefused(
-        "Spotify rejected the app's client ID or client secret.",
+      return new AppBlocked(
+        "Spotify doesn't accept this app. Either it blocked the app, because its policy forbids AI agents, or the client ID or client secret is wrong. Everything else in Agent Tools goes on working.",
       );
     case "invalid_grant":
       return signInEnded();

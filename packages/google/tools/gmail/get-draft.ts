@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineGoogleTool } from "../../google-tool";
 import { getDraft } from "../../operations/gmail/drafts";
 import { MESSAGE_FORMATS } from "../../operations/gmail/read-messages";
+import { getDraft as getDraftThroughServers } from "../../operations/gmail/through-servers";
 import { untrusted } from "../../untrusted";
 import { text } from "../inputs";
 
@@ -21,4 +22,10 @@ export const getDraftTool = defineGoogleTool("gmail", {
   }),
   run: async ({ id, format }, client) =>
     untrusted(await getDraft(client, id, format)),
+  throughServers: {
+    description:
+      "Read one Gmail draft, with its text. A reply can quote other people.",
+    run: async ({ id, format }, servers) =>
+      untrusted(await getDraftThroughServers(servers, id, format)),
+  },
 });
