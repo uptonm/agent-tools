@@ -1,4 +1,3 @@
-import type { Level } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
@@ -71,10 +70,23 @@ async function insert(
   }
 }
 
+/** What each level gave, while there still were levels. */
+const COLUMNS = {
+  off: { reads: "off", writes: "off" },
+  read: { reads: "allow", writes: "off" },
+  ask: { reads: "allow", writes: "ask" },
+  allow: { reads: "allow", writes: "allow" },
+};
+
+type Level = keyof typeof COLUMNS;
 type Levels = Partial<Record<string, Level>>;
 
-/** Each version divides its connectors in its own way, so its own list says for what there's a level. */
-async function saveLevels(place: Place, agent: string, levels: Levels) {
+/**
+ * Each version divides its connectors in its own way, so its own list says for
+ * what there's a setting. A version with levels has no table for the columns,
+ * and one with columns still keeps the levels next to them.
+ */
+async function savePermissions(place: Place, agent: string, levels: Levels) {
   const { repo } = place;
   const { connectors } = await import(`${repo}/packages/catalog/index.ts`);
   const { partsOf } = await import(`${repo}/packages/internal/index.ts`);
@@ -82,16 +94,13 @@ async function saveLevels(place: Place, agent: string, levels: Levels) {
     const { service } = connector;
     const level = levels[service] ?? "off";
     await insert(place, "agent_levels", [{ agent_id: agent, service, level }]);
-    await insert(
-      place,
-      "agent_part_levels",
-      partsOf(connector).map((part: { id: string }) => ({
-        agent_id: agent,
-        part: part.id,
-        level: levels[part.id] ?? level,
-        service_level: level,
-      })),
-    );
+    for (const { id: part } of partsOf(connector)) {
+      const own = { agent_id: agent, part, level: levels[part] ?? level };
+      await insert(place, "agent_part_levels", [
+        { ...own, service_level: level },
+      ]);
+      await insert(place, "agent_columns", [{ ...own, ...COLUMNS[own.level] }]);
+    }
   }
 }
 
@@ -188,6 +197,13 @@ const LEVELS: Record<string, Levels> = {
   [CODER]: { linear: "ask", github: "ask", vercel: "ask", cloudflare: "read" },
   [INSPECTOR]: { linear: "read" },
 };
+
+/** Tools with a setting of their own, whatever their column says. */
+const CUSTOM_TOOLS = [
+  { tool: "assistant_control_lock", setting: "ask" },
+  { tool: "assistant_control_cover", setting: "ask" },
+  { tool: "cloudflare_delete_firewall_rule", setting: "off" },
+].map((each) => ({ ...each, agent_id: ASSISTANT }));
 
 /** What agents and machines called before today. */
 const CALLS = [
@@ -298,8 +314,9 @@ export async function fillWithData(place: Place) {
   await insert(place, "agents", AGENTS);
   await insert(place, "refused_agents", REFUSED);
   for (const [agent, levels] of Object.entries(LEVELS)) {
-    await saveLevels(place, agent, levels);
+    await savePermissions(place, agent, levels);
   }
+  await insert(place, "agent_tools", CUSTOM_TOOLS);
   await insert(place, "activity", CALLS);
   await askForChanges(place);
   // An agent was only now seen because it asked.
