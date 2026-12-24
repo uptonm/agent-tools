@@ -648,6 +648,8 @@ Agent Tools will share the Clerk app of the other sites. What changes for you, o
 
 Everything you saved stays: connectors, keys, Home Connection and the activity.
 
+The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google at auth.uptonm.dev asks for your approval once more.
+
 ### The move itself
 
 For whoever makes it. **None of it needs a secret:** the shared app's key is already in the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables) as `CLERK_SECRET_KEY`, and today's as `CLERK_DEVELOPMENT_SECRET_KEY`. The publishable key says which one counts. **Don't overwrite either:** Vercel can't show them again. All settings are for **Production** only.
