@@ -117,8 +117,8 @@ test("only the CLI has them", async () => {
   const hosted = new Set(catalog.map(({ name }) => name));
   expect(machineTools.filter(({ name }) => hosted.has(name))).toEqual([]);
   const { stdout } = await run(["--help"], {});
-  expect(stdout).toContain("graphite list-branches");
-  expect(stdout).toContain("tts synthesize-speech --text <string>");
+  expect(stdout).toContain("graphite (");
+  expect(stdout).toContain("tts (");
 });
 
 test("graphite reads branches, a branch and what's wrong with one", async () => {

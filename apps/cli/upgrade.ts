@@ -20,6 +20,7 @@ import {
 } from "@agent-tools/internal";
 import { getDownload, getNewestRelease } from "./hosted-app";
 import { readLogin, SIGNED_OUT } from "./saved-login";
+import { hasSkill } from "./skill";
 import { release } from "./version";
 
 /** A download that sends nothing for this long has stopped. */
@@ -49,6 +50,28 @@ export async function upgrade(): Promise<void> {
   console.log(`Downloading v${download.release}...`);
   await replace(file, download);
   console.log(`Upgraded from v${release} to v${download.release}.`);
+  await renewSkill(file);
+}
+
+/** The new release knows what changed in its skill. The upgrade worked, whatever happens here. */
+async function renewSkill(file: string): Promise<void> {
+  // Root would follow a link in the user's folder, and write over any file.
+  if (process.getuid?.() === 0) {
+    if (await hasSkill()) {
+      console.log(
+        "To renew what your agents know about it, run without sudo: agent-tools skill --update",
+      );
+    }
+    return;
+  }
+  try {
+    await Bun.spawn([file, "skill", "--update"], {
+      stdout: "ignore",
+      stderr: "ignore",
+    }).exited;
+  } catch {
+    // It can't be started. The old skill still says how to look things up.
+  }
 }
 
 function platform(): CliPlatform {

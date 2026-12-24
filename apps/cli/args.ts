@@ -9,6 +9,7 @@ interface Flag {
   flag: string;
   type: "string" | "number" | "integer" | "boolean" | "file";
   required: boolean;
+  description?: string | undefined;
   /** The only values it takes, if it's that kind. */
   choices?: string[];
 }
@@ -27,8 +28,20 @@ export function readFlags<
 
 /** For a tool that returns a file. The CLI acts on these itself. */
 const FILE_FLAGS: Flag[] = [
-  { name: "out", flag: "out", type: "string", required: false },
-  { name: "stdout", flag: "stdout", type: "boolean", required: false },
+  {
+    name: "out",
+    flag: "out",
+    type: "string",
+    required: false,
+    description: "Where to save the file. It replaces one that is there.",
+  },
+  {
+    name: "stdout",
+    flag: "stdout",
+    type: "boolean",
+    required: false,
+    description: "Print the file instead of saving it.",
+  },
 ];
 
 const toFlag = (name: string) =>
@@ -55,6 +68,7 @@ export function flagsOf(tool: CatalogTool): Flag[] {
     flag: toFlag(name),
     type: typeOf(tool, name),
     required: required.includes(name),
+    description: schema.description,
     choices: schema.enum?.map(String),
   }));
   return tool.returnsFile ? [...flags, ...FILE_FLAGS] : flags;
