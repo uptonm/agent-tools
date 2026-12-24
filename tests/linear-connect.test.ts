@@ -35,7 +35,7 @@ const see = async (path = "/connectors") =>
 
 /** Linear's part of a page. */
 const seeLinear = async (path?: string) =>
-  (await see(path)).match(/<h[23]>Linear<.*?<\/section>/s)?.[0] ?? "";
+  (await see(path)).match(/<section id="linear">.*?<\/section>/s)?.[0] ?? "";
 
 /** As the form saved it before there was a Connect button. */
 async function saveOldKey() {
