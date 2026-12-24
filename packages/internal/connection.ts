@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ConnectorFields } from "./connector";
 
 /**
@@ -98,13 +99,14 @@ export interface InstalledApp extends Replaces {
 }
 
 /** What a service hands out for a sign-in. Plain, so it can also come from the home box. */
-export interface Tokens {
-  readonly accessToken: string;
+export const tokensSchema = z.object({
+  accessToken: z.string().min(1),
   /** Left out by a service that keeps the one it gave before. */
-  readonly refreshToken?: string | undefined;
+  refreshToken: z.string().optional(),
   /** In seconds. Left out when the access token doesn't expire. */
-  readonly expiresIn?: number | undefined;
-}
+  expiresIn: z.number().optional(),
+});
+export type Tokens = Readonly<z.output<typeof tokensSchema>>;
 
 /** Who asks the service for tokens. */
 export interface OAuthClient {
@@ -127,6 +129,12 @@ export interface OAuthSignIn extends Replaces {
   readonly kind: "oauth";
   /** Left out when the service knows its clients by address alone, such as Home Assistant. */
   readonly app?: ServerApp;
+  /**
+   * The settings that say where tokens go, such as the address of the user's
+   * own server. A sign-in keeps the ones it was made with. Once the user
+   * changes one, nothing is sent to either place until they connect again.
+   */
+  readonly tiedTo?: readonly string[];
   /** The service's page where the user approves. `challenge` is the verifier's SHA-256, for PKCE. */
   signInPage(
     client: OAuthClient,

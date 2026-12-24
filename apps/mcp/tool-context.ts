@@ -4,7 +4,7 @@ import {
   ToolError,
   type Values,
 } from "@agent-tools/internal";
-import { readAccessToken } from "./connect/oauth-tokens";
+import { readSignIn } from "./connect/oauth-tokens";
 import { pick, serverAppOf, settingsOf } from "./connect/saved";
 import { readConnection } from "./db/connections";
 import { neonKeyStore } from "./db/key-store";
@@ -16,9 +16,9 @@ async function readApproved(
   connector: Connector,
 ): Promise<Values | undefined> {
   const { service, connection } = connector;
-  if (connection?.kind !== "oauth") return readConnection(userId, service);
-  const accessToken = await readAccessToken(userId, connector, connection);
-  return accessToken === undefined ? undefined : { accessToken };
+  return connection?.kind === "oauth"
+    ? readSignIn(userId, connector)
+    : readConnection(userId, service);
 }
 
 /** The key that the user saved before there was a Connect button. Undefined unless it's complete. */

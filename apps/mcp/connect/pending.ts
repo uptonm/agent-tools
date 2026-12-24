@@ -12,6 +12,8 @@ const pendingSchema = z.object({
   /** PKCE: proves that whoever asked is the one who gets the answer. */
   verifier: z.string(),
   redirectUri: z.url(),
+  /** The settings that the sign-in is tied to, as they were when it started. */
+  tied: z.record(z.string(), z.string()).optional(),
 });
 
 type Pending = z.output<typeof pendingSchema>;

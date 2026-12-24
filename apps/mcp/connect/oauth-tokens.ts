@@ -1,40 +1,40 @@
 import {
   type Connector,
-  type OAuthClient,
-  type OAuthSignIn,
   type Tokens,
   ToolError,
   type Values,
 } from "@agent-tools/internal";
+import { z } from "zod";
 import { changeConnection, readConnection } from "../db/connections";
-import { serverAppOf, settingsOf } from "./saved";
+import { pick, settingsOf } from "./saved";
+import { type Origin, signInOf, stepsOf } from "./steps";
 
 /** Access tokens are replaced this long before they expire, so one lasts through a call. */
 const MARGIN_MS = 5 * 60_000;
 
-/**
- * `redirectUri` is the one that the user signed in with. Call this before
- * `changeConnection`, never in it: see there.
- */
-export async function clientOf(
-  userId: string,
-  connector: Connector,
-  redirectUri = "",
-): Promise<OAuthClient> {
-  const [app, settings] = await Promise.all([
-    serverAppOf(connector),
-    settingsOf(userId, connector),
-  ]);
-  return { app, settings, redirectUri };
-}
+const tiedSchema = z.record(z.string(), z.string());
 
-/** What to save, given what was saved before. A service may leave out a refresh token that stays the same. */
+/** How a saved sign-in was made. */
+export const originOf = ({
+  redirectUri = "",
+  tied = "{}",
+}: Values): Origin => ({
+  redirectUri,
+  tied: tiedSchema.parse(JSON.parse(tied)),
+});
+
+/** The settings that a sign-in at this service is tied to. */
+export const tiedSettings = (connector: Connector, settings: Values): Values =>
+  pick(settings, signInOf(connector).tiedTo ?? []);
+
+/** What to save. */
 export function withTokens(
-  { redirectUri = "", refreshToken: oldRefreshToken }: Values,
-  { accessToken, refreshToken = oldRefreshToken, expiresIn }: Tokens,
+  { redirectUri, tied }: Origin,
+  { accessToken, refreshToken, expiresIn }: Tokens,
 ): Values {
   return {
     redirectUri,
+    tied: JSON.stringify(tied),
     accessToken,
     ...(refreshToken && { refreshToken }),
     ...(expiresIn !== undefined && {
@@ -46,23 +46,43 @@ export function withTokens(
 const isFresh = ({ expiresAt }: Values) =>
   !expiresAt || Date.parse(expiresAt) - Date.now() > MARGIN_MS;
 
+/** Throws when the user has since changed where the tokens would go. */
+async function checkTies(
+  userId: string,
+  connector: Connector,
+  { tied }: Origin,
+): Promise<void> {
+  const { tiedTo = [] } = signInOf(connector);
+  if (tiedTo.length === 0) return;
+  const settings = await settingsOf(userId, connector);
+  const changed = tiedTo.find((name) => settings[name] !== tied[name]);
+  if (changed === undefined) return;
+  const { label } = connector.fields[changed] ?? { label: changed };
+  throw new ToolError(
+    "unauthorized",
+    `The ${connector.label} ${label} changed since you connected. Connect it again on the Connectors page.`,
+  );
+}
+
 /**
- * An access token that works, or undefined when the user isn't connected.
+ * What tools get of a sign-in: an access token that works, and the settings
+ * that say where it may go. Undefined when the user isn't connected.
  *
  * A service may take each refresh token only once. So whoever refreshes holds
  * the row until the new pair is saved, and whoever waited for it finds that
  * pair instead of spending the old one again.
  */
-export async function readAccessToken(
+export async function readSignIn(
   userId: string,
   connector: Connector,
-  { refresh }: OAuthSignIn,
-): Promise<string | undefined> {
+): Promise<Values | undefined> {
   const { service, label } = connector;
   const saved = await readConnection(userId, service);
-  if (!saved || isFresh(saved)) return saved?.accessToken;
+  if (!saved) return undefined;
+  await checkTies(userId, connector, originOf(saved));
+  if (isFresh(saved)) return forTools(saved);
 
-  const client = await clientOf(userId, connector, saved.redirectUri);
+  const { steps, clientFor } = await stepsOf(userId, connector);
   const renewed = await changeConnection(userId, service, async (current) => {
     if (isFresh(current)) return current;
     const { refreshToken } = current;
@@ -72,7 +92,18 @@ export async function readAccessToken(
         `The sign-in at ${label} has ended. Connect it again on the Connectors page.`,
       );
     }
-    return withTokens(current, await refresh(client, refreshToken));
+    const origin = originOf(current);
+    // The service may leave out a refresh token that stays the same.
+    const tokens = await steps.refresh(clientFor(origin), refreshToken);
+    return withTokens(origin, {
+      ...tokens,
+      refreshToken: tokens.refreshToken ?? refreshToken,
+    });
   });
-  return renewed?.accessToken;
+  return renewed && forTools(renewed);
+}
+
+function forTools(saved: Values): Values {
+  const { accessToken = "" } = saved;
+  return { ...originOf(saved).tied, accessToken };
 }
