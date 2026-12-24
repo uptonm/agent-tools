@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { DiscordClient } from "../client";
+import type { DiscordContext } from "../connect";
+import { checkChannel } from "./check-channel";
 
 const messagesSchema = z.array(
   z.object({
@@ -11,10 +12,11 @@ const messagesSchema = z.array(
 );
 
 export async function getMessages(
-  client: DiscordClient,
+  context: DiscordContext,
   channelId: string,
   limit: number,
 ) {
+  await checkChannel(context, channelId);
   const path = `/channels/${channelId}/messages?limit=${limit}`;
-  return { messages: await client.get(path, messagesSchema) };
+  return { messages: await context.client.get(path, messagesSchema) };
 }

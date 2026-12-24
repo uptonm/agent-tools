@@ -33,7 +33,7 @@ Three kinds of values are involved, and each has one place:
 
 Export a `connection` and put it on the `Connector`. Its types, in `packages/internal/connection.ts`, say what each part is for. The hosted app does the rest for every service alike, in `apps/mcp/connect`: both pages, the state, the callback at `/connectors/<service>/callback`, encryption, refreshing, and Disconnect. Nothing under `apps/mcp` should name your service.
 
-**`kind: "installed"`** is for an app that's installed on an account: GitHub, Discord, Vercel. Copy `packages/github/connection.ts`. `find` has to prove where the app is installed by asking the service, with the app's own credential or with the one-time code. An ID from the address can be made up. When the service names itself in `issuer`, check it. If anyone could have installed the app, refuse.
+**`kind: "installed"`** is for an app that's installed on an account: GitHub, Discord, Vercel. Copy `packages/github/connection.ts`. `find` has to prove where the app is installed by asking the service, with the app's own credential or with the one-time code. An ID from the address can be made up. When the service names itself in `issuer`, check it. If anyone could have installed the app, refuse. When the server's own credential reaches more than one user's data, as a bot does, check every ID that a tool takes against the connection, as `packages/discord/operations/check-channel.ts` does.
 
 **`kind: "oauth"`** is for signing in: Linear, Google, Spotify, Home Assistant. `tests/fake-oauth.ts` has two small ones.
 

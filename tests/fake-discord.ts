@@ -16,7 +16,12 @@ export const FAKE_DISCORD_APP = {
 export const FAKE_USER_TOKEN = "fake-discord-user-token";
 export const FAKE_GUILD = "100000000000000001";
 export const GENERAL = "200000000000000001";
-/** The bot can see this channel, but not use it. */
+/** Another user's server, with the same bot in it. */
+export const OTHER_GUILD = "100000000000000002";
+export const OTHER_CHANNEL = "200000000000000005";
+/** The bot's direct messages with someone. */
+export const DIRECT_MESSAGES = "200000000000000006";
+/** The bot knows this channel is there, but can't see into it. */
 export const PRIVATE = "200000000000000002";
 
 const channels = [
@@ -25,6 +30,15 @@ const channels = [
   { id: "200000000000000003", type: 2, name: "Voice" },
   { id: "200000000000000004", type: 4, name: "A category" },
 ];
+
+const otherChannels = [{ id: OTHER_CHANNEL, type: 0, name: "secret-plans" }];
+
+/** The channels that the bot can use, and their servers. */
+const usable: Record<string, { guild_id?: string }> = {
+  [GENERAL]: { guild_id: FAKE_GUILD },
+  [OTHER_CHANNEL]: { guild_id: OTHER_GUILD },
+  [DIRECT_MESSAGES]: {},
+};
 
 interface Message {
   id: string;
@@ -171,12 +185,18 @@ async function fakeFetch(
     return Response.json({ id, name: "home-bot", flags });
   }
   if (what === "guilds") {
-    if (id !== FAKE_GUILD) return refuse(404, 10004, "Unknown Guild");
-    if (list) return Response.json(channels);
+    if (id !== FAKE_GUILD && id !== OTHER_GUILD) {
+      return refuse(404, 10004, "Unknown Guild");
+    }
+    if (list) {
+      return Response.json(id === FAKE_GUILD ? channels : otherChannels);
+    }
     return Response.json({ id, name: "Home", owner_id: "1" });
   }
   if (id === PRIVATE) return refuse(403, 50001, "Missing Access");
-  if (id !== GENERAL) return refuse(404, 10003, "Unknown Channel");
+  const channel = usable[id ?? ""];
+  if (!channel) return refuse(404, 10003, "Unknown Channel");
+  if (!list) return Response.json({ id, ...channel });
   if (request.method === "POST") {
     const { notified: _, ...sent } = send(await request.json());
     return Response.json(sent);

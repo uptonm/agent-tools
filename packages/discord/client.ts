@@ -25,8 +25,11 @@ export interface DiscordClient {
   ): Promise<z.output<Data>>;
 }
 
+/** What Discord says, with a 403, about a channel that exists but that the bot can't see. */
+const MISSING_ACCESS = 50001;
+
 /**
- * Discord also answers 403 to a good token, for a channel the bot can't use.
+ * Discord also answers 403 to a good token, for something the bot may not do.
  * Its message names the problem and never repeats what was sent.
  */
 function explain(body: unknown, status: number): ToolError | undefined {
@@ -35,9 +38,12 @@ function explain(body: unknown, status: number): ToolError | undefined {
   }
   const refusal = refusalSchema.safeParse(body);
   if (!refusal.success || status === 429) return undefined;
-  const code = status === 404 ? "not_found" : "upstream";
-  const { message } = refusal.data;
-  return new ToolError(code, `Discord: ${message} (${refusal.data.code}).`);
+  const { code, message } = refusal.data;
+  const isMissing = status === 404 || code === MISSING_ACCESS;
+  return new ToolError(
+    isMissing ? "not_found" : "upstream",
+    `Discord: ${message} (${code}).`,
+  );
 }
 
 /** Talks to Discord as the bot. */

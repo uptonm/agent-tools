@@ -21,5 +21,5 @@ export const sendMessageTool = defineDiscordTool({
     allowMassMentions
       ? `send a message that can notify everyone to channel ${channelId}`
       : `send a message to channel ${channelId}`,
-  run: (message, { client }) => sendMessage(client, message),
+  run: (message, context) => sendMessage(context, message),
 });

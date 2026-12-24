@@ -67,7 +67,7 @@ To replace the key, make a new one the same way and save it under **Replace the 
 
 ## Discord
 
-The tools act as a bot. They can use every server that the bot is in.
+The tools act as a bot, in the one server that you connect. They refuse every other server the bot is in, and its direct messages. To use another server, connect that one instead.
 
 **Connect:** open https://tools.uptonm.dev/connectors, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
 
