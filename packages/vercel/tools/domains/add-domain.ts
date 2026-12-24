@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { planDomain } from "../../operations/changes/domains";
 import { defineVercelChange } from "../../vercel-tool";
-import { domain, projectRef, text } from "../inputs";
+import { domain, oneLine, projectRef } from "../inputs";
 
 export const addDomainTool = defineVercelChange({
   name: "vercel_add_domain",
@@ -15,8 +15,8 @@ export const addDomainTool = defineVercelChange({
     redirectTo: domain
       .optional()
       .describe("Send visitors on to this domain of the same project."),
-    branch: text()
-      .max(250)
+    branch: oneLine(250)
+      .min(1)
       .optional()
       .describe("Show this Git branch there instead of what's in production."),
   }),

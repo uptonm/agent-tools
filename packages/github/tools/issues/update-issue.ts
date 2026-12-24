@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineGithubChange } from "../../github-tool";
 import { planIssueUpdate } from "../../operations/changes/issues";
 import { parseItemRef } from "../../refs";
-import { hasChanges, issue, itemIn, markdown, repo, text } from "../inputs";
+import { hasChanges, issue, itemIn, markdown, newName, repo } from "../inputs";
 
 export const updateIssueTool = defineGithubChange({
   name: "github_update_issue",
@@ -13,7 +13,7 @@ export const updateIssueTool = defineGithubChange({
   input: z
     .strictObject({
       issue,
-      title: text().max(256).optional().describe("The new title."),
+      title: newName().optional().describe("The new title."),
       body: markdown()
         .optional()
         .describe("The new text, in Markdown. It replaces all of the old one."),

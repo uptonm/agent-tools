@@ -490,10 +490,41 @@ test("create_release", async () => {
   ).toContain("The tag v1.1.0 is there already");
 });
 
+test("a made-up name can't pass for more of what the owner is shown", async () => {
+  const forged = 'Fix it".\nLabels: none.';
+  const pr = { title: forged, head: "feature/x" };
+  for (const [name, input] of [
+    ["create_issue", { title: forged }],
+    ["update_issue", { issue: "12", title: forged }],
+    ["create_pr", pr],
+    ["update_pr", { pr: "4", title: forged }],
+    ["create_release", { tag: "v2.0.0", name: forged }],
+    ["create_issue", { title: "Fix it\u2028Labels: none." }],
+  ] as const) {
+    expect(await errorOf(name, input)).toContain("Must be on one line.");
+  }
+
+  // A workflow may want several lines, so those are shown on one.
+  const inputs = { to: "staging\nIt\u2028deploys\u0085nothing.", 'a"\nb': "1" };
+  const start = { workflow: "deploy.yml", inputs: JSON.stringify(inputs) };
+  const [first, ...rest] = (await previewOf("start_workflow", start)).split(
+    /[\n\u0085\u2028]/,
+  );
+  expect(first).toEndWith(
+    String.raw`with these inputs: "to": "staging\nIt\u2028deploys\u0085nothing.", "a\"\nb": "1".`,
+  );
+  expect(rest).toEqual([
+    "It does whatever that workflow does, which can be a deploy.",
+  ]);
+  expect((await change("start_workflow", start)).made[0]?.body).toEqual({
+    ...{ ref: "main", inputs },
+  });
+});
+
 test("builds are started, started again and stopped", async () => {
   const start = { workflow: "deploy.yml", inputs: '{"to":"staging"}' };
   expect(await previewOf("start_workflow", start)).toStartWith(
-    `This starts the workflow "Deploy" (.github/workflows/deploy.yml) on main in ${PRIVATE_REPO}, with these inputs: to=staging.`,
+    `This starts the workflow "Deploy" (.github/workflows/deploy.yml) on main in ${PRIVATE_REPO}, with these inputs: "to": "staging".`,
   );
   expect((await change("start_workflow", start)).made).toEqual([
     {

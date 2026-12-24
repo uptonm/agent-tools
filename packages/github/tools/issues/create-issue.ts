@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineGithubChange } from "../../github-tool";
 import { planIssue } from "../../operations/changes/issues";
-import { inRepo, markdown, names, repo, text } from "../inputs";
+import { inRepo, markdown, names, newName, repo } from "../inputs";
 
 export const createIssueTool = defineGithubChange({
   name: "github_create_issue",
@@ -10,7 +10,7 @@ export const createIssueTool = defineGithubChange({
   effect: "write",
   alwaysAsks: false,
   input: z.strictObject({
-    title: text().max(256).describe("The title."),
+    title: newName().describe("The title."),
     body: markdown().optional().describe("The text, in Markdown."),
     labels: names().default([]).describe("Labels, separated by commas."),
     assignees: names()

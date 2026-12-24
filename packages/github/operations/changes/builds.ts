@@ -7,6 +7,13 @@ import { openRepo, refuse } from "./open-repo";
 
 const LIVE = "It does whatever that workflow does, which can be a deploy.";
 
+/** As the agent sent it, but always on one line, so that it can't pass for more of the preview. */
+const quoteInput = (text: string) =>
+  JSON.stringify(text).replace(
+    /[\u007f-\u009f\u2028\u2029]/g,
+    (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+
 const workflowSchema = z.object({
   id: z.int(),
   name: z.string(),
@@ -29,7 +36,9 @@ export async function planWorkflow(
     throw refuse(`${what} is turned off on GitHub.`);
   }
   const ref = asked ?? defaultBranch;
-  const given = Object.entries(inputs).map(([key, value]) => `${key}=${value}`);
+  const given = Object.entries(inputs).map(
+    ([key, value]) => `${quoteInput(key)}: ${quoteInput(value)}`,
+  );
   return {
     description: [
       `This starts the workflow "${workflow.name}" (${workflow.path}) on ${ref} in ${label}, with ${given.length > 0 ? `these inputs: ${given.join(", ")}` : "no inputs"}.`,

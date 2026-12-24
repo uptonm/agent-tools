@@ -7,9 +7,9 @@ import {
   hasChanges,
   itemIn,
   markdown,
+  newName,
   pr,
   repo,
-  text,
 } from "../inputs";
 
 export const updatePrTool = defineGithubChange({
@@ -21,7 +21,7 @@ export const updatePrTool = defineGithubChange({
   input: z
     .strictObject({
       pr,
-      title: text().max(256).optional().describe("The new title."),
+      title: newName().optional().describe("The new title."),
       body: markdown()
         .optional()
         .describe("The new text, in Markdown. It replaces all of the old one."),

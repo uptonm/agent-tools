@@ -39,7 +39,15 @@ export const environments = text()
     "Where it counts: production, preview or development. Several with commas between them.",
   );
 
-const setting = () => z.string().trim().max(256).optional();
+/** On one line, so that it can't pass for more of what the owner is shown. */
+export const oneLine = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .regex(/^[^\p{Cc}\u2028\u2029]*$/u, "Must be on one line.");
+
+const setting = () => oneLine(256).optional();
 
 /** How a project is built. */
 export const buildSettings = {

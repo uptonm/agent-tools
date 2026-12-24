@@ -5,6 +5,12 @@ import { isBranchName } from "../refs";
 
 export const text = () => z.string().trim().min(1);
 
+/** A name for something new. On one line, so that it can't pass for more of what the owner is shown. */
+export const newName = () =>
+  text()
+    .max(256)
+    .regex(/^[^\p{Cc}\u2028\u2029]+$/u, "Must be on one line.");
+
 export const repo = text()
   .optional()
   .describe(

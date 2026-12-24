@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineGithubChange } from "../../github-tool";
 import { planPr } from "../../operations/changes/pull-requests";
-import { branch, inRepo, markdown, repo, text } from "../inputs";
+import { branch, inRepo, markdown, newName, repo } from "../inputs";
 
 export const createPrTool = defineGithubChange({
   name: "github_create_pr",
@@ -10,7 +10,7 @@ export const createPrTool = defineGithubChange({
   effect: "write",
   alwaysAsks: false,
   input: z.strictObject({
-    title: text().max(256).describe("The title."),
+    title: newName().describe("The title."),
     head: branch().describe("The branch with the changes."),
     base: branch()
       .optional()

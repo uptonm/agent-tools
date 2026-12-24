@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineGithubChange } from "../../github-tool";
 import { planRelease } from "../../operations/changes/code";
 import { isBranchName as isTagName } from "../../refs";
-import { inRepo, markdown, repo, text } from "../inputs";
+import { inRepo, markdown, newName, repo, text } from "../inputs";
 
 export const createReleaseTool = defineGithubChange({
   name: "github_create_release",
@@ -19,7 +19,7 @@ export const createReleaseTool = defineGithubChange({
       .describe(
         "The branch or commit for a new tag. Defaults to the repo's default branch.",
       ),
-    name: text().optional().describe("The title. Defaults to the tag."),
+    name: newName().optional().describe("The title. Defaults to the tag."),
     notes: markdown().optional().describe("What's new, in Markdown."),
     draft: z.boolean().default(false).describe("Only save it as a draft."),
     prerelease: z
