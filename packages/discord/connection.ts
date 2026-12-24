@@ -35,7 +35,7 @@ export const connection: InstalledApp = {
 
     steps: ({ connected }) => [
       {
-        text: "Pick your app, or make one with New Application. Then open OAuth2 and copy the client ID.",
+        text: "Pick your app. Or make one with New Application, which accepts Discord's developer terms. Then open OAuth2 and copy the client ID.",
         link: PORTAL,
         hasSecret: false,
       },

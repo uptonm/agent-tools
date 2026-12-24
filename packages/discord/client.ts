@@ -76,8 +76,8 @@ export function createAppClient({ clientId, clientSecret }: AppCredential) {
       headers: { authorization: `Basic ${basic}` },
       body: new URLSearchParams(form),
       response,
-      // Sent once: a code only works once.
-      effect: "write",
+      // Can be sent again: if the first try did work, its answer is lost anyway.
+      effect: "read",
       explain(body, status) {
         const refusal = tokenRefusalSchema.safeParse(body);
         const error = refusal.success ? refusal.data.error : undefined;
