@@ -179,8 +179,9 @@ test("calls at once spend a refresh token once, and all get the new pair", async
   service.state.expiresIn = 3600;
   service.state.delayMs = 100;
 
+  // More than the pool has connections, so none may be needed under the lock.
   const tokens = await Promise.all(
-    Array.from({ length: 8 }, async () => (await read(cloud)).accessToken),
+    Array.from({ length: 25 }, async () => (await read(cloud)).accessToken),
   );
   expect(new Set(tokens).size).toBe(1);
   expect(tokens[0]).not.toBe(old);

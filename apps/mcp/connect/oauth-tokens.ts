@@ -12,11 +12,14 @@ import { serverAppOf, settingsOf } from "./saved";
 /** Access tokens are replaced this long before they expire, so one lasts through a call. */
 const MARGIN_MS = 5 * 60_000;
 
-/** `redirectUri` is the one that the user signed in with. */
+/**
+ * `redirectUri` is the one that the user signed in with. Call this before
+ * `changeConnection`, never in it: see there.
+ */
 export async function clientOf(
   userId: string,
   connector: Connector,
-  redirectUri: string,
+  redirectUri = "",
 ): Promise<OAuthClient> {
   const [app, settings] = await Promise.all([
     serverAppOf(connector),
@@ -59,16 +62,16 @@ export async function readAccessToken(
   const saved = await readConnection(userId, service);
   if (!saved || isFresh(saved)) return saved?.accessToken;
 
+  const client = await clientOf(userId, connector, saved.redirectUri);
   const renewed = await changeConnection(userId, service, async (current) => {
     if (isFresh(current)) return current;
-    const { refreshToken, redirectUri = "" } = current;
+    const { refreshToken } = current;
     if (!refreshToken) {
       throw new ToolError(
         "unauthorized",
         `The sign-in at ${label} has ended. Connect it again on the Connectors page.`,
       );
     }
-    const client = await clientOf(userId, connector, redirectUri);
     return withTokens(current, await refresh(client, refreshToken));
   });
   return renewed?.accessToken;

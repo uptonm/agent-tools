@@ -4,7 +4,11 @@ import {
   type OAuthSignIn,
   readFields,
 } from "@agent-tools/internal";
-import { changeConnection, saveConnection } from "../db/connections";
+import {
+  changeConnection,
+  readConnection,
+  saveConnection,
+} from "../db/connections";
 import { neonKeyStore } from "../db/key-store";
 import { clientOf, withTokens } from "./oauth-tokens";
 import { createPending, keepPending, takeCode, takePending } from "./pending";
@@ -52,10 +56,11 @@ export const oauth: Way = {
   /** Ends the sign-in at the service first, so a failure there leaves it in place to try again. */
   async disconnect(userId, connector) {
     const { service, label } = connector;
+    const saved = await readConnection(userId, service);
+    const client = await clientOf(userId, connector, saved?.redirectUri);
     // Under the lock, so a refresh can't leave a new token behind that nobody ends.
-    await changeConnection(userId, service, async (saved) => {
-      const { accessToken = "", refreshToken, redirectUri = "" } = saved;
-      const client = await clientOf(userId, connector, redirectUri);
+    await changeConnection(userId, service, async (current) => {
+      const { accessToken = "", refreshToken } = current;
       await signInOf(connector).revoke(client, { accessToken, refreshToken });
       return undefined;
     });

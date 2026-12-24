@@ -41,6 +41,9 @@ export async function saveConnection(
  * Saves what `change` makes of the connection, or removes it when that's
  * undefined. Nobody else can change the same one meanwhile: they wait, and
  * then get what this saved. When `change` throws, nothing changes.
+ *
+ * `change` must not use the database. Everyone who waits holds one of the
+ * pool's few connections, so it could wait forever for one of its own.
  */
 export async function changeConnection(
   userId: string,
