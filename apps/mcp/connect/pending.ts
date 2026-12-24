@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { type PendingSignIn, ToolError } from "@agent-tools/internal";
+import { ToolError } from "@agent-tools/internal";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { open, seal } from "../sealed";
@@ -7,10 +7,14 @@ import { open, seal } from "../sealed";
 /** What this browser is in the middle of connecting, in a cookie that only this app can read. */
 
 const pendingSchema = z.object({
+  /** Must come back unchanged, or the answer isn't to our question. */
   state: z.string(),
+  /** PKCE: proves that whoever asked is the one who gets the answer. */
   verifier: z.string(),
   redirectUri: z.url(),
 });
+
+type Pending = z.output<typeof pendingSchema>;
 
 // Reaches both the Connectors page and the callbacks below it.
 const PATH = "/connectors";
@@ -28,7 +32,7 @@ export const callbackOf = (home: string, service: string) =>
   `${home}${PATH}/${service}/callback`;
 
 /** Not kept yet: call `keepPending` once the service's page is known. */
-export async function createPending(service: string): Promise<PendingSignIn> {
+export async function createPending(service: string): Promise<Pending> {
   return {
     state: randomBytes(32).toString("base64url"),
     verifier: randomBytes(32).toString("base64url"),
@@ -40,7 +44,7 @@ export async function createPending(service: string): Promise<PendingSignIn> {
 export async function keepPending(
   userId: string,
   service: string,
-  pending: PendingSignIn,
+  pending: Pending,
   minutes: number,
 ): Promise<void> {
   const name = cookieOf(service);
@@ -58,7 +62,7 @@ export async function keepPending(
 export async function readPending(
   userId: string,
   service: string,
-): Promise<PendingSignIn | undefined> {
+): Promise<Pending | undefined> {
   const name = cookieOf(service);
   const text = open(userId, name, (await cookies()).get(name)?.value ?? "");
   return text === undefined ? undefined : pendingSchema.parse(JSON.parse(text));
@@ -73,7 +77,7 @@ export async function takePending(
   userId: string,
   service: string,
   state: string,
-): Promise<PendingSignIn> {
+): Promise<Pending> {
   const pending = await readPending(userId, service);
   await forgetPending(service);
   if (

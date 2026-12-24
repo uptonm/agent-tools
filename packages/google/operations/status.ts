@@ -1,9 +1,5 @@
 import { ACCESS, type Access, ALL_ACCESS } from "../access";
-import {
-  createGoogleClient,
-  type GoogleCredentials,
-  grantedAccess,
-} from "../client";
+import { createGoogleClient, grantedAccess } from "../client";
 import { getPrimaryCalendar } from "./calendar/calendars";
 import { getStorage } from "./drive/about";
 import { getProfile } from "./gmail/profile";
@@ -14,15 +10,15 @@ const labelsOf = (list: readonly Access[]) =>
 const gigabytes = (bytes: string) => `${(Number(bytes) / 1e9).toFixed(1)} GB`;
 
 /** Asks each product the user allowed whether it works, and for whom. */
-export async function checkStatus(credentials: GoogleCredentials) {
-  const granted = await grantedAccess(credentials);
+export async function checkStatus(accessToken: string) {
+  const granted = await grantedAccess(accessToken);
   const missing = ALL_ACCESS.filter((access) => !granted.includes(access));
   const ask = async <Answer>(
     access: Access,
     run: (client: ReturnType<typeof createGoogleClient>) => Promise<Answer>,
   ) =>
     granted.includes(access)
-      ? run(createGoogleClient(credentials, access))
+      ? run(createGoogleClient(accessToken, access))
       : undefined;
 
   const [profile, calendar, storage] = await Promise.all([

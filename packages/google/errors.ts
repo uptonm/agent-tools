@@ -13,8 +13,18 @@ const bodySchema = z.object({
   }),
 });
 
-export const notGranted = (access: Access) =>
-  `Google access doesn't include ${ACCESS[access].label}. Connect Google again on the Connectors page and tick its box.`;
+/** For a token or a one-time code that Google doesn't take, or no longer. */
+export class SignInRefused extends ToolError {
+  constructor() {
+    super(
+      "unauthorized",
+      "Google doesn't accept this sign-in. Connect Google again on the Connectors page.",
+    );
+  }
+}
+
+const notGranted = (access: Access) =>
+  `Google access doesn't include ${ACCESS[access].label}. Disconnect Google on the Connectors page, then connect it again and tick its box.`;
 
 const RATE_LIMITS = [
   "rateLimitExceeded",
@@ -35,7 +45,7 @@ function explain(reasons: string[], access: Access): Explanation | undefined {
   }
   if (has("accessNotConfigured", "SERVICE_DISABLED")) {
     const { label } = ACCESS[access];
-    const message = `The ${label} API is off in the Google Cloud project. Turn it on, as docs/setup.md says.`;
+    const message = `The ${label} API is off in the Google Cloud project. The owner turns it on with the steps on the Server setup page.`;
     return { code: "unauthorized", message };
   }
   if (has("cannotDownloadAbusiveFile")) {
@@ -71,8 +81,9 @@ export async function errorFrom(
   const known = explain(reasons, access);
   if (known) return new ToolError(known.code, known.message);
 
-  if (status === 401 || status === 403) {
-    return new ToolError("unauthorized", `Google refused this (${status}).`);
+  if (status === 401) return new SignInRefused();
+  if (status === 403) {
+    return new ToolError("unauthorized", "Google refused this (403).");
   }
   if (status >= 500) {
     return new ToolError("upstream", `Google returned ${status}.`);

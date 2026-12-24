@@ -1,0 +1,88 @@
+import {
+  type OAuthSignIn,
+  type Tokens,
+  ToolError,
+  type Values,
+} from "@agent-tools/internal";
+import { ACCESS, ALL_ACCESS, accessIn } from "./access";
+import { checkApp, type GoogleApp, requestTokens, revokeToken } from "./client";
+import { appFields } from "./connect";
+import { setupSteps } from "./setup-steps";
+
+/** How Google names itself, next to the code it sends. */
+const ISSUER = "https://accounts.google.com";
+
+function appOf({ clientId, clientSecret }: Values): GoogleApp {
+  if (!clientId || !clientSecret) {
+    throw new Error("The Google client isn't complete.");
+  }
+  return { clientId, clientSecret };
+}
+
+const toTokens = (
+  answer: Awaited<ReturnType<typeof requestTokens>>,
+): Tokens => ({
+  accessToken: answer.access_token,
+  refreshToken: answer.refresh_token,
+  expiresIn: answer.expires_in,
+});
+
+export const connection: OAuthSignIn = {
+  kind: "oauth",
+
+  app: {
+    fields: appFields,
+    forTools: [],
+    steps: setupSteps,
+    check: (app) => checkApp(appOf(app)),
+  },
+
+  signInPage: ({ app, redirectUri }, { state, challenge }) =>
+    `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+      client_id: appOf(app).clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: ALL_ACCESS.map((access) => ACCESS[access].scope).join(" "),
+      // Together these make Google send a refresh token every time.
+      access_type: "offline",
+      prompt: "consent",
+      state,
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    })}`,
+
+  async exchange({ app, redirectUri }, { code, issuer, verifier }) {
+    if (issuer !== undefined && issuer !== ISSUER) {
+      throw new ToolError("unauthorized", "That code didn't come from Google.");
+    }
+    const answer = await requestTokens(appOf(app), {
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+    });
+    // Not revoked: that would also end a sign-in that is saved already.
+    if (accessIn(answer.scope ?? "").length === 0) {
+      throw new ToolError(
+        "unauthorized",
+        "No box was ticked on Google's page, so nothing was connected.",
+      );
+    }
+    if (!answer.refresh_token) {
+      throw new ToolError("upstream", "Google sent no refresh token.");
+    }
+    return toTokens(answer);
+  },
+
+  refresh: async ({ app }, refreshToken) =>
+    toTokens(
+      await requestTokens(appOf(app), {
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }),
+    ),
+
+  /** Either token ends the whole sign-in. An access token may have run out already. */
+  revoke: (_client, { accessToken, refreshToken }) =>
+    revokeToken(refreshToken ?? accessToken),
+};

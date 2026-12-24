@@ -36,12 +36,19 @@ export function approve(consentUrl: string, granted?: string[]): string {
   const scope = granted?.join(" ") ?? asked.scope;
   back.searchParams.set("code", seal({ ...asked, scope }));
   back.searchParams.set("state", asked.state ?? "");
+  back.searchParams.set("iss", "https://accounts.google.com");
   return back.href;
 }
 
 /** A refresh token, as if the user had signed in. */
 export const signedIn = (scopes: string[] = Object.values(SCOPES)) =>
   `1//${seal({ scope: scopes.join(" ") })}`;
+
+/** An access token, as the tools get it. */
+export const accessTo = (scopes?: string[]) => accessFrom(signedIn(scopes));
+
+const accessFrom = (refreshToken: string) =>
+  `ya29.${seal({ scope: unseal(refreshToken.slice(3)).scope, refreshToken })}`;
 
 const used = new Set<string>();
 const revoked = new Set<string>();
@@ -52,7 +59,7 @@ const refuse = (error: string, status = 400) =>
 function token(refreshToken: string, extra: object = {}) {
   const { scope } = unseal(refreshToken.slice(3));
   return Response.json({
-    access_token: `ya29.${seal({ scope, refreshToken })}`,
+    access_token: accessFrom(refreshToken),
     expires_in: 3599,
     scope,
     token_type: "Bearer",
@@ -62,7 +69,14 @@ function token(refreshToken: string, extra: object = {}) {
 
 export async function answerSignIn(request: Request): Promise<Response> {
   const form = Object.fromEntries(new URLSearchParams(await request.text()));
-  if (new URL(request.url).pathname === "/revoke") {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/tokeninfo") {
+    const scopes = scopesIn(form.access_token ?? "");
+    return scopes
+      ? Response.json({ scope: scopes.join(" "), expires_in: "3000" })
+      : refuse("invalid_token");
+  }
+  if (pathname === "/revoke") {
     const given = form.token ?? "";
     if (!given.startsWith("1//") || revoked.has(given)) {
       return refuse("invalid_token");
@@ -100,10 +114,15 @@ export async function answerSignIn(request: Request): Promise<Response> {
   return token(refreshToken, isLasting ? { refresh_token: refreshToken } : {});
 }
 
-/** The scopes of a request's access token, or undefined when it's no good. */
-export function scopesOf(request: Request): string[] | undefined {
-  const bearer = request.headers.get("authorization") ?? "";
-  const { scope, refreshToken } = unseal(bearer.slice("Bearer ya29.".length));
+function scopesIn(accessToken: string): string[] | undefined {
+  if (!accessToken.startsWith("ya29.")) return undefined;
+  const { scope, refreshToken } = unseal(accessToken.slice("ya29.".length));
   if (!scope || revoked.has(refreshToken ?? "")) return undefined;
   return scope.split(" ");
 }
+
+/** The scopes of a request's access token, or undefined when it's no good. */
+export const scopesOf = (request: Request) =>
+  scopesIn(
+    (request.headers.get("authorization") ?? "").replace(/^Bearer /, ""),
+  );

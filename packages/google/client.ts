@@ -1,7 +1,7 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import { pathPart, requestJson, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
-import { ACCESS, type Access, ALL_ACCESS, accessIn } from "./access";
-import { errorFrom, notGranted } from "./errors";
+import { ACCESS, type Access, accessIn } from "./access";
+import { errorFrom, SignInRefused } from "./errors";
 
 /** The only file that talks to Google. */
 
@@ -9,16 +9,11 @@ const OAUTH = "https://oauth2.googleapis.com";
 const TIMEOUT_MS = 15_000;
 const FILE_TIMEOUT_MS = 25_000;
 const ATTEMPTS = 3;
-/** Access tokens are replaced this long before Google stops taking them. */
-const EXPIRY_MARGIN_MS = 60_000;
 
-export interface OAuthClient {
+/** What identifies this server to Google. */
+export interface GoogleApp {
   clientId: string;
   clientSecret: string;
-}
-
-export interface GoogleCredentials extends OAuthClient {
-  refreshToken: string;
 }
 
 type Query = Record<
@@ -51,12 +46,9 @@ export interface GoogleClient {
   ): Promise<Buffer>;
 }
 
-async function fetchGoogle(url: string | URL, init: RequestInit) {
+async function fetchGoogle(url: URL, init: RequestInit) {
   try {
-    return await fetch(url, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      ...init,
-    });
+    return await fetch(url, init);
   } catch (cause) {
     throw new ToolError("upstream", "Google did not answer.", { cause });
   }
@@ -92,107 +84,75 @@ const tokenSchema = z.object({
   scope: z.string().optional(),
 });
 
-/** Asks for tokens, with either a code from Google's page or a refresh token. */
-export async function requestToken(
-  { clientId, clientSecret }: OAuthClient,
-  grant: Record<string, string>,
-): Promise<z.output<typeof tokenSchema>> {
-  const response = await fetchGoogle(`${OAUTH}/token`, {
-    method: "POST",
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      ...grant,
-    }),
-  });
-  if (response.ok) return readJson(response, tokenSchema);
-
-  const body = z
-    .object({ error: z.string() })
-    .safeParse(await response.json().catch(() => undefined));
-  switch (body.data?.error) {
+function explainOAuth(body: unknown): ToolError | undefined {
+  const refusal = z.object({ error: z.string() }).safeParse(body);
+  switch (refusal.data?.error) {
     case "invalid_grant":
-      throw new ToolError(
-        "unauthorized",
-        "Google no longer accepts this sign-in. Connect Google again on the Connectors page.",
-      );
+    case "invalid_token":
+      return new SignInRefused();
     case "invalid_client":
     case "unauthorized_client":
-      throw new ToolError(
+      return new ToolError(
         "unauthorized",
-        "Google rejected the OAuth client. Check its ID and secret on the Connectors page.",
+        "Google rejected this server's client ID or secret. The owner can replace them on the Server setup page.",
       );
     default:
-      throw new ToolError(
-        "upstream",
-        `Google's sign-in returned ${response.status}.`,
-      );
+      return undefined;
   }
 }
+
+/** Asking again is safe for all of these, so they count as reads. */
+const askOAuth = <Schema extends z.ZodType>(
+  path: "token" | "tokeninfo" | "revoke",
+  form: Record<string, string>,
+  response: Schema,
+) =>
+  requestJson({
+    url: `${OAUTH}/${path}`,
+    headers: {},
+    body: new URLSearchParams(form),
+    effect: "read",
+    explain: explainOAuth,
+    response,
+  });
+
+/** Asks for tokens, with either a code from Google's page or a refresh token. */
+export const requestTokens = (
+  { clientId, clientSecret }: GoogleApp,
+  grant: Record<string, string>,
+) =>
+  askOAuth(
+    "token",
+    { client_id: clientId, client_secret: clientSecret, ...grant },
+    tokenSchema,
+  );
+
+async function ignoreRefusal(asking: Promise<unknown>): Promise<void> {
+  try {
+    await asking;
+  } catch (error) {
+    if (!(error instanceof SignInRefused)) throw error;
+  }
+}
+
+/** Google looks at the client before the token, so it only refuses a made-up token to a client it knows. */
+export const checkApp = (app: GoogleApp): Promise<void> =>
+  ignoreRefusal(
+    requestTokens(app, { grant_type: "refresh_token", refresh_token: "none" }),
+  );
 
 /** Ends a sign-in at Google. One that already ended counts as done. */
-export async function revokeToken(token: string): Promise<void> {
-  const response = await fetchGoogle(`${OAUTH}/revoke`, {
-    method: "POST",
-    body: new URLSearchParams({ token }),
-  });
-  if (response.ok) return;
-  const body = z
-    .object({ error: z.string() })
-    .safeParse(await response.json().catch(() => undefined));
-  if (body.data?.error === "invalid_token") return;
-  throw new ToolError(
-    "upstream",
-    `Google did not end the sign-in (${response.status}).`,
+export const revokeToken = (token: string): Promise<void> =>
+  ignoreRefusal(askOAuth("revoke", { token }, z.unknown()));
+
+/** What the user allowed. Each kind of access has its own box on Google's page. */
+export async function grantedAccess(accessToken: string): Promise<Access[]> {
+  const { scope } = await askOAuth(
+    "tokeninfo",
+    { access_token: accessToken },
+    z.object({ scope: z.string() }),
   );
-}
-
-interface AccessToken {
-  value: string;
-  expiresAt: number;
-  granted: Access[];
-}
-
-/** Access tokens last an hour. They stay in memory and are never saved. */
-const accessTokens = new Map<string, Promise<AccessToken>>();
-
-async function refresh(credentials: GoogleCredentials): Promise<AccessToken> {
-  const token = await requestToken(credentials, {
-    grant_type: "refresh_token",
-    refresh_token: credentials.refreshToken,
-  });
-  return {
-    value: token.access_token,
-    expiresAt: Date.now() + token.expires_in * 1000 - EXPIRY_MARGIN_MS,
-    granted: token.scope === undefined ? ALL_ACCESS : accessIn(token.scope),
-  };
-}
-
-/** Calls made at the same time share one refresh. */
-async function accessTokenFor(
-  credentials: GoogleCredentials,
-  rejected?: string,
-): Promise<AccessToken> {
-  const key = credentials.refreshToken;
-  const pending = accessTokens.get(key);
-  if (pending) {
-    const saved = await pending;
-    const isGood = saved.value !== rejected && saved.expiresAt > Date.now();
-    if (isGood) return saved;
-    // Someone else may have replaced it while this call waited.
-    if (accessTokens.get(key) !== pending) return accessTokenFor(credentials);
-  }
-  const fresh = refresh(credentials);
-  accessTokens.set(key, fresh);
-  fresh.catch(() => accessTokens.delete(key));
-  return fresh;
-}
-
-/** Everything counts as allowed when Google doesn't say. */
-export async function grantedAccess(
-  credentials: GoogleCredentials,
-): Promise<Access[]> {
-  return (await accessTokenFor(credentials)).granted;
+  return accessIn(scope);
 }
 
 function urlOf(base: string, { path, query = {} }: GoogleRequest): URL {
@@ -226,37 +186,25 @@ async function readBytes(response: Response, maxBytes: number) {
 
 /** A client for the one kind of access that a tool needs. */
 export function createGoogleClient(
-  credentials: GoogleCredentials,
+  accessToken: string,
   access: Access,
 ): GoogleClient {
-  /** Sends a request once, with a new access token if Google wants one. */
   async function sendOnce(
     request: GoogleRequest,
     timeoutMs: number,
   ): Promise<Response> {
     const { method = "GET", body } = request;
-    const url = urlOf(ACCESS[access].base, request);
-    let rejected: string | undefined;
-    for (;;) {
-      const token = await accessTokenFor(credentials, rejected);
-      if (!token.granted.includes(access)) {
-        throw new ToolError("unauthorized", notGranted(access));
-      }
-      const response = await fetchGoogle(url, {
-        method,
-        headers: {
-          authorization: `Bearer ${token.value}`,
-          ...(body !== undefined && { "content-type": "application/json" }),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-      if (response.ok) return response;
-      if (response.status !== 401 || rejected) {
-        throw await errorFrom(response, access);
-      }
-      rejected = token.value;
-    }
+    const response = await fetchGoogle(urlOf(ACCESS[access].base, request), {
+      method,
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        ...(body !== undefined && { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.ok) return response;
+    throw await errorFrom(response, access);
   }
 
   /** Tries again when that can help and can't do anything twice. */
