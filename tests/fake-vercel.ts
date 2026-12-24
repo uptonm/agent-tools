@@ -16,7 +16,9 @@ export const FAKE_VERCEL_APP = {
 /** How each token of an installation starts. None may ever be kept. */
 export const FAKE_HOUR_TOKEN = "fake-vercel-hour-token";
 
-const ALL_SCOPES = "read:deployment read:project read:domain read:team";
+/** As the integration asks for them: more than reading, except for the team. */
+const ALL_SCOPES =
+  "read-write:deployment read-write:project read-write:domain read:team";
 export const FAKE_INSTALLATION = "icfg_fakeInstallation0000001";
 /** The integration's owner forgot one permission. */
 export const WITHOUT_DOMAINS = "icfg_fakeInstallation0000002";

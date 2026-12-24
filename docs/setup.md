@@ -175,31 +175,33 @@ This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need th
 
 It's an integration that isn't listed in Vercel's marketplace. Vercel only makes them in the browser. It's free: Vercel's terms say that there are no fees today, and that they may come with notice.
 
-**Decide two things first.** Only you can do that, not an agent:
+**Decide first** whether you accept Vercel's [Integrations Marketplace Agreement](https://vercel.com/legal/integrations-marketplace-agreement). The form asks for it, also for an integration that isn't listed, and only you can do that, not an agent.
 
-- **Vercel's [Integrations Marketplace Agreement](https://vercel.com/legal/integrations-marketplace-agreement).** The form makes you accept it, also for an integration that isn't listed.
-- **A EULA and a privacy policy.** Vercel requires an address for each. Agent Tools has no such pages.
+Vercel also requires a EULA and a privacy policy. Agent Tools has a short page for each, in your name: read them before you link them. They're in `apps/mcp/app/terms` and `apps/mcp/app/privacy`.
 
 1. _No secret._ Open the [Integrations Console](https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fintegrations%2Fconsole), pick your team and select **Create**.
 2. _No secret._ Fill in the form. [Vercel's docs](https://vercel.com/docs/integrations/create-integration/submit-integration) explain each field:
 
-   | Field                                   | Value                                                                                                  |
-   | --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-   | Name                                    | `agent-tools`. It has to be unique at Vercel, so add something if it's taken                           |
-   | URL Slug                                | the same                                                                                               |
-   | Developer, Contact Email                | yours                                                                                                  |
-   | Support Contact Email                   | an address that may be public. Vercel shows it on the integration's page                               |
-   | Short Description                       | `Lets my agents and scripts look at my projects.`                                                      |
-   | Logo                                    | the logo                                                                                               |
-   | Category                                | **Agents**                                                                                             |
-   | Website, Documentation URL, Support URL | `https://tools.uptonm.dev`                                                                             |
-   | EULA URL, Privacy Policy URL            | the addresses of your two pages                                                                        |
-   | Overview                                | `Reads projects, deployments, build logs and domains, for the owner's own agents. It changes nothing.` |
-   | Feature Media                           | a picture of 1920 × 1080 pixels, as a PNG that isn't transparent. Vercel wants at least one            |
-   | Redirect URL                            | `https://tools.uptonm.dev/connectors/vercel/callback`                                                  |
-   | API Scopes                              | **Read** for **Deployment**, **Project**, **Domain** and **Team**. Leave everything else on **None**   |
-   | Webhook URL, Configuration URL          | empty                                                                                                  |
-   | Everything about native integrations    | empty                                                                                                  |
+   | Field                                   | Value                                                                                                                                  |
+   | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+   | Name                                    | `agent-tools`. It has to be unique at Vercel, so add something if it's taken                                                           |
+   | URL Slug                                | the same                                                                                                                               |
+   | Developer, Contact Email                | yours                                                                                                                                  |
+   | Support Contact Email                   | an address that may be public. Vercel shows it on the integration's page                                                               |
+   | Short Description                       | `Lets my agents and scripts work with my projects.`                                                                                    |
+   | Logo                                    | the logo                                                                                                                               |
+   | Category                                | **Agents**                                                                                                                             |
+   | Website, Documentation URL, Support URL | `https://tools.uptonm.dev`                                                                                                             |
+   | EULA URL                                | `https://tools.uptonm.dev/terms`                                                                                                       |
+   | Privacy Policy URL                      | `https://tools.uptonm.dev/privacy`                                                                                                     |
+   | Overview                                | `Reads and changes projects, deployments and domains, for the owner's own agents, and only as far as the owner allows each one.`       |
+   | Feature Media                           | a picture of 1920 × 1080 pixels, as a PNG that isn't transparent. Vercel wants at least one                                            |
+   | Redirect URL                            | `https://tools.uptonm.dev/connectors/vercel/callback`                                                                                  |
+   | API Scopes, **Read and write**          | **Deployments**, **Deployment Checks**, **Projects**, **Project Environment Variables**, **Domains**, **Global Config** and **Drains** |
+   | API Scopes, **Read**                    | **Teams**, **Current User** and **Billing**                                                                                            |
+   | API Scopes, **None**                    | everything else, such as **Project Protection Bypass** and **Integration Resource**                                                    |
+   | Webhook URL, Configuration URL          | empty                                                                                                                                  |
+   | Everything about native integrations    | empty                                                                                                                                  |
 
    If the form asks about access tokens, pick **Issue Only Short-Lived Access Tokens**. If it asks who can see the integration, pick **Unlisted**.
 
@@ -241,16 +243,16 @@ The tools act as a bot, in the one server that you connect. They refuse every ot
 
 ## Vercel
 
-The tools can only read. `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
+So far, the tools only read. `home` has nothing to copy: it used the login of the `vercel` command, which only works on that machine.
 
-**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. Pick your team, then **All Projects**, and install it. If you pick only some projects, the tools don't see the others. Vercel shows four permissions, all of them only for reading:
+**Connect:** open https://tools.uptonm.dev/connectors/vercel and select **Connect Vercel**. Pick your team, then **All Projects**, and install it. If you pick only some projects, the tools don't see the others. Vercel shows every permission that the integration asks for, and most of them are for reading and changing. Today's tools use four, and only to read:
 
 | Vercel's permission | What the tools do with it                                       |
 | ------------------- | --------------------------------------------------------------- |
-| Deployment          | List deployments, and show their details and build logs         |
-| Project             | List projects, and show their details and domains               |
-| Domain              | List the team's domains, and check whether each is set up right |
-| Team                | Show which team is connected                                    |
+| Deployments         | List deployments, and show their details and build logs         |
+| Projects            | List projects, and show their details and domains               |
+| Domains             | List the team's domains, and check whether each is set up right |
+| Teams               | Show which team is connected                                    |
 
 Nothing has to be renewed. Agent Tools saves which installation is yours, and no token. It asks Vercel for a new one with each call, and Vercel ends that one after an hour.
 
@@ -278,7 +280,7 @@ To make the token:
 4. Pick an expiration and select **Create**. The tools stop working on that day, so note it.
 5. Copy the token now. Vercel shows it once.
 
-Such a token can't be read-only: it can change the team's projects. The connector itself can only read.
+Such a token can't be read-only: it can change the team's projects. So far, the tools only read.
 
 ## Google
 

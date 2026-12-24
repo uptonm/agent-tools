@@ -14,7 +14,7 @@ async function nameTeam({ client, team }: VercelContext): Promise<string> {
   try {
     return (await client.get(path, {}, teamSchema)).slug;
   } catch (error) {
-    // Only this name needs the Team permission. Every tool works without it.
+    // Only this name needs the Teams permission. Every tool works without it.
     const isForbidden =
       error instanceof ToolError && error.code === "unauthorized";
     if (isForbidden) return team.teamId;
@@ -30,7 +30,7 @@ export async function checkStatus(
   const missing = await context.findMissing();
   const warning =
     missing.length > 0
-      ? `Vercel may be missing permissions: ${missing.join(", ")}. Each has to be on Read.`
+      ? `Vercel may be missing permissions: ${missing.join(", ")}. Each needs at least Read.`
       : null;
   const team = await nameTeam(context);
   if (!defaultProject) {

@@ -273,11 +273,12 @@ test("the status check names the team, and only hints at a missing permission", 
   expect(await vercel.status(limited)).toEqual({
     team: FAKE_VERCEL_TEAM,
     warning:
-      "Vercel may be missing permissions: Domain. Each has to be on Read.",
+      "Vercel may be missing permissions: Domains. Each needs at least Read.",
   });
   expect(await vercel.status(connectedTo(WITHOUT_TEAM_NAME))).toEqual({
     team: "team_1",
-    warning: "Vercel may be missing permissions: Team. Each has to be on Read.",
+    warning:
+      "Vercel may be missing permissions: Teams. Each needs at least Read.",
   });
   // The other tools still work.
   await run("list_projects", {}, limited);

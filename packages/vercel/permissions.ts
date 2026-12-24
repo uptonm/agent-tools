@@ -1,9 +1,12 @@
-/** Everything the tools need to read, by Vercel's name for it, with its name on Vercel's pages. */
+/**
+ * What today's tools need to read, by Vercel's name for it, with its name on
+ * Vercel's pages. The integration asks for more, which isn't checked.
+ */
 const LABELS = {
-  deployment: "Deployment",
-  project: "Project",
-  domain: "Domain",
-  team: "Team",
+  deployment: "Deployments",
+  project: "Projects",
+  domain: "Domains",
+  team: "Teams",
 };
 
 /**
