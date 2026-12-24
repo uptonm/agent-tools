@@ -1,21 +1,5 @@
 import { readFields, type ToolContext } from "@agent-tools/internal";
 
-/** The server's OAuth client. */
-export const appFields = {
-  clientId: {
-    label: "client ID",
-    kind: "setting",
-    required: true,
-    help: "Ends in .apps.googleusercontent.com.",
-  },
-  clientSecret: {
-    label: "client secret",
-    kind: "secret",
-    required: true,
-    help: "Google shows it once, when you create the client.",
-  },
-} as const;
-
 const connectionFields = {
   accessToken: {
     label: "sign-in",

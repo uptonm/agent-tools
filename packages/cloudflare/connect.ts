@@ -11,22 +11,6 @@ export const fields = {
   },
 } as const;
 
-/** The server's OAuth client. */
-export const appFields = {
-  clientId: {
-    label: "client ID",
-    kind: "setting",
-    required: true,
-    help: "Cloudflare shows it once the client is made.",
-  },
-  clientSecret: {
-    label: "client secret",
-    kind: "secret",
-    required: true,
-    help: "Cloudflare shows it once.",
-  },
-} as const;
-
 /** What the Connect button gets. */
 const connectionFields = {
   accessToken: {

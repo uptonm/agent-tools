@@ -17,8 +17,6 @@ export interface ConnectorField {
    * gets the ones from the old: the user enters them again, or signs in again.
    */
   readonly isAddress?: true;
-  /** Server setup then takes it as a file, too. */
-  readonly isFile?: true;
 }
 
 export type ConnectorFields = Readonly<Record<string, ConnectorField>>;

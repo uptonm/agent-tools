@@ -6,8 +6,6 @@ import {
 } from "@agent-tools/internal";
 import { ACCESS, ALL_ACCESS, accessIn } from "./access";
 import { checkApp, type GoogleApp, requestTokens, revokeToken } from "./client";
-import { appFields } from "./connect";
-import { setupSteps } from "./setup-steps";
 
 /** How Google names itself, next to the code it sends. */
 const ISSUER = "https://accounts.google.com";
@@ -31,9 +29,8 @@ export const connection: OAuthSignIn = {
   kind: "oauth",
 
   app: {
-    fields: appFields,
+    fields: ["clientId", "clientSecret"],
     forTools: [],
-    steps: setupSteps,
     check: (app) => checkApp(appOf(app)),
   },
 

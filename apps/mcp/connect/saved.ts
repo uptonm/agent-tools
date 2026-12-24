@@ -1,6 +1,11 @@
-import { type Connector, ToolError, type Values } from "@agent-tools/internal";
+import {
+  type Connector,
+  type Service,
+  ToolError,
+  type Values,
+} from "@agent-tools/internal";
 import { neonKeyStore } from "../db/key-store";
-import { readServerApp } from "../db/server-apps";
+import { appSetting } from "../settings";
 
 /** Only the named values. The others stay out of a connector's reach. */
 export const pick = (values: Values, names: readonly string[]): Values =>
@@ -8,18 +13,40 @@ export const pick = (values: Values, names: readonly string[]): Values =>
     Object.entries(values).filter(([name]) => names.includes(name)),
   );
 
+/** `LINEAR_CLIENT_ID` holds the `clientId` of Linear's app. */
+const settingNameOf = (service: Service, field: string): string =>
+  `${service}_${field.replace(/[A-Z]/g, "_$&")}`
+    .replaceAll("-", "_")
+    .toUpperCase();
+
+/** The settings that hold this server's app at a service. */
+export const settingNamesOf = ({ service, connection }: Connector): string[] =>
+  (connection?.app?.fields ?? []).map((field) => settingNameOf(service, field));
+
+/** This server's app at a service, as far as it's set, and the settings that aren't. */
+export function readServerApp({ service, connection }: Connector) {
+  const app: Record<string, string> = {};
+  const missing: string[] = [];
+  for (const field of connection?.app?.fields ?? []) {
+    const name = settingNameOf(service, field);
+    const value = appSetting(name);
+    if (value) app[field] = value;
+    else missing.push(name);
+  }
+  return { app, missing };
+}
+
+/** Whether this server can connect the service. Always, if that takes no app. */
+export const hasServerApp = (connector: Connector): boolean =>
+  readServerApp(connector).missing.length === 0;
+
 /** What identifies this server to the connector's service. Empty when the service needs nothing. */
-export async function serverAppOf({
-  service,
-  label,
-  connection,
-}: Connector): Promise<Values> {
-  if (!connection?.app) return {};
-  const app = await readServerApp(service);
-  if (app) return app;
+export function serverAppOf(connector: Connector): Values {
+  const { app, missing } = readServerApp(connector);
+  if (missing.length === 0) return app;
   throw new ToolError(
     "missing_key",
-    `This server has no ${label} app yet. The owner adds it on the Server setup page.`,
+    `${connector.label} isn't available on this server.`,
   );
 }
 

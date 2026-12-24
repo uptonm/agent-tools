@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { buildCli } from "./cli-binary";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
-import { approve, LINEAR_APP } from "./fake-linear-sign-in";
+import { approve } from "./fake-linear-sign-in";
 import type { LocalStack } from "./local-stack";
 
 /** The name and value of `name=value; Path=/`. */
@@ -169,24 +169,6 @@ export async function createClients(stack: LocalStack) {
 
   type Browser = ReturnType<typeof createBrowser>;
 
-  /** Adds an App made by hand on Server setup. Returns what the page then says. */
-  async function saveGithubApp(
-    browser: Browser,
-    fields: Record<string, string | File>,
-  ) {
-    const { response } = await browser.submit(
-      "/server-setup",
-      'name="privateKeyFile"',
-      {
-        appId: "",
-        privateKey: "",
-        privateKeyFile: new File([], ""),
-        ...fields,
-      },
-    );
-    return response.text();
-  }
-
   /** Saves what the user types in for a connector. */
   const saveSettings = (
     browser: Browser,
@@ -205,17 +187,6 @@ export async function createClients(stack: LocalStack) {
       `>${button} ${label}<`,
     );
     return new URL(response.headers.get("location") ?? "", stack.app);
-  }
-
-  /** Saves a service's app on Server setup. Returns what the page then says. */
-  async function saveServerApp(
-    browser: Browser,
-    service: string,
-    fields: Record<string, string>,
-  ) {
-    const marker = `value="${service}"`;
-    const { response } = await browser.submit("/server-setup", marker, fields);
-    return visible(await response.text());
   }
 
   /** The browser comes back from a service's page. Returns what this app then shows. */
@@ -250,23 +221,13 @@ export async function createClients(stack: LocalStack) {
     return visible(await page.text());
   }
 
-  /** A server with a GitHub App that is installed, and a user who is connected to it. */
+  /** Deploys with a GitHub App that is installed, and connects the user to it. */
   async function setUpGithub(browser: Browser) {
     const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
     app.isInstalled = true;
-    await saveGithubApp(browser, { appId: String(app.id), privateKey: pem });
+    await stack.deploy({ github: { appId: String(app.id), privateKey: pem } });
     await pressConnect(browser, "GitHub");
     return { app, pem };
-  }
-
-  /** Adds the server's Linear app. Returns what the page then says. */
-  async function saveLinearApp(browser: Browser, app = LINEAR_APP) {
-    const { response } = await browser.submit(
-      "/server-setup",
-      'value="linear"',
-      app,
-    );
-    return response.text();
   }
 
   /** Signs in on Linear's page, on a server that has a Linear app. */
@@ -278,23 +239,13 @@ export async function createClients(stack: LocalStack) {
     return browser.open(back.pathname + back.search);
   }
 
-  /** A server with a Linear app, and a user who is connected to it. */
-  async function setUpLinear(browser: Browser) {
-    await saveLinearApp(browser);
-    await connectLinear(browser);
-  }
-
   return {
     cli,
     comeBack,
     saveSettings,
     pressConnect,
     connect,
-    saveLinearApp,
     connectLinear,
-    setUpLinear,
-    saveGithubApp,
-    saveServerApp,
     setUpGithub,
     createMachine,
     createSignedInMachine,

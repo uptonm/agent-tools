@@ -43,14 +43,12 @@ async function readConnected(
   if (!approved) {
     const old = await readOldFields(userId, connector);
     if (old) return old;
-    // Says so when that's what is missing.
-    await serverAppOf(connector);
     throw new ToolError(
       "missing_key",
       `${label} isn't connected. Connect it on the Connectors page.`,
     );
   }
-  const app = await serverAppOf(connector);
+  const app = serverAppOf(connector);
   return { ...pick(app, connection.app?.forTools ?? []), ...approved };
 }
 

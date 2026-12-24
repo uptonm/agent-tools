@@ -23,7 +23,6 @@ export const appFields = {
     label: "private key",
     kind: "secret",
     required: true,
-    isFile: true,
     help: "The whole .pem file.",
   },
 } as const;

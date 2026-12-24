@@ -17,12 +17,19 @@ let cached: z.output<typeof settingsSchema> | undefined;
 
 /**
  * The only file that reads the hosted app's environment. Read on first use, so
- * a build doesn't need secrets. Connector keys aren't here: they are in Neon.
+ * a build doesn't need secrets. What users save isn't here: that's in Neon.
  */
 export function settings() {
   cached ??= settingsSchema.parse(process.env);
   return cached;
 }
+
+/**
+ * One value of a service's app, by the name that connect/saved.ts gives it. Not
+ * in the schema above, so a wrong one can't take the other services down.
+ */
+export const appSetting = (name: string): string | undefined =>
+  process.env[name]?.trim() || undefined;
 
 /** Which `serve` this app was built with. Filled in by the build, and undefined under `next dev`. */
 export const serveCodeId = process.env.NEXT_PUBLIC_SERVE_CODE_ID;

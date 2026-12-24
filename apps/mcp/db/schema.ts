@@ -32,7 +32,7 @@ export const connectorFields = pgTable(
   ],
 );
 
-/** What identifies this server to each service. One for all users. */
+/** Unused: services' apps are settings now. Kept until GitHub's is proven there. */
 export const serverApps = pgTable("server_apps", {
   service: text("service").$type<Service>().primaryKey(),
   encryptedValues: text("encrypted_values").notNull(),

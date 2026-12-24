@@ -480,7 +480,7 @@ test("the sign-in checks who answered, and needs a box and a client that Google 
 
   const wrong = { ...GOOGLE_CLIENT, clientSecret: "wrong" };
   const rejected =
-    "Google rejected this server's client ID or secret. The owner can replace them on the Server setup page.";
+    "Google rejected this server's client ID or secret. The owner replaces them where it's deployed.";
   for (const asking of [
     connection.app?.check(wrong),
     connection.refresh({ ...client, app: wrong }, refreshToken),
@@ -530,7 +530,7 @@ test("an API that is off in Google Cloud is named", async () => {
     url.includes("/drive/") ? refusal(403, "accessNotConfigured") : undefined,
   );
   expect((await errorOf(call("drive_list_files"))).message).toBe(
-    "The Google Drive API is off in the Google Cloud project. The owner turns it on with the steps on the Server setup page.",
+    "The Google Drive API is off in the Google Cloud project. The owner turns it on there.",
   );
 });
 

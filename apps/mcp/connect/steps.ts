@@ -29,10 +29,8 @@ export function signInOf({ connection, label }: Connector): OAuthSignIn {
  * `changeConnection`, never in it: see there. What it returns is safe there.
  */
 export async function stepsOf(userId: string, connector: Connector) {
-  const [app, settings] = await Promise.all([
-    serverAppOf(connector),
-    settingsOf(userId, connector),
-  ]);
+  const app = serverAppOf(connector);
+  const settings = await settingsOf(userId, connector);
   const signIn = signInOf(connector);
   const steps: RemoteSteps =
     connector.runsOn === "home-box"

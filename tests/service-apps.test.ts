@@ -1,0 +1,274 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { catalog, connectors } from "@agent-tools/catalog";
+import { seal } from "@agent-tools/internal";
+import { Pool } from "pg";
+import { createClients, visible } from "./clients";
+import { OWNER } from "./fake-clerk";
+import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
+import { FAKE_DISCORD_APP } from "./fake-discord";
+import { PERMISSIONS } from "./fake-github-server";
+import { GOOGLE_CLIENT } from "./fake-google-sign-in";
+import { FAKE_KEY } from "./fake-linear";
+import { LINEAR_APP } from "./fake-linear-sign-in";
+import { FAKE_SPOTIFY_APP } from "./fake-spotify";
+import { type LocalStack, startLocalStack } from "./local-stack";
+
+/** This server's own app at each service: settings of the deployment, that no page asks for. */
+
+let stack: LocalStack;
+let database: Pool;
+let clients: Awaited<ReturnType<typeof createClients>>;
+let github: { appId: string; privateKey: string };
+
+beforeAll(async () => {
+  stack = await startLocalStack();
+  clients = await createClients(stack);
+  database = new Pool({ connectionString: stack.databaseUrl });
+  const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
+  github = { appId: String(app.id), privateKey: pem };
+}, 120_000);
+
+afterAll(async () => {
+  await database.end();
+  await stack.stop();
+}, 20_000);
+
+beforeEach(async () => {
+  await database.query("delete from connections");
+  await database.query("delete from connector_fields");
+});
+
+const see = async (path = "/connectors") => {
+  const response = await clients.createBrowser(OWNER).open(path);
+  return visible(await response.text());
+};
+
+/** The names as they are in the Vercel project, and in docs/setup.md. */
+const allSettings = () => ({
+  LINEAR_CLIENT_ID: LINEAR_APP.clientId,
+  LINEAR_CLIENT_SECRET: LINEAR_APP.clientSecret,
+  DISCORD_CLIENT_ID: FAKE_DISCORD_APP.clientId,
+  DISCORD_CLIENT_SECRET: FAKE_DISCORD_APP.clientSecret,
+  DISCORD_BOT_TOKEN: FAKE_DISCORD_APP.botToken,
+  SPOTIFY_CLIENT_ID: FAKE_SPOTIFY_APP.clientId,
+  SPOTIFY_CLIENT_SECRET: FAKE_SPOTIFY_APP.clientSecret,
+  GOOGLE_CLIENT_ID: GOOGLE_CLIENT.clientId,
+  GOOGLE_CLIENT_SECRET: GOOGLE_CLIENT.clientSecret,
+  GITHUB_APP_ID: github.appId,
+  GITHUB_PRIVATE_KEY: github.privateKey,
+  CLOUDFLARE_CLIENT_ID: CLOUDFLARE_CLIENT.clientId,
+  CLOUDFLARE_CLIENT_SECRET: CLOUDFLARE_CLIENT.clientSecret,
+});
+
+const withApp = connectors.filter(({ connection }) => connection?.app);
+const servicesIn = (names: string[]) =>
+  new Set(names.map((name) => name.split("_")[0]));
+
+test("a service whose app isn't set is nowhere, and can't be called by name", async () => {
+  const machine = await clients.createSignedInMachine();
+  const token = await machine.token();
+  const page = await see();
+  const help = (await machine.run("--help")).stdout;
+  const { stdout } = await machine.run("status");
+  const { tools } = await clients.callMcp(token, "x", {});
+  const offered = servicesIn(tools.map(({ name }) => name));
+  expect(withApp).toHaveLength(6);
+  for (const { service, label, tools } of withApp) {
+    expect(page).not.toContain(label);
+    expect(help).not.toContain(`  ${service} `);
+    expect(stdout).not.toContain(`"${service}"`);
+    expect(offered).not.toContain(service);
+    const [tool] = tools;
+    // Even with a connection from when it was set.
+    await database.query(
+      "insert into connections (user_id, service, encrypted_values) values ($1, $2, 'old')",
+      [OWNER, service],
+    );
+    const mcp = await clients.callMcp(token, tool?.name ?? "", {});
+    expect(mcp.text).toBe("invalid_input: No such tool.");
+    const response = await fetch(`${stack.app}/api/tools/${tool?.name}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(await response.json()).toMatchObject({
+      error: { code: "invalid_input", message: "No such tool." },
+    });
+    // The way back from the service leads nowhere either.
+    const back = await clients.comeBack(clients.createBrowser(OWNER), service, {
+      code: "code",
+      state: "state",
+    });
+    expect(back).toContain("This sign-in was not started here");
+  }
+  // The others need no app, and are all there.
+  for (const { label, connection } of connectors) {
+    if (!connection?.app) expect(page).toContain(`>${label}</h3>`);
+  }
+  expect(offered.size).toBe(connectors.length - withApp.length);
+});
+
+test("with their apps set, every service is offered, and no page asks for one", async () => {
+  await stack.deploy({
+    linear: LINEAR_APP,
+    discord: FAKE_DISCORD_APP,
+    spotify: FAKE_SPOTIFY_APP,
+    google: GOOGLE_CLIENT,
+    github,
+    cloudflare: CLOUDFLARE_CLIENT,
+  });
+  const page = await see();
+  for (const { label } of withApp) {
+    expect(page).toContain(`>Connect ${label}<`);
+  }
+  expect(page).not.toMatch(/client ID|client secret|private key|App ID/i);
+  for (const path of ["/connectors", "/machines", "/activity", "/home-box"]) {
+    expect(await see(path)).not.toMatch(/server.?setup/i);
+  }
+  const machine = await clients.createSignedInMachine();
+  const { tools } = await clients.callMcp(await machine.token(), "x", {});
+  expect(tools).toHaveLength(catalog.length);
+});
+
+test("the old addresses of Server setup are gone", async () => {
+  const owner = clients.createBrowser(OWNER);
+  for (const path of [
+    "/server-setup",
+    "/server-setup/github/created?code=code&state=state",
+  ]) {
+    expect((await owner.open(path)).status).toBe(404);
+    const posted = await owner.open(path, { method: "POST", body: "a=b" });
+    expect(posted.ok).toBe(false);
+  }
+});
+
+test("one wrong value only affects its own service", async () => {
+  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+  await database.query(
+    "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, 'linear', 'apiKey', $2)",
+    [OWNER, seal(key, `${OWNER}/linear`, FAKE_KEY)],
+  );
+  // One that's wrong, and one that's only half there. Linear's old key needs neither.
+  await stack.deploy({
+    github: { ...github, privateKey: "not a key" },
+    discord: { clientId: FAKE_DISCORD_APP.clientId, clientSecret: "" },
+    spotify: FAKE_SPOTIFY_APP,
+  });
+  const page = await see();
+  expect(page).toContain(">Connect Spotify<");
+  expect(page).toContain("Working. Ada Owner");
+  expect(page).not.toContain("Discord");
+  const browser = clients.createBrowser(OWNER);
+  const next = await clients.pressConnect(browser, "GitHub");
+  const refused = visible(
+    await (await browser.open(next.pathname + next.search)).text(),
+  );
+  expect(refused).toContain("That isn't a private key.");
+  expect(refused).not.toContain("not a key.");
+  const machine = await clients.createSignedInMachine();
+  expect((await machine.run("linear", "list-teams")).exitCode).toBe(0);
+});
+
+test("the deploy's check accepts the right values, and says what isn't offered", async () => {
+  const all = await stack.checkApps(allSettings());
+  expect(all).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(all.stdout.match(/: right\./g)).toHaveLength(withApp.length);
+
+  // Empty ones too, as when a whole block is pasted and only some are filled in.
+  const none = Object.fromEntries(
+    Object.keys(allSettings()).map((name) => [name, " "]),
+  );
+  for (const settings of [{}, none]) {
+    const { exitCode, stdout } = await stack.checkApps(settings);
+    expect(exitCode).toBe(0);
+    expect(stdout.match(/: not set, so it isn't offered\./g)).toHaveLength(
+      withApp.length,
+    );
+  }
+});
+
+test("the deploy's check stops for each wrong value, and names only the setting", async () => {
+  const right = allSettings();
+  const checkWithout = async (name: string) => {
+    const service = name.split("_")[0]?.toLowerCase();
+    const label = connectors.find((each) => each.service === service)?.label;
+    const wrong = `wrong-value-of-${name}`;
+    const refused = await stack.checkApps({ ...right, [name]: wrong });
+    expect({ name, ...refused }).toMatchObject({ name, exitCode: 1 });
+    expect(refused.stdout).toMatch(
+      new RegExp(`^${label}: WRONG\\. It refuses .*${name}`, "m"),
+    );
+    expect(refused.stdout.match(/WRONG/g)).toHaveLength(1);
+    expect(refused.stdout.match(/: right\./g)).toHaveLength(5);
+    expect(refused.stderr).toContain("remove all of a service's to hide it");
+    const output = refused.stdout + refused.stderr;
+    for (const value of [wrong, ...Object.values(right)]) {
+      expect(output).not.toContain(value);
+    }
+
+    const { [name as keyof typeof right]: _, ...rest } = right;
+    const half = await stack.checkApps(rest);
+    expect(half.exitCode).toBe(1);
+    expect(half.stdout).toContain(`${label}: WRONG. ${name} isn't set.`);
+  };
+  // A few at a time, because each is a process of its own.
+  const names = Object.keys(right).values();
+  const checkOn = async () => {
+    for (const name of names) await checkWithout(name);
+  };
+  await Promise.all([checkOn(), checkOn(), checkOn()]);
+}, 60_000);
+
+test("only a service's own words stop a deploy, not a firewall or being down", async () => {
+  const check = async (status: number, body: string) => {
+    const { exitCode, stdout } = await stack.checkApps(allSettings(), {
+      status,
+      body,
+    });
+    const linesWith = (words: string) =>
+      stdout
+        .split("\n")
+        .filter((line) => line.includes(words))
+        .map((line) => line.split(":")[0]);
+    return {
+      exitCode,
+      unchecked: linesWith("not checked, because it gave no clear answer"),
+      wrong: linesWith("WRONG"),
+    };
+  };
+  const everyLabel = withApp.map(({ label }) => label);
+  const page = "<!DOCTYPE html><title>Access denied</title>";
+  for (const [status, body] of [
+    [403, page],
+    [403, JSON.stringify({ error: "forbidden" })],
+    [200, page],
+    [429, page],
+    [503, page],
+  ] as const) {
+    expect({ status, body, ...(await check(status, body)) }).toEqual({
+      status,
+      body,
+      exitCode: 0,
+      unchecked: everyLabel,
+      wrong: [],
+    });
+  }
+  // The ID and secret are right, but not for this grant. Only Cloudflare's
+  // steps ask for the grant that is checked.
+  const refused = JSON.stringify({ error: "unauthorized_client" });
+  const { wrong, unchecked } = await check(400, refused);
+  expect(wrong).toEqual(["Cloudflare"]);
+  expect(unchecked).toContain("Linear");
+  expect(unchecked).toContain("Google");
+}, 60_000);
+
+test("a service that doesn't answer doesn't stop a deploy", async () => {
+  const { exitCode, stdout } = await stack.checkApps({
+    ...allSettings(),
+    FAKE_GITHUB_URL: "http://127.0.0.1:1",
+  });
+  expect(exitCode).toBe(0);
+  expect(stdout).toContain(
+    "GitHub: not checked, because it gave no clear answer.",
+  );
+});

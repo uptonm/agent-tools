@@ -1,4 +1,3 @@
-import { catalog } from "@agent-tools/catalog";
 import type { ToolEffect } from "@agent-tools/internal";
 import {
   Server,
@@ -8,6 +7,7 @@ import {
 import type { Caller } from "./auth/caller";
 import { callTool } from "./call-tool";
 import { toMcp } from "./mcp-result";
+import { offeredConnectors } from "./offered";
 
 const ANNOTATIONS: Record<ToolEffect, ToolAnnotations> = {
   read: { readOnlyHint: true, destructiveHint: false },
@@ -21,15 +21,20 @@ export function createMcpServer(caller: Caller): Server {
     { name: "agent-tools", version: "0.0.0" },
     { capabilities: { tools: {} } },
   );
-  server.setRequestHandler("tools/list", () => ({
-    tools: catalog.map(({ name, description, effect, inputSchema }) => ({
-      name,
-      description,
-      // Zod and the SDK have different types for the same JSON Schema.
-      inputSchema: inputSchema as Tool["inputSchema"],
-      annotations: ANNOTATIONS[effect],
-    })),
-  }));
+  server.setRequestHandler("tools/list", async () => {
+    const offered = await offeredConnectors(caller.userId);
+    return {
+      tools: offered
+        .flatMap(({ tools }) => tools)
+        .map(({ name, description, effect, inputSchema }) => ({
+          name,
+          description,
+          // Zod and the SDK have different types for the same JSON Schema.
+          inputSchema: inputSchema as Tool["inputSchema"],
+          annotations: ANNOTATIONS[effect],
+        })),
+    };
+  });
   server.setRequestHandler("tools/call", async ({ params }) =>
     toMcp(await callTool(caller, params.name, params.arguments ?? {})),
   );

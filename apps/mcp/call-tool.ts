@@ -1,10 +1,11 @@
-import { catalog, connectors } from "@agent-tools/catalog";
+import { catalog } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import { recordCall } from "./db/activity";
 import { callOnHomeBox } from "./home-box/call";
 import { mayCall } from "./may-call";
+import { offeredConnectors } from "./offered";
 import { toolContext } from "./tool-context";
 
 function run(
@@ -13,14 +14,15 @@ function run(
   input: unknown,
 ): Promise<ToolResult> {
   return attempt(async () => {
-    const connector = connectors.find(({ tools }) =>
+    const { userId } = caller;
+    const offered = await offeredConnectors(userId);
+    const connector = offered.find(({ tools }) =>
       tools.some((tool) => tool.name === name),
     );
     const tool = connector?.tools.find((each) => each.name === name);
     if (!connector || !tool) {
       throw new ToolError("invalid_input", "No such tool.");
     }
-    const { userId } = caller;
     // Nobody can be asked yet, so `ask` is a refusal too.
     if (mayCall(caller, connector, tool) !== "run") {
       throw new ToolError(

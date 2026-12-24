@@ -1,5 +1,6 @@
 import {
   type Answer,
+  AppRefused,
   type OAuthClient,
   type Tokens,
   ToolError,
@@ -25,7 +26,7 @@ const tokensSchema = z.object({
 const refusalSchema = z.object({ error: z.string() });
 
 const WRONG_CLIENT =
-  "Cloudflare refused this server's client ID or client secret. Check both on Server setup, and that the client's token authentication method is Client Secret Basic.";
+  "Cloudflare refused this server's client ID or client secret. Check both, and that the client's token authentication method is Client Secret Basic.";
 
 /** RFC 6749 wants both parts encoded as in a form first. */
 function basicAuth({ clientId = "", clientSecret = "" }: Values): string {
@@ -58,7 +59,7 @@ async function ask(
   if (ok) return { body };
   const { data } = refusalSchema.safeParse(body);
   if (data?.error === "invalid_client") {
-    throw new ToolError("unauthorized", WRONG_CLIENT);
+    throw new AppRefused(WRONG_CLIENT);
   }
   if (status === 429) {
     throw new ToolError(
@@ -205,10 +206,13 @@ export async function checkClient(app: Values): Promise<void> {
     grant_type: "refresh_token",
     refresh_token: "not-a-token",
   });
-  if ("refusal" in answer && answer.refusal === "unauthorized_client") {
-    throw new ToolError(
-      "invalid_input",
-      "This client can't stay signed in. Add the grant type Refresh Token to it on Cloudflare, then save again.",
+  const refusal = "refusal" in answer ? answer.refusal : undefined;
+  if (refusal === "unauthorized_client") {
+    throw new AppRefused(
+      "This client can't stay signed in. Add the grant type Refresh Token to it on Cloudflare.",
     );
+  }
+  if (refusal !== "invalid_grant") {
+    throw new ToolError("upstream", "Cloudflare sent an unexpected answer.");
   }
 }

@@ -63,7 +63,8 @@ vercel oidc-policies create --name agent-tools-main --project agent-tools --comm
 ```
 
 6. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy.
-7. **Use it.** Open the app, set up Linear under Server setup, and connect it under Connectors. Then run:
+7. **Register the services' apps.** `docs/setup.md` says [how, and which settings to save](docs/setup.md#register-the-servers-apps). A service without them isn't offered. The build checks them first and names the ones that are wrong. The check alone is `bun run --cwd apps/mcp check-apps`, with the settings in the environment.
+8. **Use it.** Open the app and connect Linear under Connectors. Then run:
 
 ```sh
 bun run build:cli

@@ -4,7 +4,10 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFakeClerk } from "./fake-clerk";
-import { startFakeCloudflareApi } from "./fake-cloudflare-server";
+import {
+  CLOUDFLARE_CLIENT,
+  startFakeCloudflareApi,
+} from "./fake-cloudflare-server";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { freePort, startPostgres } from "./postgres";
@@ -35,13 +38,31 @@ async function runInApp(command: string[], env: Record<string, string>) {
   }
 }
 
+/** The values of each service's app, by service. */
+export type ServiceApps = Record<string, Record<string, string>>;
+
+/** As they're named in the Vercel project: `LINEAR_CLIENT_ID`. */
+export const toSettings = (apps: ServiceApps): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(apps).flatMap(([service, app]) =>
+      Object.entries(app).map(([field, value]) => [
+        `${service}_${field.replace(/[A-Z]/g, "_$&")}`.toUpperCase(),
+        value,
+      ]),
+    ),
+  );
+
+/** Has every request to a service go to its fake instead. */
+const FAKE_SERVICES = FAKES.map((name) => join(REPO, `tests/fake-${name}.ts`));
+
 export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
 
 /**
  * The production build of the hosted app on a real Postgres. Only Clerk and the
- * services the tools talk to are fakes.
+ * services the tools talk to are fakes. It only has the services whose `apps`
+ * it gets.
  */
-export async function startLocalStack() {
+export async function startLocalStack(apps: ServiceApps = {}) {
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
   const clerk = startFakeClerk(folder);
   const github = startFakeGithub();
@@ -60,33 +81,43 @@ export async function startLocalStack() {
   };
   await runInApp(["bun", "run", "db:migrate"], env);
   await runInApp(["bun", "run", "build"], env);
-  const server = Bun.spawn(
-    ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
-    {
-      cwd: HOSTED_APP,
-      env: {
-        ...process.env,
-        ...env,
-        PORT: String(port),
-        FAKE_GITHUB_URL: github.url,
-        FAKE_CLOUDFLARE_URL: cloudflare.url,
-        NODE_OPTIONS: FAKES.map(
-          (name) => `--import=${join(REPO, `tests/fake-${name}.ts`)}`,
-        ).join(" "),
+  const fakes = {
+    FAKE_GITHUB_URL: github.url,
+    FAKE_CLOUDFLARE_URL: cloudflare.url,
+  };
+
+  async function startServer(settings: Record<string, string>) {
+    const child = Bun.spawn(
+      ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
+      {
+        cwd: HOSTED_APP,
+        env: {
+          ...process.env,
+          ...env,
+          ...fakes,
+          ...settings,
+          PORT: String(port),
+          NODE_OPTIONS: FAKE_SERVICES.map((path) => `--import=${path}`).join(
+            " ",
+          ),
+        },
+        stdout: "ignore",
+        stderr: "inherit",
       },
-      stdout: "ignore",
-      stderr: "inherit",
-    },
-  );
+    );
+    while (!(await fetch(`${app}/api/cli/sign-in`).catch(() => undefined))) {
+      if (child.exitCode !== null) throw new Error("The hosted app stopped.");
+      await Bun.sleep(50);
+    }
+    return child;
+  }
+
+  let server = await startServer(toSettings(apps));
   // For ctrl-c, when Postgres stops itself and ends this process.
   process.once("exit", () => {
     server.kill();
     rmSync(folder, { recursive: true, force: true });
   });
-  while (!(await fetch(`${app}/api/cli/sign-in`).catch(() => undefined))) {
-    if (server.exitCode !== null) throw new Error("The hosted app stopped.");
-    await Bun.sleep(50);
-  }
 
   return {
     app,
@@ -98,6 +129,39 @@ export async function startLocalStack() {
     databaseUrl: postgres.url,
     /** For temporary files. Deleted on stop. */
     folder,
+    /** What a deploy with other settings does: the app starts again with only these services. */
+    async deploy(apps: ServiceApps) {
+      server.kill();
+      await server.exited;
+      server = await startServer(toSettings(apps));
+    },
+    /** The check that a deploy runs first, with these settings. */
+    /** With an `answer`, that's what every service says to it. */
+    async checkApps(
+      settings: Record<string, string>,
+      answer?: { status: number; body: string },
+    ) {
+      const paths = answer
+        ? [join(REPO, "tests/fake-answer.ts")]
+        : FAKE_SERVICES;
+      const preloads = paths.map((path) => `--preload=${path}`);
+      const child = Bun.spawn(["bun", ...preloads, "check-apps.ts"], {
+        cwd: HOSTED_APP,
+        env: {
+          PATH: process.env.PATH,
+          ...fakes,
+          FAKE_ANSWER: JSON.stringify(answer),
+          ...settings,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      return { exitCode: await child.exited, stdout, stderr };
+    },
     async stop() {
       server.kill();
       await server.exited;
@@ -110,19 +174,18 @@ export async function startLocalStack() {
 }
 
 if (import.meta.main) {
-  const { app, clerk, cloudflare, databaseUrl, folder, github } =
-    await startLocalStack();
+  const { app, clerk, databaseUrl, deploy, github } = await startLocalStack();
   const { app: githubApp, pem } = github.register({ permissions: PERMISSIONS });
   githubApp.isInstalled = true;
-  const keyFile = join(folder, "github.pem");
-  await Bun.write(keyFile, pem);
+  await deploy({
+    linear: LINEAR_APP,
+    github: { appId: String(githubApp.id), privateKey: pem },
+    cloudflare: CLOUDFLARE_CLIENT,
+  });
   console.log(`Hosted app  ${app}
 Database    ${databaseUrl}
-Linear app  client ID ${LINEAR_APP.clientId}, secret ${LINEAR_APP.clientSecret}
-GitHub App  ID ${githubApp.id}, with its key in ${keyFile}
-Cloudflare  client ID ${cloudflare.app.clientId}, secret ${cloudflare.app.clientSecret}
 Sign in     NODE_EXTRA_CA_CERTS=${clerk.certificate} dist/agent-tools login --app ${app}
 
 Clerk and the services behind the tools are fakes. Stop with ctrl-c.
-"Create the App on GitHub", "Connect Linear" and "Connect Cloudflare" do open the real ones, so leave those buttons alone.`);
+"Connect Linear" and "Connect Cloudflare" do open the real ones, so leave those buttons alone.`);
 }

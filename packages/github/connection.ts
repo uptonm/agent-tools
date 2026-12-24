@@ -1,12 +1,12 @@
 import {
+  AppRefused,
   type InstalledApp,
   ToolError,
   type Values,
 } from "@agent-tools/internal";
 import type { AppCredential } from "./app-jwt";
-import { type AppClient, convertManifestCode, createAppClient } from "./client";
+import { type AppClient, createAppClient } from "./client";
 import { appFields } from "./connect";
-import { createManifest } from "./manifest";
 
 function credentialOf({ appId, privateKey }: Values): AppCredential {
   if (!appId || !privateKey) throw new Error("The GitHub App isn't complete.");
@@ -37,46 +37,14 @@ export const connection: InstalledApp = {
   kind: "installed",
 
   app: {
-    fields: appFields,
+    fields: Object.keys(appFields),
     forTools: ["appId", "privateKey"],
-
-    steps: ({ connected }) => [
-      {
-        text: "Select Edit next to the App, and copy its App ID.",
-        link: "https://github.com/settings/apps",
-        hasSecret: false,
-      },
-      {
-        text: "Optional: on the same page, enter this as the Setup URL. GitHub then sends people back here after they install the App.",
-        copy: connected,
-        hasSecret: false,
-      },
-      {
-        text: "On the same page, open Credentials, then Key pairs, and select New key. GitHub downloads a .pem file, once.",
-        hasSecret: true,
-      },
-      {
-        text: "Enter both here. Then delete the downloaded file.",
-        hasSecret: true,
-      },
-    ],
 
     async check(app) {
       if (!/^\d+$/.test(app.appId ?? "")) {
-        throw new ToolError("invalid_input", "The App ID is a number.");
+        throw new AppRefused("The App ID is a number.");
       }
       await clientOf(app).getApp();
-    },
-
-    creation: {
-      form: ({ state, ...addresses }) => ({
-        action: `https://github.com/settings/apps/new?state=${state}`,
-        inputs: { manifest: JSON.stringify(createManifest(addresses)) },
-      }),
-      async claim(code) {
-        const { id, pem } = await convertManifestCode(code);
-        return { appId: String(id), privateKey: pem };
-      },
     },
   },
 

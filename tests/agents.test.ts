@@ -39,6 +39,9 @@ beforeAll(async () => {
     OWNER_USER_ID: USER,
     CLERK_CLI_CLIENT_ID: "client",
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test",
+    // A service without its app isn't offered to anyone.
+    LINEAR_CLIENT_ID: "client",
+    LINEAR_CLIENT_SECRET: "secret",
   });
   const { exitCode, stderr } = Bun.spawnSync(
     [process.execPath, "db/migrate.ts"],

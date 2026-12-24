@@ -3,7 +3,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Pool } from "pg";
 import { connectService } from "./check-connector-case";
-import { createClients, visible } from "./clients";
+import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PDF } from "./fake-google-data";
 import { approve, GOOGLE_CLIENT, SCOPES } from "./fake-google-sign-in";
@@ -16,7 +16,7 @@ let database: Pool;
 let clients: Awaited<ReturnType<typeof createClients>>;
 
 beforeAll(async () => {
-  stack = await startLocalStack();
+  stack = await startLocalStack({ google: GOOGLE_CLIENT });
   database = new Pool({ connectionString: stack.databaseUrl });
   clients = await createClients(stack);
 }, 90_000);
@@ -27,9 +27,6 @@ afterAll(async () => {
 }, 20_000);
 
 type Browser = ReturnType<typeof clients.createBrowser>;
-
-const saveClient = (browser: Browser) =>
-  clients.saveServerApp(browser, "google", GOOGLE_CLIENT);
 
 const locationOf = (response: Response) =>
   response.headers.get("location") ?? "";
@@ -63,7 +60,6 @@ test("Google connects like every other service", async () => {
   const seen = await connectService(clients, {
     service: "google",
     connect: {
-      app: GOOGLE_CLIENT,
       approve: (page) =>
         Object.fromEntries(new URL(approve(page.href)).searchParams),
     },
@@ -72,7 +68,6 @@ test("Google connects like every other service", async () => {
     expect(seen.join("\n")).not.toContain(secret);
   }
   await disconnect(clients.createBrowser(OWNER));
-  await database.query("delete from server_apps");
 });
 
 test("connect, call a tool, disconnect, and the sign-in is dead at Google", async () => {
@@ -80,13 +75,6 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
   const machine = await clients.createSignedInMachine();
   const profile = () => machine.run("google", "gmail-get-profile");
 
-  const before = visible(await (await browser.open("/connectors")).text());
-  expect(before).toContain("This server has no Google app yet.");
-  const setup = visible(await (await browser.open("/server-setup")).text());
-  expect(setup).toContain(
-    `<code>${stack.app}/connectors/google/callback</code>`,
-  );
-  await saveClient(browser);
   expect((await profile()).stderr).toBe(
     "missing_key: Google isn't connected. Connect it on the Connectors page.\n",
   );
@@ -141,7 +129,6 @@ test("connect, call a tool, disconnect, and the sign-in is dead at Google", asyn
 
 test("only the answer to this browser's own question is accepted", async () => {
   const browser = clients.createBrowser(OWNER);
-  await saveClient(browser);
   await disconnect(browser);
   const EXPIRED =
     "This sign-in was not started here, or it took too long. Press Connect again.";

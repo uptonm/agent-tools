@@ -252,7 +252,7 @@ test("only the owner's button starts a search", async () => {
   // No tool does, so neither the CLI nor MCP has a way.
   expect(catalog.filter(({ name }) => /find|discover/.test(name))).toEqual([]);
   const { tools } = await clients.callMcp(token, "beszel_find", {});
-  expect(tools).toHaveLength(catalog.length);
+  expect(tools.filter(({ name }) => /find|discover/.test(name))).toEqual([]);
   expect((await box.run("beszel", "find")).exitCode).toBe(1);
 
   // An agent's token doesn't open the page, and neither does another user.

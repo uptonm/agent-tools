@@ -192,14 +192,8 @@ export const createCloudConnector = (url: string): Connector => ({
     ),
     oldFields: ["apiKey"],
     app: {
-      fields: {
-        clientId: { ...field, label: "client ID" },
-        clientSecret: { ...field, label: "client secret", kind: "secret" },
-      },
+      fields: ["clientId", "clientSecret"],
       forTools: ["clientId"],
-      steps: ({ connected }) => [
-        { text: "Make the app.", copy: connected, hasSecret: false },
-      ],
       check: async () => {},
     },
   },

@@ -10,22 +10,6 @@ export const fields = {
   },
 } as const;
 
-/** The server's OAuth app. */
-export const appFields = {
-  clientId: {
-    label: "client ID",
-    kind: "setting",
-    required: true,
-    help: "On the app's page in Linear.",
-  },
-  clientSecret: {
-    label: "client secret",
-    kind: "secret",
-    required: true,
-    help: "On the same page.",
-  },
-} as const;
-
 /** Tools get one of these. Nobody is asked for them. */
 const keyFields = {
   accessToken: {

@@ -1,4 +1,9 @@
-import { pathPart, requestJson, ToolError } from "@agent-tools/internal";
+import {
+  AppRefused,
+  pathPart,
+  requestJson,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import { ACCESS, type Access, accessIn } from "./access";
 import { errorFrom, SignInRefused } from "./errors";
@@ -91,10 +96,14 @@ function explainOAuth(body: unknown): ToolError | undefined {
     case "invalid_token":
       return new SignInRefused();
     case "invalid_client":
+      return new AppRefused(
+        "Google rejected this server's client ID or secret. The owner replaces them where it's deployed.",
+      );
+    // The ID and secret are right, but the app may not do this.
     case "unauthorized_client":
       return new ToolError(
         "unauthorized",
-        "Google rejected this server's client ID or secret. The owner can replace them on the Server setup page.",
+        "Google doesn't let this server's app do that. The owner checks its settings at Google.",
       );
     default:
       return undefined;

@@ -45,7 +45,7 @@ function explain(reasons: string[], access: Access): Explanation | undefined {
   }
   if (has("accessNotConfigured", "SERVICE_DISABLED")) {
     const { label } = ACCESS[access];
-    const message = `The ${label} API is off in the Google Cloud project. The owner turns it on with the steps on the Server setup page.`;
+    const message = `The ${label} API is off in the Google Cloud project. The owner turns it on there.`;
     return { code: "unauthorized", message };
   }
   if (has("cannotDownloadAbusiveFile")) {

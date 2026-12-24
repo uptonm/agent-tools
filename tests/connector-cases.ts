@@ -23,7 +23,7 @@ export interface ConnectorCase {
   fields?: Record<string, string>;
   /** For a service with a Connect button. */
   connect?: {
-    /** What the owner saves on Server setup, if the service needs an app. */
+    /** This server's app there, if the service needs one. */
     app?: Record<string, string>;
     /** The user says yes on the service's page. Returns what it sends back. */
     approve(page: URL): Record<string, string>;
@@ -35,6 +35,14 @@ export interface ConnectorCase {
   /** One good call for each tool, by name. `confirm` is added where needed. */
   calls: Record<string, Record<string, string | number | boolean>>;
 }
+
+/** This server's app at each of the services below. */
+export const appsOfCases = (): Record<string, Record<string, string>> =>
+  Object.fromEntries(
+    CONNECTOR_CASES.flatMap(({ service, connect }) =>
+      connect?.app ? [[service, connect.app]] : [],
+    ),
+  );
 
 /** Run by hosted-app.test.ts, through both the compiled CLI and MCP. */
 export const CONNECTOR_CASES: ConnectorCase[] = [
