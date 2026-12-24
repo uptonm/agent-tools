@@ -207,6 +207,9 @@ export const homeBoxSetups = pgTable("home_box_setups", {
   signIn: json("sign_in").$type<SetupSignIn>(),
 });
 
+/** Which way a call came in. The route that took it decides, never what the caller sends. */
+export type Via = "cli" | "mcp";
+
 /** One row per tool call, of a machine or an agent: what was sent, never what came back. */
 export const activity = pgTable(
   "activity",
@@ -215,6 +218,8 @@ export const activity = pgTable(
     userId: text("user_id").notNull(),
     machineId: uuid("machine_id").references(() => machines.id),
     agentId: uuid("agent_id").references(() => agents.id),
+    /** Null for a machine's calls from before this was saved. */
+    via: text("via").$type<Via>(),
     tool: text("tool").notNull(),
     /** Null when the request body was not JSON. */
     input: json("input"),

@@ -1,10 +1,12 @@
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
-import type { ApprovalStatus } from "../../../db/schema";
+import type { ApprovalStatus, Via } from "../../../db/schema";
 import { PlainPage } from "../../plain-page";
 import { Untrusted } from "../../untrusted";
 
 type Call = Awaited<ReturnType<typeof listCalls>>[number];
+
+const VIA: Record<Via, string> = { cli: "CLI", mcp: "MCP" };
 
 /** What came of a call that needed the owner's approval. */
 const ASKED: Record<ApprovalStatus, string> = {
@@ -39,6 +41,7 @@ export default async function Activity() {
           <tr>
             <th>Time</th>
             <th>Who</th>
+            <th>Via</th>
             <th>Tool</th>
             <th>Result</th>
             <th>Took</th>
@@ -58,6 +61,7 @@ export default async function Activity() {
                   </>
                 )}
               </td>
+              <td>{call.via && VIA[call.via]}</td>
               <td>
                 {/* As it was called, so not always a tool that exists. */}
                 <Untrusted text={call.tool} />

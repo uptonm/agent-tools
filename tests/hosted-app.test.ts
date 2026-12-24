@@ -106,7 +106,7 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   });
 
   const { rows } = await database.query(
-    "select user_id, tool, input, error_code from activity order by created_at",
+    "select user_id, via, tool, input, error_code from activity order by created_at",
   );
   const call = {
     user_id: OWNER,
@@ -114,12 +114,17 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
     input: { limit: 2 },
   };
   expect(rows).toEqual([
-    { ...call, error_code: "missing_key" },
-    { ...call, error_code: null },
-    { ...call, error_code: null },
+    { ...call, via: "cli", error_code: "missing_key" },
+    { ...call, via: "cli", error_code: null },
+    { ...call, via: "mcp", error_code: null },
   ]);
   const page = await (await createBrowser(OWNER).open("/activity")).text();
   expect(page).toContain("linear_list_my_issues");
+  expect(page.match(/<td>(CLI|MCP)<\/td>/g)).toEqual([
+    "<td>MCP</td>",
+    "<td>CLI</td>",
+    "<td>CLI</td>",
+  ]);
 
   // None of the secrets can be read out of the database.
   const { rows: stored } = await database.query(
@@ -142,6 +147,37 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   });
   await expect(callMcp(token, {})).rejects.toThrow("Signed out");
   expect(await countCalls()).toBe(3);
+});
+
+test("nothing that a caller sends changes which way its call came in", async () => {
+  const token = await (await createSignedInMachine()).token();
+  const callAs = async (path: string, claim: string, body: object) => {
+    const response = await fetch(new URL(`${path}?via=${claim}`, stack.app), {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "user-agent": claim,
+        via: `1.1 ${claim}`,
+        "x-via": claim,
+        // As an MCP client sends it.
+        ...(claim === "mcp" && { "mcp-protocol-version": "2025-06-18" }),
+      },
+      body: JSON.stringify(body),
+    });
+    expect(await response.text()).toContain("No such tool.");
+    const { rows } = await database.query(
+      "select via from activity order by created_at desc limit 1",
+    );
+    return rows[0].via;
+  };
+
+  const mcp = { via: "mcp" };
+  expect(await callAs("/api/tools/no_such_tool", "mcp", mcp)).toBe("cli");
+  const params = { name: "no_such_tool", arguments: { via: "cli" } };
+  const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
+  expect(await callAs("/api/mcp", "cli", call)).toBe("mcp");
 });
 
 test("today's MCP clients get the same tools and answers as older ones", async () => {

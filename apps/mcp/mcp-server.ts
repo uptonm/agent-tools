@@ -64,7 +64,7 @@ async function call(
     if (error) return attempt(async () => refuse(error));
     return call(caller, data.name, data.input);
   }
-  return callTool(caller, name, input);
+  return callTool(caller, "mcp", name, input);
 }
 
 // The low-level Server, because McpServer would validate input a second time.

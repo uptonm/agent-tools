@@ -46,7 +46,9 @@ async function callerFor(agentId: string): Promise<AgentCaller> {
 
 /** Calls a tool with input it refuses, so a call that's allowed never reaches a service. */
 async function errorOf(caller: Caller, name: string): Promise<string> {
-  const result = await app.callTool(caller, name, { nope: "x".repeat(9) });
+  const result = await app.callTool(caller, "mcp", name, {
+    nope: "x".repeat(9),
+  });
   return result.ok ? "ok" : result.error.code;
 }
 
@@ -132,25 +134,54 @@ test("another user can't find, change or disconnect an agent", async () => {
 
 test("the log says which agent or machine made a call, refused ones too", async () => {
   const caller = await callerFor(await addAgent());
-  await app.callTool(caller, "linear_create_issue", { title: "Hello" });
+  await app.callTool(caller, "mcp", "linear_create_issue", { title: "Hello" });
   const { rows } = await database.query(
     "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', 'hash') returning id",
     [OWNER],
   );
-  await errorOf(
-    { kind: "machine", userId: OWNER, machineId: rows[0].id },
+  const machineId = rows[0].id;
+  await app.callTool(
+    { kind: "machine", userId: OWNER, machineId },
+    "cli",
     "linear_get_issue",
+    {},
   );
 
   expect((await app.listCalls(OWNER)).slice(0, 2)).toMatchObject([
-    { machine: "laptop", agent: null, tool: "linear_get_issue" },
+    { machine: "laptop", agent: null, via: "cli", tool: "linear_get_issue" },
     {
       machine: null,
       agent: "Muse",
+      via: "mcp",
       agentReturnsTo: "https://agent.example/callback",
       tool: "linear_create_issue",
       errorMessage:
         "The owner doesn't let this agent use linear_create_issue. They can change that on the Agents page.",
     },
   ]);
+});
+
+test("the log finds the calls of one way behind any number of others", async () => {
+  const agent = await callerFor(await addAgent());
+  await database.query(
+    `insert into activity (user_id, agent_id, via, tool, duration_ms, created_at)
+     select $1, $2, 'mcp', 'newer', 1, now() + interval '1 hour' from generate_series(1, 150)`,
+    [OWNER, agent.agentId],
+  );
+  // From before the way was saved.
+  await database.query(
+    "insert into activity (user_id, agent_id, tool, duration_ms) values ($1, $2, 'unknown', 1)",
+    [OWNER, agent.agentId],
+  );
+  const toolsOf = async (via?: "cli" | "mcp") =>
+    (await app.listCalls(OWNER, { via })).map(({ tool }) => tool);
+  expect(await toolsOf("cli")).toEqual(["linear_get_issue"]);
+  expect(await toolsOf("mcp")).toEqual(Array(100).fill("newer"));
+  expect(await toolsOf()).toEqual(Array(100).fill("newer"));
+  await database.query("delete from activity where tool = 'newer'");
+  expect((await app.listCalls(OWNER))[0]).toMatchObject({
+    tool: "unknown",
+    via: null,
+  });
+  expect(await toolsOf("mcp")).not.toContain("unknown");
 });

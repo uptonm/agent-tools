@@ -10,5 +10,5 @@ export async function POST(
 
   const input = await request.json().catch(() => null);
   const { name } = await params;
-  return Response.json(await callTool(caller, name, input));
+  return Response.json(await callTool(caller, "cli", name, input));
 }

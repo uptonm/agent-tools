@@ -159,6 +159,7 @@ test.each(["registers", "describes itself in a document"])(
     expect(await readPage("/agents")).toContain(`Returns to ${asText}`);
     const activity = await readPage("/activity");
     expect(activity).toContain(`Agent at ${asText}`);
+    expect(activity).toContain("<td>MCP</td>");
     expect(activity).toContain("linear_create_issue");
   },
 );

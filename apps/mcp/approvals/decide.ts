@@ -103,7 +103,8 @@ export async function approve(
   if (!(await startRequest(userId, id))) return statusOf(userId, id);
 
   const { tool, input } = request;
-  const result = await logged(allowed.caller, tool, input, async () => {
+  // It still runs for the agent, and that has no other way in than MCP.
+  const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(() => runTool(userId, allowed, input));
     await finishRequest(request, result);
     return { result, approvalId: id };

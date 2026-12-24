@@ -85,7 +85,10 @@ async function addAgent(): Promise<AgentCaller> {
 }
 
 const comment = (agent: AgentCaller, change: object = {}) =>
-  app.callTool(agent, "linear_comment_on_issue", { ...COMMENT, ...change });
+  app.callTool(agent, "mcp", "linear_comment_on_issue", {
+    ...COMMENT,
+    ...change,
+  });
 
 /** The ID that a refusal gives the agent. */
 function idIn(result: Awaited<ReturnType<typeof comment>>): string {
@@ -160,7 +163,7 @@ test("nothing is asked of the owner without confirm, or for a call that can't wo
 
 test("looking needs no approval", async () => {
   const agent = await addAgent();
-  const { ok } = await app.callTool(agent, "linear_get_issue", {
+  const { ok } = await app.callTool(agent, "mcp", "linear_get_issue", {
     issue: "ENG-18",
   });
   expect(ok).toBe(true);
@@ -185,6 +188,7 @@ test("an approved call runs, and the agent gets the tool's own answer", async ()
   expect(sent).toEqual([COMMENT.body]);
   const direct = await app.callTool(
     { ...agent, levels: new Map([["linear", "allow"]]) },
+    "mcp",
     "linear_comment_on_issue",
     COMMENT,
   );
@@ -206,6 +210,7 @@ test("the tool's own failure is the answer too", async () => {
   await approve(id);
   const direct = await app.callTool(
     { ...agent, levels: new Map([["linear", "allow"]]) },
+    "mcp",
     "linear_comment_on_issue",
     { ...COMMENT, issue: "ENG-999" },
   );
@@ -326,7 +331,7 @@ test("a repeated call gets the request that exists, until the agent has its answ
   const agent = await addAgent();
   const id = await ask(agent);
   const { issue, body, confirm } = COMMENT;
-  const again = await app.callTool(agent, "linear_comment_on_issue", {
+  const again = await app.callTool(agent, "mcp", "linear_comment_on_issue", {
     confirm,
     body,
     issue,
@@ -603,10 +608,11 @@ test("the log keeps what it kept before, and names the request", async () => {
   const id = await ask(agent);
   await approve(id);
   const { rows } = await database.query(
-    "select agent_id, tool, input, error_code, approval_id from activity order by created_at",
+    "select agent_id, via, tool, input, error_code, approval_id from activity order by created_at",
   );
   const call = {
     agent_id: agent.agentId,
+    via: "mcp",
     tool: "linear_comment_on_issue",
     input: { issue: "ENG-18", body: "(19 characters)", confirm: true },
     approval_id: id,
