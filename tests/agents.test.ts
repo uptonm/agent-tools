@@ -183,7 +183,6 @@ const WITHOUT_ASKING = [
   "linear_create_project",
   "linear_link_issues",
   "linear_restore_issue",
-  "linear_update_comment",
   "linear_update_document",
   "linear_update_issue",
   "linear_update_project",

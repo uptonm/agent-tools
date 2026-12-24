@@ -77,6 +77,7 @@ test("each tool says what it does to the world", () => {
   expect(asks.map(({ name }) => name)).toEqual([
     "linear_delete_issue",
     "linear_unlink_issues",
+    "linear_update_comment",
     "linear_create_project_update",
     "linear_delete_document",
   ]);

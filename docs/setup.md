@@ -239,7 +239,7 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
-A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link and posting a project update ask you first. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
+A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link, rewriting a comment and posting a project update ask you first. Linear keeps no earlier version of a comment. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
 
 These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
 
