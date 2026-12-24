@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { openRequest, sealReply } from "@agent-tools/internal";
 import { answer } from "../apps/cli/serve/answer";
+import { standard } from "../apps/mcp/access/presets";
 import { startInProcess } from "./app-in-process";
 import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
@@ -69,7 +70,7 @@ beforeAll(async () => {
   });
   const { rows } = await database.query("select id from agents");
   agentId = rows[0].id;
-  await app.allowAgent(OWNER, agentId);
+  await app.allowAgent(OWNER, agentId, standard());
   await app.changePermissions(
     OWNER,
     agentId,
@@ -83,17 +84,21 @@ afterAll(async () => {
   await fake.stop();
 });
 
-/** What an agent asks for, and what the owner is shown. */
-async function ask(name: string, input: object) {
+async function call(name: string, input: object) {
   const caller = await app.findAgent(OWNER, agentId);
   if (!caller) throw new Error("No such agent.");
-  const asked = await callAs(caller, name, { ...input, confirm: true });
+  return callAs(caller, name, input);
+}
+
+/** What an agent asks for, and what the owner is shown. */
+async function ask(name: string, input: object) {
+  const asked = await call(name, { ...input, confirm: true });
   expect(asked.text).toStartWith("approval_required:");
   const [id = ""] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
   const request = await app.readRequest(OWNER, id);
   const shown = request && (await app.describeRequest(request));
   if (!shown) throw new Error("Nothing to approve.");
-  return { shown, approve: () => app.approve(OWNER, id, shown.seen) };
+  return { id, shown, approve: () => app.approve(OWNER, id, shown.seen) };
 }
 
 const PORT = { device: "Rack Switch", port: 4 };
@@ -137,4 +142,29 @@ test("it doesn't run when something else is there by then", async () => {
   };
   expect(await approve()).toEqual({ status: "changed" });
   expect(fake.changes).toEqual([]);
+});
+
+test("a call that waits doesn't also run when the agent repeats it after the tool went to Allow", async () => {
+  fake.reset();
+  const name = "unifi_reconnect_client";
+  const input = { client: "phone", confirm: true };
+  const { id, approve } = await ask(name, input);
+  await app.changePermissions(OWNER, agentId, { tool: name, setting: "allow" });
+
+  const early = await call(name, input);
+  expect(early.text).toStartWith("approval_required: The owner has to approve");
+  expect(early.text).toContain(id);
+  expect(fake.changes).toEqual([]);
+
+  expect(await approve()).toMatchObject({ status: "done" });
+  expect(fake.changes).toHaveLength(1);
+  const late = await call(name, input);
+  expect(late.text).toStartWith("approval_required: You sent this same call");
+  expect(fake.changes).toHaveLength(1);
+
+  // Once the agent has the answer, it's a new call, and that runs at once.
+  const answer = await call("get_approval_result", { request: id });
+  expect(answer.isError).toBeFalsy();
+  expect((await call(name, input)).isError).toBeFalsy();
+  expect(fake.changes).toHaveLength(2);
 });

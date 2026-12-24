@@ -9,18 +9,19 @@ import {
 import { OFF } from "../../../../access/permissions";
 import type { Preset } from "../../../../db/presets";
 import { SubmitButton } from "../../../../design/submit-button";
+import { customIn } from "../differences";
 import type { PermissionItem } from "../permission-rows";
 import { COLUMNS, SETTINGS } from "../permission-words";
 import { Section } from "../sections";
 import { bringBack } from "./actions";
 import styles from "./preset-list.module.css";
 
-/** "Reads 12 Allow" and "Writes 4 Allow, 8 Ask". What's off isn't in it. */
-const describe = (
+/** "Reads 12 Allow", "Writes 4 Allow, 8 Ask" and "2 custom". What's off isn't in it. */
+function describe(
   { permissions }: Preset,
   items: readonly PermissionItem[],
-): string[] =>
-  COLUMNS.map(({ column, label: name }) => {
+): string[] {
+  const columns = COLUMNS.map(({ column, label: name }) => {
     const counts = SETTINGS.toReversed()
       .filter(({ value }) => value !== "off")
       .map(({ value, label }) => {
@@ -32,6 +33,9 @@ const describe = (
       .filter(Boolean);
     return `${name} ${counts.join(", ") || "Off"}`;
   });
+  const custom = items.flatMap((item) => customIn(item, permissions).custom);
+  return custom.length > 0 ? [...columns, `${custom.length} custom`] : columns;
+}
 
 const NewPreset = ({ size }: { size?: "sm" }) => (
   <Button size={size} icon="plus" href="/agents/presets/new">
