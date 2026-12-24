@@ -22,6 +22,7 @@ export const assistant: HomeBoxConnector = {
       "Send notifications, and all else it can do",
     ],
   },
+  evenOnLook: "it sees who's at home",
   runsOn: "home-box",
   access: "allow",
   fields,

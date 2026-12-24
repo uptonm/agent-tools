@@ -127,6 +127,8 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 
 Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, and its tokens for the little CSS that a page needs of its own. `packages/design-kit/export/README.md` has the rules for color, type, space and words. Don't build a second button, row or field next to it, and don't change it here. If a component can't do what a page needs, say which one and why, so it can change in the kit.
 
+What an agent or a machine calls itself is plain text, with `Name`, and an agent's address always stands next to it as quiet plain text, with `Address`. Both are in `app/untrusted.tsx`, and mark what could fool a reader. The gray box, `Untrusted`, is for what an agent wants to do and for longer text that somebody else wrote, such as a mail, an error or a request's inputs. The typewriter font is for a tool's name, and for what the owner copies or types.
+
 ## Rules for tools
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.

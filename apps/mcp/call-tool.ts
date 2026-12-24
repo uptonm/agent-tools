@@ -9,7 +9,7 @@ import { attempt } from "./attempt";
 import type { Caller } from "./auth/caller";
 import type { Via } from "./db/schema";
 import { knownName, logged } from "./log-call";
-import { isWaiting, mayCall, refusalFor } from "./may-call";
+import { isStopped, mayCall, refusalFor } from "./may-call";
 import { type FoundTool, findTool, runTool } from "./run-tool";
 import {
   type Answered,
@@ -59,7 +59,7 @@ export function callTool(
     const result = await attempt(async () => {
       const { userId } = caller;
       // The same for every name, or it could tell which services are set up here.
-      if (isWaiting(caller)) throw notAllowed(caller, name);
+      if (isStopped(caller)) throw notAllowed(caller, name);
       const found = await findTool(userId, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");
       const verdict = mayCall(caller, found.connector, found.tool);

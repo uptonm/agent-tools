@@ -215,7 +215,7 @@ test("an app counts from the moment it's connected, and can't be used before", a
       name.startsWith("vercel_"),
     );
   expect(await vercelTools()).toEqual([]);
-  // On Ask me, on Allow, and one that always asks.
+  // On Ask, on Allow, and one that always asks.
   for (const [name, input] of [
     ["unifi_list_devices", {}],
     ["assistant_control_light", { light: "x", action: "on", confirm: true }],

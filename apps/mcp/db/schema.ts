@@ -220,6 +220,12 @@ export const givenPresets = pgTable("given_presets", {
   givenAt: time("given_at").notNull().defaultNow(),
 });
 
+/** Who paused all of their agents. The version before this one doesn't know it, so a rollback ends every pause. */
+export const pauses = pgTable("pauses", {
+  userId: text("user_id").primaryKey(),
+  since: time("since").notNull().defaultNow(),
+});
+
 /**
  * `waiting` until the owner decides. `denied`, `expired` and `cancelled` never
  * ran. `running` becomes `done`, or `unknown` when the server stopped halfway.

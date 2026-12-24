@@ -21,7 +21,7 @@ const connectors: Module = {
   path: "/connectors",
   icon: "grid",
 };
-const agents: Module = { label: "Agents", path: "/agents", icon: "bot" };
+export const AGENTS: Module = { label: "Agents", path: "/agents", icon: "bot" };
 const homeConnection: Module = {
   label: "Home Connection",
   path: "/home-connection",
@@ -39,7 +39,7 @@ export const SECTIONS: readonly {
   modules: readonly Module[];
 }[] = [
   { modules: [approvals, activity] },
-  { title: "Workspace", modules: [connectors, agents] },
+  { title: "Workspace", modules: [connectors, AGENTS] },
   { title: "Infrastructure", modules: [homeConnection, machines] },
 ];
 
@@ -47,7 +47,7 @@ export const SECTIONS: readonly {
 export const TABS: readonly Module[] = [
   approvals,
   connectors,
-  agents,
+  AGENTS,
   activity,
 ];
 

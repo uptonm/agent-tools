@@ -68,16 +68,51 @@ export const isFolded = (text: string) => foldAt(text) < text.length;
 /** More than any line has room for. */
 const LINE_CHARACTERS = 300;
 
-/** The same box in one line, cut with "…" where the room ends. For a row that leads to all of it. */
-export function UntrustedLine({ text }: { text: string }) {
+/** As much as a line has room for, with "…" when that isn't all. */
+function lineOf(text: string): ReactNode {
   const end = foldAt(text, LINE_CHARACTERS);
   return (
-    <span className="untrusted line" dir="auto">
+    <>
       {text === "" ? <mark>[empty]</mark> : markUp(text.slice(0, end))}
       {end < text.length && "…"}
-    </span>
+    </>
   );
 }
+
+/** The same box in one line, cut with "…" where the room ends. For a row that leads to all of it. */
+export const UntrustedLine = ({ text }: { text: string }) => (
+  <span className="untrusted line" dir="auto">
+    {lineOf(text)}
+  </span>
+);
+
+/**
+ * What an agent or a machine calls itself, as plain text on one line. It can
+ * be anything, "Approved by you" as well. So its weight shows where it starts and
+ * ends, and an agent's Address always goes next to it.
+ */
+export const Name = ({ text }: { text: string }) => (
+  <span className="own-name" dir="auto">
+    {lineOf(text)}
+  </span>
+);
+
+/** Where the approval of an agent went, or another address that's only there to read. */
+export const Address = ({
+  text,
+  isWhole,
+}: {
+  text: string;
+  /**
+   * For where the owner decides about it: on as many lines as it takes. Its end
+   * says whose it is, and an agent can have a second one after the first.
+   */
+  isWhole?: boolean;
+}) => (
+  <span className={isWhole ? "own-address whole" : "own-address"} dir="ltr">
+    {isWhole ? markUp(text) : lineOf(text)}
+  </span>
+);
 
 /**
  * Text that somebody else wrote, such as an agent, in a box of its own. It

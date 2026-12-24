@@ -1,0 +1,139 @@
+import { connectors } from "@agent-tools/catalog";
+import {
+  Button,
+  Card,
+  Icon,
+  InlineAlert,
+  TextLink,
+} from "@agent-tools/design-kit";
+import { listRunningChanges } from "../../../db/activity";
+import { countWaiting, HOURS_TO_DECIDE } from "../../../db/approvals";
+import { listMachines } from "../../../db/machines";
+import { SubmitButton } from "../../../design/submit-button";
+import { PAUSED } from "../../../may-call";
+import { findToolIn } from "../../../run-tool";
+import { titleOf } from "../../../services/words";
+import { agoAfter } from "../../../time";
+import { Address, Name } from "../../untrusted";
+import { resume } from "./actions";
+import styles from "./paused.module.css";
+
+/** That all agents are paused, what that means, and the way back. */
+export async function Paused({
+  userId,
+  since,
+}: {
+  userId: string;
+  since: Date;
+}) {
+  const [machines, running, waiting] = await Promise.all([
+    listMachines(userId),
+    listRunningChanges(userId),
+    countWaiting(userId),
+  ]);
+  const signedIn = machines.filter(
+    ({ revokedAt, isHomeConnection }) => !revokedAt && !isHomeConnection,
+  ).length;
+  return (
+    <Card>
+      <div className={styles.paused}>
+        <div className={styles.head}>
+          <Icon name="pause" size={20} color="warning" />
+          <div>
+            <h2>All agents are paused</h2>
+            <p>
+              You paused them {agoAfter(since)}. No agent can look at or change
+              anything until you resume.
+            </p>
+          </div>
+        </div>
+        {signedIn > 0 && (
+          <InlineAlert
+            tone="warning"
+            title="The CLI isn't paused"
+            actions={
+              <Button size="sm" href="/machines">
+                {signedIn === 1
+                  ? "See your machine"
+                  : `See your ${signedIn} machines`}
+              </Button>
+            }
+          >
+            Whatever runs it on a signed-in machine counts as you and goes on, a
+            coding agent too. To stop that, revoke the machine.
+          </InlineAlert>
+        )}
+        <dl className={styles.facts}>
+          {running.length > 0 && (
+            <div>
+              <dt>Already running</dt>
+              <dd>
+                {running.length === 1
+                  ? "1 change had started, and can't be stopped. "
+                  : `${running.length} changes had started, and can't be stopped. `}
+                <TextLink inline href="/activity">
+                  Activity
+                </TextLink>{" "}
+                shows how {running.length === 1 ? "it ends" : "they end"}.
+                <ul>
+                  {running.map(({ id, tool, agent, agentReturnsTo }) => (
+                    <li key={id}>
+                      <span>{describeTool(tool)}, by</span>{" "}
+                      <Name text={agent} /> <span className="ls-sr">at</span>
+                      <Address text={agentReturnsTo} />
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          {waiting > 0 && (
+            <div>
+              <dt>Approvals</dt>
+              <dd>
+                <TextLink inline href="/approvals">
+                  {waiting === 1
+                    ? "1 waits for you"
+                    : `${waiting} wait for you`}
+                </TextLink>
+                {waiting === 1
+                  ? `, and stays there. You can deny it now, and approve it once you resume. It still runs out after ${HOURS_TO_DECIDE} hours.`
+                  : `, and stay there. You can deny them now, and approve them once you resume. They still run out after ${HOURS_TO_DECIDE} hours.`}
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>Levels</dt>
+            <dd>
+              Stay as they are. Resuming brings back exactly what each agent
+              could do.
+            </dd>
+          </div>
+          <div>
+            <dt>Agents hear</dt>
+            <dd>"{PAUSED}"</dd>
+          </div>
+        </dl>
+        <form action={resume} className={styles.end}>
+          <SubmitButton
+            size="lg"
+            variant="primary"
+            icon="play"
+            className="main-action"
+            working="Resuming…"
+          >
+            Resume all agents
+          </SubmitButton>
+        </form>
+      </div>
+    </Card>
+  );
+}
+
+/** "Create issue in Linear". */
+function describeTool(name: string): string {
+  const connector = findToolIn(connectors, name)?.connector;
+  return connector
+    ? `${titleOf(connector.service, name)} in ${connector.label}`
+    : "An unknown tool";
+}

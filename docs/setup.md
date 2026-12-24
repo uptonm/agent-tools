@@ -651,20 +651,22 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 ## Agents
 
-An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
+An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose levels**, pick a preset, change what you like, and select **Allow**. It works from its next call.
 
-With that one press it gets the defaults, which the page shows you first. Each service has its own: Home Assistant, Sonos and Linear are on Allow, for example, most others on Ask me, and Gmail, Drive and Protect are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+There is one level for each connector, and three for Google: Gmail, Calendar and Drive.
 
-On the same page you can disconnect an agent, and choose a level for each service. Google has three, for Gmail, Calendar and Drive. All of it counts from the agent's next call. When a newer Agent Tools can do more with a service, the level you chose counts for that too.
+- **Off:** it can't use the connector, and doesn't see its tools.
+- **Look:** it reads and changes nothing.
+- **Ask:** it reads, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
+- **Allow:** it reads and changes, without asking.
 
-- **Off:** it can't use the service, and doesn't see its tools.
-- **Read:** it looks and changes nothing.
-- **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking.
+Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Look too. The page names them all.
 
-Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Read too. The page names them all.
+On an agent's page you can change a level at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose a level. When a connector learns something new, the level you chose counts for that too.
 
-**Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
+**Presets** are levels to start an agent with. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the levels it has now, and **Start over** replaces them with those of a preset.
+
+**Pause all agents** stops every agent at once, until you select **Resume all agents**. No level changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI isn't paused. To stop a machine, revoke it on [Machines](https://tools.uptonm.dev/machines).
 
 None of this is about your own machines: the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines).
 
@@ -686,13 +688,13 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
-Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
+Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose levels**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
 
 An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, open the agent on the Agents page and choose so under **Its list of tools**.
 
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
-A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with the defaults.
+A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with a preset.
 
 ## Check and clean up
 
@@ -819,7 +821,7 @@ Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, an
 - If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
 - The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
 - **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
-- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, and starts with the defaults. If its old entry is still there, open that and select **Disconnect**.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, where you choose its levels again. If its old entry is still there, open that and select **Disconnect**.
 
 **Left to clean up,** once it has run well for a while:
 

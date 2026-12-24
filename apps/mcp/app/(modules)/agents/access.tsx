@@ -3,7 +3,7 @@ import { type Connector, type Part, partsOf } from "@agent-tools/internal";
 import { type ReactNode, useId } from "react";
 import { Choice } from "../../../design/choice";
 import { ServiceTile } from "../../../services/service-tile";
-import { Untrusted } from "../../untrusted";
+import { Address, Name } from "../../untrusted";
 import styles from "./access.module.css";
 import { choose } from "./actions";
 import { type Agent, levelOf, levelsFor } from "./levels";
@@ -84,7 +84,8 @@ export function LevelRow({
               title: part.label,
               description: (
                 <>
-                  What <Untrusted text={agent.name} /> may do with it
+                  What <Name text={agent.name} /> at{" "}
+                  <Address text={agent.returnsTo} /> may do with it
                 </>
               ),
               lead: <ServiceTile service={service} size={40} />,

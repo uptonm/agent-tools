@@ -13,6 +13,7 @@ import {
   startRequest,
   tidyRequests,
 } from "../db/approvals";
+import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema";
 import { logged } from "../log-call";
 import { mayCall } from "../may-call";
@@ -99,13 +100,21 @@ export async function listWaiting(userId: string): Promise<SavedRequest[]> {
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown. */
-  | { readonly status: "changed" };
+  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
   const request = await readRequest(userId, id);
   if (request) return { status: request.status };
   throw new ToolError("not_found", "There is no such request.");
+}
+
+/** Looking the call up can take seconds, and the owner may pause or decide meanwhile. */
+async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+  const decision = await statusOf(userId, id);
+  const isPaused =
+    decision.status === "waiting" && (await readPause(userId)) !== undefined;
+  return isPaused ? { status: "paused" } : decision;
 }
 
 /**
@@ -126,9 +135,10 @@ export async function approve(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
+  if (allowed.caller.isPaused) return { status: "paused" };
   const { seen: now } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
-  if (!(await startRequest(userId, id))) return statusOf(userId, id);
+  if (!(await startRequest(userId, id))) return whyNotStarted(userId, id);
 
   const { tool, input } = request;
   // It still runs for the agent, and that has no other way in than MCP.

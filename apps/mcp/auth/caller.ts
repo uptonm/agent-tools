@@ -30,6 +30,8 @@ export interface AgentCaller {
   readonly agentId: string;
   /** Until the owner allows it on our own page. What they approve at Clerk only says who it is. */
   readonly isWaiting: boolean;
+  /** While the owner has paused all of their agents. */
+  readonly isPaused: boolean;
   readonly levels: Levels;
   readonly toolList: ToolList;
 }

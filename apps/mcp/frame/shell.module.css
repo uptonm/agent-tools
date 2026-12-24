@@ -15,8 +15,18 @@
   flex-direction: column;
 }
 
+.strip :global(.ls-banner) {
+  padding-left: var(--space-24);
+}
+
 .content:focus {
   outline: none;
+}
+
+@media (width <= 768px) {
+  .strip :global(.ls-banner) {
+    padding-left: var(--space-16);
+  }
 }
 
 .skip {

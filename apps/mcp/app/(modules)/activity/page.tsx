@@ -3,7 +3,6 @@ import { EmptyState, GroupedList } from "@agent-tools/design-kit";
 import { headers } from "next/headers";
 import { requireOwner } from "../../../auth/clerk";
 import { listCalls } from "../../../db/activity";
-import { listSharedNames } from "../../../db/agents";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { dayOf, shortDayOf } from "../../../time";
@@ -50,10 +49,7 @@ export default async function Activity({
 }) {
   const userId = await requireOwner();
   const { via, show } = readChosen(await searchParams);
-  const [calls, sharedNames] = await Promise.all([
-    listCalls(userId, { via, notOf: show && READS }),
-    listSharedNames(userId),
-  ]);
+  const calls = await listCalls(userId, { via, notOf: show && READS });
   // The host adds it. Without one, a day is one in UTC.
   const timeZone = (await headers()).get("x-vercel-ip-timezone") ?? "UTC";
   const filter = (via || show || calls.length > 0) && (
@@ -78,11 +74,7 @@ export default async function Activity({
                   title,
                   count: group.length,
                   children: group.map((call) => (
-                    <CallRow
-                      key={call.id}
-                      call={call}
-                      hasTwin={sharedNames.has(call.agent ?? "")}
-                    />
+                    <CallRow key={call.id} call={call} />
                   )),
                 }))}
               />

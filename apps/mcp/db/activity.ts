@@ -16,6 +16,8 @@ import { db } from "./client";
 import { activity, agents, approvals, machines, type Via } from "./schema";
 
 const KEPT_DAYS = 30;
+/** Vercel stops a function after that. */
+const MOST_MINUTES_TO_RUN = 5;
 
 /** Of a change whose end isn't known. */
 export const NO_END =
@@ -140,6 +142,29 @@ export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
     .orderBy(desc(activity.createdAt))
     .limit(100);
 }
+
+/** The changes that agents began and that have no end yet. One that can't be running any more is left out. */
+export const listRunningChanges = (userId: string) =>
+  db()
+    .select({
+      id: activity.id,
+      tool: activity.tool,
+      agent: agents.name,
+      agentReturnsTo: agents.returnsTo,
+    })
+    .from(activity)
+    .innerJoin(agents, eq(agents.id, activity.agentId))
+    .where(
+      and(
+        eq(activity.userId, userId),
+        eq(activity.errorCode, "unfinished"),
+        gt(
+          activity.createdAt,
+          sql`now() - make_interval(mins => ${MOST_MINUTES_TO_RUN})`,
+        ),
+      ),
+    )
+    .orderBy(desc(activity.createdAt));
 
 /** When each tool last worked, the newest first. One that isn't here didn't in the days that are kept. */
 export async function listLastCalls(

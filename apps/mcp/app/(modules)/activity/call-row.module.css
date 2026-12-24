@@ -1,25 +1,20 @@
 /* What's in it gives way with "…", and its first part never takes more than half of it. */
-.line,
-.twin {
+.line {
   display: flex;
   gap: var(--space-6);
   min-width: 0;
   white-space: nowrap;
 }
 
-.line > *,
-.twin > * {
+.line > * {
   flex: none;
 }
 
-.line > :global(.ls-trunc),
-.line > :global(.untrusted),
-.twin > :global(.untrusted) {
+.line > :global(:is(.ls-trunc, .own-address)) {
   flex: 0 1 auto;
 }
 
-.line > :global(:first-child:is(.ls-trunc, .untrusted)) {
-  flex-shrink: 0;
+.line > :global(.own-name) {
   max-width: 50%;
 }
 
@@ -33,8 +28,7 @@
   line-height: 20px;
 }
 
-.notes > .line,
-.notes > .twin {
+.notes > .line {
   gap: var(--space-8);
   max-width: 100%;
 }
@@ -44,14 +38,10 @@
   flex-basis: 100%;
 }
 
-/* The address tells two agents of one name apart, so a phone has more lines for it. */
+/* The address says more about an agent than its name, so a phone has more lines for it. */
 @media (width <= 768px) {
-  .notes > .twin {
+  .notes > .line {
     flex-wrap: wrap;
     row-gap: var(--space-4);
-  }
-
-  .twin > :global(.untrusted) {
-    max-width: 100%;
   }
 }

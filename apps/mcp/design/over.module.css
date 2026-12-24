@@ -1,0 +1,27 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Side by side, each as wide as the other. */
+.buttons {
+  flex: 1;
+  display: flex;
+  gap: var(--space-8);
+}
+
+.buttons > * {
+  flex: 1;
+}
+
+.buttons :global(.ls-btn) {
+  width: 100%;
+}
+
+@media (width <= 768px) {
+  /* A sheet is as light as the kit's fields. */
+  .body :global(.ls-field-box) {
+    background: var(--bg-selected);
+  }
+}

@@ -67,5 +67,6 @@ export const NOT_RUN = {
   changed:
     "Nothing was run, because it would now do something else than what you saw. Look at it again below.",
   refused: "Nothing was run. The request below says why.",
+  paused: "Nothing was run, because all agents were paused.",
 };
 export type NotRun = keyof typeof NOT_RUN;
