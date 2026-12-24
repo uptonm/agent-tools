@@ -408,6 +408,80 @@ test("what an agent asked for before it was disconnected never runs", async () =
   expect(await agent.countIssues(title)).toBe(0);
 });
 
+test("one press pauses every agent, and what they asked for outlasts it", async () => {
+  const agent = await signInToAsk();
+  const other = await signInAndAllow({ name: "Another" });
+  const title = "Asked for before the pause";
+  const request = await agent.askFor(title);
+  const approve = await approvalOf(request);
+
+  await owner().submit("/agents", ">Pause all agents<");
+  for (const each of [agent, other]) {
+    const { isError, text } = await each.call("linear_list_teams");
+    expect({ isError, text }).toEqual({
+      isError: true,
+      text: "not_allowed: The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.",
+    });
+  }
+  const agents = await readPage("/agents");
+  expect(agents).toContain(">All agents are paused</h2>");
+  expect(agents).not.toContain(">Pause all agents<");
+  expect(agents).not.toContain(">Go to Agents<");
+  for (const path of ["/activity", await agentPage(other.clientId)]) {
+    expect(await readPage(path)).toContain(">Go to Agents<");
+  }
+
+  // The page with the button is still open in another tab.
+  await approve();
+  const page = await readPage(`/approvals/${request}`);
+  expect(page).toContain("You can't approve it while all agents are paused");
+  expect(page).toContain(">Deny<");
+  expect(page).not.toContain(">Approve<");
+
+  await owner().submit("/agents", ">Resume all agents<");
+  expect((await other.call("linear_list_teams")).isError).toBe(false);
+  expect(await agent.countIssues(title)).toBe(0);
+  await approve();
+  expect(await agent.countIssues(title)).toBe(1);
+  expect(await readPage("/activity")).not.toContain(">Go to Agents<");
+});
+
+test("a new preset is there for the next agent", async () => {
+  const create = () =>
+    owner().submit("/agents/presets/new", ">Create preset<", {
+      name: "Researcher",
+      about: "Reads and takes notes",
+      linear: "read",
+    });
+  const { response } = await create();
+  expect(response.headers.get("location")).toBe("/agents");
+  expect(await readPage("/agents")).toContain("Reads and takes notes");
+  expect(visible(await (await create()).response.text())).toContain(
+    "There's already a preset with this name.",
+  );
+
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  expect(await readPage(await agentPage(agent.clientId))).toContain(
+    "Reads and takes notes",
+  );
+});
+
+test("a name can't hide a part of itself, and its address is next to it", async () => {
+  const agent = createAgent(stack, { name: "Approved by you \u202e<b>" });
+  await agent.signIn();
+  await agent.connect();
+  const name =
+    '<span class="own-name" dir="auto">Approved by you <mark>[1 hidden character: U+202E]</mark>&lt;b&gt;</span>';
+  const page = await readPage(await agentPage(agent.clientId));
+  expect(page).toContain(`<h1 class="ls-h1">${name}</h1>`);
+  expect(page).toContain(
+    '<span class="own-address whole" dir="ltr">https://agent.meta.ai</span>',
+  );
+  expect(await readPage("/agents")).toContain(name);
+});
+
 test("the page takes no level that isn't one", async () => {
   const agent = await signInAndAllow();
   await choose(agent.clientId, { linear: "read" });
