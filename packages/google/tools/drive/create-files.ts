@@ -2,7 +2,7 @@ import { fileInput } from "@agent-tools/internal";
 import { z } from "zod";
 import { defineServerTool } from "../../google-tool";
 import { privateFolder } from "../../operations/drive/who-sees";
-import { readRows } from "../../operations/table";
+import { readRows, toCsv } from "../../operations/table";
 import { createFile, FOLDER } from "../../servers/files";
 import { typeOf } from "../file-types";
 import { folder, name } from "./inputs";
@@ -82,11 +82,10 @@ export const createSheetTool = defineServerTool("driveFiles", {
   privateInputs: ["rows"],
   action: ({ name }) => `make the Google Sheet ${name}`,
   async run({ name, rows, folder }, google) {
-    // Google would turn a cell that looks like a formula into one.
-    readRows(rows);
     return createFile(google, {
       title: name,
-      textContent: rows,
+      // Google would turn a cell that looks like a formula into one.
+      textContent: toCsv(readRows(rows)),
       contentMimeType: "text/csv",
       parentId: await privateFolder(google, folder),
     });

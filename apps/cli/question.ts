@@ -1,8 +1,18 @@
 import { createInterface } from "node:readline";
 import { type TerminalQuestion, ToolError } from "@agent-tools/internal";
 
-/** Without what a terminal would act on, or what nobody sees. */
-const plain = (text: string) => text.replace(/[^\P{C}\n]/gu, "");
+/**
+ * Without what a terminal would act on, or what nobody sees. A wide gap is
+ * marked, because it could push words onto a line without our mark.
+ */
+const plain = (text: string) =>
+  text
+    .replace(
+      /[[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u2800]--[\n\t]]/gv,
+      "",
+    )
+    .replace(/[\p{Zs}\t]{20,}/gu, ({ length }) => ` [${length} spaces] `)
+    .replaceAll("\t", " ");
 const oneLine = (text: string) => plain(text).replaceAll("\n", " ");
 
 /** Marks each line, so that quoted text can't pass for ours. */

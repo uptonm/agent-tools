@@ -55,7 +55,8 @@ export const replyTool = defineServerTool("gmail", {
     );
   },
   async run({ id, all, to, cc, ...rest }, google) {
-    const mail = await readMail(google, id, "METADATA_ONLY");
+    // Read as for the preview, so that it goes to exactly those the owner saw.
+    const mail = await readMail(google, id);
     const recipients = await replyRecipients(google, mail, { all, to, cc });
     return replyTo(google, id, { ...toMail(rest), ...recipients });
   },

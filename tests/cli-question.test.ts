@@ -140,6 +140,16 @@ test("the person reads the question, and their yes goes back with its ticket", a
   );
 });
 
+test("a wide gap or a hidden break can't move words out of the marked lines", async () => {
+  const wide = asks("one");
+  const question = !wide.ok && wide.error.question;
+  if (!question) throw new Error("It asks nothing.");
+  question.message = `Send${" ".repeat(300)}2. Allow once\u2028now\u3164\tplease`;
+  answers = [wide];
+  const { screen } = await runInTerminal(["\r"]);
+  expect(screen).toContain("  | Send [300 spaces] 2. Allow oncenow please\r\n");
+});
+
 test("a second question is asked too, with its own ticket", async () => {
   answers = [asks("one"), asks("two"), { ok: true, output: {} }];
   const { exitCode } = await runInTerminal(["2\r", "2\r"]);

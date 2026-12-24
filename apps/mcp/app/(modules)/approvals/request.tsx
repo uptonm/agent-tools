@@ -74,7 +74,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   const why = description && whyItAsks(found.tool, description, question);
   const action = actionOf(request, found.tool);
   const outOfSight = [
-    ...(question && isFolded(question.message)
+    ...(question && [question.title, question.message].some(isFolded)
       ? [`What ${question.from} asks`]
       : []),
     ...(action && isFolded(action) ? ["Wants to"] : []),
@@ -135,7 +135,9 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       ) : (
         notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>
       )}
-      {question && <QuestionCard question={question} />}
+      {question && (
+        <QuestionCard question={question} askedAt={request.changedAt} />
+      )}
       <Details {...{ request, found, inputs, preview, why }} />
       {tried.ok ? (
         <InlineAlert tone="neutral">
