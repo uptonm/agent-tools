@@ -156,9 +156,9 @@ export async function createClients(stack: LocalStack) {
       /** Runs `login`, and `answer` once the code appears. Unless it says otherwise, the owner connects the machine. */
       async login(
         answer: (code: string) => unknown = connectMachine,
-        app = stack.app,
+        flags = ["--app", stack.app],
       ) {
-        const child = start(["login", "--app", app]);
+        const child = start(["login", ...flags]);
         let stdout = "";
         let isAnswered = false;
         for await (const chunk of child.stdout) {

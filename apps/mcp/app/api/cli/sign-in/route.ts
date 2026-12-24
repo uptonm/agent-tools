@@ -2,7 +2,7 @@ import { oldSignIn, tooOld } from "../../../../too-old";
 
 export const dynamic = "force-dynamic";
 
-/** Only for CLIs up to v28: see too-old.ts. */
+/** Only for CLIs up to v29: see too-old.ts. */
 export function GET(): Response {
   return Response.json(oldSignIn());
 }
