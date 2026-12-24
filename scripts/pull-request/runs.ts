@@ -1,0 +1,65 @@
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { $ } from "bun";
+import type { Printed } from "./output/run";
+import type { Shot } from "./pictures/take";
+import { CACHE, checkOut, type Versions } from "./versions";
+
+/** Runs both versions, each in a process of its own and without a network. */
+
+export interface Shown {
+  shots: Shot[];
+  printed: Printed;
+  /** What didn't work while it ran. */
+  problems: string[];
+}
+
+/** Only this machine's own addresses exist in there, so nothing can reach an account or a device. */
+const OFFLINE = ["bwrap", "--dev-bind", "/", "/", "--unshare-net"];
+const SAMPLE = join(import.meta.dir, "sample/run.ts");
+
+/**
+ * Runs something heavy, and says how it ended. `queue` is a command that waits
+ * for its turn, for a machine that others work on too.
+ */
+export async function runHeavy(
+  argv: string[],
+  { log, queue, cwd = "." }: { log: string; queue: string[]; cwd?: string },
+): Promise<number> {
+  // /tmp is in memory on some machines, and too small for this.
+  const temporary = join(CACHE, "tmp");
+  await mkdir(temporary, { recursive: true });
+  const { exitCode } =
+    await $`${queue} env TMPDIR=${temporary} ${OFFLINE} ${argv} > ${Bun.file(log)} 2>&1`
+      .cwd(cwd)
+      .quiet()
+      .nothrow();
+  return exitCode;
+}
+
+/** The end of a log says what went wrong. */
+export async function failedWith(log: string) {
+  const end = (await Bun.file(log).text()).trim().split("\n").slice(-15);
+  return new Error(`This failed, and ${log} has it all:\n${end.join("\n")}`);
+}
+
+async function show(commit: string, queue: string[]): Promise<Shown> {
+  const out = join(CACHE, "shown", commit);
+  const folder = join(CACHE, "versions", commit);
+  await rm(out, { recursive: true, force: true });
+  await mkdir(out, { recursive: true });
+  await checkOut(commit, folder);
+  const log = join(out, "log");
+  const code = await runHeavy(["bun", SAMPLE, folder, out], { log, queue });
+  if (code !== 0) throw await failedWith(log);
+  await rm(folder, { recursive: true });
+  return Bun.file(join(out, "shown.json")).json();
+}
+
+export async function showBoth({ before, after }: Versions, queue: string[]) {
+  const [old, now] = await Promise.all([
+    show(before, queue),
+    show(after, queue),
+  ]);
+  return { before: old, after: now };
+}

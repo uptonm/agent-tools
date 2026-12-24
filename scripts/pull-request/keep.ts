@@ -48,7 +48,8 @@ export async function keepFiles(
   const at = made.trim();
   await $`git push --quiet --force origin ${at}:${PLACE}${branch}`.cwd(REPO);
   return {
-    addressOf: (file) => `${FILES}/${at}/${encodeURIComponent(file)}?raw=true`,
+    addressOf: (file) =>
+      `${FILES}/${at}/${file}${file.endsWith(".md") ? "" : "?raw=true"}`,
     files: names.length,
     bytes: paths.reduce((sum, path) => sum + Bun.file(path).size, 0),
   };

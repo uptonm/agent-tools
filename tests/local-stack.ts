@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "pg";
 import { APP_HOST, startFakeClerk } from "./fake-clerk";
-import { shiftedDatabase } from "./fake-clock";
+import { type Clock, clockSettings, databaseWithClock } from "./fake-clock";
 import {
   CLOUDFLARE_CLIENT,
   startFakeCloudflareApi,
@@ -64,8 +64,8 @@ interface StackOptions
   extends NonNullable<Parameters<typeof startFakeClerk>[1]> {
   /** Another version of this repo, to run its app. The fakes are always the ones here. */
   repo?: string;
-  /** How many milliseconds the app and its database are ahead. */
-  clockShift?: number;
+  /** For the app and its database. */
+  clock?: Clock;
 }
 
 export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
@@ -77,7 +77,7 @@ export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
  */
 export async function startLocalStack(
   apps: ServiceApps = {},
-  { repo = REPO, clockShift = 0, ...options }: StackOptions = {},
+  { repo = REPO, clock, ...options }: StackOptions = {},
 ) {
   const hostedApp = join(repo, "apps/mcp");
   const runInApp = (command: string[], env: Record<string, string>) =>
@@ -87,10 +87,10 @@ export async function startLocalStack(
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
   const postgres = await startPostgres(folder);
-  if (clockShift) {
+  if (clock) {
     const database = new Client({ connectionString: postgres.url });
     await database.connect();
-    await database.query(shiftedDatabase("agent_tools", clockShift));
+    await database.query(databaseWithClock("agent_tools", clock));
     await database.end();
   }
   const port = await freePort();
@@ -108,7 +108,7 @@ export async function startLocalStack(
   const fakes = {
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
-    ...(clockShift && { CLOCK_SHIFT: String(clockShift) }),
+    ...(clock && clockSettings(clock)),
   };
   const preloads = [join(REPO, "tests/fake-clock.ts"), ...FAKE_SERVICES];
 

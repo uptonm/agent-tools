@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { runCommands } from "../output/run";
 import { launchBrowser } from "../pictures/browser";
 import { takePictures } from "../pictures/take";
 import { startSample } from "./start";
@@ -11,9 +12,11 @@ try {
   const browser = await launchBrowser();
   const shots = await takePictures(browser, sample, join(out, "pictures"));
   await browser.close();
+  await sample.repair();
+  const printed = await runCommands(sample);
   await Bun.write(
     join(out, "shown.json"),
-    JSON.stringify({ shots, problems: sample.problems }),
+    JSON.stringify({ shots, printed, problems: sample.problems }),
   );
   for (const problem of sample.problems) console.log(problem);
 } finally {

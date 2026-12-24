@@ -6,6 +6,8 @@ import { isEmpty, madeFor, PARTS, readText } from "./template";
  * GitHub knows about it now, so a corrected text only needs a new run.
  */
 
+const MOST = 65_536;
+
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -39,6 +41,9 @@ export function problemsOf(body: string, commit: string): string[] {
         `"${title}" was made for ${made.slice(0, 7)}, and this is ${commit.slice(0, 7)}. Run the command again.`,
       );
     }
+  }
+  if (body.length > MOST) {
+    problems.push(`It's longer than the ${MOST} letters that GitHub takes.`);
   }
   return problems;
 }

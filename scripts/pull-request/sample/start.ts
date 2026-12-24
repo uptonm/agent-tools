@@ -5,7 +5,7 @@ import { startServe } from "../../../tests/cli-binary";
 import { createClients } from "../../../tests/clients";
 import { appsOfCases, CONNECTOR_CASES } from "../../../tests/connector-cases";
 import { OWNER } from "../../../tests/fake-clerk";
-import { shiftClock } from "../../../tests/fake-clock";
+import { clockSettings, useClock } from "../../../tests/fake-clock";
 import { startFakeCloudflare } from "../../../tests/fake-cloudflare";
 import { CLOUDFLARE_CLIENT } from "../../../tests/fake-cloudflare-server";
 import { PERMISSIONS } from "../../../tests/fake-github-server";
@@ -22,8 +22,10 @@ import { fillWithData } from "./data";
  * account.
  */
 
-/** Every version starts at this moment, and its time goes on from there. */
+/** Every version starts at this moment. */
 const STARTS_AT = Date.parse("2027-01-14T15:20:00Z");
+/** So slow that all of it happens within seconds, however long it really takes. */
+const SLOWER = 50;
 const FAKE_CLOCK = join(import.meta.dir, "../../../tests/fake-clock.ts");
 
 /** Its lock on Cloudflare, as the fake there knows it. */
@@ -42,14 +44,14 @@ const labelOf = (service: string) =>
 export type Sample = Awaited<ReturnType<typeof startSample>>;
 
 export async function startSample(repo: string) {
-  const clockShift = STARTS_AT - Date.now();
-  shiftClock(clockShift);
+  const clock = { shows: STARTS_AT, from: Date.now(), slower: SLOWER };
+  useClock(clock);
   /** The compiled CLI is Bun, which takes its flags from here. */
   const env = {
     BUN_OPTIONS: `--preload=${FAKE_CLOCK}`,
-    CLOCK_SHIFT: String(clockShift),
+    ...clockSettings(clock),
   };
-  const stack = await startLocalStack({}, { repo, clockShift });
+  const stack = await startLocalStack({}, { repo, clock });
   const { app: github, pem } = stack.github.register({
     permissions: PERMISSIONS,
   });
@@ -164,13 +166,21 @@ export async function startSample(repo: string) {
     },
   };
 
+  /** Puts right what the last state broke. */
+  async function repair() {
+    if (tunnel) tunnel.state.tunnel = "up";
+    await database.query("delete from connections where service = 'linear'");
+    await clients.connectLinear(newBrowser());
+  }
+
   return {
     app: stack.app,
     cookies: stack.clerk.sessionCookies(OWNER),
-    clockShift,
+    clock,
     database,
     states,
     problems,
+    repair: () => attempt("Putting it right again", repair),
     /** A machine of the owner's, to run the CLI on. */
     signInMachine: () => clients.createSignedInMachine({ env }),
     async stop() {

@@ -2,7 +2,8 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Pool } from "pg";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { shiftClock } from "../../../tests/fake-clock";
+import { useClock } from "../../../tests/fake-clock";
+import { CHANCE } from "../chance";
 import { type Sample, STATES } from "../sample/start";
 import { PAGES, type PagePlan } from "./pages";
 
@@ -46,13 +47,18 @@ function findPieces(): Piece[] {
       ...{ x: box.x, y: box.y, width: box.width, height: box.height },
     });
   };
+  /** A short name for what a picture shows, so that two unlike ones aren't taken for the same. */
+  const nameOf = (content: string) =>
+    [...content]
+      .reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 0)
+      .toString(36);
   for (const element of document.body.querySelectorAll("*")) {
     if (element.closest("svg") && element.tagName !== "svg") continue;
     if (!element.checkVisibility({ visibilityProperty: true })) continue;
     if (element.matches("svg, img, canvas, video, hr")) {
       add(
         "picture",
-        element.getAttribute("alt") ?? "",
+        nameOf(element.getAttribute("src") ?? element.innerHTML),
         element.getBoundingClientRect(),
       );
       continue;
@@ -76,6 +82,24 @@ function findPieces(): Piece[] {
   return pieces;
 }
 
+/** Runs in the page. Writes the same instead of what's another one each time. */
+function hideChance(chance: readonly (readonly [string, string])[]) {
+  const hide = (text: string) =>
+    chance.reduce(
+      (all, [pattern, same]) => all.replaceAll(new RegExp(pattern, "g"), same),
+      text,
+    );
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const text = node.nodeValue ?? "";
+    if (hide(text) !== text) node.nodeValue = hide(text);
+  }
+  for (const input of document.querySelectorAll("input, textarea")) {
+    const field = input as HTMLInputElement;
+    if (hide(field.value) !== field.value) field.value = hide(field.value);
+  }
+}
+
 /** The frame scrolls inside itself. This is how high a window has to be to show all of it. */
 const fullHeight = () =>
   Math.max(
@@ -91,6 +115,7 @@ async function open(page: Page, address: string, size: Size) {
   await page.setViewportSize(SIZES[size]);
   const response = await page.goto(address, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(hideChance, CHANCE);
   const height = Math.min(await page.evaluate(fullHeight), MOST_HEIGHT);
   if (height > SIZES[size].height) {
     await page.setViewportSize({ width: SIZES[size].width, height });
@@ -104,7 +129,7 @@ async function pathOf({ path }: PagePlan, database: Pool) {
   return path(database).catch(() => undefined);
 }
 
-function newContext(browser: Browser, { app, cookies, clockShift }: Sample) {
+function newContext(browser: Browser, { app, cookies, clock }: Sample) {
   return browser
     .newContext({
       deviceScaleFactor: SCALE,
@@ -114,7 +139,7 @@ function newContext(browser: Browser, { app, cookies, clockShift }: Sample) {
       timezoneId: "America/New_York",
     })
     .then(async (context: BrowserContext) => {
-      await context.addInitScript(shiftClock, clockShift);
+      await context.addInitScript(useClock, clock);
       await context.addCookies(
         cookies.map((cookie) => {
           const at = cookie.indexOf("=");

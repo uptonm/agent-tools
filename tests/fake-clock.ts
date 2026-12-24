@@ -1,10 +1,17 @@
+/** A clock that shows `shows` at the real time `from`, and goes on `slower` times slower. */
+export interface Clock {
+  shows: number;
+  from: number;
+  slower: number;
+}
+
 /**
- * Lets a process, or a page, tell another time than it is. The time goes on
- * from there as usual, so whatever waits for something still does.
+ * Gives a process, or a page, this clock. Timers still take as long as they
+ * say, so whatever waits for something still does.
  */
-export function shiftClock(milliseconds: number) {
+export function useClock({ shows, from, slower }: Clock) {
   const RealDate = Date;
-  const now = () => RealDate.now() + milliseconds;
+  const now = () => Math.floor(shows + (RealDate.now() - from) / slower);
   globalThis.Date = new Proxy(RealDate, {
     construct: (target, given, newTarget) =>
       Reflect.construct(target, given.length > 0 ? given : [now()], newTarget),
@@ -15,11 +22,18 @@ export function shiftClock(milliseconds: number) {
 }
 
 /** For a database. New tables take it from here too, as long as this runs before they're made. */
-export const shiftedDatabase = (name: string, milliseconds: number) => `
-  create function public.now() returns timestamptz language sql stable as
-    $$ select pg_catalog.now() + interval '${milliseconds} milliseconds' $$;
+export const databaseWithClock = (
+  name: string,
+  { shows, from, slower }: Clock,
+) => `
+  create function public.now() returns timestamptz language sql stable as $$
+    select to_timestamp(${shows / 1000}) + (pg_catalog.now() - to_timestamp(${from / 1000})) / ${slower}
+  $$;
   alter database ${name} set search_path = public, pg_catalog;`;
 
-// Set when this is preloaded into another process.
-const { CLOCK_SHIFT } = process.env;
-if (CLOCK_SHIFT) shiftClock(Number(CLOCK_SHIFT));
+/** For the environment of a process that this is preloaded into. */
+export const clockSettings = (clock: Clock) => ({
+  FAKE_CLOCK: JSON.stringify(clock),
+});
+
+if (process.env.FAKE_CLOCK) useClock(JSON.parse(process.env.FAKE_CLOCK));

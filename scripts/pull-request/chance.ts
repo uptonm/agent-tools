@@ -1,0 +1,19 @@
+/**
+ * What's another one each time, although nothing changed: a pattern, and what
+ * stands there instead. For pages and for what the CLI prints.
+ */
+export const CHANCE: readonly (readonly [string, string])[] = [
+  // The fakes listen wherever there's room.
+  ["(localhost|127\\.0\\.0\\.1):\\d{4,5}", "$1:8000"],
+  // The end of a key that Agent Tools made up.
+  ["••••[\\w-]{4}", "••••abcd"],
+  ["[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<id>"],
+  // It all happens in the same minute, but not in the same second.
+  ["(\\dT\\d\\d:\\d\\d):\\d\\d(\\.\\d+)?", "$1:00"],
+];
+
+export const withoutChance = (text: string) =>
+  CHANCE.reduce(
+    (all, [pattern, same]) => all.replaceAll(new RegExp(pattern, "g"), same),
+    text,
+  );

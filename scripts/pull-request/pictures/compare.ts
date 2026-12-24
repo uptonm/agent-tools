@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import type { Browser } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
+import { inParallel } from "../in-parallel";
 import { sameOrder } from "../same-order";
 import { type Piece, SCALE, type Shot, type Size } from "./take";
 
@@ -107,14 +108,32 @@ async function lookAt({
   if (!before || !after) throw new Error("No pictures.");
   /** A color has to differ by this much, of 255. Less is how the edge of a letter comes out. */
   const VISIBLE = 40;
-  const isUnlike = (at: number, other: number) => {
+  const isUnlike = (one: ImageData, at: number, two: ImageData, to: number) => {
     for (let color = 0; color < 3; color++) {
-      const one = before.data[at + color] ?? 0;
-      if (Math.abs(one - (after.data[other + color] ?? 0)) > VISIBLE)
-        return true;
+      const unlike = (one.data[at + color] ?? 0) - (two.data[to + color] ?? 0);
+      if (Math.abs(unlike) > VISIBLE) return true;
     }
     return false;
   };
+  /** Not even next to it. Something that moved can end up between two pixels. */
+  const isMissing = (
+    one: ImageData,
+    at: number,
+    two: ImageData,
+    to: number,
+  ) => {
+    for (const down of [0, -1, 1]) {
+      for (const right of [0, -1, 1]) {
+        const near = to + (down * two.width + right) * 4;
+        if (!isUnlike(one, at, two, near)) return false;
+      }
+    }
+    return true;
+  };
+  const differs = (at: number, there: number) =>
+    isUnlike(before, at, after, there) &&
+    (isMissing(before, at, after, there) ||
+      isMissing(after, there, before, at));
   const looksDifferent = ([one, other]: [Box, Box]) => {
     const [width, height] = [one.width, one.height].map((each) =>
       Math.floor(each * scale),
@@ -127,7 +146,7 @@ async function lookAt({
       for (let column = 0; column < width; column++) {
         const at = ((y + row) * before.width + x + column) * 4;
         const there = ((toY + row) * after.width + toX + column) * 4;
-        if (isUnlike(at, there)) unlike++;
+        if (differs(at, there)) unlike++;
       }
     }
     return unlike > Math.max(20, width * height * 0.01);
@@ -149,7 +168,7 @@ async function lookAt({
             column++
           ) {
             const at = (row * before.width + column) * 4;
-            if (isUnlike(at, at)) unlike++;
+            if (differs(at, at)) unlike++;
           }
         }
         if (unlike > 8) {
@@ -207,8 +226,8 @@ async function draw({
     );
     context.stroke();
   }
-  // At quality 1, WebP keeps every pixel.
-  const blob = await canvas.convertToBlob({ type: "image/webp", quality: 1 });
+  // A quarter of what it takes to keep every pixel, and nobody sees it.
+  const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.9 });
   let text = "";
   for (const byte of new Uint8Array(await blob.arrayBuffer())) {
     text += String.fromCharCode(byte);
@@ -220,6 +239,7 @@ const COLORS = { before: "#e5534b", after: "#3fb950" };
 /** Longer cuts end here. The link behind the picture leads to the whole page. */
 const MOST_CUT = { desktop: 1000, phone: 900 };
 const LEAST_WIDTH = 640;
+const AT_ONCE = 4;
 
 interface Found {
   kind: Difference["kind"];
@@ -316,7 +336,6 @@ export async function comparePictures(
   folder: string,
 ): Promise<Comparison> {
   const context = await browser.newContext();
-  const page = await context.newPage();
   const HOST = "http://pictures.invalid";
   await context.route(`${HOST}/**`, (route) => {
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
@@ -327,10 +346,17 @@ export async function comparePictures(
         })
       : route.fulfill({ path });
   });
-  await page.goto(`${HOST}/`);
+  const workers = await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      const page = await context.newPage();
+      await page.goto(`${HOST}/`);
+      return page;
+    }),
+  );
   const urlOf = (file: string) => HOST + encodeURI(file);
 
   async function save(
+    page: Page,
     shot: NonNullable<Shot["picture"]>,
     side: "before" | "after",
     name: string,
@@ -345,8 +371,10 @@ export async function comparePictures(
     return name;
   }
 
-  const differences: Difference[] = [];
-  for (const { name, size, picture: after } of shots.after) {
+  async function compare(
+    { name, size, picture: after }: Shot,
+    page: Page,
+  ): Promise<Difference | undefined> {
     const before = shots.before.find(
       (each) => each.name === name && each.size === size,
     )?.picture;
@@ -361,13 +389,12 @@ export async function comparePictures(
       const side = isNew ? "after" : "before";
       const { width, height } = await sizeOf(only);
       const cut = cutFor({ marks: [], near: [] }, { width, height }, size);
-      differences.push({
+      return {
         ...{ name, size, share: 1, kind: isNew ? "new" : "gone" },
-        [side]: await save(only, side, nameFor(only.file, side), [], cut),
-      });
-      continue;
+        [side]: await save(page, only, side, nameFor(only.file, side), [], cut),
+      };
     }
-    if (!before || !after) continue;
+    if (!before || !after) return undefined;
     const pairs = pair(before.pieces, after.pieces);
     const seen = await page.evaluate(lookAt, {
       files: [urlOf(before.file), urlOf(after.file)] as [string, string],
@@ -375,7 +402,7 @@ export async function comparePictures(
       scale: SCALE,
     });
     const found = find(before.pieces, after.pieces, pairs, seen);
-    if (!found) continue;
+    if (!found) return undefined;
     const { kind, share } = found;
     const [old, now] = [
       cutFor(found.before, await sizeOf(before), size),
@@ -385,9 +412,10 @@ export async function comparePictures(
     const [oldCut, nowCut] = [old, now].map((cut) =>
       cut && old && now ? { ...cut, ...widest(old, now) } : cut,
     );
-    differences.push({
+    return {
       ...{ name, size, kind, share },
       before: await save(
+        page,
         before,
         "before",
         nameFor(before.file, "before"),
@@ -395,18 +423,27 @@ export async function comparePictures(
         oldCut ?? null,
       ),
       after: await save(
+        page,
         after,
         "after",
         nameFor(after.file, "after"),
         found.after.marks,
         nowCut ?? null,
       ),
-    });
+    };
   }
+  const differences = await inParallel(
+    shots.after,
+    AT_ONCE,
+    async (shot, worker) => {
+      const page = workers[worker];
+      return page && compare(shot, page);
+    },
+  );
   await context.close();
   return {
     pages: new Set(shots.after.map(({ name }) => name)).size,
-    differences,
+    differences: differences.filter((each) => each !== undefined),
   };
 }
 
