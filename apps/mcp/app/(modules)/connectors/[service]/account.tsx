@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { listRequests } from "../../../../db/approvals";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, dayOf } from "../../../../time";
-import { factsOf } from "../answer";
+import { factsOf, notGrantedIn } from "../answer";
 import { check } from "../check";
 import styles from "./account.module.css";
 import { Again } from "./state";
@@ -46,7 +46,13 @@ async function Answered({ connector, userId, ...known }: Props) {
   return (
     <>
       <Known {...known} answer={result.ok ? result.output : {}} />
-      {mayAgain && <MorePermissions connector={connector} userId={userId} />}
+      {mayAgain && (
+        <MorePermissions
+          connector={connector}
+          userId={userId}
+          notGranted={notGrantedIn(result.output)}
+        />
+      )}
     </>
   );
 }
@@ -55,14 +61,18 @@ async function Answered({ connector, userId, ...known }: Props) {
 async function MorePermissions({
   connector,
   userId,
-}: Pick<Props, "connector" | "userId">) {
+  notGranted,
+}: Pick<Props, "connector" | "userId"> & { notGranted: string | undefined }) {
   const { service, label } = connector;
   const waiting = await listRequests(userId, ["waiting"]);
   const isAskedFor = waiting.some((request) => request.service === service);
   return (
     <div className={styles.more}>
       <p className="ls-help">
-        {`New tools may need more permissions. Connect again to give them. Everything stays as it is until you say yes on ${label}’s page.`}
+        {notGranted
+          ? `${notGranted}. Connect again to allow it.`
+          : "New tools may need more permissions. Connect again to give them."}
+        {` Everything stays as it is until you say yes on ${label}’s page.`}
         {isAskedFor &&
           " What agents asked for and you haven’t decided yet is then cancelled."}
       </p>
