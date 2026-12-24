@@ -4,6 +4,7 @@
   "type": "module",
   "exports": "./index.ts",
   "dependencies": {
+    "@agent-tools/discord": "workspace:*",
     "@agent-tools/internal": "workspace:*",
     "@agent-tools/linear": "workspace:*",
     "@agent-tools/vercel": "workspace:*"

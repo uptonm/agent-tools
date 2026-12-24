@@ -21,14 +21,18 @@ function run(
   });
 }
 
-/** Files and long text don't belong in the log. */
-function shorten(input: unknown): unknown {
+/** Private text, files and long text don't belong in the log. */
+function forLog(name: string, input: unknown): unknown {
+  const tool = catalog.find((candidate) => candidate.name === name);
   return JSON.parse(
-    JSON.stringify(input ?? null, (_, value) =>
-      typeof value === "string" && value.length > 1_000
-        ? `${value.slice(0, 100)}... (${value.length} characters)`
-        : value,
-    ),
+    JSON.stringify(input ?? null, (key, value) => {
+      if (typeof value !== "string") return value;
+      const length = `(${value.length} characters)`;
+      if (tool?.privateInputs?.includes(key)) return length;
+      return value.length > 1_000
+        ? `${value.slice(0, 100)}... ${length}`
+        : value;
+    }),
   );
 }
 
@@ -44,7 +48,7 @@ export async function callTool(
     userId,
     machineId,
     tool: name,
-    input: shorten(input),
+    input: forLog(name, input),
     errorCode: result.ok ? null : result.error.code,
     errorMessage: result.ok ? null : result.error.message,
     durationMs: Math.round(performance.now() - startedAt),

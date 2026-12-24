@@ -21,3 +21,19 @@ To make the token:
 5. Copy the token now. Vercel shows it once.
 
 Vercel has no read-only tokens: this one can change the team's projects. The connector itself can only read.
+
+## Discord
+
+| Field     | Where it comes from                                                                |
+| --------- | ---------------------------------------------------------------------------------- |
+| bot token | `home` has it, as a secret: `discord:botToken`. The same bot can keep serving both |
+| server ID | `home` has it: `guildId`, under `discord`                                          |
+
+If the token is lost, or for a new bot:
+
+1. Open https://discord.com/developers/applications and pick the app, or select **New Application**.
+2. Under **Bot**, select **Reset Token** and copy it. The old token stops working at once, in `home` too.
+3. On the same page, turn on **Message Content Intent**. Without it, messages come back empty.
+4. For a new bot: under **OAuth2**, tick `bot`, then **View Channels**, **Send Messages** and **Read Message History**. Open the address it makes and add the bot to the server.
+
+Leave out the **Mention Everyone** permission unless the bot should be able to notify the whole server.

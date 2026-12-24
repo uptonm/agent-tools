@@ -44,6 +44,12 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "vercel_get_domain",
     note: "Vercel's docs no longer list nameservers and DNS records, so they're left out when missing. home showed empty lists.",
   },
+  "discord list-channels": { tool: "discord_list_channels" },
+  "discord get-messages": { tool: "discord_get_messages" },
+  "discord send-message": {
+    tool: "discord_send_message",
+    note: "Needs confirmation. @everyone, @here and roles notify nobody unless `allowMassMentions` is set.",
+  },
 };
 
 const REPLACED_BY_KEY_STORE =

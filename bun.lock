@@ -46,9 +46,17 @@
     "packages/catalog": {
       "name": "@agent-tools/catalog",
       "dependencies": {
+        "@agent-tools/discord": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
+      },
+    },
+    "packages/discord": {
+      "name": "@agent-tools/discord",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/internal": {
@@ -75,6 +83,7 @@
       "name": "@agent-tools/tests",
       "dependencies": {
         "@agent-tools/catalog": "workspace:*",
+        "@agent-tools/discord": "workspace:*",
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
@@ -92,6 +101,8 @@
     "@agent-tools/catalog": ["@agent-tools/catalog@workspace:packages/catalog"],
 
     "@agent-tools/cli": ["@agent-tools/cli@workspace:apps/cli"],
+
+    "@agent-tools/discord": ["@agent-tools/discord@workspace:packages/discord"],
 
     "@agent-tools/internal": ["@agent-tools/internal@workspace:packages/internal"],
 
