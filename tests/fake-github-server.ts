@@ -51,7 +51,7 @@ const OWNER = { id: 1, login: "octo" };
 const CLI_REPO = "/repos/uptonm/agent-tools";
 
 const limitsSchema = z.strictObject({
-  repositories: z.array(z.string()),
+  repositories: z.array(z.string()).optional(),
   permissions: z.record(z.string(), z.string()),
 });
 type TokenLimits = z.output<typeof limitsSchema>;
@@ -279,6 +279,8 @@ export function startFakeGithub() {
   let failures = 0;
   /** The path of every request. */
   const asked: string[] = [];
+  /** What each token may do. */
+  const given: Permissions[] = [];
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -390,6 +392,7 @@ export function startFakeGithub() {
         }
         const token = `ghs_${randomBytes(20).toString("hex")}`;
         tokens.set(token, { app, ...(limits && { limits }) });
+        given.push(wanted);
         return json({ token, permissions: wanted }, 201);
       }
 
@@ -405,7 +408,7 @@ export function startFakeGithub() {
         failsChange = false;
         return new Response("Unicorn!", { status: 502 });
       }
-      if (limits) {
+      if (limits?.repositories) {
         // The app never needs more than this to hand out the CLI.
         const isLeast =
           JSON.stringify(limits) ===
@@ -431,15 +434,17 @@ export function startFakeGithub() {
             })
           : notFound();
       }
+      const granted = limits?.permissions ?? app.permissions;
       return pathname === "/graphql"
-        ? answerQuery(await request.json(), app.permissions)
-        : answerRest(request, app.permissions, made);
+        ? answerQuery(await request.json(), granted)
+        : answerRest(request, granted, made);
     },
   });
 
   return {
     url: server.url.origin,
     asked,
+    given,
     made,
     goDown(requests: number) {
       failures = requests;

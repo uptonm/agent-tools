@@ -345,6 +345,35 @@ test("reading is enough for every tool that looks", async () => {
   await call("list_repos", {}, saved);
 });
 
+test("a tool that only looks gets a token that can't change anything", async () => {
+  const { workflows, ...most } = PERMISSIONS;
+  const canRead = Object.fromEntries(
+    Object.keys(most).map((name) => [name, "read"]),
+  );
+  // One token for each call, and one request for it.
+  fake.given.length = 0;
+  fake.asked.length = 0;
+  await call("get_repo");
+  expect(fake.given).toEqual([canRead]);
+  expect(fake.asked).toHaveLength(2);
+
+  for (const [name, input] of NEEDS) await call(name, input);
+  await call("list_repos");
+  await github.status({
+    userId: "user_owner",
+    keys: { read: async () => ({ ...working }) },
+  });
+  expect(new Set(fake.given.map((each) => JSON.stringify(each)))).toEqual(
+    new Set([JSON.stringify(canRead)]),
+  );
+
+  // An App that wasn't given everything still gets one for what it has.
+  fake.given.length = 0;
+  const { saved } = createApp({ metadata: "read", contents: "write" });
+  await call("list_releases", {}, saved);
+  expect(fake.given).toEqual([{ metadata: "read", contents: "read" }]);
+});
+
 test.each(NEEDS)(
   "%s names the permission it's missing",
   async (name, input, needs) => {

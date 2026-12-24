@@ -25,14 +25,14 @@ export function defineGithubChange<Input extends z.ZodObject>({
   );
 }
 
-/** `defineTool` with GitHub connected. */
+/** `defineTool` with GitHub connected, for everything that only looks. GitHub itself refuses it a change. */
 export function defineGithubTool<Input extends z.ZodObject>(
   definition: ToolDefinition<Input, GithubContext>,
 ): Tool {
   return defineTool<Input>({
     ...definition,
     run: async (input, context) => ({
-      content: await definition.run(input, await connect(context)),
+      content: await definition.run(input, await connect(context, "look")),
     }),
   });
 }

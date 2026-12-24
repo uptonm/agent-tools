@@ -1,0 +1,54 @@
+.change {
+  margin: 0 0 var(--space-12);
+}
+
+.section {
+  margin: var(--space-16) 0 var(--space-6);
+}
+
+/* A sign, and next to it the text in as many lines as it takes. */
+.version {
+  display: flex;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12) var(--space-10) 9px;
+  border-left: 3px solid;
+  text-decoration: none;
+}
+
+.version > [aria-hidden] {
+  flex: none;
+  width: 14px;
+  font-family: var(--font-mono);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.word {
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+
+del.version {
+  border-color: var(--danger);
+  background: var(--diff-del);
+  color: var(--danger-text);
+}
+
+del.version .word {
+  background: var(--diff-del-word);
+}
+
+ins.version {
+  border-color: var(--success);
+  background: var(--diff-add);
+  color: var(--success-text);
+}
+
+ins.version .word {
+  background: var(--diff-add-word);
+}
