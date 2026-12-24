@@ -108,12 +108,20 @@ export async function createClients(stack: LocalStack) {
     const cookies = new Map(
       (userId ? stack.clerk.sessionCookies(userId) : []).map(splitCookie),
     );
-    async function open(path: string, init?: RequestInit) {
+    async function open(
+      path: string,
+      init?: RequestInit & { headers?: Record<string, string> },
+    ) {
       const cookie = [...cookies].map((pair) => pair.join("=")).join("; ");
       const response = await fetch(new URL(path, stack.app), {
         redirect: "manual",
         ...init,
-        headers: { cookie, origin: stack.app, accept: "text/html" },
+        headers: {
+          cookie,
+          origin: stack.app,
+          accept: "text/html",
+          ...init?.headers,
+        },
       });
       for (const set of response.headers.getSetCookie()) {
         cookies.set(...splitCookie(set));

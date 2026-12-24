@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 import { catalog } from "@agent-tools/catalog";
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
-import { createClients } from "./clients";
+import { createClients, findForm } from "./clients";
 import { CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
@@ -310,6 +310,26 @@ test.each([
 
   const stranger = await createBrowser("user_stranger").open(path);
   expect(stranger.headers.get("location")).toBe("/not-allowed");
+});
+
+test("no other site can show our pages in a frame, or press a button on them", async () => {
+  const machine = await createSignedInMachine();
+  const owner = createBrowser(OWNER);
+  const page = await owner.open("/machines");
+  expect(page.headers.get("content-security-policy")).toBe(
+    "frame-ancestors 'none'",
+  );
+
+  const body = new FormData();
+  for (const [name, value] of findForm(await page.text(), ">Revoke<").hidden) {
+    body.append(name, value);
+  }
+  // On our own domain, so the browser would send the owner's cookies along.
+  const headers = { origin: "https://other.example.com" };
+  await owner.open("/machines", { method: "POST", body, headers });
+  expect((await machine.run("--help")).exitCode).toBe(0);
+  await owner.open("/machines", { method: "POST", body });
+  expect((await machine.run("--help")).stderr).toBe(SIGNED_OUT);
 });
 
 test("a stranger can't revoke by replaying the owner's form", async () => {
