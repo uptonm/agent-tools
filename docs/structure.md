@@ -93,7 +93,7 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 **So a look must not ask the database whether something is due.** A look every 15 minutes that does costs 61 of the 100 hours.
 
 - **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a claim or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
-- **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most. Without one, `clock` asks the database once and writes a new one. A job can be late by that much, and never forgotten.
+- **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most, and then `clock` asks the database and writes a new one. Without a note, only the first look of an hour asks, so a cache that keeps nothing costs 24 wake-ups a day and no more. A job can be late by 6 hours, and never forgotten.
 - **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
 - **`clock` wakes the database at most 40 times a day.** Then it waits until somebody else wakes it, and the page for schedules says so.
 

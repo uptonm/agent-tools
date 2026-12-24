@@ -10,7 +10,7 @@ export interface Job {
    * that nothing waits. It reads its own tables, and `clock` only asks while
    * the database is awake anyway.
    */
-  readonly due: () => Promise<Date | null>;
+  readonly due: (now: Date) => Promise<Date | null>;
   /**
    * Does what's due at `now`, and nothing else: anybody can make `clock` look.
    * It may run again after a run that broke off, so twice has to be safe.

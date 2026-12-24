@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "sh vercel-bun.sh ci",
   "buildCommand": "sh vercel-bun.sh server/check-clerk.ts && sh vercel-bun.sh connect/check-apps.ts && sh vercel-bun.sh run build && sh vercel-bun.sh db/migrate.ts",
-  "crons": [{ "path": "/api/clean-up", "schedule": "0 5 * * *" }]
+  "crons": [{ "path": "/api/clock", "schedule": "*/15 * * * *" }]
 }
