@@ -4,6 +4,10 @@ import {
   FAKE_DISCORD_APP,
   FAKE_USER_TOKEN,
   GENERAL,
+  STEADY,
+  STEADY_OWN,
+  STEADY_PINNED,
+  THREAD,
 } from "./fake-discord";
 import {
   approveSpotify,
@@ -33,7 +37,7 @@ export interface ConnectorCase {
   secrets: string[];
   /** Must never reach the activity log. */
   privateText?: string[];
-  /** One good call for each tool, by name. `confirm` is added where needed. */
+  /** One good call for each tool, by name. `confirm` is added where needed. A file is base64, and gets a path for the CLI. */
   calls: Record<string, Record<string, string | number | boolean>>;
 }
 
@@ -66,14 +70,49 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
     service: "discord",
     connect: { app: FAKE_DISCORD_APP, approve: (page) => addBot(page) },
     secrets: [FAKE_BOT_TOKEN, FAKE_DISCORD_APP.clientSecret, FAKE_USER_TOKEN],
-    privateText: ["privately"],
+    privateText: ["privately", btoa("A plan, only for us")],
     calls: {
       discord_list_channels: {},
-      discord_get_messages: { channelId: GENERAL, limit: 2 },
+      discord_list_threads: { channelId: GENERAL, archived: true },
+      discord_get_messages: { channelId: THREAD, limit: 2 },
+      discord_list_pins: { channelId: THREAD },
       discord_send_message: {
         channelId: GENERAL,
         text: "Hello @everyone, privately",
       },
+      discord_reply_to_message: {
+        channelId: THREAD,
+        replyTo: STEADY,
+        text: "Yes, privately",
+      },
+      discord_send_file: {
+        channelId: GENERAL,
+        file: btoa("A plan, only for us"),
+        fileName: "plan.txt",
+        text: "With this, privately",
+      },
+      discord_edit_message: {
+        channelId: THREAD,
+        messageId: STEADY_OWN,
+        text: "Changed, privately",
+      },
+      discord_delete_message: { channelId: THREAD, messageId: STEADY_OWN },
+      discord_add_reaction: {
+        channelId: THREAD,
+        messageId: STEADY,
+        emoji: "👍",
+      },
+      discord_remove_reaction: {
+        channelId: THREAD,
+        messageId: STEADY,
+        emoji: "party:500000000000000009",
+      },
+      discord_pin_message: { channelId: THREAD, messageId: STEADY },
+      discord_unpin_message: { channelId: THREAD, messageId: STEADY_PINNED },
+      discord_create_thread: { channelId: GENERAL, name: "Dinner" },
+      discord_update_thread: { threadId: THREAD, name: "Bigger plans" },
+      discord_create_channel: { name: "news", category: "a category" },
+      discord_update_channel: { channelId: GENERAL, topic: "Everything" },
     },
   },
   {

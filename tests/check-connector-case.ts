@@ -1,8 +1,9 @@
 import { expect } from "bun:test";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
+import { isFileInput } from "../apps/mcp/approvals/file-input";
 import type { createClients } from "./clients";
 import type { ConnectorCase } from "./connector-cases";
 import { OWNER } from "./fake-clerk";
@@ -83,13 +84,20 @@ export async function checkConnectorCase(
 
   for (const [name, input] of Object.entries(calls)) {
     const [, ...action] = name.split("_");
-    const flags = Object.entries(input).flatMap(([key, value]) => {
-      const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
-      // With =, because a value may start with a dash.
-      return value === true ? [flag] : [`${flag}=${value}`];
-    });
-    const command = [service, action.join("-"), ...flags];
     const tool = connector?.tools.find((each) => each.name === name);
+    const flags: string[] = [];
+    for (const [key, value] of Object.entries(input)) {
+      const flag = `--${key.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}`;
+      if (tool && isFileInput(tool.inputSchema, key)) {
+        const path = join(machine.home, `${name}-${key}`);
+        await writeFile(path, Buffer.from(`${value}`, "base64"));
+        flags.push(`${flag}=${path}`);
+        continue;
+      }
+      // With =, because a value may start with a dash.
+      flags.push(value === true ? flag : `${flag}=${value}`);
+    }
+    const command = [service, action.join("-"), ...flags];
     const isRead = tool?.effect === "read";
     for (const key of tool?.secretInputs ?? []) secrets.push(`${input[key]}`);
     if (!isRead) {

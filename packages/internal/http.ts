@@ -16,7 +16,7 @@ type Effect =
 type JsonRequest<Schema extends z.ZodType> = Effect & {
   url: string;
   headers: Record<string, string>;
-  /** Sent as JSON, or as a form if it's URLSearchParams. Without a `method`, it's a POST with one and a GET without. */
+  /** Sent as JSON, or as a form if it's URLSearchParams or FormData. Without a `method`, it's a POST with one and a GET without. */
   body?: unknown;
   response: Schema;
   /** Gives up on it earlier than its own time limit, such as when a whole series of requests has one. */
@@ -36,16 +36,18 @@ async function send(request: JsonRequest<z.ZodType>): Promise<Answer> {
   const isRead = request.effect === "read";
   const { url, headers, body } = request;
   const { method = body === undefined ? "GET" : "POST" } = request;
-  const isForm = body instanceof URLSearchParams;
+  const isForm = body instanceof URLSearchParams || body instanceof FormData;
   const limits = [
     AbortSignal.timeout(isRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
     ...(request.signal ? [request.signal] : []),
   ];
   const response = await fetch(url, {
     method,
-    headers: isForm
-      ? headers
-      : { "content-type": "application/json", ...headers },
+    // Some services take a request that says JSON and has none for a broken one.
+    headers:
+      isForm || body === undefined
+        ? headers
+        : { "content-type": "application/json", ...headers },
     body: isForm ? body : JSON.stringify(body),
     signal: AbortSignal.any(limits),
   });

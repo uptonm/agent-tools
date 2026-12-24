@@ -14,8 +14,28 @@ import { appFields } from "./connect";
 
 const ISSUER = "https://discord.com";
 
-/** View Channels, Send Messages and Read Message History. */
-const PERMISSIONS = (1 << 10) | (1 << 11) | (1 << 16);
+/**
+ * Every permission that a tool needs, by its bit in
+ * https://docs.discord.com/developers/topics/permissions. The highest ones
+ * don't fit in a number.
+ */
+const PERMISSION_BITS = {
+  "Manage Channels": 4n,
+  "Add Reactions": 6n,
+  "View Channels": 10n,
+  "Send Messages": 11n,
+  "Embed Links": 14n,
+  "Attach Files": 15n,
+  "Read Message History": 16n,
+  "Mention Everyone": 17n,
+  "Manage Threads": 34n,
+  "Create Public Threads": 35n,
+  "Send Messages in Threads": 38n,
+  "Pin Messages": 51n,
+};
+const PERMISSIONS = Object.values(PERMISSION_BITS)
+  .reduce((all, bit) => all | (1n << bit), 0n)
+  .toString();
 
 function credentialOf({ clientId, clientSecret }: Values): AppCredential {
   if (!clientId || !clientSecret) {
@@ -57,7 +77,7 @@ export const connection: InstalledApp = {
       client_id: clientId,
       response_type: "code",
       scope: "bot identify",
-      permissions: String(PERMISSIONS),
+      permissions: PERMISSIONS,
       redirect_uri: redirectUri,
       state,
     })}`;
