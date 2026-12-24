@@ -13,13 +13,24 @@ const LABELS = {
 /** Nothing that looks needs it. GitHub asks for it when a file that's written is a workflow. */
 const ONLY_TO_CHANGE = ["workflows"];
 
+/** All that the tools that only look need. */
+export const TO_LOOK: Record<string, string> = Object.fromEntries(
+  Object.keys(LABELS)
+    .filter((name) => !ONLY_TO_CHANGE.includes(name))
+    .map((name) => [name, "read"]),
+);
+
+/** The same for an App that wasn't given all of it. */
+export const toLookWith = (granted: Record<string, string>) =>
+  Object.fromEntries(Object.entries(TO_LOOK).filter(([name]) => granted[name]));
+
 const labelOf = (name: string) =>
   Object.entries(LABELS).find(([key]) => key === name)?.[1] ?? name;
 
 /** `granted` is GitHub's own list, such as `{ contents: "read" }`. */
 export function missingPermissions(granted: Record<string, string>): string[] {
-  return Object.keys(LABELS)
-    .filter((name) => !granted[name] && !ONLY_TO_CHANGE.includes(name))
+  return Object.keys(TO_LOOK)
+    .filter((name) => !granted[name])
     .map((name) => `${labelOf(name)} (read)`);
 }
 

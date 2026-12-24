@@ -29,5 +29,5 @@ export const github: Connector = {
   fields,
   connection,
   tools,
-  status: async (context) => checkStatus(await connect(context)),
+  status: async (context) => checkStatus(await connect(context, "look")),
 };
