@@ -20,7 +20,7 @@ export const vercel: Connector = {
     change: [],
   },
   runsOn: "hosted",
-  access: "read",
+  access: "ask",
   fields,
   tools: [
     listProjectsTool,

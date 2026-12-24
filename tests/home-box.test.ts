@@ -494,6 +494,37 @@ test("the owner sees what is there now before a change at home, and approves onl
   });
 }, 30_000);
 
+test("an agent gets a camera's picture only once the owner approved it", async () => {
+  const owner = createBrowser(OWNER);
+  const agent = await (await createAgents(stack, database))(["assistant"]);
+  const SNAPSHOT = "assistant_get_camera_snapshot";
+  assistant.calls.length = 0;
+  const asked = await agent.ask(SNAPSHOT, { camera: "camera.door" });
+  const page = visible(await readPage("/approvals"));
+  expect(page).toContain("get the current picture of camera.door");
+  expect(page).toContain("It only looks, and the agent gets what is there");
+  expect(page).not.toContain("It runs at home");
+  expect(assistant.calls).toEqual([]);
+
+  await owner.submit("/approvals", ">Approve<");
+  const answer = await agent.answer(asked);
+  expect(answer).toMatchObject({
+    ok: true,
+    output: { file: { mimeType: "image/jpeg" } },
+  });
+  expect(visible(await readPage("/approvals"))).toContain(
+    "Approved, and done.",
+  );
+  // The next picture is another one, so it asks again. A machine never does.
+  const again = await agent.ask(SNAPSHOT, { camera: "camera.door" });
+  expect(again).not.toBe(asked);
+  await owner.submit("/approvals", ">Deny<");
+  const { isError } = await clients.callMcp(await laptop.token(), SNAPSHOT, {
+    camera: "camera.door",
+  });
+  expect(isError).toBe(false);
+}, 30_000);
+
 test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {
   await disconnectAssistant();
   assistant.signIn.state.expiresIn = 60;
@@ -850,14 +881,11 @@ test("a self-signed certificate works only once it's accepted", async () => {
 
 test("an older box says so, and still runs the tools it has", async () => {
   const older = await buildEditedCli(stack.folder, async (repo) => {
-    const partsPath = join(repo, "packages/assistant/parts.ts");
-    const partsSource = await Bun.file(partsPath).text();
-    const hasOneLess = partsSource.replace(
-      "      triggerAutomationTool,\n",
-      "",
-    );
-    expect(hasOneLess).not.toBe(partsSource);
-    await Bun.write(partsPath, hasOneLess);
+    const toolsPath = join(repo, "packages/assistant/tools/index.ts");
+    const toolsSource = await Bun.file(toolsPath).text();
+    const hasOneLess = toolsSource.replace("  triggerAutomationTool,\n", "");
+    expect(hasOneLess).not.toBe(toolsSource);
+    await Bun.write(toolsPath, hasOneLess);
     // It knew one path, and refused the others.
     const servePath = join(repo, "apps/cli/serve/index.ts");
     const serveSource = await Bun.file(servePath).text();

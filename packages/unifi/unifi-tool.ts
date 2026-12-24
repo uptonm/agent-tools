@@ -38,5 +38,5 @@ export function definePlannedTool<Input extends z.ZodObject>({
       (await plan(input, await connectToChange(context))).description,
     run: async (input, context) =>
       (await plan(input, await connectToChange(context))).apply(),
-  });
+  } satisfies PreviewedTool<Input>);
 }

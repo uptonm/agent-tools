@@ -70,24 +70,25 @@ const agentWith = (service: Service, level?: Level): AgentCaller => ({
 });
 
 const LEVELS = [
-  ["off", "refuse", "refuse", "refuse"],
-  ["read", "run", "refuse", "refuse"],
-  ["ask", "run", "ask", "ask"],
-  ["allow", "run", "run", "ask"],
+  ["off", "refuse", "refuse", "refuse", "refuse"],
+  ["read", "run", "ask", "refuse", "refuse"],
+  ["ask", "run", "ask", "ask", "ask"],
+  ["allow", "run", "ask", "run", "ask"],
   // Such as a connector that was added after the approval.
-  [undefined, "refuse", "refuse", "refuse"],
+  [undefined, "refuse", "refuse", "refuse", "refuse"],
   // What a newer version of the app saved, before a rollback.
-  ["all" as Level, "refuse", "refuse", "refuse"],
+  ["all" as Level, "refuse", "refuse", "refuse", "refuse"],
 ] as const;
 
 test.each(LEVELS)(
-  "at %p, looking is %p, changing is %p, and what always asks is %p",
-  (level, look, change, alwaysAsks) => {
+  "at %p, looking is %p, a private look is %p, changing is %p, and a risky change is %p",
+  (level, look, privateLook, change, risky) => {
     for (const connector of connectors) {
       const caller = agentWith(connector.service, level);
       for (const tool of connector.tools) {
-        const expected =
-          tool.effect === "read" ? look : tool.alwaysAsks ? alwaysAsks : change;
+        const [usual, always] =
+          tool.effect === "read" ? [look, privateLook] : [change, risky];
+        const expected = tool.alwaysAsks ? always : usual;
         const answer = mayCall(caller, connector, tool);
         expect([tool.name, answer]).toEqual([tool.name, expected]);
       }
@@ -95,7 +96,7 @@ test.each(LEVELS)(
   },
 );
 
-test("a level counts for its own part only, and never for a machine", () => {
+test("a level counts for its own connector only, and never for a machine", () => {
   const machine = { kind: "machine", userId: OWNER, machineId: "m" } as const;
   const parts = connectors.flatMap(partsOf);
   for (const { id } of parts) {
@@ -136,9 +137,20 @@ test("a connector without a default doesn't build, and neither does a change tha
     action: () => "do something",
     run: async () => ({}),
   });
+  // @ts-expect-error: the same for a private look that doesn't say what it looks at.
+  defineTool({
+    name: "linear_peek",
+    description: "",
+    effect: "read",
+    alwaysAsks: true,
+    input: z.strictObject({}),
+    run: async () => ({}),
+  });
 });
 
-test("every tool is in one part, of its own service", () => {
+test("every tool has one level, and only Google's have three", () => {
+  const several = connectors.filter(({ access }) => typeof access !== "string");
+  expect(several.map(({ service }) => service)).toEqual(["google"]);
   const parts = connectors.flatMap(partsOf);
   expect(new Set(parts.map(({ id }) => id)).size).toBe(parts.length);
   for (const connector of connectors) {
@@ -154,8 +166,9 @@ test("every tool is in one part, of its own service", () => {
 
 /**
  * All that a new agent changes without asking: issues in a workspace that's
- * the owner's alone, lights, and what the speakers play. A new tool doesn't
- * belong here. It always asks, or goes in a part that starts at `ask` or lower.
+ * the owner's alone, lights, and what the speakers play. In a connector that
+ * starts at `allow`, a new tool runs without asking from its first day, also for
+ * agents that are already in. So it always asks, unless it's as harmless as these.
  */
 const WITHOUT_ASKING = [
   "assistant_control_light",
@@ -212,6 +225,34 @@ test("what deletes, sends, pays, opens or goes live always asks", () => {
       effect !== "read" && SERIOUS.test(name) && !alwaysAsks,
   );
   expect(without.map(({ name }) => name)).toEqual([]);
+});
+
+/** Looks that the owner approves each time, even at `allow`. */
+const PRIVATE_LOOKS = [
+  "assistant_get_camera_snapshot",
+  "assistant_get_error_log",
+  "assistant_render_template",
+  "cloudflare_list_access_logins",
+  "cloudflare_list_email_addresses",
+  "cloudflare_list_email_rules",
+  "cloudflare_list_firewall_events",
+  "protect_take_snapshot",
+  "unifi_get_client_dpi",
+  "unifi_get_voucher",
+  "unifi_list_vouchers",
+];
+
+test("a private look always asks, and the owner reads what it's about", () => {
+  const looks = catalog.filter(
+    ({ effect, alwaysAsks }) => effect === "read" && alwaysAsks,
+  );
+  expect(looks.map(({ name }) => name).sort()).toEqual(PRIVATE_LOOKS);
+  for (const tool of catalog) {
+    expect([tool.name, tool.actionOf !== undefined]).toEqual([
+      tool.name,
+      tool.effect !== "read" || tool.alwaysAsks,
+    ]);
+  }
 });
 
 test("a changed level and a disconnect count from the next call", async () => {

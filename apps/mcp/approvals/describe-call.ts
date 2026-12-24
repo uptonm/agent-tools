@@ -10,7 +10,7 @@ export async function describeCall(
   input: unknown,
 ): Promise<ToolSummary> {
   if (!tool.describe || !tool.actionOf) {
-    throw new Error(`${tool.name} changes nothing.`);
+    throw new Error(`${tool.name} never has to be approved.`);
   }
   if (connector.runsOn !== "home-box") {
     return tool.describe(input, toolContext(userId, connector));

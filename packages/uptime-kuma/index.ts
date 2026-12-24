@@ -22,7 +22,7 @@ export const uptimeKuma: HomeBoxConnector = {
     change: [],
   },
   runsOn: "home-box",
-  access: "read",
+  access: "ask",
   fields,
   find: { addressOn: (host) => `http://${host}:3001`, isAt: isKuma },
   tools: [

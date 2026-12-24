@@ -3,7 +3,7 @@ import type { Connector } from "@agent-tools/internal";
 import { listAgents } from "../../../../db/agents";
 import { TitledCard } from "../../../../design/titled-card";
 import { Untrusted } from "../../../untrusted";
-import { Access, aboutLevel } from "../../agents/access";
+import { Access } from "../../agents/access";
 import { isIn } from "../../agents/levels";
 import styles from "./who-may-use-it.module.css";
 
@@ -35,7 +35,6 @@ export async function WhoMayUseIt({
                 </span>
               </span>
             }
-            about={(part) => part && aboutLevel(agent, part)}
           />
         ))}
       </div>
