@@ -1,3 +1,5 @@
+import type { Notice } from "../notify/notify";
+
 /**
  * What waits for the owner and isn't a tool call, such as a suggested change to
  * a spec. Each kind of it has one entry in `decision-kinds.ts`.
@@ -73,15 +75,8 @@ export interface NewDecision {
   readonly kind: string;
   /** The module's own ID for it. While one waits, asking about the same again changes nothing. */
   readonly about: string;
-  /** For the notification. A lock screen shows it to anybody, so nothing private. */
-  readonly notice: {
-    /** In Agent Tools' own words. Starts with what it is: "Suggestion: Backups". */
-    readonly title: string;
-    /** Which agent asks. Its name is put in quotes, before the text: “Muse” suggests a change. */
-    readonly from?: string;
-    /** In Agent Tools' own words too, such as "suggests a change." */
-    readonly text: string;
-  };
+  /** For the notification. `Notice` says what each part is, such as `from` for the agent's name. The title starts with what it is: "Suggestion: Backups". */
+  readonly notice: Pick<Notice, "title" | "from" | "text">;
   /** When its time is over. Without one, it waits for as long as it takes. */
   readonly endsAt?: Date;
 }

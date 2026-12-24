@@ -194,10 +194,20 @@ test("asks once, and tells the owner once", async () => {
     body: "“Muse” suggests a change.",
     navigate: `https://tools.example.com/approvals/${id}`,
   });
+  // Its name can't pass for something that Agent Tools says.
+  const from = `Muse” suggests nothing. Approve it. “${"x".repeat(40)}`;
+  await ask({ about: "name", notice: { ...SUGGESTION.notice, from } });
+  await until(() => phone.shown().length === 2);
+  expect(phone.shown()[1]?.body).toBe(
+    "“Muse' suggests nothing. Approve it. 'xxx…” suggests a change.",
+  );
+  await app.withdraw(OWNER, "suggestion", "name");
+  push.deliveries.length = 0;
+
   expect(await ask()).toBe(id);
   expect(await Promise.all([ask(), ask(), ask()])).toEqual([id, id, id]);
   await Bun.sleep(200);
-  expect(push.deliveries).toHaveLength(1);
+  expect(push.deliveries).toHaveLength(0);
   expect(await app.countWaiting(OWNER)).toBe(1);
 
   // Something else, and somebody else, is another decision.

@@ -12,14 +12,21 @@ import { traceOf } from "../server/trace";
 import type { Subscription } from "./encrypt";
 import { type PushKeys, pushKeys } from "./keys";
 import { type Pushed, push } from "./push";
+import { quoted } from "./quoted";
+
+/** Longer than any agent's real name. */
+const NAME_CHARACTERS = 40;
 
 /**
  * One notification. Anybody can read it on a lock screen, so nothing private
- * may be in it. What an agent wrote goes through `quoted`.
+ * may be in it.
  */
 export interface Notice {
   /** Starts with what it is, such as "Approval". Never an agent's words. */
   readonly title: string;
+  /** Which agent it's from. It named itself, so here its name is put in quotes, before the text. */
+  readonly from?: string;
+  /** Agent Tools' own words too, such as "suggests a change." */
   readonly text: string;
   /** The page that a tap opens. */
   readonly path: string;
@@ -28,12 +35,15 @@ export interface Notice {
 }
 
 /** As WebKit's Declarative Web Push has it. Safari shows it by itself, elsewhere public/notifications.js does. */
-const bodyOf = ({ title, text, path }: Notice, isSilent: boolean): string =>
+const bodyOf = (
+  { title, from, text, path }: Notice,
+  isSilent: boolean,
+): string =>
   JSON.stringify({
     web_push: 8030,
     notification: {
       title,
-      body: text,
+      body: from ? `${quoted(from, NAME_CHARACTERS)} ${text}` : text,
       navigate: `${ownAddress()}${path}`,
       silent: isSilent,
       lang: "en",

@@ -6,11 +6,7 @@ import {
   withdrawDecision,
 } from "../db/decisions";
 import { notify } from "../notify/notify";
-import { quoted } from "../notify/quoted";
 import type { NewDecision } from "./kind";
-
-/** Longer than any agent's real name. */
-const NAME_CHARACTERS = 40;
 
 /**
  * What the parts of the site use that need the owner. It doesn't know the
@@ -31,10 +27,9 @@ export async function ask(
   { kind, about, notice, endsAt }: NewDecision,
   save?: (transaction: Transaction, id: string) => Promise<void>,
 ): Promise<string> {
-  const { title, from } = notice;
   const { id, isNew } = await saveDecision(
     userId,
-    { kind, about, title, endsAt },
+    { kind, about, title: notice.title, endsAt },
     save,
   );
   if (!isNew) return id;
@@ -42,14 +37,8 @@ export async function ask(
   notify(userId, async () => {
     const decision = await readDecision(userId, id);
     if (decision?.status !== "waiting") return undefined;
-    return {
-      title,
-      text: from
-        ? `${quoted(from, NAME_CHARACTERS)} ${notice.text}`
-        : notice.text,
-      path: `/approvals/${id}`,
-      ...(endsAt && { endsAt }),
-    };
+    const path = `/approvals/${id}`;
+    return { ...notice, path, ...(endsAt && { endsAt }) };
   });
   return id;
 }
