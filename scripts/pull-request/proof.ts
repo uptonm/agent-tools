@@ -7,7 +7,7 @@ import { writeCoverage } from "./coverage/write";
 import { compareOutput } from "./output/compare";
 import { launchBrowser } from "./pictures/browser";
 import { comparePictures } from "./pictures/compare";
-import { useReady, writeComparison } from "./pictures/write";
+import { LEGEND, useReady, writeComparison } from "./pictures/write";
 import { type Place, type Shown, showBoth } from "./runs";
 import type { Versions } from "./versions";
 
@@ -58,15 +58,18 @@ export async function makePictures(
   const ready = pictures ? await useReady(resolve(pictures), folder) : [];
   // Somebody chose these, so they're all open.
   const chosen = await write(
-    { summary: "", blocks: ready },
+    {
+      summary: ready.length > 0 ? "These were taken by hand:" : "",
+      blocks: ready,
+    },
     { open: ready.length, most: 18_000 },
     folder,
-    ["more-taken-by-hand.md", "The other pictures taken by hand"],
+    ["more-taken-by-hand.md", "The others that were taken by hand"],
   );
-  const parts = [chosen, chosen && "These were taken by hand."];
   if (skip.pictures) {
-    parts.push(`The command took no pictures: ${skip.pictures}`);
-    return parts.filter(Boolean).join("\n\n");
+    return [`The command took no pictures: ${skip.pictures}`, chosen]
+      .filter(Boolean)
+      .join("\n\n");
   }
   const shown = await showBoth(versions, place);
   const browser = await launchBrowser();
@@ -77,11 +80,15 @@ export async function makePictures(
   );
   await browser.close();
   const { summary, blocks } = writeComparison(comparison);
-  const isChosen = ({ title }: Block) =>
-    ready.some((page) => page.title === title);
-  parts.push(
+  const others = blocks.filter(
+    ({ title }) => !ready.some((page) => page.title === title),
+  );
+  const parts = [
+    summary,
+    chosen,
+    others.length > 0 && (chosen ? `The others. ${LEGEND}` : LEGEND),
     await write(
-      { summary, blocks: blocks.filter((page) => !isChosen(page)) },
+      { summary: "", blocks: others },
       { open: chosen ? 0 : 3, most: 24_000 },
       folder,
       ["more-pictures.md", "The other pages"],
@@ -93,8 +100,8 @@ export async function makePictures(
       folder,
       ["more-output.md", "The other commands"],
     ),
-    writeProblems(shown) || "",
-  );
+    writeProblems(shown),
+  ];
   return parts.filter(Boolean).join("\n\n");
 }
 

@@ -76,6 +76,10 @@ export async function useReady(folder: string, out: string): Promise<Block[]> {
   }));
 }
 
+/** What the marks in the command's own pictures mean. */
+export const LEGEND =
+  "Red marks what's no longer like that, and green marks how it is now.";
+
 /** What's new first, then what changed, with the most different ones at the top. */
 const ORDER = ["new", "changed", "gone", "moved"] as const;
 
@@ -110,7 +114,7 @@ export function writeComparison({ pages, differences }: Comparison): {
   const same = pages - (all.length - (gone ?? 0));
   return {
     summary: [
-      `**${compared}.** ${parts.join(", ")}, and ${count(same, "looks", "look")} the same. Red marks what's no longer like that, and green marks how it is now.`,
+      `**${compared}.** ${parts.join(", ")}, and ${count(same, "looks", "look")} the same.`,
       onlyMoved.length > 0 && `Things only moved on: ${onlyMoved.join(", ")}.`,
     ]
       .filter(Boolean)

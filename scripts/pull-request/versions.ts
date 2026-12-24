@@ -15,11 +15,11 @@ const git = async (...argv: string[]) =>
 /** A folder for one run of the command. Several can run at the same time. */
 export async function newWork(): Promise<string> {
   await mkdir(CACHE, { recursive: true });
-  // One that failed stays for a day, so that somebody can read its logs.
+  // A run that failed stays for a day, so that somebody can read its logs. So do pictures, for the next run.
   for (const name of await readdir(CACHE)) {
     const folder = join(CACHE, name);
     const isOld = Date.now() - (await stat(folder)).mtimeMs > 86_400_000;
-    if (name.startsWith("run-") && isOld) {
+    if (/^(run|shown)-/.test(name) && isOld) {
       await rm(folder, { recursive: true, force: true });
     }
   }

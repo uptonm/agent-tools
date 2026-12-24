@@ -1,8 +1,8 @@
-import { mkdir, open } from "node:fs/promises";
-import { join } from "node:path";
+import { exists, mkdir, open, rename } from "node:fs/promises";
+import { basename, join } from "node:path";
 import type { Printed } from "./output/run";
 import type { Shot } from "./pictures/shot";
-import { checkOut, type Versions } from "./versions";
+import { CACHE, checkOut, type Versions } from "./versions";
 
 /** Runs both versions, each in a process of its own and without a network. */
 
@@ -56,17 +56,44 @@ export async function failedWith(log: string) {
   return new Error(`This failed, and ${log} has it all:\n${end.join("\n")}`);
 }
 
+/** What makes the pictures: this command, its data, and the names of the connectors. */
+async function hashOfCode() {
+  const root = join(import.meta.dir, "../..");
+  const code = new Bun.Glob("{packages,scripts,tests}/**/*.ts");
+  const files = [...code.scanSync(root)].filter(
+    (file) => !file.includes("node_modules"),
+  );
+  const hash = new Bun.CryptoHasher("sha256");
+  for (const file of files.sort()) {
+    hash.update(`${file}\n${await Bun.file(join(root, file)).text()}\n`);
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
 async function show(commit: string, { work, queue }: Place): Promise<Shown> {
-  const out = join(work, "shown", commit);
-  const folder = join(work, "versions", commit);
-  await mkdir(out, { recursive: true });
-  await checkOut(commit, folder);
-  const log = join(out, "log");
-  const code = await runHeavy(["bun", SAMPLE, folder, out], {
-    ...{ log, work, queue },
-  });
-  if (code !== 0) throw await failedWith(log);
-  return Bun.file(join(out, "shown.json")).json();
+  // The same for the same code, so it's kept for the next run.
+  const kept = join(CACHE, `shown-${commit}-${await hashOfCode()}`);
+  if (!(await exists(kept))) {
+    const out = join(work, "shown", commit);
+    const folder = join(work, "versions", commit);
+    await mkdir(out, { recursive: true });
+    await checkOut(commit, folder);
+    const log = join(out, "log");
+    const code = await runHeavy(["bun", SAMPLE, folder, out], {
+      ...{ log, work, queue },
+    });
+    if (code !== 0) throw await failedWith(log);
+    // Fails when another run was faster. Its result is as good.
+    await rename(out, kept).catch(async (error) => {
+      if (!(await exists(kept))) throw error;
+    });
+  }
+  const shown: Shown = await Bun.file(join(kept, "shown.json")).json();
+  // It was written into another folder, and moved since.
+  for (const { picture } of shown.shots) {
+    if (picture) picture.file = join(kept, "pictures", basename(picture.file));
+  }
+  return shown;
 }
 
 export async function showBoth({ before, after }: Versions, place: Place) {

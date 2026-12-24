@@ -24,7 +24,7 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 
 `what.md` is the part "What changes", in your words. The command makes the other three, pushes the branch, opens the pull request, and adds its link to the issues. It stops before that if a section or an issue doesn't exist.
 
-- **Look at it first** with `--try <folder>`. It then only writes the text and its files there.
+- **Look at it first** with `--try <folder>`. It then only writes the text and its files there. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
 - **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays. This also works after the merge, for a proof that wasn't ready in time.
 - **On a machine that others use too,** `--queue <command>` has the heavy work wait for its turn.
 - **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too.
@@ -47,7 +47,7 @@ A page is only shown if somebody could see a difference. The text says how many 
 
 ## When nothing visible changes
 
-Run the same command. It then says "49 pages compared: all the same", and that's worth knowing. Don't skip the pictures because you expect it.
+Run the same command. It then says that all pages are the same, and that's worth knowing. Don't skip the pictures because you expect it.
 
 ## How the coverage is measured
 
@@ -57,4 +57,4 @@ What only runs in a browser counts as not tested, because no test has one.
 
 ## Where the pictures are kept
 
-In this repo on GitHub, but not in a branch: under `refs/pictures/<branch>`. They're as private as the code, and `git clone` doesn't fetch them. A branch only keeps its newest ones. The command removes those of pull requests that were closed more than 90 days ago.
+In this repo on GitHub, but not in a branch: under `refs/pictures/<branch>`. They're as private as the code, and `git clone` doesn't fetch them. A branch only keeps its newest ones. For the largest change so far, on 36 pages, they take 9 MB. The command removes those of pull requests that were closed more than 90 days ago.
