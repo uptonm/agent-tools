@@ -9,7 +9,7 @@ export const updateThreadTool = definePreviewedTool({
   description:
     "Rename a Discord thread, archive or open it, lock or unlock it. Leaves alone what you don't send. Without confirm: true, it shows what would change.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z
     .strictObject({
       threadId,

@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { defineCloudflareTool, definePlannedTool } from "../cloudflare-tool";
+import {
+  defineCloudflareChange,
+  defineCloudflareTool,
+} from "../cloudflare-tool";
 import {
   getBuildLog,
   listDeployments,
@@ -61,12 +64,12 @@ const redirectTools = [
     input: z.strictObject({ zone: zoneRef }),
     run: ({ zone }, context) => listRedirects(context, zone),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_create_redirect",
     description:
       "Send visitors of one address on to another. Refuses to redirect an address that Agent Tools itself needs. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes a live address",
     input: z.strictObject({
       zone: zoneRef,
       name: redirectName,
@@ -85,12 +88,12 @@ const redirectTools = [
         isOn: true,
       }),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_update_redirect",
     description:
       "Change a redirect rule, or turn it on or off. Leaves alone what you don't send. Without confirm: true, it shows the rule as it is now and as it would be.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes a live address",
     input: z.strictObject({
       zone: zoneRef,
       redirect: redirectId,
@@ -119,12 +122,12 @@ const redirectTools = [
         }),
       ),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_delete_redirect",
     description:
       "Delete a redirect rule. Without confirm: true, it shows the rule that would be deleted.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Deletes",
     input: z.strictObject({ zone: zoneRef, redirect: redirectId }),
     action: ({ zone, redirect }) => `delete redirect ${redirect} from ${zone}`,
     plan: ({ zone, redirect }, context) =>
@@ -165,12 +168,12 @@ const pagesTools = [
     input: z.strictObject({ project, deployment, limit: limit(200, 2_000) }),
     run: ({ limit, ...input }, context) => getBuildLog(context, input, limit),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_deploy_pages_branch",
     description:
       "Build and publish the newest commit of a branch on Cloudflare Pages. The production branch goes live, any other gets an address of its own. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Goes live",
     input: z.strictObject({
       project,
       branch: text()
@@ -183,12 +186,12 @@ const pagesTools = [
     plan: ({ project, branch }, context) =>
       planDeployment(context, project, branch),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_roll_back_pages",
     description:
       "Make an earlier production deployment of a Cloudflare Pages project live again. Without confirm: true, it shows what's live now and what would be.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Goes live",
     input: z.strictObject({ project, deployment }),
     action: ({ project, deployment }) =>
       `make deployment ${deployment} of ${project} live again`,

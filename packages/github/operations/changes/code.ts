@@ -1,10 +1,10 @@
-import { type Plan, pathPart } from "@agent-tools/internal";
+import { count, type Plan, pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../../client";
 import { contentsPath, nameOf, pathOf, type Repo } from "../../refs";
 import { foundSchema, readText } from "../file";
-import { compareLines, count } from "./describe";
-import { openRepo, refuse } from "./open-repo";
+import { compareLines } from "./describe";
+import { openRepo } from "./open-repo";
 
 const commitSchema = z.object({
   sha: z.string(),
@@ -118,6 +118,7 @@ export interface NewFile {
   path: string;
   content: string;
   message: string;
+  /** Not the default one. Without it, the file goes straight onto that. */
   branch?: string | undefined;
 }
 
@@ -136,6 +137,11 @@ export async function planFile(
     what: branchName(repo, wanted),
     response: branchSchema,
   });
+  if (asked && branch === defaultBranch) {
+    throw refuse(
+      `${branch} is the default branch of ${nameOf(repo)}. Use another one and a pull request, or github_write_file_to_default_branch.`,
+    );
+  }
   const what = `${path} on ${branch} in ${nameOf(repo)}`;
   const query = new URLSearchParams({ ref: `refs/heads/${branch}` });
   const found = await client.find({
@@ -150,10 +156,6 @@ export async function planFile(
   const before = found && readText(found);
   if (before === content) throw refuse(`${what} says exactly that already.`);
   return {
-    asks:
-      branch === defaultBranch
-        ? `${branch} is the default branch, and the owner approves every file that goes straight onto it.`
-        : undefined,
     description: [
       `This ${found ? "replaces" : "adds"} ${path} with a commit on ${branch} in ${label}: "${titleOf(message)}".`,
       ...(branch === defaultBranch

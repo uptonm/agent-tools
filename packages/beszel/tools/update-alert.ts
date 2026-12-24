@@ -9,7 +9,7 @@ export const updateAlertTool = definePreviewedTool({
   description:
     "Change the threshold or the minutes of a Beszel alert. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can silence a warning",
   input: z
     .strictObject({
       alert: alertId,

@@ -7,7 +7,7 @@ import {
   answerMachineRequest,
   findMachineRequest,
 } from "../../db/machine-requests";
-import { readCode } from "../../machine-code";
+import { readCode } from "../../server/machine-code";
 import { pathOf, readNext } from "./next-step";
 import type { Tried } from "./problems";
 

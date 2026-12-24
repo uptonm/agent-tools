@@ -8,7 +8,7 @@ export const saveQueueTool = defineSonosTool({
   description:
     "Save the queue of a Sonos group as a new Sonos playlist. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     room: groupRoom,
     name: text().describe("What to call the playlist."),

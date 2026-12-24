@@ -7,7 +7,7 @@ export const createBranchTool = defineGithubChange({
   name: "github_create_branch",
   description: "Add a branch to a GitHub repo. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     branch: branch().describe("The new branch's name."),
     from: text()

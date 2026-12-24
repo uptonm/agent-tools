@@ -1,4 +1,4 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import { pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareClient } from "../client";
 import { answersFor } from "../operations/dns/answers";
@@ -7,8 +7,6 @@ import { AUTOMATIC, readAllRecords } from "../operations/dns/records";
 import { eachZone } from "../operations/zones";
 import type { Setup } from "./names";
 import { routesOf } from "./routes";
-
-const refuse = (message: string) => new ToolError("invalid_input", message);
 
 /** The address when the owner leaves it to the setup: this, in a domain of theirs. */
 export const USUAL_NAME = "home-connection";

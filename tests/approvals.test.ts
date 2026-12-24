@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import type { Setting } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 
@@ -23,7 +27,7 @@ const sent: string[] = [];
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const decide = await import("../apps/mcp/approvals/decide");
   const requests = await import("../apps/mcp/db/approvals");
@@ -75,13 +79,22 @@ beforeEach(async () => {
   await app.changeFields(OWNER, "linear", () => ({ apiKey: FAKE_KEY }));
 });
 
+const setLinear = (agentId: string, reads: Setting, writes: Setting) =>
+  app.changePermissions(OWNER, agentId, ...columnsOf("linear", reads, writes));
+
+/** The same agent, with Linear on Allow. */
+const allowed = (agent: AgentCaller): AgentCaller => ({
+  ...agent,
+  permissions: change(NOTHING, ...columnsOf("linear", "allow", "allow")),
+});
+
 /** A connected agent that has to ask before it changes anything in Linear. */
 async function addAgent(): Promise<AgentCaller> {
   const { rows } = await database.query(
     "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Muse', 'https://agent.example/callback', now()) returning id",
     [OWNER, randomUUID()],
   );
-  await app.setLevels(OWNER, rows[0].id, [["linear", "ask"]]);
+  await setLinear(rows[0].id, "allow", "ask");
   const agent = await app.findAgent(OWNER, rows[0].id);
   if (!agent) throw new Error("No such agent.");
   return agent;
@@ -195,7 +208,7 @@ test("an approved call runs, and the agent gets the tool's own answer", async ()
   expect(sent).toEqual([COMMENT.body]);
   const answer = await answerFor(agent, id);
   const direct = await app.callTool(
-    { ...agent, levels: new Map([["linear", "allow"]]) },
+    allowed(agent),
     "mcp",
     "linear_comment_on_issue",
     COMMENT,
@@ -263,7 +276,7 @@ test("the tool's own failure is the answer too", async () => {
   await approve(id);
   const answer = await answerFor(agent, id);
   const direct = await app.callTool(
-    { ...agent, levels: new Map([["linear", "allow"]]) },
+    allowed(agent),
     "mcp",
     "linear_comment_on_issue",
     { ...COMMENT, issue: "ENG-999" },
@@ -431,28 +444,32 @@ test("an agent can have ten requests waiting, and others aren't in its way", asy
 
 test.each([
   ["disconnected", (id: string) => app.disconnectAgent(OWNER, id)],
+  ["set to only read", (id: string) => setLinear(id, "allow", "off")],
+  ["set to off", (id: string) => setLinear(id, "off", "off")],
   [
-    "set to read",
-    (id: string) => app.setLevels(OWNER, id, [["linear", "read"]]),
+    "set to off for this one tool",
+    (id: string) =>
+      app.changePermissions(OWNER, id, {
+        ...{ tool: "linear_comment_on_issue", setting: "off" },
+      }),
   ],
-  ["set to off", (id: string) => app.setLevels(OWNER, id, [["linear", "off"]])],
   [
-    "set to read and back to ask",
+    "set to off and back to ask",
     async (id: string) => {
-      await app.setLevels(OWNER, id, [["linear", "read"]]);
-      await app.setLevels(OWNER, id, [["linear", "ask"]]);
+      await setLinear(id, "allow", "off");
+      await setLinear(id, "allow", "ask");
     },
   ],
   [
     "disconnected, let back in and set to ask again",
     async (id: string) => {
       await app.disconnectAgent(OWNER, id);
-      await app.allowAgent(OWNER, id);
+      await app.allowAgent(OWNER, id, standard());
       const agent = await app.findAgent(OWNER, id);
       // Linear is connected, and starts with this. It's for changes, too.
-      expect(agent?.levels.get("linear")).toBe("allow");
+      expect(agent?.permissions.columns.get("linear")?.writes).toBe("allow");
       expect(await app.listRequests(OWNER, ["waiting"])).toEqual([]);
-      await app.setLevels(OWNER, id, [["linear", "ask"]]);
+      await setLinear(id, "allow", "ask");
     },
   ],
 ])("nothing runs for an agent that was %s since", async (_, change) => {
@@ -475,16 +492,19 @@ test("a call that was on its way during a disconnect isn't saved", async () => {
   expect(await comment(agent)).toMatchObject({
     error: { code: "not_allowed" },
   });
-  await app.allowAgent(OWNER, agent.agentId);
+  await app.allowAgent(OWNER, agent.agentId, standard());
   expect(await app.listRequests(OWNER, ["waiting"])).toEqual([]);
 });
 
-test("the level is read again when an approved call runs, whatever ended its requests", async () => {
+test("the setting is read again when an approved call runs, whatever ended its requests", async () => {
   const agent = await addAgent();
   for (const change of [
+    "update agent_columns set writes = 'off' where agent_id = $1",
+    "delete from agent_columns where agent_id = $1",
+    "insert into agent_tools values ($1, 'linear_comment_on_issue', 'off')",
+    // As the versions before this one do it.
     "update agent_part_levels set level = 'read' where agent_id = $1",
     "delete from agent_part_levels where agent_id = $1",
-    // As the version before parts does it.
     "update agent_levels set level = 'read' where agent_id = $1",
     "delete from agent_levels where agent_id = $1",
     "update agents set disconnected_at = now() where id = $1",
@@ -493,23 +513,32 @@ test("the level is read again when an approved call runs, whatever ended its req
     const { seen } = await see(id);
     await database.query(change, [agent.agentId]);
     expect(await app.approve(OWNER, id, seen)).toEqual({ status: "cancelled" });
-    await app.setLevels(OWNER, agent.agentId, [["linear", "ask"]]);
+    await app.changePermissions(
+      OWNER,
+      agent.agentId,
+      ...columnsOf("linear", "allow", "ask"),
+      { tool: "linear_comment_on_issue", setting: undefined },
+    );
   }
   expect(sent).toEqual([]);
 });
 
-test("another level that still allows it, or another service, changes nothing", async () => {
+test("another setting that still allows it, or another service, changes nothing", async () => {
   const agent = await addAgent();
   const id = await ask(agent);
-  await app.setLevels(OWNER, agent.agentId, [["github", "off"]]);
+  await app.changePermissions(
+    OWNER,
+    agent.agentId,
+    ...columnsOf("github", "off", "off"),
+  );
   await app.changeFields(OWNER, "vercel", () => ({ team: "new" }));
-  await app.setLevels(OWNER, agent.agentId, [["linear", "allow"]]);
+  await setLinear(agent.agentId, "allow", "allow");
   expect(await approve(id)).toMatchObject({ status: "done" });
 });
 
 test("a call that already asked isn't made again on Allow until the agent has the answer", async () => {
   const agent = await addAgent();
-  const now = { ...agent, levels: new Map([["linear", "allow"]] as const) };
+  const now = allowed(agent);
   // Otherwise it would run now, and once more with the owner's yes.
   const id = await ask(agent);
   expect(await ask(now)).toBe(id);
@@ -720,11 +749,6 @@ async function whileRefusing(
     log.mockRestore();
   }
 }
-
-const allowed = (agent: AgentCaller): AgentCaller => ({
-  ...agent,
-  levels: new Map([["linear", "allow"]]),
-});
 
 test("what a call came to gets back when the log can't be written", async () => {
   const agent = allowed(await addAgent());

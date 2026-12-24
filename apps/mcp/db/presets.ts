@@ -1,10 +1,12 @@
-import type { PartId } from "@agent-tools/internal";
+import { type PartId, partsOf } from "@agent-tools/internal";
 import { and, asc, eq, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { fillIn, levelsFrom } from "../levels";
-import { firstPresets, type NewPreset } from "../presets";
+import { levelOfPart, lowerTo } from "../access/older-levels";
+import type { Permissions } from "../access/permissions";
+import { fillIn, firstPresets, type NewPreset } from "../access/presets";
+import { toolboxes } from "../toolboxes";
 import { db } from "./client";
-import { givenPresets, presets } from "./schema";
+import { givenPresets, presets, type SavedPermissions } from "./schema/presets";
 
 export interface Preset extends NewPreset {
   readonly id: string;
@@ -15,21 +17,51 @@ export interface Preset extends NewPreset {
 const one = (userId: string, id: string) =>
   and(eq(presets.userId, userId), eq(presets.id, id));
 
-function openPreset(row: typeof presets.$inferSelect): Preset {
-  const { id, name, about } = row;
-  const saved = levelsFrom(row.levels);
-  const levels = fillIn(saved);
-  const newer = [...levels.keys()].filter((part) => !saved.has(part));
-  return { id, name, about, levels, newer };
+const entriesOf = <Key extends string, Value>(
+  named: Partial<Record<Key, Value>>,
+) => Object.entries(named) as [Key, Value][];
+
+/** An older version saves only levels. Where it saved another one since, the lowest counts. */
+function readPermissions({
+  permissions,
+  levels,
+}: Pick<typeof presets.$inferSelect, "permissions" | "levels">): Permissions {
+  const { columns = {}, tools = {}, levels: before = {} } = permissions ?? {};
+  const changed = entriesOf(columns).flatMap(([part]) => {
+    const level = levels[part] ?? "off";
+    return level === before[part] ? [] : [[part, level] as const];
+  });
+  return lowerTo(new Map(changed), {
+    columns: new Map(entriesOf(columns)),
+    tools: new Map(entriesOf(tools)),
+  });
 }
 
-/** With a level for everything, so that what comes later is known to be newer. */
-const rowFor = (userId: string, { name, about, levels }: NewPreset) => ({
-  userId,
-  name,
-  about,
-  levels: Object.fromEntries(fillIn(levels)),
-});
+function openPreset(row: typeof presets.$inferSelect): Preset {
+  const { id, name, about } = row;
+  const saved = readPermissions(row);
+  const permissions = fillIn(saved);
+  const newer = [...permissions.columns.keys()].filter(
+    (part) => !saved.columns.has(part),
+  );
+  return { id, name, about, permissions, newer };
+}
+
+/** With columns for everything, so that what comes later is known to be newer. */
+function rowFor(userId: string, { name, about, permissions }: NewPreset) {
+  const { columns, tools } = fillIn(permissions);
+  const levels: SavedPermissions["levels"] = Object.fromEntries(
+    toolboxes
+      .flatMap(partsOf)
+      .map((part) => [part.id, levelOfPart(part, permissions)]),
+  );
+  const saved: SavedPermissions = {
+    columns: Object.fromEntries(columns),
+    tools: Object.fromEntries(tools),
+    levels,
+  };
+  return { userId, name, about, permissions: saved, levels };
+}
 
 /** Adds the ones that come with Agent Tools. One with a name that the owner uses is left out. */
 export async function addFirstPresets(

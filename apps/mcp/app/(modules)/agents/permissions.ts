@@ -1,0 +1,105 @@
+import { columnOf, partsOf } from "@agent-tools/internal";
+import { z } from "zod";
+import type { Change, Place } from "../../../access/permissions";
+import { MANY_TOOLS, type ToolList } from "../../../access/tool-list";
+import type { listAgents } from "../../../db/agents";
+import type { Option } from "../../../design/choice";
+import { GROUPS } from "../../../services/groups";
+import { titleOf } from "../../../services/words";
+import { toolboxes } from "../../../toolboxes";
+import type { Entry } from "../connectors/entries";
+import type { PermissionItem } from "./permission-rows";
+import { COLUMNS, fieldOf } from "./permission-words";
+
+export type Agent = Awaited<ReturnType<typeof listAgents>>[number];
+
+export const TOOL_LISTS: (Option & { value: ToolList })[] = [
+  {
+    value: "auto",
+    label: "Automatic",
+    about: `A search above ${MANY_TOOLS} tools`,
+  },
+  { value: "all", label: "Every tool", about: "However many there are" },
+  {
+    value: "search",
+    label: "A search",
+    about: "And a way to call what it finds",
+  },
+];
+
+/** An agent that waits may do nothing yet, and what a disconnected one had doesn't count. */
+export const isIn = ({
+  allowedAt,
+  disconnectedAt,
+}: Pick<Agent, "allowedAt" | "disconnectedAt">) =>
+  allowedAt !== null && disconnectedAt === null;
+
+export const isWaiting = ({
+  allowedAt,
+  disconnectedAt,
+}: Pick<Agent, "allowedAt" | "disconnectedAt">) =>
+  allowedAt === null && disconnectedAt === null;
+
+const settingSchema = z.enum(["off", "ask", "allow"]);
+
+/**
+ * What the form sets, of all that can be set. A tool with an empty value goes
+ * back to its column. Throws for a setting that there isn't.
+ */
+export function readChanges(form: FormData): Change[] {
+  const parts = toolboxes.flatMap(partsOf);
+  const columns = parts.flatMap(({ id }) =>
+    COLUMNS.map(({ column }) => ({ part: id, column })),
+  );
+  const tools = parts.flatMap(({ tools }) =>
+    tools.map(({ name }) => ({ tool: name })),
+  );
+  const isSet = (place: Place) => form.has(fieldOf(place));
+  return [
+    ...columns.filter(isSet).map((place) => ({
+      ...place,
+      setting: settingSchema.parse(form.get(fieldOf(place))),
+    })),
+    ...tools.filter(isSet).map((place) => ({
+      ...place,
+      setting: settingSchema
+        .optional()
+        .parse(form.get(fieldOf(place)) || undefined),
+    })),
+  ];
+}
+
+/** Undefined when the form isn't about it. */
+export const readToolList = (form: FormData) =>
+  form.has("toolList")
+    ? z.enum(["auto", "all", "search"]).parse(form.get("toolList"))
+    : undefined;
+
+/** One connector, or each of Google's three. */
+export const itemsFor = ({
+  connector,
+  isConnected,
+}: Pick<Entry, "connector" | "isConnected">): PermissionItem[] => {
+  const { service, group, readsShow } = connector;
+  const notes = [
+    ...(isConnected ? [] : ["Not connected yet"]),
+    ...(readsShow ? [`Reads show ${readsShow}`] : []),
+  ];
+  return partsOf(connector).map(({ id, label, tools }) => ({
+    ...{ id, label, service, group, notes },
+    tools: tools.map((tool) => ({
+      name: tool.name,
+      title: titleOf(service, tool.name),
+      column: columnOf(tool),
+      careful: tool.careful,
+    })),
+  }));
+};
+
+/** Everything with two columns of its own, in the order of the pages. */
+export const itemsOf = (entries: readonly Entry[]): PermissionItem[] =>
+  Object.keys(GROUPS).flatMap((group) =>
+    entries
+      .filter(({ connector }) => connector.group === group)
+      .flatMap(itemsFor),
+  );

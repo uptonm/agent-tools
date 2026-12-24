@@ -16,16 +16,15 @@ import { PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
-import { ago, agoAfter, dayOf } from "../../../../time";
+import { ago, agoAfter, dayOf } from "../../../../server/time";
 import { Address } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";
+import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
-import { AlwaysAsks } from "../always-asks";
 import { LetIn } from "../let-in";
-import { Legend, LevelRow, LevelRows } from "../level-rows";
-import { LEVELS } from "../level-words";
-import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../levels";
+import { Legend } from "../permission-rows";
+import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
 import { Section, Sections } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
@@ -33,11 +32,16 @@ import styles from "./page.module.css";
 // Not its name, which an agent can choose so that it looks like another page.
 export const metadata = { title: "Agent" };
 
-/** One agent: who it is, and what it may do. */
+/**
+ * One agent: who it is, and what it may do. `?tool=github_merge_pr#github_merge_pr`
+ * leads to one tool, and `?open=github` opens a row without scripts.
+ */
 export default async function AgentPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ open?: string; tool?: string }>;
 }) {
   const userId = await requireOwner();
   const { data: id } = z.uuid().safeParse((await params).id);
@@ -55,7 +59,7 @@ export default async function AgentPage({
         parents={[{ label: "Agents", href: "/agents", icon: "bot" }]}
       />
       {isIn(agent) ? (
-        <Allowed {...known} userId={userId} />
+        <Allowed {...known} userId={userId} wanted={await searchParams} />
       ) : (
         <NotIn {...known} />
       )}
@@ -69,10 +73,6 @@ interface Known {
   presets: Preset[];
 }
 
-const everyTool = (entries: Entry[]) => (
-  <AlwaysAsks connectors={entries.map(({ connector }) => connector)} />
-);
-
 /** One that waits, or that the owner disconnected. */
 function NotIn({ agent, entries, presets }: Known) {
   const { id, approvedAt, disconnectedAt } = agent;
@@ -82,7 +82,6 @@ function NotIn({ agent, entries, presets }: Known) {
       wasIn={disconnectedAt !== null}
       items={itemsOf(entries)}
       presets={presets}
-      alwaysAsks={everyTool(entries)}
       about={
         <>
           <Title
@@ -120,8 +119,9 @@ async function Allowed({
   entries,
   presets,
   userId,
-}: Known & { userId: string }) {
-  const { id, returnsTo, allowedAt, lastSeenAt, levels } = agent;
+  wanted: { open, tool },
+}: Known & { userId: string; wanted: { open?: string; tool?: string } }) {
+  const { id, returnsTo, allowedAt, lastSeenAt, permissions } = agent;
   const [week, pausedSince] = await Promise.all([
     countWeek(userId, id),
     readPause(userId),
@@ -159,41 +159,29 @@ async function Allowed({
               }
             >
               <Legend />
-              <LevelRows items={items}>
-                {(item) => {
-                  const labelId = `level-${item.id}`;
-                  const level = levels.get(item.id);
-                  return (
-                    <form key={item.id} action={choose}>
-                      <input type="hidden" name="id" value={id} />
-                      <LevelRow
-                        item={item}
-                        labelId={labelId}
-                        level={level ?? "off"}
-                        whyNew={level ? undefined : "Off until you turn it on"}
-                      >
-                        <Choice
-                          name={item.id}
-                          labelledBy={labelId}
-                          options={LEVELS}
-                          chosen={level ?? "off"}
-                        />
-                      </LevelRow>
-                    </form>
-                  );
-                }}
-              </LevelRows>
-              {everyTool(entries)}
+              <AgentPermissions
+                agentId={id}
+                permissions={permissions}
+                items={items}
+                open={
+                  items.find(
+                    (item) =>
+                      item.id === open ||
+                      item.tools.some(({ name }) => name === tool),
+                  )?.id
+                }
+                chosen={tool}
+              />
             </Section>
             <Section
               title="Presets"
               description="A preset is copied. Changing one later doesn't change this agent."
             >
               <Card flush>
-                <SaveAsPreset agentId={id} items={items} />
+                <SaveAsPreset agentId={id} />
                 <StartOver
                   agentId={id}
-                  levels={levels}
+                  permissions={permissions}
                   items={items}
                   presets={presets}
                 />

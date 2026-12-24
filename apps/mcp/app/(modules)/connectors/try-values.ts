@@ -1,6 +1,6 @@
 import type { Connector, Values } from "@agent-tools/internal";
-import { attempt } from "../../../attempt";
 import { checkOnHomeBox } from "../../../home-box/call";
+import { attempt } from "../../../server/attempt";
 
 /** Asks the service whether these values work, before any of them is saved. */
 export function tryValues(

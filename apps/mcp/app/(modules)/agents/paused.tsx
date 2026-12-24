@@ -6,14 +6,14 @@ import {
   InlineAlert,
   TextLink,
 } from "@agent-tools/design-kit";
+import { PAUSED } from "../../../access/may-call";
+import { findToolIn } from "../../../calls/run-tool";
 import { listRunningChanges } from "../../../db/activity";
 import { countWaiting, HOURS_TO_DECIDE } from "../../../db/approvals";
 import { listMachines } from "../../../db/machines";
 import { SubmitButton } from "../../../design/submit-button";
-import { PAUSED } from "../../../may-call";
-import { findToolIn } from "../../../run-tool";
+import { agoAfter } from "../../../server/time";
 import { titleOf } from "../../../services/words";
-import { agoAfter } from "../../../time";
 import { Address, Name } from "../../untrusted";
 import { resume } from "./actions";
 import styles from "./paused.module.css";
@@ -103,7 +103,7 @@ export async function Paused({
             </div>
           )}
           <div>
-            <dt>Levels</dt>
+            <dt>Settings</dt>
             <dd>
               Stay as they are. Resuming brings back exactly what each agent
               could do.

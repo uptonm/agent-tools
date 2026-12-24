@@ -1,8 +1,14 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+  ToolError,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareContext } from "../connect";
 import { pickOne } from "./pick-one";
-import { ALREADY, lines, type Plan, refuse } from "./plan";
 import { eachZone, findZone, type Zone } from "./zones";
 
 /** Email Routing: mail to an address in a zone goes on to a mailbox somewhere else. */

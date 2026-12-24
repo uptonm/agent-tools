@@ -1,4 +1,11 @@
-import { HOME_BOX_PORT, pathPart } from "@agent-tools/internal";
+import {
+  ALREADY,
+  HOME_BOX_PORT,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareContext } from "../connect";
 import { readApplications } from "./access";
@@ -11,7 +18,7 @@ import {
   traceRecords,
   tunnelHostOf,
 } from "./own";
-import { ALREADY, lines, type Plan, refuse, refuseOwn } from "./plan";
+import { refuseOwn } from "./refuse-own";
 import { findTunnel, tunnelsPath } from "./tunnels";
 import { zoneAround } from "./zones";
 

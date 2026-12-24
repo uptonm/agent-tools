@@ -5,9 +5,10 @@ import { optionalRoom } from "./inputs";
 
 export const pauseTool = defineSonosTool({
   name: "sonos_pause",
+  title: "Pause",
   description: "Pause a Sonos group. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room: optionalRoom }),
   action: ({ room = "the only group" }) => `pause in ${room}`,
   run: ({ room }, client) => press(client, "Pause", room),

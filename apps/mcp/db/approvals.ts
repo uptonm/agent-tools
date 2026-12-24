@@ -23,15 +23,11 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 import { db } from "./client";
-import {
-  type ApprovalStatus,
-  activity,
-  agents,
-  approvals,
-  pauses,
-} from "./schema";
+import { activity } from "./schema/activity";
+import { agents, pauses } from "./schema/agents";
+import { type ApprovalStatus, approvals } from "./schema/approvals";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -356,8 +352,9 @@ async function move(
     encryptedQuestion: null;
   },
   condition?: SQL,
+  database: Pick<ReturnType<typeof db>, "update"> = db(),
 ): Promise<string | undefined> {
-  const [moved] = await db()
+  const [moved] = await database
     .update(approvals)
     .set({ ...change, changedAt: now })
     .where(
@@ -379,11 +376,14 @@ async function move(
  * question is used up with that, so no answer counts twice. The same step
  * looks for a pause, so none can come between that look and the start.
  */
-export const startRequest = ({
-  userId,
-  id,
-  encryptedQuestion,
-}: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion">) =>
+export const startRequest = (
+  {
+    userId,
+    id,
+    encryptedQuestion,
+  }: Pick<SavedRequest, "userId" | "id" | "encryptedQuestion">,
+  database?: Pick<ReturnType<typeof db>, "update">,
+) =>
   move(
     userId,
     id,
@@ -392,6 +392,7 @@ export const startRequest = ({
       sql`${approvals.encryptedQuestion} is not distinct from ${encryptedQuestion}::text`,
       notExists(db().select().from(pauses).where(eq(pauses.userId, userId))),
     ),
+    database,
   );
 
 export const endRequest = (
@@ -430,7 +431,8 @@ export async function fetchAnswer(
   agentId: string,
   id: string,
 ): Promise<
-  { status: ApprovalStatus; result: ToolResult | undefined } | undefined
+  | { status: ApprovalStatus; tool: string; result: ToolResult | undefined }
+  | undefined
 > {
   const [row] = await db()
     .select()
@@ -444,7 +446,7 @@ export async function fetchAnswer(
       .set({ fetchedAt: now })
       .where(eq(approvals.id, id));
   }
-  return { status, result: openResult(row) };
+  return { status, tool: row.tool, result: openResult(row) };
 }
 
 /** Ends what an agent still asks for, with these tools or all of them. */

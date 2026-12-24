@@ -11,7 +11,7 @@ export const sendDraftTool = defineServerTool("gmail", {
   description:
     "Send a Gmail draft as it is. Can't be undone. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     id: text().describe("The draft's ID, which is not its message's ID."),
   }),

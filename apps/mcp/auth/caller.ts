@@ -3,11 +3,11 @@ import {
   OAuthError,
   OAuthErrorCode,
 } from "@modelcontextprotocol/server";
+import type { Permissions } from "../access/permissions";
+import type { ToolList } from "../access/tool-list";
 import { addAgent, recordRefusal, seeAgent } from "../db/agents";
 import { findMachine, isMachineToken } from "../db/machines";
-import type { Levels } from "../may-call";
-import { settings } from "../settings";
-import type { ToolList } from "../tool-list";
+import { settings } from "../server/settings";
 import { findAgentIdentity, readAgentToken } from "./clerk";
 import {
   AGENT_SCOPE,
@@ -23,7 +23,7 @@ export interface MachineCaller {
   readonly machineId: string;
 }
 
-/** Read again for every request, so a changed level or a disconnect counts at once. */
+/** Read again for every request, so a changed setting or a disconnect counts at once. */
 export interface AgentCaller {
   readonly kind: "agent";
   readonly userId: string;
@@ -32,7 +32,7 @@ export interface AgentCaller {
   readonly isWaiting: boolean;
   /** While the owner has paused all of their agents. */
   readonly isPaused: boolean;
-  readonly levels: Levels;
+  readonly permissions: Permissions;
   readonly toolList: ToolList;
 }
 

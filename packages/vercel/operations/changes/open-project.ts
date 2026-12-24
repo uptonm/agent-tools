@@ -1,13 +1,10 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
+import { pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
 import type { VercelContext } from "../../connect";
 import { MAX_PAGE_SIZE } from "../pages";
 import { projectSchema } from "../project";
 import { eachProjectDomain, type ProjectDomain } from "../project-domains";
 import { describeDeployment, listed } from "./describe";
-
-export const refuse = (message: string) =>
-  new ToolError("invalid_input", message);
 
 const setting = z.string().nullish().default(null);
 

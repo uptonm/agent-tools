@@ -1,20 +1,15 @@
-import { NeedsApproval } from "./errors";
-import type { ToolContext } from "./tool";
+import { ToolError } from "./errors";
 
 /**
  * A change, worked out against what is there now. The plan is made twice: once
  * for whoever has to confirm it, and again right before it's done.
  */
 export interface Plan {
-  /** What is there now, and what would change. */
-  readonly description: string;
   /**
-   * Why the owner has to approve it each time, also on Allow. For what only
-   * shows once it's planned, such as where it goes. A tool that always asks says
-   * so with `alwaysAsks`. Only `definePlannedTool` can carry one out, and not
-   * for a local tool: the machine at home isn't told what was approved.
+   * What is there now, and what would change. An approved call only runs while
+   * this is still the same, so it leaves out what moves by itself.
    */
-  readonly asks?: string | undefined;
+  readonly description: string;
   apply(): Promise<unknown>;
 }
 
@@ -26,20 +21,26 @@ export const planned = <Context, Input>(
   plan: (context: Context, input: Input) => Promise<Plan>,
 ) => ({
   async preview(input: Input, context: Context) {
-    const { asks, description } = await plan(context, input);
-    return asks ? `${asks}\n${description}` : description;
+    return (await plan(context, input)).description;
   },
   async run(input: Input, context: Context) {
-    const { asks, apply } = await plan(context, input);
-    // The very plan that was looked at is what runs, so nothing can change in between.
-    if (asks && !isApproved(context)) throw new NeedsApproval(asks);
-    return apply();
+    return (await plan(context, input)).apply();
   },
 });
 
-/** Anything but a clear yes is a no, also a context that knows nothing about it. */
-const isApproved = (context: unknown): boolean =>
-  (Object(context) as Partial<ToolContext>).isApproved === true;
+/** Stops a plan that can't or mustn't be carried out. `preview` is for whoever decides what to do instead. */
+export const refuse = (message: string, preview?: string) =>
+  new ToolError("invalid_input", message, { preview });
+
+export const ALREADY = "It's already like that. Nothing was changed.";
+
+/** A description, one line for each part that there is. */
+export const lines = (...parts: (string | false | undefined)[]): string =>
+  parts.filter((part) => part !== undefined && part !== false).join("\n");
+
+/** "1 client", "2 clients". */
+export const count = (number: number, what: string): string =>
+  `${number} ${what}${number === 1 ? "" : "s"}`;
 
 /** What a field holds. `null` and an empty text are both "none". */
 type Shown = string | number | boolean | null;

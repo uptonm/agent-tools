@@ -1,8 +1,8 @@
 import { ZERO_TRUST } from "@agent-tools/cloudflare/home-box";
 import { redirect } from "next/navigation";
-import { attempt } from "../../../../../attempt";
 import { requireOwner } from "../../../../../auth/clerk";
 import { finishRun } from "../../../../../home-box/setup/run";
+import { attempt } from "../../../../../server/attempt";
 import { noticePath } from "../../../connectors/notice";
 
 /** What Vercel allows on every plan. The run gives up well before that: see run.ts. */

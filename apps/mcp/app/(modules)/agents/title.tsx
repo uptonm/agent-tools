@@ -1,7 +1,7 @@
 import { Avatar } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { Name } from "../../untrusted";
-import type { Agent } from "./levels";
+import type { Agent } from "./permissions";
 import { ReturnsTo } from "./returns-to";
 import styles from "./title.module.css";
 

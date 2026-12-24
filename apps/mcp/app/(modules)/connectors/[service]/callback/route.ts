@@ -1,11 +1,11 @@
 import { addressFields, type Connector } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
-import { attempt } from "../../../../../attempt";
 import { requireOwner } from "../../../../../auth/clerk";
-import { findConnector } from "../../../../../check-connector";
+import { findConnector } from "../../../../../calls/check-connector";
+import { offeredConnectors } from "../../../../../calls/offered";
 import { wayOf } from "../../../../../connect/connect";
 import { settingsOf } from "../../../../../connect/saved";
-import { offeredConnectors } from "../../../../../offered";
+import { attempt } from "../../../../../server/attempt";
 import { goOnPath } from "../../../../connected/go-on-path";
 import { draftPath, pathOf } from "../../draft";
 import { noticePath } from "../../notice";

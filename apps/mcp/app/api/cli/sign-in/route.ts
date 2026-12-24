@@ -1,4 +1,4 @@
-import { oldSignIn, tooOld } from "../../../../too-old";
+import { oldSignIn, tooOld } from "../../../../server/too-old";
 
 export const dynamic = "force-dynamic";
 

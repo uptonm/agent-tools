@@ -1,8 +1,14 @@
-import { pathPart } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+} from "@agent-tools/internal";
 import { z } from "zod";
 import type { CloudflareContext } from "../connect";
 import { ownHostsIn } from "./own";
-import { ALREADY, lines, type Plan, refuse, refuseOwn } from "./plan";
+import { refuseOwn } from "./refuse-own";
 import { findZone, type Zone } from "./zones";
 
 /** How Cloudflare treats a whole zone: encryption, security and caching. */

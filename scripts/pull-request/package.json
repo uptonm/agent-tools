@@ -1,0 +1,13 @@
+{
+  "name": "@agent-tools/pull-request",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@agent-tools/catalog": "workspace:*",
+    "@agent-tools/internal": "workspace:*",
+    "@types/pg": "8.23.1",
+    "istanbul-lib-instrument": "6.0.3",
+    "pg": "8.23.1",
+    "playwright-core": "1.66.1"
+  }
+}

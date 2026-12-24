@@ -1,6 +1,6 @@
 import { type HomeBoxAsk, ToolError } from "@agent-tools/internal";
 import { findHomeBox, type HomeBox } from "../db/home-box";
-import { serveCodeId } from "../settings";
+import { serveCodeId } from "../server/settings";
 import { EXPLANATIONS, type Problem, UPGRADE_BOX } from "./problems";
 import { ask } from "./send";
 

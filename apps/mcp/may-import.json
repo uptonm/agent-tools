@@ -1,0 +1,65 @@
+{
+  "access": ["auth/caller", "auth/mcp-address", "toolboxes"],
+  "approvals": [
+    "access",
+    "auth/caller",
+    "calls",
+    "db",
+    "home-box/call",
+    "packages/catalog",
+    "server"
+  ],
+  "auth": ["access", "db/agents", "db/machines", "server"],
+  "calls": [
+    "access",
+    "approvals",
+    "auth",
+    "connect/oauth-tokens",
+    "connect/saved",
+    "db",
+    "home-box/call",
+    "packages/catalog",
+    "server"
+  ],
+  "connect": [
+    "calls/check-connector",
+    "db",
+    "home-box/call",
+    "home-box/steps",
+    "packages/catalog",
+    "packages/github",
+    "server"
+  ],
+  "db": [
+    "access",
+    "auth",
+    "packages/cloudflare/home-box",
+    "server",
+    "toolboxes"
+  ],
+  "design": ["packages/design-kit"],
+  "drizzle.config": [],
+  "frame": [
+    "auth/clerk",
+    "db/approvals",
+    "db/pause",
+    "design",
+    "packages/design-kit"
+  ],
+  "home-box": [
+    "calls/check-connector",
+    "calls/own-hosts",
+    "calls/tool-context",
+    "connect",
+    "db",
+    "packages/catalog",
+    "packages/cloudflare/home-box",
+    "server"
+  ],
+  "jobs": ["connect/renew", "db"],
+  "next.config": [],
+  "proxy": ["auth/clerk"],
+  "server": [],
+  "services": ["packages/catalog", "packages/design-kit"],
+  "toolboxes": ["packages/catalog"]
+}

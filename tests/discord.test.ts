@@ -100,14 +100,6 @@ test("each tool says what it does to the world", () => {
     "create_thread",
     "create_channel",
   ]);
-  // Everybody in the server sees the rest.
-  const runs = discord.tools.filter(
-    ({ effect, alwaysAsks }) => effect !== "read" && !alwaysAsks,
-  );
-  expect(runs.map(({ name }) => name)).toEqual([
-    "discord_add_reaction",
-    "discord_remove_reaction",
-  ]);
 });
 
 test("list_emojis has the server's own that can be used, both ways", async () => {

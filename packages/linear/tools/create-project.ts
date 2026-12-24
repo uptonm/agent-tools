@@ -14,7 +14,7 @@ export const createProjectTool = defineLinearTool({
   name: "linear_create_project",
   description: "Create a Linear project for one team. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name: text().describe("What it's called."),
     team: text().describe(

@@ -22,7 +22,7 @@ const tool = defineTool({
   name: "linear_replace_note",
   description: "",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     issue: issueRef.optional(),
     body: text().optional(),

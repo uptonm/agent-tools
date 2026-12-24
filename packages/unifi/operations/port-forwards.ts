@@ -1,4 +1,10 @@
-import { pathPart } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+} from "@agent-tools/internal";
 import type { UnifiContext } from "../context";
 import { textOf, type UnifiRecord } from "../record";
 import { findExactly } from "./collections/collection";
@@ -7,7 +13,6 @@ import { portForwards } from "./collections/firewall";
 import { isInSubnet } from "./collections/ip";
 import { networks } from "./collections/network";
 import { guardOwnAddress } from "./own-machine";
-import { ALREADY, lines, type Plan, refuse } from "./plan";
 
 /** Ports that the gateway passes on from the internet to a device at home. */
 

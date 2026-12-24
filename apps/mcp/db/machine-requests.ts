@@ -1,11 +1,15 @@
 import { randomInt } from "node:crypto";
 import type { MachineAnswer, NewMachine } from "@agent-tools/internal";
 import { and, DrizzleQueryError, eq, gt, lt, sql } from "drizzle-orm";
-import { inTwoHalves, LENGTH, LETTERS } from "../machine-code";
+import { inTwoHalves, LENGTH, LETTERS } from "../server/machine-code";
 import { db } from "./client";
 import { hashOf } from "./hash";
 import { findMachine } from "./machines";
-import { machineRequests, machines, wrongMachineCodes } from "./schema";
+import {
+  machineRequests,
+  machines,
+  wrongMachineCodes,
+} from "./schema/machines";
 
 export const MINUTES_TO_CONNECT = 10;
 /** Longer, so the page can say that a code expired, and the machine that it was denied. */

@@ -8,7 +8,7 @@ export const pauseMonitorTool = defineKumaChange({
   description:
     "Stop checking something in Uptime Kuma for now. Nobody hears about it when it goes down. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Silences warnings",
   input: z.strictObject({ monitor }),
   action: ({ monitor }) => `stop checking ${monitor}`,
   plan: planPause,

@@ -1,10 +1,10 @@
+import { refuse } from "@agent-tools/internal";
 import type { UnifiClient } from "../client";
 import { textOf, type UnifiRecord } from "../record";
 import { devices } from "./collections/devices";
 import { portProfiles } from "./collections/profiles";
 import { type FoundDevice, findDevice } from "./find-device";
 import { isSameMac } from "./find-one";
-import { refuse } from "./plan";
 
 /** The ports of a switch or gateway, as they are now. */
 

@@ -1,7 +1,7 @@
 import { attachDatabasePool } from "@vercel/functions";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { settings } from "../settings";
+import { settings } from "../server/settings";
 
 function connect() {
   const pool = new Pool({ connectionString: settings().DATABASE_URL });

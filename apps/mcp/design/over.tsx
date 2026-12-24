@@ -1,16 +1,9 @@
 "use client";
 
 import { BottomSheet, Dialog } from "@agent-tools/design-kit";
-import { type ReactNode, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import styles from "./over.module.css";
-
-const PHONE = "(width <= 768px)";
-
-function onChange(listener: () => void) {
-  const query = matchMedia(PHONE);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-}
+import { useIsPhone } from "./use-is-phone";
 
 /**
  * What one press asks for more about, on top of the page: the kit's dialog, and
@@ -30,11 +23,7 @@ export function Over({
   onClose: () => void;
   children?: ReactNode;
 }) {
-  const isPhone = useSyncExternalStore(
-    onChange,
-    () => matchMedia(PHONE).matches,
-    () => false,
-  );
+  const isPhone = useIsPhone();
   const about = { open: true, title, description, onClose };
   const body = children && <div className={styles.body}>{children}</div>;
   return isPhone ? (

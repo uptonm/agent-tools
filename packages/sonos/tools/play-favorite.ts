@@ -8,7 +8,7 @@ export const playFavoriteTool = defineSonosTool({
   description:
     "Play a Sonos favorite in a group, instead of what is on. An album or playlist replaces the queue. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name: text().describe("The favorite's exact name, in any case."),
     room: optionalRoom,

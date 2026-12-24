@@ -1,7 +1,7 @@
 import type { Connector } from "@agent-tools/internal";
-import { connectedConnectors } from "../../../connected";
+import { connectedConnectors } from "../../../calls/connected";
+import { offeredConnectors } from "../../../calls/offered";
 import { listSavedFields } from "../../../db/key-store";
-import { offeredConnectors } from "../../../offered";
 
 /** A connector, and how far this user is with it. */
 export interface Entry {

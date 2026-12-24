@@ -1,0 +1,81 @@
+import {
+  columnOf,
+  partsOf,
+  type Setting,
+  type Tool,
+} from "@agent-tools/internal";
+import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
+import { agentsPage } from "../auth/mcp-address";
+import type { Toolbox } from "../toolboxes";
+import { settingOf } from "./permissions";
+
+/** What decides about an agent's calls. */
+export type AgentAccess = Pick<
+  AgentCaller,
+  "kind" | "isWaiting" | "permissions"
+>;
+
+const VERDICTS = {
+  off: "refuse",
+  ask: "ask",
+  allow: "run",
+} as const satisfies Record<Setting, string>;
+
+/** Whether it's an agent that can't use anything now, whatever it may do: the owner hasn't allowed it yet, or paused all of them. */
+export const isStopped = (caller: Caller): boolean =>
+  caller.kind === "agent" && (caller.isWaiting || caller.isPaused);
+
+const partWith = (toolbox: Toolbox, name: string) =>
+  partsOf(toolbox).find(({ tools }) =>
+    tools.some((tool) => tool.name === name),
+  );
+
+/**
+ * The one place that decides whether a caller may use a tool: by the tool's own
+ * setting for this agent, otherwise by its column's. It says nothing about a
+ * pause, because what an agent asked for has to outlast that: see `isStopped`.
+ */
+export function mayCall(
+  caller: MachineCaller | AgentAccess,
+  toolbox: Toolbox,
+  tool: Pick<Tool, "name" | "effect">,
+): (typeof VERDICTS)[Setting] {
+  if (caller.kind === "machine") return "run";
+  if (caller.isWaiting) return "refuse";
+  const part = partWith(toolbox, tool.name);
+  if (!part) return "refuse";
+  return VERDICTS[
+    settingOf(caller.permissions, part.id, columnOf(tool), tool.name)
+  ];
+}
+
+/**
+ * Whether a caller may hear what a tool found out on the way, such as what is
+ * there now. A write tells an agent nothing that it can't read by itself, so
+ * all the reads next to it have to be on Allow.
+ */
+export function mayHear(
+  caller: MachineCaller | AgentAccess,
+  toolbox: Toolbox,
+  { name, effect }: Pick<Tool, "name" | "effect">,
+): boolean {
+  if (effect === "read") return true;
+  const tools = partWith(toolbox, name)?.tools ?? [];
+  return tools
+    .filter((tool) => tool.effect === "read")
+    .every((read) => mayCall(caller, toolbox, read) === "run");
+}
+
+/** What every agent hears while the owner has paused them. */
+export const PAUSED =
+  "The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.";
+
+/** What to tell an agent that may not use `what`, and where its owner can change that. */
+export function refusalFor(caller: Caller, what: string): string {
+  if (caller.kind === "agent" && caller.isWaiting) {
+    return `The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at ${agentsPage()}. Then try again.`;
+  }
+  return isStopped(caller)
+    ? PAUSED
+    : `The owner doesn't let this agent use ${what}. They can change that at ${agentsPage()}.`;
+}

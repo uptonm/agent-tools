@@ -50,7 +50,7 @@ export const spotify: Connector = {
     ],
   },
   runsOn: "hosted",
-  access: "ask",
+  access: "allow",
   fields: {},
   connection,
   tools: [

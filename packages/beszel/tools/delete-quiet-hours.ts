@@ -9,7 +9,7 @@ export const deleteQuietHoursTool = definePreviewedTool({
   description:
     "Delete quiet hours, so Beszel sends notifications again. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes",
   input: z.strictObject({
     id: text().describe("Their id, from beszel_list_quiet_hours."),
   }),

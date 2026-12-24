@@ -6,7 +6,7 @@ import {
   planRestart,
 } from "../operations/device";
 import { listPorts } from "../operations/port-table";
-import { definePlannedTool, defineUnifiTool } from "../unifi-tool";
+import { defineUnifiChange, defineUnifiTool } from "../unifi-tool";
 import { getTool, listToolWithFull } from "./collection-tools";
 import { deviceRef, portNumber } from "./inputs";
 
@@ -38,22 +38,22 @@ export const deviceTools = [
     input: z.strictObject({ device: deviceRef }),
     run: ({ device }, client) => getDeviceStats(client, device),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_restart_device",
     description:
       "Restart a UniFi access point, switch or gateway. Everything connected through it goes offline for minutes. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Takes the network offline",
     input: z.strictObject({ device: deviceRef }),
     action: ({ device }) => `restart ${device}`,
     plan: ({ device }, context) => planRestart(context, device),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_power_cycle_port",
     description:
       "Turn the PoE power of one UniFi switch port off and on, which restarts what it powers. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Cuts the power",
     input: z.strictObject({
       device: deviceRef,
       port: portNumber,

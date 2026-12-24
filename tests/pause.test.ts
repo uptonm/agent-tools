@@ -8,7 +8,9 @@ import {
 } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
+import { standard } from "../apps/mcp/access/presets";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { FAKE_KEY } from "./fake-linear";
 import { callAs, connectAs } from "./mcp-caller";
 
@@ -32,7 +34,7 @@ async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const pause = await import("../apps/mcp/db/pause");
   const requests = await import("../apps/mcp/db/approvals");
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { approve, deny, describeRequest } = await import(
     "../apps/mcp/approvals/decide"
@@ -73,8 +75,12 @@ async function letIn(): Promise<string> {
     "select id from agents where client_id = $1",
     [clientId],
   );
-  await app.allowAgent(owner, rows[0].id);
-  await app.setLevels(owner, rows[0].id, [["linear", "ask"]]);
+  await app.allowAgent(owner, rows[0].id, standard());
+  await app.changePermissions(
+    owner,
+    rows[0].id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
   return rows[0].id;
 }
 
@@ -172,8 +178,12 @@ test("a request outlasts the pause: it can be denied meanwhile, and approved aft
   expect((await app.readRequest(owner, first))?.status).toBe("waiting");
   expect(await app.deny(owner, second)).toMatchObject({ status: "denied" });
 
-  // The owner may change a level meanwhile, and what no longer fits ends as always.
-  await app.setLevels(owner, id, [["linear", "allow"]]);
+  // The owner may change a setting meanwhile, and what no longer fits ends as always.
+  await app.changePermissions(
+    owner,
+    id,
+    ...columnsOf("linear", "allow", "allow"),
+  );
   expect((await app.readRequest(owner, first))?.status).toBe("waiting");
   await app.resumeAgents(owner);
   expect(await app.approve(owner, first, seen)).toMatchObject({

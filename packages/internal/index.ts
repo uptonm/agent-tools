@@ -1,4 +1,11 @@
-export { type Level, type Part, type PartId, partsOf } from "./access";
+export {
+  type Column,
+  columnOf,
+  type Part,
+  type PartId,
+  partsOf,
+  type Setting,
+} from "./access";
 export { attempt } from "./attempt";
 export {
   type Answer,
@@ -42,7 +49,6 @@ export {
   AppBlocked,
   AppRefused,
   describeError,
-  NeedsApproval,
   type Question,
   type QuestionChoice,
   ServiceAsks,
@@ -105,10 +111,14 @@ export { readClaims } from "./jwt";
 export type { KeyStore, Service } from "./key-store/key-store";
 export { pathPart } from "./path-part";
 export {
+  ALREADY,
+  count,
   describeChanges,
   type FieldChange,
+  lines,
   type Plan,
   planned,
+  refuse,
 } from "./plan";
 export { definePlannedTool, type PlannedTool } from "./planned";
 export {

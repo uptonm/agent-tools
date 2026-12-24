@@ -18,10 +18,11 @@ import {
 
 export const replyTool = defineServerTool("gmail", {
   name: "google_gmail_reply",
+  title: "Reply to a mail",
   description:
     "Answer an email, in its conversation. Goes to who sent it, or with all: true to everybody on it. Can't be undone. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z
     .strictObject({
       id: text().describe(

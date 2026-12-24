@@ -9,7 +9,7 @@ export const linkIssuesTool = definePreviewedTool({
   description:
     "Say how two Linear issues belong together. An issue that duplicates another one gets closed. Without confirm: true, it shows both issues and how they're linked now.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     issue: issueRef,
     relation: z

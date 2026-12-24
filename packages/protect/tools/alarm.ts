@@ -25,7 +25,7 @@ export const alarmTools = [
     name: "protect_arm_alarm",
     description: "Arm UniFi Protect's alarm. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can set off alarms",
     input: z.strictObject({ profile }),
     action: ({ profile }) => `arm the alarm "${profile}"`,
     ...planned(planArming),
@@ -35,7 +35,7 @@ export const alarmTools = [
     description:
       "Turn UniFi Protect's alarm off, also while it goes off. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Turns the alarm off",
     input: z.strictObject({
       profile: profile
         .optional()

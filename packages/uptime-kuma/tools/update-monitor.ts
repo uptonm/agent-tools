@@ -8,7 +8,7 @@ export const updateMonitorTool = defineKumaChange({
   description:
     "Change the name, address, interval or retries of an Uptime Kuma monitor. The rest stays. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Calls any address",
   input: z
     .strictObject({
       monitor,

@@ -1,4 +1,4 @@
-import { open, seal } from "../sealed";
+import { open, seal } from "../server/sealed";
 
 const LIFETIME_MS = 60 * 60 * 1000;
 

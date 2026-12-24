@@ -71,7 +71,7 @@ export const updateEventTool = defineServerTool("calendarEvents", {
   description:
     "Change a Google Calendar event, or its guests. What you leave out stays. With the ID of a whole series, all of it changes. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z
     .strictObject({
       eventId,

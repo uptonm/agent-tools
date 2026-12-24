@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { definePlannedTool } from "../cloudflare-tool";
+import { defineCloudflareChange } from "../cloudflare-tool";
 import {
   planRoute,
   planRouteChange,
@@ -32,12 +32,12 @@ const ignoreCertificate = onOff
   .describe("on for an https:// service that made its own certificate.");
 
 export const tunnelRouteTools = [
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_add_tunnel_route",
     description:
       "Let a Cloudflare Tunnel lead an address to a service at home. It also takes a DNS record, and an Access application if not everybody may open it. Without confirm: true, it says which of those are missing.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Opens your network",
     input: z.strictObject({
       tunnel,
       address,
@@ -53,12 +53,12 @@ export const tunnelRouteTools = [
         ignoresCertificate: isOn(ignoreCertificate),
       }),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_change_tunnel_route",
     description:
       "Change the service that a Cloudflare Tunnel leads an address to. Refuses the tunnel that Agent Tools itself needs. Without confirm: true, it shows the route as it is now and as it would be.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes a live address",
     input: z.strictObject({
       tunnel,
       address,
@@ -74,12 +74,12 @@ export const tunnelRouteTools = [
         ignoresCertificate: isOn(ignoreCertificate),
       }),
   }),
-  definePlannedTool({
+  defineCloudflareChange({
     name: "cloudflare_remove_tunnel_route",
     description:
       "Take an address out of a Cloudflare Tunnel, so nobody can open it through there. Refuses the tunnel that Agent Tools itself needs. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Takes an address offline",
     input: z.strictObject({ tunnel, address, path }),
     action: ({ tunnel, address }) =>
       `take ${address} out of the tunnel ${tunnel}`,

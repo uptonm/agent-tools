@@ -16,8 +16,7 @@ import {
   type OAuthClient,
   ToolError,
 } from "@agent-tools/internal";
-import { attempt } from "../../attempt";
-import { findConnector } from "../../check-connector";
+import { findConnector } from "../../calls/check-connector";
 import {
   challengeOf,
   createPending,
@@ -34,7 +33,8 @@ import {
   noteSetup,
   type SavedSetup,
 } from "../../db/home-box-setups";
-import { ownHost } from "../../own-address";
+import { attempt } from "../../server/attempt";
+import { ownHost } from "../../server/own-address";
 import { findUsableMachine, openPlan, type Plan } from "./plan";
 
 /**

@@ -8,7 +8,7 @@ export const cancelWorkflowTool = defineGithubChange({
   description:
     "Stop a GitHub Actions run that hasn't finished. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Stops what's running",
   input: z.strictObject({ run, repo }),
   action: ({ run, repo }) => `stop run ${run} ${inRepo(repo)}`,
   plan: ({ run, repo }, { client, repoFrom }) =>

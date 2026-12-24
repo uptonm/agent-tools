@@ -8,7 +8,7 @@ export const verifyDomainTool = defineVercelChange({
   description:
     "Ask Vercel to check again whether a project may have a domain, once its DNS record is there. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Changes a live address",
   input: z.strictObject({
     project: projectRef,
     domain: domain.describe("The domain, such as www.example.com."),

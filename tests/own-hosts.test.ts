@@ -20,7 +20,7 @@ function run(code: string, env: Record<string, string | undefined>) {
 
 test("without a domain of its own, the server says so instead of guessing", () => {
   const code = `
-    import { ownHosts } from "./own-hosts";
+    import { ownHosts } from "./calls/own-hosts";
     await ownHosts("user_owner").catch(({ code, message }) => console.log(code, message));`;
   for (const env of [
     {},
@@ -62,7 +62,7 @@ test.each(["auth.example.com/sign-in", "auth.example.com:443", "/sign-in"])(
   "when the sign-in page's address can't be read, the server doesn't go on without it: %s",
   (page) => {
     const code = `
-    import { ownHosts } from "./own-hosts";
+    import { ownHosts } from "./calls/own-hosts";
     await ownHosts("user_owner").catch(({ code, message }) => console.log(code, message));`;
     const env = {
       VERCEL_PROJECT_PRODUCTION_URL: "tools.example.com",
@@ -79,7 +79,7 @@ test("only a session from exactly the sign-in page is renewed without asking", (
     run(
       `
     import { NextRequest } from "next/server";
-    import { detourFor } from "./renew";
+    import { detourFor } from "./server/renew";
     const request = new NextRequest("https://tools.example.com/activity");
     try {
       console.log(detourFor(request, ${JSON.stringify(madeFor)}).headers.get("location"));

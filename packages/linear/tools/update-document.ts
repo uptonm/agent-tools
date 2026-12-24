@@ -9,7 +9,7 @@ export const updateDocumentTool = definePreviewedTool({
   description:
     "Replace the title or the whole text of a Linear document. Linear keeps the earlier versions in the document's history. Without confirm: true, it shows both as they are and as they would be.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       document: documentRef,

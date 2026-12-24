@@ -8,10 +8,14 @@ import {
   type ToolContext,
   ToolError,
   type ToolResult,
+  type ToolSummary,
 } from "@agent-tools/internal";
-import { attempt } from "../attempt";
+import { mayCall } from "../access/may-call";
 import type { AgentCaller } from "../auth/caller";
+import { logged } from "../calls/log-call";
+import { type FoundTool, findTool, runTool } from "../calls/run-tool";
 import { findAgent } from "../db/agents";
+import { startAndAlwaysAllow } from "../db/always-allow";
 import {
   endRequest,
   finishRequest,
@@ -22,12 +26,10 @@ import {
   tidyRequests,
 } from "../db/approvals";
 import { readPause } from "../db/pause";
-import type { ApprovalStatus } from "../db/schema";
+import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
-import { logged } from "../log-call";
-import { mayCall } from "../may-call";
-import { note } from "../note";
-import { type FoundTool, findTool, runTool } from "../run-tool";
+import { attempt } from "../server/attempt";
+import { note } from "../server/note";
 import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
 
@@ -37,13 +39,9 @@ import { describeCall } from "./describe-call";
 const TRIES_TO_FINISH = 5;
 
 /** What a call would do as things are now. */
-export interface Description {
-  readonly action: string;
-  readonly preview: string | undefined;
+export interface Description extends Partial<ToolSummary> {
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
-  /** Whether the agent's level or the tool makes it ask, whatever this call is about. */
-  readonly wouldAskAnyway: boolean;
 }
 
 /** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
@@ -81,9 +79,7 @@ async function describe(
   const seen = createHash("sha256")
     .update(JSON.stringify([found.tool.name, input, summary, question]))
     .digest("hex");
-  const { caller, connector, tool } = found;
-  const wouldAskAnyway = mayCall(caller, connector, tool) === "ask";
-  return { ...summary, seen, wouldAskAnyway };
+  return { ...summary, seen };
 }
 
 /**
@@ -149,10 +145,7 @@ async function run(
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(async () => {
       try {
-        return await runTool(userId, allowed, input, {
-          isApproved: true,
-          answer,
-        });
+        return await runTool(userId, allowed, input, answer);
       } catch (error) {
         if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
           undone = error;
@@ -185,6 +178,7 @@ async function decide(
   seen: string,
   /** What to send along, once it's certain that the owner saw this request with this question. */
   answerTo: (request: SavedRequest) => ToolContext["answer"] | "changed",
+  start: (request: SavedRequest) => Promise<string | undefined> = startRequest,
 ): Promise<Decision> {
   await tidyRequests();
   const request = await readRequest(userId, id);
@@ -199,10 +193,14 @@ async function decide(
   if (now !== seen) return { status: "changed" };
   const answer = answerTo(request);
   if (answer === "changed") return { status: "changed" };
-  const startedAt = await startRequest(request);
+  const startedAt = await start(request);
   if (!startedAt) return whyNotStarted(userId, id);
   return run(request, allowed, startedAt, answer);
 }
+
+/** A service's own question needs an answer, and not only a yes to the request. */
+const unlessAsked = ({ question }: SavedRequest) =>
+  question ? "changed" : undefined;
 
 /**
  * Runs the call, if it's still what the owner saw. `seen` comes from the
@@ -216,10 +214,19 @@ export const approve = (
   userId: string,
   id: string,
   seen: string,
+): Promise<Decision> => decide(userId, id, seen, unlessAsked);
+
+/**
+ * Approves a request, and sets its tool to Allow for its agent from then on.
+ * Both come from the saved request. It only counts while that still waits, so
+ * nothing is set by a press that comes too late, or by a second one.
+ */
+export const alwaysAllow = (
+  userId: string,
+  id: string,
+  seen: string,
 ): Promise<Decision> =>
-  decide(userId, id, seen, ({ question }) =>
-    question ? "changed" : undefined,
-  );
+  decide(userId, id, seen, unlessAsked, startAndAlwaysAllow);
 
 /**
  * Answers the service's own question about a request, with one of its choices.

@@ -5,12 +5,13 @@ import {
   ListRow,
   StatusIndicator,
 } from "@agent-tools/design-kit";
+import { findToolIn } from "../../../calls/run-tool";
 import { type listCalls, NO_END } from "../../../db/activity";
-import type { ApprovalStatus, Via } from "../../../db/schema";
-import { findToolIn } from "../../../run-tool";
+import type { Via } from "../../../db/schema/activity";
+import type { ApprovalStatus } from "../../../db/schema/approvals";
+import { ago, durationOf } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { deedOf, wordsOf } from "../../../services/words";
-import { ago, durationOf } from "../../../time";
 import { Address, Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
 

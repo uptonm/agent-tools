@@ -34,7 +34,7 @@ async function check(
     VERCEL_PROJECT_PRODUCTION_URL: APP_HOST,
     ...changes,
   };
-  const child = Bun.spawn([process.execPath, "check-clerk.ts"], {
+  const child = Bun.spawn([process.execPath, "server/check-clerk.ts"], {
     cwd: join(import.meta.dir, "../apps/mcp"),
     env: {
       PATH: process.env.PATH,

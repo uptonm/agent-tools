@@ -14,7 +14,7 @@ export const OFFERS_CHANGES = true as boolean;
 const offered = (tools: readonly Tool[], changes: readonly Tool[]) =>
   OFFERS_CHANGES ? [...tools, ...changes] : tools;
 
-/** The only connector with several levels: an agent that plans a day has no need for the mail. */
+/** The only connector with several parts: an agent that plans a day has no need for the mail. */
 export const parts: readonly [Part, ...Part[]] = [
   {
     id: "google/gmail",

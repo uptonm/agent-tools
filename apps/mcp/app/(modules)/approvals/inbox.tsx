@@ -9,6 +9,7 @@ import {
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { listWaiting } from "../../../approvals/decide";
+import { findToolIn } from "../../../calls/run-tool";
 import {
   listEnded,
   listRequests,
@@ -18,10 +19,9 @@ import {
 } from "../../../db/approvals";
 import { readPause } from "../../../db/pause";
 import { PageHeader } from "../../../design/page-header";
-import { findToolIn } from "../../../run-tool";
+import { agoAfter } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
-import { agoAfter } from "../../../time";
 import { Address, Name, UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";
@@ -55,7 +55,7 @@ export async function Inbox({
         <PageHeader title="Approvals" />
         <div className={styles.nothing}>
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
-            Agents ask here before they change something.
+            An agent asks here before it uses what you set to Ask.
           </EmptyState>
         </div>
       </>

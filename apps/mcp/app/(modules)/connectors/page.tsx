@@ -1,8 +1,8 @@
 import { Button } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
+import { offeredConnectors } from "../../../calls/offered";
 import { pickUpConnection } from "../../../connect/installed";
 import { PageHeader } from "../../../design/page-header";
-import { offeredConnectors } from "../../../offered";
 import { Connected } from "./connected";
 import { listEntries } from "./entries";
 import { readNotice } from "./notice";

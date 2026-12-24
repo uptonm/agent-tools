@@ -18,7 +18,7 @@ import {
 import { isOutdated } from "../../../home-box/request";
 import { findGuard } from "../../../home-box/send";
 import { type HomeBoxState, readHomeBox } from "../../../home-box/state";
-import { ago } from "../../../time";
+import { ago } from "../../../server/time";
 import { checkBox, remove } from "./actions";
 import { CheckButton } from "./check-button";
 import { NotAnswering, Online } from "./devices";

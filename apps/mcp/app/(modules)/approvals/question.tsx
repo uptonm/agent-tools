@@ -4,7 +4,7 @@ import type { SavedRequest } from "../../../db/approvals";
 import { OneOf } from "../../../design/one-of";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { agoAfter } from "../../../time";
+import { agoAfter } from "../../../server/time";
 import { ButtonWords, Untrusted } from "../../untrusted";
 import { answerRequest } from "./actions";
 import { Deny } from "./deny";
@@ -25,7 +25,7 @@ export const QuestionCard = ({
     <p>
       {isApproved
         ? `You approved this. ${from} wants your answer as well before it does it.`
-        : `This agent may do this without asking, but ${from} wants your answer first.`}{" "}
+        : `This is on Allow for this agent, but ${from} wants your answer first.`}{" "}
       It asked {agoAfter(askedAt)}. Nothing was changed yet.
     </p>
     {message && (

@@ -3,7 +3,7 @@ import type { Caller } from "../apps/mcp/auth/caller";
 
 /** A real MCP client for the app's own server, in this process. Import it after the settings are in place. */
 export async function connectAs(caller: Caller) {
-  const { createMcpServer } = await import("../apps/mcp/mcp-server");
+  const { createMcpServer } = await import("../apps/mcp/calls/mcp-server");
   const [ours, theirs] = InMemoryTransport.createLinkedPair();
   await createMcpServer(caller).connect(theirs);
   const client = new Client({ name: "test", version: "0.0.0" });

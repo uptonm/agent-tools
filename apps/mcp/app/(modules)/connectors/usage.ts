@@ -1,6 +1,8 @@
-import { type Connector, partsOf } from "@agent-tools/internal";
+import type { Connector } from "@agent-tools/internal";
+import { mayCall } from "../../../access/may-call";
 import { listLastCalls } from "../../../db/activity";
 import { listAgents } from "../../../db/agents";
+import { isIn } from "../agents/permissions";
 
 export interface Usage {
   /** How many agents may use it. Machines may use everything, so they aren't counted. */
@@ -16,10 +18,16 @@ export async function readUsage(
     listAgents(userId),
     listLastCalls(userId),
   ]);
-  const connected = agents.filter(({ disconnectedAt }) => !disconnectedAt);
+  const callers = agents.filter(isIn).map(({ permissions }) => ({
+    kind: "agent" as const,
+    isWaiting: false,
+    permissions,
+  }));
   return (connector) => ({
-    agents: connected.filter(({ levels }) =>
-      partsOf(connector).some(({ id }) => (levels.get(id) ?? "off") !== "off"),
+    agents: callers.filter((caller) =>
+      connector.tools.some(
+        (tool) => mayCall(caller, connector, tool) !== "refuse",
+      ),
     ).length,
     // The newest call comes first.
     lastUsedAt: lastCalls.find(({ tool }) =>

@@ -18,7 +18,7 @@ import {
   planPortProfile,
 } from "../operations/ports";
 import { planWifiPassword, planWifiSwitch } from "../operations/wifi";
-import { definePlannedTool, defineUnifiTool } from "../unifi-tool";
+import { defineUnifiChange, defineUnifiTool } from "../unifi-tool";
 import { deviceRef, newName, onOff, portNumber, text } from "./inputs";
 
 /** Wi-Fi, names at home, switch ports and UniFi's own devices. */
@@ -28,22 +28,22 @@ const wifiRef = text().describe(
 );
 
 const wifiTools = [
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_switch_wlan",
     description:
       "Turn a UniFi Wi-Fi network on or off. Off disconnects everything on it. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Takes the network offline",
     input: z.strictObject({ wlan: wifiRef, state: onOff }),
     action: ({ wlan, state }) => `turn the Wi-Fi network ${wlan} ${state}`,
     plan: ({ wlan, state }, context) => planWifiSwitch(context, wlan, state),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_change_wlan_password",
     description:
       "Set a new password for a UniFi Wi-Fi network. Everything on it has to connect again with the new one. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Locks devices out",
     secretInputs: ["password"],
     input: z.strictObject({
       wlan: wifiRef,
@@ -78,12 +78,12 @@ const nameTools = [
     input: z.strictObject({}),
     run: (_input, client) => listDnsNames(client),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_create_dns_name",
     description:
       "Make a name lead to an address at home (local DNS). It only works on the home network. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes a live address",
     input: z.strictObject({
       name: text()
         .regex(HOST_NAME, "A full name, such as nas.home.arpa.")
@@ -95,12 +95,12 @@ const nameTools = [
     action: ({ name, leadsTo }) => `make ${name} lead to ${leadsTo} at home`,
     plan: (input, context) => planDnsName(context, input),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_delete_dns_name",
     description:
       "Delete a name that UniFi answers for at home. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Takes an address offline",
     input: z.strictObject({
       id: text().describe("The name's ID, from unifi_list_dns_names."),
     }),
@@ -110,12 +110,12 @@ const nameTools = [
 ];
 
 const portTools = [
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_set_port_profile",
     description:
       "Give a UniFi switch port another profile, which decides its network and VLANs. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can cut devices off",
     input: z.strictObject({
       device: deviceRef,
       port: portNumber,
@@ -128,12 +128,12 @@ const portTools = [
     plan: ({ device, port, profile }, context) =>
       planPortProfile(context, device, port, profile),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_set_port_power",
     description:
       "Turn the power (PoE) of a UniFi switch port on or off. Off turns off what it powers, until it's on again. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Cuts the power",
     input: z.strictObject({
       device: deviceRef,
       port: portNumber,
@@ -147,32 +147,32 @@ const portTools = [
 ];
 
 const equipmentTools = [
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_update_device",
     description:
       "Install the firmware update that UniFi has for an access point, switch or gateway. Everything connected through it goes offline for minutes. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Takes the network offline",
     input: z.strictObject({ device: deviceRef }),
     action: ({ device }) => `update the firmware of ${device}`,
     plan: ({ device }, context) => planFirmware(context, device),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_rename_device",
     description:
       "Change what UniFi calls an access point, switch or gateway. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: false,
+    careful: false,
     input: z.strictObject({ device: deviceRef, name: newName }),
     action: ({ device, name }) => `rename ${device} to ${name}`,
     plan: ({ device, name }, context) => planDeviceName(context, device, name),
   }),
-  definePlannedTool({
+  defineUnifiChange({
     name: "unifi_set_device_light",
     description:
       "Turn the light on a UniFi access point or switch on or off, or leave it to the site's setting. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: false,
+    careful: false,
     input: z.strictObject({
       device: deviceRef,
       light: z.enum(LIGHT).describe("default follows the site's setting."),
@@ -185,7 +185,7 @@ const equipmentTools = [
     description:
       "Make the light on a UniFi access point, switch or gateway flash, to find it. Nothing goes offline. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: false,
+    careful: false,
     input: z.strictObject({
       device: deviceRef,
       state: onOff.default("on").describe("off stops the flashing."),

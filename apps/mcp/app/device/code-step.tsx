@@ -6,7 +6,7 @@ import { useFormStatus } from "react-dom";
 import { LonePage } from "../../design/lone-page";
 import { SubmitButton } from "../../design/submit-button";
 import { AccountInUse } from "../../frame/account-actions";
-import { LETTERS } from "../../machine-code";
+import { LETTERS } from "../../server/machine-code";
 import { findRequest } from "./actions";
 import { AnswerButton } from "./answer-button";
 import styles from "./code-step.module.css";

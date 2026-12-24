@@ -4,6 +4,7 @@ import {
   Card,
   CopyField,
   DescriptionList,
+  ExternalLinkButton,
   GroupedList,
   InlineCode,
   ListRow,
@@ -18,13 +19,14 @@ import { Page, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { ago } from "../../../time";
+import { ago } from "../../../server/time";
 import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
 import { disconnect, pause } from "./actions";
-import { type Agent, isIn, isWaiting, itemsOf } from "./levels";
+import { addToClaude } from "./add-to-claude";
 import styles from "./page.module.css";
 import { Paused } from "./paused";
+import { type Agent, isIn, isWaiting, itemsOf } from "./permissions";
 import { PresetList } from "./presets/preset-list";
 import { ReturnsTo } from "./returns-to";
 import { Section, Sections } from "./sections";
@@ -127,7 +129,7 @@ export default async function Agents() {
   );
 }
 
-/** One that signed in and has no levels yet. They're chosen on its own page. */
+/** One that signed in and may do nothing yet. The owner chooses on its own page. */
 const Waiting = ({
   agent: { id, name, returnsTo, approvedAt },
 }: {
@@ -152,7 +154,7 @@ const Waiting = ({
         </SubmitButton>
       </form>
       <Button size="lg" variant="primary" href={`/agents/${id}`}>
-        Choose levels
+        Choose settings
       </Button>
     </div>
   </Card>
@@ -197,6 +199,13 @@ const Connect = ({ isFirst = false }: { isFirst?: boolean }) => (
       <ol>
         <li>
           <b>Give it this address</b>
+          <p>For Claude, one button does it. Claude shows you what it adds.</p>
+          <div className={styles.add}>
+            <ExternalLinkButton href={addToClaude()}>
+              Add to Claude
+            </ExternalLinkButton>
+          </div>
+          <p>For all others, copy it.</p>
           <CopyField label="Address" value={mcpAddress()} />
         </li>
         <li>

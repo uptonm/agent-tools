@@ -1,0 +1,54 @@
+import type { Setting } from "@agent-tools/internal";
+import { OFF, type Permissions, settingOf } from "../../../access/permissions";
+import type { PermissionItem } from "./permission-rows";
+import { COLUMNS } from "./permission-words";
+
+export interface Differences {
+  readonly columns: readonly {
+    readonly label: string;
+    readonly before: Setting;
+    readonly after: Setting;
+  }[];
+  /** How many tools are custom in another way, or no longer. */
+  readonly tools: number;
+}
+
+/** What's different for one connector. */
+export const differencesIn = (
+  { id, tools }: PermissionItem,
+  before: Permissions,
+  after: Permissions,
+): Differences => ({
+  columns: COLUMNS.map(({ column, label }) => ({
+    label,
+    before: (before.columns.get(id) ?? OFF)[column],
+    after: (after.columns.get(id) ?? OFF)[column],
+  })).filter((each) => each.before !== each.after),
+  tools: tools.filter(
+    ({ name }) => before.tools.get(name) !== after.tools.get(name),
+  ).length,
+});
+
+/** The names of the tools that don't follow their column, and of those among them that are on while it's off. */
+export function customIn(
+  { id, tools }: PermissionItem,
+  permissions: Permissions,
+): { custom: readonly string[]; stillOn: readonly string[] } {
+  const columns = permissions.columns.get(id) ?? OFF;
+  const custom = tools.filter(({ name }) => permissions.tools.has(name));
+  const stillOn = custom.filter(
+    ({ name, column }) =>
+      columns[column] === "off" && permissions.tools.get(name) !== "off",
+  );
+  const names = (some: typeof tools) => some.map(({ name }) => name);
+  return { custom: names(custom), stillOn: names(stillOn) };
+}
+
+/** Whether there's nothing of it that the agent gets. */
+export const isOff = (
+  { id, tools }: PermissionItem,
+  permissions: Permissions,
+): boolean =>
+  tools.every(
+    ({ name, column }) => settingOf(permissions, id, column, name) === "off",
+  );

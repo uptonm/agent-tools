@@ -6,10 +6,11 @@ import { savable } from "./inputs";
 
 export const saveTool = defineSpotifyTool({
   name: "spotify_save",
+  title: "Save to my library",
   description:
     "Like songs, save albums and follow artists on my Spotify. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ items: savable }),
   action: ({ items }) => `save ${items.join(", ")} on Spotify`,
   preview: async ({ items }, { client }) =>

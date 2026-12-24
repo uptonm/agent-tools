@@ -9,7 +9,7 @@ export const createReleaseTool = defineGithubChange({
   description:
     "Publish a release in a GitHub repo, or save it as a draft. Adds the tag when it isn't there yet. Without confirm: true, it shows which commit that would be.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Goes out to others",
   input: z.strictObject({
     tag: text()
       .refine(isTagName, "Must be the name of a tag.")

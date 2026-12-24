@@ -2,19 +2,28 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { catalog, connectors } from "@agent-tools/catalog";
 import {
+  type Column,
   type Connector,
+  columnOf,
   defineTool,
-  type Level,
   partsOf,
-  type Service,
+  type Setting,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { mayCall, mayHear } from "../apps/mcp/access/may-call";
+import {
+  type Change,
+  change,
+  NOTHING,
+  type Permissions,
+} from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller, Caller } from "../apps/mcp/auth/caller";
-import { mayCall } from "../apps/mcp/may-call";
 import { startInProcess } from "./app-in-process";
+import { ASKED_ON_ALLOW } from "./asked-on-allow";
+import { columnsOf, inShort } from "./columns-of";
 import { OWNER } from "./fake-clerk";
-import { levelsOf } from "./part-levels";
 
 // What an agent may do, through the one function that runs tools, on a real Postgres.
 
@@ -24,7 +33,7 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 
 /** After the settings are in place. */
 async function loadApp() {
-  const { callTool } = await import("../apps/mcp/call-tool");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
   const agents = await import("../apps/mcp/db/agents");
   const { listCalls } = await import("../apps/mcp/db/activity");
   return { callTool, ...agents, listCalls };
@@ -37,7 +46,7 @@ beforeAll(async () => {
 
 afterAll(() => stop());
 
-/** An agent that the owner allowed, without any level. */
+/** An agent that the owner allowed, with everything off. */
 async function addAgent(userId = OWNER): Promise<string> {
   const { rows } = await database.query(
     "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Muse', 'https://agent.example/callback', now()) returning id",
@@ -60,68 +69,134 @@ async function errorOf(caller: Caller, name: string): Promise<string> {
   return result.ok ? "ok" : result.error.code;
 }
 
-const agentWith = (service: Service, level?: Level): AgentCaller => ({
+const agentWith = (permissions: Permissions): AgentCaller => ({
   kind: "agent",
   userId: OWNER,
   agentId: "agent",
   isWaiting: false,
   isPaused: false,
-  levels: new Map(level && levelsOf(service, level)),
+  permissions,
   toolList: "auto",
 });
 
-const LEVELS = [
-  ["off", "refuse", "refuse", "refuse"],
-  ["read", "run", "refuse", "refuse"],
-  ["ask", "run", "ask", "ask"],
-  ["allow", "run", "run", "ask"],
-  // Such as a connector that was added after the approval.
-  [undefined, "refuse", "refuse", "refuse"],
-  // What a newer version of the app saved, before a rollback.
-  ["all" as Level, "refuse", "refuse", "refuse"],
+const SETTINGS = [
+  ["off", "refuse"],
+  ["ask", "ask"],
+  ["allow", "run"],
 ] as const;
 
-test.each(LEVELS)(
-  "at %p, looking is %p, changing is %p, and a change that always asks is %p",
-  (level, look, change, risky) => {
-    for (const connector of connectors) {
-      const caller = agentWith(connector.service, level);
-      for (const tool of connector.tools) {
-        const changing = tool.alwaysAsks ? risky : change;
-        const expected = tool.effect === "read" ? look : changing;
-        const answer = mayCall(caller, connector, tool);
-        expect([tool.name, answer]).toEqual([tool.name, expected]);
+const everyTool = connectors.flatMap((connector) =>
+  partsOf(connector).flatMap((part) =>
+    part.tools.map((tool) => ({ connector, part: part.id, tool })),
+  ),
+);
+
+test("without a setting, every tool is off, also of a connector that came later", () => {
+  for (const { connector, tool } of everyTool) {
+    expect(mayCall(agentWith(NOTHING), connector, tool)).toBe("refuse");
+  }
+});
+
+test.each([...SETTINGS])(
+  "a column on %p is %p for each of its tools, whatever they do, and for nothing else",
+  (setting, verdict) => {
+    for (const { id, tools } of connectors.flatMap(partsOf)) {
+      for (const column of ["reads", "writes"] as const) {
+        const agent = agentWith(change(NOTHING, { part: id, column, setting }));
+        const its = tools.filter((tool) => columnOf(tool) === column);
+        for (const { connector, tool } of everyTool) {
+          const expected = its.includes(tool) ? verdict : "refuse";
+          const answer = mayCall(agent, connector, tool);
+          expect([tool.name, answer]).toEqual([tool.name, expected]);
+        }
       }
     }
   },
 );
 
-test("a level counts for its own connector only, and never for a machine", () => {
-  const machine = { kind: "machine", userId: OWNER, machineId: "m" } as const;
-  const parts = connectors.flatMap(partsOf);
-  for (const { id } of parts) {
-    const caller: AgentCaller = {
-      ...agentWith("linear"),
-      levels: new Map([[id, "allow"]]),
-    };
-    const usable = connectors.flatMap((connector) =>
-      connector.tools.filter(
-        (tool) => mayCall(caller, connector, tool) !== "refuse",
-      ),
-    );
-    const its = parts.find((part) => part.id === id)?.tools ?? [];
-    expect(usable.map(({ name }) => name).sort()).toEqual(
-      its.map(({ name }) => name).sort(),
-    );
-  }
-  for (const connector of connectors) {
-    for (const tool of connector.tools) {
-      expect(mayCall(machine, connector, tool)).toBe("run");
+test("a tool's own setting counts before its column's, whatever that is, and only for that tool", () => {
+  for (const { connector, part, tool } of everyTool) {
+    for (const [own, verdict] of SETTINGS) {
+      for (const [setting, others] of SETTINGS) {
+        const both: Change[] = (["reads", "writes"] as const).map((column) => ({
+          part,
+          column,
+          setting,
+        }));
+        const agent = agentWith(
+          change(NOTHING, { tool: tool.name, setting: own }, ...both),
+        );
+        expect(mayCall(agent, connector, tool)).toBe(verdict);
+        const other = connector.tools.find(
+          (each) =>
+            each !== tool &&
+            everyTool.some((one) => one.tool === each && one.part === part),
+        );
+        if (other) expect(mayCall(agent, connector, other)).toBe(others);
+      }
     }
   }
 });
 
-test("a connector without a default doesn't build, and neither does a change that doesn't say if it always asks", () => {
+test("a tool that's put back follows its column again", () => {
+  const place = { part: "linear", column: "writes" } as const;
+  const set = change(
+    NOTHING,
+    { ...place, setting: "allow" },
+    { tool: "linear_delete_issue", setting: "off" },
+  );
+  expect(inShort(set)).toEqual({
+    linear: "off/allow",
+    linear_delete_issue: "off",
+  });
+  const back = change(set, {
+    tool: "linear_delete_issue",
+    setting: undefined,
+  });
+  expect(inShort(back)).toEqual({ linear: "off/allow" });
+});
+
+test("nothing holds back a machine or lets in an agent that waits", () => {
+  const machine = { kind: "machine", userId: OWNER, machineId: "m" } as const;
+  const all = change(
+    NOTHING,
+    ...connectors.flatMap(({ service }) =>
+      columnsOf(service, "allow", "allow"),
+    ),
+  );
+  const waiting = { ...agentWith(all), isWaiting: true };
+  for (const { connector, tool } of everyTool) {
+    expect(mayCall(machine, connector, tool)).toBe("run");
+    expect(mayHear(machine, connector, tool)).toBe(true);
+    expect(mayCall(waiting, connector, tool)).toBe("refuse");
+  }
+});
+
+test("a write tells what's there only to an agent that every read next to it answers at once", () => {
+  for (const { id, tools } of connectors.flatMap(partsOf)) {
+    const connector = connectors.find((each) =>
+      each.tools.some(({ name }) => name === tools[0]?.name),
+    );
+    const write = tools.find(({ effect }) => effect !== "read");
+    const reads = tools.filter(({ effect }) => effect === "read");
+    if (!connector || !write) throw new Error(`${id} has no write.`);
+    const hears = (...changes: Change[]) =>
+      mayHear(agentWith(change(NOTHING, ...changes)), connector, write);
+    const at = (column: Column, setting: Setting) =>
+      ({ part: id, column, setting }) as const;
+    expect(hears(at("reads", "allow"))).toBe(true);
+    expect(hears(at("writes", "allow"))).toBe(false);
+    expect(hears(at("reads", "ask"), at("writes", "allow"))).toBe(false);
+    for (const { name } of reads) {
+      const isOut = (["off", "ask"] as const).map((setting) =>
+        hears(at("reads", "allow"), { tool: name, setting }),
+      );
+      expect([name, ...isOut]).toEqual([name, false, false]);
+    }
+  }
+});
+
+test("a connector without a default doesn't build, and neither does a change without its careful words", () => {
   const [connector] = connectors;
   if (!connector) throw new Error("There are no connectors.");
   const { access: _, ...withoutDefault } = connector;
@@ -137,18 +212,18 @@ test("a connector without a default doesn't build, and neither does a change tha
     action: () => "do something",
     run: async () => ({}),
   });
-  // @ts-expect-error: looking never asks.
+  // @ts-expect-error: only a change has them.
   defineTool({
     name: "linear_peek",
     description: "",
     effect: "read",
-    alwaysAsks: true,
+    careful: "Shows a lot",
     input: z.strictObject({}),
     run: async () => ({}),
   });
 });
 
-test("every tool has one level, and only Google's have three", () => {
+test("every tool belongs to one connector, and only Google counts as three", () => {
   const several = connectors.filter(({ access }) => typeof access !== "string");
   expect(several.map(({ service }) => service)).toEqual(["google"]);
   const parts = connectors.flatMap(partsOf);
@@ -166,14 +241,88 @@ test("every tool has one level, and only Google's have three", () => {
 
 /**
  * All that a new agent changes without asking: issues in a workspace that's
- * the owner's alone, lights, and what the speakers play. In a connector that
- * starts at `allow`, a new tool runs without asking from its first day, also for
- * agents that are already in. So it always asks, unless it's as harmless as these.
+ * the owner's alone, the home without its locks, covers and whatever could
+ * reach them, and what plays there. In a connector that starts on Allow, a new
+ * tool runs without asking from its first day, also for agents that are already
+ * in. So look at each new line here: `startOnAsk` keeps one out for new agents.
  */
 const WITHOUT_ASKING = [
+  "assistant_activate_scene",
+  "assistant_add_todo_item",
+  "assistant_control_climate",
+  "assistant_control_light",
+  "assistant_control_switch",
+  "assistant_create_calendar_event",
+  "assistant_remove_todo_item",
+  "assistant_send_notification",
+  "assistant_set_helper",
+  "assistant_set_state",
+  "assistant_switch_automation",
+  "assistant_update_todo_item",
+  "linear_archive_issue",
+  "linear_attach_link",
+  "linear_comment_on_issue",
+  "linear_create_document",
+  "linear_create_issue",
+  "linear_create_label",
+  "linear_create_project",
+  "linear_link_issues",
+  "linear_restore_issue",
+  "linear_unlink_issues",
+  "linear_update_comment",
+  "linear_update_document",
+  "linear_update_issue",
+  "linear_update_project",
+];
+
+/** Where nothing asks, because the owner expects music on Allow to play. */
+const NEVER_ASK = ["sonos", "spotify"];
+
+test("a new agent asks before every change that isn't in the list", () => {
+  const agent = agentWith(standard());
+  const runs = connectors.flatMap((connector) =>
+    connector.tools.filter(
+      (tool) =>
+        tool.effect !== "read" && mayCall(agent, connector, tool) === "run",
+    ),
+  );
+  const ofMusic = catalog.filter(
+    ({ name, effect }) =>
+      effect !== "read" && NEVER_ASK.includes(name.split("_")[0] ?? ""),
+  );
+  expect(runs.map(({ name }) => name).sort()).toEqual(
+    [...WITHOUT_ASKING, ...ofMusic.map(({ name }) => name)].sort(),
+  );
+});
+
+/**
+ * The changes with nothing to be careful about. Whoever adds a tool that
+ * changes something has to put it here, or give it its few words.
+ */
+const WITHOUT_WORDS = [
   "assistant_add_todo_item",
   "assistant_control_light",
   "assistant_update_todo_item",
+  "beszel_create_alert",
+  "beszel_rename_system",
+  "beszel_resume_system",
+  "cloudflare_set_development_mode",
+  "discord_add_reaction",
+  "discord_remove_reaction",
+  "github_create_branch",
+  "github_create_issue",
+  "github_create_pr",
+  "github_label_issue",
+  "github_update_issue",
+  "github_update_pr",
+  "github_write_file",
+  "google_drive_copy_file",
+  "google_drive_create_doc",
+  "google_drive_create_folder",
+  "google_drive_create_sheet",
+  "google_drive_upload_file",
+  "google_gmail_create_draft",
+  "google_gmail_create_label",
   "linear_archive_issue",
   "linear_attach_link",
   "linear_comment_on_issue",
@@ -207,124 +356,130 @@ const WITHOUT_ASKING = [
   "sonos_set_sleep_timer",
   "sonos_set_volume",
   "sonos_ungroup_all_rooms",
+  "spotify_add_to_queue",
+  "spotify_create_playlist",
+  "spotify_move_playback",
+  "spotify_pause",
+  "spotify_play",
+  "spotify_save",
+  "spotify_set_volume",
+  "spotify_skip_next",
+  "spotify_skip_previous",
+  "unifi_locate_device",
+  "unifi_rename_device",
+  "unifi_set_device_light",
+  "uptime-kuma_resume_monitor",
 ];
 
-test("a new agent asks before every change that is not harmless and easy to undo", () => {
-  const levels = new Map(
-    connectors.flatMap(partsOf).map(({ id, startsWith }) => [id, startsWith]),
+const changes = catalog.filter(({ effect }) => effect !== "read");
+
+test("every change says why to be careful with it, or is in the list of those that don't", () => {
+  const without = changes.filter(({ careful }) => !careful);
+  expect(without.map(({ name }) => name).sort()).toEqual(WITHOUT_WORDS);
+  for (const { name, careful } of changes) {
+    if (!careful) continue;
+    const words = careful.split(" ").length;
+    expect({ name, careful, isShort: words <= 5 }).toEqual({
+      ...{ name, careful, isShort: true },
+    });
+    expect(careful).toMatch(/^[A-Z][^.]+$/);
+  }
+});
+
+test("what asked each time before still has its words", () => {
+  const silent = changes.filter(
+    ({ name, careful }) => ASKED_ON_ALLOW.has(name) && !careful,
   );
-  const agent: AgentCaller = { ...agentWith("linear"), levels };
-  const runs = connectors.flatMap((connector) =>
-    connector.tools.filter(
-      (tool) =>
-        tool.effect !== "read" && mayCall(agent, connector, tool) === "run",
-    ),
-  );
-  expect(runs.map(({ name }) => name).sort()).toEqual(WITHOUT_ASKING);
+  expect(silent.map(({ name }) => name)).toEqual([]);
 });
 
 /** Verbs of what can't be undone, reaches others, costs money, goes live, or lets somebody in. */
 const SERIOUS =
   /_(delete|purge|send|reply|forward|merge|promote|redeploy|roll_back|unlock|open|authorize|block|unblock|pause_project|transfer|publish|invite|share|buy|pay|trash|revoke)(_|$)/;
 
-/** The one that doesn't, because the owner said so on December 24, 2026. At `ask` it does. */
-const SERIOUS_WITHOUT_ASKING = ["github_merge_pr"];
-
-test("what deletes, sends, pays, opens or goes live always asks", () => {
-  const without = catalog.filter(
-    ({ name, effect, alwaysAsks }) =>
-      effect !== "read" && SERIOUS.test(name) && !alwaysAsks,
+test("what deletes, sends, pays, opens or goes live has careful words", () => {
+  const without = changes.filter(
+    ({ name, careful }) => SERIOUS.test(name) && !careful,
   );
-  expect(without.map(({ name }) => name)).toEqual(SERIOUS_WITHOUT_ASKING);
+  expect(without.map(({ name }) => name)).toEqual([]);
 });
 
-/** What an agent with GitHub on `allow` does without asking: the work on code, up to a merge. */
-const GITHUB_WITHOUT_ASKING = [
-  "github_assign_issue",
-  "github_comment_on_issue",
-  "github_comment_on_pr",
-  "github_create_branch",
-  "github_create_issue",
-  "github_create_pr",
-  "github_label_issue",
-  "github_merge_pr",
-  "github_rerun_workflow",
-  "github_review_pr",
-  "github_update_issue",
-  "github_update_pr",
-  // It asks for a file that goes straight onto the default branch.
-  "github_write_file",
-];
-
-test("on allow, work on code doesn't ask, and what's left of GitHub does", () => {
-  const changes = catalog.filter(
-    ({ name, effect }) => name.startsWith("github_") && effect !== "read",
-  );
-  const [asks, runs] = [true, false].map((always) =>
-    changes
-      .filter(({ alwaysAsks }) => alwaysAsks === always)
-      .map(({ name }) => name)
-      .sort(),
-  );
-  expect(runs).toEqual(GITHUB_WITHOUT_ASKING);
-  expect(asks).toEqual([
-    "github_cancel_workflow",
-    "github_create_release",
-    "github_delete_branch",
-    "github_start_workflow",
-  ]);
+test("what a connector names to start on Ask is a change that it has", () => {
+  for (const { id, tools, startOnAsk = [] } of connectors.flatMap(partsOf)) {
+    const names = tools
+      .filter(({ effect }) => effect !== "read")
+      .map(({ name }) => name);
+    for (const name of startOnAsk) {
+      expect([id, names.includes(name) && name]).toEqual([id, name]);
+    }
+  }
 });
 
-test("looking never asks, whatever it shows, and every change says what it does", () => {
+test("a look has no careful words, and every change says what it does", () => {
   const looks = catalog.filter(({ effect }) => effect === "read");
   expect(looks.length).toBeGreaterThan(100);
-  for (const { name, alwaysAsks, hasPreview, actionOf } of looks) {
-    expect({ name, alwaysAsks, hasPreview, actionOf }).toEqual({
-      ...{ name, alwaysAsks: false, hasPreview: false },
+  for (const { name, careful, hasPreview, actionOf } of looks) {
+    expect({ name, careful, hasPreview, actionOf }).toEqual({
+      ...{ name, careful: undefined, hasPreview: false },
       actionOf: undefined,
     });
   }
-  const silent = catalog.filter(
-    ({ effect, actionOf }) => effect !== "read" && !actionOf,
-  );
-  expect(silent).toEqual([]);
+  expect(changes.filter(({ actionOf }) => !actionOf)).toEqual([]);
 });
 
-test("a changed level and a disconnect count from the next call", async () => {
+test("a changed setting and a disconnect count from the next call", async () => {
   const id = await addAgent();
   const call = async (name: string) => errorOf(await callerFor(id), name);
 
+  const set = (reads: Setting, writes: Setting, ...more: Change[]) =>
+    app.changePermissions(
+      OWNER,
+      id,
+      ...columnsOf("linear", reads, writes),
+      ...more,
+    );
+
   expect(await call("linear_get_issue")).toBe("not_allowed");
-  await app.setLevels(OWNER, id, [["linear", "read"]]);
+  await set("allow", "off");
   expect(await call("linear_get_issue")).toBe("invalid_input");
   expect(await call("linear_create_issue")).toBe("not_allowed");
 
-  await app.setLevels(OWNER, id, [["linear", "allow"]]);
+  await set("allow", "allow");
   expect(await call("linear_create_issue")).toBe("invalid_input");
   // The owner isn't asked about a call that can't work.
-  await app.setLevels(OWNER, id, [["linear", "ask"]]);
+  await set("ask", "ask");
+  expect(await call("linear_get_issue")).toBe("invalid_input");
   expect(await call("linear_create_issue")).toBe("invalid_input");
-  await app.setLevels(OWNER, id, [["linear", "off"]]);
+  await set("allow", "allow", { tool: "linear_get_issue", setting: "off" });
   expect(await call("linear_get_issue")).toBe("not_allowed");
+  expect(await call("linear_list_teams")).toBe("invalid_input");
+  // The column changes, and the tool stays as it is.
+  await set("ask", "off");
+  expect(await call("linear_get_issue")).toBe("not_allowed");
+  expect(await call("linear_create_issue")).toBe("not_allowed");
 
   await app.disconnectAgent(OWNER, id);
   expect(await app.findAgent(OWNER, id)).toBeUndefined();
-  await app.setLevels(OWNER, id, [["linear", "allow"]]);
+  await set("allow", "allow");
   const { rows } = await database.query(
-    "select level from agent_part_levels where agent_id = $1 and part = 'linear'",
+    "select reads, writes from agent_columns where agent_id = $1 and part = 'linear'",
     [id],
   );
-  expect(rows).toEqual([{ level: "off" }]);
+  expect(rows).toEqual([{ reads: "ask", writes: "off" }]);
 });
 
 test("another user can't find, change or disconnect an agent", async () => {
   const id = await addAgent("user_other");
   expect(await app.findAgent(OWNER, id)).toBeUndefined();
-  await app.setLevels(OWNER, id, [["linear", "allow"]]);
+  await app.changePermissions(
+    OWNER,
+    id,
+    ...columnsOf("linear", "allow", "allow"),
+  );
   await app.disconnectAgent(OWNER, id);
   expect(await app.findAgent("user_other", id)).toMatchObject({
     agentId: id,
-    levels: new Map(),
+    permissions: NOTHING,
   });
 });
 

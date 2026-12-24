@@ -35,12 +35,10 @@ const toolOf = (name: string) => {
   return tool;
 };
 
-/** As the owner, or with their yes. */
-const run = (name: string, input: object, saved: object, isApproved = true) =>
+const run = (name: string, input: object, saved: object) =>
   toolOf(name).run(input, {
     userId: "user_owner",
     keys: { read: async () => ({ ...saved }) },
-    isApproved,
   });
 
 /** What a call without a yes says. It must change nothing. */
@@ -390,24 +388,32 @@ test("delete_branch says what would be lost, and keeps the ones that matter", as
   );
 });
 
-test("write_file shows the lines that change, and only replaces the file it showed", async () => {
+const ON_MAIN = "write_file_to_default_branch";
+
+test("a file shows the lines that change, and only replaces the one it showed", async () => {
   const content = SETUP.replace("2. Run it.", "2. Build it.\n3. Run it.");
   const input = { path: "docs/setup.md", content, message: "Say how\n\nMore" };
-  expect(await previewOf("write_file", input)).toBe(
+  const lines = [
+    "From line 4, 1 line would become 2:",
+    "- 2. Run it.",
+    "+ 2. Build it.",
+    "+ 3. Run it.",
+  ];
+  expect(await previewOf(ON_MAIN, input)).toBe(
     [
-      "main is the default branch, and the owner approves every file that goes straight onto it.",
       `This replaces docs/setup.md with a commit on main in ${PRIVATE_REPO}: "Say how".`,
       "If a commit on the default branch starts a deploy, this goes live.",
-      "From line 4, 1 line would become 2:",
-      "- 2. Run it.",
-      "+ 2. Build it.",
-      "+ 3. Run it.",
+      ...lines,
     ].join("\n"),
   );
-  const { made } = await change("write_file", {
-    ...input,
-    branch: "feature/x",
-  });
+  const onBranch = { ...input, branch: "feature/x" };
+  expect(await previewOf("write_file", onBranch)).toBe(
+    [
+      `This replaces docs/setup.md with a commit on feature/x in ${PRIVATE_REPO}: "Say how".`,
+      ...lines,
+    ].join("\n"),
+  );
+  const { made } = await change("write_file", onBranch);
   expect(made).toEqual([
     {
       method: "PUT",
@@ -422,16 +428,12 @@ test("write_file shows the lines that change, and only replaces the file it show
 
   // A new one has no ID to send. Its text can be empty.
   const fresh = { path: "notes/ä b.md", content: "", message: "Add notes" };
-  expect(await previewOf("write_file", fresh)).toContain(
-    "This adds notes/ä b.md",
-  );
-  const { made: added } = await change("write_file", fresh);
+  expect(await previewOf(ON_MAIN, fresh)).toContain("This adds notes/ä b.md");
+  const { made: added } = await change(ON_MAIN, fresh);
   expect(added[0]).toMatchObject({ path: "contents/notes/%C3%A4%20b.md" });
   expect(added[0]?.body).not.toHaveProperty("sha");
 
-  expect(
-    await previewOf("write_file", { ...input, path: "logo.png" }),
-  ).toContain(
+  expect(await previewOf(ON_MAIN, { ...input, path: "logo.png" })).toContain(
     "isn't text that can be shown. It has 6 bytes, and would be gone.",
   );
   for (const [wrong, reason] of [
@@ -443,7 +445,7 @@ test("write_file shows the lines that change, and only replaces the file it show
       (path) => [{ path }, "Must be a path in the repo"],
     ),
   ] as [object, string][]) {
-    expect(await errorOf("write_file", { ...input, ...wrong })).toContain(
+    expect(await errorOf("write_file", { ...onBranch, ...wrong })).toContain(
       reason,
     );
   }
@@ -452,7 +454,7 @@ test("write_file shows the lines that change, and only replaces the file it show
 test("a workflow is a file that needs a permission of its own", async () => {
   const input = {
     ...{ path: ".github/workflows/new.yml", content: "on: push\n" },
-    message: "Add a workflow",
+    ...{ message: "Add a workflow", branch: "feature/x" },
   };
   expect(await previewOf("write_file", input)).toContain(
     "GitHub Actions runs this file, and it can use the repo's secrets.",
@@ -611,39 +613,31 @@ test("nothing changes in an archived repo, or in one that the App can't see", as
 
 test("every change shows what it would do", () => {
   const changes = github.tools.filter(({ effect }) => effect !== "read");
-  expect(changes).toHaveLength(17);
+  expect(changes).toHaveLength(18);
   for (const { name, hasPreview } of changes) {
     expect([name, hasPreview]).toEqual([name, true]);
   }
 });
 
-test("only a file that goes straight onto the default branch needs the owner's yes", async () => {
+test("a file goes onto the default branch only by the tool that's named after it", async () => {
   const file = { path: "notes/a.md", content: "A", message: "Add a" };
-  const write = (more: object, isApproved?: boolean) =>
-    run("write_file", { ...file, ...more, confirm: true }, working, isApproved);
-  // Left out, the branch is the default one.
   // GitHub still takes the name that it had before.
-  for (const more of [{}, { branch: "main" }, { branch: "master" }]) {
-    await expect(write(more, false)).rejects.toMatchObject({
-      code: "approval_required",
-      message:
-        "main is the default branch, and the owner approves every file that goes straight onto it. Nothing was changed.",
-    });
+  for (const branch of ["main", "master"]) {
+    expect(await errorOf("write_file", { ...file, branch })).toBe(
+      `invalid_input: main is the default branch of ${REPO}. Use another one and a pull request, or github_write_file_to_default_branch.`,
+    );
   }
-  // A caller that forgets to say it has no yes either.
-  const forgot = toolOf("write_file").run(
-    { ...file, confirm: true },
-    { userId: "user_owner", keys: { read: async () => ({ ...working }) } },
+  expect(await errorOf("write_file", file)).toContain("branch");
+  expect(await errorOf(ON_MAIN, { ...file, branch: "feature/x" })).toContain(
+    "branch",
   );
-  await expect(forgot).rejects.toMatchObject({ code: "approval_required" });
-  expect(fake.made).toEqual([]);
 
-  await write({ branch: "feature/x" }, false);
-  await write({ branch: "main" }, true);
-  expect(fake.made.map(({ body }) => Object(body).branch)).toEqual([
-    "feature/x",
-    "main",
-  ]);
+  const written = async (name: string, input: object) =>
+    (await change(name, input)).made.map(({ body }) => Object(body).branch);
+  expect(await written("write_file", { ...file, branch: "feature/x" })).toEqual(
+    ["feature/x"],
+  );
+  expect(await written(ON_MAIN, file)).toEqual(["main"]);
 });
 
 test("a change is sent once, and a lost answer isn't taken for a no", async () => {

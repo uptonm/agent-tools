@@ -13,7 +13,10 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "./client";
-import { activity, agents, approvals, machines, type Via } from "./schema";
+import { activity, type Via } from "./schema/activity";
+import { agents } from "./schema/agents";
+import { approvals } from "./schema/approvals";
+import { machines } from "./schema/machines";
 
 const KEPT_DAYS = 30;
 /** Vercel stops a function after that. */

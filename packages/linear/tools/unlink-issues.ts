@@ -9,7 +9,7 @@ export const unlinkIssuesTool = definePreviewedTool({
   description:
     "Take away the link between two Linear issues, whatever it says. The issues stay. Without confirm: true, it shows the link.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes a link",
   input: z.strictObject({
     issue: issueRef,
     relatedIssue: issueRef.describe("The other issue, such as ENG-124."),

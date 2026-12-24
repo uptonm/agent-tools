@@ -9,8 +9,8 @@ import {
 import type { Connector, ToolResult } from "@agent-tools/internal";
 import { type ReactNode, Suspense } from "react";
 import { Page, Stack } from "../../../design/page";
+import { ago } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
-import { ago } from "../../../time";
 import { headlineOf } from "./answer";
 import { check, problemOf } from "./check";
 import { CheckState } from "./check-state";

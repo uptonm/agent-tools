@@ -14,7 +14,7 @@ export const removeFromPlaylistTool = defineSpotifyTool({
   description:
     "Take tracks out of one of my Spotify playlists, every copy of each. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Takes songs out",
   input: z.strictObject({ playlist: ref("playlist"), tracks }),
   action: ({ playlist, tracks }) =>
     `take ${countOf(tracks)} out of the Spotify playlist ${playlist}`,

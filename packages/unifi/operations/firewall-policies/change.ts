@@ -1,8 +1,13 @@
-import { pathPart } from "@agent-tools/internal";
+import {
+  ALREADY,
+  lines,
+  type Plan,
+  pathPart,
+  refuse,
+} from "@agent-tools/internal";
 import type { UnifiClient } from "../../client";
 import type { UnifiContext } from "../../context";
 import { findByName } from "../find-official";
-import { ALREADY, lines, type Plan, refuse } from "../plan";
 import { buildPolicy, type NewPolicy } from "./build";
 import { describePolicy, showPolicy } from "./describe";
 import { guardOwnTraffic } from "./own-traffic";

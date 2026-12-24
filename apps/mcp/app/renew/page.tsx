@@ -1,4 +1,4 @@
-import { wayBack } from "../../renew";
+import { wayBack } from "../../server/renew";
 import { Renew } from "./renew";
 
 export const metadata = { title: "One moment" };

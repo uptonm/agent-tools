@@ -4,8 +4,7 @@ import { requireOwner } from "../../../../../auth/clerk";
 import { listPresets } from "../../../../../db/presets";
 import { PageHeader } from "../../../../../design/page-header";
 import { listEntries } from "../../../connectors/entries";
-import { AlwaysAsks } from "../../always-asks";
-import { itemsOf } from "../../levels";
+import { itemsOf } from "../../permissions";
 import { DeletePreset } from "../delete-preset";
 import { PresetForm } from "../preset-form";
 
@@ -36,13 +35,7 @@ export default async function PresetPage({
           isLast={presets.length === 1}
         />
       </PageHeader>
-      <PresetForm
-        preset={preset}
-        items={itemsOf(entries)}
-        alwaysAsks={
-          <AlwaysAsks connectors={entries.map(({ connector }) => connector)} />
-        }
-      />
+      <PresetForm preset={preset} items={itemsOf(entries)} />
     </>
   );
 }

@@ -20,17 +20,25 @@
 
 .changes li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
-  min-height: 26px;
+  padding-block: 3px;
   color: var(--text);
 }
 
 .changes li > :last-child {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px var(--space-16);
   margin-left: auto;
   color: var(--text-muted);
   font: var(--text-caption);
+}
+
+.changes li > :last-child > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  white-space: nowrap;
 }
