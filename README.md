@@ -25,3 +25,7 @@ The approved screens to compare with are in `screens/` on the `design-kit` branc
 - `10-google-asks`: a service that asks for itself, before it goes live (UPT-82). Google wants its own answer before Gmail sends an email. `1-before` is the request as it always was, and `2-google-asks` is what comes after Approve: Google's question with Google's own answers, one button each. `3-with-a-long-text` has a longer question, folded and open. `4-in-the-list` is the phone's list. `5-asked-again` comes when Google asks a second time. `6-agent-on-allow` is an agent that may do this without asking, so only Google asks. `7-paused` leaves only the no while all agents are paused. `8-hostile` has a question that tries to fool the reader: links stay plain text, and hidden characters are marked. `9-done` is the end. Google is a stand-in, and its longer text is made up.
 
 Pictures of a step are taken before its pull request is merged.
+
+## 10-permissions-per-tool
+
+The new row: Reads and Writes for each connector, and every tool behind the arrow. Sample data. `6-phone-other-way` is the way that was not picked.
