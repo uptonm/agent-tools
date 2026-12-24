@@ -168,6 +168,8 @@ export function startFakeHomeAssistant(
     calls,
     seen,
     state,
+    /** What it says about each entity. */
+    states: entities,
     signIn,
     stop: () => server.stop(true),
   };

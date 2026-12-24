@@ -442,6 +442,54 @@ test("an agent's sound file and its call to the house wait for the owner, then g
   expect(serve.output()).not.toContain(TRIGGER.entity);
 }, 30_000);
 
+test("the owner sees what is there now before a change at home, and approves only that", async () => {
+  const owner = createBrowser(OWNER);
+  const addAgent = await createAgents(stack, database);
+  const agent = await addAgent(["assistant"]);
+  const SWITCH = "assistant_control_switch";
+  const input = { switch: "garden gate", action: "on" };
+  const setGate = (state: string) => {
+    const gate = assistant.states.find(
+      ({ entity_id }) => entity_id === "switch.gate",
+    );
+    if (gate) gate.state = state;
+  };
+  const changes = () =>
+    assistant.calls.filter(({ method }) => method === "POST").length;
+  assistant.calls.length = 0;
+
+  const refused = await clients.callMcp(await laptop.token(), SWITCH, input);
+  expect(refused.text).toBe(
+    'confirmation_required: Refusing to turn on the switch "garden gate" without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.\nGarden gate (switch.gate) is off now. Then it\'s on.',
+  );
+
+  const asked = await agent.ask(SWITCH, input);
+  const page = visible(await readPage("/approvals"));
+  expect(page).toContain("Garden gate (switch.gate) is off now.");
+  expect(page).not.toContain("nobody looked up what is there now");
+
+  // Somebody else opened it in the meantime.
+  setGate("on");
+  await owner.submit("/approvals", ">Approve<");
+  expect(changes()).toBe(0);
+  expect(visible(await readPage("/approvals"))).toContain(
+    "Garden gate (switch.gate) is on now. Nothing would change.",
+  );
+  setGate("off");
+  await owner.submit("/approvals", ">Approve<");
+  expect((await agent.answer(asked)).ok).toBe(true);
+  expect(changes()).toBe(1);
+
+  // Nobody can say what is there, so there's nothing to approve.
+  const unknown = await agent.call(SWITCH, { ...input, switch: "gate" });
+  expect(unknown).toMatchObject({
+    error: {
+      code: "not_found",
+      message: expect.stringContaining('No switch entity "gate".'),
+    },
+  });
+}, 30_000);
+
 test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {
   await disconnectAssistant();
   assistant.signIn.state.expiresIn = 60;

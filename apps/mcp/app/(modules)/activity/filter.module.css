@@ -1,5 +1,17 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
 /* On a phone, as wide as the page and easier to hit. */
 @media (width <= 768px) {
+  .filters {
+    flex-direction: column;
+    /* What can be hit is taller than what's drawn. */
+    gap: calc(var(--touch) - 36px + var(--space-4));
+  }
+
   .filter {
     display: flex;
   }

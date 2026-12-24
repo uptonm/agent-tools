@@ -11,6 +11,7 @@ import type { FoundTool } from "../run-tool";
 import { toolContext } from "../tool-context";
 import { ANSWER_TOOL } from "./answer";
 import { connectionVersion } from "./connection-version";
+import { describeCall } from "./describe-call";
 import { isFileInput } from "./file-input";
 
 /** What somebody can still read on a phone before they decide. Files don't count: the page offers those as a download. */
@@ -55,9 +56,8 @@ export async function requestApproval(
   };
   let request = await findRequestFor(call);
   if (!request) {
-    const context = toolContext(userId, connector);
-    await readFields(service, fields, context);
-    await tool.describe?.(input, context);
+    await readFields(service, fields, toolContext(userId, connector));
+    await describeCall(userId, { connector, tool }, input);
     request = await saveRequest(call);
   }
   if (!request) {
