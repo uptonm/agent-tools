@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalog } from "@agent-tools/catalog";
+import { catalogSchema } from "@agent-tools/internal";
 import { flagsOf } from "../apps/cli/args";
 
 const CLI = join(import.meta.dir, "../apps/cli/index.ts");
@@ -130,5 +131,8 @@ test("it says which shells it knows", () => {
 });
 
 test("every tool's inputs can be flags", () => {
-  for (const tool of catalog) expect(() => flagsOf(tool)).not.toThrow();
+  // As the CLI gets them from the hosted app.
+  const { tools } = catalogSchema.parse({ tools: catalog });
+  expect(tools).toHaveLength(catalog.length);
+  for (const tool of tools) expect(() => flagsOf(tool)).not.toThrow();
 });
