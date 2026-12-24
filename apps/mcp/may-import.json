@@ -40,7 +40,14 @@
     "toolboxes"
   ],
   "decision-kinds": ["decisions/kind"],
-  "decisions": [],
+  "decisions": [
+    "clock/tell",
+    "db/decisions",
+    "db/schema/decisions",
+    "decision-kinds",
+    "notify",
+    "server"
+  ],
   "design": ["packages/design-kit"],
   "drizzle.config": [],
   "frame": [
@@ -60,7 +67,7 @@
     "packages/cloudflare/home-box",
     "server"
   ],
-  "jobs": ["clock", "connect/renew", "db"],
+  "jobs": ["clock", "connect/renew", "db", "decisions/carry-out"],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],

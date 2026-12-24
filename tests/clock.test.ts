@@ -397,11 +397,13 @@ test("daily jobs run together at 5:00 UTC, and one that was missed runs as soon 
   expect(ran).toHaveLength(9);
 });
 
-test("the site's own jobs are the daily clean-up and the renewing of sign-ins", async () => {
+test("the site's own jobs are the daily ones and the decisions", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "tidy-requests",
     "tidy-machine-requests",
     "renew-sign-ins",
+    "tidy-decisions",
+    "decisions",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
   try {
@@ -414,6 +416,7 @@ test("the site's own jobs are the daily clean-up and the renewing of sign-ins", 
   );
   expect(rows.map(({ name }) => name)).toEqual([
     "renew-sign-ins",
+    "tidy-decisions",
     "tidy-machine-requests",
     "tidy-requests",
   ]);

@@ -2,7 +2,9 @@ import { daily } from "./clock/daily";
 import type { Job } from "./clock/job";
 import { renewSignIns } from "./connect/renew";
 import { tidyRequests } from "./db/approvals";
+import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
+import { nextTime, runDue } from "./decisions/carry-out";
 
 /** Once a day. The old address, `/api/clean-up`, still runs these at once for whoever calls it. */
 export const dailyJobs: readonly Job[] = [
@@ -10,6 +12,7 @@ export const dailyJobs: readonly Job[] = [
   daily("tidy-requests", tidyRequests),
   daily("tidy-machine-requests", () => tidyMachineRequests()),
   daily("renew-sign-ins", renewSignIns),
+  daily("tidy-decisions", tidyDecisions),
 ];
 
 /**
@@ -18,4 +21,7 @@ export const dailyJobs: readonly Job[] = [
  * is due. A part of the site that has something with a time adds its entry
  * here, and `clock` never knows which part that is.
  */
-export const jobs: readonly Job[] = [...dailyJobs];
+export const jobs: readonly Job[] = [
+  ...dailyJobs,
+  { name: "decisions", due: nextTime, run: runDue },
+];
