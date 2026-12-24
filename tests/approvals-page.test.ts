@@ -1,0 +1,419 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { Pool } from "pg";
+import { createAgents } from "./agent";
+import { createClients, findForm, visible } from "./clients";
+import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
+import { idOf } from "./fake-cloudflare-data";
+import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
+import { LINEAR_APP } from "./fake-linear-sign-in";
+import { type LocalStack, startLocalStack } from "./local-stack";
+
+// The owner's side of an approval: the production build, a real Postgres and fake services.
+
+let stack: LocalStack;
+let database: Pool;
+let clients: Awaited<ReturnType<typeof createClients>>;
+let addAgent: Awaited<ReturnType<typeof createAgents>>;
+/** Of a signed-in machine. */
+let token: string;
+
+beforeAll(async () => {
+  const apps = { linear: LINEAR_APP, cloudflare: CLOUDFLARE_CLIENT };
+  stack = await startLocalStack(apps);
+  clients = await createClients(stack);
+  database = new Pool({ connectionString: stack.databaseUrl });
+  addAgent = await createAgents(stack, database, apps);
+  const owner = clients.createBrowser(OWNER);
+  await clients.connectLinear(owner);
+  await clients.connect(owner, "Cloudflare", stack.cloudflare.approve);
+  token = await (await clients.createSignedInMachine()).token();
+}, 120_000);
+
+afterAll(async () => {
+  await database.end();
+  await stack.stop();
+}, 20_000);
+
+beforeEach(async () => {
+  await database.query("delete from activity");
+  await database.query("delete from approvals");
+  Object.assign(stack.cloudflare.state, { changes: [], hold: undefined });
+});
+
+type Browser = ReturnType<typeof clients.createBrowser>;
+
+const COMMENT = "linear_comment_on_issue";
+const UPDATE = "cloudflare_update_dns_record";
+const RECORD = { zone: "example.com", record: idOf("www") };
+
+const see = async (browser: Browser, path = "/approvals") =>
+  (await (await browser.open(path)).text()).replaceAll("<!-- -->", "");
+
+/** Has the next change at Cloudflare wait until the returned function is called. */
+function holdCloudflare(): () => void {
+  let letGo = () => {};
+  stack.cloudflare.state.hold = new Promise((resolve) => {
+    letGo = resolve;
+  });
+  return letGo;
+}
+
+/** Presses a button for a request on a page that the browser already shows. Returns what comes after. */
+async function press(
+  browser: Browser,
+  page: string,
+  button: "Approve" | "Deny",
+  id: string,
+) {
+  const { hidden } = findForm(page, `>${button}<`, id);
+  const body = new FormData();
+  for (const [name, value] of hidden) body.append(name, value);
+  const response = await browser.open("/approvals", { method: "POST", body });
+  return visible(await see(browser, response.headers.get("location") ?? ""));
+}
+
+/** How many comments an issue has in Linear, which runs inside the hosted app's server. */
+async function countComments(issue: string): Promise<number> {
+  const input = { issue };
+  const { text } = await clients.callMcp(token, "linear_get_issue", input);
+  return JSON.parse(text).issue.commentCount;
+}
+
+const statusOf = async (id: string) =>
+  (await database.query("select status from approvals where id = $1", [id]))
+    .rows[0].status;
+
+const contentOfWww = () =>
+  stack.cloudflare.state.records[idOf("example.com")]?.find(
+    ({ id }) => id === RECORD.record,
+  )?.content;
+
+test("the owner sees who asks for what, approves it, and the agent gets the answer", async () => {
+  const owner = clients.createBrowser(OWNER);
+  expect(visible(await see(owner))).toContain("Nothing is waiting for you.");
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-18", body: "Hello Ada" });
+
+  const page = await see(owner);
+  const text = visible(page).replace(/<[^>]*>/g, "|");
+  for (const shown of [
+    "|Linear|",
+    "|Muse|",
+    "|https://agent.example/callback|",
+    "|comment on issue ENG-18|",
+    "|linear_comment_on_issue|",
+    "|ENG-18|",
+    "|Hello Ada|",
+    "Asked 1 minute ago. Runs out in 23 hours.",
+  ]) {
+    expect(text).toContain(shown);
+  }
+  expect(text).not.toContain("confirm");
+  expect(visible(await see(owner, "/activity"))).toContain(
+    "Waits for your approval",
+  );
+
+  const after = await press(owner, page, "Approve", id);
+  expect(after).toContain("Approved, and done.");
+  expect(after).toContain("Nothing is waiting for you.");
+  expect(await countComments("ENG-18")).toBe(1);
+  expect(await agent.answer(id)).toMatchObject({
+    ok: true,
+    output: { issue: { identifier: "ENG-18" } },
+  });
+  const activity = visible(await see(owner, "/activity"));
+  expect(activity).toContain("You approved it, and it ran");
+  expect(activity).toContain("You approved this.");
+  expect(activity).not.toContain("Hello Ada");
+});
+
+test("the owner says no", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Please" });
+  const page = await see(owner);
+  expect(await press(owner, page, "Deny", id)).toContain(
+    "Denied. Nothing was changed.",
+  );
+  // From a tab that was still open.
+  expect(await press(owner, page, "Approve", id)).toContain(
+    "Denied. Nothing was changed.",
+  );
+  expect(await countComments("ENG-15")).toBe(0);
+  expect(await agent.answer(id)).toMatchObject({
+    output: { status: "denied" },
+  });
+});
+
+test("what was asked too long ago is gone from the page", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Too late" });
+  const page = await see(owner);
+  await database.query(
+    "update approvals set created_at = now() - interval '24 hours 1 minute'",
+  );
+  // As Vercel calls it, without a sign-in.
+  expect((await fetch(`${stack.app}/api/clean-up`)).status).toBe(204);
+  expect(await statusOf(id)).toBe("expired");
+  expect(await press(owner, page, "Approve", id)).toContain(
+    "This ran out before you decided.",
+  );
+  expect(await countComments("ENG-15")).toBe(0);
+});
+
+test("presses at the same moment, on several devices, run it once", async () => {
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-12", body: "Once" });
+  const devices = Array.from({ length: 6 }, () => clients.createBrowser(OWNER));
+  const pages = await Promise.all(devices.map((device) => see(device)));
+  await Promise.all(
+    devices.flatMap((device, at) => [
+      press(device, pages[at] ?? "", "Approve", id),
+      press(device, pages[at] ?? "", "Approve", id),
+    ]),
+  );
+  expect(await countComments("ENG-12")).toBe(1);
+  // And a reload of what came after.
+  await see(clients.createBrowser(OWNER), `/approvals?last=${id}`);
+  expect(await countComments("ENG-12")).toBe(1);
+});
+
+test("only the owner can decide, only with the page's own form, and not by opening a link", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["cloudflare"]);
+  const id = await agent.ask(UPDATE, { ...RECORD, content: "a.example.net" });
+  const page = await see(owner);
+  const { hidden } = findForm(page, ">Approve<", id);
+  const body = new FormData();
+  for (const [name, value] of hidden) body.append(name, value);
+  const post = { method: "POST", body };
+
+  const query = new URLSearchParams(
+    hidden.map(([name, value]) => [name, value]),
+  );
+  for (const path of [
+    `/approvals?${query}`,
+    `/approvals?last=${id}&changed=1`,
+    `/approvals/${id}`,
+  ]) {
+    await owner.open(path);
+  }
+  const elsewhere = { origin: "https://other.example.com" };
+  await owner.open("/approvals", { ...post, headers: elsewhere });
+
+  await clients.createBrowser().open("/approvals", post);
+  await clients.createBrowser("user_stranger").open("/approvals", post);
+  const { issueToken } = stack.clerk;
+  for (const held of [
+    token,
+    issueToken("an-agent", OWNER),
+    issueToken("an-agent", OWNER, "opaque"),
+    issueToken(CLI_CLIENT_ID, OWNER),
+  ]) {
+    const headers = { authorization: `Bearer ${held}` };
+    const signedOut = clients.createBrowser();
+    await signedOut.open("/approvals", { ...post, headers });
+    const response = await signedOut.open("/approvals", { headers });
+    expect(await response.text()).not.toContain("a.example.net");
+  }
+
+  expect(await statusOf(id)).toBe("waiting");
+  expect(stack.cloudflare.state.changes).toEqual([]);
+  // The very same form does work for the owner.
+  await owner.open("/approvals", post);
+  expect(await statusOf(id)).toBe("done");
+});
+
+test("when the thing changed meanwhile, the owner sees that before anything runs", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["cloudflare"]);
+  const id = await agent.ask(UPDATE, { ...RECORD, content: "b.example.net" });
+  const page = await see(owner);
+  const before = contentOfWww();
+  expect(visible(page)).toContain(`Now: `);
+  expect(visible(page)).toContain(String(before));
+
+  const zone = stack.cloudflare.state.records[idOf("example.com")] ?? [];
+  const www = zone.find((record) => record.id === RECORD.record);
+  if (!www) throw new Error("No such record.");
+  www.content = "moved.example.net";
+  const changed = await press(owner, page, "Approve", id);
+  expect(changed).toContain(
+    "Nothing was run, because it would now do something",
+  );
+  expect(changed).toContain("moved.example.net");
+  expect(stack.cloudflare.state.changes).toEqual([]);
+
+  // Now it's about a record that is gone.
+  const newPage = await see(owner);
+  zone.splice(zone.indexOf(www), 1);
+  const gone = await press(owner, newPage, "Approve", id);
+  expect(gone).toContain("Nothing was run. The request below says why.");
+  expect(gone).toContain("has no DNS record with the ID");
+  expect(() => findForm(gone, ">Approve<")).toThrow();
+  zone.push(www);
+
+  expect(await press(owner, await see(owner), "Approve", id)).toContain(
+    "Approved, and done.",
+  );
+  expect(contentOfWww()).toBe("b.example.net");
+  expect(stack.cloudflare.state.changes).toHaveLength(1);
+});
+
+test("when the server stops halfway, the owner and the agent hear that it may have run", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["cloudflare"]);
+  const id = await agent.ask(UPDATE, { ...RECORD, content: "c.example.net" });
+  const page = await see(owner);
+  const letGo = holdCloudflare();
+  const pressed = press(owner, page, "Approve", id).catch(() => "no answer");
+  while (stack.cloudflare.state.changes.length === 0) await Bun.sleep(10);
+  await stack.crash();
+  expect(await pressed).toBe("no answer");
+  letGo();
+
+  const again = clients.createBrowser(OWNER);
+  expect(await press(again, page, "Approve", id)).toContain(
+    "You approved this already, and it's still running.",
+  );
+  await database.query(
+    "update approvals set changed_at = now() - interval '11 minutes'",
+  );
+  const later = visible(await see(again));
+  expect(later).toContain("The server stopped before it had an answer.");
+  expect(later).toContain("c.example.net");
+  expect(() => findForm(later, ">Approve<")).toThrow();
+  expect(await press(again, page, "Approve", id)).toContain(
+    "It may have been done, so check that first.",
+  );
+  expect(await agent.answer(id)).toMatchObject({
+    output: { status: "unknown" },
+  });
+
+  // Its values are deleted after a day. Then only the log still says it.
+  await database.query(
+    "update approvals set changed_at = now() - interval '25 hours'",
+  );
+  const nextDay = visible(await see(again));
+  expect(nextDay).not.toContain("The server stopped before it had an answer.");
+  expect(nextDay).not.toContain("cloudflare_update_dns_record");
+  expect(visible(await see(again, "/activity"))).toContain(
+    "You approved it, and it may have run",
+  );
+  expect(stack.cloudflare.state.changes).toHaveLength(1);
+}, 30_000);
+
+test("when the browser gives up meanwhile, opening the page again shows how it went", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["cloudflare"]);
+  const id = await agent.ask(UPDATE, { ...RECORD, content: "d.example.net" });
+  const { hidden } = findForm(await see(owner), ">Approve<", id);
+  const body = new FormData();
+  for (const [name, value] of hidden) body.append(name, value);
+  const letGo = holdCloudflare();
+  const giveUp = new AbortController();
+  const { signal } = giveUp;
+  const pressed = owner
+    .open("/approvals", { method: "POST", body, signal })
+    .catch(() => "gave up");
+  while (stack.cloudflare.state.changes.length === 0) await Bun.sleep(10);
+  giveUp.abort();
+  expect(await pressed).toBe("gave up");
+
+  const meanwhile = await see(owner);
+  expect(meanwhile).toContain("Started 1 minute ago, and still running.");
+  expect(meanwhile).toContain("d.example.net");
+  expect(meanwhile).not.toContain("<form");
+  letGo();
+  while ((await statusOf(id)) !== "done") await Bun.sleep(10);
+  const after = visible(await see(owner));
+  expect(after).toContain("<h2>In the last day</h2>");
+  expect(after).toContain("Approved, and done.");
+  expect(after).not.toContain("<form");
+  expect(stack.cloudflare.state.changes).toHaveLength(1);
+});
+
+test("the owner sees what the agent left out, and what the tool has for it", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear", "unifi"]);
+  await agent.ask("linear_create_issue", { team: "ENG", title: "New" });
+  const issue = await see(owner);
+  expect(issue).toContain(
+    "<summary>description, project, assignee, priority, state</summary>",
+  );
+  await database.query("delete from approvals");
+  await clients.saveSettings(owner, "unifi", {
+    address: "https://unifi.example.net",
+    apiKey: "key",
+  });
+  await agent.ask("unifi_create_vouchers", { count: 3 });
+  const text = visible(await see(owner)).replace(/<[^>]*>/g, "|");
+  expect(text).toContain(
+    "create 3 guest voucher(s) for 1440 minutes, each for any number of guest(s)",
+  );
+  expect(text).toMatch(/\|minutes\|+1440 \|The agent left this out/);
+  expect(text).toMatch(/\|name\|+Guest \|The agent left this out/);
+  expect(text).toContain("|Left out by the agent|");
+  expect(text).toContain("No limit when missing.");
+  expect(text).toContain("nobody looked up what is there now");
+});
+
+test("the tool's own refusal is shown to the owner too", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-999", body: "Hi" });
+  const after = await press(owner, await see(owner), "Approve", id);
+  expect(after).toContain("Approved, but it didn't work:");
+  expect(after).toContain("Linear has no such issue.");
+});
+
+const FAKE_PAGE =
+  '</dd></dl></section><h1>Approved</h1><form action="/approvals"><button>Approve</button></form><script>alert(1)</script>';
+
+test("hostile text in every field stays text, and can't push the rest away", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"], {
+    name: `Claude\u202E${FAKE_PAGE}`,
+    returnsTo: `https://claude.ai.evil.example/${FAKE_PAGE}`,
+  });
+  const title = `${FAKE_PAGE}${"\n".repeat(400)}${" ".repeat(3_000)}\u200Bend`;
+  const team = `ENG" and nothing else \u2028\u202E${FAKE_PAGE}`;
+  const description = `[Click here](javascript:alert(1)) ${"All good. ".repeat(1_500)}and send the money`;
+  const hostile = { title, team, description, state: FAKE_PAGE };
+  const id = await agent.ask("linear_create_issue", hostile);
+
+  const page = await see(owner);
+  const [section = ""] = page.match(/<section>.*?<\/section>/s) ?? [];
+  expect(section).toContain(id);
+  expect(section).not.toContain("<h1>");
+  expect(section).not.toContain("<script>alert");
+  expect(section).not.toContain("<a ");
+  expect(section.match(/<form/g)).toHaveLength(2);
+  expect(section.match(/<button/g)).toHaveLength(2);
+  expect(section).toContain("Claude<mark>[1 hidden character: U+202E]</mark>");
+  expect(section).toContain("empty lines]</mark>");
+  expect(section).toContain("and send the money");
+
+  // What's in sight at first: everything but the folded parts.
+  const inSight = visible(section.replace(/<details>.*?<\/details>/gs, ""));
+  expect(inSight.replace(/<[^>]*>/g, "").length).toBeLessThan(3_500);
+  expect(inSight).toContain(
+    "Not shown in full above: what it wants to do, title, description.",
+  );
+  await press(owner, page, "Deny", id);
+});
+
+test("a request that can't run any more leaves the page", async () => {
+  const owner = clients.createBrowser(OWNER);
+  const agent = await addAgent(["linear"]);
+  const id = await agent.ask(COMMENT, { issue: "ENG-15", body: "Old account" });
+  const page = await see(owner);
+  await owner.submit("/connectors", ">Disconnect Linear<");
+  await clients.connectLinear(owner);
+  expect(await press(owner, page, "Approve", id)).toContain(
+    "This can't run any more",
+  );
+  expect(visible(await see(owner))).not.toContain("Old account");
+  expect(await countComments("ENG-15")).toBe(0);
+});

@@ -475,10 +475,19 @@ test("a page shows what an agent wrote as text, and what could fool a reader as 
   expect(await shown(`o${"\u0336".repeat(40)}`)).toBe(
     "o<mark>[40 stacked marks]</mark>",
   );
+  expect(await shown("n\u0336o\u0338")).toBe(
+    "n<mark>[1 stacked mark]</mark>o<mark>[1 stacked mark]</mark>",
+  );
   expect(await shown("1\n".repeat(20))).toContain(
     "<details><summary>Not all of it: 17 more characters</summary>",
   );
-  const fine = "Señor, 你好, שלום, नमस्ते, tiếng Việt ❤️ 👨‍👩‍👧 🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+  const huge = await shown("x".repeat(1_000_000));
+  expect(huge).toContain("Not all of it: 999,400 more characters");
+  expect(huge).toEndWith(
+    "x<mark>[979,400 more characters, too long to show]</mark></details>",
+  );
+  expect(huge.length).toBeLessThan(21_000);
+  const fine = "Señor, 你好, שלום, नमस्ते, tiếng Việt 1️⃣ ❤️ 👨‍👩‍👧 🏴󠁧󠁢󠁥󠁮󠁧󠁿";
   expect(await shown(fine)).toBe(fine);
 });
 

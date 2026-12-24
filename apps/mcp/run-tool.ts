@@ -8,16 +8,19 @@ export interface FoundTool {
   readonly tool: Tool;
 }
 
-/** Finds a tool of the connectors that this user can have. */
-export async function findTool(
-  userId: string,
+export function findToolIn(
+  connectors: readonly Connector[],
   name: string,
-): Promise<FoundTool | undefined> {
-  for (const connector of await offeredConnectors(userId)) {
+): FoundTool | undefined {
+  for (const connector of connectors) {
     const tool = connector.tools.find((each) => each.name === name);
     if (tool) return { connector, tool };
   }
 }
+
+/** Finds a tool of the connectors that this user can have. */
+export const findTool = async (userId: string, name: string) =>
+  findToolIn(await offeredConnectors(userId), name);
 
 /** Runs a tool, whoever asks. Only for callTool, and for what the owner approved. */
 export async function runTool(

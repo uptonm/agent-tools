@@ -107,6 +107,8 @@ export function startFakeCloudflareApi() {
     finishLate: () => {},
     /** What was open to anyone for a moment, after any change. */
     everOpen: [] as string[],
+    /** What a change waits for, after it arrived and before it's answered. */
+    hold: undefined as Promise<void> | undefined,
     /** What the sign-in answers instead of tokens. */
     signInRefusal: undefined as { status: number; error: string } | undefined,
     /** How many times ending a sign-in fails. */
@@ -417,6 +419,7 @@ export function startFakeCloudflareApi() {
       state.refusal = undefined;
       if (refusal) throw refusal;
       state.changes.push({ method, path, body });
+      await state.hold;
     }
     const fault =
       method !== "GET" && state.fault?.change === state.changes.length
@@ -507,6 +510,7 @@ export function startFakeCloudflareApi() {
         fault: undefined,
         finishLate: () => {},
         everOpen: [],
+        hold: undefined,
         signInRefusal: undefined,
         failedEnds: 0,
       });

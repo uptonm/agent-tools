@@ -18,6 +18,7 @@ import {
   sealRequest,
 } from "@agent-tools/internal";
 import { Pool } from "pg";
+import { createAgents } from "./agent";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
 import { createClients } from "./clients";
@@ -331,6 +332,47 @@ test("a sound file goes through the box to a speaker, and nowhere else", async (
   expect(kept).toContain("Kitchen");
   expect(kept).not.toContain("dinner is ready");
   expect(kept).not.toContain(sound.toString("base64").slice(0, 24));
+}, 30_000);
+
+test("an agent's sound file and its call to the house wait for the owner, then go through the box once", async () => {
+  const house = startFakeSonos();
+  const owner = createBrowser(OWNER);
+  await owner.submit("/connectors", 'value="sonos"', { subnet: FAKE_SUBNET });
+  const addAgent = await createAgents(stack, database);
+  const agent = await addAgent(["sonos", "assistant"]);
+  const sound = Buffer.from(`ID3 the agent's sound ${"la".repeat(100_000)}`);
+  const file = sound.toString("base64");
+  const notify = await agent.ask("sonos_notify", { room: "Kitchen", file });
+  const page = await readPage("/approvals");
+  expect(page).toContain("nobody looked up what is there now");
+  expect(page).toContain("Not shown in full above: file.");
+  expect(page).toContain("A file of 201 KB. Its type is mp3.");
+  expect(page).not.toContain(file.slice(0, 40));
+  const [path = ""] = page.match(/\/approvals\/[^"]+\/file\/file/) ?? [];
+  const download = await owner.open(path);
+  expect(Buffer.from(await download.arrayBuffer()).equals(sound)).toBe(true);
+  expect(download.headers.get("content-disposition")).toStartWith("attachment");
+  expect(house.kitchen.heard).toEqual([]);
+  await owner.submit("/approvals", ">Approve<");
+  expect(await agent.answer(notify)).toMatchObject({
+    ok: true,
+    output: { ending: "finished", restored: "everything" },
+  });
+  expect(house.kitchen.heard.map(({ bytes }) => bytes.equals(sound))).toEqual([
+    true,
+  ]);
+  await house.stop();
+
+  assistant.calls.length = 0;
+  const turnOn = await agent.ask("assistant_trigger_automation", {
+    entity: TRIGGER.entity,
+  });
+  expect(await readPage("/approvals")).toContain(TRIGGER.entity);
+  expect(assistant.calls).toEqual([]);
+  await owner.submit("/approvals", ">Approve<");
+  expect((await agent.answer(turnOn)).ok).toBe(true);
+  expect(assistant.calls).toHaveLength(1);
+  expect(serve.output()).not.toContain(TRIGGER.entity);
 }, 30_000);
 
 test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {

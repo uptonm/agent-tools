@@ -7,10 +7,21 @@ import {
   toolResultSchema,
   unseal,
 } from "@agent-tools/internal";
-import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { settings } from "../settings";
 import { db } from "./client";
-import { type ApprovalStatus, agents, approvals } from "./schema";
+import { type ApprovalStatus, activity, agents, approvals } from "./schema";
 
 /** Somebody who looks at their phone a few times a day has seen it by then. */
 export const HOURS_TO_DECIDE = 24;
@@ -183,17 +194,52 @@ export async function readRequest(
   return row && openRequest(row);
 }
 
-/** With these statuses, oldest first. */
+/** With these statuses, oldest first, for as long as their values are kept. */
 export async function listRequests(
   userId: string,
   statuses: ApprovalStatus[],
 ): Promise<SavedRequest[]> {
   const rows = await withAgent()
     .where(
-      and(eq(approvals.userId, userId), inArray(approvals.status, statuses)),
+      and(
+        eq(approvals.userId, userId),
+        inArray(approvals.status, statuses),
+        isNotNull(approvals.encryptedInput),
+      ),
     )
     .orderBy(approvals.createdAt);
   return rows.map(openRequest);
+}
+
+/** What ended in the last day, newest first, and why the tool refused if it did. */
+export function listEnded(userId: string) {
+  return db()
+    .select({
+      id: approvals.id,
+      tool: approvals.tool,
+      status: approvals.status,
+      changedAt: approvals.changedAt,
+      agentName: agents.name,
+      errorMessage: activity.errorMessage,
+    })
+    .from(approvals)
+    .innerJoin(agents, eq(agents.id, approvals.agentId))
+    .leftJoin(
+      activity,
+      and(
+        eq(activity.approvalId, approvals.id),
+        ne(activity.errorCode, "approval_required"),
+      ),
+    )
+    .where(
+      and(
+        eq(approvals.userId, userId),
+        inArray(approvals.status, ["done", "denied", "expired", "cancelled"]),
+        gt(approvals.changedAt, ago(1, "days")),
+      ),
+    )
+    .orderBy(desc(approvals.changedAt))
+    .limit(10);
 }
 
 /** Moves a request on, once. False when it was too late, or somebody else did it first. */

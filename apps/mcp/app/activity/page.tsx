@@ -1,6 +1,31 @@
 import { requireOwner } from "../../auth/clerk";
 import { listCalls } from "../../db/activity";
+import type { ApprovalStatus } from "../../db/schema";
 import { Untrusted } from "../untrusted";
+
+type Call = Awaited<ReturnType<typeof listCalls>>[number];
+
+/** What came of a call that needed the owner's approval. */
+const ASKED: Record<ApprovalStatus, string> = {
+  waiting: "Waits for your approval",
+  denied: "You denied it",
+  expired: "Ran out before you decided",
+  cancelled: "Could no longer run",
+  running: "You approved it, and it's running",
+  done: "You approved it, and it ran",
+  unknown: "You approved it, and it may have run",
+};
+
+function Result({ call }: { call: Call }) {
+  const { approval, errorCode, errorMessage } = call;
+  if (approval && errorCode === "approval_required") return ASKED[approval];
+  return (
+    <>
+      {errorMessage === null ? "OK" : <Untrusted text={errorMessage} />}
+      {approval && <small> You approved this.</small>}
+    </>
+  );
+}
 
 export default async function Activity() {
   const calls = await listCalls(await requireOwner());
@@ -36,11 +61,7 @@ export default async function Activity() {
                 <Untrusted text={call.tool} />
               </td>
               <td>
-                {call.errorMessage === null ? (
-                  "OK"
-                ) : (
-                  <Untrusted text={call.errorMessage} />
-                )}
+                <Result call={call} />
               </td>
               <td>{call.durationMs} ms</td>
             </tr>

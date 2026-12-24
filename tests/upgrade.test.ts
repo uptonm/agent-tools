@@ -205,7 +205,7 @@ test("a folder that isn't writable gets the command to run, and no download", as
   expect(await again.exited).toBe(0);
   await expectRelease("v2");
   // Run by root, it must leave nothing of root's in the folder of the login.
-  expect(await readdir(machine.home, { recursive: true })).toEqual([
+  expect((await readdir(machine.home, { recursive: true })).sort()).toEqual([
     ".config",
     ".config/agent-tools",
     ".config/agent-tools/login.json",

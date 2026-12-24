@@ -141,6 +141,12 @@ export async function startLocalStack(apps: ServiceApps = {}) {
     log: () => log,
     /** For temporary files. Deleted on stop. */
     folder,
+    /** Stops the hosted app without a chance to finish anything, and starts it again. */
+    async crash() {
+      server.kill("SIGKILL");
+      await server.exited;
+      server = await startServer(toSettings(apps));
+    },
     /** What a deploy with other settings does: the app starts again with only these services. */
     async deploy(apps: ServiceApps) {
       server.kill();
