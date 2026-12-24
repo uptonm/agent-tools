@@ -4,10 +4,12 @@ One list of tools, usable from a CLI and from an MCP server. A hosted app, https
 
 ```
 apps/cli           commands for the hosted app's tools, compiled to one binary with Bun
+  serve/           runs home lab tools on the home box, for the hosted app
 apps/mcp           the hosted app, on Next.js
   app/             pages, and the API the CLI and MCP clients call
   auth/            clerk.ts (the only file that talks to Clerk), machine tokens
   db/              the only code that talks to Neon: schema, migrations, keys, machines, activity
+  home-box/        sends home lab calls through a Cloudflare Tunnel to `agent-tools serve`
   call-tool.ts     the one way to run a tool, so every call is logged
   settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields, KeyStore, the CLI's contract with the hosted app, HTTP, errors

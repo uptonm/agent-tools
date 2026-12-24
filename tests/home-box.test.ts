@@ -1,0 +1,491 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  setSystemTime,
+  test,
+} from "bun:test";
+import { readdir } from "node:fs/promises";
+import { networkInterfaces } from "node:os";
+import { join } from "node:path";
+import {
+  HOME_BOX_PATH,
+  type HomeBoxAsk,
+  sealRequest,
+} from "@agent-tools/internal";
+import { Pool } from "pg";
+import { checkConnectorCase } from "./check-connector-case";
+import { buildOlderCli, startServe } from "./cli-binary";
+import { createClients } from "./clients";
+import { OWNER } from "./fake-clerk";
+import { startFakeCloudflare } from "./fake-cloudflare";
+import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
+import { FAKE_KEY } from "./fake-linear";
+import { HOME_LAB_CASES } from "./home-lab-cases";
+import { freePort, startLocalStack } from "./local-stack";
+
+/**
+ * The whole way: the compiled CLI or an MCP client, the hosted app, a stand-in
+ * for Cloudflare, the real `serve`, and a fake Home Assistant.
+ */
+let stack: Awaited<ReturnType<typeof startLocalStack>>;
+let database: Pool;
+let clients: Awaited<ReturnType<typeof createClients>>;
+let cloudflare: ReturnType<typeof startFakeCloudflare>;
+let assistant: ReturnType<typeof startFakeHomeAssistant>;
+let serve: Awaited<ReturnType<typeof startServe>>;
+let laptop: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
+let box: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
+
+const createBrowser = (userId?: string) => clients.createBrowser(userId);
+
+const TRIGGER = { entity: "automation.morning", confirm: true };
+const getConfig = () => laptop.run("assistant", "get-config");
+const trigger = (...flags: string[]) =>
+  laptop.run(
+    "assistant",
+    "trigger-automation",
+    "--entity",
+    "automation.morning",
+    ...flags,
+  );
+const saveAssistant = (fields: Record<string, string>) =>
+  createBrowser(OWNER).submit("/connectors", 'value="assistant"', {
+    address: assistant.address,
+    ...fields,
+  });
+/** A page's HTML, without the marks React puts between pieces of text. */
+async function readPage(path = "/home-box"): Promise<string> {
+  const page = await createBrowser(OWNER).open(path);
+  return (await page.text()).replaceAll("<!-- -->", "");
+}
+
+/** Fills in a form on the Home box page and returns what the page then says. */
+async function submit(marker: string, fields: Record<string, string> = {}) {
+  const { response } = await createBrowser(OWNER).submit(
+    "/home-box",
+    marker,
+    fields,
+  );
+  return readPage(response.headers.get("location") ?? "/home-box");
+}
+
+async function machineIds(): Promise<{ laptop: string; box: string }> {
+  const { rows } = await database.query(
+    "select id from machines order by created_at",
+  );
+  return { laptop: rows[0].id, box: rows[1].id };
+}
+
+const setUp = async (fields: Record<string, string> = {}) =>
+  submit("Check and save", {
+    machineId: (await machineIds()).box,
+    address: cloudflare.address,
+    accessId: "first.access",
+    accessSecret: "first-secret",
+    accessExpiresOn: "2027-12-24",
+    ...fields,
+  });
+
+const homeBoxToken = async (token: string) =>
+  (
+    await fetch(`${stack.app}/api/home-box/token`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    })
+  ).json();
+
+/** What `serve` answers to a request that skips the hosted app. */
+async function askServe(body: string, path = HOME_BOX_PATH) {
+  const url = `http://127.0.0.1:${serve.port}${path}`;
+  const response = await fetch(url, { method: "POST", body });
+  const text = await response.text();
+  return { status: response.status, text };
+}
+
+const refusal = (refused: string) => ({
+  status: 401,
+  text: JSON.stringify({ refused }),
+});
+
+beforeAll(async () => {
+  stack = await startLocalStack();
+  database = new Pool({ connectionString: stack.databaseUrl });
+  clients = await createClients(stack);
+  assistant = startFakeHomeAssistant();
+  const port = await freePort();
+  cloudflare = startFakeCloudflare(port);
+  laptop = await clients.createSignedInMachine();
+  box = await clients.createSignedInMachine();
+  serve = await startServe(clients.cli, { home: box.home, port });
+}, 90_000);
+
+afterAll(async () => {
+  await serve.stop();
+  await database.end();
+  await Promise.all([stack.stop(), cloudflare.stop(), assistant.stop()]);
+}, 20_000);
+
+beforeEach(() => {
+  cloudflare.state.tunnel = "up";
+  cloudflare.state.hasAccess = true;
+  cloudflare.state.accessDelayMs = 0;
+  cloudflare.seen.length = 0;
+  assistant.calls.length = 0;
+  assistant.state.delayMs = 0;
+});
+
+test("before setup, home lab calls say what's missing", async () => {
+  await serve.waitFor(`Not the home box yet. Choose it on ${stack.app}`);
+  expect((await getConfig()).stderr).toBe(
+    "missing_key: No assistant address yet. Add it on the Connectors page.\n",
+  );
+  await saveAssistant({ token: ASSISTANT_TOKEN });
+  expect((await getConfig()).stderr).toBe(
+    "missing_key: No home box yet. Set it up on the Home box page.\n",
+  );
+});
+
+test("setup refuses a way in that doesn't work or isn't protected", async () => {
+  expect(await setUp({ accessSecret: "wrong" })).toContain(
+    "Cloudflare refused the home box&#x27;s service token.",
+  );
+  cloudflare.state.tunnel = "down";
+  expect(await setUp()).toContain("its Cloudflare Tunnel is down");
+  cloudflare.state.tunnel = "up";
+  cloudflare.state.hasAccess = false;
+  expect(await setUp()).toContain("Cloudflare Access isn&#x27;t protecting");
+  cloudflare.state.hasAccess = true;
+  expect(await setUp({ address: "http://example.com" })).toContain(
+    "Something in the form isn&#x27;t right.",
+  );
+  expect((await database.query("select * from home_boxes")).rows).toEqual([]);
+});
+
+test("a call goes to the device and back, over the CLI and MCP, and leaves no keys behind", async () => {
+  const page = await setUp();
+  expect(page).toContain("<h2>Online</h2>");
+  expect(page).toContain("same version as this app");
+  expect(page).toContain("1 answering");
+  expect(page).toContain("2027-12-24");
+  assistant.calls.length = 0;
+
+  const { stdout, stderr } = await getConfig();
+  expect(stderr).toBe("");
+  expect(JSON.parse(stdout)).toMatchObject({ location_name: "Test house" });
+  const token = await laptop.token();
+  const viaMcp = await clients.callMcp(token, "assistant_get_config", {});
+  expect(JSON.parse(viaMcp.text)).toEqual(JSON.parse(stdout));
+
+  await clients.callMcp(token, "assistant_trigger_automation", TRIGGER);
+  expect(assistant.calls.at(-1)).toEqual({
+    method: "POST",
+    path: "/api/services/automation/trigger",
+    body: { entity_id: "automation.morning" },
+  });
+
+  const { rows } = await database.query(
+    "select tool, error_code from activity order by created_at desc limit 3",
+  );
+  expect(rows).toEqual([
+    { tool: "assistant_trigger_automation", error_code: null },
+    { tool: "assistant_get_config", error_code: null },
+    { tool: "assistant_get_config", error_code: null },
+  ]);
+
+  // Cloudflare can't read the keys, and the box doesn't keep or print them.
+  const ours = (await homeBoxToken(await box.token())).token;
+  expect(ours).toStartWith("ahb_");
+  const readable =
+    JSON.stringify(cloudflare.seen) +
+    cloudflare.seen.map(({ body }) => Buffer.from(body, "base64").toString());
+  expect(cloudflare.seen.length).toBeGreaterThan(2);
+  expect(serve.output()).toContain("assistant_trigger_automation ok");
+  for (const secret of [ASSISTANT_TOKEN, ours, "automation.morning"]) {
+    expect(readable).not.toContain(secret);
+    expect(serve.output()).not.toContain(secret);
+  }
+  expect(await readdir(box.home, { recursive: true })).toEqual([
+    ".config",
+    ".config/agent-tools",
+    ".config/agent-tools/login.json",
+  ]);
+});
+
+test.each(HOME_LAB_CASES)(
+  "every $service tool works through the box",
+  async ({ start, ...rest }) => {
+    const { fields, stop } = start();
+    await checkConnectorCase(clients, database, { ...rest, fields });
+    for (const secret of rest.secrets) {
+      expect(serve.output()).not.toContain(secret);
+    }
+    await stop();
+    if (rest.service === "assistant") await saveAssistant({});
+  },
+  60_000,
+);
+
+test("only the chosen machine gets the token", async () => {
+  expect(await homeBoxToken(await laptop.token())).toEqual({ token: null });
+  const stranger = await fetch(`${stack.app}/api/home-box/token`, {
+    method: "POST",
+    headers: { authorization: "Bearer atm_guess" },
+  });
+  expect(stranger.status).toBe(401);
+});
+
+test("serve refuses anything repeated, old, changed or sealed with another token", async () => {
+  await getConfig();
+  const [first] = cloudflare.seen;
+  if (!first) throw new Error("Nothing went through.");
+  const callsBefore = assistant.calls.length;
+  expect(await askServe(first.body)).toEqual(refusal("repeated"));
+
+  const { token } = await homeBoxToken(await box.token());
+  const hello: HomeBoxAsk = { kind: "hello" };
+  expect((await askServe(sealRequest(token, hello).body)).status).toBe(200);
+  for (const minutes of [-2, 2]) {
+    setSystemTime(Date.now() + minutes * 60_000);
+    const { body } = sealRequest(token, hello);
+    setSystemTime();
+    expect(await askServe(body)).toEqual(refusal("old"));
+  }
+  const { body } = sealRequest(token, hello);
+  const changed = `${body.slice(0, -8)}${body.at(-8) === "A" ? "B" : "A"}${body.slice(-7)}`;
+  expect(await askServe(changed)).toEqual(refusal("token"));
+  expect(await askServe(sealRequest("ahb_other", hello).body)).toEqual(
+    refusal("token"),
+  );
+  expect(await askServe("")).toEqual(refusal("token"));
+  expect(await askServe(body, "/v0/ask")).toEqual({
+    status: 404,
+    text: '{"refused":"version"}',
+  });
+  expect(assistant.calls).toHaveLength(callsBefore);
+});
+
+test("a request from before serve started is old, so a restart forgets nothing", async () => {
+  const { token } = await homeBoxToken(await box.token());
+  const { body } = sealRequest(token, { kind: "hello" });
+  await serve.stop();
+  serve = await startServe(clients.cli, { home: box.home, port: serve.port });
+  await serve.waitFor("Ready");
+  expect(await askServe(body)).toEqual(refusal("old"));
+});
+
+test("serve only runs home box tools, with the effect the app knows", async () => {
+  const { token } = await homeBoxToken(await box.token());
+  const call = {
+    kind: "call",
+    userId: OWNER,
+    service: "assistant",
+    saved: { address: assistant.address, token: ASSISTANT_TOKEN },
+    tool: "assistant_get_config",
+    effect: "read",
+    input: {},
+  } as const;
+  const knows = async (ask: HomeBoxAsk) => {
+    const { body, openReply } = sealRequest(token, ask);
+    return openReply((await askServe(body)).text)?.known;
+  };
+  expect(await knows(call)).toBe(true);
+  expect(
+    await knows({ ...call, service: "linear", tool: "linear_list_teams" }),
+  ).toBe(false);
+  expect(await knows({ ...call, effect: "destructive" })).toBe(false);
+  expect(await knows({ ...call, tool: "assistant_nope" })).toBe(false);
+  expect(
+    await knows({ kind: "check", userId: OWNER, service: "linear", saved: {} }),
+  ).toBe(false);
+});
+
+test("serve can't be reached from another machine", async () => {
+  const [address] = Object.values(networkInterfaces())
+    .flat()
+    .filter((each) => each && !each.internal && each.family === "IPv4");
+  if (!address) return;
+  const url = `http://${address.address}:${serve.port}${HOME_BOX_PATH}`;
+  await expect(fetch(url, { method: "POST" })).rejects.toThrow();
+});
+
+test("bad input and a missing confirmation never reach the box", async () => {
+  expect((await trigger()).stderr).toStartWith(
+    "confirmation_required: Refusing to trigger automation.morning",
+  );
+  const bad = await clients.callMcp(
+    await laptop.token(),
+    "assistant_trigger_automation",
+    { entity: "light.kitchen", confirm: true },
+  );
+  expect(bad.text).toStartWith("invalid_input:");
+  expect(cloudflare.seen).toEqual([]);
+});
+
+test("replacing our token works without a restart, and ends the old one", async () => {
+  const { token: old } = await homeBoxToken(await box.token());
+  expect(await submit('aria-label="Replace agent-tools token"')).toContain(
+    "<h2>Online</h2>",
+  );
+  const { token } = await homeBoxToken(await box.token());
+  expect(token).not.toBe(old);
+  expect((await getConfig()).stderr).toBe("");
+  expect(await askServe(sealRequest(old, { kind: "hello" }).body)).toEqual(
+    refusal("token"),
+  );
+});
+
+test("replacing the Cloudflare token keeps the old one until the new one works", async () => {
+  const second = {
+    accessId: "second.access",
+    accessSecret: "second-secret",
+    accessExpiresOn: "",
+  };
+  expect(await submit("Check and replace", second)).toContain(
+    "Not saved.</strong> Cloudflare refused",
+  );
+  expect((await getConfig()).stderr).toBe("");
+
+  cloudflare.accessTokens.set("second.access", "second-secret");
+  expect(await submit("Check and replace", second)).toContain("••••cond");
+  cloudflare.accessTokens.delete("first.access");
+  expect((await getConfig()).stderr).toBe("");
+
+  cloudflare.accessTokens.clear();
+  expect((await getConfig()).stderr).toBe(
+    "unauthorized: Cloudflare refused the home box's service token. Replace it on the Home box page.\n",
+  );
+  cloudflare.accessTokens.set("second.access", "second-secret");
+});
+
+test("the page warns when Cloudflare Access was taken away", async () => {
+  cloudflare.state.hasAccess = false;
+  expect(await readPage()).toContain("Not protected.");
+});
+
+test("offline: home lab calls fail fast and clearly, and the rest works", async () => {
+  await createBrowser(OWNER).submit("/connectors", 'value="linear"', {
+    apiKey: FAKE_KEY,
+  });
+  const failFast = async () => {
+    const startedAt = performance.now();
+    const { stderr, exitCode } = await getConfig();
+    expect(exitCode).toBe(1);
+    expect(performance.now() - startedAt).toBeLessThan(3_000);
+    return stderr;
+  };
+
+  cloudflare.state.tunnel = "down";
+  expect(await failFast()).toBe(
+    "home_box_offline: Home box offline: its Cloudflare Tunnel is down. Check that the box is on and that cloudflared runs.\n",
+  );
+  cloudflare.state.tunnel = "up";
+  await serve.stop();
+  expect(await failFast()).toBe(
+    "home_box_offline: Home box offline: agent-tools serve isn't running on it.\n",
+  );
+  const page = await readPage();
+  expect(page).toContain("<h2>Home box is offline</h2>");
+  expect(page).toContain("Last seen");
+  expect(page).toContain("Can&#x27;t be reached");
+  expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
+
+  serve = await startServe(clients.cli, { home: box.home, port: serve.port });
+  expect((await getConfig()).stderr).toBe("");
+});
+
+test("a silent box is given up on, and a slow device is waited for", async () => {
+  cloudflare.state.tunnel = "silent";
+  const startedAt = performance.now();
+  expect((await trigger("--confirm")).stderr).toBe(
+    "home_box_offline: Home box offline: it did not answer. It may have run anyway, so check before trying again.\n",
+  );
+  expect(performance.now() - startedAt).toBeLessThan(10_000);
+
+  cloudflare.state.tunnel = "up";
+  assistant.state.delayMs = 6_000;
+  expect((await getConfig()).stderr).toBe("");
+}, 30_000);
+
+test("a write that got lost on the way back says it may have run", async () => {
+  cloudflare.state.tunnel = "drops";
+  expect((await trigger("--confirm")).stderr).toBe(
+    "home_box_offline: Home box offline: agent-tools serve isn't running on it. It may have run anyway, so check before trying again.\n",
+  );
+  expect(assistant.calls).toHaveLength(1);
+  expect((await getConfig()).stderr).not.toContain("may have run");
+});
+
+test("a refusal that comes late is still reported as what it is", async () => {
+  const good = cloudflare.accessTokens.get("second.access") ?? "";
+  cloudflare.accessTokens.clear();
+  cloudflare.state.accessDelayMs = 5_000;
+  expect((await getConfig()).stderr).toStartWith(
+    "unauthorized: Cloudflare refused",
+  );
+  cloudflare.accessTokens.set("second.access", good);
+}, 20_000);
+
+test("a self-signed certificate works only once it's accepted", async () => {
+  const secure = startFakeHomeAssistant({
+    key: join(stack.folder, "key.pem"),
+    cert: stack.clerk.certificate,
+  });
+  await saveAssistant({ address: secure.address });
+  expect((await getConfig()).stderr).toBe(
+    "upstream: Home Assistant's certificate isn't trusted. If it's self-signed, accept that on the Connectors page.\n",
+  );
+  await saveAssistant({ address: secure.address, acceptSelfSigned: "yes" });
+  expect((await getConfig()).stderr).toBe("");
+  await secure.stop();
+  await saveAssistant({});
+});
+
+test("an older box says so, and still runs the tools it has", async () => {
+  const older = await buildOlderCli(stack.folder, async (repo) => {
+    const path = join(repo, "packages/assistant/index.ts");
+    const source = await Bun.file(path).text();
+    await Bun.write(path, source.replace(/triggerAutomationTool,?(?! )/, ""));
+  });
+  await serve.stop();
+  serve = await startServe(older, { home: box.home, port: serve.port });
+
+  expect((await getConfig()).stderr).toBe("");
+  expect((await trigger("--confirm")).stderr).toBe(
+    "home_box_outdated: The home box runs an older agent-tools CLI, without this version of assistant_trigger_automation. Update it and restart agent-tools serve.\n",
+  );
+  expect(await readPage()).toContain(
+    "The home box runs an older CLI than this app.",
+  );
+  await serve.stop();
+  serve = await startServe(clients.cli, { home: box.home, port: serve.port });
+}, 30_000);
+
+test("a stranger can't change the home box by replaying the owner's form", async () => {
+  const { body } = await createBrowser(OWNER).submit(
+    "/home-box",
+    'aria-label="Replace agent-tools token"',
+  );
+  const { token } = await homeBoxToken(await box.token());
+  await createBrowser("user_stranger").open("/home-box", {
+    method: "POST",
+    body,
+  });
+  expect((await homeBoxToken(await box.token())).token).toBe(token);
+});
+
+test("revoking the box's machine stops home lab calls", async () => {
+  await database.query("update machines set revoked_at = now() where id = $1", [
+    (await machineIds()).box,
+  ]);
+  expect((await getConfig()).stderr).toBe(
+    "unauthorized: The home box's machine was revoked. Set the home box up again on the Home box page.\n",
+  );
+  expect(cloudflare.seen).toEqual([]);
+});
+
+test("removing the home box forgets both tokens", async () => {
+  expect(await submit("Remove home box")).toContain("Set up home box");
+  expect((await database.query("select * from home_boxes")).rows).toEqual([]);
+});

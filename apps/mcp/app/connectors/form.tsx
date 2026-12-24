@@ -20,6 +20,22 @@ export function ConnectorForm({ connector, settings, savedAt, save }: Props) {
       {fields.map(([key, { label, kind, required, help }]) => {
         const added = savedAt.get(key);
         const isSecret = kind === "secret";
+        if (kind === "switch") {
+          return (
+            <p key={key}>
+              <label>
+                <input
+                  type="checkbox"
+                  name={key}
+                  value="yes"
+                  defaultChecked={settings[key] === "yes"}
+                />{" "}
+                {label}
+              </label>{" "}
+              <small>{help}</small>
+            </p>
+          );
+        }
         return (
           <p key={key}>
             <label>

@@ -11,7 +11,7 @@ import {
   FAKE_VERCEL_TOKEN,
 } from "./fake-vercel";
 
-interface ConnectorCase {
+export interface ConnectorCase {
   service: string;
   /** What the user saves on the Connectors page. */
   fields: Record<string, string>;

@@ -1,8 +1,12 @@
-import type { KeyStore, Service } from "@agent-tools/internal";
+import {
+  type KeyStore,
+  type Service,
+  seal,
+  unseal,
+} from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { settings } from "../settings";
 import { db } from "./client";
-import { decrypt, encrypt } from "./encryption";
 import { connectorFields } from "./schema";
 
 /** `apiKey` has no field in its label: keys from before there were fields were saved so. */
@@ -25,7 +29,7 @@ export const neonKeyStore: KeyStore = {
       rows.map(({ field, encryptedValue }) => {
         const label = labelOf(userId, service, field);
         const key = settings().KEY_ENCRYPTION_KEY;
-        return [field, decrypt(key, label, encryptedValue)];
+        return [field, unseal(key, label, encryptedValue)];
       }),
     );
   },
@@ -38,7 +42,7 @@ export async function saveField(
   field: string,
   value: string,
 ): Promise<void> {
-  const encryptedValue = encrypt(
+  const encryptedValue = seal(
     settings().KEY_ENCRYPTION_KEY,
     labelOf(userId, service, field),
     value,

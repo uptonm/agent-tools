@@ -1,8 +1,9 @@
-import { catalog } from "@agent-tools/catalog";
+import { catalog, connectors } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { attempt } from "./attempt";
 import { recordCall } from "./db/activity";
 import { neonKeyStore } from "./db/key-store";
+import { callOnHomeBox } from "./home-box/call";
 
 export interface Caller {
   readonly userId: string;
@@ -15,8 +16,16 @@ function run(
   input: unknown,
 ): Promise<ToolResult> {
   return attempt(async () => {
-    const tool = catalog.find((candidate) => candidate.name === name);
-    if (!tool) throw new ToolError("invalid_input", "No such tool.");
+    const connector = connectors.find(({ tools }) =>
+      tools.some((tool) => tool.name === name),
+    );
+    const tool = connector?.tools.find((each) => each.name === name);
+    if (!connector || !tool) {
+      throw new ToolError("invalid_input", "No such tool.");
+    }
+    if (connector.runsOn === "home-box") {
+      return callOnHomeBox(userId, connector, tool, input);
+    }
     return tool.run(input, { userId, keys: neonKeyStore });
   });
 }

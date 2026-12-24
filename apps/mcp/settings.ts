@@ -22,6 +22,9 @@ export function settings() {
   return cached;
 }
 
+/** Which `serve` this app was built with. Filled in by the build, and undefined under `next dev`. */
+export const serveCodeId = process.env.NEXT_PUBLIC_SERVE_CODE_ID;
+
 /** Migrations need Neon's direct connection, not the pooled one. */
 export function migrationUrl(): string {
   return z.url().parse(process.env.DATABASE_URL_UNPOOLED);

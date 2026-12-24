@@ -6,6 +6,8 @@ export const TOOL_ERROR_CODES = [
   "missing_key",
   "unauthorized",
   "rate_limited",
+  "home_box_offline",
+  "home_box_outdated",
   "upstream",
   "signed_out",
   "internal",

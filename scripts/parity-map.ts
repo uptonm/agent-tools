@@ -35,6 +35,11 @@ export const PORTED: Record<string, { tool: string; note?: string }> = {
     tool: "github_search_code",
     note: "Finds private code only in repos the App is installed on.",
   },
+  "assistant automation trigger": {
+    tool: "assistant_trigger_automation",
+    note: "Destructive, because an automation can do anything, such as unlock a door. home called it a write.",
+  },
+  "assistant config get": { tool: "assistant_get_config" },
   "linear issues list": {
     tool: "linear_list_issues",
     note: "An unknown state or project is refused. home returned an empty list.",
