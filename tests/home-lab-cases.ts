@@ -1,10 +1,21 @@
 import type { ConnectorCase } from "./connector-cases";
 import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
+import {
+  KUMA_PASSWORD,
+  KUMA_SLUG,
+  KUMA_USERNAME,
+  startFakeKuma,
+} from "./fake-kuma";
+
+interface FakeDevice {
+  fields: Record<string, string>;
+  stop(): Promise<void>;
+}
 
 interface HomeLabCase extends Omit<ConnectorCase, "fields"> {
   /** Starts a fake device. The fields say where it is and how to get in. */
-  start(): { fields: Record<string, string>; stop(): Promise<void> };
+  start(): FakeDevice | Promise<FakeDevice>;
 }
 
 /** Fixed, because the CLI and MCP must be asked for the same window. */
@@ -88,6 +99,36 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
         since: AN_HOUR_AGO,
       },
       beszel_list_alerts: { system: "boris", active: true },
+    },
+  },
+  {
+    service: "uptime-kuma",
+    async start() {
+      const { address, stop } = await startFakeKuma();
+      return {
+        fields: {
+          address,
+          username: KUMA_USERNAME,
+          password: KUMA_PASSWORD,
+          statusPage: KUMA_SLUG,
+        },
+        stop,
+      };
+    },
+    secrets: [KUMA_PASSWORD],
+    calls: {
+      "uptime-kuma_get_summary": {},
+      "uptime-kuma_list_monitors": { status: "down" },
+      "uptime-kuma_get_monitor": { monitor: "Caddy" },
+      "uptime-kuma_list_checks": {
+        monitor: "caddy",
+        since: "2026-07-17T09:21:00Z",
+        limit: 1,
+      },
+      "uptime-kuma_list_certificates": { days: 5 },
+      "uptime-kuma_get_page": { slug: KUMA_SLUG },
+      "uptime-kuma_list_incidents": {},
+      "uptime-kuma_list_maintenances": {},
     },
   },
 ];

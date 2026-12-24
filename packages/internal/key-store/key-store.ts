@@ -5,6 +5,7 @@ export type Service =
   | "vercel"
   | "discord"
   | "spotify"
+  | "uptime-kuma"
   | "graphite"
   | "tts"
   | "google"

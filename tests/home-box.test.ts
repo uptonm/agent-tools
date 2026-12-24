@@ -216,7 +216,7 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
 test.each(HOME_LAB_CASES)(
   "every $service tool works through the box",
   async ({ start, ...rest }) => {
-    const { fields, stop } = start();
+    const { fields, stop } = await start();
     await checkConnectorCase(clients, database, { ...rest, fields });
     for (const secret of rest.secrets) {
       expect(serve.output()).not.toContain(secret);

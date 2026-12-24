@@ -18,6 +18,7 @@
     "@agent-tools/linear": "workspace:*",
     "@agent-tools/spotify": "workspace:*",
     "@agent-tools/tts": "workspace:*",
+    "@agent-tools/uptime-kuma": "workspace:*",
     "@agent-tools/vercel": "workspace:*"
   }
 }

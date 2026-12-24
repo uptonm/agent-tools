@@ -252,3 +252,21 @@ It runs on the home box, so set that up first.
 Use the user `home` signs in with. Beszel shows alerts only to the user who set them up, so a new user would see no alerts, and no systems either until each one is shared with it. The tools only read, whatever the user is allowed to do.
 
 It has to be a user with a password. One that signs in through another service can't be used.
+
+## Uptime Kuma
+
+It runs on the home box, so set that up first.
+
+| Field                            | Where it comes from                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| address                          | `home` has it: `url`, under `uptime-kuma`. The box has to be able to reach it         |
+| username                         | `home` has it if it signs in: `username`, under `uptime-kuma`                         |
+| password                         | `home` has it if it signs in, as a secret: `uptime-kuma:password`                     |
+| status page                      | `home` has it: `statusPageSlug`, under `uptime-kuma`                                  |
+| allow an untested version        | On if `home` has `allowUnsupported` on under `uptime-kuma`                            |
+| accept a self-signed certificate | On if `home` has `insecureTLS` on under `uptime-kuma`. Only for an `https://` address |
+
+There are two ways in, and you can save both:
+
+- **A username and password** show every monitor live, with the reason for each failed check and the certificates. The user can't have two-factor sign-in. Uptime Kuma has one user, so turning that off for this turns it off for you too: use the status page instead.
+- **A public status page** shows only the monitors on it, up to five minutes late. It's also the only place with incidents. To make one: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`.

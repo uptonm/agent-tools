@@ -20,7 +20,7 @@ const base64url = (value: unknown) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** Clerk's address is always https, so the CLI needs a certificate to trust. */
-function createCertificate(folder: string) {
+export function createCertificate(folder: string) {
   const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
   const { exitCode, stderr } = Bun.spawnSync(
     `openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=fake-clerk
