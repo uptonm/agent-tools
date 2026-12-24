@@ -406,19 +406,20 @@ export async function noteDropped(ids: readonly string[]): Promise<void> {
     );
 }
 
-/** With the lock. */
+/** With the lock. Returns those that it ended, as they are now: they may have another status or request than when somebody read them. */
 async function markOutdated(
   transaction: Transaction,
   outdated: readonly Names[],
   statuses: SuggestionStatus[],
-): Promise<void> {
+): Promise<OneRequest[]> {
   const ids = outdated.map(({ id }) => id);
-  await transaction
+  return transaction
     .update(suggestions)
     .set({ status: "outdated", encryptedChange: null, changedAt: now })
     .where(
       and(inArray(suggestions.id, ids), inArray(suggestions.status, statuses)),
-    );
+    )
+    .returning();
 }
 
 /**
@@ -544,8 +545,8 @@ export async function endOutdated(
   if (!first) return [];
   return db().transaction(async (transaction) => {
     await lockText(transaction, first);
-    await markOutdated(transaction, outdated, ["waiting"]);
-    return emptyOf(transaction, outdated);
+    const ended = await markOutdated(transaction, outdated, ["waiting"]);
+    return emptyOf(transaction, ended);
   });
 }
 

@@ -1,6 +1,11 @@
 /** What's in a place now. */
 export interface CurrentText {
-  /** Undefined only when there surely is no text. */
+  /**
+   * Exactly the text at `version`, and undefined only when there surely is none.
+   * Somebody can save between two requests, one for the text and one for the
+   * version. If the two don't belong together, what they saved is lost: the
+   * next text is made from this one, and saved onto that version.
+   */
   readonly text: string | undefined;
   /**
    * Another one after each change, also when there's no text: such as the
@@ -26,7 +31,11 @@ export interface NextText {
 /** A suggestion that may be saved already. */
 export interface MaybeSaved {
   readonly id: string;
-  /** When it was made, so nothing older has to be looked through. */
+  /**
+   * When it was made, so nothing older has to be looked through. That's by our
+   * own clock. The one where the texts are may be behind it, so look back some
+   * minutes more.
+   */
   readonly since: Date;
   /** What `read` has just returned, when somebody relies on it. */
   readonly version?: string;
@@ -61,6 +70,11 @@ export interface Home {
    * hang and get through long after others, and then the version is all that
    * stops it. Throws `NotAgain` when it surely isn't saved, and it's no use to
    * try another time.
+   *
+   * It isn't enough to compare the file, such as by its hash, which GitHub's
+   * call to write one takes. Once the file is back to what it was, a try that
+   * hangs would get through after all. The repo isn't back at that commit then,
+   * so in a repo, the new commit may only come right after that one.
    */
   save(userId: string, place: string, next: NextText): Promise<boolean>;
 }
