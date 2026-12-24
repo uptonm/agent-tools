@@ -14,7 +14,7 @@ export async function GET(
 ): Promise<Response> {
   const userId = await requireOwner();
   const connector = findConnector((await params).service);
-  const creation = connector?.connection?.app.creation;
+  const creation = connector?.connection?.app?.creation;
   if (!connector || !creation) {
     return new Response("Not found", { status: 404 });
   }

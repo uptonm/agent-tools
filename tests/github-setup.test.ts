@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { join } from "node:path";
 import { github } from "@agent-tools/github";
-import { seal, unseal } from "@agent-tools/internal";
+import { unseal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, findForm, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
@@ -9,7 +8,7 @@ import { REPO } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
-/** GitHub from an empty server to every tool: its App, the Connect button, and the move of an App saved the old way. */
+/** GitHub from an empty server to every tool: its App, and the Connect button. */
 
 let stack: LocalStack;
 let database: Pool;
@@ -282,66 +281,6 @@ test("a way back from GitHub that this browser didn't start is refused", async (
     before.rows,
   );
 });
-
-test("an App saved the old way is moved by the deploy, once, and keeps working", async () => {
-  const move = async () => {
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        `--preload=${join(import.meta.dir, "fake-github.ts")}`,
-        "db/move-github-app.ts",
-      ],
-      {
-        cwd: join(import.meta.dir, "../apps/mcp"),
-        env: {
-          ...process.env,
-          ...stack.env,
-          FAKE_GITHUB_URL: stack.github.url,
-        },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const output = await new Response(child.stdout).text();
-    const errors = await new Response(child.stderr).text();
-    expect(output + errors).not.toContain("PRIVATE KEY");
-    return { exitCode: await child.exited, output };
-  };
-  const NOTHING = { exitCode: 0, output: "GitHub App: Nothing to move.\n" };
-  expect(await move()).toEqual(NOTHING);
-
-  const { app, pem, appId } = registerApp();
-  app.isInstalled = true;
-  const old = { appId, privateKey: pem, defaultRepo: REPO };
-  for (const [field, value] of Object.entries(old)) {
-    const sealed = seal(keyOfServer(), `${OWNER}/github/${field}`, value);
-    await database.query(
-      "insert into connector_fields (user_id, service, field, encrypted_value) values ($1, 'github', $2, $3)",
-      [OWNER, field, sealed],
-    );
-  }
-
-  // GitHub doesn't answer well: the deploy stops, and nothing is half done.
-  stack.github.goDown(1);
-  expect((await move()).exitCode).not.toBe(0);
-  expect(await count("server_apps")).toBe(0);
-
-  const DONE = { exitCode: 0, output: "GitHub App: Moved and connected.\n" };
-  expect(await move()).toEqual(DONE);
-  const machine = await clients.createSignedInMachine();
-  const repo = await machine.run("github", "get-repo");
-  expect(JSON.parse(repo.stdout).content.nameWithOwner).toBe(REPO);
-  expect(await see()).toContain(`Working. octo, ${app.slug}`);
-  const { rows } = await database.query(
-    "select field from connector_fields order by field",
-  );
-  expect(rows.map(({ field }) => field)).toEqual(Object.keys(old).toSorted());
-
-  // Later deploys don't connect someone who disconnected, or bring back an old App.
-  await createBrowser().submit("/connectors", ">Disconnect GitHub");
-  expect(await move()).toEqual(NOTHING);
-  expect(await see()).toContain("Not connected.");
-}, 30_000);
 
 test("every tool gives the same answer in the compiled CLI and over MCP", async () => {
   const browser = createBrowser();

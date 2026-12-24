@@ -1,0 +1,21 @@
+import type { Connector } from "@agent-tools/internal";
+
+/** What the Connectors page then says. */
+export interface Disconnected {
+  text: string;
+  /** Where to go on, at the service. */
+  link?: string;
+}
+
+/** One way to connect a service. All three throw a ToolError that says what went wrong. */
+export interface Way {
+  /** Returns the service's page to go to, or null when that wasn't needed and it's connected. */
+  start(userId: string, connector: Connector): Promise<string | null>;
+  /** Checks what the service sent the browser back with, and saves the connection. */
+  finish(
+    userId: string,
+    connector: Connector,
+    sent: URLSearchParams,
+  ): Promise<void>;
+  disconnect(userId: string, connector: Connector): Promise<Disconnected>;
+}

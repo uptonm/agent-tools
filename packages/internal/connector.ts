@@ -41,8 +41,8 @@ export interface PendingSignIn {
 }
 
 /**
- * For services the user connects on the service's own page, with OAuth. The
- * hosted app keeps `PendingSignIn` and checks the state.
+ * The older way to connect with OAuth, for a service whose app the user types
+ * in. New connectors use a `connection`.
  */
 export interface BrowserSignIn {
   /** The field to save the result in. The form leaves it out. */
@@ -63,7 +63,7 @@ export interface Connector {
   readonly service: Service;
   readonly label: string;
   readonly runsOn: RunsOn;
-  /** What the user types in. With a `connection`, only optional settings. */
+  /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;
   /** Set when the Connect button does the rest. */
   readonly connection?: Connection;

@@ -8,6 +8,7 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
 apps/mcp           the hosted app, on Next.js
   app/             pages, and the API the CLI and MCP clients call
   auth/            clerk.ts (the only file that talks to Clerk), machine tokens
+  connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, activity
   home-box/        sends home lab calls through a Cloudflare Tunnel to `agent-tools serve`
   call-tool.ts     the one way to run a tool, so every call is logged

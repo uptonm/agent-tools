@@ -1,6 +1,6 @@
 import { cp, mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { freePort } from "./local-stack";
+import { freePort } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
 

@@ -51,11 +51,14 @@ export function ConnectedApp(props: Props) {
       </Suspense>
       <form action={props.disconnect}>
         <input type="hidden" name="service" value={service} />
-        <button type="submit">{`Disconnect ${label}`}</button>{" "}
-        <small>
-          Only forgets it here.{" "}
-          <a href={connection.managePage}>Change or remove it on {label} ↗</a>
-        </small>
+        <button type="submit">{`Disconnect ${label}`}</button>
+        {connection.kind === "installed" && (
+          <small>
+            {" "}
+            Only forgets it here.{" "}
+            <a href={connection.managePage}>Change or remove it on {label} ↗</a>
+          </small>
+        )}
       </form>
     </>
   );
