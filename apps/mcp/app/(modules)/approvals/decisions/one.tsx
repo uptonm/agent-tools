@@ -168,12 +168,22 @@ function State({ decision }: { decision: LookedUp }) {
 const CHANGED =
   "It has changed since you answered, so it isn't shown here any more.";
 
+/** What can become of a stuck one, besides that it's dropped. */
+function nextStepOf({ can, isUnsure }: LookedUp): string {
+  if (can.tryAgain) {
+    return "It isn't tried again by itself. Try again does the same once more, and nothing happens twice.";
+  }
+  return isUnsure
+    ? "Nobody can tell right now if it can be tried again. Open this page again in a few minutes."
+    : "It can't be tried again.";
+}
+
 const isGoingOn = ({ status }: LookedUp) =>
   status === "waiting" || status === "answered" || status === "stuck";
 
 /** Where it is, unless it just waits for an answer. */
 function HowItIs({ decision }: { decision: LookedUp }) {
-  const { status, problem, saved, shown, hasChanged, can } = decision;
+  const { status, problem, saved, shown, hasChanged } = decision;
   const said = saidOf(decision);
   const theirWords = saved?.answer === "no" && saved.words && (
     <p className={request.next}>You wrote: {saved.words}</p>
@@ -215,10 +225,8 @@ function HowItIs({ decision }: { decision: LookedUp }) {
         <Why problem={problem} />
         <p className={request.next}>
           {hasChanged && `${CHANGED} `}
-          {can.tryAgain
-            ? "It isn't tried again by itself. Try again does the same once more, and nothing happens twice."
-            : "It can't be tried again."}{" "}
-          Drop it ends this, and what a try has already done stays.
+          {nextStepOf(decision)} Drop it ends this, and what a try has already
+          done stays.
         </p>
         {theirWords}
       </InlineAlert>

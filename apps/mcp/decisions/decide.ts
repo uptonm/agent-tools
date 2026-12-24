@@ -33,6 +33,7 @@ export type Outcome =
   | "changed";
 
 const NOT_OFFERED = "That isn't one of the answers.";
+const NOT_NOW = "Nobody can tell right now what it is.";
 const TOO_LONG = `That's too long. There's room for ${LONGEST_SENTENCE.toLocaleString("en")} characters.`;
 
 const saidSchema = z.discriminatedUnion(
@@ -94,7 +95,8 @@ function isOffered({ can, shown }: LookedUp, said: Said): boolean {
  *
  * It counts for exactly what they saw. If something else is there by now, only
  * its kind can say that it still does. Then it's saved with the version that
- * they saw, and never with the one that's there now.
+ * they saw, and never with the one that's there now. Throws when nobody can
+ * tell, and then nothing is saved.
  */
 export async function answer(
   userId: string,
@@ -107,7 +109,7 @@ export async function answer(
   const said = check(pressed);
   const lookedUp = await lookUp(decision);
   if (lookedUp.status !== "waiting") return lookedUp.status;
-  if (lookedUp.seen === undefined) return "changed";
+  if (lookedUp.seen === undefined) throw new ToolError("upstream", NOT_NOW);
   const isSame = lookedUp.seen === seen;
   if (isSame && !isOffered(lookedUp, said)) {
     throw new ToolError("invalid_input", NOT_OFFERED);
@@ -115,6 +117,8 @@ export async function answer(
   const version = isSame ? lookedUp.shown?.version : versionIn(seen);
   if (!isSame) {
     if (version === undefined) return "changed";
+    // Something changed that the version doesn't have in it, so its kind can't tell.
+    if (version === lookedUp.shown?.version) return "changed";
     if (!(await stillCounts(decision, version, said))) return "changed";
   }
   const saved = { answer: said.answer, words: wordsOf(said), version };
@@ -140,7 +144,9 @@ async function goOn(decision: Decision, instead?: "drop"): Promise<Outcome> {
 export async function tryAgain(userId: string, id: string): Promise<Outcome> {
   const decision = await mustFind(userId, id);
   if (decision.status !== "stuck") return statusOf(decision);
-  if (!(await lookUp(decision)).can.tryAgain) return "changed";
+  const { can, isUnsure } = await lookUp(decision);
+  if (isUnsure) throw new ToolError("upstream", NOT_NOW);
+  if (!can.tryAgain) return "changed";
   return goOn(decision);
 }
 

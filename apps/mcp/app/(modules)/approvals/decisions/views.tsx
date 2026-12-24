@@ -45,7 +45,9 @@ export interface DecisionView<Details = unknown> {
   /**
    * What only this kind has, between who asks and the buttons. With a `choice`,
    * it's for the card of that one. It shows nothing that isn't in `details`,
-   * because the owner's answer only counts for that. It decides nothing either.
+   * because the owner's answer only counts for what `show` returned. With
+   * `stillCounts`, it even counts for the version alone, so that has to change
+   * with everything that stands here. It decides nothing either.
    */
   Details?(props: {
     readonly details: Details;

@@ -196,18 +196,42 @@ const read = (html: string) =>
 const see = async (chosen?: string, notSaved?: string) =>
   read(await open(chosen, notSaved));
 
-/** Presses a button: sends what the page has in its form, and what the owner adds. Returns where that leads. */
+/** What the button of each action says. */
+const BUTTONS: Record<keyof typeof app.actions, RegExp> = {
+  sayYes: /\|(Approve|Pass gate)\|/,
+  choose: /\|Approve this one\|/,
+  sayNo: /\|(Deny|Deny both|Deny all|Not yet)\|/,
+  tryItAgain: /\|Try again\|/,
+  dropIt: /\|Drop it\|/,
+  dropUnread: /\|Drop it\|/,
+};
+
+/** What the page has in the button's own form. A browser writes each new line in there as two characters. */
+const fieldsOf = (html: string, action: keyof typeof app.actions) =>
+  [...html.matchAll(/<form.*?<\/form>/gs)]
+    .filter(([form]) => BUTTONS[action].test(read(form)))
+    .flatMap(([form]) => [
+      ...form.matchAll(/type="hidden" name="([^"]*)" value="([^"]*)"/g),
+    ])
+    .map(([, name = "", value = ""]) => [name, value.replace(/\n/g, "\r\n")]);
+
+/** Presses a button: sends what its form has, and what the owner adds. Returns where that leads. */
 async function press(
   action: keyof typeof app.actions,
   id: string,
   added: Record<string, string> = {},
+  /** Of a page that was opened earlier. */
+  page?: string,
 ): Promise<string> {
-  const html = await open(id);
   const form = new FormData();
+  // A tab that's still open has buttons that the page has no more.
   form.set("id", id);
-  const [, seen] = html.match(/name="seen" value="([^"]*)"/) ?? [];
-  if (seen) form.set("seen", seen);
-  for (const [name, value] of Object.entries(added)) form.set(name, value);
+  for (const [name = "", value = ""] of [
+    ...fieldsOf(page ?? (await open(id)), action),
+    ...Object.entries(added),
+  ]) {
+    form.set(name, value);
+  }
   try {
     await app.actions[action](form);
   } catch (error) {
@@ -361,6 +385,22 @@ test("what the owner approved isn't shown as something else", async () => {
     `/approvals/${id}?notSaved=changed`,
   );
   expect(done).toEqual([]);
+  // Only the kind can say that it still counts. When it can't, that's no no.
+  const cannot = "It can't be tried again.";
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  suggestion.stillCounts = fails(new Error("down")) as () => Promise<never>;
+  const unsure = await see(id);
+  expect(unsure).toContain(
+    "it isn't shown here any more. Nobody can tell right now if it can be tried again. Open this page again in a few minutes. Drop it ends this",
+  );
+  expect(unsure).not.toContain(cannot);
+  expect(unsure).not.toContain("|Try again|");
+  expect(unsure).toContain("|Drop it|");
+  suggestion.stillCounts = async () => true;
+  expect(await see(id)).toContain("|Drop it|Try again|");
+  suggestion.stillCounts = async () => false;
+  expect(await see(id)).toContain(cannot);
   // It's the same between two tries.
   await database.query("delete from decisions");
   const other = await ask();
@@ -380,6 +420,9 @@ test("nobody's answer isn't called one", async () => {
   const text = await see(id);
   expect(text).toContain("|Not finished yet|Nobody answered, but it didn't");
   expect(text).not.toContain("Not saved");
+  // So nothing can have changed since.
+  expect(text).not.toContain("It has changed");
+  expect(text).toContain("Kept for 30 days");
 });
 
 test("a press for nothing leads nowhere", async () => {
@@ -464,6 +507,106 @@ test("one of several is picked in a card of its own", async () => {
   expect(done).toEqual([]);
   await press("choose", id, { choice: "b" });
   expect(done).toEqual([["choose", "b"]]);
+});
+
+test("after a choice, the page says what it was, and offers no other", async () => {
+  const from = (name: string) => ({
+    ...{ name, returnsTo: "https://agent.example/callback" },
+  });
+  const all = [
+    { value: "a", from: from("Claude"), words: "It ran late." },
+    { value: "b", from: from("Muse"), words: "Dana lost a file." },
+  ];
+  // As `kind.ts` has it: only what was chosen, for the same version.
+  if (kinds.suggestion) {
+    kinds.suggestion.show = async ({ said, version }) => {
+      const own = { title: "Change Backups", version: version ?? "a b" };
+      if (said?.answer !== "choice") return { ...own, choices: all };
+      return { ...own, ...all.find(({ value }) => value === said.choice) };
+    };
+  }
+  const id = await ask();
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  await press("choose", id, { choice: "b" });
+  const text = await see(id);
+  expect(text).toContain("|Muse|");
+  expect(text).toContain("|Why it asks|Dana lost a file.|");
+  expect(text).toContain("|You approved, but it didn't finish:|");
+  expect(text).toContain("|Drop it|Try again|");
+  expect(text).not.toMatch(/Claude|It ran late|Pick one|Approve this one/);
+
+  // Also when its kind still returns all of them, there's nothing to pick.
+  if (kinds.suggestion) {
+    kinds.suggestion.show = async () => ({
+      ...{ title: "Change Backups", version: "a b", choices: all },
+    });
+  }
+  const more = await see(id, "changed");
+  expect(more).toContain("|Drop it|Try again|");
+  expect(more).not.toMatch(/Pick one|Approve this one/);
+  // Nothing was pressed that wasn't saved, whatever the address says.
+  expect(more).not.toContain("If you just answered");
+});
+
+test("each button brings back exactly what the owner saw", async () => {
+  const asks: unknown[] = [];
+  if (kinds.suggestion) {
+    kinds.suggestion.stillCounts = async ({ version }, said) => {
+      asks.push([version, said]);
+      return true;
+    };
+  }
+  // With what a form changes on its way, and with what stands between the parts of `seen`.
+  const version = "Atlas 1.2\nMuse 1.";
+  const choices = [
+    { value: "a", label: "Seven days" },
+    { value: "b", label: "Thirty days" },
+  ];
+  const why = "Neither.";
+  for (const [action, now, added, said] of [
+    ["sayYes", {}, {}, { answer: "yes" }],
+    ["choose", { choices }, { choice: "b" }, { answer: "choice", choice: "b" }],
+    ["sayNo", { choices }, { why }, { answer: "no", why }],
+  ] as const) {
+    const before = { title: "Change Backups", version, ...now };
+    shown = before;
+    const id = await ask();
+    const page = await open(id);
+    shown = { title: "Change Backups", version: "Atlas 2" };
+    expect(await press(action, id, added, page)).toBe(`/approvals/${id}`);
+    expect(asks).toEqual([[version, said]]);
+    // And when nothing has changed, nobody has to be asked.
+    asks.length = 0;
+    shown = before;
+    const other = await ask();
+    expect(await press(action, other, added)).toBe(`/approvals/${other}`);
+    expect(asks).toEqual([]);
+  }
+  expect(done).toHaveLength(6);
+});
+
+test("what can't be shown can't be answered, and the others can", async () => {
+  const id = await ask();
+  await ask("gate");
+  const page = await open(id);
+  // It can fail, and what it returns can be wrong.
+  for (const show of [
+    fails(new ToolError("upstream", "GitHub is down.")) as () => Promise<never>,
+    async () => ({ title: "Big", version: "v1", details: { size: 1n } }),
+  ]) {
+    if (kinds.suggestion) kinds.suggestion.show = show;
+    // Nobody knows if it has changed, so the page doesn't say so.
+    const to = `/approvals/${id}?notSaved=refused`;
+    expect(await press("sayYes", id, {}, page)).toBe(to);
+    const text = await see(id, "refused");
+    expect(text).toContain(
+      "|If you just answered, that didn't work, and nothing was saved. It still waits for you.|",
+    );
+    expect(text).toContain("|It can't be shown right now:|");
+    expect(text).not.toContain("|Approve|");
+    expect(text).toContain("|Try the app|");
+  }
+  expect(done).toEqual([]);
 });
 
 test("says so when it changed since the owner opened it", async () => {

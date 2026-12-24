@@ -10,7 +10,7 @@ import {
 import type { DecisionStatus } from "../db/schema/decisions";
 import { inTime, problemOf, TO_SHOW } from "./failures";
 import type { Answered, Shown } from "./kind";
-import { askedOf, kindNames, kindOf } from "./kinds";
+import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
 
@@ -27,7 +27,11 @@ export interface Buttons {
   /** One for each of `Shown.choices`. */
   readonly choose: boolean;
   readonly no: boolean;
-  /** For one whose answer can't be carried out, unless it's for something that isn't there any more. */
+  /**
+   * For one whose answer can't be carried out. Not when something else is there
+   * by now and the answer doesn't count for that. When nothing can be shown,
+   * nobody knows, so it's there: its kind compares before it does anything.
+   */
   readonly tryAgain: boolean;
   readonly drop: boolean;
 }
@@ -38,6 +42,8 @@ export interface LookedUp extends Decision {
   readonly shown: Shown | undefined;
   /** It has another version now than the one that the owner answered. So it isn't shown: under "You approved", it would look like that. */
   readonly hasChanged: boolean;
+  /** It has changed, and its kind can't say right now whether the answer still counts. */
+  readonly isUnsure: boolean;
   /** Stands for all of what the owner is shown, with its version. Their answer has to bring it back. */
   readonly seen: string | undefined;
   readonly can: Buttons;
@@ -77,19 +83,16 @@ export async function stillCounts(
   return inTime(kind.stillCounts(asked, said), TO_SHOW);
 }
 
-/** The same for the answer of a stuck one. When nobody can tell, it doesn't. */
-async function canGoOn(decision: Decision): Promise<boolean> {
-  const { answer, words = "", version } = decision.saved ?? {};
-  if (version === undefined) return false;
+/** The same for the answer of a stuck one. Undefined when nobody can tell right now. */
+async function canGoOn(decision: Decision): Promise<boolean | undefined> {
+  const version = decision.saved?.version;
+  const said = saidIn(decision);
+  if (version === undefined || !said) return false;
   try {
-    if (answer === "yes" || answer === "no") {
-      return await stillCounts(decision, version, { answer });
-    }
-    if (answer !== "choice") return false;
-    return await stillCounts(decision, version, { answer, choice: words });
+    return await stillCounts(decision, version, said);
   } catch (error) {
     problemOf(error, `Looking whether a ${decision.kind} still counts`);
-    return false;
+    return undefined;
   }
 }
 
@@ -102,10 +105,15 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
   const isStuck = status === "stuck" && kind !== undefined;
   const isOpen = isWaiting || isStuck || status === "answered";
   let shown: Shown | undefined;
+  let seen: string | undefined;
   try {
     const show = async () =>
       isOpen ? kind?.show(askedOf(decision)) : undefined;
-    shown = await inTime(show(), TO_SHOW);
+    const now = await inTime(show(), TO_SHOW);
+    // This fails for what isn't plain JSON. Then it can't be shown, and the
+    // rest of the page can: one kind's mistake is only its own.
+    if (now && isWaiting) seen = seenOf(decision, now);
+    shown = now;
     const isGone = kind !== undefined && !shown && isWaiting;
     // Unless the owner answered at this moment.
     if (isGone && (await endUndecided(decision))) {
@@ -123,18 +131,20 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
     saved.answer !== "late" &&
     saved.version !== shown.version;
   const open = isWaiting ? shown : undefined;
+  const goesOn = isStuck && (!hasChanged || (await canGoOn(decision)));
   return {
     ...decision,
     status,
     problem,
     shown: hasChanged ? undefined : shown,
     hasChanged,
-    seen: open && seenOf(decision, open),
+    isUnsure: goesOn === undefined,
+    seen,
     can: {
       yes: open !== undefined && !open.choices && kind?.yes !== undefined,
       choose: open?.choices !== undefined && kind?.choose !== undefined,
       no: open !== undefined && kind?.no !== undefined,
-      tryAgain: isStuck && (!hasChanged || (await canGoOn(decision))),
+      tryAgain: goesOn === true,
       drop: isStuck,
     },
   };

@@ -17,6 +17,8 @@ export interface Asked {
   readonly about: string;
   /** `Shown.version` of what the owner answered. Left out until they did, and when nobody answered. */
   readonly version?: string;
+  /** What they answered. Left out until they did, when nobody answered, and once they dropped it. */
+  readonly said?: Answered;
 }
 
 /** The agent that asks. It named itself. */
@@ -27,7 +29,12 @@ export interface Asker {
 
 /** One of the answers that a decision offers, such as one of two suggestions for a paragraph. */
 export type Choice = {
-  /** Never empty: that's what the page sends when nothing is picked. */
+  /**
+   * Stands for this one alone for as long as the decision is there, such as the
+   * ID of a suggestion. With `stillCounts`, it's read together with an older
+   * version. So it's no position, and no name that an agent gave. Never empty:
+   * that's what the page sends when nothing is picked.
+   */
   readonly value: string;
   /** Why, in the agent's words. */
   readonly words?: string;
@@ -63,11 +70,20 @@ export interface Shown<Details = unknown> {
   /** Instead of a yes, one of these. */
   readonly choices?: readonly Choice[];
   /**
-   * Says exactly what this is, such as the IDs of the suggestions that the
-   * owner is shown. Another one means that it's something else now: its kind
-   * gets it back with the answer and has to compare it, and the page no longer
-   * shows this as what they answered. The same for as long as nothing changes
-   * that an answer depends on.
+   * Says exactly what this is. Another one means that it's something else now:
+   * its kind gets it back with the answer and has to compare it, and the page
+   * no longer shows this as what they answered. The same for as long as nothing
+   * changes that an answer depends on.
+   *
+   * After an answer, the page trusts this alone: whatever `show` returns with
+   * the same version stands there as what the owner answered. With
+   * `stillCounts`, nothing else says what they saw either. So each part of it
+   * has to change when anything changes that's shown for that part: its text,
+   * its reason, or who it's from. The ID of a suggestion is enough only if
+   * nothing under that ID ever changes.
+   *
+   * It's well-formed text, because half an emoji doesn't come back as it was.
+   * And it's never empty, because then an answer to an older one can't count.
    */
   readonly version: string;
   /** What only this kind has, such as the text that goes and the one that comes. Plain JSON. Its view, next to the Approvals page, shows it. */
@@ -85,13 +101,17 @@ export interface Shown<Details = unknown> {
  * Only the kind can take care of these, each time that it carries something out:
  *
  * 1. It can be done already. It's repeated when it had worked and the server
- *    stopped before it could note that. Then return, and do nothing.
+ *    stopped before it could note that. Then return, and do nothing. An earlier
+ *    try can also have done a part, such as refused one of two. Then do the
+ *    rest. What this answer did itself counts as still the same.
  * 2. Otherwise, what the owner answered can be different by now. It can change
  *    between `show` and the moment when the answer is saved, and before each
  *    try. So `yes`, `choose` and `no` compare `asked.version` with what's there,
- *    and throw `NotAgain` when it isn't the same. For a kind with
- *    `stillCounts`, more can be there than the version has. That's no reason to
- *    stop, but nobody has answered it: a `no` only refuses what's in the version.
+ *    and throw `NotAgain` when it isn't the same. A kind with `stillCounts`
+ *    compares what was answered, the same way as `stillCounts` does, and not
+ *    the whole version: another part can have come, changed or gone since, and
+ *    that's no reason to stop. But nobody has answered a new one, so a `no` only
+ *    refuses what's in the version and still waits.
  * 3. Two can run at the same time. A try is given up after 30 seconds, and what
  *    it started goes on, next to the following one. So look and change in one
  *    step, such as a commit onto the version that was looked at.
@@ -100,20 +120,42 @@ export interface Shown<Details = unknown> {
  *    the new one alone.
  */
 export interface DecisionKind<Details = unknown> {
-  /** Undefined only once there's nothing left to decide, such as when the text has changed since. Then it's gone from Approvals, and no answer counts. After an error it stays, and says what's wrong. It has 5 seconds. */
+  /**
+   * Undefined only once there's nothing left to decide, such as when the text
+   * has changed since. Then it's gone from Approvals, and no answer counts.
+   * After an error it stays, and says what's wrong. It has 5 seconds.
+   *
+   * One part that can't be shown, such as one agent's suggestion, is left out,
+   * and never makes all of it fail. Otherwise one agent could stop every
+   * answer. Only when that leaves nothing, it's an error.
+   *
+   * After a choice, it returns only what `asked.said` chose, so that the page
+   * says what it was. That has `asked.version` for as long as it's still what
+   * the owner saw.
+   */
   show(asked: Asked): Promise<Shown<Details> | undefined>;
   /**
-   * Whether an answer still counts, although `show` returns something else by
-   * now, such as one more choice. Without this, an agent that keeps changing
-   * its part would stop the owner from answering another agent's. True only
-   * when what they answered is still there, exactly as they saw it.
+   * Whether an answer still counts, although `show` returns another version by
+   * now, such as with one more choice. Without this, an agent that keeps
+   * changing its part would stop the owner from answering another agent's.
    *
-   * `asked.version` is what they saw, and is saved with the answer. Only that
-   * comes back from the page, so it has to stand for everything that matters.
-   * It can be anything, and so can a choice. An ID in it counts only if it
-   * belongs to this user and this decision, and still waits. The buttons that
-   * it has now don't count, so a yes can still count when there are choices by
-   * now. It has 5 seconds, and after an error nothing is saved.
+   * A yes or a choice counts only when what it takes is still there, exactly as
+   * they saw it. A no counts while at least one of what they saw still waits,
+   * and refuses only those. Otherwise that agent could stop every no.
+   *
+   * `asked.version` is what they saw, and is saved with the answer. It comes
+   * back from the page, and so does the answer. Nobody has checked either, and
+   * they can be anything. So this checks both:
+   *
+   * - An ID in the version counts only if it belongs to this user and this
+   *   decision, and still waits.
+   * - That version offered this answer: a yes only if there was nothing to
+   *   choose from, and a choice only if it's in there. The buttons that it has
+   *   now don't matter.
+   *
+   * It only looks, and changes nothing. It's asked at a press, and each time
+   * that Approvals opens while a stuck one has changed. It has 5 seconds. After
+   * an error nobody knows, so nothing is saved, and the owner can come back.
    *
    * This only decides whether the answer is saved, and later whether the owner
    * can have a stuck one tried again. `yes`, `choose` and `no` compare the same
