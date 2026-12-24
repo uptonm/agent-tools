@@ -171,13 +171,13 @@ test("nothing found, and nothing to search, say what to do", async () => {
   await kuma.stop();
   const { text } = await find("Uptime Kuma");
   expect(text).toContain(
-    "Uptime Kuma wasn't found on the home box's own network. It may be on another one, or use another port. Type its address in instead.",
+    "Uptime Kuma wasn't found on the network of the machine at home. It may be on another one, or use another port. Type its address in instead.",
   );
   kuma = await startFakeKuma(undefined, at(3001));
   expect(text).not.toContain("Find Sonos on my network");
 
   cloudflare.state.tunnel = "down";
-  expect((await find("Beszel")).text).toContain("Home box offline");
+  expect((await find("Beszel")).text).toContain("Home Connection offline");
   cloudflare.state.tunnel = "up";
 });
 

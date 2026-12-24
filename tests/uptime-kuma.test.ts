@@ -215,7 +215,7 @@ test("nobody answering is one clear error, either way", async () => {
   for (const settings of [publicPage(), signedIn()]) {
     await expect(readBoard({ ...settings, address })).rejects.toMatchObject({
       code: "upstream",
-      message: "Uptime Kuma did not answer the home box.",
+      message: "Uptime Kuma did not answer the machine at home.",
     });
   }
 });

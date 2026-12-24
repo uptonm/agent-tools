@@ -52,7 +52,7 @@ const unlessGone = <Result>(found: Promise<Result>) =>
 const keep = (what: string) =>
   new ToolError(
     "invalid_input",
-    `Nothing was deleted, because ${what} That wasn't so when the setup made it. Change that first. Or forget the setup on the Home box page, and delete its things in Cloudflare's dashboard yourself.`,
+    `Nothing was deleted, because ${what} That wasn't so when the setup made it. Change that first. Or forget the setup on the Home Connection page, and delete its things in Cloudflare's dashboard yourself.`,
   );
 
 /**

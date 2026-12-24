@@ -6,7 +6,7 @@ export const fields = {
     label: "speaker subnet",
     kind: "setting",
     required: false,
-    help: "The network your speakers are on, such as 10.0.10.0/24, or the address of one speaker. Leave it empty when they share the home box's own network.",
+    help: "The network your speakers are on, such as 10.0.10.0/24, or the address of one speaker. Leave it empty when they are on the same network as the machine at home.",
   },
 } as const;
 

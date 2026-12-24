@@ -11,9 +11,9 @@ export function Waiting(props: {
     <>
       <h2>Checking the lock</h2>
       <p>
-        Everything is on Cloudflare. The box gets the way in as soon as{" "}
-        <strong>{hostname}</strong> refuses a request without the service token.
-        That can take a few minutes.
+        Everything is on Cloudflare. The machine at home gets the way in as soon
+        as <strong>{hostname}</strong> refuses a request without the service
+        token. That can take a few minutes.
       </p>
       {finding && <p>Not yet: {finding}</p>}
       <CheckButton check={checkLock} />

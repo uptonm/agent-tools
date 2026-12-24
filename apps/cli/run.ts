@@ -23,7 +23,7 @@ function help(catalog: CatalogTool[]): string {
   return [
     "Usage: agent-tools <command> [flags]\n",
     "  login [--app <address>]\n      Sign this machine in.",
-    "  serve [--port <number>]\n      Run home lab tools for the hosted app, on the home box.",
+    "  serve [--port <number>]\n      Run the local tools of the hosted app, as its Home Connection.",
     "  status\n      Check that each connector's saved keys work.",
     "  upgrade\n      Replace this CLI with the newest release.",
     "  version\n      Say which release this is, and whether there is a newer one.",

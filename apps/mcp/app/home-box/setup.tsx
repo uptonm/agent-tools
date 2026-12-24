@@ -14,9 +14,9 @@ export function Setup({ machines, last }: Props) {
   const isOffered = isSetupOffered();
   return (
     <>
-      <h2>Set up home box</h2>
+      <h2>Set up Home Connection</h2>
       <p>
-        1. On the box, install <code>cloudflared</code>, run{" "}
+        1. On the machine at home, install <code>cloudflared</code>, run{" "}
         <code>agent-tools login</code>, then <code>agent-tools serve</code>. The
         steps are in <code>docs/setup.md</code>.
       </p>

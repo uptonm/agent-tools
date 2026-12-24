@@ -110,7 +110,7 @@ export async function askForTokens(
   if (status === 403 && refusal === "access_denied") {
     throw new ToolError(
       "unauthorized",
-      `${LABEL} doesn't let this user in from the home box. Check the user there, under Settings, People.`,
+      `${LABEL} doesn't let this user in from the machine at home. Check the user there, under Settings, People.`,
     );
   }
   if (status === 400 && refusal) throw new ToolError("unauthorized", gone);

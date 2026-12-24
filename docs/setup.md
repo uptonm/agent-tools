@@ -1,12 +1,12 @@
 # Setting up Agent Tools
 
-Go through the list from top to bottom. You can stop after any step: what you've connected works without the rest. Only the devices at home depend on an earlier step, the home box.
+Go through the list from top to bottom. You can stop after any step: what you've connected works without the rest. Only the devices at home depend on an earlier step, Home Connection.
 
 1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
 2. [Get the values `home` already has](#get-the-values-home-already-has)
 3. [Register the server's apps](#register-the-servers-apps), once, as the owner
 4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare)
-5. [Set up the home box](#the-home-box)
+5. [Set up Home Connection](#home-connection)
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
 8. [Connect agents](#agents), such as Muse, Claude and ChatGPT
@@ -116,7 +116,7 @@ You have to be an admin of the workspace. Linear's API can't do this with a pers
 
 ### Register Cloudflare
 
-One client serves both the Connect button and [setting up the home box](#3-set-it-up-with-cloudflare). That's why it has two redirect URLs, and more permissions than the Connect button asks for.
+One client serves both the Connect button and [setting up Home Connection](#3-set-it-up-with-cloudflare). That's why it has two redirect URLs, and more permissions than the Connect button asks for.
 
 You need the role Super Administrator, Administrator or OAuth Client Write in the account. Cloudflare's API can make a client too, but only with a token that you'd first have to make in the browser.
 
@@ -128,7 +128,7 @@ You need the role Super Administrator, Administrator or OAuth Client Write in th
    https://tools.uptonm.dev/home-box/cloudflare/callback
    ```
 
-3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up the home box: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write.
+3. _No secret._ Add the six permissions listed under [Cloudflare](#cloudflare), and four more for setting up Home Connection: Cloudflare Tunnel Write, Access: Apps Write, Access: Policies Write and Access: Service Tokens Write.
 4. _No secret._ Under **Choose optional scopes**, turn off **Required** for those four. Cloudflare asks for a required one in every sign-in, so the Connect button would get them too.
 5. **Secret.** Select **Create client**. Copy the client ID to `CLOUDFLARE_CLIENT_ID` and the client secret to `CLOUDFLARE_CLIENT_SECRET`. Cloudflare shows the secret once. Leave the client private: then only members of your account can sign in with it.
 
@@ -259,17 +259,17 @@ An **account** is optional, under **Settings**. Only needed when you allowed mor
 Every change to DNS needs `--confirm`. Without it, the tool shows the record as it is and what would change. It always refuses two things:
 
 - A record that clashes with one that's there.
-- A change to a record that Agent Tools needs itself: for its own address, for signing in, or for the home box. Do those in Cloudflare's dashboard.
+- A change to a record that Agent Tools needs itself: for its own address, for signing in, or for Home Connection. Do those in Cloudflare's dashboard.
 
 For the second one, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change to DNS and say so.
 
-## The home box
+## Home Connection
 
-Home lab tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.
+Local tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through Home Connection, which is a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.
 
 You need a Linux machine that is always on and can reach the devices, and a domain on Cloudflare. The commands are for x64. On a Raspberry Pi or another ARM machine, use `arm64` in the file name.
 
-### 1. Install agent-tools on the box
+### 1. Install agent-tools on the machine
 
 ```sh
 gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --output agent-tools --clobber
@@ -316,7 +316,7 @@ sudo systemctl enable --now agent-tools-serve
 journalctl -u agent-tools-serve -n 5
 ```
 
-It should say `Listening on http://127.0.0.1:8765.` and `Not the home box yet.` Only programs on the same machine can reach that port. The port has to stay 8765 for step 3.
+It should say `Listening on http://127.0.0.1:8765.` and `Home Connection doesn't run on this machine yet.` Only programs on the same machine can reach that port. The port has to stay 8765 for step 3.
 
 Requests older than a minute, or from more than 2 seconds in the future, are refused, so the clock has to be right: `timedatectl` should say `System clock synchronized: yes`.
 
@@ -324,7 +324,7 @@ Requests older than a minute, or from more than 2 seconds in the future, are ref
 
 This needs [the server's Cloudflare client](#register-cloudflare), but not the Connect button. It also needs Cloudflare's Zero Trust, which locks the address. If your account has never used that, open **Zero Trust** in the [Cloudflare dashboard](https://dash.cloudflare.com/) once. It asks for a team name, a plan and [payment details](https://developers.cloudflare.com/cloudflare-one/setup/), and the free plan is enough.
 
-First install `cloudflared` on the box, which opens the tunnel. These are [Cloudflare's commands](https://pkg.cloudflare.com/) for Debian and Ubuntu, and from then on it's updated with the rest of the system.
+First install `cloudflared` on the machine, which opens the tunnel. These are [Cloudflare's commands](https://pkg.cloudflare.com/) for Debian and Ubuntu, and from then on it's updated with the rest of the system.
 
 ```sh
 sudo mkdir -p --mode=0755 /usr/share/keyrings
@@ -335,10 +335,10 @@ sudo apt-get update && sudo apt-get install cloudflared
 
 That's all for `cloudflared`: `serve` starts it, with the right token.
 
-1. Open https://tools.uptonm.dev/home-box. Choose the box under **Machine**, and enter a new address in a domain that you have on Cloudflare, such as `home-box.<your domain>`. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.box.<your domain>`.
+1. Open https://tools.uptonm.dev/home-box. Choose it under **Machine**, and enter a new address in a domain that you have on Cloudflare, such as `home-box.<your domain>`. It has to be directly under the domain: Cloudflare's free certificates don't cover `home.box.<your domain>`.
 2. Select **Show what it will make**, and read it. It's a service token, an Access application, a tunnel and a DNS record, all with the same new name. They're free.
 3. Select **Sign in to Cloudflare and make these**, and allow what Cloudflare asks. This sign-in may change more than the tools may, so it's a separate one. It's used for this one run and then ended.
-4. The page checks that the address refuses strangers. After that, the box gets the tunnel's token from the app and opens the tunnel. The page should say **Online** within a few minutes.
+4. The page checks that the address refuses strangers. After that, the machine gets the tunnel's token from the app and opens the tunnel. The page should say **Online** within a few minutes.
 
 The address is locked before it exists, and leads nowhere until the lock was seen to work. You never see the two secrets, and neither is ever in a command or a log.
 
@@ -348,7 +348,7 @@ If something goes wrong, the page says what:
 - **It couldn't clean up, or was cut off, or Cloudflare didn't say how a step went.** The page shows the name of what may still be there. The next setup deletes that first, and shows it in the plan. It only knows its own things, by the ID that Cloudflare gave them or by their random name, so it never touches anything else.
 - **Nothing was deleted, because something changed.** You've used the setup's things for something else, such as another address on its tunnel, another policy on its application, or its service token for another application. Undo that. Or select **Forget them**, and delete them in Cloudflare's dashboard yourself.
 - **The sign-in may still be active.** Nobody has it any more, but it's better ended: use the link on the page. Otherwise it runs out by itself. Cloudflare's docs don't say how long that takes. It tells the app at each sign-in, and the page shows the time.
-- **It keeps waiting for the box.** `serve` looks for its tunnel for half an hour after it starts. Check that agent-tools is up to date and `cloudflared` is installed, restart it with `sudo systemctl restart agent-tools-serve`, and see what `journalctl -u agent-tools-serve -n 20` says.
+- **It keeps waiting for the machine.** `serve` looks for its tunnel for half an hour after it starts. Check that agent-tools is up to date and `cloudflared` is installed, restart it with `sudo systemctl restart agent-tools-serve`, and see what `journalctl -u agent-tools-serve -n 20` says.
 - **Cloudflare refuses the service token although it's right.** Look at **Security**, **Events** in the dashboard. Its bot protection may be blocking the hosted app, and then needs an exception for this address.
 
 ### Or make the tunnel by hand
@@ -367,44 +367,44 @@ Pick an address, such as `home-box.<your domain>`.
 
 1. In **Zero Trust**, under **Access controls**, open **Applications** and add a self-hosted application for that address.
 2. Give it one policy, with the action **Service Auth** and an **Include** rule of **Service Token**, `agent-tools`. With the action **Allow**, Cloudflare would ask for a login instead and every call would fail.
-3. Leave **401 Response for Service Auth policies** off. The Home box page only sends the token to an address where it recognizes Cloudflare Access.
+3. Leave **401 Response for Service Auth policies** off. The Home Connection page only sends the token to an address where it recognizes Cloudflare Access.
 
 **Make the tunnel**
 
 1. In the dashboard, open **Networking**, **Tunnels**, and select **Create a tunnel**. Name it `home-box`.
-2. Pick your operating system and run the commands it shows on the box. They run `cloudflared` as a service that starts with the machine.
+2. Pick your operating system and run the commands it shows on the machine. They run `cloudflared` as a service that starts with the machine.
 3. Once it's connected, open the tunnel's **Routes** tab and select **Add route**, **Published application**. Enter the same address, and `http://127.0.0.1:8765` as the service URL. If `serve` runs with another `--port`, use that.
 
-`systemctl status cloudflared` on the box should say `active`, and the dashboard should call the tunnel `Healthy`. Don't set cloudflared's log level to `debug`: it would log the service token.
+`systemctl status cloudflared` on the machine should say `active`, and the dashboard should call the tunnel `Healthy`. Don't set cloudflared's log level to `debug`: it would log the service token.
 
 **Connect the two**
 
-1. Open https://tools.uptonm.dev/home-box and then **Or make the tunnel by hand**. Choose the box under **Machine**, and enter the address, the client ID and the client secret.
+1. Open https://tools.uptonm.dev/home-box and then **Or make the tunnel by hand**. Choose it under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
 
 ### Afterwards
 
-- **To update the box**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A box with v21 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. The box never updates itself. The Home box page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
-- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then select **Replace** on the Home box page, and delete the old one on Cloudflare.
-- **To replace our token**, select **Replace** next to it. The box picks up the new one by itself.
-- **To start over, or for another box or address**, select **Remove home box**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the box: within a minute or two it notices that its tunnel is gone, and opens the new one.
-- **If the box is lost**, revoke its machine on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
+- **To update the machine**, run `sudo env HOME=/var/lib/agent-tools agent-tools upgrade` on it. Root replaces the file, with the login that `serve` uses. `serve` then finishes its running calls and starts again with the new file. A machine with v21 or older can't do this yet: repeat the first two commands of step 1 once, then run `sudo systemctl restart agent-tools-serve`. It never updates itself. The Home Connection page says when it's older than the app. Until you update, tools it already has keep running the way they did in its version, and a tool it doesn't have fails with `home_box_outdated`.
+- **To replace the Cloudflare token**, which lasts a year when the page made it, make a new one [by hand](#or-make-the-tunnel-by-hand) and add it to the application's policy. Then select **Replace** on the Home Connection page, and delete the old one on Cloudflare.
+- **To replace our token**, select **Replace** next to it. The machine picks up the new one by itself.
+- **To start over, or for another machine or address**, select **Remove Home Connection**, then set it up again. What the page made on Cloudflare stays there until then, and the next setup deletes it first. There's nothing to do on the machine: within a minute or two it notices that its tunnel is gone, and opens the new one.
+- **If the machine is lost**, revoke it on the Machines page, and delete the tunnel and the service token on Cloudflare. No connector's key was ever saved on it.
 
 ## Find a device at home
 
-Under Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect, the [Connectors](https://tools.uptonm.dev/connectors) page has a **Find … on my network** button. The home box then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
+Under Home Assistant, Beszel, Uptime Kuma, UniFi and UniFi Protect, the [Connectors](https://tools.uptonm.dev/connectors) page has a **Find … on my network** button. The machine at home then asks the up to 254 addresses next to its own whether the service is there, for at most 10 seconds. It sends no key or password, and never searches unless you press the button.
 
-- It finds a service only on the box's own network and on its usual port. Otherwise, type the address in.
+- It finds a service only on that machine's own network and on its usual port. Otherwise, type the address in.
 - If the page says that a certificate is self-signed, turn on **accept a self-signed certificate** for a device that you know is yours.
 - When you change an address, enter the password again too. The saved one never goes to a new address.
-- Before the box sends a key or password, it checks that the right service answers. If a tool says that something else answers at the address, nothing was sent.
+- Before the machine sends a key or password, it checks that the right service answers. If a tool says that something else answers at the address, nothing was sent.
 
 ## Home Assistant
 
-It runs on the home box, so set that up first, and update the box if the Home box page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
+It needs Home Connection, so set that up first, and update the machine at home if the Home Connection page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-1. On [Connectors](https://tools.uptonm.dev/connectors), under **Home Assistant**, open **Settings**. Select **Find Home Assistant on my network**, then **Use** next to the address that is yours. Or enter the address yourself and select **Save**. `home` has it: `url`, under `assistant`. Both the home box and the browser you're using have to be able to open it, so do this at home.
+1. On [Connectors](https://tools.uptonm.dev/connectors), under **Home Assistant**, open **Settings**. Select **Find Home Assistant on my network**, then **Use** next to the address that is yours. Or enter the address yourself and select **Save**. `home` has it: `url`, under `assistant`. Both the machine at home and the browser you're using have to be able to open it, so do this at home.
 2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself.
 3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
 4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
@@ -413,13 +413,13 @@ Home Assistant ends a sign-in that wasn't used for 90 days. The error then says 
 
 ## Beszel
 
-It runs on the home box, so set that up first.
+It needs Home Connection, so set that up first.
 
 On [Connectors](https://tools.uptonm.dev/connectors), under **Beszel**, select **Find Beszel on my network**. Check that the address is yours, enter the email and password, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                              |
 | -------------------------------- | -------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `beszel`. The box has to be able to reach it         |
+| address                          | `home` has it: `url`, under `beszel`. The machine at home has to reach it        |
 | email                            | `home` has it: `email`, under `beszel`                                           |
 | password                         | `home` has it, as a secret: `beszel:password`                                    |
 | accept a self-signed certificate | On if `home` has `insecureTLS` on under `beszel`. Only for an `https://` address |
@@ -430,13 +430,13 @@ It has to be a user with a password. One that signs in through another service c
 
 ## Uptime Kuma
 
-It runs on the home box, so set that up first.
+It needs Home Connection, so set that up first.
 
 On [Connectors](https://tools.uptonm.dev/connectors), under **Uptime Kuma**, select **Find Uptime Kuma on my network**. Check that the address is yours, enter the username and password, or the name of a status page, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
 | Field                            | Where it comes from                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `uptime-kuma`. The box has to be able to reach it         |
+| address                          | `home` has it: `url`, under `uptime-kuma`. The machine at home has to reach it        |
 | username                         | `home` has it if it signs in: `username`, under `uptime-kuma`                         |
 | password                         | `home` has it if it signs in, as a secret: `uptime-kuma:password`                     |
 | status page                      | `home` has it: `statusPageSlug`, under `uptime-kuma`                                  |
@@ -450,7 +450,7 @@ There are two ways in, and you can save both:
 
 ## UniFi
 
-It runs on the home box, so set that up first.
+It needs Home Connection, so set that up first.
 
 On [Connectors](https://tools.uptonm.dev/connectors), under **UniFi**, select **Find UniFi on my network**. Check that the address is yours, enter the API key, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
@@ -473,7 +473,7 @@ The key is for UniFi only. The Protect tools need a username and password.
 
 ## UniFi Protect
 
-It runs on the home box, so set that up first.
+It needs Home Connection, so set that up first.
 
 On [Connectors](https://tools.uptonm.dev/connectors), under **UniFi Protect**, select **Find UniFi Protect on my network**. Check that the address is yours, enter the username and password, and select **Sign in and save**. Nothing is saved unless it works. You can also enter everything yourself:
 
@@ -495,18 +495,18 @@ The UniFi API key can't replace this. It does open Protect's official API, but t
 
 ## Sonos
 
-It runs on the home box, so set that up first. Sonos has no key: anything on your network can control the speakers.
+It needs Home Connection, so set that up first. Sonos has no key: anything on your network can control the speakers.
 
-| Field          | Where it comes from                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| speaker subnet | `home` has it on the machine it runs on: `subnet`, under `sonos`. Needed when the speakers are on another network than the box |
+| Field          | Where it comes from                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| speaker subnet | `home` has it on the machine it runs on: `subnet`, under `sonos`. Needed when the speakers are on another network than the machine at home |
 
-The subnet is where the box looks, so it has to be right for the box and not for your laptop. If you leave it empty, the box asks its own network with multicast, which stops at routers and doesn't get out of most containers. If the speakers have a fixed address, enter one speaker's address instead: that is the fastest.
+The subnet is where the machine at home looks, so it has to be right for that machine and not for your laptop. If you leave it empty, it asks its own network with multicast, which stops at routers and doesn't get out of most containers. If the speakers have a fixed address, enter one speaker's address instead: that is the fastest.
 
 If a firewall is between them, let these through:
 
-1. From the box to the speakers: TCP port 1400.
-2. From the speakers to the box, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from the box, on a port that is open only while it plays and only to that speaker. With `ufw` on the box: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
+1. From the machine at home to the speakers: TCP port 1400.
+2. From the speakers to that machine, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from there, on a port that is open only while it plays and only to that speaker. With `ufw`: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
 
 To say something out loud, make the sound first. The first command runs on the machine you call it from:
 

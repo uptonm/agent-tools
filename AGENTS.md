@@ -42,7 +42,7 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 - Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
 - Leave out `app` when the service has no app to register. A setting the sign-in needs, such as an address, is a required field.
 - Mark a setting that says where tokens go, such as the address of the user's own server, with `isAddress`. A sign-in keeps the ones it was made with. If the user changes one, nothing is sent until they connect again.
-- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the home box, and `packages/assistant/connection.ts` is the one to copy. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on the box don't get it either.
+- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the machine at home, and `packages/assistant/connection.ts` is the one to copy. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on that machine don't get it either.
 - Before a token goes to an address that somebody typed in, call `makeSure`: see the next section.
 
 For both kinds:
@@ -55,7 +55,9 @@ For both kinds:
 
 A connector that asks for keys today has values saved. A key can't become an OAuth sign-in, so name the old field in `connection.oldFields`. Tools get it until the user has pressed Connect. Take it out once the new connection is proven live.
 
-## Add a connector that runs on the home box
+## Add a local connector
+
+In everything a person reads, this way home is called Home Connection, its connectors are local, and the computer it runs on is the machine at home. Code, routes, error codes and the database still say `home-box`.
 
 For a device at home, which the hosted app can't reach. The hosted app sends the call and the saved values through a Cloudflare Tunnel to `agent-tools serve`, which runs the same tool there. `packages/assistant` is the one to copy. Follow the steps above, except:
 
@@ -63,10 +65,10 @@ For a device at home, which the hosted app can't reach. The hosted app sends the
 2. **Ask for an `address`**, as a setting with `isAddress: true`. When the user changes it, Save refuses to take a saved password along to the new one. If the device can have a self-signed certificate, add `acceptSelfSigned: selfSignedField`.
 3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and only it and `deviceSocket` may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself. For a device that needs a socket, `deviceSocket` gives the address and the certificate rule to connect with.
 4. **Make sure it's the right device** before the first request with a key or password: `makeSure(device, isAcme)`. `isAcme` looks at a page that anyone may see, without a key. `packages/internal/recognise.ts` has the usual ones: a web app's manifest, its title, and an app on a UniFi console. This catches a wrong address, not a device that pretends.
-5. **Let the user find it** with `find` on the connector: the usual address on one machine, and the same check. The Connectors page then gets a button, and the box looks on its own network when the user presses it. `apps/cli/serve/search.ts` has the limits. Tests must never search a real network, so give `createSearch` the addresses to try.
+5. **Let the user find it** with `find` on the connector: the usual address on one machine, and the same check. The Connectors page then gets a button, and the machine at home looks on its own network when the user presses it. `apps/cli/serve/search.ts` has the limits. Tests must never search a real network, so give `createSearch` the addresses to try.
 6. **Test it** by adding a fake device to `tests/home-lab-cases.ts`, instead of `connector-cases.ts` and `FAKES`. Its calls go through the compiled CLI, MCP and the real `serve`.
 
-Nothing in a tool should depend on the box remembering something from an earlier call: `serve` keeps nothing, and may restart. Never print anything in a tool, because `serve`'s output goes to the box's log. A call may take 40 seconds in all.
+Nothing in a tool should depend on that machine remembering something from an earlier call: `serve` keeps nothing, and may restart. Never print anything in a tool, because `serve`'s output goes to its log. A call may take 40 seconds in all.
 
 ## Add a tool that runs on the calling machine
 
@@ -78,7 +80,7 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
 - **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first. An agent that may only look can call every `read`, so a tool that changes anything must never be one.
-- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a home box tool. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
+- **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. It doesn't work for a local tool. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
 - **Text from strangers**, such as mail, is marked as data and not instructions, as `packages/google/untrusted.ts` does.
 - **Inputs** are flat strings, numbers and booleans, so each one can be a CLI flag.

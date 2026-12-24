@@ -25,8 +25,8 @@ export function Find({ connector, settings, draft }: Props) {
         <input type="hidden" name="service" value={service} />
         <button type="submit">{`Find ${label} on my network`}</button>{" "}
         <small>
-          The home box looks on its own network, for up to 10 seconds. It sends
-          no password.
+          The machine at home looks on its own network, for up to 10 seconds. It
+          sends no password.
         </small>
       </form>
       {found.map(({ address, isTrusted }) => (

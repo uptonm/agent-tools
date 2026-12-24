@@ -161,7 +161,7 @@ function unreachable(url: string, cause: unknown): ToolError {
     : "";
   return new ToolError(
     "upstream",
-    `Uptime Kuma did not answer the home box.${hint}`,
+    `Uptime Kuma did not answer the machine at home.${hint}`,
     { cause },
   );
 }

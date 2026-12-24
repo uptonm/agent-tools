@@ -51,7 +51,7 @@ export async function save(form: FormData) {
 function findable(form: FormData): Connector {
   const connector = connectorIn(form);
   if (canFind(connector)) return connector;
-  throw new Error(`The home box can't look for ${connector.label}.`);
+  throw new Error(`The machine at home can't look for ${connector.label}.`);
 }
 
 /** Has the home box look for a service. Nothing else starts a search. */
@@ -65,7 +65,7 @@ export async function search(form: FormData) {
     const text =
       found.length > 0
         ? "Check that the address is yours before you use it."
-        : `${label} wasn't found on the home box's own network. It may be on another one, or use another port. Type its address in instead.`;
+        : `${label} wasn't found on the network of the machine at home. It may be on another one, or use another port. Type its address in instead.`;
     path = draftPath(userId, { service, text, found });
   });
   if (!searched.ok) {

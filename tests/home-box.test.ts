@@ -158,7 +158,9 @@ beforeEach(() => {
 });
 
 test("before setup, home lab calls say what's missing", async () => {
-  await serve.waitFor(`Not the home box yet. Choose it on ${stack.app}`);
+  await serve.waitFor(
+    `Home Connection doesn't run on this machine yet. Choose it on ${stack.app}`,
+  );
   expect((await getConfig()).stderr).toBe(
     "missing_key: Home Assistant isn't connected. Connect it on the Connectors page.\n",
   );
@@ -166,13 +168,13 @@ test("before setup, home lab calls say what's missing", async () => {
   await saveAssistant({});
   // Before the user goes and signs in for nothing.
   expect(await connectAssistant()).toContain(
-    "No home box yet. Set it up on the Home box page.",
+    "There's no Home Connection yet. Set it up on the Home Connection page.",
   );
 });
 
 test("setup refuses a way in that doesn't work or isn't protected", async () => {
   expect(await setUp({ accessSecret: "wrong" })).toContain(
-    "Cloudflare refused the home box&#x27;s service token.",
+    "Cloudflare refused Home Connection&#x27;s service token.",
   );
   cloudflare.state.tunnel = "down";
   expect(await setUp()).toContain("its Cloudflare Tunnel is down");
@@ -221,7 +223,7 @@ test("setup knows Cloudflare Access by its refusal too", async () => {
   cloudflare.state.refusal = "page";
   // The wrong token is refused, so it was sent.
   expect(await setUp({ accessSecret: "wrong" })).toContain(
-    "Cloudflare refused the home box&#x27;s service token.",
+    "Cloudflare refused Home Connection&#x27;s service token.",
   );
   cloudflare.state.refusal = "login";
 });
@@ -424,10 +426,10 @@ test("a sign-in only goes to the address it was made at", async () => {
 test("a box that's offline can't end a sign-in, so it stays", async () => {
   cloudflare.state.tunnel = "down";
   expect(await disconnectAssistant()).toContain(
-    "Still connected. Home box offline: its Cloudflare Tunnel is down.",
+    "Still connected. Home Connection offline: its Cloudflare Tunnel is down.",
   );
   // Nobody is sent to sign in for nothing.
-  expect(await connectAssistant()).toContain("Home box offline");
+  expect(await connectAssistant()).toContain("Home Connection offline");
   cloudflare.state.tunnel = "up";
   expect((await getConfig()).stderr).toBe("");
 });
@@ -591,7 +593,7 @@ test("replacing the Cloudflare token keeps the old one until the new one works",
 
   cloudflare.accessTokens.clear();
   expect((await getConfig()).stderr).toBe(
-    "unauthorized: Cloudflare refused the home box's service token. Replace it on the Home box page.\n",
+    "unauthorized: Cloudflare refused Home Connection's service token. Replace it on the Home Connection page.\n",
   );
   cloudflare.accessTokens.set("second.access", "second-secret");
 });
@@ -613,15 +615,15 @@ test("offline: home lab calls fail fast and clearly, and the rest works", async 
 
   cloudflare.state.tunnel = "down";
   expect(await failFast()).toBe(
-    "home_box_offline: Home box offline: its Cloudflare Tunnel is down. Check that the box is on and that cloudflared runs.\n",
+    "home_box_offline: Home Connection offline: its Cloudflare Tunnel is down. Check that the machine at home is on and that cloudflared runs.\n",
   );
   cloudflare.state.tunnel = "up";
   await serve.stop();
   expect(await failFast()).toBe(
-    "home_box_offline: Home box offline: agent-tools serve isn't running on it.\n",
+    "home_box_offline: Home Connection offline: agent-tools serve isn't running on the machine at home.\n",
   );
   const page = await readPage();
-  expect(page).toContain("<h2>Home box is offline</h2>");
+  expect(page).toContain("<h2>Home Connection is offline</h2>");
   expect(page).toContain("Last seen");
   expect(page).toContain("Can&#x27;t be reached");
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
@@ -634,7 +636,7 @@ test("a silent box is given up on, and a slow device is waited for", async () =>
   cloudflare.state.tunnel = "silent";
   const startedAt = performance.now();
   expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_offline: Home box offline: it did not answer. It may have run anyway, so check before trying again.\n",
+    "home_box_offline: Home Connection offline: it did not answer. It may have run anyway, so check before trying again.\n",
   );
   expect(performance.now() - startedAt).toBeLessThan(10_000);
 
@@ -646,7 +648,7 @@ test("a silent box is given up on, and a slow device is waited for", async () =>
 test("a write that got lost on the way back says it may have run", async () => {
   cloudflare.state.tunnel = "drops";
   expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_offline: Home box offline: agent-tools serve isn't running on it. It may have run anyway, so check before trying again.\n",
+    "home_box_offline: Home Connection offline: agent-tools serve isn't running on the machine at home. It may have run anyway, so check before trying again.\n",
   );
   expect(assistant.calls).toHaveLength(1);
   expect((await getConfig()).stderr).not.toContain("may have run");
@@ -699,14 +701,14 @@ test("an older box says so, and still runs the tools it has", async () => {
 
   expect((await getConfig()).stderr).toBe("");
   expect((await trigger("--confirm")).stderr).toBe(
-    "home_box_outdated: The home box runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade\n",
+    "home_box_outdated: The machine at home runs an older agent-tools CLI, without this version of assistant_trigger_automation. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade\n",
   );
   expect(await readPage()).toContain(
-    "The home box runs an older CLI than this app.",
+    "The machine at home runs an older CLI than this app.",
   );
   // It has no steps of a sign-in, and says that instead of failing on them.
   expect(await disconnectAssistant()).toContain(
-    "Still connected. The home box runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
+    "Still connected. The machine at home runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   // Nor can it search.
   const searched = await createBrowser(OWNER).submit(
@@ -716,7 +718,7 @@ test("an older box says so, and still runs the tools it has", async () => {
   expect(
     await readPage(searched.response.headers.get("location") ?? ""),
   ).toContain(
-    "The home box runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
+    "The machine at home runs an older agent-tools CLI than this app. To update it, run this there: sudo env HOME=/var/lib/agent-tools agent-tools upgrade",
   );
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });
@@ -741,7 +743,7 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     "/home-box",
     'aria-label="Replace agent-tools token"',
   );
-  const remove = await owner.submit("/home-box", "Remove home box");
+  const remove = await owner.submit("/home-box", "Remove Home Connection");
   expect(await savedBox()).toEqual([]);
   const fields = {
     machineId: (await machineIds()).box,
@@ -759,7 +761,7 @@ test("a stranger can't replay any of the owner's home box forms", async () => {
     expect(await savedBox()).toEqual(before);
   }
 
-  await owner.submit("/home-box", "Remove home box");
+  await owner.submit("/home-box", "Remove Home Connection");
   await replayAsStranger(setUpForm.body);
   expect(await savedBox()).toEqual([]);
   await owner.submit("/home-box", "Check and save", fields);
@@ -771,13 +773,15 @@ test("revoking the box's machine stops home lab calls", async () => {
     (await machineIds()).box,
   ]);
   expect((await getConfig()).stderr).toBe(
-    "unauthorized: The home box's machine was revoked. Set the home box up again on the Home box page.\n",
+    "unauthorized: The machine at home was revoked. Set Home Connection up again on the Home Connection page.\n",
   );
   // Not what Cloudflare saw: a hello from the test before may come in late.
   expect(assistant.calls).toEqual([]);
 });
 
 test("removing the home box forgets both tokens", async () => {
-  expect(await submit("Remove home box")).toContain("Set up home box");
+  expect(await submit("Remove Home Connection")).toContain(
+    "Set up Home Connection",
+  );
   expect((await database.query("select * from home_boxes")).rows).toEqual([]);
 });
