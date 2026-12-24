@@ -63,16 +63,6 @@
 
   /* What lies on top */
   --layer-header: 100;
-  --layer-frame: 110;
-
-  /* Where a page starts: below the gap around the panel. */
-  --page-top: calc(var(--space-8) + var(--hairline));
-}
-
-@media (width < 768px) {
-  :root {
-    --page-top: 0px;
-  }
 }
 
 @media (min-resolution: 2dppx) {
@@ -126,9 +116,11 @@
   --success: #39bc78;
   --warning: #f5b845;
   --danger: #f36575;
+  --success-text: #39bc78;
   --danger-text: #f36575;
   --warning-text: #f5b845;
   --neutral-tint: #8a8f9833;
+  --success-tint: #39bc7826;
   --warning-tint: #f5b84526;
   --danger-tint: #f3657526;
   --danger-solid: #d13f50;
@@ -178,9 +170,11 @@
   --success: #009d5c;
   --warning: #c67516;
   --danger: #e5596a;
+  --success-text: #007040;
   --danger-text: #b62b45;
   --warning-text: #935200;
   --neutral-tint: #8a8f9833;
+  --success-tint: #009d5c21;
   --warning-tint: #c6751621;
   --danger-tint: #e5596a21;
   --danger-solid: #d13f50;

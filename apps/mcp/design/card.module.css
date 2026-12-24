@@ -1,0 +1,49 @@
+.card {
+  min-width: 0;
+  border: var(--hairline) solid var(--border-panel);
+  border-radius: var(--radius-10);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-control);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 40px;
+  padding: var(--space-6) var(--space-8) var(--space-6) var(--space-12);
+}
+
+.head h2 {
+  margin: 0;
+  font: var(--type-ui-strong);
+  color: var(--text);
+}
+
+.actions {
+  display: flex;
+  margin-left: auto;
+}
+
+.body {
+  padding: var(--space-12);
+}
+
+.head + .body {
+  padding-top: 0;
+}
+
+/* The rows of a list have room of their own. */
+.flush {
+  padding: var(--space-4);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--space-12);
+  border-top: var(--hairline) solid var(--border-panel);
+}

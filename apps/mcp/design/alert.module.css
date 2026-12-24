@@ -1,0 +1,58 @@
+.alert {
+  display: flex;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-10);
+  background: var(--neutral-tint);
+}
+
+.alert > svg {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+}
+
+.good {
+  background: var(--success-tint);
+}
+
+.good > svg {
+  color: var(--success-text);
+}
+
+.warning {
+  background: var(--warning-tint);
+}
+
+.warning > svg {
+  color: var(--warning-text);
+}
+
+.bad {
+  background: var(--danger-tint);
+}
+
+.bad > svg {
+  color: var(--danger-text);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.body p {
+  margin: 0;
+}
+
+.title {
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-10);
+}

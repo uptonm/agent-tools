@@ -1,0 +1,129 @@
+.button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  height: var(--control);
+  padding: 0 var(--space-10);
+  border-radius: var(--radius-full);
+  background: var(--bg-control);
+  box-shadow:
+    0 0 0 var(--hairline) var(--ring-control),
+    var(--shadow-control);
+  color: var(--text);
+  font: var(--type-control);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--speed-fade) var(--ease-out),
+    box-shadow var(--speed-fade) var(--ease-out),
+    filter var(--speed-fade) var(--ease-out),
+    transform var(--speed-quick) var(--ease-out);
+}
+
+.button:hover {
+  background: var(--bg-control-hover);
+  box-shadow:
+    0 0 0 var(--hairline) var(--ring-control-hover),
+    var(--shadow-control);
+}
+
+.button:active {
+  transform: scale(0.97);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  transform: none;
+}
+
+/* An icon weighs less than a word, so it may be nearer to the edge. */
+.button:has(> svg:first-child) {
+  padding-left: var(--space-8);
+}
+
+.button:has(> svg:last-child) {
+  padding-right: var(--space-8);
+}
+
+.button > svg {
+  color: var(--text-muted);
+}
+
+.sm {
+  height: var(--control-sm);
+  padding: 0 var(--space-8);
+}
+
+.sm:has(> svg:first-child) {
+  padding-left: var(--space-6);
+}
+
+.lg {
+  height: var(--control-lg);
+  padding: 0 var(--space-12);
+  font-size: 13px;
+}
+
+.touch {
+  height: var(--touch);
+  padding: 0 var(--space-20);
+  font: var(--type-touch);
+}
+
+.primary,
+.primary:hover {
+  background: var(--accent);
+  box-shadow: var(--shadow-control);
+  color: var(--on-accent);
+}
+
+.primary:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.danger {
+  color: var(--danger-text);
+}
+
+.quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.quiet:hover {
+  background: var(--bg-hover);
+  box-shadow: none;
+  color: var(--text-strong);
+}
+
+.primary > svg,
+.danger > svg {
+  color: inherit;
+}
+
+@media (width < 768px) {
+  .sm,
+  .md {
+    height: var(--control-lg);
+    padding: 0 var(--space-12);
+    font-size: 13px;
+  }
+
+  /* In the bar at the top of a page. */
+  .bar {
+    height: var(--control);
+    padding: 0 var(--space-10);
+    font: var(--type-control);
+  }
+
+  /* Larger than it looks, for a thumb. */
+  .button:not(.touch)::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - var(--touch)) / 2) calc(var(--space-6) * -1);
+  }
+}

@@ -1,0 +1,155 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.label {
+  font: var(--type-ui-strong);
+  color: var(--text);
+}
+
+.optional,
+.help {
+  font: var(--type-caption);
+  color: var(--text-muted);
+}
+
+.help {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.error {
+  display: flex;
+  gap: var(--space-6);
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--type-caption);
+  color: var(--danger-text);
+}
+
+/* In the middle of the first line. */
+.error > svg {
+  margin-top: 2px;
+}
+
+.box {
+  width: 100%;
+  min-height: var(--control-lg);
+  padding: var(--space-6) var(--space-10);
+  border: var(--hairline) solid var(--border-control);
+  border-radius: var(--radius-8);
+  background: var(--bg-control);
+  box-shadow: var(--shadow-control);
+  color: var(--text);
+  font: var(--type-ui);
+  transition: border-color var(--speed-fade) var(--ease-out);
+}
+
+.box:hover {
+  border-color: var(--text-muted);
+}
+
+.box[aria-invalid] {
+  border: 1px solid var(--danger);
+}
+
+.box:focus-visible {
+  outline-offset: -1px;
+}
+
+.box::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* The arrow is drawn here, because each browser's own looks different. */
+.selectBox {
+  position: relative;
+  display: grid;
+}
+
+.selectBox > select {
+  appearance: none;
+  padding-right: var(--space-32);
+  text-overflow: ellipsis;
+}
+
+.selectBox > svg {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: var(--space-10);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.switch {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+}
+
+.switch > input {
+  position: relative;
+  flex: none;
+  appearance: none;
+  width: 28px;
+  height: 18px;
+  margin: 1px 0 0;
+  border-radius: var(--radius-full);
+  background: var(--border-control);
+  transition: background-color var(--speed-fade) var(--ease-out);
+}
+
+.switch > input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform var(--speed-fade) var(--ease-out);
+}
+
+.switch > input:checked {
+  background: var(--accent);
+}
+
+.switch > input:checked::after {
+  transform: translateX(10px);
+  background: var(--on-accent);
+}
+
+.switchText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (width < 768px) {
+  /* Below 16px, an iPhone zooms in on a field. */
+  .box {
+    min-height: var(--touch);
+    font-size: 16px;
+  }
+
+  .switch {
+    min-height: var(--touch);
+    padding-block: var(--space-12);
+  }
+}
+
+/* Windows' high contrast replaces every background, and the switch is made of them. */
+@media (forced-colors: active) {
+  .switch > input {
+    appearance: auto;
+  }
+
+  .switch > input::after {
+    content: none;
+  }
+}
