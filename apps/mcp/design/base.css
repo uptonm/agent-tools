@@ -132,12 +132,10 @@ body {
   }
 }
 
-/* The kit stops its elements, but not what's drawn before and after them, such as a switch's knob. */
+/* The kit stops its elements, but not the knob, which is drawn after one. */
 @media (prefers-reduced-motion: reduce) {
-  [class*="ls-"]::before,
-  [class*="ls-"]::after {
-    transition: none !important;
-    animation: none !important;
+  .ls-switch::after {
+    transition: none;
   }
 }
 
