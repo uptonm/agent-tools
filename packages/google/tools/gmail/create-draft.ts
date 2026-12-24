@@ -19,7 +19,7 @@ export const createDraftTool = defineServerTool("gmail", {
   description:
     "Write a Gmail draft. Nobody gets it until it's sent. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       to,

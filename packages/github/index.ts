@@ -26,6 +26,13 @@ export const github: Connector = {
   },
   runsOn: "hosted",
   access: "ask",
+  startOnAsk: [
+    "github_write_file_to_default_branch",
+    "github_create_release",
+    "github_delete_branch",
+    "github_start_workflow",
+    "github_cancel_workflow",
+  ],
   fields,
   connection,
   tools,

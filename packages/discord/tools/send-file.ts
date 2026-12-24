@@ -9,7 +9,7 @@ export const sendFileTool = definePreviewedTool({
   description:
     "Send a file of up to 3 MB to a Discord channel or thread, with or without a text. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     channelId,
     file: fileInput().describe("The file."),

@@ -1,13 +1,20 @@
 import { Button, InlineAlert } from "@agent-tools/design-kit";
-import { listDevices } from "../../../db/devices";
+import { type Device, listDevices } from "../../../db/devices";
 import { pushKeys } from "../../../notify/keys";
+import { attempt } from "../../../server/attempt";
 import { shortDayOf } from "../../../server/time";
 import styles from "./inbox.module.css";
 
-/** Says which of the owner's devices would no longer tell them about a request. */
+/**
+ * Says which of the owner's devices would no longer tell them about a request.
+ * Without an answer from the database it says nothing, because the page has to open.
+ */
 export async function NoNotifications({ userId }: { userId: string }) {
   if (!pushKeys()) return null;
-  const devices = await listDevices(userId);
+  let devices: Device[] = [];
+  await attempt(async () => {
+    devices = await listDevices(userId);
+  }, "Reading the devices");
   return devices.map(
     ({ id, name, isOn, failsSince }) =>
       isOn &&

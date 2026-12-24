@@ -63,7 +63,7 @@ export const appendRowsTool = defineServerTool("driveFiles", {
   description:
     "Add rows below the last one in a Google Sheet. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Others may see it",
   input: z.strictObject({
     file,
     rows,
@@ -103,7 +103,7 @@ export const writeCellsTool = defineServerTool("driveFiles", {
   description:
     "Write over cells in a Google Sheet. The refusal without confirm shows what's there now. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Replaces what's there",
   input: z.strictObject({
     file,
     range: text().describe("The cells to write to, such as Budget!B2:C3."),

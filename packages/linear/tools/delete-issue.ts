@@ -9,7 +9,7 @@ export const deleteIssueTool = definePreviewedTool({
   description:
     "Delete a Linear issue with its sub-issues. They stay in Linear's trash for 30 days. Without confirm: true, it shows them.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes",
   input: z.strictObject({ issue: issueRef }),
   action: ({ issue }) => `delete issue ${issue} and its sub-issues`,
   ...planned(planDelete),

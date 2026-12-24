@@ -102,7 +102,7 @@ export async function requestApproval(
 }
 
 /**
- * Runs a confirmed call that the agent may make without asking. If the service
+ * Runs a confirmed write that the agent may make without asking. If the service
  * itself asks the owner about it, it's saved for them like any other. Until
  * the agent has the answer to a request, the same call isn't made again: the
  * owner's yes could let both through, also to one from before the agent was on
@@ -115,25 +115,20 @@ export async function runUnlessAsked(
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
   const { connector, tool } = found;
   const { service, runsOn } = connector;
-  // No question comes from there, and a light shouldn't wait for these lookups.
-  if (runsOn === "home-box") {
-    return {
-      output: await runTool(userId, found, rawInput, { isApproved: false }),
-    };
-  }
   const input = cleanInput(tool, rawInput);
   const [same, connection] = await Promise.all([
     findRequestFor({ agentId, tool: tool.name, input }),
     // Before it runs, so that a question about one account is never answered for another.
-    connectionVersion(userId, service),
+    // None comes from a device at home, and a light shouldn't wait for this.
+    runsOn === "home-box" ? undefined : connectionVersion(userId, service),
   ]);
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(userId, found, rawInput, { isApproved: false }),
+      output: await runTool(userId, found, rawInput),
     };
   } catch (error) {
-    if (!(error instanceof ServiceAsks)) throw error;
+    if (!(error instanceof ServiceAsks) || !connection) throw error;
     checkLength(tool, input);
     await tidyRequests();
     const call = {

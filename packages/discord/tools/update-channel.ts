@@ -9,7 +9,7 @@ export const updateChannelTool = definePreviewedTool({
   description:
     "Change the name or topic of a Discord channel. Leaves alone what you don't send. Without confirm: true, it shows both as they are and as they would be.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z
     .strictObject({
       channelId: channelId.describe(

@@ -8,7 +8,7 @@ export const createDocumentTool = defineLinearTool({
   description:
     "Create a Linear document in a project, an issue or a team. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       title: text().describe("The title."),

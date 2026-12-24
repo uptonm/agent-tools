@@ -1,5 +1,5 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
-import type { Decision } from "../../../../db/decisions";
+import type { Decision } from "../../../../decisions/look";
 import { lengthOf } from "../../../../server/time";
 import { wordsOf } from "./views";
 
@@ -7,6 +7,7 @@ import { wordsOf } from "./views";
 export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
   const { saidYes, saidNo } = wordsOf(kind);
   if (saved?.answer === "late") return "Nobody answered";
+  if (saved?.answer === "drop") return "You dropped this";
   return saved?.answer === "no" ? saidNo : saidYes;
 }
 
@@ -27,7 +28,7 @@ export function outcomeOf(decision: Decision): Outcome {
         : { text: `${said}, and it's done.`, tone: "success", short: said };
     case "dropped":
       return {
-        text: "You dropped this. Your answer wasn't carried out.",
+        text: "You dropped this. Your answer isn't tried again, and what a try has already done stays.",
         tone: "neutral",
         short: "You dropped it",
       };
@@ -54,11 +55,16 @@ export function nextTryOf({ nextTryAt }: Pick<Decision, "nextTryAt">): string {
     : `It's tried again in about ${lengthOf(left)}.`;
 }
 
-/** Why the owner's press saved nothing. */
+/**
+ * Why the owner's press saved nothing. It's in the page's address, and anybody
+ * can send them a link with that. So it's true too when they pressed nothing,
+ * and never tells them to press.
+ */
 export const NOT_SAVED = {
   changed:
-    "Nothing was saved, because this isn't what you saw any more. Look at it again.",
-  refused: "Nothing was saved. Try it again.",
+    "If you just answered, nothing was saved, because it has changed since you saw it. Look at it again.",
+  refused:
+    "If you just answered, that didn't work, and nothing was saved. It still waits for you.",
 };
 export type NotSaved = keyof typeof NOT_SAVED;
 

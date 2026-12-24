@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { codeOf } from "../server/trace";
-import { isPushAddress } from "./address";
+import { pushAddressOf } from "./address";
 import { encryptFor, type Subscription } from "./encrypt";
 import { type PushKeys, signedFor } from "./keys";
 
@@ -60,9 +60,9 @@ export async function push(
   keys: PushKeys,
   endsAt?: Date,
 ): Promise<Pushed> {
-  const { address } = subscription;
   // Checked when it was saved too. This is the last place before it's used.
-  if (!isPushAddress(address)) return "ended";
+  const address = pushAddressOf(subscription.address);
+  if (!address) return "ended";
   const seconds = endsAt
     ? Math.floor((endsAt.getTime() - Date.now()) / 1000)
     : MOST_SECONDS;
@@ -72,7 +72,7 @@ export async function push(
     headers: {
       authorization: signedFor(address, keys),
       "content-encoding": "aes128gcm",
-      "content-type": "application/notification+json",
+      "content-type": "application/octet-stream",
       ttl: String(Math.min(Math.max(seconds, 0), MOST_SECONDS)),
       urgency: "high",
     },

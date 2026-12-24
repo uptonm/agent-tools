@@ -2,7 +2,7 @@ import { connectors } from "@agent-tools/catalog";
 import type { Service } from "@agent-tools/internal";
 
 const SPELLINGS = new Map([
-  ..."AP APs DNS DPI EQ ID IDs NVR TTL TV URI URL WLAN WLANs"
+  ..."AP APs DNS DPI EQ ID IDs IP NVR R2 RADIUS TTL TV URI URL WLAN WLANs"
     .split(" ")
     .map((word) => [word.toLowerCase(), word] as const),
   ["pr", "pull request"],
@@ -44,8 +44,10 @@ const shortName = (service: Service, tool: string) => {
   return tool.startsWith(start) ? tool.slice(start.length) : tool;
 };
 
-const labelOf = (service: Service) =>
-  connectors.find((each) => each.service === service)?.label ?? service;
+const connectorOf = (service: Service) =>
+  connectors.find((each) => each.service === service);
+
+const labelOf = (service: Service) => connectorOf(service)?.label ?? service;
 
 /** "targetDate" and "target_date" as "Target date". */
 export function wordsOf(name: string): string {
@@ -68,8 +70,9 @@ export function deedOf(service: Service, tool: string) {
   };
 }
 
-/** "google_gmail_delete_filter" as "Delete Gmail filter". */
+/** What the tool calls itself, otherwise "google_gmail_delete_filter" as "Delete Gmail filter". */
 export function titleOf(service: Service, tool: string): string {
   const { verb, what } = deedOf(service, tool);
-  return capitalized(`${verb} ${what}`);
+  const own = connectorOf(service)?.tools.find(({ name }) => name === tool);
+  return own?.title ?? capitalized(`${verb} ${what}`);
 }

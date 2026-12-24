@@ -1,0 +1,168 @@
+import type { Pool } from "pg";
+import { ASSISTANT, CODER, FORMER, NEWCOMER } from "../sample/data";
+import type { State } from "../sample/start";
+
+/** Every page that's compared. A new page of the app gets a line here, and a test says so if it doesn't. */
+export interface PagePlan {
+  /** What it's called in the pull request. */
+  name: string;
+  /** Undefined when this version has no such page. */
+  path: string | ((database: Pool) => Promise<string | undefined>);
+  state: State;
+  /** For the page about an address that has none. */
+  isNotFound?: boolean;
+}
+
+/** The newest request with this status. */
+const request = (status: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select id from approvals where status = $1 order by created_at desc limit 1",
+    [status],
+  );
+  return rows[0] && `/approvals/${rows[0].id}`;
+};
+
+/** The first preset that comes with the app. A version without presets fails to read it. */
+async function preset(database: Pool) {
+  const { rows } = await database.query(
+    "select id from presets order by created_at limit 1",
+  );
+  return rows[0] && `/agents/presets/${rows[0].id}`;
+}
+
+/** What the setup would do on Cloudflare, for the machine at home. */
+async function setup(database: Pool) {
+  const { rows } = await database.query(
+    "select id from machines where revoked_at is null order by created_at limit 1",
+  );
+  return rows[0] && `/home-connection/cloudflare?machineId=${rows[0].id}`;
+}
+
+/** The connectors with a page that's unlike the others', once they're connected. */
+const CONNECTED = {
+  Linear: "linear",
+  GitHub: "github",
+  Vercel: "vercel",
+  Google: "google",
+  Cloudflare: "cloudflare",
+  UniFi: "unifi",
+  "Home Assistant": "assistant",
+  Sonos: "sonos",
+};
+
+/** The same, to connect them. */
+const TO_CONNECT = {
+  Linear: "linear",
+  Google: "google",
+  UniFi: "unifi",
+  Beszel: "beszel",
+  "Home Assistant": "assistant",
+};
+
+export const PAGES: readonly PagePlan[] = [
+  ...[
+    { name: "Approvals", path: "/approvals" },
+    { name: "Activity", path: "/activity" },
+    { name: "Connectors", path: "/connectors" },
+    { name: "Add a connector", path: "/connectors/add" },
+    { name: "Agents", path: "/agents" },
+    { name: "Home Connection", path: "/home-connection" },
+    { name: "Machines", path: "/machines" },
+  ].map((page) => ({
+    ...page,
+    name: `${page.name}, before anything is set up`,
+    state: "new" as const,
+  })),
+  {
+    name: "A connector at home, before Home Connection is set up",
+    path: "/connectors/unifi",
+    state: "new",
+  },
+  { name: "Connect a machine", path: "/device", state: "new" },
+  {
+    name: "Connect a machine, with a code that nobody has",
+    path: "/device?code=BCDF-GHJK",
+    state: "new",
+  },
+  { name: "Sign in again", path: "/renew?failed=1", state: "new" },
+  { name: "Not allowed", path: "/not-allowed", state: "new" },
+  {
+    ...{ name: "Not found", path: "/nothing/here", state: "new" },
+    isNotFound: true,
+  },
+  { name: "Privacy", path: "/privacy", state: "new" },
+  { name: "Terms", path: "/terms", state: "new" },
+
+  ...Object.entries(TO_CONNECT).map(([label, service]) => ({
+    name: `Connect ${label}`,
+    path: `/connectors/${service}`,
+    state: "home only" as const,
+  })),
+  {
+    name: "Add a connector, with Home Connection",
+    path: "/connectors/add",
+    state: "home only",
+  },
+
+  { name: "Set up Home Connection", path: setup, state: "home only" },
+
+  // First, because opening it is what gives the owner the presets.
+  { name: "Agents", path: "/agents", state: "in use" },
+  { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
+  {
+    name: "One agent, for code",
+    path: `/agents/${CODER}`,
+    state: "in use",
+  },
+  {
+    name: "Letting an agent in",
+    path: `/agents/${NEWCOMER}`,
+    state: "in use",
+  },
+  {
+    name: "A disconnected agent",
+    path: `/agents/${FORMER}`,
+    state: "in use",
+  },
+  { name: "A preset", path: preset, state: "in use" },
+  { name: "A new preset", path: "/agents/presets/new", state: "in use" },
+  { name: "Approvals", path: "/approvals", state: "in use" },
+  { name: "A request that waits", path: request("waiting"), state: "in use" },
+  { name: "A request that's done", path: request("done"), state: "in use" },
+  { name: "Activity", path: "/activity", state: "in use" },
+  {
+    name: "Activity, only agents",
+    path: "/activity?via=mcp",
+    state: "in use",
+  },
+  { name: "Connectors", path: "/connectors", state: "in use" },
+  { name: "Add a connector", path: "/connectors/add", state: "in use" },
+  ...Object.entries(CONNECTED).map(([label, service]) => ({
+    name: `${label}, connected`,
+    path: `/connectors/${service}`,
+    state: "in use" as const,
+  })),
+  { name: "Home Connection", path: "/home-connection", state: "in use" },
+  { name: "Machines", path: "/machines", state: "in use" },
+
+  {
+    name: "Connectors, with some that don't work",
+    path: "/connectors",
+    state: "in trouble",
+  },
+  {
+    name: "A connector that was signed out",
+    path: "/connectors/linear",
+    state: "in trouble",
+  },
+  {
+    name: "A connector at home that can't be reached",
+    path: "/connectors/unifi",
+    state: "in trouble",
+  },
+  {
+    name: "Home Connection, offline",
+    path: "/home-connection",
+    state: "in trouble",
+  },
+];

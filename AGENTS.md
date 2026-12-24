@@ -2,21 +2,24 @@
 
 `bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
 
+Every pull request shows what it changes and that it works. `bun run pull-request` makes its text, and [CONTRIBUTING.md](CONTRIBUTING.md) says what's in it.
+
 ## What it's for
 
-Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do, with `off`, `read`, `ask` and `allow`.
+Mike's agents read and change things in every service that Mike uses. Agent Tools is the layer in between: it decides for each agent what that one may do. Every tool is on Off, Ask or Allow for it, by the tool's column, Reads or Writes, or by itself.
 
-So a connector that can only look isn't finished. Ask the service for every permission that a useful tool needs, to change things as well as to read them, and leave the limits to Agent Tools. Cover what somebody really does with the service, not its whole API.
+So a connector that can only read isn't finished. Ask the service for every permission that a useful tool needs, to change things as well as to read them, and leave the limits to Agent Tools. Cover what somebody really does with the service, not its whole API.
 
 A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`.
 
 ## Track the work
 
-Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, project **Agent Tools**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
+Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose names start with **Agent Tools:**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
 
 - **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
 - **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
-- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in what they hand over.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in the pull request.
+- **Mike reviews what has landed.** `UPT-150` links to every pull request from 75 on. After each merge, the lead adds the new one with `agent-tools linear attach-link`.
 - **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
 
 ## Add a connector
@@ -34,9 +37,11 @@ Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm
 4. **Write `operations/`**, one file for each thing it can do. They take the client and plain values.
 5. **Write `tools/`**, one file for each tool: name, description, input, and a call to the operation. Share inputs through `tools/inputs.ts`. One tool does one thing: none of them sends whatever request the caller makes up.
 6. **Export a `Connector`** from `index.ts`, with its `tools`, what it's `about` in the words somebody would look for it with, and a `status` that makes one cheap call and says who the key belongs to. `agent-tools status` and the Connectors page show it. For the page where people add it: a `cardText`, where about 32 letters fit, its `group`, and `abilities`, which say what agents can do with it. `runsOn` is `"hosted"`, or `"home-box"` for something on the home network: see below.
-   - `access` is what a new agent may do with it: `off`, `read`, `ask` or `allow`. It doesn't build without one. Take `ask`: the agent looks, and every change waits for the owner. Don't take `read`, because an agent couldn't even ask for a change. Take `off` for what's private as a whole, such as mail and cameras. `allow` is only for what's harmless and easy to undo, such as music, or issues in a workspace that's the owner's alone.
-   - **One level counts for the whole connector.** There are no parts, and no exceptions for a repo or a project: [the spec](docs/specs/agent-identities.md) says why. Google alone has three, Gmail, Calendar and Drive, in `packages/google/parts.ts`. What a level doesn't cover asks every time: see `alwaysAsks` below.
-   - **When a connector gets a new tool, the level that the owner chose counts for it,** also for agents that are already in. At `allow`, it runs without asking from its first day. So it always asks, unless it's harmless and easy to undo. A test has the list of what a new agent changes without asking.
+   - `access` is what its Writes are on for a new agent: `off`, `ask` or `allow`. It doesn't build without one. Its Reads are then on Allow, and with `off` they're off too. Take `ask`, so every change waits for the owner. Take `off` for what's private as a whole, such as mail and cameras. `allow` is only for what's harmless and easy to undo, such as music, or issues in a workspace that's the owner's alone.
+   - `startOnAsk` names the tools that are custom in a preset, on Ask, when it has Writes on Allow, such as one that opens a lock. It decides nothing after that: the owner can change it like any other.
+   - `readsShow` says the most private thing that its Reads show, such as "the cameras". It stands on the row where the owner sets them.
+   - **There are no exceptions for a repo or a project:** [the spec](docs/specs/agent-identities.md) says why. Google alone has three rows, Gmail, Calendar and Drive, in `packages/google/parts.ts`.
+   - **A new tool of a connector follows its column,** also for agents that are already in. With Writes on Allow, it runs without asking from its first day, whatever it does. So name every new tool that has careful words in the pull request. A test has the list of what a new agent changes without asking.
    - `apps/mcp/access/presets.ts` has the presets that an owner starts with. Standard follows `access`. Name the connector in one of the others only if that one is for it. In presets that are saved already, it's off.
    - A new connector is off for every agent that's already in. If you rename a service, it's off for them too, and that's the safe way around.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
@@ -61,7 +66,7 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 **`kind: "oauth"`** is for signing in: Linear, Google, Spotify, Home Assistant. `tests/fake-oauth.ts` has two small ones.
 
 - You write four steps: the page to open, `exchange`, `refresh` and `revoke`. The hosted app calls `refresh` before an access token runs out, one call at a time for each user, and saves the new pair. Never refresh in your client.
-- **Ask for everything the tools need at once**, to read and to change. The user approves it one time, and the levels say what each agent does with it. Leave out what no tool should ever do, and say so in `docs/setup.md`.
+- **Ask for everything the tools need at once**, to read and to change. The user approves it one time, and each agent's settings say what it does with it. Leave out what no tool should ever do, and say so in `docs/setup.md`.
 - **A connection from before has fewer permissions.** What it could do goes on working. A tool that needs more fails with `unauthorized`, and says to connect again on the Connectors page.
 - Your tools get `accessToken`, and nothing else of the sign-in.
 - Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
@@ -113,7 +118,7 @@ A merge publishes one when the CLI's files differ from the last release's, byte 
 
 - **In the CLI:** `apps/cli`, the tools that run on the calling machine, `packages/catalog/serve.ts` with everything it imports, the dependencies of those, and Bun.
 - **Not in it:** connectors that run in the hosted app, and `index.ts` and `connection.ts` of the local ones. `tests/cli-files.test.ts` fails when one of them gets in. Comments, types and code that nothing calls don't count either.
-- **In it, though the machine at home doesn't use it:** a local tool's description and `alwaysAsks`, and the texts of `fields`. They stay next to what they describe, so that nobody can add a tool and forget to say whether it always asks. The hosted app decides with its own copy at once, so nobody has to wait for that release.
+- **In it, though the machine at home doesn't use it:** a local tool's description, `title` and `careful`, and the texts of `fields`. They stay next to what they describe, so that nobody can add a tool and forget to say why to be careful with it. The hosted app decides with its own copy at once, so nobody has to wait for that release.
 
 The Home Connection page says that the machine at home is outdated when the code of its `serve` differs from the hosted app's. `apps/cli/serve/print-code-id.ts` gives that code its name.
 
@@ -134,10 +139,13 @@ A whole text in Markdown, such as a spec or a skill, is `Markdown` from `texts/m
 ## Rules for tools
 
 - **Name:** `service_verb_thing`, such as `linear_list_issues`. The CLI turns it into `linear list-issues`.
-- **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first. An agent that may only look can call every `read`, so a tool that changes anything must never be one.
-- **Always asks:** every tool that isn't a `read` says with `alwaysAsks` whether the owner approves each of an agent's calls, also on Allow. Say `true` for what deletes something, sends something to others or shows it to them, costs money, goes live, opens a door or a network, lets somebody in or locks the owner out, takes something offline, and for whatever can't be undone. It's not for the CLI, which never asks. In doubt, `true`: the owner can't turn it on, and an agent only has to wait. GitHub is the exception that the owner made: work on code runs on Allow, up to a merge.
-- **Asks for some of its calls:** when it depends on what a call is about, say `alwaysAsks: false`, and give the plan of such a call an `asks` that says why. `github_write_file` does, for a file that goes straight onto the default branch. It works for hosted tools with a plan, and not for local ones.
-- **Looking never asks,** whatever it shows, so a `read` has no `alwaysAsks`. The owner turns off what an agent shouldn't see. What nobody may see, such as a password, a key or the value of a variable, a tool leaves out of its answer at every level, and says so.
+- **A rename needs a migration:** what the owner set for a tool is saved under its name. Under a new one, the tool follows its column again, so with Writes on Allow, one that was on Ask runs at once. The migration takes the name along in `agent_tools`, and in the `permissions` of `presets`.
+- **Effect:** `read` only looks. `write` only adds. `destructive` replaces or removes something, even if it can be undone. Changing what a device does, even a light, is `destructive`, and so is anything that can reach such a change. MCP clients see this as annotations and may ask the user first. It also puts the tool in its column: a `read` is under Reads, and the others are under Writes. So a tool that changes anything must never be a `read`.
+- **Careful:** every tool that isn't a `read` has `careful`: two to four words that stand next to its name where the owner sets it, such as "Sends to other people", "Deletes" or "Opens a lock". Give it some for what deletes something, sends something to others or shows it to them, costs money, goes live, opens a door or a network, lets somebody in or locks the owner out, takes something offline, and for whatever can't be undone. Otherwise `false`. The words decide nothing: a tool on Allow never asks.
+- **Never decides by what's in a call.** When one part of what a tool does needs more care, make it two tools. `github_write_file` refuses the default branch, and `github_write_file_to_default_branch` is the other one.
+- **Title:** where a tool's name in plain words would be wrong or say too little, give it a `title`: `google_gmail_reply` is "Reply to a mail". The owner reads that in the list and on a request.
+- **What nobody may see,** such as a password, a key or the value of a variable, a tool leaves out of its answer whatever it's set to, and says so.
+- **A write tells an agent nothing that it can't read there.** `calls/heard.ts` sees to that for every tool: if a read next to it isn't on Allow, the agent only hears whether it worked. So a connector has nothing to do.
 - **Confirmation:** `defineTool` adds a `confirm` input to everything that isn't a `read`, and refuses to run without it. You only write `action`, which says what is about to happen. When that depends on what is there now, add a `preview`: it looks that up and says what would change. The caller sees it, and the activity log doesn't keep it. A local tool's comes from the machine at home, so it only shows once that runs a CLI that has it. An agent may have to ask the owner first. They then decide by the `action`, the `preview` and the inputs, so those have to say everything that matters.
 - **When the service asks the owner itself**, as Google's servers do: throw `ServiceAsks` with its question, and send the same call again with `context.answer` once there is one. Approvals and the CLI do the asking. Only do this before the first change, because the whole call runs again. Never answer for the owner.
 - **Names from the user:** match exactly, and refuse when several things match. Never pick the first one. `pickOne` in `packages/linear/operations/find` shows how.
@@ -153,8 +161,8 @@ A whole text in Markdown, such as a spec or a skill, is `Markdown` from `texts/m
 
 ## Change the hosted app
 
-- **A folder of `apps/mcp` has one job, and is named after it.** `apps/mcp/may-import.json` says what each one may import: a whole folder, or one file of it. `tests/may-import.test.ts` fails at anything else, and at an entry that nothing uses. When you need a new entry, first ask whether the code belongs somewhere else. Pages and routes, in `app`, put the folders together and may import all of them.
-- **What gets a level** is in `toolboxes.ts`, and what runs by itself in `jobs.ts`. `clock` looks every 15 minutes and runs what's due there, once. A folder that many use must not know who uses it, so add to these lists instead of naming one part in another.
+- **A folder of `apps/mcp` has one job, and is named after it.** `apps/mcp/may-import.json` says what each one may import: a whole folder, or one file of it. `tests/may-import.test.ts` fails at anything else, and at an entry that nothing uses. `db` doesn't include `db/decisions`, because that can save an answer that only the owner may give: only `decisions` and `jobs` name it, and pages use `decisions/look`. When you need a new entry, first ask whether the code belongs somewhere else. Pages and routes, in `app`, put the folders together and may import all of them.
+- **What gets Reads and Writes** is in `toolboxes.ts`, and what runs by itself in `jobs.ts`. `clock` looks every 15 minutes and runs what's due there, once. A folder that many use must not know who uses it, so add to these lists instead of naming one part in another.
 - **A tool that changes something shows first what it changes.** `definePlannedTool`, from `@agent-tools/internal`, takes a `plan` that only reads and returns a `description` and `apply`. `refuse`, `lines`, `count`, `describeChanges` and `ALREADY` are next to it. A connector gives it its own `connect` once, as `defineVercelChange` does.
 
 ## Change the database

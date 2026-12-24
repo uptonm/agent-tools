@@ -32,6 +32,13 @@
   border: 0;
 }
 
+.ask {
+  margin-bottom: var(--space-10);
+  padding: 0;
+  color: var(--text-muted);
+  font: var(--text-body);
+}
+
 .choice {
   border-radius: var(--radius-12);
 }

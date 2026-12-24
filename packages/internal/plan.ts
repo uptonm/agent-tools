@@ -1,5 +1,4 @@
-import { NeedsApproval, ToolError } from "./errors";
-import type { ToolContext } from "./tool";
+import { ToolError } from "./errors";
 
 /**
  * A change, worked out against what is there now. The plan is made twice: once
@@ -11,13 +10,6 @@ export interface Plan {
    * this is still the same, so it leaves out what moves by itself.
    */
   readonly description: string;
-  /**
-   * Why the owner has to approve it each time, also on Allow. For what only
-   * shows once it's planned, such as where it goes. A tool that always asks says
-   * so with `alwaysAsks`. Only `definePlannedTool` can carry one out, and not
-   * for a local tool: the machine at home isn't told what was approved.
-   */
-  readonly asks?: string | undefined;
   apply(): Promise<unknown>;
 }
 
@@ -29,20 +21,12 @@ export const planned = <Context, Input>(
   plan: (context: Context, input: Input) => Promise<Plan>,
 ) => ({
   async preview(input: Input, context: Context) {
-    const { asks, description } = await plan(context, input);
-    return asks ? `${asks}\n${description}` : description;
+    return (await plan(context, input)).description;
   },
   async run(input: Input, context: Context) {
-    const { asks, apply } = await plan(context, input);
-    // The very plan that was looked at is what runs, so nothing can change in between.
-    if (asks && !isApproved(context)) throw new NeedsApproval(asks);
-    return apply();
+    return (await plan(context, input)).apply();
   },
 });
-
-/** Anything but a clear yes is a no, also a context that knows nothing about it. */
-const isApproved = (context: unknown): boolean =>
-  (Object(context) as Partial<ToolContext>).isApproved === true;
 
 /** Stops a plan that can't or mustn't be carried out. `preview` is for whoever decides what to do instead. */
 export const refuse = (message: string, preview?: string) =>

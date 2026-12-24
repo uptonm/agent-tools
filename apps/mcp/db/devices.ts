@@ -1,5 +1,16 @@
 import type { Values } from "@agent-tools/internal";
-import { and, asc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db } from "./client";
 import { hashOf } from "./hash";
 import { devices } from "./schema/devices";
@@ -7,6 +18,15 @@ import { openValues, sealValues } from "./sealed-values";
 
 /** One can fail by itself. After two in a row, the owner should know. */
 const FAILURES_THAT_COUNT = 2;
+
+/**
+ * For how long one sound is enough. After that, the next notification makes one
+ * again, even if the owner never looked.
+ */
+export const QUIET_HOURS = 4;
+
+/** More than anybody has. With another one, the first to go are those that are off, then the oldest. */
+const MOST_DEVICES = 20;
 
 const labelOf = (userId: string, id: string) => `${userId}/device/${id}`;
 
@@ -17,6 +37,7 @@ const one = (userId: string, id: string) =>
   and(eq(devices.id, id), eq(devices.userId, userId));
 
 const nothingWrong = { failures: 0, failedSince: null };
+const nothingUnseen = { unseen: 0, soundedAt: null };
 
 /**
  * Turns notifications on for a browser. When it had another address before,
@@ -41,7 +62,7 @@ export async function addDevice(
     name,
     isOn: true,
     encryptedSubscription: sealValues(labelOf(userId, id), subscription),
-    unseen: 0,
+    ...nothingUnseen,
     ...nothingWrong,
   };
   await db().transaction(async (transaction) => {
@@ -65,6 +86,15 @@ export async function addDevice(
         set: values,
         setWhere: eq(devices.userId, userId),
       });
+    const kept = transaction
+      .select({ id: devices.id })
+      .from(devices)
+      .where(eq(devices.userId, userId))
+      .orderBy(desc(devices.isOn), desc(devices.addedAt))
+      .limit(MOST_DEVICES);
+    await transaction
+      .delete(devices)
+      .where(and(eq(devices.userId, userId), notInArray(devices.id, kept)));
   });
 }
 
@@ -81,7 +111,7 @@ export async function switchDevice(
       .where(and(one(userId, id), hasEnded));
   await db()
     .update(devices)
-    .set({ isOn, unseen: 0, ...nothingWrong })
+    .set({ isOn, ...nothingUnseen, ...nothingWrong })
     .where(and(one(userId, id), isNotNull(devices.encryptedSubscription)));
 }
 
@@ -119,18 +149,17 @@ export async function listDevices(userId: string): Promise<Device[]> {
 /** A device that a notification can go to. */
 export interface Target {
   readonly id: string;
-  readonly subscription: Values;
+  /** Throws when it can't be opened any more. */
+  readonly subscription: () => Values;
 }
 
-const open = (
+const targetOf = (
   userId: string,
-  rows: { id: string; sealed: string | null }[],
-): Target[] =>
-  rows.flatMap(({ id, sealed }) =>
-    sealed
-      ? [{ id, subscription: openValues(labelOf(userId, id), sealed) }]
-      : [],
-  );
+  { id, sealed }: { id: string; sealed: string | null },
+): Target => ({
+  id,
+  subscription: () => openValues(labelOf(userId, id), sealed ?? ""),
+});
 
 const reachable = (userId: string) =>
   and(
@@ -145,37 +174,34 @@ export async function listTargets(userId: string): Promise<Target[]> {
     .select({ id: devices.id, sealed: devices.encryptedSubscription })
     .from(devices)
     .where(reachable(userId));
-  return open(userId, rows);
+  return rows.map((row) => targetOf(userId, row));
 }
 
+const isQuiet = sql`${devices.soundedAt} > now() - ${QUIET_HOURS} * interval '1 hour'`;
+
 /**
- * Counts a notification for every device that is on, before it's sent. So of
- * two at the same time, only one is the first that the owner hasn't seen.
+ * Counts a notification for every device that is on, before it's sent, and says
+ * whether it makes a sound there. So of two at the same time, only one does.
  */
 export async function countUnseen(
   userId: string,
   path: string,
-): Promise<(Target & { readonly isFirst: boolean })[]> {
+): Promise<(Target & { readonly isLoud: boolean })[]> {
   const rows = await db()
     .update(devices)
     .set({
       unseen: sql`${devices.unseen} + 1`,
       lastPath: path,
       lastAt: sql`now()`,
+      soundedAt: sql`case when ${isQuiet} then ${devices.soundedAt} else now() end`,
     })
     .where(reachable(userId))
     .returning({
       id: devices.id,
       sealed: devices.encryptedSubscription,
-      unseen: devices.unseen,
+      isLoud: sql<boolean>`${devices.soundedAt} = now()`,
     });
-  const first = new Set(
-    rows.filter(({ unseen }) => unseen === 1).map(({ id }) => id),
-  );
-  return open(userId, rows).map((target) => ({
-    ...target,
-    isFirst: first.has(target.id),
-  }));
+  return rows.map((row) => ({ ...targetOf(userId, row), isLoud: row.isLoud }));
 }
 
 export async function recordArrival(userId: string, id: string): Promise<void> {
@@ -189,7 +215,11 @@ export async function recordArrival(userId: string, id: string): Promise<void> {
 export async function recordFailure(
   userId: string,
   id: string,
-  { hasEnded, wasCounted }: { hasEnded: boolean; wasCounted: boolean },
+  {
+    hasEnded,
+    wasCounted,
+    wasSilent,
+  }: { hasEnded: boolean; wasCounted: boolean; wasSilent: boolean },
 ): Promise<void> {
   await db()
     .update(devices)
@@ -197,6 +227,7 @@ export async function recordFailure(
       failures: sql`${devices.failures} + 1`,
       failedSince: sql`coalesce(${devices.failedSince}, now())`,
       ...(wasCounted && { unseen: sql`greatest(${devices.unseen} - 1, 0)` }),
+      ...(wasCounted && !wasSilent && { soundedAt: null }),
       ...(hasEnded && { encryptedSubscription: null }),
     })
     .where(one(userId, id));
@@ -206,8 +237,13 @@ export async function recordFailure(
 export async function markSeen(userId: string): Promise<void> {
   await db()
     .update(devices)
-    .set({ unseen: 0 })
-    .where(and(eq(devices.userId, userId), gt(devices.unseen, 0)));
+    .set(nothingUnseen)
+    .where(
+      and(
+        eq(devices.userId, userId),
+        or(gt(devices.unseen, 0), isNotNull(devices.soundedAt)),
+      ),
+    );
 }
 
 /** What went to a device in the last `seconds` that the owner hasn't looked at. */

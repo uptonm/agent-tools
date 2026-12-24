@@ -13,7 +13,7 @@ export const untrashMessagesTool = defineGoogleTool("gmail", {
   name: "google_gmail_untrash_messages",
   description: `Take Gmail messages out of Trash. They don't return to the inbox: add the INBOX label for that. A search only looks in Trash. Up to ${MAX_MOVED} at a time: when hasMore is true, wait a minute and repeat. Needs confirm: true.`,
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Many mails at once",
   input: z.strictObject({ q, ids }),
   action: ({ q, ids }) =>
     q

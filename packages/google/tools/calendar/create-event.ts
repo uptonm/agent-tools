@@ -20,7 +20,7 @@ export const createEventTool = defineServerTool("calendarEvents", {
     "Add an event without guests to a Google calendar. For one with guests, use google_calendar_create_meeting. Needs confirm: true.",
   effect: "write",
   // Whoever the calendar is shared with sees the event, and Google doesn't tell us if there's anybody.
-  alwaysAsks: true,
+  careful: "Others may see it",
   input: z.strictObject({
     title,
     start,

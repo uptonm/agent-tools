@@ -1,16 +1,22 @@
 import { ToolError } from "@agent-tools/internal";
+import { z } from "zod";
 import {
   type Decision,
-  endDecision,
-  markStuck,
   readDecision,
+  resumeStuck,
   saveAnswer,
-  startOver,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
 import { carryOut } from "./carry-out";
-import { askedOf, inTime, kindOf, problemOf } from "./kinds";
-import { type LookedUp, lookUp } from "./look";
+import { LONGEST_SENTENCE } from "./kind";
+import { kindOf } from "./kinds";
+import {
+  type LookedUp,
+  lookUp,
+  statusOf,
+  stillCounts,
+  versionIn,
+} from "./look";
 
 /**
  * The one place where the owner answers. Whoever calls this has checked that
@@ -18,20 +24,51 @@ import { type LookedUp, lookUp } from "./look";
  * or the CLI: a test sees to that.
  */
 
-export const LONGEST_SENTENCE = 2_000;
-
 /** Where a decision is after the owner pressed something. */
 export type Outcome =
   | DecisionStatus
   /** Nothing was saved, because it's no longer what the owner was shown. */
   | "changed";
 
+const NOT_OFFERED = "That isn't one of the answers.";
+const TOO_LONG = `That's too long. There's room for ${LONGEST_SENTENCE.toLocaleString("en")} characters.`;
+
+const saidSchema = z.discriminatedUnion(
+  "answer",
+  [
+    z.object({ answer: z.literal("yes") }),
+    z.object({
+      answer: z.literal("choice"),
+      choice: z.string(NOT_OFFERED).min(1, NOT_OFFERED),
+    }),
+    /** With a sentence for whoever asked, if they wrote one. */
+    z.object({
+      answer: z.literal("no"),
+      why: z
+        .string("The sentence has to be text.")
+        .trim()
+        .max(LONGEST_SENTENCE, TOO_LONG)
+        .optional(),
+    }),
+  ],
+  NOT_OFFERED,
+);
+
 /** What the owner pressed. */
-export type Said =
-  | { readonly answer: "yes" }
-  | { readonly answer: "choice"; readonly choice: string }
-  /** With a sentence for whoever asked, if they wrote one. */
-  | { readonly answer: "no"; readonly why?: string };
+export type Said = z.input<typeof saidSchema>;
+
+/** What comes from a page can be anything. */
+function check(said: Said) {
+  const { data, error } = saidSchema.safeParse(said);
+  if (data) return data;
+  throw new ToolError("invalid_input", error.issues[0]?.message ?? NOT_OFFERED);
+}
+
+/** What's saved with an answer besides which one it is. */
+function wordsOf(said: Said): string | undefined {
+  if (said.answer === "choice") return said.choice;
+  return (said.answer === "no" && said.why) || undefined;
+}
 
 async function mustFind(userId: string, id: string): Promise<Decision> {
   const decision = await readDecision(userId, id);
@@ -39,80 +76,71 @@ async function mustFind(userId: string, id: string): Promise<Decision> {
   throw new ToolError("not_found", "There is no such decision.");
 }
 
-/** What's saved with an answer besides which one it is. */
-function wordsOf(said: Said): string | undefined {
-  if (said.answer === "choice") return said.choice;
-  if (said.answer === "yes") return undefined;
-  const why = said.why?.trim();
-  if (why && why.length > LONGEST_SENTENCE) {
-    throw new ToolError(
-      "invalid_input",
-      `That's too long. There's room for ${LONGEST_SENTENCE.toLocaleString("en")} characters.`,
-    );
-  }
-  return why || undefined;
-}
-
-/** Each answer by its name: what comes from a page can be anything. */
 function isOffered({ can, shown }: LookedUp, said: Said): boolean {
-  if (said.answer === "yes") return can.yes;
-  if (said.answer === "no") return can.no;
+  if (said.answer !== "choice") return can[said.answer];
   const isOne = shown?.choices?.some(({ value }) => value === said.choice);
-  return said.answer === "choice" && can.choose && isOne === true;
+  return can.choose && isOne === true;
 }
 
 /**
- * Saves the owner's answer to exactly what they were shown, and then carries
- * it out. `answered` means that it's saved, didn't work yet, and is tried again.
+ * Saves the owner's answer to what they were shown, and then carries it out.
+ * `answered` means that it's saved, didn't work yet, and is tried again.
+ *
+ * It counts for exactly what they saw. If something else is there by now, only
+ * its kind can say that it still does. Then it's saved with the version that
+ * they saw, and never with the one that's there now.
  */
 export async function answer(
   userId: string,
   id: string,
   seen: string,
-  said: Said,
+  pressed: Said,
 ): Promise<Outcome> {
   const decision = await mustFind(userId, id);
   if (decision.status !== "waiting") return decision.status;
-  const now = new Date();
-  const words = wordsOf(said);
+  const said = check(pressed);
   const lookedUp = await lookUp(decision);
   if (lookedUp.status !== "waiting") return lookedUp.status;
-  if (lookedUp.seen === undefined || lookedUp.seen !== seen) return "changed";
-  if (!isOffered(lookedUp, said)) {
-    throw new ToolError("invalid_input", "That isn't one of the answers.");
+  if (lookedUp.seen === undefined) return "changed";
+  const isSame = lookedUp.seen === seen;
+  if (isSame && !isOffered(lookedUp, said)) {
+    throw new ToolError("invalid_input", NOT_OFFERED);
   }
-  const version = lookedUp.shown?.version;
-  const saved = { answer: said.answer, words, version };
+  const version = isSame ? lookedUp.shown?.version : versionIn(seen);
+  if (!isSame) {
+    if (version === undefined) return "changed";
+    if (!(await stillCounts(decision, version, said))) return "changed";
+  }
+  const saved = { answer: said.answer, words: wordsOf(said), version };
+  // Only now: looking it up can take seconds, and its time can end meanwhile.
+  const now = new Date();
   if (await saveAnswer(decision, saved, now)) {
     return carryOut(decision, { now, isOwnerHere: true });
   }
-  return (await mustFind(userId, id)).status;
+  return statusOf(await mustFind(userId, id));
 }
 
-/** For one that got stuck: the same answer again, with as many tries as at first. */
-export async function tryAgain(userId: string, id: string): Promise<Outcome> {
-  const decision = await mustFind(userId, id);
+/** Only one press gets a stuck one to go on, whichever button it was. */
+async function goOn(decision: Decision, instead?: "drop"): Promise<Outcome> {
+  const { userId, id } = decision;
   const now = new Date();
-  if (await startOver(decision, now)) {
+  if (await resumeStuck(decision, now, instead)) {
     return carryOut(decision, { now, isOwnerHere: true });
   }
-  return (await mustFind(userId, id)).status;
+  return statusOf(await mustFind(userId, id));
+}
+
+/** For one that got stuck: the same answer again, with as many tries as at first. Not when it's for something that isn't there any more. */
+export async function tryAgain(userId: string, id: string): Promise<Outcome> {
+  const decision = await mustFind(userId, id);
+  if (decision.status !== "stuck") return statusOf(decision);
+  if (!(await lookUp(decision)).can.tryAgain) return "changed";
+  return goOn(decision);
 }
 
 /**
- * For one that got stuck: its answer isn't carried out any more. Its kind lets
- * go of it first. So when that breaks off, it's still there to be dropped.
+ * For one that got stuck: from now on, its answer isn't carried out any more.
+ * Its kind is told so, with as many tries as for an answer.
  */
-export async function drop(userId: string, id: string): Promise<Outcome> {
-  const decision = await mustFind(userId, id);
-  if (decision.status !== "stuck") return decision.status;
-  const letGo = async () => kindOf(decision)?.dropped?.(askedOf(decision));
-  try {
-    await inTime(letGo());
-    if (await endDecision(decision, "stuck", "dropped")) return "dropped";
-  } catch (error) {
-    const problem = problemOf(error, `Dropping a ${decision.kind}`);
-    await markStuck(decision, problem, "stuck");
-  }
-  return (await mustFind(userId, id)).status;
-}
+export const drop = async (userId: string, id: string): Promise<Outcome> =>
+  goOn(await mustFind(userId, id), "drop");

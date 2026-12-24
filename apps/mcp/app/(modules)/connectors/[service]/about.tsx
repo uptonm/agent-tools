@@ -9,12 +9,8 @@ export function Abilities({ connector }: { connector: Connector }) {
   return (
     <TitledCard title="What agents can do">
       <div className={styles.abilities}>
-        <Group icon="eye" title="Look" lines={look} />
-        <Group
-          icon="edit"
-          title={change.length > 0 ? "Change, if you allow it" : "Change"}
-          lines={change}
-        />
+        <Group icon="eye" title="Reads" lines={look} />
+        <Group icon="edit" title="Writes" lines={change} />
       </div>
     </TitledCard>
   );

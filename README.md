@@ -7,11 +7,12 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   home-connection/ sets up the machine at home that `serve` runs on, and looks after it
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
-  toolboxes.ts     the one list of what an agent gets with a level: today, every connector
+  toolboxes.ts     the one list of what has Reads and Writes for an agent: today, every connector
   jobs.ts          the one list of what runs by itself, each when it's due
-  access/          who may do what: levels, presets, and which tools an agent sees
+  access/          who may do what: permissions, presets, and which tools an agent sees
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
-    levels.ts        what a new agent may do, and what a rollback would let one do
+    permissions.ts   Off, Ask or Allow, for each column and for a tool by itself
+    older-levels.ts  what the version before this one had, so that a rollback lets no agent do more
   app/             pages, and the API the CLI and MCP clients call. Those in (modules) are inside the frame
   approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
   auth/            clerk.ts (the only file that asks Clerk who someone is), machine tokens
@@ -37,6 +38,7 @@ packages/<service> one connector each: client.ts (the only file that talks to th
 docs/setup.md      the steps to connect everything, in order
 docs/roadmap.md    what comes next, in order
 scripts            writes docs/parity.md, the list of what's ported from home
+  pull-request/    makes the text of a pull request: what changed, in pictures and in numbers
 lint               the Biome rule that keeps connectors from reading keys themselves
 tests              end-to-end tests, and the local stack they run on
 ```
@@ -71,7 +73,7 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | `WEB_PUSH_PUBLIC_KEY`               | Only for notifications: the public half of a key pair                             |
 | `WEB_PUSH_PRIVATE_KEY`              | Only for notifications: the private half                                          |
 
-The last two make the site send notifications when something waits for you. Without them, no page mentions notifications. This prints a pair that fits, each half as the setting takes it:
+The last two make the site send notifications when something waits for you. Without them, no page mentions notifications. With only one of them, or two that don't fit, the build stops. This prints a pair that fits, each half as the setting takes it:
 
 ```sh
 node -e 'const k = require("crypto").createECDH("prime256v1"); k.generateKeys(); console.log("WEB_PUSH_PUBLIC_KEY=" + k.getPublicKey("base64url")); console.log("WEB_PUSH_PRIVATE_KEY=" + k.getPrivateKey("base64url"))'
@@ -104,7 +106,7 @@ Commands that change something need `--confirm`. A flag set to `-` takes its tex
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the levels of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
+Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the settings of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
 
 ## What happens on a merge
 
@@ -139,4 +141,4 @@ It completes from the tools it saw at the last command, so a new tool shows up a
 
 ## Add a tool or a connector
 
-[AGENTS.md](AGENTS.md) has the recipe.
+[AGENTS.md](AGENTS.md) has the recipe, and [CONTRIBUTING.md](CONTRIBUTING.md) says what a pull request needs.

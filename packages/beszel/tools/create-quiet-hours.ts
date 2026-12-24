@@ -14,7 +14,7 @@ export const createQuietHoursTool = definePreviewedTool({
   description:
     "Keep Beszel from sending notifications for a while, once or every day. It still watches. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Silences warnings",
   input: z
     .strictObject({
       system: system.optional(),

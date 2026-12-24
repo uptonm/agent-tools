@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "pg";
 import { APP_HOST, startFakeClerk } from "./fake-clerk";
+import { type Clock, clockSettings, databaseWithClock } from "./fake-clock";
 import {
   CLOUDFLARE_CLIENT,
   startFakeCloudflareApi,
@@ -14,7 +16,6 @@ import { startFakePush } from "./fake-push-server";
 import { freePort, startPostgres } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
-const HOSTED_APP = join(REPO, "apps/mcp");
 /** Every service the tools talk to, and the push services. Each has a tests/fake-<name>.ts. */
 const FAKES = [
   "linear",
@@ -27,9 +28,13 @@ const FAKES = [
   "push",
 ];
 
-async function runInApp(command: string[], env: Record<string, string>) {
+async function run(
+  cwd: string,
+  command: string[],
+  env: Record<string, string>,
+) {
   const child = Bun.spawn(command, {
-    cwd: HOSTED_APP,
+    cwd,
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",
@@ -57,6 +62,14 @@ export const toSettings = (apps: ServiceApps): Record<string, string> =>
 /** Has every request to a service go to its fake instead. */
 const FAKE_SERVICES = FAKES.map((name) => join(REPO, `tests/fake-${name}.ts`));
 
+interface StackOptions
+  extends NonNullable<Parameters<typeof startFakeClerk>[1]> {
+  /** Another version of this repo, to run its app. The fakes are always the ones here. */
+  repo?: string;
+  /** For the app and its database. */
+  clock?: Clock;
+}
+
 export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
 
 /**
@@ -66,14 +79,28 @@ export type LocalStack = Awaited<ReturnType<typeof startLocalStack>>;
  */
 export async function startLocalStack(
   apps: ServiceApps = {},
-  options?: Parameters<typeof startFakeClerk>[1],
+  { repo = REPO, clock, ...options }: StackOptions = {},
 ) {
+  const hostedApp = join(repo, "apps/mcp");
+  const runInApp = (command: string[], env: Record<string, string>) =>
+    run(hostedApp, command, env);
+  // An older version has it somewhere else.
+  const checkApps =
+    ["connect/check-apps.ts", "check-apps.ts"].find((file) =>
+      existsSync(join(hostedApp, file)),
+    ) ?? "";
   const folder = await mkdtemp(join(tmpdir(), "agent-tools-"));
   let clerk = startFakeClerk(folder, options);
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
   const push = startFakePush();
   const postgres = await startPostgres(folder);
+  if (clock) {
+    const database = new Client({ connectionString: postgres.url });
+    await database.connect();
+    await database.query(databaseWithClock("agent_tools", clock));
+    await database.end();
+  }
   const port = await freePort();
   // Not 127.0.0.1: Next rewrites that to localhost and then can't find itself.
   const app = `http://localhost:${port}`;
@@ -90,7 +117,9 @@ export async function startLocalStack(
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
     FAKE_PUSH_URL: push.url,
+    ...(clock && clockSettings(clock)),
   };
+  const preloads = [join(REPO, "tests/fake-clock.ts"), ...FAKE_SERVICES];
 
   let log = "";
   async function read(stream: ReadableStream<Uint8Array>, isShown: boolean) {
@@ -108,16 +137,14 @@ export async function startLocalStack(
     const child = Bun.spawn(
       ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
       {
-        cwd: HOSTED_APP,
+        cwd: hostedApp,
         env: {
           ...process.env,
           ...env,
           ...fakes,
           ...settings,
           PORT: String(port),
-          NODE_OPTIONS: FAKE_SERVICES.map((path) => `--import=${path}`).join(
-            " ",
-          ),
+          NODE_OPTIONS: preloads.map((path) => `--import=${path}`).join(" "),
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -224,8 +251,8 @@ export async function startLocalStack(
         ? [join(REPO, "tests/fake-answer.ts")]
         : FAKE_SERVICES;
       const preloads = paths.map((path) => `--preload=${path}`);
-      const child = Bun.spawn(["bun", ...preloads, "connect/check-apps.ts"], {
-        cwd: HOSTED_APP,
+      const child = Bun.spawn(["bun", ...preloads, checkApps], {
+        cwd: hostedApp,
         env: {
           PATH: process.env.PATH,
           ...fakes,

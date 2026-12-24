@@ -1,4 +1,11 @@
-export { type Level, type Part, type PartId, partsOf } from "./access";
+export {
+  type Column,
+  columnOf,
+  type Part,
+  type PartId,
+  partsOf,
+  type Setting,
+} from "./access";
 export { attempt } from "./attempt";
 export {
   type Answer,
@@ -42,7 +49,6 @@ export {
   AppBlocked,
   AppRefused,
   describeError,
-  NeedsApproval,
   type Question,
   type QuestionChoice,
   ServiceAsks,

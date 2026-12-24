@@ -9,7 +9,7 @@ export const createChannelTool = definePreviewedTool({
   description:
     "Create a text channel in the connected Discord server. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({
     name: channelName.describe(
       "What it's called. Discord makes it lowercase, with dashes for spaces.",

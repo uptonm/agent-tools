@@ -9,7 +9,7 @@ export const addReactionTool = definePreviewedTool({
   description:
     "React to a Discord message with an emoji, as the bot. Without confirm: true, it shows the message.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ channelId, messageId, emoji }),
   action: ({ channelId, messageId, emoji }) =>
     `react with ${emoji} to message ${messageId} in channel ${channelId}`,

@@ -8,7 +8,7 @@ export const disableAlarmTool = defineSonosTool({
   description:
     "Turn a Sonos alarm off. It won't wake anyone until it's on again. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Won't wake you",
   input: z.strictObject({ id: alarmId }),
   action: ({ id }) => `turn off alarm ${id}`,
   run: ({ id }, client) => switchAlarm(client, id, false),

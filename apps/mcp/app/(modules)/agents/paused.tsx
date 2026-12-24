@@ -103,7 +103,7 @@ export async function Paused({
             </div>
           )}
           <div>
-            <dt>Levels</dt>
+            <dt>Settings</dt>
             <dd>
               Stay as they are. Resuming brings back exactly what each agent
               could do.

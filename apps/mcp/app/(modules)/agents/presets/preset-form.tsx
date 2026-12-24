@@ -1,14 +1,18 @@
 "use client";
 
 import { AppIconTile, Button } from "@agent-tools/design-kit";
-import { type ReactNode, useActionState, useState } from "react";
+import { useActionState, useState } from "react";
 import type { Preset } from "../../../../db/presets";
 import { ActionBar } from "../../../../design/action-bar";
 import { TextField } from "../../../../design/field";
 import { Page } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
-import { ChooseLevels, LevelInputs, useLevels } from "../choose-levels";
-import { Legend, type LevelItem } from "../level-rows";
+import {
+  ChoosePermissions,
+  PermissionInputs,
+  usePermissions,
+} from "../choose-permissions";
+import { Legend, type PermissionItem } from "../permission-rows";
 import { PresetCards } from "../preset-cards";
 import { Section, Sections } from "../sections";
 import { savePreset } from "./actions";
@@ -22,21 +26,19 @@ export function PresetForm({
   preset,
   others = [],
   items,
-  alwaysAsks,
 }: {
   /** Without one, it's new. */
   preset?: Preset;
-  /** For a new one: those whose levels it can start with. */
+  /** For a new one: those it can start from. */
   others?: readonly Preset[];
-  items: readonly LevelItem[];
-  alwaysAsks: ReactNode;
+  items: readonly PermissionItem[];
 }) {
   const [problem, save] = useActionState(savePreset, undefined);
   const [name, setName] = useState(preset?.name ?? "");
   const [about, setAbout] = useState(preset?.about ?? "");
   const [startId, setStartId] = useState(NONE.id);
   const start = preset ?? others.find(({ id }) => id === startId);
-  const chosen = useLevels(items, start?.levels);
+  const chosen = usePermissions(items, start?.permissions);
   const { changed, on, forgetChanges } = chosen;
   const unsaved = preset
     ? changed + Number(name !== preset.name) + Number(about !== preset.about)
@@ -44,7 +46,7 @@ export function PresetForm({
   return (
     <form action={save} className={styles.form}>
       {preset && <input type="hidden" name="id" value={preset.id} />}
-      <LevelInputs chosen={chosen} />
+      <PermissionInputs chosen={chosen} />
       <Page>
         <header className={styles.title}>
           <AppIconTile name="" icon="layers" size={48} />
@@ -52,7 +54,7 @@ export function PresetForm({
             <h1 className="ls-h1">{preset ? preset.name : "New preset"}</h1>
             <p>
               {preset
-                ? "Agents you already allowed keep the levels they have."
+                ? "Agents you already allowed keep the settings they have."
                 : "For the next agents you let in."}
             </p>
           </div>
@@ -82,7 +84,7 @@ export function PresetForm({
             />
           </div>
           {!preset && others.length > 0 && (
-            <Section title="Start with the levels of">
+            <Section title="Start with the settings of">
               <PresetCards
                 label="Start with"
                 presets={[NONE, ...others]}
@@ -96,13 +98,12 @@ export function PresetForm({
           )}
           <Section title="What it gives">
             <Legend />
-            <ChooseLevels
+            <ChoosePermissions
               chosen={chosen}
-              had={preset ? "Was" : start && `${start.name} has`}
+              had={preset ? "Before" : start?.name}
               newer={preset?.newer}
               whyNew="Newer than this preset, so it's off"
             />
-            {alwaysAsks}
           </Section>
         </Sections>
       </Page>

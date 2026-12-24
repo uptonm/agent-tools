@@ -2,14 +2,16 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { catalog, connectors } from "@agent-tools/catalog";
 import type { Pool } from "pg";
+import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
 import type { Caller } from "../apps/mcp/auth/caller";
 import { describeFewTools } from "../apps/mcp/calls/few-tools";
 import { findTools } from "../apps/mcp/calls/find-tools";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 import { callAs, connectAs } from "./mcp-caller";
-import { levelsOf } from "./part-levels";
 
 // The two tools that stand in for many, through a real MCP client, on a real Postgres.
 
@@ -69,13 +71,18 @@ beforeEach(async () => {
     [clientId],
   );
   agentId = rows[0].id;
-  await app.allowAgent(OWNER, agentId);
+  await app.allowAgent(OWNER, agentId, standard());
   // Many tools, and none of them has to be approved.
-  await app.setLevels(OWNER, agentId, [
-    ...levelsOf("linear", "read"),
-    ...levelsOf("unifi", "read"),
-    ...levelsOf("sonos", "read"),
-  ]);
+  await app.resetPermissions(
+    OWNER,
+    agentId,
+    change(
+      NOTHING,
+      ...columnsOf("linear", "allow", "off"),
+      ...columnsOf("unifi", "allow", "off"),
+      ...columnsOf("sonos", "allow", "off"),
+    ),
+  );
 });
 
 /** Every request finds out what the caller may do right now. */
@@ -111,31 +118,45 @@ const namesOf = (service: string) =>
     .map(({ name }) => name);
 
 test("an agent with many tools gets two, unless the owner says otherwise", async () => {
-  expect(await listNames()).toEqual(FEW);
+  expect(await listNames()).toEqual(FEW_AND_ANSWER);
 
   await app.setToolList(OWNER, agentId, "all");
   expect((await listNames()).length).toBeGreaterThan(50);
 
   await app.setToolList(OWNER, agentId, "auto");
-  await app.setLevels(OWNER, agentId, levelsOf("unifi", "off"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("unifi", "off", "off"),
+  );
   const few = await listNames();
   expect(few).toContain("linear_list_teams");
   expect(few).not.toContain("find_tools");
+  // Whatever is on Ask: a service can ask the owner by itself.
+  expect(few).toContain("get_approval_result");
 
   await app.setToolList(OWNER, agentId, "search");
-  expect(await listNames()).toEqual(FEW);
+  expect(await listNames()).toEqual(FEW_AND_ANSWER);
 });
 
 test("it only finds what it may call", async () => {
   expect(await find("create an issue in Linear")).not.toContain(
     "linear_create_issue",
   );
-  await app.setLevels(OWNER, agentId, levelsOf("linear", "allow"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("linear", "allow", "allow"),
+  );
   expect((await find("create an issue in Linear"))[0]).toBe(
     "linear_create_issue",
   );
 
-  await app.setLevels(OWNER, agentId, levelsOf("linear", "off"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("linear", "off", "off"),
+  );
   await expect(find("linear_create_issue")).rejects.toThrow("not_found:");
   const { tools } = await (await connect()).listTools();
   const finder = tools.find(({ name }) => name === "find_tools");
@@ -149,11 +170,7 @@ test("it only finds what it may call", async () => {
 
 test("an agent that may use nothing is told so", async () => {
   await app.setToolList(OWNER, agentId, "search");
-  await app.setLevels(
-    OWNER,
-    agentId,
-    connectors.flatMap(({ service }) => levelsOf(service, "off")),
-  );
+  await app.resetPermissions(OWNER, agentId, NOTHING);
   const { tools } = await (await connect()).listTools();
   const why =
     "The owner doesn't let this agent use any tool. They can change that at https://tools.example.com/agents.";
@@ -188,14 +205,22 @@ test("what it finds comes with everything a call needs", async () => {
     annotations: { readOnlyHint: true, destructiveHint: false },
   });
 
-  await app.setLevels(OWNER, agentId, levelsOf("linear", "allow"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("linear", "allow", "allow"),
+  );
   const query = { query: "linear_update_issue" };
   const [change] = JSON.parse((await call("find_tools", query)).text).tools;
   expect(change.annotations.destructiveHint).toBe(true);
 });
 
 test("a call through call_tool has the same checks, answer and log as a direct one", async () => {
-  await app.setLevels(OWNER, agentId, levelsOf("unifi", "allow"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("unifi", "allow", "allow"),
+  );
   const lastCall = async () => {
     const [last] = await app.listCalls(OWNER);
     return { ...last, id: null, createdAt: null, durationMs: null };
@@ -234,7 +259,11 @@ test("a call that names no tool, or puts its input in the wrong place, says so",
 });
 
 test("an agent that has to ask can ask, and get the answer", async () => {
-  await app.setLevels(OWNER, agentId, levelsOf("linear", "ask"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("linear", "allow", "ask"),
+  );
   expect(await listNames()).toEqual(FEW_AND_ANSWER);
   const asked = await through("linear_comment_on_issue", {
     issue: "ENG-18",
@@ -254,7 +283,11 @@ test("call_tool is marked as harmless only while everything behind it is", async
     return tools.find(({ name }) => name === "call_tool")?.annotations;
   };
   expect(await marks()).toEqual({ readOnlyHint: true, destructiveHint: false });
-  await app.setLevels(OWNER, agentId, levelsOf("linear", "allow"));
+  await app.changePermissions(
+    OWNER,
+    agentId,
+    ...columnsOf("linear", "allow", "allow"),
+  );
   expect(await marks()).toEqual({ readOnlyHint: false, destructiveHint: true });
 });
 

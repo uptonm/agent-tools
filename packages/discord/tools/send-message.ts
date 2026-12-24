@@ -9,7 +9,7 @@ export const sendMessageTool = definePreviewedTool({
   description:
     "Send a text message to a Discord channel or thread. @everyone, @here and role mentions show as text but notify nobody, unless allowMassMentions is true. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     channelId,
     text: text.describe("The message."),

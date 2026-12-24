@@ -37,21 +37,31 @@ function pairOf(publicKey: string, privateKey: string): PushKeys | undefined {
   }
 }
 
-/**
- * Undefined when this site sends no notifications. Then no page mentions them.
- * A wrong pair counts as none, and the server's log says so.
- */
-export function pushKeys(): PushKeys | undefined {
+/** Undefined without the two settings. Throws when only one is there, or they don't fit. */
+export function readKeys(): PushKeys | undefined {
   const publicKey = appSetting("WEB_PUSH_PUBLIC_KEY");
   const privateKey = appSetting("WEB_PUSH_PRIVATE_KEY");
   if (!publicKey && !privateKey) return undefined;
-  const keys = pairOf(publicKey ?? "", privateKey ?? "");
-  if (!keys) {
-    console.error(
-      "No notifications: WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY don't belong together.",
-    );
+  if (!publicKey) throw new Error("WEB_PUSH_PUBLIC_KEY isn't set.");
+  if (!privateKey) throw new Error("WEB_PUSH_PRIVATE_KEY isn't set.");
+  const keys = pairOf(publicKey, privateKey);
+  if (keys) return keys;
+  throw new Error(
+    "WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY don't belong together.",
+  );
+}
+
+/**
+ * Undefined when this site sends no notifications. Then no page mentions them.
+ * check-keys.ts lets no wrong pair get here. If one does, it counts as none.
+ */
+export function pushKeys(): PushKeys | undefined {
+  try {
+    return readKeys();
+  } catch (error) {
+    console.error(`No notifications: ${(error as Error).message}`);
+    return undefined;
   }
-  return keys;
 }
 
 /** Apple refuses more than a day. */

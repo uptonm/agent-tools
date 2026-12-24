@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
+import { HIDDEN, STRIKING } from "../server/tricky-characters";
 
 /**
  * What can fool a reader: characters that nobody can see or that turn the text
  * around, marks stacked on one letter or striking it out, and gaps wide enough to hide what
  * follows. Emoji come first, because some hold such characters.
  */
-const PARTS =
-  /(?<emoji>\p{RGI_Emoji})|(?<hidden>[[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]--[\n\t]]+)|(?<stacked>\p{M}{5,}|[\u0334-\u0338\u20D2\u20D3\u20E5\u20EB]+)|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})/gv;
+const PARTS = new RegExp(
+  String.raw`(?<emoji>\p{RGI_Emoji})|(?<hidden>[${HIDDEN}--[\n\t]]+)|(?<stacked>\p{M}{5,}|${STRIKING}+)|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})`,
+  "gv",
+);
 
 /** Such as "1,234 spaces". */
 export const count = (many: number, one: string) =>

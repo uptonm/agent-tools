@@ -14,5 +14,9 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow(event.notification.data.navigate));
+  const page = new URL(event.notification.data.navigate);
+  // Only this site's own pages, whatever a message says.
+  if (page.origin === self.location.origin) {
+    event.waitUntil(self.clients.openWindow(page.href));
+  }
 });

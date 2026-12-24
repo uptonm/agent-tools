@@ -1,9 +1,23 @@
-import type { Level, PartId } from "@agent-tools/internal";
+import type { PartId, Setting } from "@agent-tools/internal";
 import { sql } from "drizzle-orm";
 import { json, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { Level } from "../../access/older-levels";
+import type { Columns } from "../../access/permissions";
 import { time } from "./time";
 
-/** Levels to start an agent with. They're copied, so a row never says which agents got them. */
+type SavedLevels = Partial<Record<PartId, Level>>;
+
+/** What a preset gives. */
+export interface SavedPermissions {
+  /** What it has no columns for is newer than the preset, and off in it. */
+  readonly columns: Partial<Record<PartId, Columns>>;
+  /** The custom tools. */
+  readonly tools: Readonly<Record<string, Setting>>;
+  /** What was saved in `levels` with it. Another one there now is from an older version. */
+  readonly levels: SavedLevels;
+}
+
+/** Permissions to start an agent with. They're copied, so a row never says which agents got them. */
 export const presets = pgTable(
   "presets",
   {
@@ -12,8 +26,10 @@ export const presets = pgTable(
     name: text("name").notNull(),
     /** What it's for, in the owner's words. */
     about: text("about").notNull(),
-    /** What it has no level for is newer than the preset, and off in it. */
-    levels: json("levels").$type<Partial<Record<PartId, Level>>>().notNull(),
+    /** Null in one that an older version made. That one is off as a whole here. */
+    permissions: json("permissions").$type<SavedPermissions>(),
+    /** Replaced by `permissions`. Still written, because a rollback brings back a version that reads it. */
+    levels: json("levels").$type<SavedLevels>().notNull(),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [

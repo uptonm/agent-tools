@@ -8,7 +8,7 @@ export const createLabelTool = defineLinearTool({
   description:
     "Create a label for Linear issues, for one team or for all of them. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name: text().max(80).describe("What it's called."),
     team: text()

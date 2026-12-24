@@ -9,7 +9,7 @@ export const replyToMessageTool = definePreviewedTool({
   description:
     "Answer a message in a Discord channel or thread. Its author is notified. Without confirm: true, it shows the message that it would answer.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     channelId,
     replyTo: messageId,

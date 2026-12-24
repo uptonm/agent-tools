@@ -7,14 +7,16 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { createECDH, randomUUID } from "node:crypto";
+import { createECDH, ECDH, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Pool } from "pg";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
-import { isPushAddress } from "../apps/mcp/notify/address";
+import { pushAddressOf } from "../apps/mcp/notify/address";
 import { encryptFor } from "../apps/mcp/notify/encrypt";
 import { quoted } from "../apps/mcp/notify/quoted";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 import { reroutePush } from "./fake-push";
@@ -36,6 +38,7 @@ let database: Pool;
 let stop: () => Promise<void>;
 let putBack: () => void;
 let app: Awaited<ReturnType<typeof loadApp>>;
+let QUIET_HOURS: number;
 /** Who sends the page's forms. Undefined is anybody else. */
 let owner: string | undefined;
 
@@ -76,6 +79,7 @@ async function loadApp() {
 beforeAll(async () => {
   ({ database, stop } = await startInProcess());
   app = await loadApp();
+  ({ QUIET_HOURS } = app);
   putBack = reroutePush(push.url);
 }, 60_000);
 
@@ -101,7 +105,11 @@ async function addAgent(name = "T3 Code"): Promise<AgentCaller> {
     "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, $3, 'https://agent.example/callback', now()) returning id",
     [OWNER, randomUUID(), name],
   );
-  await app.setLevels(OWNER, rows[0].id, [["linear", "ask"]]);
+  await app.changePermissions(
+    OWNER,
+    rows[0].id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
   const agent = await app.findAgent(OWNER, rows[0].id);
   if (!agent) throw new Error("No such agent.");
   return agent;
@@ -148,6 +156,7 @@ test("encrypts as in the example of RFC 8291", () => {
     text,
     ours,
     Buffer.from("DGv6ra1nlYgDCS1FRnbzlw", "base64url"),
+    0,
   );
   expect(encrypted.toString("base64url")).toBe(
     "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
@@ -164,7 +173,7 @@ test("only sends to the push services of Apple, Google, Mozilla and Microsoft", 
     "https://updates.push.services.mozilla.com/wpush/v2/gA",
     "https://wns2-db5p.notify.windows.com/w/?token=BQ",
   ]) {
-    expect(isPushAddress(address), address).toBe(true);
+    expect(pushAddressOf(address), address).toBe(address);
   }
   for (const address of [
     "",
@@ -185,8 +194,39 @@ test("only sends to the push services of Apple, Google, Mozilla and Microsoft", 
     "https://169.254.169.254/latest/meta-data",
     "file:///etc/passwd",
   ]) {
-    expect(isPushAddress(address), address).toBe(false);
+    expect(pushAddressOf(address), address).toBeUndefined();
   }
+});
+
+test("a browser's address has one form, and an owner has at most 20 devices", async () => {
+  const { subscription } = push.addBrowser();
+  const { address } = subscription;
+  const other = address.replace("web.push", "WEB.push");
+  for (const same of [
+    address,
+    ` ${address}`,
+    other,
+    address.replace(".com", ".com:443"),
+    `${address}#a`,
+    `${address}#`,
+  ]) {
+    expect(pushAddressOf(same)).toBe(address);
+    await app.turnOn(OWNER, { name: "iPhone", ...subscription, address: same });
+  }
+  expect(await app.listDevices(OWNER)).toHaveLength(1);
+  expect((await readDevice()).id).toBe(app.deviceIdOf(address));
+
+  await addDevice("Off");
+  await app.switchDevice(OWNER, (await readDevice("Off")).id, false);
+  for (let at = 1; at <= 19; at++) await addDevice(`Mac ${at}`);
+  const names = async () =>
+    (await app.listDevices(OWNER)).map(({ name }) => name);
+  expect(await names()).toHaveLength(20);
+  expect(await names()).not.toContain("Off");
+  await addDevice("Mac 20");
+  expect(await names()).toHaveLength(20);
+  expect(await names()).not.toContain("iPhone");
+  expect(await names()).toContain("Mac 20");
 });
 
 test("saves no address of another service, and no key that isn't one", async () => {
@@ -194,13 +234,24 @@ test("saves no address of another service, and no key that isn't one", async () 
   const save = (change: object) =>
     app.turnOn(OWNER, { name: "iPhone", ...subscription, ...change });
   expect(await save({ address: "https://example.com/abc" })).toBe(false);
+  const short = ECDH.convertKey(
+    subscription.key,
+    "prime256v1",
+    "base64url",
+    "base64url",
+    "compressed",
+  ) as string;
   for (const change of [
     { key: "AAAA" },
+    // The same key in its short form, which no browser has.
+    { key: short },
+    // As long as one, but not a point on the curve.
+    { key: Buffer.alloc(65, 4).toString("base64url") },
     { secret: "AAAA" },
     { name: "Approved by you: <b>yes</b>" },
     { replaces: "' or true" },
   ]) {
-    expect(save(change)).rejects.toThrow();
+    await expect(save(change)).rejects.toThrow();
   }
   expect(await app.listDevices(OWNER)).toEqual([]);
 });
@@ -209,6 +260,14 @@ test("puts an agent's words in quotes that it can't end", () => {
   expect(quoted("T3 Code", 40)).toBe("“T3 Code”");
   expect(quoted("a” Approved. “b", 40)).toBe("“a' Approved. 'b”");
   expect(quoted("two\nlines\u202E\u200B  apart", 40)).toBe("“two lines apart”");
+  for (const end of '"“”„‟«»″‴⁗‶‷ʺ˝ˮ˶״〃〝〞〟❝❞⹂＂🙶🙷🙸') {
+    expect(quoted(`x${end} y`, 40), end).toBe("“x' y”");
+  }
+  for (const end of ["''", "’’", "′′", "``", "´´", "‘’", "ʹʹ", "＇＇", "'″"]) {
+    expect(quoted(`x${end} y`, 40), end).toBe("“x' y”");
+  }
+  expect(quoted("Mike's Mac", 40)).toBe("“Mike's Mac”");
+  expect(quoted("n\u0336o\u0336t\u0338 now", 40)).toBe("“not now”");
   expect(quoted("x".repeat(60), 40)).toBe(`“${"x".repeat(40)}…”`);
   expect(quoted("👍🏽".repeat(3), 40)).toBe(`“${"👍🏽".repeat(3)}”`);
 });
@@ -230,6 +289,9 @@ test("tells every device about a new request, and nothing private", async () => 
     title: "Approval: Comment on issue",
     body: "“T3 Code” asks, in Linear.",
     navigate: `https://tools.example.com/approvals/${rows[0].id}`,
+    // A second copy of it takes its place.
+    tag: `/approvals/${rows[0].id}`,
+    renotify: true,
     silent: false,
     lang: "en",
     dir: "ltr",
@@ -255,6 +317,7 @@ test("tells every device about a new request, and nothing private", async () => 
   expect(ttl).toBeGreaterThan(23 * 3600);
   expect(ttl).toBeLessThanOrEqual(24 * 3600);
   expect(headers.get("content-encoding")).toBe("aes128gcm");
+  expect(headers.get("content-type")).toBe("application/octet-stream");
 
   // Sending the same call again isn't news.
   await ask(agent);
@@ -283,6 +346,72 @@ test("only the first makes a sound, until the owner looked", async () => {
   await ask(agent, "four");
   await until(() => push.deliveries.length === 6);
   expect(silent()).toEqual([false, true, true, false]);
+});
+
+test("makes a sound again after some hours, even if the owner never looked", async () => {
+  const phone = await addDevice();
+  const agent = await addAgent();
+  const silent = () => phone.shown().map(({ silent }) => silent);
+  const wait = (minutes: number) =>
+    database.query(
+      `update devices set sounded_at = sounded_at - interval '${minutes} minutes'`,
+    );
+  await ask(agent, "one");
+  await until(() => silent().length === 1);
+  await wait(QUIET_HOURS * 60 - 1);
+  await ask(agent, "two");
+  await until(() => silent().length === 2);
+  expect(silent()).toEqual([false, true]);
+  // From the last sound, not from the last notification.
+  await wait(2);
+  await ask(agent, "three");
+  await until(() => silent().length === 3);
+  await ask(agent, "four");
+  await until(() => silent().length === 4);
+  expect(silent()).toEqual([false, true, false, true]);
+  // All of them are still news.
+  const { rows } = await database.query("select unseen from devices");
+  expect(rows).toEqual([{ unseen: 4 }]);
+});
+
+test("a push service can't tell messages apart by their length", async () => {
+  const phone = await addDevice();
+  await ask(await addAgent("A"));
+  await ask(await addAgent("An agent with 👍🏽 a very long name".repeat(3)));
+  await until(() => phone.deliveries().length === 2);
+  const lengths = phone.deliveries().map(({ body }) => body.length);
+  expect(lengths).toEqual([2048, 2048]);
+  // One that's longer still gets there, as long as a push service takes it.
+  const { key, secret } = phone.subscription;
+  const long = (length: number) =>
+    encryptFor({ address: "", key, secret }, "x".repeat(length));
+  expect(long(3000).length).toBeGreaterThan(3000);
+  expect(long(3993)).toHaveLength(4096);
+  expect(() => long(3994)).toThrow("too long");
+});
+
+test("a device that can't be read doesn't stop the others", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const phone = await addDevice();
+  await addDevice("Chrome on a Mac");
+  await database.query(
+    "update devices set encrypted_subscription = 'nothing' where name <> 'iPhone'",
+  );
+  const agent = await addAgent();
+  await ask(agent, "one");
+  await ask(agent, "two");
+  await until(() => phone.shown().length === 2);
+  // The owner hears about the other one, and it isn't deleted.
+  await until(
+    async () => (await readDevice("Chrome on a Mac")).failsSince !== undefined,
+  );
+  expect(await app.sendTest(OWNER)).toEqual({ sent: 1, failed: 1 });
+  const { rows } = await database.query(
+    "select encrypted_subscription from devices where name <> 'iPhone'",
+  );
+  expect(rows).toEqual([{ encrypted_subscription: "nothing" }]);
+  expect(errors.mock.calls.flat().join()).toContain("not sent to a device");
+  errors.mockRestore();
 });
 
 test("of several at the same time, one makes a sound", async () => {
@@ -463,6 +592,13 @@ test("without the two settings, or with two that don't fit, nothing is sent", as
     await Bun.sleep(100);
     expect(push.deliveries).toEqual([]);
     expect(errors.mock.calls.length > 0).toBe(at > 0);
+    // The page isn't there, so its buttons do nothing either.
+    const { id } = await readDevice();
+    await expect(app.actions.switchTo(id, false)).rejects.toThrow("sends no");
+    const { subscription } = push.addBrowser();
+    const browser = { name: "iPad", ...subscription, replaces: undefined };
+    await expect(app.actions.turnOnHere(browser)).rejects.toThrow("sends no");
+    expect(await app.listDevices(OWNER)).toMatchObject([{ isOn: true }]);
     expect(errors.mock.calls.flat().join()).not.toContain(
       keys.WEB_PUSH_PRIVATE_KEY,
     );
@@ -517,4 +653,28 @@ test("a device that comes back opens the one request, or the list", async () => 
   expect(await findNews(id, 60)).toBe("/approvals");
   await app.seen(OWNER);
   expect(await findNews(id, 60)).toBeUndefined();
+});
+
+test("a tap only opens a page of this site", async () => {
+  const listeners: Record<string, (event: object) => void> = {};
+  const opened: string[] = [];
+  const self = {
+    addEventListener: (name: string, does: (event: object) => void) => {
+      listeners[name] = does;
+    },
+    location: new URL("https://tools.example.com/notifications.js"),
+    clients: { openWindow: (address: string) => opened.push(address) },
+  };
+  const script = join(import.meta.dir, "../apps/mcp/public/notifications.js");
+  new Function("self", await readFile(script, "utf8"))(self);
+  const tap = (navigate: string) =>
+    listeners.notificationclick?.({
+      notification: { close: () => {}, data: { navigate } },
+      waitUntil: () => {},
+    });
+  tap("https://tools.example.com/approvals/1");
+  tap("https://tools.example.com.evil.example/approvals/1");
+  tap("http://tools.example.com/approvals/1");
+  tap("javascript:alert(1)");
+  expect(opened).toEqual(["https://tools.example.com/approvals/1"]);
 });

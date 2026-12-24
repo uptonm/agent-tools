@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
 import { findUnseen, switchDevice } from "../../../db/devices";
+import { pushKeys } from "../../../notify/keys";
 import { sendTest } from "../../../notify/notify";
 import { turnOn } from "../../../notify/turn-on";
 import type { Subscribed } from "./this-browser";
@@ -13,9 +14,16 @@ const deviceIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
 /** Approvals has a word about a device that gets none. */
 const showChange = () => revalidatePath("/", "layout");
 
+/** The page isn't there either when this site sends none. */
+function requireKeys(): void {
+  if (!pushKeys()) throw new Error("This site sends no notifications.");
+}
+
 /** False when this browser's push service is one that we don't send to. */
 export async function turnOnHere(subscribed: Subscribed): Promise<boolean> {
-  const isSaved = await turnOn(await requireOwner(), subscribed);
+  const userId = await requireOwner();
+  requireKeys();
+  const isSaved = await turnOn(userId, subscribed);
   showChange();
   return isSaved;
 }
@@ -23,6 +31,7 @@ export async function turnOnHere(subscribed: Subscribed): Promise<boolean> {
 /** One that was turned on in its own browser before. */
 export async function switchTo(id: string, isOn: boolean): Promise<void> {
   const userId = await requireOwner();
+  requireKeys();
   await switchDevice(userId, deviceIdSchema.parse(id), z.boolean().parse(isOn));
   showChange();
 }

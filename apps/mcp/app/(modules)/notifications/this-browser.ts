@@ -39,9 +39,9 @@ const isApplePhone = (name: string) => name === "iPhone" || name === "iPad";
 export const isOnAppleHomeScreen = () =>
   "standalone" in navigator && navigator.standalone === true;
 
-/** As the server makes it, in db/devices.ts. */
+/** As the server makes it, in db/devices.ts, from the address in its usual form. */
 async function idOf(address: string): Promise<string> {
-  const bytes = new TextEncoder().encode(address);
+  const bytes = new TextEncoder().encode(new URL(address).href);
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(hash), (byte) =>
     byte.toString(16).padStart(2, "0"),

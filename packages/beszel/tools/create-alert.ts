@@ -9,7 +9,7 @@ export const createAlertTool = definePreviewedTool({
   description:
     "Add an alert to a machine that Beszel watches. Notifications go where the user set them up in Beszel. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     system,
     type: z

@@ -7,12 +7,16 @@ import {
   withdrawDecision,
 } from "../db/decisions";
 import { notify } from "../notify/notify";
+import { quoted } from "../notify/quoted";
 import type { NewDecision } from "./kind";
 
 /**
  * What the parts of the site use that need the owner. It doesn't know the
  * kinds, because each of them imports this. What an answer does is in decide.ts.
  */
+
+/** Longer than most names. */
+const NAME_CHARACTERS = 60;
 
 /**
  * Puts something in front of the owner, and returns the decision's ID. While
@@ -25,12 +29,16 @@ import type { NewDecision } from "./kind";
  */
 export async function ask(
   userId: string,
-  { kind, about, notice, endsAt }: NewDecision,
+  { kind, about, notice, named, endsAt }: NewDecision,
   save?: (transaction: Transaction, id: string) => Promise<void>,
 ): Promise<string> {
+  const title =
+    named === undefined
+      ? notice.title
+      : `${notice.title}: ${quoted(named, NAME_CHARACTERS)}`;
   const { id, isNew } = await saveDecision(
     userId,
-    { kind, about, title: notice.title, endsAt },
+    { kind, about, title, endsAt },
     save,
   );
   if (!isNew) return id;

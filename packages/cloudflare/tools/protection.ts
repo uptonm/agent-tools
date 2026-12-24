@@ -86,7 +86,7 @@ const firewallTools = [
     description:
       "Block visitors to a zone or one of its addresses, or make them prove that they're people. All conditions that you send have to fit. The addresses that Agent Tools needs are always left out. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ zone: zoneRef, ...firewallInput }),
     action: ({ zone, action, name }) =>
       `create the firewall rule "${name}" in ${zone}, which can ${action === "block" ? "block" : "challenge"} visitors`,
@@ -98,7 +98,7 @@ const firewallTools = [
     description:
       "Change a firewall rule, or turn it on or off. Leaves alone what you don't send, and an empty list takes a condition out. Without confirm: true, it shows the rule as it is now and as it would be.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({
       zone: zoneRef,
       rule: firewallRuleId,
@@ -121,7 +121,7 @@ const firewallTools = [
     description:
       "Delete a firewall rule. Whoever it stopped can get through again. Without confirm: true, it shows the rule that would be deleted.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ zone: zoneRef, rule: firewallRuleId }),
     action: ({ zone, rule }) => `delete firewall rule ${rule} from ${zone}`,
     plan: ({ zone, rule }, context) =>
@@ -171,7 +171,7 @@ const applicationTools = [
     description:
       "Put Cloudflare Access in front of an address, so only who a policy lets in can open it. Refuses an address that Agent Tools itself needs. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({
       ...applicationInput,
       session: applicationInput.session.default("24h"),
@@ -185,7 +185,7 @@ const applicationTools = [
     description:
       "Change an Access application: its name, its address, who gets in, or how long a login lasts. Leaves alone what you don't send. Without confirm: true, it shows it as it is now and as it would be.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({
       application: applicationRef,
       name: applicationInput.name.optional(),
@@ -203,7 +203,7 @@ const applicationTools = [
     description:
       "Delete an Access application. Nothing guards its address after that. Without confirm: true, it shows what would be open to anybody.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ application: applicationRef }),
     action: ({ application }) =>
       `delete the Access application ${application}, which can leave its address open to anybody`,
@@ -258,7 +258,7 @@ const policyTools = [
     description:
       "Create a policy that Access applications can share: who gets in. Somebody only has to fit one of the lists. It does nothing until an application has it. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ ...policyInput, ...peopleInput }),
     action: ({ name, decision }) =>
       `create the Access policy ${name}, with the decision ${decision}`,
@@ -269,7 +269,7 @@ const policyTools = [
     description:
       "Change who an Access policy is about, or what it decides. A list that you send replaces the one that's there, and an empty one takes it out. Without confirm: true, it shows the policy as it is now and as it would be, and which applications have it.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({
       ...policyRef,
       name: policyInput.name.optional(),
@@ -286,7 +286,7 @@ const policyTools = [
     description:
       "Delete an Access policy. Without confirm: true, it shows the policy and which applications have it.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject(policyRef),
     action: ({ policy }) => `delete the Access policy ${policy}`,
     plan: ({ policy, application }, context) =>
@@ -304,7 +304,7 @@ const tokenTools = [
     description:
       "Let an Access service token last longer, from today. Its secret stays the same. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ token: tokenRef }),
     action: ({ token }) => `let the service token ${token} last longer`,
     plan: ({ token }, context) => planTokenExtension(context, token),
@@ -314,7 +314,7 @@ const tokenTools = [
     description:
       "Delete an Access service token. Whatever uses it is locked out at once. Refuses the one that Agent Tools itself needs. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Locks somebody out",
     input: z.strictObject({ token: tokenRef }),
     action: ({ token }) =>
       `delete the service token ${token}, which locks out whatever uses it`,

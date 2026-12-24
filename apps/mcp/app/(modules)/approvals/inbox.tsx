@@ -83,7 +83,7 @@ export async function Inbox({
         <div className={styles.nothing}>
           <NoNotifications userId={userId} />
           <EmptyState icon="inbox" title="Nothing is waiting for you.">
-            Agents ask here before they change something.
+            An agent asks here before it uses what you set to Ask.
           </EmptyState>
         </div>
       </>

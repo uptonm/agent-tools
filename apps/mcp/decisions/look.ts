@@ -2,21 +2,18 @@ import { createHash } from "node:crypto";
 import {
   countOpen,
   type Decision,
-  endDecision,
+  endUndecided,
   listDecisions,
   readDecision,
 } from "../db/decisions";
-import type { Shown } from "./kind";
-import {
-  askedOf,
-  inTime,
-  kindNames,
-  kindOf,
-  PATIENCE_TO_SHOW_MS,
-  problemOf,
-} from "./kinds";
+import type { DecisionStatus } from "../db/schema/decisions";
+import { inTime, problemOf, TO_SHOW } from "./failures";
+import type { Answered, Shown } from "./kind";
+import { askedOf, kindNames, kindOf } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
+
+export type { Decision };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -26,7 +23,7 @@ export interface Buttons {
   /** One for each of `Shown.choices`. */
   readonly choose: boolean;
   readonly no: boolean;
-  /** For one whose answer can't be carried out. */
+  /** For one whose answer can't be carried out, unless it's for something that isn't there any more. */
   readonly tryAgain: boolean;
   readonly drop: boolean;
 }
@@ -35,54 +32,102 @@ export interface Buttons {
 export interface LookedUp extends Decision {
   /** Undefined when it can't be shown now, or not any more. Then nobody can answer it either. */
   readonly shown: Shown | undefined;
-  /** Stands for all of what the owner is shown. Their answer has to bring it back. */
+  /** It has another version now than the one that the owner answered. So it isn't shown: under "You approved", it would look like that. */
+  readonly hasChanged: boolean;
+  /** Stands for all of what the owner is shown, with its version. Their answer has to bring it back. */
   readonly seen: string | undefined;
   readonly can: Buttons;
 }
 
-const seenOf = ({ id }: Decision, shown: Shown): string =>
-  createHash("sha256")
+/** A form changes some characters on their way, such as new lines. So the version is encoded. */
+function seenOf({ id }: Decision, shown: Shown): string {
+  const all = createHash("sha256")
     .update(JSON.stringify([id, shown]))
     .digest("hex");
+  return `${all}.${Buffer.from(shown.version).toString("base64url")}`;
+}
+
+/** The version in what comes back with an answer, if there's one. It comes from a page, so it can be anything. */
+export function versionIn(seen: string): string | undefined {
+  const [, version] = seen.split(".");
+  return version ? Buffer.from(version, "base64url").toString() : undefined;
+}
+
+/** Where it is. `clock` may not have noted yet that its time is over. */
+export const statusOf = ({ status, endsAt }: Decision): DecisionStatus =>
+  status === "waiting" && endsAt && endsAt <= new Date() ? "late" : status;
+
+/** Asks the kind whether an answer to an earlier version counts. Most kinds never say so. */
+export async function stillCounts(
+  decision: Decision,
+  version: string,
+  said: Answered,
+): Promise<boolean> {
+  const kind = kindOf(decision);
+  const does = { yes: kind?.yes, no: kind?.no, choice: kind?.choose };
+  if (!kind?.stillCounts || !does[said.answer]) return false;
+  const asked = { ...askedOf(decision), version };
+  return inTime(kind.stillCounts(asked, said), TO_SHOW);
+}
+
+/** The same for the answer of a stuck one. When nobody can tell, it doesn't. */
+async function canGoOn(decision: Decision): Promise<boolean> {
+  const { answer, words = "", version } = decision.saved ?? {};
+  if (version === undefined) return false;
+  try {
+    if (answer === "yes" || answer === "no") {
+      return await stillCounts(decision, version, { answer });
+    }
+    if (answer !== "choice") return false;
+    return await stillCounts(decision, version, { answer, choice: words });
+  } catch (error) {
+    problemOf(error, `Looking whether a ${decision.kind} still counts`);
+    return false;
+  }
+}
 
 /** Looks up what a decision is about, unless it's over. When there's nothing left to decide, that ends it. */
 export async function lookUp(decision: Decision): Promise<LookedUp> {
   const kind = kindOf(decision);
-  const { endsAt } = decision;
-  // `clock` may not have noted yet that its time is over.
-  const isLate =
-    decision.status === "waiting" && !!endsAt && endsAt <= new Date();
-  const isWaiting = decision.status === "waiting" && !isLate;
-  const isStuck = decision.status === "stuck" && kind !== undefined;
-  const isOpen = isWaiting || isStuck || decision.status === "answered";
   let { problem } = decision;
-  let status = isLate ? "late" : decision.status;
+  let status = statusOf(decision);
+  const isWaiting = status === "waiting";
+  const isStuck = status === "stuck" && kind !== undefined;
+  const isOpen = isWaiting || isStuck || status === "answered";
   let shown: Shown | undefined;
   try {
     const show = async () =>
       isOpen ? kind?.show(askedOf(decision)) : undefined;
-    shown = await inTime(show(), PATIENCE_TO_SHOW_MS);
+    shown = await inTime(show(), TO_SHOW);
     const isGone = kind !== undefined && !shown && isWaiting;
     // Unless the owner answered at this moment.
-    if (isGone && (await endDecision(decision, "waiting", "gone"))) {
+    if (isGone && (await endUndecided(decision))) {
       status = "gone";
     }
   } catch (error) {
     // Why the answer didn't work says more.
     problem ??= problemOf(error, `Showing a ${decision.kind}`);
   }
+  const { saved } = decision;
+  // When nobody answered, there's nothing that it could look like.
+  const hasChanged =
+    shown !== undefined &&
+    saved !== undefined &&
+    saved.answer !== "late" &&
+    saved.version !== shown.version;
   const open = isWaiting ? shown : undefined;
   return {
     ...decision,
     status,
     problem,
-    shown,
+    shown: hasChanged ? undefined : shown,
+    hasChanged,
     seen: open && seenOf(decision, open),
     can: {
       yes: open !== undefined && !open.choices && kind?.yes !== undefined,
       choose: open?.choices !== undefined && kind?.choose !== undefined,
       no: open !== undefined && kind?.no !== undefined,
-      tryAgain: isStuck,
+      tryAgain: isStuck && (!hasChanged || (await canGoOn(decision))),
       drop: isStuck,
     },
   };
@@ -124,4 +169,13 @@ export async function findDecision(
 ): Promise<LookedUp | undefined> {
   const decision = await readDecision(userId, id);
   return decision && kindOf(decision) ? lookUp(decision) : undefined;
+}
+
+/** What its notification called it, for the page's own title. Looks nothing up, so nobody waits for that. */
+export async function findTitle(
+  userId: string,
+  id: string,
+): Promise<string | undefined> {
+  const decision = await readDecision(userId, id);
+  return decision && kindOf(decision) ? decision.title : undefined;
 }

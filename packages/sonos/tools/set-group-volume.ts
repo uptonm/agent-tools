@@ -8,7 +8,7 @@ export const setGroupVolumeTool = defineSonosTool({
   description:
     "Set the volume of a whole Sonos group. Louder rooms stay louder than the others. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room: groupRoom, level }),
   action: ({ room, level }) =>
     `set the volume of the group of ${room} to ${level}`,

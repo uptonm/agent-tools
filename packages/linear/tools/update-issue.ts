@@ -22,7 +22,7 @@ export const updateIssueTool = definePreviewedTool({
   description:
     "Change a Linear issue: its title, description, state, priority, assignee, labels, estimate, project, cycle, parent or due date. Replaces what was there, and leaves alone what you don't send. Without confirm: true, it shows what would change.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       issue: issueRef,

@@ -15,7 +15,7 @@ What all your agents know, whichever app they come from. One page with two halve
 - **Every rule goes to every agent you allowed.** A rule for one repo belongs in that repo's `AGENTS.md`.
 - **Only you change them, and only on the site.** The CLI can't, because agents use it too.
 - **An agent can suggest one.** It looks and works like a suggestion for a [spec](specs-and-artifacts.md): it waits in Approvals without a clock, shows what goes and what comes, and Deny can take a sentence.
-- **A rule is a request, not a lock.** An agent can forget it. What must never happen belongs in the agent's level: Off or Ask me.
+- **A rule is a request, not a lock.** An agent can forget it. What must never happen belongs in the agent's settings: turn that tool off, or set it to Ask.
 
 ### How they reach an agent
 
@@ -49,12 +49,12 @@ The closest one wins: first what you say in the chat, then the project's `AGENTS
 - A note belongs to the connector it's about. **Only agents that may read that connector get it.** A note about no connector goes to every agent.
 - An agent can forget to say where a note comes from. If it looked at mail, calendar, files, cameras or who's home in the hour before, the note belongs there too.
 - Whatever uses the CLI as you gets all of them.
-- Each agent gets one more line, Memory, with the usual four levels. New agents start on Allow.
+- Each agent gets one more row, Memory, with Reads and Writes like a connector. New agents start with both on Allow, and with one custom tool on Ask: saving a note about somebody else.
 
 ### What's never saved
 
 - **Passwords and keys.** A note that looks like it has one is refused. Activity says which agent tried, without the text.
-- **Anything about other people, unless you say yes** in Approvals within a day, each time. Agent Tools relies on the agent to say that a note is about somebody. What slips through is under "New this week".
+- **Anything about other people, unless you say yes.** It's a tool of its own, "Save a note about somebody", and starts on Ask. So each note waits for you in Approvals, for a day. You can change that like any other setting. Agent Tools relies on the agent to pick this tool for such a note. What slips through is under "New this week".
 
 **Delete is for good.** The note is gone at once, and later from the backups. You see which agents have read it: they may remember it, and we can't delete it there.
 

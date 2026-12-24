@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../../auth/clerk";
 import {
@@ -14,13 +14,14 @@ import {
 import { attempt } from "../../../../server/attempt";
 import type { NotSaved } from "./outcome";
 
-/** Only the owner gets here, with their own sign-in. Then the decision's own page shows what became of it. */
+/** Does what the owner pressed. Then the decision's own page shows what became of it. */
 async function press(
+  userId: string,
   form: FormData,
   act: (userId: string, id: string) => Promise<Outcome>,
 ): Promise<never> {
-  const userId = await requireOwner();
-  const id = z.uuid().parse(form.get("id"));
+  const { data: id } = z.uuid().safeParse(form.get("id"));
+  if (!id) notFound();
   let notSaved: NotSaved | undefined = "refused";
   await attempt(async () => {
     const outcome = await act(userId, id);
@@ -31,27 +32,36 @@ async function press(
   redirect(`/approvals/${id}${notSaved ? `?notSaved=${notSaved}` : ""}`);
 }
 
-const say = (form: FormData, said: Said) =>
-  press(form, (userId, id) =>
-    answer(userId, id, String(form.get("seen")), said),
+/** Empty when the form doesn't have it. */
+function textIn(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+const say = (userId: string, form: FormData, said: Said) =>
+  press(userId, form, (userId, id) =>
+    answer(userId, id, textIn(form, "seen"), said),
   );
 
 export async function sayYes(form: FormData) {
-  await say(form, { answer: "yes" });
+  await say(await requireOwner(), form, { answer: "yes" });
 }
 
 export async function choose(form: FormData) {
-  await say(form, { answer: "choice", choice: String(form.get("choice")) });
+  // Nothing was picked when it's empty, and that's none of the answers.
+  const choice = textIn(form, "choice");
+  await say(await requireOwner(), form, { answer: "choice", choice });
 }
 
 export async function sayNo(form: FormData) {
-  await say(form, { answer: "no", why: String(form.get("why") ?? "") });
+  const why = textIn(form, "why");
+  await say(await requireOwner(), form, { answer: "no", why });
 }
 
 export async function tryItAgain(form: FormData) {
-  await press(form, tryAgain);
+  await press(await requireOwner(), form, tryAgain);
 }
 
 export async function dropIt(form: FormData) {
-  await press(form, drop);
+  await press(await requireOwner(), form, drop);
 }

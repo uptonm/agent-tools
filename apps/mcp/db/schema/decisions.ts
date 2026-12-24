@@ -18,8 +18,8 @@ import { time } from "./time";
 export type DecisionStatus =
   "waiting" | "answered" | "stuck" | "done" | "dropped" | "late" | "gone";
 
-/** What the owner said. `late` when they didn't, and its time was over. */
-export type AnswerKind = "yes" | "no" | "choice" | "late";
+/** What's carried out: what the owner said. `drop` instead, when that got stuck and they gave it up. `late` when they said nothing, and its time was over. */
+export type AnswerKind = "yes" | "no" | "choice" | "drop" | "late";
 
 /** What waits for the owner and isn't a tool call. */
 export const decisions = pgTable(
@@ -38,13 +38,13 @@ export const decisions = pgTable(
     answer: text("answer").$type<AnswerKind>(),
     /** The owner's sentence, or what they chose. Null without one, and once it's over. */
     encryptedWords: text("encrypted_words"),
-    /** `Shown.version` of what they answered. Null without one, and once it's over. */
+    /** `Shown.version` of what they answered. Null until then, when nobody did, and once it's over. */
     encryptedVersion: text("encrypted_version"),
     /** How often it was tried to carry the answer out. */
     tries: integer("tries").notNull().default(0),
     /** When it's tried next. Moved on before each try, so one that breaks off is tried again. */
     nextTryAt: time("next_try_at"),
-    /** Why the last try didn't work. Null once it's over. */
+    /** Why the last try didn't work, as JSON. Null once it's over. */
     encryptedProblem: text("encrypted_problem"),
     /** Until when the owner can answer. Null for as long as it takes. */
     endsAt: time("ends_at"),

@@ -2,7 +2,7 @@ import type { ServiceAsks, Tool } from "@agent-tools/internal";
 import { and, eq, sql } from "drizzle-orm";
 import { mayCall } from "../access/may-call";
 import type { Toolbox } from "../toolboxes";
-import { holdLevels } from "./agents";
+import { holdPermissions } from "./agents";
 import { NOTHING_LEFT, type SavedRequest, sealQuestion } from "./approvals";
 import { db } from "./client";
 import { approvals } from "./schema/approvals";
@@ -25,11 +25,11 @@ export async function sendBack(
   const { userId, agentId, id } = request;
   await db().transaction(async (transaction) => {
     // What ends an agent's requests skips one that runs. So it's looked up again here.
-    const levels = await holdLevels(transaction, userId, agentId);
-    const access = levels && {
+    const permissions = await holdPermissions(transaction, userId, agentId);
+    const access = permissions && {
       kind: "agent" as const,
       isWaiting: false,
-      levels,
+      permissions,
     };
     const isAllowed = access && mayCall(access, connector, tool) !== "refuse";
     await transaction

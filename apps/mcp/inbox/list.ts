@@ -1,7 +1,10 @@
-import { listWaiting as listRequests } from "../approvals/decide";
-import { type LookedUp, listWaiting as listDecisions } from "../decisions/look";
+import { listWaiting as waitingRequests } from "../approvals/decide";
+import {
+  type LookedUp,
+  listWaiting as waitingDecisions,
+} from "../decisions/look";
 
-type Request = Awaited<ReturnType<typeof listRequests>>[number];
+type Request = Awaited<ReturnType<typeof waitingRequests>>[number];
 
 /** One thing that needs the owner. Its page is `/approvals/<id>`, whichever it is. */
 export type Waiting =
@@ -14,8 +17,8 @@ export type Waiting =
  */
 export async function listWaiting(userId: string): Promise<Waiting[]> {
   const [requests, decisions] = await Promise.all([
-    listRequests(userId),
-    listDecisions(userId),
+    waitingRequests(userId),
+    waitingDecisions(userId),
   ]);
   return [
     ...requests.map((request) => ({ id: request.id, request })),

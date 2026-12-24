@@ -113,7 +113,6 @@ export const factsOn = (page: string): Record<string, string> =>
     ),
   );
 
-/** Everything that talks to the hosted app: machines, browsers and agents. */
 /** What tells apart the forms of a service that's connected in steps. */
 export const CHECK_ADDRESS = ">Check<";
 export const ACCEPT_ADDRESS = ">Yes, that’s mine<";
@@ -121,10 +120,11 @@ export const BRING_KEY = ">Paste and connect<";
 export const SIGN_IN = ">Sign in to ";
 export const OPEN_ITS_PAGE = ">Open Home Assistant<";
 
-export async function createClients(stack: LocalStack) {
+/** Everything that talks to the hosted app: machines, browsers and agents. The CLI is the one of `repo`. */
+export async function createClients(stack: LocalStack, repo?: string) {
   // The CLI as people get it: one compiled file.
   const cli = join(stack.folder, "agent-tools");
-  await buildCli(cli);
+  await buildCli(cli, repo);
 
   /** A machine of its own: a home folder and the real CLI, in its own process. */
   async function createMachine(

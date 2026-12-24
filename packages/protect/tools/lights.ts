@@ -17,7 +17,7 @@ export const lightTools = [
     name: "protect_turn_on_light",
     description: "Turn a UniFi Protect light on. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Others see it",
     input: z.strictObject({ light, brightness }),
     action: ({ light }) => `turn on light ${light}`,
     run: (input, client) =>
@@ -30,7 +30,7 @@ export const lightTools = [
     name: "protect_turn_off_light",
     description: "Turn a UniFi Protect light off. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Others see it",
     input: z.strictObject({ light }),
     action: ({ light }) => `turn off light ${light}`,
     run: (input, client) => setLight(client, input.light, { isOn: false }),
@@ -40,7 +40,7 @@ export const lightTools = [
     description:
       "Turn a UniFi Protect light on if it's off, and off if it's on. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Others see it",
     input: z.strictObject({
       light,
       brightness: brightness.describe(

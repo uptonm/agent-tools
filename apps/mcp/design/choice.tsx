@@ -16,7 +16,9 @@ interface Props {
   /** What it's called in the form. */
   name: string;
   /** The ID of what says what the choice is for. */
-  labelledBy: string;
+  labelledBy?: string;
+  /** The same in words, where nothing on the page says it. */
+  label?: string;
   options: readonly Option[];
   chosen: string;
   /** For a phone without room for all options: what the sheet says above them. */
@@ -28,7 +30,14 @@ interface Props {
  * SegmentedControl, which can't send a form. With a `sheet`, a phone opens that.
  * Nothing is disabled while it's sent, because that would lose the focus.
  */
-export function Choice({ name, labelledBy, options, chosen, sheet }: Props) {
+export function Choice({
+  name,
+  labelledBy,
+  label,
+  options,
+  chosen,
+  sheet,
+}: Props) {
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -42,6 +51,7 @@ export function Choice({ name, labelledBy, options, chosen, sheet }: Props) {
         ref={row}
         role="radiogroup"
         aria-labelledby={labelledBy}
+        aria-label={label}
         aria-busy={pending}
         className={`ls-segment ${sheet ? styles.row : ""} ${pending ? styles.busy : ""}`}
       >

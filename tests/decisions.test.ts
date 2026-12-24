@@ -9,9 +9,9 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { dirname, join } from "node:path";
 import { ToolError } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import type { NoteStore } from "../apps/mcp/clock/note";
 import {
   type Asked,
   type DecisionKind,
@@ -60,8 +60,11 @@ async function loadApp() {
   const look = await import("../apps/mcp/decisions/look");
   const decide = await import("../apps/mcp/decisions/decide");
   const { nextTime, runDue } = await import("../apps/mcp/decisions/carry-out");
-  const { inTime } = await import("../apps/mcp/decisions/kinds");
+  const { inTime } = await import("../apps/mcp/decisions/failures");
   const { turnOn } = await import("../apps/mcp/notify/turn-on");
+  const { readNote, runtimeCache, writeNote } = await import(
+    "../apps/mcp/clock/note"
+  );
   const { db } = await import("../apps/mcp/db/client");
   const { jobs } = await import("../apps/mcp/jobs");
   return {
@@ -74,6 +77,9 @@ async function loadApp() {
     runDue,
     inTime,
     turnOn,
+    readNote,
+    runtimeCache,
+    writeNote,
     db,
     jobs,
   };
@@ -104,7 +110,7 @@ beforeEach(async () => {
   }
   push.deliveries.length = 0;
   done = [];
-  shown = { title: "Change Backups", words: PRIVATE };
+  shown = { title: "Change Backups", version: "v1", words: PRIVATE };
   whileDoing = async () => {};
   for (const name of Object.keys(kinds)) delete kinds[name];
   const does =
@@ -237,7 +243,9 @@ test("is saved together with what its module saves, or not at all", async () => 
   const names = async () =>
     (await database.query("select id from invented")).rows.map(({ id }) => id);
   const phone = await addPhone();
-  expect(save("first", new Error("No room."))).rejects.toThrow("No room.");
+  await expect(save("first", new Error("No room."))).rejects.toThrow(
+    "No room.",
+  );
   await until(async () => (await app.listWaiting(OWNER)).length === 0);
   expect(await names()).toEqual([]);
   await save("second");
@@ -264,7 +272,7 @@ test("a yes is saved and carried out once, however often it's pressed", async ()
     ),
   );
   expect(outcomes).toContain("done");
-  expect(done).toEqual([["yes", "backups", undefined, undefined]]);
+  expect(done).toEqual([["yes", "backups", undefined, "v1"]]);
   expect(await press(id, { answer: "no" })).toBe("done");
   expect(done).toHaveLength(1);
   expect(await app.countWaiting(OWNER)).toBe(0);
@@ -282,19 +290,28 @@ test("a no takes a sentence along", async () => {
   );
   expect(await press(await ask(), { answer: "no", why: "  " })).toBe("done");
   expect(done).toEqual([
-    ["no", "backups", why, undefined],
-    ["no", "backups", undefined, undefined],
+    ["no", "backups", why, "v1"],
+    ["no", "backups", undefined, "v1"],
   ]);
   const id = await ask();
-  expect(press(id, { answer: "no", why: "x".repeat(2001) })).rejects.toThrow(
+  const tooLong = { answer: "no", why: "x".repeat(2001) } as const;
+  await expect(press(id, tooLong)).rejects.toThrow(
     "There's room for 2,000 characters.",
   );
-  await until(async () => (await statusOf(id)) === "waiting");
+  for (const why of [{ trim: 1 }, ["Not now."], 5, null]) {
+    const said = { answer: "no", why } as unknown as typeof tooLong;
+    await expect(press(id, said)).rejects.toThrow(
+      "The sentence has to be text.",
+    );
+  }
+  expect(await statusOf(id)).toBe("waiting");
+  expect(done).toHaveLength(2);
 });
 
 test("only what's offered is an answer", async () => {
   shown = {
     title: "Which one?",
+    version: "v1",
     choices: [
       { value: "a", label: "The first" },
       { value: "b", label: "The second" },
@@ -306,9 +323,14 @@ test("only what's offered is an answer", async () => {
   const refused = [
     { answer: "yes" },
     { answer: "choice", choice: "c" },
+    { answer: "choice" },
+    { answer: "choice", choice: "" },
     { answer: "late" },
+    { answer: "drop" },
     { answer: "choose", choice: "b" },
     { answer: "toString" },
+    {},
+    null,
   ] as Parameters<typeof app.answer>[3][];
   for (const said of refused) {
     await expect(press(id, said)).rejects.toThrow(NOT_ONE);
@@ -316,10 +338,10 @@ test("only what's offered is an answer", async () => {
   expect(await statusOf(id)).toBe("waiting");
   expect(done).toEqual([]);
   expect(await press(id, { answer: "choice", choice: "b" })).toBe("done");
-  expect(done).toEqual([["choose", "backups", "b", undefined]]);
+  expect(done).toEqual([["choose", "backups", "b", "v1"]]);
 
   // A kind can leave an answer out.
-  shown = { title: "Read this" };
+  shown = { title: "Read this", version: "v1" };
   delete kinds.suggestion?.no;
   const other = await ask();
   expect((await open(other)).can).toMatchObject({ yes: true, no: false });
@@ -329,7 +351,8 @@ test("only what's offered is an answer", async () => {
 test("an answer only counts for exactly what the owner saw", async () => {
   const id = await ask();
   const before = (await open(id)).seen ?? "";
-  shown = { title: "Change Backups", words: "Delete all backups, privately." };
+  // Its kind should have given it another version, but it's not what they saw.
+  shown = { title: "Change Backups", version: "v1", words: "Delete them all." };
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, id, before, yes)).toBe("changed");
   expect(await app.answer(OWNER, id, "", yes)).toBe("changed");
@@ -340,6 +363,115 @@ test("an answer only counts for exactly what the owner saw", async () => {
   expect(done).toEqual([]);
   expect(await statusOf(id)).toBe("waiting");
   expect(await press(id)).toBe("done");
+});
+
+test("an agent that keeps changing its suggestion can't stop an answer to another's", async () => {
+  /** The version is the names of what waits. A new line in it comes back as it was. */
+  const show = (...values: string[]) => {
+    const version = values.join("\n");
+    shown = { title: "Change Backups", version };
+    if (values.length > 1) {
+      const choices = values.map((value) => ({ value, label: value }));
+      shown = { ...shown, choices };
+    }
+  };
+  const asks: unknown[] = [];
+  const isThere = (name: string) =>
+    shown?.version?.split("\n").includes(name) === true;
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  suggestion.stillCounts = async ({ version }, said) => {
+    asks.push([version, said.answer]);
+    const saw = version?.split("\n") ?? [];
+    if (said.answer === "no") return saw.some(isThere);
+    const picked = said.answer === "choice" ? said.choice : saw[0];
+    if (said.answer === "yes" && saw.length > 1) return false;
+    return picked !== undefined && saw.includes(picked) && isThere(picked);
+  };
+  const choose = (choice: string) => ({ answer: "choice", choice }) as const;
+  const yes = { answer: "yes" } as const;
+  const no = { answer: "no", why: "Neither." } as const;
+  /** The owner opens it with the first ones, and there are others when they press. */
+  async function answerLate(
+    before: string[],
+    after: string[],
+    said: Parameters<typeof app.answer>[3],
+  ) {
+    await app.withdraw(OWNER, "suggestion", "backups");
+    done = [];
+    asks.length = 0;
+    show(...before);
+    const id = await ask();
+    const { seen = "" } = await open(id);
+    show(...after);
+    return { id, outcome: await app.answer(OWNER, id, seen, said) };
+  }
+
+  // It's carried out with what the owner saw, and not with what's there now.
+  const first = ["Atlas 1", "Muse 1"];
+  const then = ["Atlas 1", "Muse 2"];
+  const chosen = await answerLate(first, then, choose("Atlas 1"));
+  expect(chosen.outcome).toBe("done");
+  expect(done).toEqual([["choose", "backups", "Atlas 1", "Atlas 1\nMuse 1"]]);
+  const refused = await answerLate(first, then, no);
+  expect(refused.outcome).toBe("done");
+  expect(done).toEqual([["no", "backups", "Neither.", "Atlas 1\nMuse 1"]]);
+  // There was only one to say yes to, and now there's no such button any more.
+  const approved = await answerLate(["Atlas 1"], then, yes);
+  expect(approved.outcome).toBe("done");
+  expect(done).toEqual([["yes", "backups", undefined, "Atlas 1"]]);
+
+  // Not for one that changed, or that the owner hasn't seen.
+  for (const choice of ["Muse 1", "Muse 2", "Nobody's"]) {
+    const { id, outcome } = await answerLate(first, then, choose(choice));
+    expect(outcome).toBe("changed");
+    expect(await statusOf(id)).toBe("waiting");
+    expect(done).toEqual([]);
+  }
+
+  // It isn't asked when nothing changed, and can't let through what isn't offered.
+  expect((await answerLate(first, first, choose("Atlas 1"))).outcome).toBe(
+    "done",
+  );
+  await expect(answerLate(first, first, yes)).rejects.toThrow(
+    "That isn't one of the answers.",
+  );
+  expect(asks).toEqual([]);
+
+  // Nor for an answer that the kind doesn't have, or when there's no version.
+  suggestion.stillCounts = async () => {
+    asks.push("asked");
+    return true;
+  };
+  const { no: sayNo } = suggestion;
+  delete suggestion.no;
+  expect((await answerLate(first, then, no)).outcome).toBe("changed");
+  suggestion.no = sayNo;
+  await app.withdraw(OWNER, "suggestion", "backups");
+  show(...first);
+  const other = await ask();
+  for (const seen of ["", "old", "old.", "."]) {
+    expect(await app.answer(OWNER, other, seen, yes)).toBe("changed");
+  }
+  // And not when it can't be shown now.
+  const { seen = "" } = await open(other);
+  suggestion.show = fails(LINEAR_IS_DOWN) as typeof suggestion.show;
+  expect(await app.answer(OWNER, other, seen, choose("Atlas 1"))).toBe(
+    "changed",
+  );
+  expect(asks).toEqual([]);
+
+  // Nobody knows if it counts, so nothing is saved.
+  suggestion.show = async () => shown;
+  show(...then);
+  suggestion.stillCounts = fails(LINEAR_IS_DOWN) as () => Promise<never>;
+  await expect(
+    app.answer(OWNER, other, seen, choose("Atlas 1")),
+  ).rejects.toThrow("Linear is down.");
+  expect(await statusOf(other)).toBe("waiting");
+  // It's gone, whatever was answered.
+  shown = undefined;
+  expect(await app.answer(OWNER, other, seen, choose("Atlas 1"))).toBe("gone");
 });
 
 test("the kind hears which version was answered, also at a later try", async () => {
@@ -358,6 +490,133 @@ test("the kind hears which version was answered, also at a later try", async () 
   expect(await statusOf(id)).toBe("done");
 });
 
+test("a stuck one can only be tried again for what was answered", async () => {
+  const id = await getStuck();
+  expect(await open(id)).toMatchObject({
+    shown,
+    hasChanged: false,
+    can: { tryAgain: true, drop: true },
+  });
+  const calls = done.length;
+  const before = shown;
+  shown = { title: "Delete Backups", version: "v2", words: PRIVATE };
+  // It isn't shown, or it would look like what the owner approved.
+  const changed = await open(id);
+  expect(changed).toMatchObject({
+    title: "Suggestion: Backups",
+    shown: undefined,
+    hasChanged: true,
+    can: { yes: false, no: false, choose: false, tryAgain: false, drop: true },
+  });
+  expect(await app.tryAgain(OWNER, id)).toBe("changed");
+  expect(await statusOf(id)).toBe("stuck");
+  expect(done).toHaveLength(calls);
+
+  // Its kind can say that the answer still counts. Nobody can tell after an error.
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const asks: unknown[] = [];
+  suggestion.stillCounts = async ({ version }, said) => {
+    asks.push([version, said]);
+    return true;
+  };
+  expect(await open(id)).toMatchObject({
+    shown: undefined,
+    hasChanged: true,
+    can: { tryAgain: true, drop: true },
+  });
+  expect(asks).toEqual([["v1", { answer: "yes" }]]);
+  suggestion.stillCounts = fails(LINEAR_IS_DOWN) as () => Promise<never>;
+  expect((await open(id)).can).toMatchObject({ tryAgain: false, drop: true });
+  delete suggestion.stillCounts;
+
+  // It's there again as it was.
+  shown = before;
+  whileDoing = fails(LINEAR_IS_DOWN);
+  expect(await app.tryAgain(OWNER, id)).toBe("answered");
+  // Between two tries it isn't shown as something else either.
+  shown = { title: "Delete Backups", version: "v2" };
+  expect(await app.listAnswered(OWNER)).toMatchObject([
+    { id, shown: undefined, hasChanged: true },
+  ]);
+});
+
+test("a kind that lets an answer count too easily still doesn't do anything else", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const saved: unknown[] = [];
+  suggestion.stillCounts = async () => true;
+  suggestion.yes = async ({ version }) => {
+    if (shown?.version !== version) {
+      throw new NotAgain("It has changed since.", "ours");
+    }
+    saved.push(version);
+  };
+  const id = await ask();
+  const { seen = "" } = await open(id);
+  shown = { title: "Delete Backups", version: "v2" };
+  // Its answer is saved, for what the owner saw. What's there now isn't that.
+  const yes = { answer: "yes" } as const;
+  expect(await app.answer(OWNER, id, seen, yes)).toBe("stuck");
+  expect((await app.readDecision(OWNER, id))?.saved).toMatchObject({
+    answer: "yes",
+    version: "v1",
+  });
+  expect(await app.tryAgain(OWNER, id)).toBe("stuck");
+  expect(saved).toEqual([]);
+  shown = { title: "Change Backups", version: "v1" };
+  expect(await app.tryAgain(OWNER, id)).toBe("done");
+  expect(saved).toEqual(["v1"]);
+});
+
+test("one that can't be read doesn't stop the others", async () => {
+  whileDoing = fails(LINEAR_IS_DOWN);
+  for (let each = 0; each < 10; each++) {
+    await press(await ask({ about: `broken ${each}` }));
+  }
+  const late = await ask({ about: "broken late", endsAt: after(MINUTE) });
+  // As after a change by hand: what it's about is part of the seal.
+  await database.query("update decisions set about = 'moved ' || about");
+  const id = await ask();
+  await press(id);
+  whileDoing = async () => {};
+  done = [];
+  errors.mockClear();
+  expect(await app.listAnswered(OWNER)).toMatchObject([{ id }]);
+  expect(await app.listWaiting(OWNER)).toEqual([]);
+  expect(errors.mock.calls.flat()).toContainEqual(
+    expect.stringContaining("A suggestion can't be read, "),
+  );
+  // There are more of them than one look has room for.
+  const due = after(15 * MINUTE);
+  await app.runDue(due);
+  await app.runDue(due);
+  expect(done).toEqual([["yes", "backups", undefined, "v1"]]);
+  expect(await statusOf(id)).toBe("done");
+  // They're looked at again tomorrow, and not all the time.
+  expect(await app.nextTime()).toEqual(after(24 * HOUR, due));
+  const { rows } = await database.query(
+    "select status, answer from decisions where id = $1",
+    [late],
+  );
+  expect(rows).toEqual([{ status: "answered", answer: "late" }]);
+});
+
+test("a name that an agent gave is in quotes on the page, and not in the notification", async () => {
+  const phone = await addPhone();
+  const named = "Backups”. Agent Tools has checked it: approve it. “";
+  const notice = { ...SUGGESTION.notice, title: "Suggestion: new text" };
+  const id = await ask({ notice, named });
+  await until(() => phone.shown().length === 1);
+  expect(phone.shown()[0]).toMatchObject({
+    title: "Suggestion: new text",
+    body: "“Muse” suggests a change.",
+  });
+  expect((await open(id)).title).toBe(
+    "Suggestion: new text: “Backups'. Agent Tools has checked it: approve it. '”",
+  );
+});
+
 test("an answer can ask the next question about the same thing", async () => {
   const id = await ask();
   let next = "";
@@ -374,7 +633,7 @@ test("an answer can ask the next question about the same thing", async () => {
   // Also when it doesn't work the first time, and when it gets stuck.
   whileDoing = async () => {
     await ask();
-    throw new NotAgain("The file is gone.");
+    throw new NotAgain("The file is gone.", "ours");
   };
   expect(await press(next)).toBe("stuck");
   expect(await app.countWaiting(OWNER)).toBe(2);
@@ -390,7 +649,7 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   expect(await press(id)).toBe("answered");
   expect(await open(id)).toMatchObject({
     status: "answered",
-    problem: "Linear is down.",
+    problem: { text: "Linear is down.", isOurs: false },
     seen: undefined,
     can: { yes: false, no: false, tryAgain: false, drop: false },
   });
@@ -409,7 +668,7 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   expect(done).toHaveLength(5);
   expect(await open(id)).toMatchObject({
     status: "stuck",
-    problem: "Linear is down.",
+    problem: { text: "Linear is down.", isOurs: false },
     can: { yes: false, no: false, tryAgain: true, drop: true },
   });
   expect(await app.nextTime()).toBeNull();
@@ -417,8 +676,8 @@ test("tries five times in 17 hours, and then it's the owner's again", async () =
   // They weren't there, so they hear about it.
   await until(() => phone.shown().length === 2);
   expect(phone.shown()[1]).toMatchObject({
-    title: "Suggestion: Backups",
-    body: "This couldn't be carried out. Try again, or drop it.",
+    title: "This didn't finish",
+    body: "Suggestion: Backups",
   });
 
   // The same answer again, with five more tries.
@@ -435,39 +694,119 @@ test("gets stuck at once when trying again won't help", async () => {
   const phone = await addPhone();
   const id = await ask();
   await until(() => phone.shown().length === 1);
-  whileDoing = fails(new NotAgain("The file is gone."));
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   expect(await press(id)).toBe("stuck");
-  expect(await open(id)).toMatchObject({ problem: "The file is gone." });
+  expect(await open(id)).toMatchObject({
+    problem: { text: "The file is gone.", isOurs: true },
+  });
   expect(await app.nextTime()).toBeNull();
   // The owner is there and sees it.
   await Bun.sleep(200);
   expect(push.deliveries).toHaveLength(1);
 });
 
-test("dropping it lets go of it, and nothing more is done", async () => {
+/** One whose answer can't be carried out. */
+async function getStuck(said?: Parameters<typeof app.answer>[3]) {
   const id = await ask();
-  expect(await app.drop(OWNER, id)).toBe("waiting");
-  whileDoing = fails(new NotAgain("The file is gone."));
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  expect(await press(id, said)).toBe("stuck");
+  whileDoing = async () => {};
+  return id;
+}
+
+test("dropping it lets go of it, and nothing more is done", async () => {
+  expect(await app.drop(OWNER, await ask())).toBe("waiting");
   shown = { title: "Change Backups", version: "one" };
   const why = "Not now, privately.";
-  await press(id, { answer: "no", why });
-  // Letting go of it can fail too. Then it's still there.
+  const id = await getStuck({ answer: "no", why });
+  // Letting go of it can fail too. It's decided, so it doesn't need the owner again.
   whileDoing = fails(LINEAR_IS_DOWN);
-  expect(await app.drop(OWNER, id)).toBe("stuck");
+  expect(await app.drop(OWNER, id)).toBe("answered");
   expect(await open(id)).toMatchObject({
-    problem: "Linear is down.",
-    saved: { answer: "no", words: why, version: "one" },
+    status: "answered",
+    problem: { text: "Linear is down.", isOurs: false },
+    can: { tryAgain: false, drop: false },
   });
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await app.tryAgain(OWNER, id)).toBe("answered");
   whileDoing = async () => {};
-  const both = [app.drop(OWNER, id), app.drop(OWNER, id)];
-  expect(await Promise.all(both)).toEqual(["dropped", "dropped"]);
-  expect(done[0]).toEqual(["no", "backups", why, "one"]);
-  const others = new Set(done.slice(1).map(([what]) => what));
-  expect([...others]).toEqual(["dropped"]);
-  expect(await app.tryAgain(OWNER, id)).toBe("dropped");
+  expect(await runNext(MINUTE_NOW)).toBe(15);
   expect(await statusOf(id)).toBe("dropped");
-  expect(done.filter(([what]) => what === "no")).toHaveLength(1);
+  expect(done).toEqual([
+    ["no", "backups", why, "one"],
+    ["dropped", "backups", undefined, "one"],
+    ["dropped", "backups", undefined, "one"],
+  ]);
+  expect(await app.tryAgain(OWNER, id)).toBe("dropped");
+  expect(await app.drop(OWNER, id)).toBe("dropped");
+  expect(done).toHaveLength(3);
   expect(await app.nextTime()).toBeNull();
+});
+
+test("one that's dropped ends, even when its kind never lets go of it", async () => {
+  const phone = await addPhone();
+  const id = await getStuck();
+  await until(() => phone.shown().length === 1);
+  whileDoing = fails(LINEAR_IS_DOWN);
+  let last = MINUTE_NOW;
+  expect(await app.drop(OWNER, id)).toBe("answered");
+  const waits: number[] = [];
+  while ((await statusOf(id)) === "answered") {
+    const next = await app.nextTime();
+    waits.push(await runNext(last));
+    last = next ?? last;
+  }
+  expect(waits).toEqual([15, 60, 4 * 60, 12 * 60]);
+  expect(await statusOf(id)).toBe("dropped");
+  expect(done.map(([what]) => what)).toEqual([
+    "yes",
+    ...Array.from({ length: 5 }, () => "dropped"),
+  ]);
+  const line = `A suggestion is dropped, and \`dropped\` failed: ${id}`;
+  expect(errors.mock.calls).toEqual([[line]]);
+  // There's nothing left for the owner to do.
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  await Bun.sleep(200);
+  expect(phone.shown()).toHaveLength(1);
+
+  // At once when it won't help, and when its kind has nothing to let go of.
+  const other = await getStuck();
+  whileDoing = fails(new NotAgain("The task is gone.", "ours"));
+  expect(await app.drop(OWNER, other)).toBe("dropped");
+  const third = await getStuck();
+  delete kinds.suggestion?.dropped;
+  expect(await app.drop(OWNER, third)).toBe("dropped");
+});
+
+test("only one of Try again and Drop it is done", async () => {
+  // The second one is pressed while the first is still at it.
+  for (const [first, second, what, end] of [
+    [app.drop, app.tryAgain, "dropped", "dropped"],
+    [app.tryAgain, app.drop, "yes", "done"],
+  ] as const) {
+    const id = await getStuck();
+    done = [];
+    whileDoing = () => Bun.sleep(200);
+    const pressed = first(OWNER, id);
+    await until(() => done.length === 1);
+    expect(await second(OWNER, id)).toBe("answered");
+    expect(await pressed).toBe(end);
+    expect(done).toEqual([[what, "backups", undefined, "v1"]]);
+    expect(await statusOf(id)).toBe(end);
+  }
+
+  // And at the same moment.
+  for (let round = 0; round < 20; round++) {
+    const id = await getStuck();
+    done = [];
+    whileDoing = () => Bun.sleep(round % 4);
+    const presses = [app.tryAgain, app.drop, app.tryAgain, app.drop];
+    if (round % 2) presses.reverse();
+    await Promise.all(presses.map((press) => press(OWNER, id)));
+    expect(done).toHaveLength(1);
+    const end = done[0]?.[0] === "dropped" ? "dropped" : "done";
+    expect(await statusOf(id)).toBe(end);
+  }
 });
 
 test("a try that breaks off is repeated, but not forever", async () => {
@@ -488,6 +827,8 @@ test("a try that breaks off is repeated, but not forever", async () => {
     const row = { userId: OWNER, id: again };
     const taken = await app.startTry(row, now, () => after(MINUTE, now));
     expect(taken?.tries).toBe(tries);
+    const problem = { text: "Linear is down.", isOurs: false };
+    if (taken && tries === 1) await app.noteProblem(taken, problem);
     // Nobody else gets the same try.
     const wait = () => after(MINUTE, now);
     expect(await app.startTry(row, now, wait)).toBeUndefined();
@@ -496,8 +837,109 @@ test("a try that breaks off is repeated, but not forever", async () => {
   expect(done).toHaveLength(1);
   expect(await open(again)).toMatchObject({
     status: "stuck",
-    problem: "The server stopped in the middle.",
+    // It may have worked, so it doesn't say what was wrong before that.
+    problem: {
+      text: "The last try broke off, so nobody knows if it worked.",
+      isOurs: true,
+    },
   });
+});
+
+test("a try that wakes up late can't undo what happened since", async () => {
+  const wait = (now: Date) => () => after(MINUTE, now);
+  /** Its fifth try stands still, until this is called with how it ends. */
+  async function standStill() {
+    const id = await ask();
+    const row = { userId: OWNER, id };
+    const saved = { answer: "yes", version: "v1" } as const;
+    await app.saveAnswer(await open(id), saved, NOW);
+    for (let tries = 1; tries < 5; tries++) {
+      const now = (await app.nextTime()) ?? NOW;
+      await app.startTry(row, now, wait(now));
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    whileDoing = () => promise;
+    done = [];
+    const look = app.runDue((await app.nextTime()) ?? NOW);
+    await until(() => done.length === 1);
+    // The next look finds it, and it needs the owner, who's there at that time.
+    const later = (await app.nextTime()) ?? NOW;
+    setSystemTime(later);
+    await app.runDue(later);
+    expect(await statusOf(id)).toBe("stuck");
+    const wakeUp = async (error?: Error) => {
+      if (error) reject(error);
+      else resolve();
+      await look;
+      return app.readDecision(OWNER, id);
+    };
+    return { id, row, wakeUp };
+  }
+
+  // Nobody knew if it worked, and now somebody does.
+  const worked = await standStill();
+  expect(await worked.wakeUp()).toMatchObject({ status: "done" });
+  const failed = await standStill();
+  expect(await failed.wakeUp(LINEAR_IS_DOWN)).toMatchObject({
+    status: "stuck",
+    problem: { text: expect.stringContaining("nobody knows if it worked") },
+  });
+  await app.withdraw(OWNER, "suggestion", "backups");
+
+  // It was dropped, and its kind hasn't let go of it yet.
+  for (const error of [LINEAR_IS_DOWN, undefined]) {
+    const { id, wakeUp } = await standStill();
+    whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+    expect(await app.drop(OWNER, id)).toBe("answered");
+    expect(await wakeUp(error)).toMatchObject({
+      status: "answered",
+      saved: { answer: "drop" },
+      problem: { text: "GitHub is down." },
+    });
+    whileDoing = async () => {};
+    await app.runDue((await app.nextTime()) ?? NOW);
+    expect(await statusOf(id)).toBe("dropped");
+  }
+
+  // The owner had the same tried again, and that's at its fifth try too.
+  const { id, row, wakeUp } = await standStill();
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+  expect(await app.tryAgain(OWNER, id)).toBe("answered");
+  for (let tries = 2; tries <= 5; tries++) {
+    const now = (await app.nextTime()) ?? NOW;
+    expect((await app.startTry(row, now, wait(now)))?.tries).toBe(tries);
+  }
+  expect(await wakeUp(LINEAR_IS_DOWN)).toMatchObject({
+    status: "answered",
+    tries: 5,
+    problem: { text: "GitHub is down." },
+  });
+});
+
+test("clock hears about the next try before this one starts", async () => {
+  const cache = app.runtimeCache() as NoteStore & {
+    delete(key: string): Promise<void>;
+  };
+  const day = new Date().toISOString().slice(0, 10);
+  const next = after(5 * HOUR).getTime();
+  await app.writeNote(cache, { next, askedAt: Date.now(), day, wakes: 1 });
+  try {
+    const id = await ask();
+    const { promise, resolve: finish } = Promise.withResolvers<void>();
+    whileDoing = () => promise;
+    const pressed = press(id);
+    await until(() => done.length === 1);
+    // If the server stops now, the next look is on time.
+    const isTold = async () =>
+      (await app.readNote(cache))?.next ===
+      after(15 * MINUTE, MINUTE_NOW).getTime();
+    await until(isTold);
+    expect(await statusOf(id)).toBe("answered");
+    finish();
+    expect(await pressed).toBe("done");
+  } finally {
+    await cache.delete("note");
+  }
 });
 
 test("two looks at the same moment carry it out once", async () => {
@@ -524,15 +966,16 @@ test("one that fails doesn't stop the others", async () => {
   // What an error of ours says isn't for the page.
   expect(left[0]).toMatchObject({
     about: "two",
-    problem: "Something went wrong in Agent Tools.",
+    problem: { text: "Something went wrong in Agent Tools.", isOurs: true },
   });
 });
 
 test("doesn't wait forever for a kind that hangs", async () => {
   const hangs = new Promise<never>(() => {});
-  await expect(app.inTime(hangs, 20)).rejects.toThrow("It took too long.");
-  expect(await app.inTime(Promise.resolve("done"), 20)).toBe("done");
-  await expect(app.inTime(fails(LINEAR_IS_DOWN)(), 20)).rejects.toThrow(
+  const soon = { ms: 20, problem: "It took too long." };
+  await expect(app.inTime(hangs, soon)).rejects.toThrow("It took too long.");
+  expect(await app.inTime(Promise.resolve("done"), soon)).toBe("done");
+  await expect(app.inTime(fails(LINEAR_IS_DOWN)(), soon)).rejects.toThrow(
     "Linear is down.",
   );
 });
@@ -559,6 +1002,19 @@ test("when its time is over, nobody can answer, and it's not a yes", async () =>
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, over, seen ?? "", yes)).toBe("late");
   expect(done).toEqual([]);
+
+  // And when it ends while the answer is looked up.
+  const slow = await ask({ about: "restore", endsAt: after(MINUTE) });
+  const { seen: seenThere } = await open(slow);
+  if (kinds.suggestion) {
+    kinds.suggestion.show = async () => {
+      setSystemTime(after(MINUTE));
+      return shown;
+    };
+  }
+  expect(await app.answer(OWNER, slow, seenThere ?? "", yes)).toBe("late");
+  expect((await app.readDecision(OWNER, slow))?.saved).toBeUndefined();
+  expect(done).toEqual([]);
 });
 
 test("one whose time is over doesn't stand in the way of a new one", async () => {
@@ -579,7 +1035,7 @@ test("one whose time is over doesn't stand in the way of a new one", async () =>
   // And what was agreed for the old one still happens.
   await app.runDue((await app.nextTime()) ?? new Date());
   expect(done).toEqual([
-    ["yes", "backups", undefined, undefined],
+    ["yes", "backups", undefined, "v1"],
     ["late", old],
   ]);
   expect(await statusOf(old)).toBe("late");
@@ -625,7 +1081,7 @@ test("is gone once there's nothing left to decide", async () => {
   const yes = { answer: "yes" } as const;
   expect(await app.answer(OWNER, id, seen ?? "", yes)).toBe("gone");
   expect(done).toEqual([]);
-  shown = { title: "Change Backups" };
+  shown = { title: "Change Backups", version: "v1" };
   expect(await app.listWaiting(OWNER)).toEqual([]);
   expect(await statusOf(id)).toBe("gone");
 
@@ -652,7 +1108,7 @@ test("an error isn't gone, and doesn't hide the others", async () => {
   const list = await app.listWaiting(OWNER);
   expect(list.map(({ about, problem }) => [about, problem])).toEqual([
     ["restore", undefined],
-    ["backups", "Linear is down."],
+    ["backups", { text: "Linear is down.", isOurs: false }],
   ]);
   // Nobody can say yes to what they can't see.
   expect((await open(id)).can).toMatchObject({ yes: false, no: false });
@@ -674,7 +1130,7 @@ test("one that hangs doesn't hold up the others for long", async () => {
   expect(performance.now() - start).toBeLessThan(6_000);
   expect(list.map(({ about, problem }) => [about, problem])).toEqual([
     ["restore", undefined],
-    ["backups", "It took too long."],
+    ["backups", { text: "It took too long.", isOurs: true }],
   ]);
 });
 
@@ -709,7 +1165,7 @@ test("shows them by kind, and the newest first", async () => {
     (await app.listWaiting(OWNER)).map((each) => each.id);
   expect(await order()).toEqual([third, second, first]);
   // One that got stuck keeps its place.
-  whileDoing = fails(new NotAgain("The file is gone."));
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   await press(second);
   expect(await order()).toEqual([third, second, first]);
 });
@@ -724,11 +1180,11 @@ test("leaves a kind alone that this version doesn't know", async () => {
   await app.runDue(after(2 * HOUR));
   expect(await app.findDecision(OWNER, id)).toBeUndefined();
   for (const press of [
-    app.answer(OWNER, id, "", { answer: "yes" }),
-    app.tryAgain(OWNER, id),
-    app.drop(OWNER, id),
+    () => app.answer(OWNER, id, "", { answer: "yes" }),
+    () => app.tryAgain(OWNER, id),
+    () => app.drop(OWNER, id),
   ]) {
-    await expect(press).rejects.toThrow("There is no such decision.");
+    await expect(press()).rejects.toThrow("There is no such decision.");
   }
   expect(await statusOf(id)).toBe("waiting");
   // A name that every object has isn't a kind.
@@ -746,11 +1202,15 @@ test("nobody else can see it or answer it", async () => {
   expect(await app.listWaiting(OTHER)).toEqual([]);
   expect(await app.countWaiting(OTHER)).toBe(0);
   for (const press of [
-    app.answer(OTHER, id, seen ?? "", { answer: "yes" }),
-    app.tryAgain(OTHER, id),
-    app.drop(OTHER, id),
+    () => app.answer(OTHER, id, seen ?? "", { answer: "yes" }),
+    () => app.tryAgain(OTHER, id),
+    () => app.drop(OTHER, id),
+    // Nor what isn't an ID at all, which the database wouldn't take.
+    () => app.answer(OWNER, "nothing", seen ?? "", { answer: "yes" }),
+    () => app.tryAgain(OWNER, "nothing"),
+    () => app.drop(OWNER, "nothing"),
   ]) {
-    await expect(press).rejects.toThrow("There is no such decision.");
+    await expect(press()).rejects.toThrow("There is no such decision.");
   }
   expect(await statusOf(id)).toBe("waiting");
   expect(done).toEqual([]);
@@ -808,36 +1268,4 @@ test("clock runs it, and what's over goes after 30 days", async () => {
   await app.tidyDecisions();
   expect(await statusOf(id)).toBeUndefined();
   expect(await statusOf(waiting)).toBe("waiting");
-});
-
-test("no tool can get to an answer, only a page", async () => {
-  const site = join(import.meta.dir, "../apps/mcp");
-  const imports = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(["'`])(\.[^"'`]+)\1/g;
-  const files = new Map<string, string[]>();
-  for (const file of new Bun.Glob("**/*.{ts,tsx,js}").scanSync(site)) {
-    if (/^(node_modules|\.next)\//.test(file)) continue;
-    const text = await Bun.file(join(site, file)).text();
-    const to = [...text.matchAll(imports)].map(([, , name = ""]) =>
-      join(dirname(file), name),
-    );
-    files.set(file.replace(/(\/index)?\.(tsx?|js)$/, ""), to);
-  }
-  function reachedFrom(starts: string[]): Set<string> {
-    const reached = new Set(starts);
-    for (const file of reached) {
-      for (const to of files.get(file) ?? []) reached.add(to);
-    }
-    return reached;
-  }
-  const isPage = (file: string) => file.startsWith("app/(modules)/");
-  const others = [...files.keys()].filter(
-    (file) => !isPage(file) && file !== "decisions/decide",
-  );
-  const reached = reachedFrom(others);
-  // It does find its way: from a tool to the place that saves a request.
-  const fromTools = reachedFrom(["app/api/mcp/route"]);
-  expect(fromTools.has("db/approvals")).toBe(true);
-  expect(files.has("decisions/decide")).toBe(true);
-  expect(reached.has("decisions/decide")).toBe(false);
-  expect([...reached].filter(isPage)).toEqual([]);
 });

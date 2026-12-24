@@ -7,7 +7,7 @@ export const ungroupAllRoomsTool = defineSonosTool({
   description:
     "Split every Sonos group into single rooms. Each group's coordinator plays on by itself. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({}),
   action: () => "split every group into single rooms",
   run: (_input, client) => ungroupAllRooms(client),

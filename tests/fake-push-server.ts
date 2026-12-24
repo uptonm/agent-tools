@@ -23,6 +23,8 @@ export interface Shown {
   title: string;
   body: string;
   navigate: string;
+  tag: string;
+  renotify: boolean;
   silent: boolean;
 }
 
@@ -55,8 +57,9 @@ export function decrypt(body: Buffer, pair: ECDH, secret: Buffer): string {
     decipher.update(body.subarray(end, -16)),
     decipher.final(),
   ]);
-  if (text.at(-1) !== 2) throw new Error("It doesn't end as the last part.");
-  return text.subarray(0, -1).toString();
+  const last = text.findLastIndex((byte) => byte !== 0);
+  if (text[last] !== 2) throw new Error("It doesn't end as the last part.");
+  return text.subarray(0, last).toString();
 }
 
 /** What the signature of a notification says, once it's checked. */

@@ -9,7 +9,7 @@ export const removeReactionTool = definePreviewedTool({
   description:
     "Take back the bot's own reaction to a Discord message. Without confirm: true, it shows the message.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ channelId, messageId, emoji }),
   action: ({ channelId, messageId, emoji }) =>
     `take back the bot's ${emoji} from message ${messageId} in channel ${channelId}`,

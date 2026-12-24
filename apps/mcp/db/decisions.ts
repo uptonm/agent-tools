@@ -12,7 +12,9 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { z } from "zod";
 import { settings } from "../server/settings";
+import { traceOf } from "../server/trace";
 import { db } from "./client";
 import {
   type AnswerKind,
@@ -22,6 +24,7 @@ import {
 
 /** How long one that's over stays in the list. As long as a request, and the activity log. */
 const DAYS_LISTED = 30;
+const DAY_MS = 24 * 60 * 60_000;
 
 /** For whoever saves something together with a decision. */
 export type Transaction = Parameters<
@@ -34,8 +37,15 @@ type Row = typeof decisions.$inferSelect;
 export interface SavedAnswer {
   readonly answer: AnswerKind;
   readonly words?: string | undefined;
-  /** Which version of it they were shown, if its kind has versions. */
+  /** Which version of it they were shown. Undefined when nobody answered. */
   readonly version?: string | undefined;
+}
+
+/** Why something didn't work, for the owner. */
+export interface Problem {
+  readonly text: string;
+  /** Agent Tools' own words, with nobody else's in them. Otherwise the page puts them in a box. */
+  readonly isOurs: boolean;
 }
 
 export interface Decision {
@@ -48,8 +58,8 @@ export interface Decision {
   readonly saved: SavedAnswer | undefined;
   readonly tries: number;
   readonly nextTryAt: Date | undefined;
-  /** Why the last try didn't work, in the words of the service. */
-  readonly problem: string | undefined;
+  /** Why the last try didn't work. */
+  readonly problem: Problem | undefined;
   readonly endsAt: Date | undefined;
   readonly createdAt: Date;
   readonly changedAt: Date;
@@ -69,6 +79,7 @@ function openRow(row: Row): Decision {
   const open = (what: Sealed, sealed: string | null) =>
     sealed === null ? undefined : unseal(key(), labelOf(row, what), sealed);
   const { id, userId, kind, about, status, tries, createdAt, changedAt } = row;
+  const problem = open("problem", row.encryptedProblem);
   return {
     id,
     userId,
@@ -87,10 +98,23 @@ function openRow(row: Row): Decision {
         }
       : undefined,
     nextTryAt: row.nextTryAt ?? undefined,
-    problem: open("problem", row.encryptedProblem),
+    problem: problem === undefined ? undefined : JSON.parse(problem),
     endsAt: row.endsAt ?? undefined,
   };
 }
+
+/** Opens each by itself. One that can't be read, such as after a change by hand, doesn't stop the others. */
+const openRows = (rows: readonly Row[]): Decision[] =>
+  rows.flatMap((row) => {
+    try {
+      return [openRow(row)];
+    } catch (error) {
+      console.error(
+        `A ${row.kind} can't be read, ${row.id}: ${traceOf(error)}`,
+      );
+      return [];
+    }
+  });
 
 const one = (userId: string, id: string) =>
   and(eq(decisions.id, id), eq(decisions.userId, userId));
@@ -188,6 +212,8 @@ export async function readDecision(
   userId: string,
   id: string,
 ): Promise<Decision | undefined> {
+  // It can come from a page or an address. The database only takes a real ID.
+  if (!z.uuid().safeParse(id).success) return undefined;
   const [row] = await db().select().from(decisions).where(one(userId, id));
   return row && openRow(row);
 }
@@ -211,7 +237,7 @@ export async function listDecisions(
       ),
     )
     .orderBy(desc(decisions.createdAt));
-  return rows.map(openRow);
+  return openRows(rows);
 }
 
 /** How many need the owner: they still wait for an answer, or can't be carried out. */
@@ -245,17 +271,19 @@ function sealAnswer(decision: Decision, { words, version }: SavedAnswer) {
   };
 }
 
-/** Moves a decision on if it still has this status. False when somebody else was first. */
+/** Moves a decision on if it still has one of these statuses. False when somebody else was first. */
 async function move(
   { userId, id }: Pick<Decision, "userId" | "id">,
-  from: DecisionStatus,
+  from: DecisionStatus | DecisionStatus[],
   change: Partial<Row>,
   condition?: SQL,
 ): Promise<boolean> {
   const moved = await db()
     .update(decisions)
     .set({ ...change, changedAt: sql`now()` })
-    .where(and(one(userId, id), eq(decisions.status, from), condition))
+    .where(
+      and(one(userId, id), inArray(decisions.status, [from].flat()), condition),
+    )
     .returning({ id: decisions.id });
   return moved.length > 0;
 }
@@ -291,10 +319,19 @@ export const saveAnswer = (
     or(isNull(decisions.endsAt), gt(decisions.endsAt, now)),
   );
 
-/** Lets one that got stuck be tried again, as often as at first. */
-export const startOver = (decision: Decision, now: Date): Promise<boolean> =>
+/**
+ * Lets one that got stuck be carried out again, as often as at first. With
+ * `instead`, that's done and no longer what the owner said before. Only one
+ * gets it to go on: false when somebody else was first.
+ */
+export const resumeStuck = (
+  decision: Decision,
+  now: Date,
+  instead?: "drop",
+): Promise<boolean> =>
   move(decision, "stuck", {
     status: "answered",
+    ...(instead && { answer: instead }),
     tries: 0,
     nextTryAt: now,
     encryptedProblem: null,
@@ -332,42 +369,75 @@ export async function startTry(
   });
 }
 
-/** Why a try didn't work. It stays `answered`, for the next one. */
+/**
+ * Whether this try is still the last one. A server can stand still in the middle
+ * of one, and go on when the owner has dropped the decision or had it tried
+ * again. Then `tries` starts at 0 again, so that can be the same. The time of
+ * the next try can't: it has to be over before anybody else takes one.
+ */
+const isLastTry = ({ nextTryAt }: Decision) =>
+  nextTryAt ? eq(decisions.nextTryAt, nextTryAt) : sql`false`;
+
+const sealProblem = (decision: Decision, problem: Problem) => ({
+  encryptedProblem: seal(
+    key(),
+    labelOf(decision, "problem"),
+    JSON.stringify(problem),
+  ),
+});
+
+/** Why the last try didn't work. It stays `answered`, for the next one. */
 export async function noteProblem(
   decision: Decision,
-  problem: string,
+  problem: Problem,
 ): Promise<void> {
   await db()
     .update(decisions)
-    .set({
-      encryptedProblem: seal(key(), labelOf(decision, "problem"), problem),
-    })
+    .set(sealProblem(decision, problem))
     .where(
       and(
         one(decision.userId, decision.id),
         eq(decisions.status, "answered"),
-        eq(decisions.tries, decision.tries),
+        isLastTry(decision),
       ),
     );
 }
 
-/** From now on it needs the owner again. For one that is stuck, this only says what's wrong now. */
+/** After the last try, it needs the owner again. False when there was another one since. */
 export const markStuck = (
   decision: Decision,
-  problem: string,
-  from: "answered" | "stuck" = "answered",
+  problem: Problem,
 ): Promise<boolean> =>
-  move(decision, from, {
-    status: "stuck",
-    nextTryAt: null,
-    encryptedProblem: seal(key(), labelOf(decision, "problem"), problem),
-  });
+  move(
+    decision,
+    "answered",
+    { status: "stuck", nextTryAt: null, ...sealProblem(decision, problem) },
+    isLastTry(decision),
+  );
 
-export const endDecision = (
+/**
+ * Notes that an answer is carried out. It doesn't matter which try that was: it
+ * has worked, also when somebody took it for stuck meanwhile. But only for the
+ * same answer. When the owner has dropped it since, its kind still has to hear
+ * that, and "You dropped this" stays true.
+ */
+export const endAnswered = (
+  decision: Decision,
+  status: "done" | "dropped" | "late",
+): Promise<boolean> =>
+  move(
+    decision,
+    ["answered", "stuck"],
+    { status, ...OVER },
+    decision.saved
+      ? eq(decisions.answer, decision.saved.answer)
+      : isNull(decisions.answer),
+  );
+
+/** Nothing is left to decide. False when the owner has answered. */
+export const endUndecided = (
   decision: Pick<Decision, "userId" | "id">,
-  from: DecisionStatus,
-  status: "done" | "dropped" | "late" | "gone",
-): Promise<boolean> => move(decision, from, { status, ...OVER });
+): Promise<boolean> => move(decision, "waiting", { status: "gone", ...OVER });
 
 /** What has something to do by itself: an answer to carry out, or a time that's over. */
 const isDue = (kinds: string[], now: Date) =>
@@ -379,7 +449,11 @@ const isDue = (kinds: string[], now: Date) =>
     ),
   );
 
-/** The ones that wait the longest first. */
+/**
+ * The ones that wait the longest first. One that can't be read is put off until
+ * tomorrow. Otherwise it would be due at every look, and ten of them would
+ * leave no room for the others.
+ */
 export async function listDue(
   kinds: string[],
   now: Date,
@@ -391,7 +465,21 @@ export async function listDue(
     .where(isDue(kinds, now))
     .orderBy(sql`coalesce(${decisions.nextTryAt}, ${decisions.endsAt})`)
     .limit(most);
-  return rows.map(openRow);
+  const due = openRows(rows);
+  const unread = rows
+    .map(({ id }) => id)
+    .filter((id) => !due.some((each) => each.id === id));
+  if (unread.length > 0) {
+    await db()
+      .update(decisions)
+      .set({
+        status: "answered",
+        answer: sql`coalesce(${decisions.answer}, 'late')`,
+        nextTryAt: new Date(now.getTime() + DAY_MS),
+      })
+      .where(and(inArray(decisions.id, unread), isDue(kinds, now)));
+  }
+  return due;
 }
 
 export async function nextDue(kinds: string[]): Promise<Date | null> {

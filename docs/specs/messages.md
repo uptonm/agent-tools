@@ -56,7 +56,7 @@ After **10 messages** with no progress on the task, the conversation stops. Prog
 
 - **An agent's words stand in a box,** as in Approvals today. What has no box is from Agent Tools or from you. Names and addresses are plain text.
 - **"Mike said" gets a line below it:** whether you wrote anything there, and what each of the two may do. It goes by words, so it can miss one.
-- **No agent gets more through another than it has itself.** Say Muse may only look in Linear. If T3 Code reads a message from Muse and then wants to change something there for that task, it asks you, even on Allow. This is the real protection.
+- **No agent gets more through another than it has itself.** Say Muse has Linear's Writes off. If T3 Code reads a message from Muse and then wants to change something there for that task, it asks you, even with Writes on Allow. The request says that this is why. This is the real protection.
 - **The approval shows what the agent read before it asked.** That's no proof that it's the reason.
 
 ## Notifications
@@ -73,7 +73,7 @@ After **10 messages** with no progress on the task, the conversation stops. Prog
 
 ## What this doesn't solve
 
-- A message can carry what an agent read in your mail to one that may not look there.
+- A message can carry what an agent read in your mail to one whose Reads are off there.
 - What agents tell each other elsewhere doesn't show up here.
 - **An agent that uses the CLI on Boris counts as you,** so none of this holds it back. That ends when [Who is using the CLI](cli-identities.md) is live there.
 

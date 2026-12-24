@@ -8,7 +8,7 @@ export const groupAllRoomsTool = defineSonosTool({
   description:
     "Put every Sonos room in one group, so the whole house plays the same. It stops what the other groups played. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     room: text()
       .optional()

@@ -6,8 +6,7 @@ import {
   StatusIndicator,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
-import type { Decision } from "../../../../db/decisions";
-import type { LookedUp } from "../../../../decisions/look";
+import type { Decision, LookedUp } from "../../../../decisions/look";
 import { agoAfter } from "../../../../server/time";
 import { Address, Name, UntrustedLine } from "../../../untrusted";
 import styles from "../inbox.module.css";
@@ -108,7 +107,7 @@ function OpenRow({
 /** What stands at the end of the row of one that needs the owner. */
 function Need({ decision }: { decision: LookedUp }) {
   if (decision.status === "stuck") {
-    return <StatusIndicator tone="danger">Not saved</StatusIndicator>;
+    return <StatusIndicator tone="danger">Not finished</StatusIndicator>;
   }
   if (!decision.shown) {
     return <StatusIndicator tone="warning">Can't be shown</StatusIndicator>;
@@ -148,7 +147,7 @@ export const answeredGroups = (
     ? []
     : [
         {
-          title: "Not saved yet",
+          title: "Not finished yet",
           count: answered.length,
           children: answered.map((each) => (
             <OpenRow
