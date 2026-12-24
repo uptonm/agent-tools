@@ -18,6 +18,7 @@ export const cameraTools = [
     name: "protect_take_snapshot",
     description: "Take a picture with a UniFi Protect camera and return it.",
     effect: "read",
+    alwaysAsks: true,
     returnsFile: true,
     input: z.strictObject({
       camera: refTo("camera"),
@@ -30,6 +31,7 @@ export const cameraTools = [
           "Width in pixels, for a smaller picture. Full size when missing.",
         ),
     }),
+    action: ({ camera }) => `take a picture with camera ${camera}`,
     run: (input, client) => takeSnapshot(client, input.camera, input.width),
   }),
   defineProtectTool({

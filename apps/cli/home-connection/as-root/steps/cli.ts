@@ -5,7 +5,7 @@ import { replaceFile } from "../../../replace-file";
 import type { SavedLogin } from "../../../saved-login";
 import { release } from "../../../version";
 import { CLI_FILE } from "../../names";
-import { note } from "../notes";
+import { noteCopy } from "../notes";
 
 /**
  * Copies this very CLI, once the hosted app says that its bytes are those of the
@@ -20,11 +20,11 @@ export async function makeCli(login: SavedLogin): Promise<string> {
       `v${newest.release} is out, and this is v${release}. Run first: agent-tools upgrade`,
     );
   }
-  await note({ files: { [CLI_FILE]: [newest.sha256] } });
   await replaceFile(CLI_FILE, {
     ...newest,
     // The file that is running, even if its name leads to another one by now.
     read: () => Bun.file("/proc/self/exe").stream(),
+    prepare: (next) => noteCopy([newest.sha256], next),
   });
   return `agent-tools v${release}`;
 }

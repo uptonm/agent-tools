@@ -25,17 +25,17 @@ const OUTCOMES: Record<
     short: "You approved",
   },
   denied: {
-    text: "Denied. Nothing was changed.",
+    text: "Denied. It didn't run.",
     tone: "neutral",
     short: "You denied",
   },
   expired: {
-    text: "This ran out before you decided. Nothing was changed.",
+    text: "This ran out before you decided. It didn't run.",
     tone: "neutral",
     short: "Ran out of time",
   },
   cancelled: {
-    text: "This can't run any more, because the agent's access, the service's connection or the tool changed since. Nothing was changed.",
+    text: "This can't run any more, because the agent's access, the service's connection or the tool changed since. It didn't run.",
     tone: "neutral",
     short: "Couldn't run any more",
   },

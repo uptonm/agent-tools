@@ -6,6 +6,7 @@ import { findConnector } from "../../../../../check-connector";
 import { wayOf } from "../../../../../connect/connect";
 import { settingsOf } from "../../../../../connect/saved";
 import { offeredConnectors } from "../../../../../offered";
+import { goOnPath } from "../../../../connected/go-on-path";
 import { draftPath, pathOf } from "../../draft";
 import { noticePath } from "../../notice";
 import { nowConnectedPath } from "../../now-connected";
@@ -33,15 +34,16 @@ export async function GET(
   }
   // One that this server doesn't offer has no page of its own.
   const hasPage = (await offeredConnectors(userId)).includes(connector);
-  redirect(
-    noticePath(
-      userId,
-      hasPage ? pathOf(connector.service) : "/connectors",
-      result.ok
-        ? { text: `${connector.label} is connected.` }
-        : { text: result.error.message, tone: "danger" },
-    ),
+  const { service, label } = connector;
+  const page = noticePath(
+    userId,
+    hasPage ? pathOf(service) : "/connectors",
+    result.ok
+      ? { text: `${label} is connected.` }
+      : { text: result.error.message, tone: "danger" },
   );
+  const next = result.ok && result.output;
+  redirect(next ? goOnPath(userId, { label, page, next: String(next) }) : page);
 }
 
 /** To the step before the service's page, at the address from before. */

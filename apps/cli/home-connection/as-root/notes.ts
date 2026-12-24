@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, open, rename, rm, rmdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { RECORD_FILE } from "../names";
-import { checksumOf, ownerOf, type Record, readRecord } from "../record";
+import { basename, dirname, join } from "node:path";
+import { CLI_FILE, RECORD_FILE } from "../names";
+import {
+  checksumOf,
+  copyIn,
+  ownerOf,
+  type Record,
+  readRecord,
+} from "../record";
 
 /** Writes a file that everyone may read, in one step. Only for folders that belong to root. */
 async function write(path: string, bytes: string | Uint8Array): Promise<void> {
@@ -38,12 +44,27 @@ export async function makeFile(
   await write(path, bytes);
 }
 
-/** Before root replaces a file that `install` made with a newer release. Does nothing for any other file. */
-export async function noteUpgrade(path: string, next: string): Promise<void> {
+/** Before the CLI is copied to `next`. A copy from a run that was killed is deleted first. */
+export async function noteCopy(
+  checksums: string[],
+  next: string,
+): Promise<void> {
+  const old = copyIn(await readRecord());
+  if (old) await rm(old, { force: true });
+  await note({ files: { [CLI_FILE]: checksums }, copy: basename(next) });
+}
+
+/** Before a CLI is replaced with a newer release. Does nothing for one that `install` didn't make. */
+export async function noteUpgrade(
+  path: string,
+  checksum: string,
+  next: string,
+): Promise<void> {
+  if (path !== CLI_FILE) return;
   const record = await readRecord();
-  if ((await ownerOf(path, record)) !== "ours") return;
+  if ((await ownerOf(CLI_FILE, record)) !== "ours") return;
   // Both, so that it stays ours wherever the upgrade stops.
-  await note({ files: { [path]: [...(record?.files[path] ?? []), next] } });
+  await noteCopy([...(record?.files[CLI_FILE] ?? []), checksum], next);
 }
 
 /** After `uninstall`. The folder stays if somebody put something else in it. */

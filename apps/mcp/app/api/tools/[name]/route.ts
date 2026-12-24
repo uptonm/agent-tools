@@ -1,4 +1,4 @@
-import { resolveMachine, signedOut } from "../../../../auth/caller";
+import { resolveMachine } from "../../../../auth/caller";
 import { callTool } from "../../../../call-tool";
 
 export async function POST(
@@ -6,7 +6,7 @@ export async function POST(
   { params }: { params: Promise<{ name: string }> },
 ): Promise<Response> {
   const caller = await resolveMachine(request);
-  if (!caller) return signedOut();
+  if (caller instanceof Response) return caller;
 
   const input = await request.json().catch(() => null);
   const { name } = await params;

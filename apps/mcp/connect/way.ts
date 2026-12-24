@@ -11,11 +11,14 @@ export interface Disconnected {
 export interface Way {
   /** Returns the service's page to go to, or null when that wasn't needed and it's connected. */
   start(userId: string, connector: Connector): Promise<string | null>;
-  /** Checks what the service sent the browser back with, and saves the connection. */
+  /**
+   * Checks what the service sent the browser back with, and saves the connection.
+   * Returns the service's page to go on to, if it wants the browser back.
+   */
   finish(
     userId: string,
     connector: Connector,
     sent: URLSearchParams,
-  ): Promise<void>;
+  ): Promise<string | undefined>;
   disconnect(userId: string, connector: Connector): Promise<Disconnected>;
 }

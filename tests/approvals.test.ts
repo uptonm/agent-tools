@@ -354,7 +354,7 @@ test("a server that stops halfway leaves a call that may have run, and nothing r
   expect(await answerFor(agent, id)).toMatchObject({
     output: {
       status: "unknown",
-      message: expect.stringContaining("The change may have been made"),
+      message: expect.stringContaining("It may have run"),
     },
   });
   expect(sent).toEqual([]);
@@ -623,9 +623,7 @@ test("the owner is never asked about more than they can read", async () => {
   expect(await comment(agent, { body: "x".repeat(20_001) })).toMatchObject({
     error: {
       code: "invalid_input",
-      message: expect.stringContaining(
-        "The limit is 20000. Nothing was changed.",
-      ),
+      message: expect.stringContaining("The limit is 20000. It didn't run."),
     },
   });
   expect(await countRequests()).toBe(1);
@@ -878,7 +876,7 @@ test("an approved call whose end can't be saved never runs again", async () => {
   await wait(id, "11 minutes");
   expect(await app.approve(OWNER, id, seen)).toEqual({ status: "unknown" });
   expect(await answerFor(agent, id)).toMatchObject({
-    output: { message: expect.stringContaining("may have been made") },
+    output: { message: expect.stringContaining("may have run") },
   });
   expect(sent).toEqual([COMMENT.body]);
 }, 20_000);

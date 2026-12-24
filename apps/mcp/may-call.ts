@@ -8,7 +8,7 @@ import {
 import type { AgentCaller, Caller, MachineCaller } from "./auth/caller";
 import { agentsPage } from "./auth/mcp-address";
 
-/** By part. One that's missing, such as a connector added later, is off. */
+/** One for each connector, and three for Google. One that's missing, such as a connector added later, is off. */
 export type Levels = ReadonlyMap<PartId, Level>;
 
 /** What decides about an agent's calls. */
@@ -30,13 +30,14 @@ export function mayCall(
     tools.some((tool) => tool.name === name),
   );
   const isRead = effect === "read";
+  const usual = alwaysAsks ? "ask" : "run";
   switch (part && caller.levels.get(part.id)) {
     case "allow":
-      return alwaysAsks ? "ask" : "run";
+      return usual;
     case "ask":
-      return isRead ? "run" : "ask";
+      return isRead ? usual : "ask";
     case "read":
-      return isRead ? "run" : "refuse";
+      return isRead ? usual : "refuse";
     default:
       return "refuse";
   }

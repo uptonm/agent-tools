@@ -26,16 +26,39 @@ export async function halfway(world: World) {
 
   // Killed while it copies the CLI.
   const killed = await start();
-  await machine.root(
-    "until ls /usr/local/bin/.agent-tools-* 2>/dev/null; do :; done; pkill -KILL -u root -f as-root",
-  );
+  const killCopying = () =>
+    machine.root(
+      "until ls /usr/local/bin/.agent-tools-* 2>/dev/null; do :; done; pkill -KILL -u root -f as-root",
+    );
+  await killCopying();
   const afterKill = await killed.end();
+  const copies = () =>
+    machine.root("ls -d /usr/local/bin/.agent-tools-* 2>/dev/null || true");
+  const [firstCopy, notes] = [
+    (await copies()).trim(),
+    await machine.root("cat /etc/agent-tools/home-connection.json"),
+  ];
   check(
     "killed: it says that it stopped",
     afterKill.exitCode === 1 &&
       afterKill.screen.includes("stopped before it was done"),
     afterKill.screen,
   );
+  check(
+    "and the copy that stays is on the list",
+    firstCopy !== "" && notes.includes(firstCopy.split("/").at(-1) ?? "?"),
+    firstCopy + notes,
+  );
+  const dropped = await mikeAtTerminal(`${COMMAND} uninstall`);
+  const none = difference(before, await listFiles(machine));
+  check(
+    "uninstall right after that leaves nothing",
+    dropped.exitCode === 0 && dropped.screen.includes(firstCopy) && none === "",
+    dropped.screen + none,
+  );
+  const again = await start();
+  await killCopying();
+  await again.end();
 
   standIn.state.cloudflare = "down";
   const failed = await mikeAtTerminal(`${COMMAND} install`);
@@ -47,6 +70,8 @@ export async function halfway(world: World) {
       ),
     failed.screen,
   );
+  const old = await copies();
+  check("and the copy from before is gone", old === "", old);
   standIn.state.cloudflare = "works";
 
   // Ctrl-c, first while apt installs and then while it waits for the approval.
@@ -83,11 +108,9 @@ export async function halfway(world: World) {
     "id agent-tools 2>&1; systemctl status agent-tools-serve 2>&1; dpkg -l cloudflared 2>&1 | tail -1; true",
   );
   check(
-    "uninstall right after that leaves nothing but the copy that was killed",
+    "uninstall in the middle leaves nothing",
     undone.exitCode === 0 &&
-      kept.split("\n").length === 2 &&
-      kept.includes("/usr/local/bin/.agent-tools-") &&
-      kept.includes("/usr/local/etc/cloudflared/") &&
+      kept === "+ /usr/local/etc/cloudflared/ root:root 755" &&
       /no such user[\s\S]*could not be found/.test(rest) &&
       !/^ii/m.test(rest),
     undone.screen + kept + rest,
@@ -120,10 +143,9 @@ export async function halfway(world: World) {
   const gone = await mikeAtTerminal(`${COMMAND} uninstall`);
   const left = difference(before, await listFiles(machine));
   check(
-    "uninstall then leaves nothing but the copy that was killed",
+    "uninstall then leaves nothing",
     gone.exitCode === 0 &&
-      left.split("\n").length === 2 &&
-      left.includes("/usr/local/bin/.agent-tools-"),
+      left === "+ /usr/local/etc/cloudflared/ root:root 755",
     gone.screen + left,
   );
   console.log(afterKill.screen, failed.screen, stopped.screen, screen);

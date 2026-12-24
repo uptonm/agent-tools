@@ -16,7 +16,7 @@ import {
   signInGuideAddress,
 } from "./mcp-address";
 
-/** Has no limits. */
+/** The owner's own CLI. Has no limits. */
 export interface MachineCaller {
   readonly kind: "machine";
   readonly userId: string;
@@ -42,15 +42,35 @@ export function tokenOf(request: Request): string | undefined {
 
 export const signedOut = () => new Response("Signed out", { status: 401 });
 
-/** Which machine is calling, or undefined to refuse. Checked on every call, so revoking is instant. */
+/** Not a 401: the sign-in works, for something else. */
+const onlyHomeConnection = () =>
+  new Response(
+    "This sign-in is only for Home Connection, so it can't use any tool. To use the CLI on this machine, run as your own user: agent-tools login",
+    { status: 403 },
+  );
+
+/**
+ * Which machine is calling, whatever its sign-in is for. Only for what `serve`
+ * and its commands need: everything else takes `resolveMachine`. Checked on
+ * every call, so revoking is instant.
+ */
+export async function resolveAnyMachine(
+  request: Request,
+): Promise<{ userId: string; machineId: string } | undefined> {
+  const token = tokenOf(request);
+  const machine = token ? await findMachine(token) : undefined;
+  return machine && { userId: machine.userId, machineId: machine.id };
+}
+
+/** Which machine is calling as its owner, who may do everything. Otherwise, what to answer. */
 export async function resolveMachine(
   request: Request,
-): Promise<MachineCaller | undefined> {
+): Promise<MachineCaller | Response> {
   const token = tokenOf(request);
   const machine = token && (await findMachine(token));
-  return machine
-    ? { kind: "machine", userId: machine.userId, machineId: machine.id }
-    : undefined;
+  if (!machine) return signedOut();
+  if (machine.isHomeConnection) return onlyHomeConnection();
+  return { kind: "machine", userId: machine.userId, machineId: machine.id };
 }
 
 /** Tells an agent to sign in, and where it can read how. */
@@ -104,6 +124,6 @@ export async function resolveMcpCaller(
   const token = tokenOf(request);
   if (!token) return signInFirst("Sign in first.");
   return isMachineToken(token)
-    ? ((await resolveMachine(request)) ?? signedOut())
+    ? resolveMachine(request)
     : resolveAgent(request, token);
 }

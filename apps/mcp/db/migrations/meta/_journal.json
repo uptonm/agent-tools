@@ -99,6 +99,20 @@
       "when": 1798096389082,
       "tag": "0013_agent_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798129943774,
+      "tag": "0014_home_connection_machines",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798130343316,
+      "tag": "0015_presets",
+      "breakpoints": true
     }
   ]
 }

@@ -52,18 +52,27 @@ export const isWaiting = ({
 export const alwaysAskIn = ({ tools }: Pick<Part, "tools">) =>
   tools.filter(({ alwaysAsks }) => alwaysAsks);
 
-/** The levels to choose from for one part. */
-export const levelsFor = (part: Part): (Option & { value: Level })[] =>
-  LEVELS.map((level) =>
-    level.value === "allow" && alwaysAskIn(part).length > 0
-      ? { ...level, about: "Asks before some changes" }
-      : level,
-  );
+/** The levels to choose from, and what each means for these tools. */
+export function levelsFor(part: Part): (Option & { value: Level })[] {
+  const asking = alwaysAskIn(part);
+  const isPrivate = asking.some(({ effect }) => effect === "read");
+  const abouts: Partial<Record<Level, string>> = {
+    ...(isPrivate && {
+      read: "Looks, and asks before some of it",
+      ask: "Asks before any change, and some looks",
+    }),
+    ...(asking.length > 0 && { allow: "Asks before some of it" }),
+  };
+  return LEVELS.map((level) => ({
+    ...level,
+    about: abouts[level.value] ?? level.about,
+  }));
+}
 
 export const levelOf = ({ levels }: Agent, { id }: Part): Level =>
   levels.get(id) ?? "off";
 
-/** What the form says about each part. Throws for anything it doesn't offer. */
+/** The levels that the form names. Throws for anything it doesn't offer. */
 export function readLevels(form: FormData): [PartId, Level][] {
   return connectors
     .flatMap(partsOf)
@@ -81,18 +90,13 @@ export const readToolList = (form: FormData) =>
     ? z.enum(["auto", "all", "search"]).parse(form.get("toolList"))
     : undefined;
 
-/** Which of these connectors a new agent gets at each level, the most first: "Google (Gmail, Drive)". */
+/** What a new agent gets at each level, the most first. */
 export function defaultsOf(connectors: readonly Connector[]) {
   return LEVELS.toReversed().flatMap(({ value, about }) => {
-    const names = connectors.flatMap((connector) => {
-      const all = partsOf(connector);
-      const parts = all.filter(({ startsWith }) => startsWith === value);
-      if (parts.length === 0) return [];
-      const labels = parts.map(({ label }) => label).join(", ");
-      return parts.length === all.length
-        ? [connector.label]
-        : [`${connector.label} (${labels})`];
-    });
+    const names = connectors
+      .flatMap(partsOf)
+      .filter(({ startsWith }) => startsWith === value)
+      .map(({ label }) => label);
     return names.length > 0 ? [{ about, names }] : [];
   });
 }

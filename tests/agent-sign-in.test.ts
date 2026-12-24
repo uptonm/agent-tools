@@ -186,13 +186,13 @@ test.each(["registers", "describes itself in a document"])(
     const preview = await readPage("/agents");
     expect(preview).toContain("<dt>Looks and changes</dt><dd>Linear</dd>");
     expect(preview).toContain("once you connect them");
-    expect(preview).toContain("<dd>Home Assistant (Lights and scenes), ");
+    expect(preview).toContain("<dd>Home Assistant, Sonos</dd>");
     await press("Allow", agent.clientId);
     expect(await agent.toolNames()).toEqual(namesOf("linear"));
     expect(await agent.call("linear_list_teams")).toMatchObject({
       isError: false,
     });
-    const refused = await agent.call("unifi_list_clients");
+    const refused = await agent.call("protect_list_cameras");
     expect(refused.isError).toBe(true);
     expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
 
@@ -639,7 +639,7 @@ test.each(["jwt", "opaque"] as const)(
     );
 
     // One of its own requests has a file, which only the owner can get.
-    await choose(id, { "sonos/links": "ask" });
+    await choose(id, { sonos: "ask" });
     const sound = Buffer.from("ID3 a sound").toString("base64");
     const notify = { room: "Kitchen", file: sound, confirm: true };
     const params = { name: "sonos_notify", arguments: notify };

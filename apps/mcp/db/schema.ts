@@ -7,6 +7,7 @@ import type {
 } from "@agent-tools/internal";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -17,6 +18,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { ToolList } from "../tool-list";
@@ -71,6 +73,11 @@ export const machines = pgTable("machines", {
   createdAt: time("created_at").notNull().defaultNow(),
   lastSeenAt: time("last_seen_at"),
   revokedAt: time("revoked_at"),
+  /**
+   * Set once `serve` ran with this sign-in, and never taken back. It isn't the
+   * owner's CLI then, but a service that's always on, so it can't use any tool.
+   */
+  isHomeConnection: boolean("is_home_connection").notNull().default(false),
 });
 
 /** Until the owner answers, once. After ten minutes, nobody can any more. */
@@ -184,6 +191,34 @@ export const agentLevels = pgTable(
   },
   (table) => [primaryKey({ columns: [table.agentId, table.service] })],
 );
+
+/** Levels to start an agent with. They're copied, so a row never says which agents got them. */
+export const presets = pgTable(
+  "presets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    name: text("name").notNull(),
+    /** What it's for, in the owner's words. */
+    about: text("about").notNull(),
+    /** What it has no level for is newer than the preset, and off in it. */
+    levels: json("levels").$type<Partial<Record<PartId, Level>>>().notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    // Capital letters alone don't tell two of them apart.
+    uniqueIndex("presets_user_id_name_index").on(
+      table.userId,
+      sql`lower(${table.name})`,
+    ),
+  ],
+);
+
+/** Who got the presets that come with Agent Tools. Without it, they would come back once the owner deletes the last one. */
+export const givenPresets = pgTable("given_presets", {
+  userId: text("user_id").primaryKey(),
+  givenAt: time("given_at").notNull().defaultNow(),
+});
 
 /**
  * `waiting` until the owner decides. `denied`, `expired` and `cancelled` never

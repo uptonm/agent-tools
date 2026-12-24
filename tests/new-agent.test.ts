@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { catalog, connectors } from "@agent-tools/catalog";
-import { partsOf } from "@agent-tools/internal";
+import { type Level, partsOf } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
@@ -195,15 +195,16 @@ test("one press gives the defaults of every app, connected or not", async () => 
   );
 });
 
-test("a new agent can ask wherever it may look and something can change", () => {
-  const onRead = connectors
-    .flatMap(partsOf)
-    .filter(({ startsWith }) => startsWith === "read");
-  expect(onRead.length).toBeGreaterThan(0);
-  for (const { id, tools } of onRead) {
-    const changes = tools.filter(({ effect }) => effect !== "read");
-    expect([id, changes]).toEqual([id, []]);
-  }
+test("a new agent starts as the owner decided, and can ask wherever it may look", () => {
+  const starting = (level: Level) =>
+    connectors
+      .flatMap(partsOf)
+      .filter(({ startsWith }) => startsWith === level)
+      .map(({ id }) => id)
+      .sort();
+  expect(starting("allow")).toEqual(["assistant", "linear", "sonos"]);
+  expect(starting("off")).toEqual(["google/drive", "google/gmail", "protect"]);
+  expect(starting("read")).toEqual([]);
 });
 
 test("an app counts from the moment it's connected, and can't be used before", async () => {
@@ -372,14 +373,15 @@ test("the list has what an agent may use, and says which ones ask", async () => 
 });
 
 test("back to the defaults ends what they refuse, and only that", async () => {
-  await app.changeFields(OWNER, "unifi", () => ({
+  await app.changeFields(OWNER, "protect", () => ({
     address: "https://192.0.2.1",
-    apiKey: "key",
+    username: "agent",
+    password: "a password",
   }));
   const id = await signInAndAllow();
-  await app.setLevels(OWNER, id, [["unifi/clients", "ask"]]);
+  await app.setLevels(OWNER, id, [["protect", "ask"]]);
   const caller = await callerFor(id);
-  await callAs(caller, "unifi_create_vouchers", { count: 3, confirm: true });
+  await callAs(caller, "protect_turn_on_light", { light: "x", confirm: true });
   await callAs(caller, "discord_send_message", {
     channelId: GENERAL,
     text: "Hello",
@@ -389,7 +391,7 @@ test("back to the defaults ends what they refuse, and only that", async () => {
     (await app.listRequests(OWNER, ["waiting"])).map(({ tool }) => tool);
   expect((await waiting()).sort()).toEqual([
     "discord_send_message",
-    "unifi_create_vouchers",
+    "protect_turn_on_light",
   ]);
   await app.resetLevels(OWNER, id);
   expect(await waiting()).toEqual(["discord_send_message"]);
