@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { Level } from "../may-call";
+import type { ToolList } from "../tool-list";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -86,6 +87,7 @@ export const agents = pgTable(
     name: text("name").notNull(),
     /** The address that got the approval. Says more than the name about who it is. */
     returnsTo: text("returns_to").notNull(),
+    toolList: text("tool_list").$type<ToolList>().notNull().default("auto"),
     approvedAt: time("approved_at").notNull().defaultNow(),
     lastSeenAt: time("last_seen_at"),
     disconnectedAt: time("disconnected_at"),

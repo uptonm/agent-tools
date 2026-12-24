@@ -14,6 +14,7 @@ import { listMonitorsTool } from "./tools/list-monitors";
 export const uptimeKuma: HomeBoxConnector = {
   service: "uptime-kuma",
   label: "Uptime Kuma",
+  about: "whether websites and services are up",
   runsOn: "home-box",
   fields,
   find: { addressOn: (host) => `http://${host}:3001`, isAt: isKuma },

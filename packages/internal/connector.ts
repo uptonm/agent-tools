@@ -42,6 +42,8 @@ export type RunsOn = "hosted" | "home-box";
 export interface Connector {
   readonly service: Service;
   readonly label: string;
+  /** What it's for, in a few plain words. Agents with many tools find them by it. */
+  readonly about: string;
   readonly runsOn: RunsOn;
   /** What the user types in. With a `connection`, only settings. */
   readonly fields: ConnectorFields;

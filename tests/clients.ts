@@ -25,20 +25,46 @@ const decodeHtml = (html: string) =>
 export const visible = (page: string) =>
   decodeHtml(page.replace(/<script.*?<\/script>|<!--.*?-->/gs, ""));
 
-/** The first form on a page that contains every marker: its HTML, and its hidden fields. */
+const attribute = (tag: string, name: string) =>
+  decodeHtml(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "");
+
+/** What a browser sends for a form that nobody has filled in. */
+const untouched = (form: string) =>
+  [...form.matchAll(/<input[^>]*>|<select[^>]*>.*?<\/select>/gs)]
+    .map(([field]) => field)
+    .filter((field) => attribute(field, "name"))
+    .filter(
+      (field) => !/ type="checkbox"/.test(field) || / checked=/.test(field),
+    )
+    .map((field) => {
+      const chosen =
+        field.match(/<option[^>]* selected=[^>]*>/) ??
+        field.match(/<option[^>]*>/);
+      return [
+        attribute(field, "name"),
+        attribute(chosen?.[0] ?? field, "value"),
+      ] as const;
+    });
+
+/** The first form on a page that contains every marker: where it goes, what it sends, and its hidden fields. */
 export function findForm(page: string, ...markers: string[]) {
   const forms = page.match(/<form.*?<\/form>/gs) ?? [];
   const html = forms.find((form) =>
     markers.every((marker) => form.includes(marker)),
   );
   if (!html) throw new Error(`No form with ${markers.join(" and ")}.`);
-  const attribute = (tag: string, name: string) =>
-    decodeHtml(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "");
   const hidden = [...html.matchAll(/<input[^>]*type="hidden"[^>]*>/g)].map(
     ([input]) => [attribute(input, "name"), attribute(input, "value")] as const,
   );
-  return { action: attribute(html, "action"), hidden };
+  return {
+    action: attribute(html, "action"),
+    untouched: untouched(html),
+    hidden,
+  };
 }
+
+/** What somebody fills in. `undefined` is a box they untick. */
+export type Fields = Record<string, string | File | undefined>;
 
 /** Everything that talks to the hosted app: machines, browsers and agents. */
 export async function createClients(stack: LocalStack) {
@@ -140,15 +166,15 @@ export async function createClients(stack: LocalStack) {
       async submit(
         path: string,
         marker: string | string[],
-        fields: Record<string, string | File> = {},
+        fields: Fields = {},
       ) {
         const page = await (await open(path)).text();
+        const form = findForm(page, ...[marker].flat());
         const body = new FormData();
-        for (const [name, value] of findForm(page, ...[marker].flat()).hidden) {
-          body.append(name, value);
-        }
+        for (const [name, value] of form.untouched) body.append(name, value);
         for (const [name, value] of Object.entries(fields)) {
-          body.append(name, value);
+          if (value === undefined) body.delete(name);
+          else body.set(name, value);
         }
         return { body, response: await open(path, { method: "POST", body }) };
       },

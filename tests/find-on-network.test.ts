@@ -5,7 +5,7 @@ import { catalog } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { buildEditedCli, startServe } from "./cli-binary";
-import { createClients, visible } from "./clients";
+import { createClients, type Fields, visible } from "./clients";
 import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
@@ -77,7 +77,7 @@ beforeEach(async () => {
 /** Fills in a form on the Connectors page. Returns what the page then shows, and its address. */
 async function submit(
   marker: string | string[],
-  fields: Record<string, string> = {},
+  fields: Fields = {},
   from = "/connectors",
 ) {
   const browser = clients.createBrowser(OWNER);
@@ -88,7 +88,7 @@ async function submit(
 }
 
 const find = (label: string) => submit(`>Find ${label} on my network<`);
-const save = (service: string, fields: Record<string, string>, from?: string) =>
+const save = (service: string, fields: Fields, from?: string) =>
   submit([`value="${service}"`, ">Save<"], fields, from);
 const signIn = (address: string, fields: Record<string, string>, from = "") =>
   submit([`value="${address}"`, ">Sign in and save<"], fields, from);
@@ -241,7 +241,7 @@ test("a switch can be turned off again", async () => {
   const address = beszel.address;
   await save("beszel", { address, acceptSelfSigned: "yes" });
   expect(await savedFields()).toEqual(["acceptSelfSigned", "address"]);
-  await save("beszel", { address });
+  await save("beszel", { acceptSelfSigned: undefined });
   expect(await savedFields()).toEqual(["address"]);
 });
 
