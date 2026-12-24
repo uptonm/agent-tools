@@ -16,8 +16,7 @@ Agents that work on the same task write to each other, and to you. Only what nee
 | A question | A message to you that asks nothing | What agents write to each other |
 | A conversation that stopped | Who waits for an agent that isn't awake | Finished conversations |
 
-- A question has two to four answers to tap.
-- **It says what happens if you don't answer:** the agent waits, or picks one itself at a time it names.
+- **A question has two to four answers to tap.** It says what happens without one: the agent waits, or picks one at a time it names.
 
 ## A question isn't an approval
 
@@ -38,13 +37,14 @@ While it works, its next call to Agent Tools tells it. If it isn't awake:
 
 | Agent | What wakes it | How soon |
 | --- | --- | --- |
-| **T3 Code** | Agent Tools writes in its thread | At once, if T3 Code is running. You renew its sign-in every 30 days |
-| **Claude** | Agent Tools starts a scheduled task that you set up once | Soon. It's a new session, never a chat you have open. Anthropic calls this a preview |
+| **T3 Code** | Agent Tools writes in its thread | At once, if T3 Code is running |
+| **Claude on Boris** | Agent Tools starts it, over Home Connection | At once, after you've set it up |
+| **Claude elsewhere** | Nothing. A scheduled task could, but Agent Tools couldn't stop it | When it next uses Agent Tools |
 | **ChatGPT** | Only its own timer | Within an hour on a paid plan, a day on the free one |
 | **Muse** | Only its own timer | When that runs |
 
-- Only a question or your own words wake an agent. That counts toward its daily limit from [starting-work](../starting-work/spec.md).
-- The wake-up only says that there's a message. The agent fetches the text, which is marked as data.
+- **Your words have no limit.** Another agent's question only wakes one that already worked on this task, and counts toward its [daily limit](../starting-work/spec.md).
+- The wake-up carries no text. The agent fetches it, marked as data.
 - The page says who a message waits for, when that agent last looked, and whether anything can wake it.
 
 ## When agents get nowhere
@@ -55,29 +55,30 @@ After **10 messages** with no progress on the task, the conversation stops. You 
 
 - **An agent's words stand in a box,** as in Approvals today. What has no box is from Agent Tools or from you.
 - **"Mike said" gets a note below it:** whether you wrote anything there, and what each of the two may do. The note goes by words, so it can miss one.
-- **No agent gets more through another than it has itself.** Say Muse may only look in Linear, and T3 Code may change things there. If T3 Code reads a message from Muse and then wants to change something in Linear for that task, it asks you, even on Allow. This is the real protection.
+- **No agent gets more through another than it has itself.** Say Muse may only look in Linear. If T3 Code reads a message from Muse and then wants to change something there for that task, it asks you, even on Allow. This is the real protection.
 - **The approval shows what the agent read before it asked.** That's no proof that it's the reason.
 
 ## Notifications
 
 **The website sends them itself.** That's free, needs no other app, and reaches the lock screen. A tap opens the exact question or request.
 
-- Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. On or off for each device is the only setting.
+- Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Each device has one switch.
 - One comes for an approval, a question or a stopped conversation. The first makes a sound. Until you've looked, more come without one.
 - The title is from Agent Tools and starts with "Question", "Approval" or "Stopped". An agent's words are in quotes.
 - **It has no buttons.** An iPhone doesn't show them for a website. Approving from the lock screen needs your own app.
 - If they stop getting through, Approvals says so.
 
-**Not Discord:** agents post there with the same bot, so a post that looks like an approval could be from one of them. Its links also open a browser instead of the app on your Home Screen.
+**Not Discord:** agents post there with the same bot, so a post that looks like an approval could be from one of them. Its links also open a browser, not the app on your Home Screen.
 
 ## What this doesn't solve
 
 - A message can carry what an agent read in your mail to one that may not look there.
 - What agents tell each other elsewhere doesn't show up here.
-- **An agent that uses the CLI on Boris counts as you,** so none of this holds it back.
+- **An agent that uses the CLI on Boris counts as you,** so none of this holds it back. Question 2 in [starting-work](../starting-work/questions.md) ends that for T3 Code.
 
 ## Not decided yet
 
 - What counts as progress. [Tasks](../tasks/spec.md) says that.
 - Whether 10 is right. It's a guess.
+- Whether a run that failed notifies you too. I'd say yes.
 - Whether later notifications stay silent on your iPhone. I'd try that first.
