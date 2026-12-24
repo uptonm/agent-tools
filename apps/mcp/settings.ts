@@ -6,7 +6,10 @@ const settingsSchema = z.object({
     .base64()
     .transform((value) => Buffer.from(value, "base64"))
     .refine((key) => key.length === 32, "Must be 32 bytes, in base64."),
+  /** The name that everything of the owner's is saved and encrypted under. It never changes. */
   OWNER_USER_ID: z.string().startsWith("user_"),
+  /** Who the owner is at Clerk's production instance. auth/clerk.ts says when it counts. */
+  CLERK_OWNER_ID: z.string().trim().optional(),
   CLERK_CLI_CLIENT_ID: z.string().min(1),
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
   /** The host name this app is live on. Vercel sets it, unless that's turned off in the project. */
