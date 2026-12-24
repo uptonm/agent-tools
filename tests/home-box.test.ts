@@ -6,12 +6,15 @@ import {
   setSystemTime,
   test,
 } from "bun:test";
+import { createHash, randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import {
-  HOME_BOX_PATH,
   type HomeBoxAsk,
+  homeBoxPathOf,
+  openRequest,
+  seal,
   sealRequest,
 } from "@agent-tools/internal";
 import { Pool } from "pg";
@@ -21,6 +24,7 @@ import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
+import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { startLocalStack } from "./local-stack";
@@ -52,10 +56,20 @@ const trigger = (...flags: string[]) =>
     ...flags,
   );
 const saveAssistant = (fields: Record<string, string>) =>
-  createBrowser(OWNER).submit("/connectors", 'value="assistant"', {
+  clients.saveSettings(createBrowser(OWNER), "assistant", {
     address: assistant.address,
     ...fields,
   });
+/** Signs in at a fake Home Assistant. Returns what the Connectors page then says. */
+const connectAssistant = ({ signIn } = assistant) =>
+  clients.connect(createBrowser(OWNER), "Home Assistant", signIn.approve);
+const disconnectAssistant = async () => {
+  const { response } = await createBrowser(OWNER).submit(
+    "/connectors",
+    ">Disconnect Home Assistant<",
+  );
+  return readPage(response.headers.get("location") ?? "");
+};
 /** A page's HTML, without the marks React puts between pieces of text. */
 async function readPage(path = "/home-box"): Promise<string> {
   const page = await createBrowser(OWNER).open(path);
@@ -98,7 +112,10 @@ const homeBoxToken = async (token: string) =>
   ).json();
 
 /** What `serve` answers to a request that skips the hosted app. */
-async function askServe(body: string, path = HOME_BOX_PATH) {
+async function askServe(
+  body: string,
+  path: string = homeBoxPathOf({ kind: "hello" }),
+) {
   const url = `http://127.0.0.1:${serve.port}${path}`;
   const response = await fetch(url, { method: "POST", body });
   const text = await response.text();
@@ -135,16 +152,19 @@ beforeEach(() => {
   cloudflare.seen.length = 0;
   assistant.calls.length = 0;
   assistant.state.delayMs = 0;
+  assistant.signIn.state.expiresIn = 1800;
 });
 
 test("before setup, home lab calls say what's missing", async () => {
   await serve.waitFor(`Not the home box yet. Choose it on ${stack.app}`);
   expect((await getConfig()).stderr).toBe(
-    "missing_key: No assistant address yet. Add it on the Connectors page.\n",
+    "missing_key: Home Assistant isn't connected. Connect it on the Connectors page.\n",
   );
-  await saveAssistant({ token: ASSISTANT_TOKEN });
-  expect((await getConfig()).stderr).toBe(
-    "missing_key: No home box yet. Set it up on the Home box page.\n",
+  expect(await connectAssistant()).toContain("No assistant address yet.");
+  await saveAssistant({});
+  // Before the user goes and signs in for nothing.
+  expect(await connectAssistant()).toContain(
+    "No home box yet. Set it up on the Home box page.",
   );
 });
 
@@ -205,7 +225,9 @@ test("setup knows Cloudflare Access by its refusal too", async () => {
 });
 
 test("a call goes to the device and back, over the CLI and MCP, and leaves no keys behind", async () => {
-  const page = await setUp();
+  await setUp();
+  expect(await connectAssistant()).toContain("Home Assistant is connected.");
+  const page = await readPage();
   expect(page).toContain("<h2>Online</h2>");
   expect(page).toContain("same version as this app");
   expect(page).toContain("1 answering");
@@ -243,7 +265,7 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
     cloudflare.seen.map(({ body }) => Buffer.from(body, "base64").toString());
   expect(cloudflare.seen.length).toBeGreaterThan(2);
   expect(serve.output()).toContain("assistant_trigger_automation ok");
-  for (const secret of [ASSISTANT_TOKEN, ours, "automation.morning"]) {
+  for (const secret of [ACCESS, REFRESH, ours, "automation.morning"]) {
     expect(readable).not.toContain(secret);
     expect(serve.output()).not.toContain(secret);
   }
@@ -258,13 +280,18 @@ test("a call goes to the device and back, over the CLI and MCP, and leaves no ke
 test.each(HOME_LAB_CASES)(
   "every $service tool works through the box",
   async ({ start, ...rest }) => {
-    const { fields, stop } = await start();
-    await checkConnectorCase(clients, database, { ...rest, fields });
+    const { stop, ...device } = await start();
+    // Its check starts and ends without a sign-in.
+    if (rest.service === "assistant") await disconnectAssistant();
+    await checkConnectorCase(clients, database, { ...rest, ...device });
     for (const secret of rest.secrets) {
       expect(serve.output()).not.toContain(secret);
     }
     await stop();
-    if (rest.service === "assistant") await saveAssistant({});
+    if (rest.service === "assistant") {
+      await saveAssistant({});
+      await connectAssistant();
+    }
   },
   60_000,
 );
@@ -304,6 +331,81 @@ test("a sound file goes through the box to a speaker, and nowhere else", async (
   expect(kept).not.toContain("dinner is ready");
   expect(kept).not.toContain(sound.toString("base64").slice(0, 24));
 }, 30_000);
+
+test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {
+  await disconnectAssistant();
+  assistant.signIn.state.expiresIn = 60;
+  await connectAssistant();
+  const before = assistant.signIn.asked.refresh;
+  assistant.signIn.state.expiresIn = 1800;
+  expect((await getConfig()).stderr).toBe("");
+  expect((await getConfig()).stderr).toBe("");
+  expect(assistant.signIn.asked.refresh).toBe(before + 1);
+
+  const { token } = await homeBoxToken(await box.token());
+  const asks = cloudflare.seen.map(({ body }) => openRequest(token, body)?.ask);
+  const holding = (secret: string) =>
+    new Set(
+      asks
+        .filter((ask) => JSON.stringify(ask).includes(secret))
+        .map((ask) => ask?.kind),
+    );
+  expect(holding(REFRESH)).toEqual(new Set(["sign-in"]));
+  expect(holding(ACCESS)).toContain("call");
+  expect(serve.output()).toContain("sign-in assistant exchange ok");
+  expect(serve.output()).toContain("sign-in assistant refresh ok");
+  expect(serve.output()).not.toContain("fake-assistant-");
+});
+
+test("a sign-in only goes to the address it was made at", async () => {
+  const other = startFakeHomeAssistant();
+  await saveAssistant({ address: other.address });
+  assistant.seen.length = 0;
+  expect((await getConfig()).stderr).toBe(
+    "unauthorized: The Home Assistant address changed since you connected. Connect it again on the Connectors page.\n",
+  );
+  expect(other.seen).toEqual([]);
+  expect(assistant.seen).toEqual([]);
+
+  // It ends where it was made.
+  expect(await disconnectAssistant()).toContain(
+    "Home Assistant is disconnected.",
+  );
+  expect(other.seen).toEqual([]);
+  expect(assistant.seen).toEqual(["/manifest.json", "/auth/revoke"]);
+  await other.stop();
+  await saveAssistant({});
+  await connectAssistant();
+});
+
+test("a box that's offline can't end a sign-in, so it stays", async () => {
+  cloudflare.state.tunnel = "down";
+  expect(await disconnectAssistant()).toContain(
+    "Still connected. Home box offline: its Cloudflare Tunnel is down.",
+  );
+  // Nobody is sent to sign in for nothing.
+  expect(await connectAssistant()).toContain("Home box offline");
+  cloudflare.state.tunnel = "up";
+  expect((await getConfig()).stderr).toBe("");
+});
+
+test("an app from before sign-ins still gets its answers", async () => {
+  const { token } = await homeBoxToken(await box.token());
+  // Written out, so that changing the format shows up here.
+  const saved = { address: assistant.address, token: ASSISTANT_TOKEN };
+  const about = { userId: OWNER, service: "assistant", saved };
+  const tool = "assistant_get_config";
+  for (const ask of [
+    { kind: "hello" },
+    { kind: "check", ...about },
+    { kind: "call", ...about, tool, effect: "read", input: {} },
+  ]) {
+    const request = { id: randomUUID(), sentAt: Date.now(), ask };
+    const key = createHash("sha256").update(token).digest();
+    const body = seal(key, "home box request", JSON.stringify(request));
+    expect((await askServe(body, "/v1/ask")).status).toBe(200);
+  }
+});
 
 test("only the chosen machine gets the token", async () => {
   expect(await homeBoxToken(await laptop.token())).toEqual({ token: null });
@@ -398,7 +500,7 @@ test("serve can't be reached from another machine", async () => {
     .flat()
     .filter((each) => each && !each.internal && each.family === "IPv4");
   if (!address) return;
-  const url = `http://${address.address}:${serve.port}${HOME_BOX_PATH}`;
+  const url = `http://${address.address}:${serve.port}${homeBoxPathOf({ kind: "hello" })}`;
   await expect(fetch(url, { method: "POST" })).rejects.toThrow();
 });
 
@@ -523,13 +625,15 @@ test("a self-signed certificate works only once it's accepted", async () => {
     cert: stack.clerk.certificate,
   });
   await saveAssistant({ address: secure.address });
-  expect((await getConfig()).stderr).toBe(
-    "upstream: Home Assistant's certificate isn't trusted. If it's self-signed, accept that on the Connectors page.\n",
+  expect(await connectAssistant(secure)).toContain(
+    "Home Assistant's certificate isn't trusted. If it's self-signed, accept that on the Connectors page.",
   );
   await saveAssistant({ address: secure.address, acceptSelfSigned: "yes" });
+  expect(await connectAssistant(secure)).toContain("is connected.");
   expect((await getConfig()).stderr).toBe("");
   await secure.stop();
   await saveAssistant({});
+  await connectAssistant();
 });
 
 test("an older box says so, and still runs the tools it has", async () => {
@@ -537,6 +641,15 @@ test("an older box says so, and still runs the tools it has", async () => {
     const path = join(repo, "packages/assistant/index.ts");
     const source = await Bun.file(path).text();
     await Bun.write(path, source.replace(/triggerAutomationTool,?(?! )/, ""));
+    // It knew one path, and refused the others.
+    const servePath = join(repo, "apps/cli/serve/index.ts");
+    const serveSource = await Bun.file(servePath).text();
+    const knowsOne = serveSource.replace(
+      "!HOME_BOX_PATHS.has(pathname)",
+      'pathname !== "/v1/ask"',
+    );
+    expect(knowsOne).not.toBe(serveSource);
+    await Bun.write(servePath, knowsOne);
   });
   await serve.stop();
   serve = await startServe(older, { home: box.home, port: serve.port });
@@ -547,6 +660,10 @@ test("an older box says so, and still runs the tools it has", async () => {
   );
   expect(await readPage()).toContain(
     "The home box runs an older CLI than this app.",
+  );
+  // It has no steps of a sign-in, and says that instead of failing on them.
+  expect(await disconnectAssistant()).toContain(
+    "Still connected. The home box runs an older agent-tools CLI than this app. Update it and restart agent-tools serve.",
   );
   await serve.stop();
   serve = await startServe(clients.cli, { home: box.home, port: serve.port });

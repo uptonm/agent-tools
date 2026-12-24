@@ -1,6 +1,7 @@
 import type { ConnectorCase } from "./connector-cases";
 import { BESZEL_EMAIL, BESZEL_PASSWORD, startFakeBeszel } from "./fake-beszel";
-import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
+import { startFakeHomeAssistant } from "./fake-home-assistant";
+import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
 import {
   KUMA_PASSWORD,
   KUMA_SLUG,
@@ -17,6 +18,7 @@ import { unifiCases } from "./unifi-cases";
 
 interface FakeDevice {
   fields: Record<string, string>;
+  connect?: ConnectorCase["connect"];
   stop(): Promise<void>;
 }
 
@@ -33,10 +35,12 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
   {
     service: "assistant",
     start() {
-      const { address, stop } = startFakeHomeAssistant();
-      return { fields: { address, token: ASSISTANT_TOKEN }, stop };
+      const { address, signIn, stop } = startFakeHomeAssistant();
+      const approve = (page: URL) =>
+        Object.fromEntries(signIn.approve(page).searchParams);
+      return { fields: { address }, connect: { approve }, stop };
     },
-    secrets: [ASSISTANT_TOKEN],
+    secrets: [ACCESS, REFRESH],
     privateText: ["door-code-4711"],
     calls: {
       assistant_list_states: { domain: "light" },

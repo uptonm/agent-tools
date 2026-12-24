@@ -276,15 +276,14 @@ If Cloudflare refuses the service token although it's right, look at **Security*
 
 ## Home Assistant
 
-It runs on the home box, so set that up first.
+It runs on the home box, so set that up first, and update the box if the Home box page says it's older. There's no key to copy and nothing to register. A token that you saved here before keeps working until you connect.
 
-| Field                            | Where it comes from                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------- |
-| address                          | `home` has it: `url`, under `assistant`. The box has to be able to reach it                 |
-| access token                     | `home` has it, as a secret: `assistant:token`. With a new one you can revoke this one alone |
-| accept a self-signed certificate | Only for an `https://` address with a certificate that you made yourself                    |
+1. On [Connectors](https://tools.uptonm.dev/connectors), under **Home Assistant**, open **Settings** and enter the address. `home` has it: `url`, under `assistant`. Both the home box and the browser you're using have to be able to open it, so do this at home.
+2. Turn on **accept a self-signed certificate** only for an `https://` address with a certificate that you made yourself. Select **Save**.
+3. Select **Connect Home Assistant** and sign in there. The tools can then do whatever that user can. Changing a state, templates and the error log need an administrator.
+4. If you had made a token in Home Assistant just for this, delete it once the page says that it works: your profile, **Security**, **Long-lived access tokens**. Leave the one that `home` uses.
 
-To make a token: in Home Assistant, open your profile, **Security**, **Long-lived access tokens**, and select **Create token**. It can do everything its user can.
+Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at.
 
 ## Beszel
 

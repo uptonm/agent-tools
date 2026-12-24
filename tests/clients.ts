@@ -25,11 +25,13 @@ const decodeHtml = (html: string) =>
 export const visible = (page: string) =>
   decodeHtml(page.replace(/<script.*?<\/script>|<!--.*?-->/gs, ""));
 
-/** The first form on a page that contains `marker`: its HTML, and its hidden fields. */
-export function findForm(page: string, marker: string) {
+/** The first form on a page that contains every marker: its HTML, and its hidden fields. */
+export function findForm(page: string, ...markers: string[]) {
   const forms = page.match(/<form.*?<\/form>/gs) ?? [];
-  const html = forms.find((form) => form.includes(marker));
-  if (!html) throw new Error(`No form with ${marker}.`);
+  const html = forms.find((form) =>
+    markers.every((marker) => form.includes(marker)),
+  );
+  if (!html) throw new Error(`No form with ${markers.join(" and ")}.`);
   const attribute = (tag: string, name: string) =>
     decodeHtml(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1] ?? "");
   const hidden = [...html.matchAll(/<input[^>]*type="hidden"[^>]*>/g)].map(
@@ -120,15 +122,15 @@ export async function createClients(stack: LocalStack) {
     }
     return {
       open,
-      /** Fills in and sends the first form that contains `marker`. */
+      /** Fills in and sends the first form that contains `marker`, or each of several. */
       async submit(
         path: string,
-        marker: string,
+        marker: string | string[],
         fields: Record<string, string | File> = {},
       ) {
         const page = await (await open(path)).text();
         const body = new FormData();
-        for (const [name, value] of findForm(page, marker).hidden) {
+        for (const [name, value] of findForm(page, ...[marker].flat()).hidden) {
           body.append(name, value);
         }
         for (const [name, value] of Object.entries(fields)) {
@@ -177,6 +179,13 @@ export async function createClients(stack: LocalStack) {
     return response.text();
   }
 
+  /** Saves what the user types in for a connector. */
+  const saveSettings = (
+    browser: Browser,
+    service: string,
+    fields: Record<string, string>,
+  ) => browser.submit("/connectors", [`value="${service}"`, ">Save<"], fields);
+
   /** Presses Connect and returns where the browser is sent. */
   async function pressConnect(
     browser: Browser,
@@ -210,6 +219,26 @@ export async function createClients(stack: LocalStack) {
     const query = new URLSearchParams(answer);
     const back = await browser.open(`/connectors/${service}/callback?${query}`);
     const page = await browser.open(back.headers.get("location") ?? "");
+    return visible(await page.text());
+  }
+
+  /** Goes through Connect, or Reconnect, as a user does. Returns what the Connectors page then says. */
+  async function connect(
+    browser: Browser,
+    label: string,
+    approve: (page: URL) => URL,
+  ): Promise<string> {
+    const before = await (await browser.open("/connectors")).text();
+    const isAgain = before.includes(`>Reconnect ${label}<`);
+    const button = isAgain ? "Reconnect" : "Connect";
+    let next = await pressConnect(browser, label, button);
+    // It stays here when something is wrong before the service's page.
+    if (next.origin !== stack.app) {
+      const { pathname, search } = approve(next);
+      const back = await browser.open(pathname + search);
+      next = new URL(back.headers.get("location") ?? "", stack.app);
+    }
+    const page = await browser.open(next.pathname + next.search);
     return visible(await page.text());
   }
 
@@ -250,7 +279,9 @@ export async function createClients(stack: LocalStack) {
   return {
     cli,
     comeBack,
+    saveSettings,
     pressConnect,
+    connect,
     saveLinearApp,
     connectLinear,
     setUpLinear,
