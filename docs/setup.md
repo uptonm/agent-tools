@@ -644,7 +644,7 @@ Agent Tools will share the Clerk app of the other sites. What changes for you, o
 1. Sign in again, once in each browser. If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**. From then on, **Sign out** in Agent Tools signs you out of the other sites too, because they share the sign-in.
 2. **Your machines need nothing.** Each has a token of Agent Tools' own, which has nothing to do with Clerk. The same goes for the one that runs Home Connection. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
 3. Let each agent in again: in Muse, Claude or ChatGPT, remove Agent Tools, then [connect it](#connect-one) as before. Until then it only gets an error, and doesn't ask you by itself.
-4. On the [Agents page](https://tools.uptonm.dev/agents), a new one is under **Waiting for you**, and can't use anything yet. Select **Allow**: it then has the defaults, not the levels that you chose for its old entry. Open the old entry and select **Disconnect**. An agent that describes itself in a document, as Claude does, keeps its entry and its levels, and needs no **Allow**.
+4. On the [Agents page](https://tools.uptonm.dev/agents), a new one is under **Waiting for you**, and can't use anything yet. Select **Allow**: it then has the defaults, not the levels that you chose for its old entry. If there's an old entry, open it and select **Disconnect**. An agent that works and isn't under **Waiting for you** kept its entry and its levels, and needs nothing.
 
 Everything you saved stays: connectors, keys, Home Connection and the activity.
 
@@ -659,7 +659,7 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 1. In [Clerk's dashboard](https://dashboard.clerk.com), in the app `uptonm.dev`, with **Production** picked: do [Let agents sign in](#let-agents-sign-in). Under **OAuth applications**, delete `Agent Tools CLI` if it's there: machines don't sign in at Clerk any more, and its tokens could count as an agent's. In **Settings** there, turn on **Include Audience**. Clerk's test of the server fails until the move is done.
 2. Has the shared app an older secret key that's going to be deleted? **Delete it there first.** Vercel can't show which key is in `CLERK_SECRET_KEY`, and `Clerk: right.` only says that it's a valid one. Once the old key is gone, that can only be the new one. Otherwise signing in could break on the day somebody deletes the old key.
 3. In Vercel, check that both secret keys are there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. **Compare it with the dashboard:** the deploy only checks that this user exists, and whoever it is gets in. Add `NEXT_PUBLIC_CLERK_SIGN_IN_URL` with an empty value. Neither counts yet.
-4. In Clerk's dashboard, under **Users**, make a second user, only to see that others stay out. It needs an email address that you can read, because nobody can sign up by themselves in that app. Delete it afterwards.
+4. In Clerk's dashboard, under **Users**, make a second user, only to see that others stay out. It needs an email address that you can read, without a `+`, because nobody can sign up by themselves in that app. If Clerk's form doesn't take an email address, invite a second Google account of yours under **Invitations** instead, and accept with Google. Delete the user afterwards.
 
 **On the day.** Nothing may be merged until the end, and no deploy may be running.
 
@@ -691,4 +691,4 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 2. **Before anything is merged,** put the two old values back, and set `NEXT_PUBLIC_CLERK_SIGN_IN_URL` to an empty value, which counts as missing. An agent can do that, but Vercel doesn't let it delete a setting without a person's approval. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
 3. **After a rollback, merges look fine and don't go live.** So deploy once more as in step 3, and make that one live with `vercel promote`. From then on, merges go live again.
 
-**Once it has run well for a while,** delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID` in Vercel. Then delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, and `giveClerkItsKey` and `CLERK_CLI_CLIENT_ID` in `settings.ts`.
+**Once it has run well for a while,** delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID` in Vercel. Then delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.
