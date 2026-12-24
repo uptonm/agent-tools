@@ -72,6 +72,7 @@
         "@agent-tools/linear": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
         "@agent-tools/tts": "workspace:*",
+        "@agent-tools/unifi": "workspace:*",
         "@agent-tools/uptime-kuma": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
       },
@@ -131,6 +132,13 @@
         "zod": "4.6.7",
       },
     },
+    "packages/unifi": {
+      "name": "@agent-tools/unifi",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
+      },
+    },
     "packages/uptime-kuma": {
       "name": "@agent-tools/uptime-kuma",
       "dependencies": {
@@ -158,6 +166,7 @@
         "@agent-tools/internal": "workspace:*",
         "@agent-tools/linear": "workspace:*",
         "@agent-tools/spotify": "workspace:*",
+        "@agent-tools/unifi": "workspace:*",
         "@agent-tools/uptime-kuma": "workspace:*",
         "@agent-tools/vercel": "workspace:*",
         "@modelcontextprotocol/sdk": "1.32.3",
@@ -199,6 +208,8 @@
     "@agent-tools/tests": ["@agent-tools/tests@workspace:tests"],
 
     "@agent-tools/tts": ["@agent-tools/tts@workspace:packages/tts"],
+
+    "@agent-tools/unifi": ["@agent-tools/unifi@workspace:packages/unifi"],
 
     "@agent-tools/uptime-kuma": ["@agent-tools/uptime-kuma@workspace:packages/uptime-kuma"],
 
