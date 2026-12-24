@@ -11,7 +11,6 @@ function run(code: string, env: Record<string, string | undefined>) {
       DATABASE_URL: "postgres://nobody@localhost:1/none",
       KEY_ENCRYPTION_KEY: Buffer.alloc(32).toString("base64"),
       OWNER_USER_ID: "user_owner",
-      CLERK_CLI_CLIENT_ID: "cli",
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: key,
       ...env,
     },

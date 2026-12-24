@@ -1,4 +1,5 @@
 import { tidyRequests } from "../../../db/approvals";
+import { tidyMachineRequests } from "../../../db/machine-requests";
 
 /**
  * Vercel calls this once a day: see vercel.json. Requests are also tidied
@@ -7,5 +8,6 @@ import { tidyRequests } from "../../../db/approvals";
  */
 export async function GET(): Promise<Response> {
   await tidyRequests();
+  await tidyMachineRequests();
   return new Response(null, { status: 204 });
 }

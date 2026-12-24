@@ -1,10 +1,9 @@
 import { parsePublishableKey } from "@clerk/shared/keys";
 import { z } from "zod";
-import { AGENT_SCOPE } from "./auth/mcp-address";
 import { clerkApi, settings, signInPage } from "./settings";
 
 /**
- * Asks Clerk whether the keys, the owner and the CLI's client belong together.
+ * Asks Clerk whether the keys and the owner belong together.
  * The deploy runs it first, so when only half of them were changed, it stops
  * here and the site stays as it was. Otherwise, nobody could sign in. Prints
  * the names of settings, and never a value or what Clerk answered.
@@ -18,8 +17,6 @@ class Wrong extends Error {}
 const answerSchema = z.object({
   /** Clerk's API says why it refuses. */
   errors: z.array(z.object({ code: z.string() })).optional(),
-  /** So does its sign-in for apps, as OAuth wants it. */
-  error: z.string().optional(),
   /** The keys that it signs with. Every instance has its own. */
   keys: z.array(z.object({ kid: z.string() })).optional(),
 });
@@ -28,8 +25,8 @@ async function ask(address: string, init?: RequestInit) {
   const signal = AbortSignal.timeout(TIME_LIMIT_MS);
   const response = await fetch(address, { ...init, signal });
   // Fails for the page of a firewall, or of a server that's down.
-  const { errors, error, keys } = answerSchema.parse(await response.json());
-  return { isOk: response.ok, refusal: errors?.[0]?.code ?? error, keys };
+  const { errors, keys } = answerSchema.parse(await response.json());
+  return { isOk: response.ok, refusal: errors?.[0]?.code, keys };
 }
 
 /** The app can't run without these, whatever Clerk says. */
@@ -47,7 +44,6 @@ async function checkClerk(): Promise<void> {
   const {
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
     CLERK_OWNER_ID,
-    CLERK_CLI_CLIENT_ID,
     OWNER_USER_ID,
     VERCEL_PROJECT_PRODUCTION_URL,
   } = readSettings();
@@ -115,20 +111,7 @@ async function checkClerk(): Promise<void> {
     );
   }
 
-  // Starts a sign-in as the CLI does. Nobody goes on with it, so it runs out.
-  const cli = await ask(`${site}/oauth/device_authorization`, {
-    method: "POST",
-    body: new URLSearchParams({
-      client_id: CLERK_CLI_CLIENT_ID,
-      scope: AGENT_SCOPE,
-    }),
-  });
-  if (["invalid_client", "unauthorized_client"].includes(cli.refusal ?? "")) {
-    throw new Wrong(
-      "The CLI can't sign in with CLERK_CLI_CLIENT_ID. It needs an OAuth application of the same instance, with Public and Device authorization grant on.",
-    );
-  }
-  if (!user.isOk || !cli.isOk) throw new Error("No clear answer.");
+  if (!user.isOk) throw new Error("No clear answer.");
 }
 
 const problem = await checkClerk().then(

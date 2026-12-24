@@ -1,9 +1,8 @@
-import { hostname, platform } from "node:os";
+import { hostname } from "node:os";
 import { ToolError } from "@agent-tools/internal";
 import { readFlags } from "./args";
-import { signInWithClerk } from "./device-flow";
-import { getCliSignIn, registerMachine } from "./hosted-app";
-import { readLogin, saveLogin } from "./saved-login";
+import { readLogin } from "./saved-login";
+import { signIn } from "./sign-in";
 import { installSkill } from "./skill";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -29,23 +28,12 @@ async function chooseApp(given: string | undefined): Promise<string> {
 export async function login(argv: string[]): Promise<void> {
   const flags = readFlags(argv, { app: { type: "string" } });
   const app = await chooseApp(flags.app);
-
-  const clerkToken = await signInWithClerk(
-    await getCliSignIn(app),
-    (link, code) => {
-      console.log(`Open ${link}`);
-      // The link fills the code in, and then Clerk's page doesn't show it.
-      console.log(`If it asks for a code: ${code}`);
-      console.log("Waiting for you to approve...");
-    },
-  );
-  // Clerk's token is used once, here, and never saved.
   const name = hostname();
-  const token = await registerMachine(app, clerkToken, {
-    name,
-    system: platform(),
+  await signIn(app, name, (link, code) => {
+    console.log(`Open ${link}`);
+    console.log(`Check that the page shows this code: ${code}`);
+    console.log("Waiting for you to connect this machine...");
   });
-  await saveLogin({ app, token });
   console.log(`Signed in as ${name}.`);
   // The sign-in worked, whatever happens here. `agent-tools skill` says why it can't.
   const told = await installSkill().catch(() => []);

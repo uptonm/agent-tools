@@ -31,6 +31,7 @@
     "tests/linear-connect.test.ts": 33351,
     "tests/linear.test.ts": 114,
     "tests/logos.test.ts": 245,
+    "tests/machine-sign-in.test.ts": 19620,
     "tests/machine-tools.test.ts": 3669,
     "tests/modules.test.ts": 2,
     "tests/oauth.test.ts": 2845,

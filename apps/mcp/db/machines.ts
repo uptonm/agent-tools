@@ -1,24 +1,10 @@
-import { randomBytes } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "./client";
 import { hashOf } from "./hash";
 import { machines } from "./schema";
 
-/** Tells our own tokens from Clerk's. */
-const PREFIX = "atm_";
-export const isMachineToken = (token: string) => token.startsWith(PREFIX);
-
-/** Returns the machine's token. This is the only time it can be seen. */
-export async function addMachine(
-  userId: string,
-  machine: { name: string; system: string },
-): Promise<string> {
-  const token = `${PREFIX}${randomBytes(32).toString("base64url")}`;
-  await db()
-    .insert(machines)
-    .values({ userId, tokenHash: hashOf(token), ...machine });
-  return token;
-}
+/** Tells our own tokens from Clerk's. The CLI makes them. */
+export const isMachineToken = (token: string) => token.startsWith("atm_");
 
 /** Finds the machine a token belongs to, unless it was revoked, and marks it as seen. */
 export async function findMachine(token: string) {

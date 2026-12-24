@@ -46,16 +46,14 @@ Both use the production build and a real Postgres. Clerk and the services behind
 ## Set up the real thing
 
 1. **Clerk.** Create an application, turn on its production instance, and make that invite-only. Create your own user. [Production needs a domain you own](https://clerk.com/docs/guides/development/deployment/vercel). A development instance also works on `*.vercel.app`, which is enough to try it out.
-2. **Clerk, for the CLI.** Under OAuth applications, add one called `Agent Tools CLI`. Turn on **Public** and **Device authorization grant**, and allow the `profile` scope.
-3. **Vercel.** Create a project with `apps/mcp` as its root directory. Turn preview deployments off. Add Neon from the Vercel marketplace, connected to production only. That sets both `DATABASE_URL` settings.
-4. **Settings.** Add the rest of these to the Vercel project:
+2. **Vercel.** Create a project with `apps/mcp` as its root directory. Turn preview deployments off. Add Neon from the Vercel marketplace, connected to production only. That sets both `DATABASE_URL` settings.
+3. **Settings.** Add the rest of these to the Vercel project:
 
 | Setting                             | Value                                                                             |
 | ----------------------------------- | --------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | From Clerk's API keys page                                                        |
 | `CLERK_SECRET_KEY`                  | With a `pk_live_` key: from Clerk's API keys page                                 |
 | `CLERK_DEVELOPMENT_SECRET_KEY`      | With a `pk_test_` key: the same, from the development instance                    |
-| `CLERK_CLI_CLIENT_ID`               | Client ID of the OAuth application from step 2                                    |
 | `OWNER_USER_ID`                     | Your user ID in Clerk, `user_...`. All you save is kept under it: never change it |
 | `CLERK_OWNER_ID`                    | With a `pk_live_` key: your user ID at that instance. Only this user gets in      |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | Only if you sign in on a site of your own, not on Clerk's page: its address       |
@@ -65,7 +63,7 @@ Both use the production build and a real Postgres. Clerk and the services behind
 
 Leave **Enable access to System Environment Variables** on, and give the project only one domain of your own. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself, and to accept only sign-ins that were made for it. Without it, they change no records, and no page opens. With a second domain, Vercel only names the shorter one, and the other isn't protected.
 
-5. **Deploys from GitHub.** Trust this repo's `main` branch to deploy, so no token has to be stored:
+4. **Deploys from GitHub.** Trust this repo's `main` branch to deploy, so no token has to be stored:
 
 ```sh
 vercel oidc-policies create --name agent-tools-main --project agent-tools --command deploy \
@@ -73,9 +71,9 @@ vercel oidc-policies create --name agent-tools-main --project agent-tools --comm
   --claim repository=uptonm/agent-tools --claim ref=refs/heads/main
 ```
 
-6. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy. The build first asks Clerk whether its settings belong together, and stops if they don't. The check alone is `bun run --cwd apps/mcp check-clerk`, with the settings in the environment.
-7. **Register the services' apps.** `docs/setup.md` says [how, and which settings to save](docs/setup.md#register-the-servers-apps). A service without them isn't offered. The build checks them too, and names the ones that are wrong. The check alone is `bun run --cwd apps/mcp check-apps`, with the settings in the environment.
-8. **Use it.** Open the app and connect Linear under Connectors. Then run:
+5. **Deploy.** Merge to `main`, or run `vercel deploy --prod` from the repo's root. Both create the tables. A changed setting only takes effect after a deploy. The build first asks Clerk whether its settings belong together, and stops if they don't. The check alone is `bun run --cwd apps/mcp check-clerk`, with the settings in the environment.
+6. **Register the services' apps.** `docs/setup.md` says [how, and which settings to save](docs/setup.md#register-the-servers-apps). A service without them isn't offered. The build checks them too, and names the ones that are wrong. The check alone is `bun run --cwd apps/mcp check-apps`, with the settings in the environment.
+7. **Use it.** Open the app and connect Linear under Connectors. Then run this, and open the link that `login` prints:
 
 ```sh
 bun run build:cli
@@ -103,7 +101,9 @@ The old version keeps serving while a migration runs, so write migrations that i
 
 `upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
 
-To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too.
+To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too. The same goes for a machine with v28 or older that is signed out: those signed in at Clerk, and now say that they're too old.
+
+A machine signs in without Clerk. It makes its own token and sends only a hash of it. The app answers with a code, and the owner compares it on the page `/device` and presses **Connect**. So a page on another site that shares the Clerk app can't let a machine in, and whoever sees the link or the code gets nothing from it.
 
 Coding agents find it through a short [skill file](apps/cli/skill/SKILL.md) that names the services and points to `--help`. `login` writes it for Claude Code and Codex, if they're on the machine, and `upgrade` keeps it current. `agent-tools skill` writes it again, for an agent you installed later. To opt out, delete the file: `upgrade` doesn't bring it back.
 

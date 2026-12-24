@@ -117,7 +117,7 @@ async function checkEverythingWorks() {
   const { rows: tables } = await database.query(
     "select table_name from information_schema.columns where column_name = 'user_id' and table_schema = 'public'",
   );
-  expect(tables).toHaveLength(10);
+  expect(tables).toHaveLength(11);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,
@@ -126,19 +126,19 @@ async function checkEverythingWorks() {
   }
 }
 
-/** The machines don't notice, but no one can sign in. */
+/** The machines don't notice, but no one can sign in, or connect another machine. */
 async function checkNobodyGetsIn() {
   for (const userId of [OWNER, "user_stranger"]) {
     const browser = clients.createBrowser(userId);
-    expect(await whereTo(browser)).toBe("/not-allowed");
-    const machine = await clients.createMachine();
-    const { exitCode } = await machine.login({ approvedBy: userId });
-    expect(exitCode).not.toBe(0);
+    for (const path of ["/machines", "/device"]) {
+      const { headers } = await browser.open(path);
+      expect(headers.get("location")).toBe("/not-allowed");
+    }
   }
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
 }
 
-/** What asks Clerk itself: a computer that signs in, and an agent. */
+/** Whoever comes new: a machine that the owner connects, and an agent, which asks Clerk. */
 async function checkSigningInWorks(name: string) {
   const machine = await clients.createSignedInMachine();
   expect((await machine.run("linear", "list-teams")).exitCode).toBe(0);
@@ -219,13 +219,11 @@ test("each part of the app has the key of its own instance, and never the other 
 
   // Nobody gets in without it.
   await stack.changeSettings({ CLERK_DEVELOPMENT_SECRET_KEY: undefined });
-  for (const path of ["/machines", "/connectors"]) {
+  for (const path of ["/machines", "/connectors", "/device"]) {
     const answer = await owner().open(path);
     expect(answer.status).toBe(500);
     expect(await answer.text()).not.toContain("Revoke");
   }
-  const machine = await clients.createMachine();
-  expect((await machine.login({ approvedBy: OWNER })).exitCode).not.toBe(0);
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
   expect(development.wrongKeys()).toBe(0);
 }, 60_000);

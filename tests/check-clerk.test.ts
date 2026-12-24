@@ -106,7 +106,6 @@ test("a move to the other instance that's only half made stops the deploy", asyn
   for (const [changes, says] of [
     [{ CLERK_OWNER_ID: undefined }, "CLERK_OWNER_ID isn't set"],
     [{ CLERK_OWNER_ID: OWNER }, "no user with the ID in CLERK_OWNER_ID"],
-    [{ CLERK_CLI_CLIENT_ID: "old" }, "with CLERK_CLI_CLIENT_ID"],
   ] as const) {
     expect(await check(production, changes)).toEqual(wrong(says));
   }

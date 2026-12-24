@@ -1,15 +1,27 @@
 import { newMachineSchema } from "@agent-tools/internal";
-import { signedOut } from "../../../auth/caller";
-import { ownerFromCliToken } from "../../../auth/clerk";
-import { addMachine } from "../../../db/machines";
+import { signedOut, tokenOf } from "../../../auth/caller";
+import { answerFor, askForMachine } from "../../../db/machine-requests";
+import { isMachineToken } from "../../../db/machines";
+import { networkOf } from "../../../network-of";
 
-/** Swaps the Clerk token from the CLI's sign-in for a token of the machine's own. */
+/**
+ * A machine asks to be connected, with the hash of the token that it made.
+ * Anyone may ask, and gets nothing but a code. Only the owner can connect it,
+ * on the page /device.
+ */
 export async function POST(request: Request): Promise<Response> {
-  const userId = await ownerFromCliToken(request);
-  if (!userId) return signedOut();
-
   const body = await request.json().catch(() => undefined);
   const machine = newMachineSchema.safeParse(body);
-  if (!machine.success) return new Response("Bad request", { status: 400 });
-  return Response.json({ token: await addMachine(userId, machine.data) });
+  const code =
+    machine.success && (await askForMachine(machine.data, networkOf(request)));
+  return code
+    ? Response.json({ code })
+    : new Response("Bad request", { status: 400 });
+}
+
+/** The machine asks what the owner answered. Only its own token gets that. */
+export async function GET(request: Request): Promise<Response> {
+  const token = tokenOf(request);
+  if (!token || !isMachineToken(token)) return signedOut();
+  return Response.json({ answer: await answerFor(token) });
 }

@@ -5,10 +5,12 @@ import {
   catalogSchema,
   cliDownloadSchema,
   cliReleaseSchema,
-  cliSignInSchema,
   connectorStatusesSchema,
   homeBoxTokenSchema,
-  machineTokenSchema,
+  type MachineAnswer,
+  machineAnswerSchema,
+  machineCodeSchema,
+  type NewMachine,
   ToolError,
   toolResultSchema,
 } from "@agent-tools/internal";
@@ -23,9 +25,14 @@ async function send<Schema extends z.ZodType>(
   app: string,
   path: string,
   schema: Schema,
-  options: { token?: string; body?: unknown; refusal?: string } = {},
+  options: {
+    token?: string;
+    body?: unknown;
+    refusal?: string;
+    timeoutMs?: number;
+  } = {},
 ): Promise<z.output<Schema>> {
-  const { token, body, refusal = SIGNED_OUT } = options;
+  const { token, body, refusal = SIGNED_OUT, timeoutMs = TIMEOUT_MS } = options;
   let response: Response;
   try {
     response = await fetch(new URL(path, app), {
@@ -35,7 +42,7 @@ async function send<Schema extends z.ZodType>(
         ...(token && { authorization: `Bearer ${token}` }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
     throw new ToolError("upstream", `${app} did not answer.`, { cause });
@@ -53,21 +60,32 @@ async function send<Schema extends z.ZodType>(
   return parsed.data;
 }
 
-export function getCliSignIn(app: string) {
-  return send(app, "/api/cli/sign-in", cliSignInSchema);
+/** From before /device. After a rollback, the app can be older than the CLI. */
+const TOO_NEW = "This agent-tools is newer than the app. Try again later.";
+
+/** Asks the owner to connect this machine. Returns the code that they compare. */
+export async function askToConnect(
+  app: string,
+  machine: NewMachine,
+): Promise<string> {
+  const { code } = await send(app, "/api/machines", machineCodeSchema, {
+    body: machine,
+    refusal: TOO_NEW,
+  });
+  return code;
 }
 
-export async function registerMachine(
-  app: string,
-  clerkToken: string,
-  machine: { name: string; system: string },
-): Promise<string> {
-  const { token } = await send(app, "/api/machines", machineTokenSchema, {
-    token: clerkToken,
-    body: machine,
-    refusal: "That account can't use this app.",
+/** What the owner answered. */
+export async function getMachineAnswer({
+  app,
+  token,
+}: SavedLogin): Promise<MachineAnswer> {
+  const { answer } = await send(app, "/api/machines", machineAnswerSchema, {
+    token,
+    refusal: TOO_NEW,
+    timeoutMs: 10_000,
   });
-  return token;
+  return answer;
 }
 
 export async function getCatalog(login: SavedLogin): Promise<CatalogTool[]> {

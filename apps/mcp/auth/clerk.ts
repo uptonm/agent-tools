@@ -82,11 +82,6 @@ const clerkHost = () => clerkInstance().frontendApi;
 
 export const clerkIssuer = () => `https://${clerkHost()}`;
 
-/** Where the CLI starts Clerk's device flow. */
-export function cliSignIn(): { issuer: string; clientId: string } {
-  return { issuer: clerkIssuer(), clientId: settings().CLERK_CLI_CLIENT_ID };
-}
-
 /** The names that a production instance of Clerk needs in our own domain, for signing in and its mail. */
 const CLERK_NAMES = [
   "clerk",
@@ -107,23 +102,6 @@ export function clerkHosts(): string[] {
     ...(domain ? CLERK_NAMES.map((name) => `${name}.${domain}`) : [host]),
     ...(page ? [page.hostname] : []),
   ];
-}
-
-/**
- * The owner, if the request carries a Clerk token from the CLI's sign-in.
- * Tokens issued to other apps are refused, so an agent can't swap its limited
- * grant for a machine, which has no limits.
- */
-export async function ownerFromCliToken(
-  request: Request,
-): Promise<string | undefined> {
-  const clerk = await clerkClient();
-  const state = await clerk.authenticateRequest(request, {
-    acceptsToken: "oauth_token",
-  });
-  const { clientId, userId } = state.toAuth();
-  const isCli = clientId === settings().CLERK_CLI_CLIENT_ID;
-  return isCli ? ownerIdFor(userId) : undefined;
 }
 
 /** A token that Clerk issued to an agent, after the owner approved it on Clerk's page. */
@@ -155,6 +133,7 @@ async function agentClientId(
   });
   checkAnswered(state.reason, state.message ?? "");
   const { clientId, userId } = state.toAuth();
+  // CLIs up to v28 signed in with this client. It never was an agent.
   const isAgent = clientId && clientId !== settings().CLERK_CLI_CLIENT_ID;
   return isAgent && ownerIdFor(userId) ? clientId : undefined;
 }

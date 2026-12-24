@@ -3,23 +3,18 @@ import { join } from "node:path";
 import { createFakeAgentSignIn } from "./fake-clerk-agents";
 
 /**
- * Stands in for Clerk's servers, so the real Clerk SDK and the real CLI run
- * against it. Follows Clerk's device flow docs. Everyone is `OWNER` unless a
- * test says otherwise. Agents sign in with `fake-clerk-agents.ts`.
+ * Stands in for Clerk's servers, so the real Clerk SDK runs against it.
+ * Everyone is `OWNER` unless a test says otherwise. Agents sign in with
+ * `fake-clerk-agents.ts`.
  */
 export const OWNER = "user_owner";
 /** Who the owner is at a production instance. Tests that sign in as OWNER sign in as this there. */
 export const CLERK_OWNER = "user_owner_in_production";
 /** The host name that the hosted app is told it's live on, in a zone of the fake Cloudflare's. */
 export const APP_HOST = "tools.example.com";
+/** What CLIs up to v28 signed in with. */
 export const CLI_CLIENT_ID = "fake-cli-client";
 export const SECRET_KEY = "sk_live_fake";
-
-interface Attempt {
-  userCode: string;
-  clientId: string;
-  state: "pending" | "denied" | "expired" | { approvedBy: string };
-}
 
 interface TokenOptions {
   format?: "jwt" | "opaque";
@@ -74,7 +69,6 @@ export function startFakeClerk(
   const { publicKey, privateKey } = newKeys();
   const strangerKey = newKeys().privateKey;
   let isDown = false;
-  const attempts = new Map<string, Attempt>();
   const opaqueTokens = new Map<
     string,
     { clientId: string; userId: string; audience?: string }
@@ -123,14 +117,6 @@ export function startFakeClerk(
     );
   }
 
-  function decide(userCode: string, state: Attempt["state"]): void {
-    const found = [...attempts.values()].find(
-      (attempt) => attempt.userCode === userCode,
-    );
-    if (!found) throw new Error(`No sign-in is waiting on ${userCode}.`);
-    found.state = state;
-  }
-
   /** Tells an app who signed in, if it asked for that. Clerk signs it with the key of its sessions. */
   const issueIdToken = (clientId: string, userId: string) =>
     signJwt({ typ: "JWT" }, { sub: idHere(userId), aud: clientId });
@@ -161,7 +147,7 @@ export function startFakeClerk(
     ],
   });
 
-  // What Clerk serves to browsers and to the CLI.
+  // What Clerk serves to browsers and agents.
   const { key, cert } = createCertificate(folder);
   const agents = createFakeAgentSignIn({
     issueToken: (clientId, userId, audience) =>
@@ -173,7 +159,7 @@ export function startFakeClerk(
     },
     certificate: cert,
   });
-  // To Clerk, the CLI is an app like the others.
+  // To Clerk, that was an app like the others.
   agents.addClient({ id: CLI_CLIENT_ID, name: "Agent Tools CLI" });
   const clerk = Bun.serve({
     hostname: "127.0.0.1",
@@ -184,77 +170,14 @@ export function startFakeClerk(
         const { origin } = new URL(url);
         return Response.json({
           issuer: origin,
-          device_authorization_endpoint: `${origin}/oauth/device_authorization`,
           token_endpoint: `${origin}/oauth/token`,
           ...agents.metadata(origin),
         });
       },
       "/.well-known/jwks.json": () => Response.json(publicKeys()),
       ...agents.routes,
-      "/oauth/device_authorization": {
-        async POST(request) {
-          const clientId = (await request.formData()).get("client_id");
-          if (clientId !== CLI_CLIENT_ID) {
-            return Response.json({ error: "invalid_client" }, { status: 401 });
-          }
-          const deviceCode = randomBytes(16).toString("hex");
-          const half = () => randomBytes(2).toString("hex").toUpperCase();
-          const userCode = `${half()}-${half()}`;
-          attempts.set(deviceCode, { userCode, clientId, state: "pending" });
-          const page = `${new URL(request.url).origin}/device`;
-          return Response.json({
-            device_code: deviceCode,
-            user_code: userCode,
-            verification_uri: page,
-            verification_uri_complete: `${page}?user_code=${userCode}`,
-            expires_in: 600,
-            // Clerk says 5. Shorter here, to keep the tests quick.
-            interval: 0.1,
-          });
-        },
-      },
       "/oauth/token": {
-        async POST(request) {
-          const form = await request.formData();
-          if (!form.has("device_code")) return agents.exchange(form);
-          const code = String(form.get("device_code"));
-          const attempt = attempts.get(code);
-          const refuse = (error: string) =>
-            Response.json({ error }, { status: 400 });
-          if (!attempt) return refuse("invalid_grant");
-          const { state, clientId } = attempt;
-          if (state === "pending") return refuse("authorization_pending");
-          attempts.delete(code);
-          if (state === "denied") return refuse("access_denied");
-          if (state === "expired") return refuse("expired_token");
-          return Response.json({
-            access_token: issueToken(clientId, state.approvedBy),
-            token_type: "Bearer",
-            expires_in: 86_400,
-            scope: "profile",
-          });
-        },
-      },
-      "/device": {
-        GET(request) {
-          const code = new URL(request.url).searchParams.get("user_code");
-          return new Response(
-            `<h1>Fake Clerk, for local testing</h1><form method="post">
-              <input name="code" value="${Bun.escapeHTML(code ?? "")}">
-              <button name="state" value="approve">Approve</button>
-              <button name="state" value="deny">Deny</button></form>`,
-            { headers: { "content-type": "text/html" } },
-          );
-        },
-        async POST(request) {
-          const form = await request.formData();
-          const isApproved = form.get("state") === "approve";
-          decide(
-            String(form.get("code")),
-            isApproved ? { approvedBy: OWNER } : "denied",
-          );
-          return new Response(isApproved ? "Approved" : "Denied");
-        },
+        POST: async (request) => agents.exchange(await request.formData()),
       },
       // Browsers share cookies between ports, so on localhost these also reach the app.
       "/sign-in": (request) => {
@@ -338,7 +261,6 @@ export function startFakeClerk(
     },
     issueToken,
     issueIdToken,
-    decide,
     sessionCookies,
     agents,
     /** Makes Clerk's API fail, or work again. */
