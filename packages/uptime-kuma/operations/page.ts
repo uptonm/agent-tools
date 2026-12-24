@@ -3,7 +3,7 @@ import { type Board, freshnessOf } from "./board";
 /** The status page itself. Without one, signed in, it is every monitor in one group. */
 export function getPage(board: Board) {
   const { slug, title, description, published, showCertificateExpiry } = board;
-  const { groups, incident, maintenances } = board;
+  const { groups, incidents, maintenances } = board;
   return {
     slug,
     title,
@@ -11,7 +11,9 @@ export function getPage(board: Board) {
     published,
     showCertificateExpiry,
     groups,
-    incident,
+    // Before 2.1 there was only ever one, and it keeps its place.
+    incident: incidents[0] ?? null,
+    incidents,
     maintenances,
     freshness: freshnessOf(board),
   };
@@ -19,7 +21,7 @@ export function getPage(board: Board) {
 
 export function listIncidents(board: Board) {
   return {
-    incidents: board.incident ? [board.incident] : [],
+    incidents: board.incidents,
     freshness: freshnessOf(board),
     ...(!board.isCached && {
       note: "Uptime Kuma only gives incidents on its public status page. Add the page's name on the Connectors page to see them.",
