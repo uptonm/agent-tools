@@ -7,6 +7,10 @@ import {
   KUMA_USERNAME,
   startFakeKuma,
 } from "./fake-kuma";
+import { startFakeUnifi, UNIFI_KEY } from "./fake-unifi";
+import { HIDE_ME } from "./hide-me";
+import { callsOf } from "./tool-case";
+import { unifiCases } from "./unifi-cases";
 
 interface FakeDevice {
   fields: Record<string, string>;
@@ -130,5 +134,14 @@ export const HOME_LAB_CASES: HomeLabCase[] = [
       "uptime-kuma_list_incidents": {},
       "uptime-kuma_list_maintenances": {},
     },
+  },
+  {
+    service: "unifi",
+    start() {
+      const { address, stop } = startFakeUnifi();
+      return { fields: { address, apiKey: UNIFI_KEY }, stop };
+    },
+    secrets: [UNIFI_KEY, HIDE_ME],
+    calls: callsOf(unifiCases),
   },
 ];

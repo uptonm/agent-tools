@@ -24,6 +24,7 @@ export {
   fileOutputSchema,
   toolFile,
 } from "./file";
+export { hideSecrets } from "./hide-secrets";
 export {
   HOME_BOX_PATH,
   type HomeBoxAsk,

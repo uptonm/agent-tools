@@ -270,3 +270,24 @@ There are two ways in, and you can save both:
 
 - **A username and password** show every monitor live, with the reason for each failed check and the certificates. The user can't have two-factor sign-in. Uptime Kuma has one user, so turning that off for this turns it off for you too: use the status page instead.
 - **A public status page** shows only the monitors on it, up to five minutes late. It's also the only place with incidents. To make one: in Uptime Kuma, open **Status Pages**, select **New Status Page**, then add a group and its monitors, and save. Its name is the last part of its address: `home`, for `/status/home`.
+
+## UniFi
+
+Runs on the home box, so set that up first.
+
+| Field                            | Where it comes from                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| address                          | `home` has it: `url`, under `unifi`                                                       |
+| API key                          | `home` has it: `apiKey`, in its secrets. Or make a new one, so each can be revoked        |
+| site                             | `home` may have it: `site`, under `unifi`. Leave it empty for `default`                   |
+| accept a self-signed certificate | Turn it on if `home` has `insecureTLS: true`. A console at an IP address usually needs it |
+
+To make a new key:
+
+1. Open the console by its own address, such as https://192.168.1.1, and sign in with a local admin.
+2. Open **Network**, then **Settings**, **Control Plane**, **Integrations**. Newer consoles may show **Integrations** in the menu on the left instead.
+3. Select **Create API Key**, name it `agent-tools`, and copy it. UniFi shows it once.
+
+The key can do what the admin who made it can do. One made by a view-only admin is enough for every tool that only reads.
+
+The key is for UniFi only. The Protect tools need a username and password.
