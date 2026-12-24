@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { definePreviewedTool } from "../cloudflare-tool";
+import { definePlannedTool } from "../cloudflare-tool";
 import { planCreation } from "../operations/dns/change";
 import {
   editableType,
@@ -12,7 +12,7 @@ import {
   zoneRef,
 } from "./inputs";
 
-export const createDnsRecordTool = definePreviewedTool({
+export const createDnsRecordTool = definePlannedTool({
   name: "cloudflare_create_dns_record",
   description:
     "Create a DNS record. Refuses one that would clash with another record, or change an address that Agent Tools itself needs. Without confirm: true, it shows what it would create, and whether that takes the name over from a wildcard.",
@@ -31,7 +31,5 @@ export const createDnsRecordTool = definePreviewedTool({
   }),
   privateInputs: ["comment"],
   action: ({ type, name }) => `create a DNS record of type ${type} for ${name}`,
-  preview: async (input, context) =>
-    (await planCreation(context, input)).description,
-  run: async (input, context) => (await planCreation(context, input)).apply(),
+  plan: (input, context) => planCreation(context, input),
 });
