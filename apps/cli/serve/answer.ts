@@ -86,9 +86,13 @@ export async function answer(
   }
   const tool = connector?.tools.find(({ name }) => name === ask.tool);
   if (tool?.effect !== ask.effect) return { known: false, result: UNKNOWN };
+  const { ownHosts } = ask;
+  const forTool = ownHosts
+    ? { ...context, ownHosts: async () => ownHosts }
+    : context;
   return {
     known: true,
-    result: await attempt(() => tool.run(ask.input, context), logUnexpected),
+    result: await attempt(() => tool.run(ask.input, forTool), logUnexpected),
   };
 }
 

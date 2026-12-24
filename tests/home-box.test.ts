@@ -23,7 +23,7 @@ import { createAgents } from "./agent";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
 import { createClients, findForm, pageOf, stateOn, visible } from "./clients";
-import { OWNER } from "./fake-clerk";
+import { APP_HOST, OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
@@ -589,6 +589,25 @@ test("an app from before sign-ins still gets its answers", async () => {
     const body = seal(key, "home box request", JSON.stringify(request));
     expect((await askServe(body, "/v1/ask")).status).toBe(200);
   }
+});
+
+test("a change goes home with the names that this app needs, and a read without", async () => {
+  const { token } = await homeBoxToken(await box.token());
+  const lastAsk = () => {
+    const { body = "" } = cloudflare.seen.at(-1) ?? {};
+    return openRequest(token, body)?.ask;
+  };
+  expect((await getConfig()).stderr).toBe("");
+  expect(lastAsk()).toMatchObject({ tool: "assistant_get_config" });
+  expect(lastAsk()).not.toHaveProperty("ownHosts");
+  expect((await trigger("--confirm")).stderr).toBe("");
+  expect(lastAsk()).toMatchObject({
+    tool: "assistant_trigger_automation",
+    ownHosts: expect.arrayContaining([
+      APP_HOST,
+      new URL(cloudflare.address).hostname,
+    ]),
+  });
 });
 
 test("only the chosen machine gets the token", async () => {

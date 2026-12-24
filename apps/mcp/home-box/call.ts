@@ -8,8 +8,13 @@ import {
 } from "@agent-tools/internal";
 import { markHomeBoxSeen } from "../db/home-box";
 import { note } from "../note";
+import { ownHosts } from "../own-hosts";
 import { toolContext } from "../tool-context";
 import { askHomeBox, openHomeBox } from "./request";
+
+/** The host names that this app needs, for a tool that could break one. Without them, such a tool refuses. */
+const ownHostsFor = async (userId: string, { effect }: Tool) =>
+  effect === "read" ? undefined : ownHosts(userId).catch(() => undefined);
 
 /** Everything saved for the connector. It travels with the call and isn't kept on the box. */
 async function readSaved(connector: Connector, userId: string) {
@@ -57,11 +62,15 @@ export async function callOnHomeBox(
 ): Promise<unknown> {
   const isConfirmed = checkInput(tool, input);
   const { service } = connector;
-  const saved = await readSaved(connector, userId);
+  const [saved, hosts] = await Promise.all([
+    readSaved(connector, userId),
+    ownHostsFor(userId, tool),
+  ]);
   const { name, effect } = tool;
+  const call = { userId, service, saved, tool: name, effect, input };
   return runOnHomeBox(
     userId,
-    { kind: "call", userId, service, saved, tool: name, effect, input },
+    { kind: "call", ...call, ownHosts: hosts },
     { name, isRead: effect === "read" || !isConfirmed },
   );
 }
