@@ -9,7 +9,7 @@ import { gmailChanges, gmailTools } from "./tools/gmail";
  * pass that on yet. While this is false, nobody is offered these tools. Say the
  * same in `docs/setup.md`.
  */
-export const OFFERS_CHANGES = false as boolean;
+export const OFFERS_CHANGES = true as boolean;
 
 const offered = (tools: readonly Tool[], changes: readonly Tool[]) =>
   OFFERS_CHANGES ? [...tools, ...changes] : tools;

@@ -1,4 +1,5 @@
 import {
+  type AnsweredCall,
   type CatalogTool,
   type CliPlatform,
   type ConnectorStatus,
@@ -12,7 +13,9 @@ import {
   machineAnswerSchema,
   machineCodeSchema,
   type NewMachine,
+  type TerminalQuestion,
   ToolError,
+  type ToolResult,
   toolResultSchema,
 } from "@agent-tools/internal";
 import type { z } from "zod";
@@ -147,24 +150,35 @@ export async function getClockLead(app: string): Promise<number | undefined> {
   return (startedAt + Date.now()) / 2 - (theirs + 500);
 }
 
-/** For an answer that is a ToolResult: its output, or its error as ours. */
-async function ask(
-  { app, token }: SavedLogin,
-  path: string,
-  body?: unknown,
-): Promise<unknown> {
-  const result = await send(app, path, toolResultSchema, { token, body });
+/** A ToolResult's output, or its error as ours. */
+function outputOf(result: ToolResult): unknown {
   if (result.ok) return result.output;
   const { code, message, preview } = result.error;
   throw new ToolError(code, message, { preview });
 }
 
-export function callTool(
-  login: SavedLogin,
+async function ask({ app, token }: SavedLogin, path: string, body?: unknown) {
+  return outputOf(await send(app, path, toolResultSchema, { token, body }));
+}
+
+/** Uses a tool. When its service has a question for the owner first, `answer` returns their yes, or throws. */
+export async function callTool(
+  { app, token }: SavedLogin,
   name: string,
   input: Record<string, unknown>,
+  answer: (question: TerminalQuestion) => Promise<string>,
 ): Promise<unknown> {
-  return ask(login, `/api/tools/${encodeURIComponent(name)}`, input);
+  const path = `/api/tools/${encodeURIComponent(name)}`;
+  let result = await send(app, path, toolResultSchema, { token, body: input });
+  while (!result.ok && result.error.question) {
+    const { question } = result.error;
+    const choice = await answer(question);
+    const { ticket } = question;
+    const body: AnsweredCall = { input, ticket, choice };
+    const again = `${path}/answer`;
+    result = await send(app, again, toolResultSchema, { token, body });
+  }
+  return outputOf(result);
 }
 
 /** The number of the newest release. */

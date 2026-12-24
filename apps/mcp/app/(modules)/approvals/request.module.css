@@ -65,8 +65,27 @@
   padding-bottom: var(--space-32);
 }
 
-.decision > :not(.buttons) {
+.decision > :not(:last-child) {
   margin-bottom: var(--space-16);
+}
+
+.message {
+  margin-top: var(--space-12);
+}
+
+.answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-12);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices {
+  flex-wrap: wrap;
 }
 
 /* Far enough apart that nobody hits the wrong one. */
@@ -97,6 +116,16 @@
 
   .buttons :global(.ls-btn) {
     width: 100%;
+  }
+
+  /* One below the other, because nobody knows how long their words are. */
+  .answer {
+    align-items: stretch;
+  }
+
+  .choices {
+    flex-direction: column;
+    gap: var(--space-12);
   }
 
   /* The address below, where there's room for it. */

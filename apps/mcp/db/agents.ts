@@ -113,6 +113,23 @@ async function replaceLevels(
   await transaction.insert(agentLevels).values(services);
 }
 
+/**
+ * What an agent may do now, or undefined once it's disconnected. Until the
+ * transaction ends, nobody can change that.
+ */
+export async function holdLevels(
+  transaction: Transaction,
+  userId: string,
+  agentId: string,
+): Promise<Levels | undefined> {
+  const [agent] = await transaction
+    .select({ id: agents.id })
+    .from(agents)
+    .where(allowed(userId, agentId))
+    .for("no key update");
+  return agent && (await readLevels(transaction, [agentId])).get(agentId);
+}
+
 /** The agent as it is now, or undefined once it's disconnected. */
 export async function findAgent(
   userId: string,
@@ -231,14 +248,8 @@ async function changeLevels(
   change: (levels: Levels) => Levels,
 ): Promise<void> {
   await db().transaction(async (transaction) => {
-    const [agent] = await transaction
-      .select({ id: agents.id })
-      .from(agents)
-      .where(allowed(userId, agentId))
-      .for("no key update");
-    if (!agent) return;
-    const levels = (await readLevels(transaction, [agentId])).get(agentId);
-    await replaceLevels(transaction, agentId, change(levels ?? new Map()));
+    const levels = await holdLevels(transaction, userId, agentId);
+    if (levels) await replaceLevels(transaction, agentId, change(levels));
   });
 }
 

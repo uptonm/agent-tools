@@ -77,6 +77,8 @@ export {
   sealRequest,
 } from "./home-box";
 export {
+  type AnsweredCall,
+  answeredCallSchema,
   type CatalogTool,
   type CliPlatform,
   type ConnectorStatus,
@@ -94,6 +96,7 @@ export {
   machineCodeSchema,
   type NewMachine,
   newMachineSchema,
+  type TerminalQuestion,
   type ToolResult,
   toolResultSchema,
 } from "./hosted-api";

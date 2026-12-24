@@ -22,7 +22,8 @@ const requestSchema = z.object({
   method: z.literal("elicitation/create"),
   params: z.object({
     mode: z.literal("form").default("form"),
-    message: z.string(),
+    // More than anybody reads on a phone before they decide.
+    message: z.string().max(20_000),
     requestedSchema: z.object({
       properties: z.record(
         z.string(),
@@ -43,6 +44,9 @@ const askingSchema = z.object({
   inputRequests: z.record(z.string(), requestSchema),
   requestState: z.string().min(1),
 });
+
+const ABOUT_LASTING =
+  "Google keeps a lasting answer for 90 days, for all your agents, also after you disconnect Google here. It may still ask again, and what you approve here stays the same. You can take it back in Google Workspace Studio: Settings, Permissions, Non-Google.";
 
 /** What has to come back with the answer. */
 const stateSchema = z.object({
@@ -77,17 +81,21 @@ export function readQuestion(
   }
   const { requestState } = asking;
   const state = { request, field, requestState, call };
+  const choices = answers.enum.map((value, index) => ({
+    value,
+    label: answers.enumNames[index] ?? value,
+    isNo: isNo(value),
+    isLasting: isLasting(value),
+  }));
   return new ServiceAsks(
     {
       from: label,
       title: answers.title,
       message: form.params.message,
-      choices: answers.enum.map((value, index) => ({
-        value,
-        label: answers.enumNames[index] ?? value,
-        isNo: isNo(value),
-        isLasting: isLasting(value),
-      })),
+      choices,
+      ...(choices.some((each) => each.isLasting && !each.isNo) && {
+        aboutLasting: ABOUT_LASTING,
+      }),
     },
     JSON.stringify(state satisfies z.input<typeof stateSchema>),
   );

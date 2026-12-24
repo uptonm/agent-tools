@@ -105,7 +105,13 @@ export async function Inbox({
         ) : (
           waiting.map((each) =>
             row(each, {
-              subtitle: aboutOf(each),
+              subtitle: each.question ? (
+                <>
+                  {each.question.from} asks you: {aboutOf(each)}
+                </>
+              ) : (
+                aboutOf(each)
+              ),
               trail: <TimeLeft request={each} />,
             }),
           )

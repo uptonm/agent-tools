@@ -87,6 +87,8 @@ export interface Question {
   readonly message: string;
   /** In the service's order. Shown exactly like this, with none picked in advance. */
   readonly choices: readonly QuestionChoice[];
+  /** In our words: what a lasting choice does, and where the owner takes it back. */
+  readonly aboutLasting?: string;
 }
 
 /**

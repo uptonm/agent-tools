@@ -350,19 +350,19 @@ Gmail, Calendar and Drive share one connector and one sign-in.
 
 What the boxes allow:
 
-| Google's permission    | What the tools do with it                                         |
-| ---------------------- | ----------------------------------------------------------------- |
-| `gmail.modify`         | Read, label, archive and trash mail. It also allows sending       |
-| `gmail.settings.basic` | Create and delete filters                                         |
-| `calendar.readonly`    | Read calendars and events                                         |
-| `calendar.events`      | Nothing yet. It's for changing events                             |
-| `drive`                | Read files, also Sheets. It also allows changing and sharing them |
+| Google's permission    | What the tools do with it                                       |
+| ---------------------- | --------------------------------------------------------------- |
+| `gmail.modify`         | Read, write, send, label, archive and trash mail                |
+| `gmail.settings.basic` | Create and delete filters                                       |
+| `calendar.readonly`    | Read calendars and events                                       |
+| `calendar.events`      | Plan, change and delete events, and answer invitations          |
+| `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-The tools that write and send mail, change events, and make, change and share files come later. Google is asked for everything now, so that you won't have to connect again. Until then the tools can't do these things, but the saved sign-in may do whatever you allow here.
+What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself. Then you answer that one too, on the same page. With the CLI, it asks in the terminal. Scripts and agents usually run commands without a terminal. Then the call stops, and nothing is changed.
 
-What an agent may do with it is up to you: see [Agents](#agents). Whatever changes or trashes your mail, and whatever deletes a label or changes a filter, waits for you each time, whatever its level.
+A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
 
-If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that come later, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
+If you connected before December 24, 2026, `drive.readonly` is allowed instead of the last two. Everything you had goes on working with it. For the tools that change events and files, select **Connect again** on the same page. Don't disconnect first: that ends the sign-in at Google.
 
 You need to connect again after you change your Google password, because that ends every sign-in that includes Gmail, or after six months without use.
 

@@ -1,5 +1,7 @@
 import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
-import type { ToolContext } from "@agent-tools/internal";
+import { ServiceAsks, type ToolContext } from "@agent-tools/internal";
+import { createGoogleServers } from "../packages/google/servers/client";
+import { relabelMail } from "../packages/google/servers/mail";
 import "./fake-google";
 import { calendars, events, INJECTION, messages } from "./fake-google-data";
 import { servers } from "./fake-google-servers";
@@ -187,6 +189,31 @@ test("Google can only ask before the first message is changed", async () => {
   const asked = await errorOf(call("gmail_modify_messages", change));
   expect(asked.code).toBe("approval_required");
   expect(news(3, 10).map(labelsOf)).toEqual(Array(3).fill(["INBOX", "UNREAD"]));
+});
+
+test("a question in the middle ends the call, and says what was changed", async () => {
+  servers.asks.add("news31");
+  const change = { ids: news(3, 30).join(), archive: true, confirm };
+  expect(await call("gmail_modify_messages", change)).toMatchObject({
+    changed: 2,
+    failed: [
+      { id: "news31", error: expect.stringContaining("This one wasn't") },
+    ],
+  });
+  expect(labelsOf("news31")).toContain("INBOX");
+  expect(labelsOf("news32")).not.toContain("INBOX");
+});
+
+test("a change that failed counts as one, so a question after it goes to nobody", async () => {
+  servers.asks.add("news41");
+  const google = createGoogleServers(accessTo(), "gmail");
+  const archive = { addLabelIds: [], removeLabelIds: ["INBOX"] };
+  await expect(relabelMail(google, "gone", archive)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  const late = relabelMail(google, "news41", archive);
+  await expect(late).rejects.not.toBeInstanceOf(ServiceAsks);
+  await expect(late).rejects.toMatchObject({ code: "not_allowed" });
 });
 
 test("one message goes to Trash at a time, and several come back", async () => {

@@ -1,15 +1,22 @@
 import {
   NeedsApproval,
+  ServiceAsks,
+  type TerminalQuestion,
   ToolError,
   type ToolResult,
 } from "@agent-tools/internal";
-import { requestApproval } from "./approvals/request";
+import { requestApproval, runUnlessAsked } from "./approvals/request";
 import { attempt } from "./attempt";
-import type { Caller } from "./auth/caller";
+import type { Caller, MachineCaller } from "./auth/caller";
 import type { Via } from "./db/schema";
 import { knownName, logged } from "./log-call";
 import { isStopped, mayCall, refusalFor } from "./may-call";
-import { findTool, runTool } from "./run-tool";
+import { type FoundTool, findTool, runTool } from "./run-tool";
+import {
+  type Answered,
+  openAnswer,
+  toTerminalQuestion,
+} from "./terminal-question";
 
 const isConfirmed = (input: unknown) =>
   (Object(input) as { confirm?: unknown }).confirm === true;
@@ -17,15 +24,48 @@ const isConfirmed = (input: unknown) =>
 const notAllowed = (caller: Caller, name: string) =>
   new ToolError("not_allowed", refusalFor(caller, name));
 
-/** The one way for a caller to use a tool, for the CLI and MCP alike, so every call is logged. */
+/**
+ * The one way for a caller to use a tool, for the CLI and MCP alike, so every
+ * call is logged. `answered` is what somebody said at their terminal, after
+ * the same call came back with a question.
+ */
 export function callTool(
   caller: Caller,
   via: Via,
   name: string,
   input: unknown,
+  answered?: Answered,
 ): Promise<ToolResult> {
   return logged(caller, via, name, input, async () => {
     let approvalId: string | undefined;
+    let question: TerminalQuestion | undefined;
+
+    /** What the agent hears instead of an answer, while its owner has to decide. */
+    function waitFor(request: { id: string; message: string }): never {
+      approvalId = request.id;
+      throw new ToolError("approval_required", request.message);
+    }
+
+    /** The owner's own call. A CLI has somebody in front of it, for a question from the service. */
+    async function runForMachine(machine: MachineCaller, found: FoundTool) {
+      const { userId } = machine;
+      const answer =
+        via === "cli" && answered
+          ? await openAnswer(machine, found, input, answered)
+          : undefined;
+      try {
+        return await runTool(userId, found, input, {
+          isApproved: true,
+          answer,
+        });
+      } catch (error) {
+        if (error instanceof ServiceAsks && via === "cli") {
+          question = await toTerminalQuestion(machine, found, input, error);
+        }
+        throw error;
+      }
+    }
+
     const result = await attempt(async () => {
       const { userId } = caller;
       // The same for every name, or it could tell which services are set up here.
@@ -34,12 +74,14 @@ export function callTool(
       if (!found) throw new ToolError("invalid_input", "No such tool.");
       const verdict = mayCall(caller, found.connector, found.tool);
       if (verdict === "refuse") throw notAllowed(caller, name);
-      if (caller.kind !== "agent") {
-        return runTool(userId, found, input, { isApproved: true });
-      }
+      if (caller.kind !== "agent") return runForMachine(caller, found);
       if (verdict === "run") {
         try {
-          return await runTool(userId, found, input, { isApproved: false });
+          if (!isConfirmed(input)) {
+            return await runTool(userId, found, input, { isApproved: false });
+          }
+          const ran = await runUnlessAsked(caller, found, input);
+          return "output" in ran ? ran.output : waitFor(ran.request);
         } catch (error) {
           // Nothing was changed yet, and this one call is for the owner to decide after all.
           if (!(error instanceof NeedsApproval)) throw error;
@@ -50,10 +92,10 @@ export function callTool(
         const refused = { ...Object(input), confirm: false };
         return runTool(userId, found, refused, { isApproved: false });
       }
-      const request = await requestApproval(caller, found, input);
-      approvalId = request.id;
-      throw new ToolError("approval_required", request.message);
+      return waitFor(await requestApproval(caller, found, input));
     }, knownName(name));
-    return { result, approvalId };
+    if (result.ok || !question) return { result, approvalId };
+    const error = { ...result.error, question };
+    return { result: { ...result, error }, approvalId };
   });
 }

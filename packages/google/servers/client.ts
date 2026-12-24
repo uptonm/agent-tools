@@ -115,8 +115,12 @@ export function createGoogleServers(
   access: Access,
   answer?: ToolContext["answer"],
 ): GoogleServers {
-  /** Whether Google may have changed something for this call already. */
-  let hasChanged = false;
+  /**
+   * Whether Google got a change for this call already, whatever came of it.
+   * Once the owner has answered, the whole call runs again. So only a question
+   * about the first change may go back to them, or something could happen twice.
+   */
+  let hasSentChange = false;
 
   async function send(
     server: Server,
@@ -190,8 +194,10 @@ export function createGoogleServers(
       const call = createHash("sha256")
         .update(JSON.stringify([server, tool, input]))
         .digest("base64url");
+      const isFirst = !hasSentChange;
+      hasSentChange = true;
       // The answer is for the first change, because Google asked about that one.
-      const extra = answer && !hasChanged ? withAnswer(answer, call) : {};
+      const extra = answer && isFirst ? withAnswer(answer, call) : {};
       try {
         const result = await send(
           server,
@@ -201,18 +207,16 @@ export function createGoogleServers(
           CHANGE_TIMEOUT_MS,
         );
         if (result.resultType !== "input_required") {
-          hasChanged = true;
           return outputOf(result, schema);
         }
         const asks = readQuestion(server, result, call);
-        if (!hasChanged) throw asks;
+        if (isFirst) throw asks;
         throw new ToolError(
           "not_allowed",
-          `${SERVERS[server].label} wants the owner to confirm this one, and nobody can ask them in the middle of a call. This one wasn't changed. What came before it was.`,
+          `${SERVERS[server].label} wants the owner to confirm this one, and nobody can ask them in the middle of a call. This one wasn't changed, and what came before it stays.`,
         );
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
-        hasChanged = true;
         throw withCaution(error);
       }
     },

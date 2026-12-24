@@ -88,7 +88,7 @@ function wrongIn(value: unknown, shape: Shape, at: string): string[] {
 export const servers = {
   /** Every call that got as far as a tool, in order. */
   calls: [] as { tool: string; input: Input }[],
-  /** The tools that Google asks the owner about first. */
+  /** What Google asks the owner about first: a tool, or anything in its input. */
   asks: new Set<string>(),
   /** Whether an answer comes as an event, which Google may do for any. */
   sendsEvents: false,
@@ -788,6 +788,9 @@ const CHOICES = {
   enumNames: ["Allow once", "Always allow this tool", "Don't allow"],
 };
 
+/** Google always asks about this one, also in the hosted app, where no test can say so. */
+export const ASKED_ABOUT = "ask-first@example.com";
+
 /** Google asks about one exact call. The state says which. */
 const stateOf = (tool: string, input: Input) =>
   createHash("sha256")
@@ -796,7 +799,10 @@ const stateOf = (tool: string, input: Input) =>
 
 /** Google's question, or undefined once the owner has said yes to exactly this. */
 function questionFor(tool: string, params: Input) {
-  if (!servers.asks.has(tool)) return undefined;
+  const call = JSON.stringify([tool, params.arguments]);
+  if (![...servers.asks, ASKED_ABOUT].some((word) => call.includes(word))) {
+    return undefined;
+  }
   const state = stateOf(tool, params.arguments);
   const choice = params.inputResponses?.approval_choice?.content;
   if (choice?.approval_choice === "DENY_ONCE") {

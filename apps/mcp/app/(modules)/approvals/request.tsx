@@ -10,7 +10,7 @@ import type { Connector, Tool } from "@agent-tools/internal";
 import { type ReactNode, useId } from "react";
 import { type Description, describeRequest } from "../../../approvals/decide";
 import { attempt } from "../../../attempt";
-import { HOURS_TO_DECIDE, type SavedRequest } from "../../../db/approvals";
+import type { SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
 import { OneOf } from "../../../design/one-of";
 import { Stack } from "../../../design/page";
@@ -21,25 +21,26 @@ import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { ago, lengthOf } from "../../../time";
 import { Address, isFolded, Name, Untrusted } from "../../untrusted";
-import { approveRequest, denyRequest } from "./actions";
+import { approveRequest } from "./actions";
+import { Deny } from "./deny";
 import { actionOf, type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
+import { Choices, QuestionCard } from "./question";
 import styles from "./request.module.css";
 
 /** How long the owner still has to decide. */
 export function TimeLeft({
-  request: { createdAt },
+  request: { expiresAt },
   prefix = "",
 }: {
   request: SavedRequest;
   prefix?: string;
 }) {
-  const passed = (Date.now() - createdAt.getTime()) / 1000;
   return (
     <CountdownLabel
       paused
       prefix={prefix}
-      seconds={Math.max(0, HOURS_TO_DECIDE * 3600 - passed)}
+      seconds={Math.max(0, (expiresAt.getTime() - Date.now()) / 1000)}
     />
   );
 }
@@ -69,9 +70,13 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   }
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
-  const why = description && whyItAsks(found.tool, description);
+  const { question } = request;
+  const why = description && whyItAsks(found.tool, description, question);
   const action = actionOf(request, found.tool);
   const outOfSight = [
+    ...(question && isFolded(question.message)
+      ? [`What ${question.from} asks`]
+      : []),
     ...(action && isFolded(action) ? ["Wants to"] : []),
     ...(preview && isFolded(preview) ? ["What it would change"] : []),
     ...inputs.outOfSight,
@@ -87,28 +92,35 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
           {outOfSight.length > 0 && (
             <InlineAlert tone="warning">
               Not shown in full above: {outOfSight.join(", ")}. Open it before
-              you approve.
+              you {question ? "answer" : "approve"}.
             </InlineAlert>
           )}
-          <div className={styles.buttons}>
-            <OneOf>
-              <form action={denyRequest}>
-                <input type="hidden" name="id" value={request.id} />
-                <SubmitButton size="lg" working="Denying…">
-                  Deny
-                </SubmitButton>
-              </form>
-              {seen && !isPaused && (
-                <form action={approveRequest}>
-                  <input type="hidden" name="id" value={request.id} />
-                  <input type="hidden" name="seen" value={seen} />
-                  <SubmitButton size="lg" variant="primary" working="Running…">
-                    Approve
-                  </SubmitButton>
-                </form>
-              )}
-            </OneOf>
-          </div>
+          {question ? (
+            <Choices
+              id={request.id}
+              seen={isPaused ? undefined : seen}
+              question={question}
+            />
+          ) : (
+            <div className={styles.buttons}>
+              <OneOf>
+                <Deny id={request.id} />
+                {seen && !isPaused && (
+                  <form action={approveRequest}>
+                    <input type="hidden" name="id" value={request.id} />
+                    <input type="hidden" name="seen" value={seen} />
+                    <SubmitButton
+                      size="lg"
+                      variant="primary"
+                      working="Running…"
+                    >
+                      Approve
+                    </SubmitButton>
+                  </form>
+                )}
+              </OneOf>
+            </div>
+          )}
         </>
       }
     >
@@ -123,6 +135,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       ) : (
         notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>
       )}
+      {question && <QuestionCard question={question} />}
       <Details {...{ request, found, inputs, preview, why }} />
       {tried.ok ? (
         <InlineAlert tone="neutral">
@@ -197,7 +210,11 @@ function Frame({
 function whyItAsks(
   { alwaysAsks }: Tool,
   { wouldAskAnyway }: Description,
+  question: SavedRequest["question"],
 ): string {
+  if (question && !question.isApproved) {
+    return `Only because ${question.from} asks. This agent may do it without your approval.`;
+  }
   if (alwaysAsks) return "This tool always asks first, also on Allow.";
   return wouldAskAnyway
     ? "On Ask, this agent asks before every change."

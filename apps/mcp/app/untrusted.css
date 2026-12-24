@@ -45,6 +45,20 @@
   font-weight: 450;
 }
 
+/* In a button, which takes the height that they need. */
+.ls-btn:has(.own-words) {
+  height: auto;
+  min-height: var(--control-lg);
+  max-width: 100%;
+  padding-block: var(--space-6);
+}
+
+.own-words {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .own-address.whole {
   overflow-wrap: anywhere;
   white-space: normal;
