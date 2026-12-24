@@ -20,7 +20,7 @@ export const sendMessageTool = defineServerTool("gmail", {
   name: "google_gmail_send_message",
   description:
     "Send a new email from my Gmail address. Can't be undone. To answer one, use google_gmail_reply. Needs confirm: true.",
-  effect: "destructive",
+  effect: "write",
   alwaysAsks: true,
   input: z
     .strictObject({ to, cc, bcc, subject, body, ...attachment })

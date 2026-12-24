@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { setLight } from "../operations/lights";
-import { defineProtectTool } from "../protect-tool";
+import { describeToggle, setLight } from "../operations/lights";
+import { definePreviewedTool, defineProtectTool } from "../protect-tool";
 import { exactRefTo } from "./inputs";
 
 const light = exactRefTo("light");
@@ -35,7 +35,7 @@ export const lightTools = [
     action: ({ light }) => `turn off light ${light}`,
     run: (input, client) => setLight(client, input.light, { isOn: false }),
   }),
-  defineProtectTool({
+  definePreviewedTool({
     name: "protect_toggle_light",
     description:
       "Turn a UniFi Protect light on if it's off, and off if it's on. Needs confirm: true.",
@@ -48,6 +48,7 @@ export const lightTools = [
       ),
     }),
     action: ({ light }) => `toggle light ${light}`,
+    preview: ({ light }, client) => describeToggle(client, light),
     run: (input, client) =>
       setLight(client, input.light, { brightness: input.brightness }),
   }),

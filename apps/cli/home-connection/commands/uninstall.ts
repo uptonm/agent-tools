@@ -44,7 +44,7 @@ export async function uninstall(
   if (!isAgreed(flags, report)) return EXIT.failed;
   if (!(await runAsRoot({ action: "uninstall" }, report))) {
     const text = "\nThe rest is still there. To go on, run this again.";
-    report({ event: "result", result: "nothing-changed", text });
+    report({ event: "result", result: "unfinished", text });
     return EXIT.failed;
   }
   // A user that stays keeps its sign-in.

@@ -20,7 +20,7 @@ export const replyTool = defineServerTool("gmail", {
   name: "google_gmail_reply",
   description:
     "Answer an email, in its conversation. Goes to who sent it, or with all: true to everybody on it. Can't be undone. Needs confirm: true.",
-  effect: "destructive",
+  effect: "write",
   alwaysAsks: true,
   input: z
     .strictObject({
