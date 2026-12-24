@@ -1,5 +1,5 @@
 import type { Token } from "markdown-it";
-import { sectionNamed } from "./link-names";
+import { namesForLinks, sectionNamed } from "./link-names";
 import { lookAlikesIn } from "./look-alikes";
 import { readable, withoutSigns } from "./paragraphs";
 
@@ -112,9 +112,15 @@ export function destinationOf(
   const isSame = same.some(
     (one) => one.toLowerCase() === address.toLowerCase(),
   );
+  // In a list of contents, `#nightly-copy` says nothing that "Nightly copy" doesn't.
+  const ownName = namesForLinks()(words ?? "");
+  const isContents =
+    own === `#${ownName}` && own === `#${sectionNamed(address.slice(1))}`;
   const title = unwrap(written.title).replaceAll(/[ \t]*\n[ \t]*/g, " ");
   const notes = [
-    ...(words !== undefined && same.includes(words) ? [] : [goesTo]),
+    ...(words !== undefined && (same.includes(words) || (isContents && !title))
+      ? []
+      : [goesTo]),
     ...(isSame ? [] : [`written as ${address}`]),
     ...(title ? [`“${title}”`] : []),
   ];

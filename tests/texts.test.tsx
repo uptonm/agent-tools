@@ -252,6 +252,20 @@ test("a link on this site goes only where the page knows something", () => {
     );
   }
   expect(html("[a](memory.md)")).toBe("<p>a<span> (memory.md)</span></p>");
+  // In a list of contents, the address only repeats the words.
+  expect(html("## The end\n\n[The end](#the-end)")).toEndWith(
+    '<p><a href="#section-the-end">The end</a></p>',
+  );
+  for (const [words, address] of [
+    ["The end", "#the-end 'x'"],
+    ["The end", "#%74he-end"],
+    ["The *end*", "#the-end"],
+    ["The start", "#the-start"],
+    ["The end", "#the-end-1"],
+    ["", "#section"],
+  ]) {
+    expect(html(`## The end\n\n[${words}](${address})`)).toContain("<span> (#");
+  }
   expect(html("## The end\n\n[a](#the-end) [b](#nowhere)")).toBe(
     '<h2 id="section-the-end">The end</h2><p><a href="#section-the-end">a<span> (#the-end)</span></a> b<span> (#nowhere)</span></p>',
   );
