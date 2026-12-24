@@ -8,6 +8,10 @@ import { createFakeAgentSignIn } from "./fake-clerk-agents";
  * test says otherwise. Agents sign in with `fake-clerk-agents.ts`.
  */
 export const OWNER = "user_owner";
+/** Who the owner is at a production instance. Tests that sign in as OWNER sign in as this there. */
+export const CLERK_OWNER = "user_owner_in_production";
+/** The host name that the hosted app is told it's live on, in a zone of the fake Cloudflare's. */
+export const APP_HOST = "tools.example.com";
 export const CLI_CLIENT_ID = "fake-cli-client";
 export const SECRET_KEY = "sk_live_fake";
 
@@ -29,6 +33,11 @@ interface TokenOptions {
   hasNewKeyId?: boolean;
 }
 
+interface InstanceOptions {
+  /** Clerk's kind of instance for trying things out. */
+  isDevelopment?: boolean;
+}
+
 const base64url = (value: unknown) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -45,7 +54,14 @@ export function createCertificate(folder: string) {
   return { key, cert };
 }
 
-export function startFakeClerk(folder: string) {
+export function startFakeClerk(
+  folder: string,
+  { isDevelopment = false }: InstanceOptions = {},
+) {
+  /** An instance has IDs of its own, so the same person has another one at each. */
+  const idHere = (userId: string) =>
+    userId === OWNER && !isDevelopment ? CLERK_OWNER : userId;
+  const secretKey = isDevelopment ? "sk_test_fake" : SECRET_KEY;
   const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
   const { publicKey, privateKey } = newKeys();
   const strangerKey = newKeys().privateKey;
@@ -82,13 +98,13 @@ export function startFakeClerk(folder: string) {
   ): string {
     if (format === "opaque") {
       const token = `oat_${randomBytes(16).toString("hex")}`;
-      opaqueTokens.set(token, { clientId, userId, audience });
+      opaqueTokens.set(token, { clientId, userId: idHere(userId), audience });
       return token;
     }
     return signJwt(
       { typ: "at+jwt", ...(odd.hasNewKeyId && { kid: "new" }) },
       {
-        sub: userId,
+        sub: idHere(userId),
         client_id: clientId,
         scope: "profile",
         jti: `oat_${randomBytes(8).toString("hex")}`,
@@ -107,14 +123,21 @@ export function startFakeClerk(folder: string) {
     found.state = state;
   }
 
-  /** The cookies Clerk sets in a browser that signed in. */
-  function sessionCookies(userId: string): string[] {
+  /** The cookies Clerk sets in a browser that signed in, at the hosted app unless `site` says where. */
+  function sessionCookies(
+    userId: string,
+    site = `https://${APP_HOST}`,
+  ): string[] {
     const session = signJwt(
       // The category marks a session, as opposed to a token for a machine.
       { typ: "JWT", cat: "cl_B7d4PD111AAA" },
-      { sub: userId, sid: "sess_fake", azp: "http://localhost" },
+      { sub: idHere(userId), sid: "sess_fake", azp: site },
     );
-    return [`__session=${session}`, "__client_uat=1"];
+    return [
+      `__session=${session}`,
+      "__client_uat=1",
+      ...(isDevelopment ? ["__clerk_db_jwt=fake"] : []),
+    ];
   }
 
   // What Clerk serves to browsers and to the CLI.
@@ -235,7 +258,7 @@ export function startFakeClerk(folder: string) {
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
-      if (request.headers.get("authorization") !== `Bearer ${SECRET_KEY}`) {
+      if (request.headers.get("authorization") !== `Bearer ${secretKey}`) {
         return reply({ errors: [] }, 401);
       }
       if (isDown) return reply({ errors: [] }, 500);
@@ -276,10 +299,11 @@ export function startFakeClerk(folder: string) {
     issuer: clerk.url.origin,
     env: {
       CLERK_API_URL: backend.url.origin,
-      CLERK_SECRET_KEY: SECRET_KEY,
+      CLERK_SECRET_KEY: secretKey,
       CLERK_CLI_CLIENT_ID: CLI_CLIENT_ID,
       OWNER_USER_ID: OWNER,
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_live_${btoa(`${clerk.url.host}$`)}`,
+      ...(isDevelopment ? {} : { CLERK_OWNER_ID: CLERK_OWNER }),
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_${isDevelopment ? "test" : "live"}_${btoa(`${clerk.url.host}$`)}`,
       NEXT_PUBLIC_CLERK_SIGN_IN_URL: `https://localhost:${clerk.port}/sign-in`,
       NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED: "1",
     },

@@ -1,36 +1,16 @@
 import { type CatalogTool, ToolError } from "@agent-tools/internal";
-import { flagsOf, parseFlags, usageOf } from "./args";
+import { parseFlags } from "./args";
+import { complete, completion } from "./completion";
 import { fileBytes, saveFile } from "./files";
-import { callTool, getCatalog, getConnectorStatuses } from "./hosted-app";
+import { commandOf, overview, serviceHelp, toolHelp } from "./help";
+import { callTool, getConnectorStatuses } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
+import { fetchCatalog } from "./saved-catalog";
 import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
-import { serve } from "./serve";
+import { skill } from "./skill";
 import { upgrade } from "./upgrade";
 import { version } from "./version";
-
-/** `linear_list_my_issues` becomes `linear list-my-issues`. */
-function commandOf(tool: CatalogTool): string {
-  const [service, ...action] = tool.name.split("_");
-  return `${service} ${action.join("-")}`;
-}
-
-function help(catalog: CatalogTool[]): string {
-  const commands = [...machineCatalog, ...catalog].map((tool) => {
-    const usage = [commandOf(tool), ...flagsOf(tool).map(usageOf)].join(" ");
-    return `  ${usage}\n      ${tool.description}`;
-  });
-  return [
-    "Usage: agent-tools <command> [flags]\n",
-    "  login [--app <address>]\n      Sign this machine in.",
-    "  serve [--port <number>]\n      Run the local tools of the hosted app, as its Home Connection.",
-    "  status\n      Check that each connector's saved keys work.",
-    "  upgrade\n      Replace this CLI with the newest release.",
-    "  version\n      Say which release this is, and whether there is a newer one.",
-    ...commands,
-    "\nA flag set to - takes its text from what you pipe in.",
-  ].join("\n");
-}
 
 /** Text piped into the CLI. */
 async function readPiped(): Promise<string> {
@@ -67,40 +47,74 @@ async function runTool(
   console.log(JSON.stringify(file, null, 2));
 }
 
+/** What to print when no tool is run. A service or tool that doesn't exist is an error. */
+function helpFor(
+  tools: CatalogTool[],
+  service: string | undefined,
+  action: string | undefined,
+): string {
+  if (!service || service === "--help") return overview(tools);
+  const ofService = tools.filter((tool) => commandOf(tool).service === service);
+  if (ofService.length === 0) {
+    throw new ToolError(
+      "invalid_input",
+      `There's no ${service}.\n\n${overview(tools)}`,
+    );
+  }
+  const text = serviceHelp(service, ofService);
+  if (!action || action === "--help") return text;
+  throw new ToolError(
+    "invalid_input",
+    `There's no ${service} ${action}.\n\n${text}`,
+  );
+}
+
 /** Prints the result of a command. Throws a ToolError when it fails. */
 export async function run(argv: string[]): Promise<void> {
   const [service, action, ...flags] = argv;
   if (service === "login") return login(argv.slice(1));
-  if (service === "serve") return serve(argv.slice(1));
+  if (service === "serve") {
+    // Loaded only here: it holds every connector for the devices at home, and doubles the time to start.
+    const { serve } = await import("./serve");
+    return serve(argv.slice(1));
+  }
+  if (service === "completion") return completion(argv.slice(1));
+  if (service === "complete") return complete(argv.slice(1));
+  if (service === "skill") return skill(argv.slice(1));
   if (service === "upgrade") return upgrade();
   if (service === "version" || service === "--version") return version();
 
-  const isAsked = (tool: CatalogTool) =>
-    commandOf(tool) === `${service} ${action}`;
-  const machineTool = machineCatalog.find(isAsked);
+  const find = (tools: CatalogTool[]) =>
+    tools.find((tool) => {
+      const command = commandOf(tool);
+      return command.service === service && command.action === action;
+    });
+  const wantsHelp = flags.includes("--help");
+
+  const machineTool = find(machineCatalog);
   if (machineTool) {
+    if (wantsHelp) return console.log(toolHelp(machineTool));
     const { name } = machineTool;
     return runTool(machineTool, flags, (input) => callMachineTool(name, input));
   }
 
   const saved = await readLogin();
-  const wantsHelp = service === undefined || service === "--help";
-  if (!saved) {
-    if (wantsHelp) return console.log(help([]));
+  if (service === "status" && saved) return status(saved);
+  const isMachineService = machineCatalog.some(
+    (tool) => commandOf(tool).service === service,
+  );
+  const isOverview = !service || service === "--help";
+  if (!saved && !isMachineService && !isOverview) {
     throw new ToolError("signed_out", SIGNED_OUT);
   }
 
-  if (service === "status") return status(saved);
-
-  const catalog = await getCatalog(saved);
-  if (wantsHelp) return console.log(help(catalog));
-
-  const tool = catalog.find(isAsked);
-  if (!tool) {
-    throw new ToolError(
-      "invalid_input",
-      `No such command.\n\n${help(catalog)}`,
+  const catalog = saved && !isMachineService ? await fetchCatalog(saved) : [];
+  const tool = find(catalog);
+  if (!saved || !tool) {
+    return console.log(
+      helpFor([...machineCatalog, ...catalog], service, action),
     );
   }
+  if (wantsHelp) return console.log(toolHelp(tool));
   return runTool(tool, flags, (input) => callTool(saved, tool.name, input));
 }

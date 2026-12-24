@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  setDefaultTimeout,
   test,
 } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -13,6 +14,9 @@ import { createCliReleases } from "./cli-releases";
 import { createClients, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { type LocalStack, startLocalStack } from "./local-stack";
+
+// Starts a compiled CLI many times, which takes a busy CI machine over 5 seconds.
+setDefaultTimeout(30_000);
 
 let stack: LocalStack;
 let clients: Awaited<ReturnType<typeof createClients>>;
@@ -98,6 +102,7 @@ const USED =
 
 test("one command installs the CLI and signs the machine in, once", async () => {
   const machine = await createNewMachine();
+  await mkdir(join(machine.home, ".claude"));
   const command = await makeCommand();
   const { stdout, stderr, exitCode } = await machine.paste(command);
   expect(stderr).toBe("");
@@ -106,12 +111,17 @@ test("one command installs the CLI and signs the machine in, once", async () => 
     `Downloading agent-tools v2...\nInstalled ${machine.home}/.local/bin/agent-tools.\nOpen http`,
   );
   expect(stdout).toContain("\nSigned in as ");
+  expect(stdout).toEndWith("\nClaude Code can now find agent-tools.\n");
   // On the PATH, and signed in.
   const version = await machine.paste("agent-tools version");
   expect(version.stdout).toBe("v2\nThis is the newest release.\n");
   expect(await machine.installed()).toEqual(["agent-tools"]);
   // It was on the PATH already, so no file of the shell's was touched.
-  expect((await readdir(machine.home)).sort()).toEqual([".config", ".local"]);
+  expect((await readdir(machine.home)).sort()).toEqual([
+    ".claude",
+    ".config",
+    ".local",
+  ]);
 
   const other = await createNewMachine();
   expect(await other.paste(command)).toMatchObject({
@@ -124,7 +134,7 @@ test("one command installs the CLI and signs the machine in, once", async () => 
   const again = await machine.paste(await makeCommand());
   expect(again.stdout).toEndWith("This machine is signed in already.\n");
   expect(await machine.installed()).toEqual(["agent-tools"]);
-}, 30_000);
+});
 
 test("an expired command installs nothing, and its code goes", async () => {
   const machine = await createNewMachine();
@@ -237,7 +247,7 @@ test("a broken download installs nothing, and leaves an old CLI alone", async ()
   );
   expect(await machine.installed()).toEqual(["agent-tools"]);
   expect(await readFile(old, "utf8")).toBe("old");
-}, 20_000);
+});
 
 test("nobody else on the machine can read the code or the address", async () => {
   const machine = await createNewMachine();
@@ -264,7 +274,7 @@ test("nobody else on the machine can read the code or the address", async () => 
   expect(isSeen("curl -fsS --speed-limit")).toBe(true);
   expect(isSeen(code)).toBe(false);
   expect(isSeen(signature)).toBe(false);
-}, 20_000);
+});
 
 test.each([
   ["/bin/zsh", ".zshrc", 'export PATH="$HOME/.local/bin:$PATH"'],

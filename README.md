@@ -49,17 +49,18 @@ Both use the production build and a real Postgres. Clerk and the services behind
 3. **Vercel.** Create a project with `apps/mcp` as its root directory. Turn preview deployments off. Add Neon from the Vercel marketplace, connected to production only. That sets both `DATABASE_URL` settings.
 4. **Settings.** Add the rest of these to the Vercel project:
 
-| Setting                             | Value                                                                     |
-| ----------------------------------- | ------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | From Clerk's API keys page                                                |
-| `CLERK_SECRET_KEY`                  | From Clerk's API keys page                                                |
-| `CLERK_CLI_CLIENT_ID`               | Client ID of the OAuth application from step 2                            |
-| `OWNER_USER_ID`                     | Your user ID in Clerk, `user_...`                                         |
-| `KEY_ENCRYPTION_KEY`                | Output of `openssl rand -base64 32`. Without it, saved keys can't be read |
-| `DATABASE_URL`                      | Neon's pooled address                                                     |
-| `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                           |
+| Setting                             | Value                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | From Clerk's API keys page                                                        |
+| `CLERK_SECRET_KEY`                  | From Clerk's API keys page                                                        |
+| `CLERK_CLI_CLIENT_ID`               | Client ID of the OAuth application from step 2                                    |
+| `OWNER_USER_ID`                     | Your user ID in Clerk, `user_...`. All you save is kept under it: never change it |
+| `CLERK_OWNER_ID`                    | With a `pk_live_` key: your user ID at that instance. Only this user gets in      |
+| `KEY_ENCRYPTION_KEY`                | Output of `openssl rand -base64 32`. Without it, saved keys can't be read         |
+| `DATABASE_URL`                      | Neon's pooled address                                                             |
+| `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                                   |
 
-Leave **Enable access to System Environment Variables** on, and give the project only one domain of your own. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself. Without it, they change no records. With a second domain, Vercel only names the shorter one, and the other isn't protected.
+Leave **Enable access to System Environment Variables** on, and give the project only one domain of your own. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself, and to accept only sign-ins that were made for it. Without it, they change no records, and no page opens. With a second domain, Vercel only names the shorter one, and the other isn't protected.
 
 5. **Deploys from GitHub.** Trust this repo's `main` branch to deploy, so no token has to be stored:
 
@@ -100,6 +101,18 @@ The old version keeps serving while a migration runs, so write migrations that i
 `upgrade` compares the file with the checksum that GitHub recorded when it was uploaded. That catches a download that broke or was swapped on the way. It's no protection against someone who can publish releases in this repo, or who controls the hosted app.
 
 To install it on a new machine, press **Make an install command** on the Machines page and paste the command there. It puts the CLI in `~/.local/bin`, without sudo, adds that to your PATH if it isn't there, and signs the machine in. The code in it works once, for ten minutes, and only gives the CLI's file. v21 and older have no `upgrade`: use an install command for those too.
+
+Coding agents find it through a short [skill file](apps/cli/skill/SKILL.md) that names the services and points to `--help`. `login` writes it for Claude Code and Codex, if they're on the machine, and `upgrade` keeps it current. `agent-tools skill` writes it again, for an agent you installed later. To opt out, delete the file: `upgrade` doesn't bring it back.
+
+The tab key completes services, tools, flags and fixed values. Add the line for your shell to its settings:
+
+| Shell | File                                       | Line                                                   |
+| ----- | ------------------------------------------ | ------------------------------------------------------ |
+| zsh   | `~/.zshrc`                                 | `source <(agent-tools completion zsh)`                 |
+| bash  | `~/.bashrc`, or `~/.bash_profile` on a Mac | `eval "$(agent-tools completion bash)"`                |
+| fish  | `~/.config/fish/config.fish`               | <code>agent-tools completion fish &#124; source</code> |
+
+It completes from the tools it saw at the last command, so a new tool shows up after you've used the CLI once.
 
 ## Add a tool or a connector
 

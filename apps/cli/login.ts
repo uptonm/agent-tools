@@ -4,6 +4,7 @@ import { readFlags } from "./args";
 import { signInWithClerk } from "./device-flow";
 import { getCliSignIn, registerMachine } from "./hosted-app";
 import { readLogin, saveLogin } from "./saved-login";
+import { installSkill } from "./skill";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -46,4 +47,9 @@ export async function login(argv: string[]): Promise<void> {
   });
   await saveLogin({ app, token });
   console.log(`Signed in as ${name}.`);
+  // The sign-in worked, whatever happens here. `agent-tools skill` says why it can't.
+  const told = await installSkill().catch(() => []);
+  if (told.length > 0) {
+    console.log(`${told.join(" and ")} can now find agent-tools.`);
+  }
 }

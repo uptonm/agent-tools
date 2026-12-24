@@ -676,7 +676,7 @@ test("a run that died halfway blocks nothing, and the next one deletes what it l
 });
 
 test("two at once: one runs, and the other changes nothing", async () => {
-  const [one, two] = [OWNER, OWNER].map(clients.createBrowser);
+  const [one, two] = [OWNER, OWNER].map((user) => clients.createBrowser(user));
   if (!one || !two) throw new Error("No browsers.");
   const ways = [
     stack.cloudflare.approve(await agree(one)),

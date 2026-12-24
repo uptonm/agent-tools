@@ -4,6 +4,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  setDefaultTimeout,
   test,
 } from "bun:test";
 import {
@@ -25,6 +26,9 @@ import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
+
+// Bun's 5 seconds are too few for some of these on GitHub, and it then stops what the next tests need.
+setDefaultTimeout(20_000);
 
 let stack: LocalStack;
 let clients: Awaited<ReturnType<typeof createClients>>;
@@ -88,12 +92,16 @@ test("upgrade replaces the file behind a link, and then there's nothing to do", 
   expect((await machine.run("version")).stdout).toBe(
     "v1\nv2 is out. Run: agent-tools upgrade\n",
   );
+  const skill = join(machine.home, ".claude/skills/agent-tools/SKILL.md");
+  await Bun.write(skill, "old");
   expect(await machine.run("upgrade")).toEqual({
     exitCode: 0,
     stdout: "Downloading v2...\nUpgraded from v1 to v2.\n",
     stderr: "",
   });
   await expectRelease("v2");
+  // The new release renewed it.
+  expect(await Bun.file(skill).text()).toContain("name: agent-tools");
   expect((await machine.run("version")).stdout).toBe(
     "v2\nThis is the newest release.\n",
   );
