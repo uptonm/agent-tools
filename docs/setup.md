@@ -647,3 +647,37 @@ Agent Tools will share the Clerk app of the other sites. What changes for you, o
 4. On the [Agents page](https://tools.uptonm.dev/agents), set the levels of each agent that shows up as a new one. It can look at everything and change nothing until then. Disconnect its old entry. An agent that describes itself in a document keeps its entry and its levels.
 
 Everything you saved stays: connectors, keys, Home Connection and the activity.
+
+### The move itself
+
+For whoever makes it. **None of it needs a secret:** the shared app's key is already in the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables) as `SHARED_CLERK_SECRET_KEY`, and it counts from the moment that the publishable key starts with `pk_live_`. All settings are for **Production** only.
+
+**Any day before**
+
+1. In [Clerk's dashboard](https://dashboard.clerk.com), in the app `uptonm.dev`, with **Production** picked: do step 2 of [Set up the real thing](../README.md#set-up-the-real-thing) for the CLI, and [Let agents sign in](#let-agents-sign-in). Under **OAuth applications**, **Settings**, turn on **Include Audience**. Clerk's test of the server fails until the move is done.
+2. In Vercel, check that `SHARED_CLERK_SECRET_KEY` is there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. Neither counts yet.
+
+**On the day.** Nothing may be merged until the end, and no deploy may be running.
+
+1. In the [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments), note the address of the one marked **Current**. Note today's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_CLI_CLIENT_ID` too. If Vercel doesn't show them: the first is in the source of any page of the site, and https://tools.uptonm.dev/api/cli/sign-in has the second.
+2. Set these three:
+
+   | Setting                             | Value                                        |
+   | ----------------------------------- | -------------------------------------------- |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, from Clerk's API keys page    |
+   | `CLERK_CLI_CLIENT_ID`               | The client ID of `Agent Tools CLI` over there |
+   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                    |
+
+3. **Redeploy** the current deployment, without the existing build cache. Its log says one of these:
+   - `Clerk: right.` Go on.
+   - `Clerk: WRONG.`, and which setting. The deploy stopped, and the site runs as before. Correct it, or put the three settings back.
+   - `Clerk: not fully checked`. Clerk gave no clear answer, so nobody knows yet whether the key is right. Take the way back, and try again later.
+4. The owner signs in at https://tools.uptonm.dev/connectors, by email and once by Google. Every service has to be connected as before.
+5. On a machine that was signed in, `agent-tools status` has to work. Then `agent-tools login --app https://tools.uptonm.dev`, to see that a new sign-in works too.
+6. In Clerk's dashboard, test the MCP server again.
+
+**The way back.** Nothing that's saved changes in the move, so it needs no backup, and no secret either.
+
+1. In the menu of the deployment you noted, select **Instant Rollback**. It takes seconds, and that deployment keeps the settings it was built with.
+2. Put the two old values back, and delete `NEXT_PUBLIC_CLERK_SIGN_IN_URL`. The other settings can stay, because they don't count with a `pk_test_` key.
+3. **After a rollback, merges look fine and don't go live.** So **Redeploy** the newest deployment without the build cache, look for `Clerk: right.` in its log, then select **Manage** on the project's [overview](https://vercel.com/mike-uptons-projects/agent-tools), pick that deployment, and **Confirm**.
