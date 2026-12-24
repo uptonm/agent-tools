@@ -36,6 +36,8 @@
     "server",
     "toolboxes"
   ],
+  "decision-kinds": ["decisions/kind"],
+  "decisions": [],
   "design": ["packages/design-kit"],
   "drizzle.config": [],
   "frame": [
