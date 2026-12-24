@@ -6,7 +6,7 @@ import { listSharedNames } from "../../../db/agents";
 import type { Via } from "../../../db/schema";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { dayOf } from "../../../time";
+import { dayOf, shortDayOf } from "../../../time";
 import { type Call, CallRow } from "./call-row";
 import { Filter } from "./filter";
 import styles from "./page.module.css";
@@ -30,7 +30,7 @@ function byDay(calls: Call[], timeZone: string): Map<string, Call[]> {
   ]);
   return Map.groupBy(calls, ({ createdAt }) => {
     const day = dayOf(createdAt, timeZone);
-    return names.get(day) ?? day;
+    return names.get(day) ?? shortDayOf(createdAt, timeZone);
   });
 }
 

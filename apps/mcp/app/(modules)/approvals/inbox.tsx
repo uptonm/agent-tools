@@ -18,7 +18,7 @@ import {
 import { PageHeader } from "../../../design/page-header";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
-import { ago } from "../../../time";
+import { agoAfter } from "../../../time";
 import { Untrusted } from "../../untrusted";
 import styles from "./inbox.module.css";
 import { type NotRun, outcomeOf } from "./outcome";
@@ -83,8 +83,7 @@ export async function Inbox({
             row(each, {
               subtitle: (
                 <>
-                  <Untrusted text={each.agentName} />{" "}
-                  {ago(each.createdAt).toLowerCase()}
+                  <Untrusted text={each.agentName} /> {agoAfter(each.createdAt)}
                 </>
               ),
               trail: <TimeLeft request={each} />,
@@ -99,7 +98,7 @@ export async function Inbox({
       count: unsure.length,
       children: unsure.map((each) =>
         row(each, {
-          subtitle: `You approved, ${ago(each.changedAt).toLowerCase()}`,
+          subtitle: `You approved, ${agoAfter(each.changedAt)}`,
           trail:
             each.status === "running" ? (
               <StatusIndicator busy>Running</StatusIndicator>
@@ -116,7 +115,7 @@ export async function Inbox({
       count: ended.length,
       children: ended.map((each) =>
         row(each, {
-          subtitle: `${outcomeOf(each).short}, ${ago(each.changedAt).toLowerCase()}`,
+          subtitle: `${outcomeOf(each).short}, ${agoAfter(each.changedAt)}`,
           trail: each.status === "done" && <HowItWent ending={each.ending} />,
         }),
       ),

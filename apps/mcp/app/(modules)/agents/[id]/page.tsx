@@ -23,7 +23,7 @@ import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { PLACES } from "../../../../services/places";
 import { ServiceTile } from "../../../../services/service-tile";
-import { ago, dayOf } from "../../../../time";
+import { ago, agoAfter, dayOf } from "../../../../time";
 import { Untrusted } from "../../../untrusted";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { Access, aboutLevel } from "../access";
@@ -210,9 +210,7 @@ function Title({
           <StatusIndicator>Disconnected</StatusIndicator>
         ) : (
           <StatusIndicator tone={lastSeenAt ? "success" : "neutral"}>
-            {lastSeenAt
-              ? `Used ${ago(lastSeenAt).toLowerCase()}`
-              : "Never used"}
+            {lastSeenAt ? `Used ${agoAfter(lastSeenAt)}` : "Never used"}
           </StatusIndicator>
         )}
       </div>
