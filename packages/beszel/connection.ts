@@ -1,14 +1,9 @@
-import type { PasswordSignIn, Values } from "@agent-tools/internal";
-import { signInFields } from "./connect";
-import { renew, signIn, signInWithCode } from "./session";
-
-const deviceOf = (settings: Values) => ({
-  ...signInFields(settings),
-  label: "Beszel",
-});
+import type { PasswordSignIn } from "@agent-tools/internal";
+import { signIn } from "./sign-in";
 
 /** A hub has no page to approve access on, and no keys of its own. */
 export const connection: PasswordSignIn = {
+  ...signIn,
   kind: "password",
   oldFields: ["email", "password"],
   asks: {
@@ -32,14 +27,4 @@ export const connection: PasswordSignIn = {
     help: "Beszel just sent it to your email. It only works for a few minutes.",
   },
   ends: "It lasts until you change your password, or until Home Connection was off for some days.",
-  signIn(
-    settings,
-    { email = "", password = "", code, mfaId = "", otpId = "" },
-  ) {
-    const device = deviceOf(settings);
-    return code === undefined
-      ? signIn(device, { email, password })
-      : signInWithCode(device, { code, mfaId, otpId });
-  },
-  refresh: ({ settings }, token) => renew(deviceOf(settings), token),
 };

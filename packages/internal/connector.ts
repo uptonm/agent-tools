@@ -1,5 +1,5 @@
 import type { Level, Part } from "./access";
-import type { Connection } from "./connection";
+import type { Connection, SignInSteps } from "./connection";
 import { ToolError } from "./errors";
 import type { Service } from "./key-store/key-store";
 import type { DeviceSearch } from "./recognise";
@@ -98,11 +98,25 @@ export interface Connector {
   status(context: ToolContext): Promise<Record<string, string | null>>;
 }
 
-/** Its calls go through the home box. List it in packages/catalog/home-box.ts. */
-export interface HomeBoxConnector extends Connector {
-  readonly runsOn: "home-box";
+/**
+ * What `agent-tools serve` runs of a connector for the home network, in the
+ * connector's serve.ts. List it in packages/catalog/serve.ts. All of it is built
+ * into the CLI, so a change here needs a new release.
+ */
+export interface ServedConnector
+  extends Pick<Connector, "service" | "tools" | "status"> {
   /** Lets the user find the service instead of typing in its address. */
   readonly find?: DeviceSearch;
+  /** The part of its `connection` that runs at home. */
+  readonly signIn?: SignInSteps;
+}
+
+/**
+ * Its calls go through the home box. List it in packages/catalog/home-box.ts.
+ * What the site shows or decides is only here, and never in the CLI.
+ */
+export interface HomeBoxConnector extends Connector, ServedConnector {
+  readonly runsOn: "home-box";
 }
 
 /** Throws a `missing_key` ToolError when a required field isn't saved. */

@@ -1,9 +1,9 @@
 import type { PasswordSignIn } from "@agent-tools/internal";
-import { logIn } from "./client";
-import { signInFields } from "./connect";
+import { signIn } from "./sign-in";
 
 /** Uptime Kuma has no page to approve access on, and its own keys only open its metrics. */
 export const connection: PasswordSignIn = {
+  ...signIn,
   kind: "password",
   oldFields: ["username", "password"],
   asks: {
@@ -28,6 +28,4 @@ export const connection: PasswordSignIn = {
   },
   ends: "It lasts until you change your password in Uptime Kuma.",
   without: { fields: ["statusPage"], what: "its public status page" },
-  signIn: (settings, { username = "", password = "", code = "" }) =>
-    logIn(signInFields(settings), { username, password, code }),
 };

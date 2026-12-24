@@ -9,6 +9,7 @@ export {
   type PasswordSignIn,
   type ServerApp,
   type SignedIn,
+  type SignInSteps,
   signedInSchema,
   type Tokens,
   tokensSchema,
@@ -23,6 +24,7 @@ export {
   type KeyPage,
   type RunsOn,
   readFields,
+  type ServedConnector,
 } from "./connector";
 export {
   askDevice,

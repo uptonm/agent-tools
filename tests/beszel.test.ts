@@ -213,7 +213,7 @@ test("one sign-in serves a call", async () => {
 
 const RIGHT = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
 const signIn = (entered: Record<string, string> = RIGHT) =>
-  connection.signIn({ address: hub.address }, entered);
+  connection.logIn({ address: hub.address }, entered);
 
 test("a password gives a token, which gives the next one and says whose it is", async () => {
   const signedIn = await signIn();

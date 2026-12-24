@@ -199,7 +199,7 @@ test("a wrong password is refused by the server's own check", async () => {
 });
 
 const signIn = (code = "") =>
-  connection.signIn(
+  connection.logIn(
     { address: kuma.address },
     { username: KUMA_USERNAME, password: KUMA_PASSWORD, code },
   );

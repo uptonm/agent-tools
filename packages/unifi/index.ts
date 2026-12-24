@@ -1,11 +1,9 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isNetwork, isSurelyNetwork } from "./client";
-import { connect, fields } from "./connect";
-import { checkStatus } from "./operations/controller";
-import { tools } from "./tools";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const unifi: HomeBoxConnector = {
-  service: "unifi",
+  ...served,
   label: "UniFi",
   about: "the home network: Wi-Fi, connected devices and firewall",
   cardText: "Network, clients and Wi-Fi.",
@@ -37,11 +35,4 @@ export const unifi: HomeBoxConnector = {
     bringsBack: ["apiKey"],
     sameAs: "protect",
   },
-  find: {
-    addressOn: (host) => `https://${host}`,
-    isAt: isNetwork,
-    isSurelyAt: isSurelyNetwork,
-  },
-  tools,
-  status: async (context) => checkStatus(await connect(context)),
 };

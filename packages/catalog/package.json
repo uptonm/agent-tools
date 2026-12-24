@@ -5,7 +5,8 @@
   "exports": {
     ".": "./index.ts",
     "./home-box": "./home-box.ts",
-    "./machine": "./machine.ts"
+    "./machine": "./machine.ts",
+    "./serve": "./serve.ts"
   },
   "dependencies": {
     "@agent-tools/assistant": "workspace:*",

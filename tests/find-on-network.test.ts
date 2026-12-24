@@ -54,7 +54,7 @@ let database: Pool;
 let clients: Awaited<ReturnType<typeof createClients>>;
 let cloudflare: ReturnType<typeof startFakeCloudflare>;
 let serve: Awaited<ReturnType<typeof startServe>>;
-let box: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
+let laptop: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
 let beszel: ReturnType<typeof startFakeBeszel>;
 let kuma: Awaited<ReturnType<typeof startFakeKuma>>;
 let assistant: ReturnType<typeof startFakeHomeAssistant>;
@@ -76,7 +76,7 @@ beforeAll(async () => {
   assistant = startFakeHomeAssistant(undefined, at(8123));
   const port = await freePort();
   cloudflare = startFakeCloudflare(port);
-  box = await clients.createSignedInMachine();
+  const box = await clients.createSignedInMachine();
   serve = await startServe(cli, { home: box.home, port });
   const { rows } = await database.query("select id from machines");
   await clients
@@ -85,6 +85,8 @@ beforeAll(async () => {
       ...{ machineId: rows[0].id, address: cloudflare.address },
       ...{ accessId: "first.access", accessSecret: "first-secret" },
     });
+  // The sign-in at home is only for Home Connection, so tools are called from another machine.
+  laptop = await clients.createSignedInMachine();
 }, 120_000);
 
 afterAll(async () => {
@@ -134,7 +136,7 @@ const AT_BESZEL = { email: BESZEL_EMAIL, password: BESZEL_PASSWORD };
 const connectBeszel = async () =>
   signIn(AT_BESZEL, (await choose("Beszel")).path);
 
-const listSystems = () => box.run("beszel", "list-systems");
+const listSystems = () => laptop.run("beszel", "list-systems");
 const savedFields = async () =>
   (
     await database.query("select field from connector_fields order by field")
@@ -318,7 +320,7 @@ test("Uptime Kuma without an account shows its public page, and more after a sig
   expect(less.text).toContain("Agents only see its public status page now.");
   expect(await savedFields()).toEqual(["address", "statusPage"]);
   const summary = async () =>
-    JSON.parse((await box.run("uptime-kuma", "get-summary")).stdout);
+    JSON.parse((await laptop.run("uptime-kuma", "get-summary")).stdout);
   expect(await summary()).toMatchObject({ monitors: { total: 3 } });
 
   const user = { username: KUMA_USERNAME, password: KUMA_PASSWORD };
@@ -358,7 +360,7 @@ test("Home Assistant's own page comes after its address, and leads back", async 
   const text = visible(await last.text());
   expect(text).toContain("Home Assistant is connected");
   expect(text).toContain("Next: UniFi");
-  expect((await box.run("assistant", "get-config")).stderr).toBe("");
+  expect((await laptop.run("assistant", "get-config")).stderr).toBe("");
 });
 
 test("nothing found, and nothing to search, say what to do", async () => {
@@ -391,7 +393,7 @@ test("nothing found, and nothing to search, say what to do", async () => {
 test("a new address never gets the key of the old one", async () => {
   const [first, other] = [startFakeUnifi(), startFakeUnifi()];
   const keyed = { apiKey: UNIFI_KEY };
-  const getSite = async () => (await box.run("unifi", "get-site")).stderr;
+  const getSite = async () => (await laptop.run("unifi", "get-site")).stderr;
   await save("unifi", { address: first.address, ...keyed });
 
   const refused = await save("unifi", { address: other.address });
@@ -444,7 +446,7 @@ test("an old Home Assistant token is forgotten only when the user says so", asyn
   });
   // The page has no field for it any more.
   await saveOldField("assistant", "token", ASSISTANT_TOKEN);
-  const getConfig = () => box.run("assistant", "get-config");
+  const getConfig = () => laptop.run("assistant", "get-config");
   expect((await getConfig()).stderr).toBe("");
 
   const refused = await save("assistant", { address: other.address });
@@ -519,7 +521,7 @@ test("UniFi in three steps: where it is, its key, and back with that", async () 
     "address",
     "apiKey",
   ]);
-  const site = await box.run("unifi", "get-site");
+  const site = await laptop.run("unifi", "get-site");
   expect([site.stderr, site.stdout]).toEqual(["", expect.any(String)]);
 
   const everything = [seen, chosen, wrong, done]
@@ -663,14 +665,14 @@ test("a key is only offered for the same address, and adds to what was saved", a
 });
 
 test("only the owner's button starts a search", async () => {
-  const token = await box.token();
+  const token = await laptop.token();
   const searches = () => serve.output().split(" find ").length;
   const before = searches();
   // No tool does, so neither the CLI nor MCP has a way.
   expect(catalog.filter(({ name }) => /find|discover/.test(name))).toEqual([]);
   const { tools } = await clients.callMcp(token, "beszel_find", {});
   expect(tools.filter(({ name }) => /find|discover/.test(name))).toEqual([]);
-  expect((await box.run("beszel", "find")).exitCode).toBe(1);
+  expect((await laptop.run("beszel", "find")).exitCode).toBe(1);
 
   // An agent's token doesn't open the page, and neither does another user.
   const owner = clients.createBrowser(OWNER);

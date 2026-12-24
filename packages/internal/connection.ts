@@ -179,9 +179,14 @@ export interface PasswordSignIn extends Shared {
     readonly what: string;
   };
   /** `entered` has what `asks` names. Or the `code`, together with what `goesOn` was. */
-  signIn(settings: Values, entered: Values): Promise<SignedIn>;
+  logIn(settings: Values, entered: Values): Promise<SignedIn>;
   /** Left out when the token doesn't expire. */
   refresh?: OAuthSignIn["refresh"];
 }
 
 export type Connection = InstalledApp | OAuthSignIn | PasswordSignIn;
+
+/** The steps of a sign-in that talk to the service, for one that only the home network reaches. */
+export type SignInSteps =
+  | Pick<OAuthSignIn, "exchange" | "refresh" | "revoke">
+  | Pick<PasswordSignIn, "logIn" | "refresh">;

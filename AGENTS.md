@@ -10,6 +10,15 @@ So a connector that can only look isn't finished. Ask the service for every perm
 
 A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`.
 
+## Track the work
+
+Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, project **Agent Tools**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
+
+- **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
+- **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in what they hand over.
+- **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
+
 ## Add a connector
 
 `packages/linear` is the one to copy. Say you're adding `acme`:
@@ -58,12 +67,12 @@ Export a `connection` and put it on the `Connector`. Its types, in `packages/int
 - Throw `unauthorized` when the service refuses a refresh token, with a message that says to connect again.
 - Leave out `app` when the service has no app to register. A setting the sign-in needs, such as an address, is a required field.
 - Mark a setting that says where tokens go, such as the address of the user's own server, with `isAddress`. A sign-in keeps the ones it was made with. If the user changes one, nothing is sent until they connect again.
-- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the machine at home, and `packages/assistant/connection.ts` is the one to copy. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on that machine don't get it either.
+- For a service on the home network, the hosted app sends `exchange`, `refresh` and `revoke` to the machine at home, and `packages/assistant` is the one to copy: those three are in `sign-in.ts`, which runs there, and the rest is in `connection.ts`. Use `signInDeadline` for all the requests of a step together. Never put a refresh token anywhere but in a step: tools on that machine don't get it either.
 - Before a token goes to an address that somebody typed in, call `makeSure`: see the next section.
 
-**`kind: "password"`** is for a service at home that only knows passwords, and has no page to approve access on: Beszel, Uptime Kuma. Copy `packages/beszel/connection.ts`.
+**`kind: "password"`** is for a service at home that only knows passwords, and has no page to approve access on: Beszel, Uptime Kuma. Copy `packages/beszel`: what runs at home is in `sign-in.ts`, and the rest is in `connection.ts`.
 
-- `asks` names what the user types in. It goes to the service once, through the machine at home, and is never saved, shown or logged. `signIn` returns the token that the service gives for it, and the app keeps that one as it keeps an OAuth sign-in's, tied to the address. Your tools get it as `accessToken`.
+- `asks` names what the user types in. It goes to the service once, through the machine at home, and is never saved, shown or logged. `logIn` returns the token that the service gives for it, and the app keeps that one as it keeps an OAuth sign-in's, tied to the address. Your tools get it as `accessToken`.
 - If the service sends the user a code first, return `goesOn` with what the second request needs, and declare `code`. A code that an app shows is one more of the `asks`.
 - Say in `ends` when the token stops working. If it runs out by itself, give it an `expiresIn` and a `refresh`: a daily job renews it for whoever doesn't use it.
 - Some services answer an ended token with nothing instead of an error. Find that out before a tool says that there's nothing.
@@ -86,14 +95,27 @@ In everything a person reads, this way home is called Home Connection, its conne
 
 For a device at home, which the hosted app can't reach. The hosted app sends the call and the saved values through a Cloudflare Tunnel to `agent-tools serve`, which runs the same tool there. `packages/assistant` is the one to copy. Follow the steps above, except:
 
-1. **Export a `HomeBoxConnector`**, with `runsOn: "home-box"`, and list it in `packages/catalog/home-box.ts` instead of `index.ts`. `serve` is built from that list alone.
+1. **Split the connector in two.**
+   - `serve.ts` exports `served`, a `ServedConnector`: the tools, `status` and `find`. List it in `packages/catalog/serve.ts`. `serve` is built from that list alone.
+   - `index.ts` exports a `HomeBoxConnector`: `...served`, `runsOn: "home-box"`, and everything that only the site shows or decides, such as `cardText`, `abilities` and `access`. List it in `packages/catalog/home-box.ts`, instead of `packages/catalog/index.ts`.
+   - The CLI has the first in it and never the second: see "When the CLI gets a new release".
 2. **Ask for an `address`**, as a setting with `isAddress: true`. When the user changes it, Save refuses to take a saved password along to the new one. If the device can have a self-signed certificate, add `acceptSelfSigned: selfSignedField`.
 3. **Send requests with `askDevice`** in `client.ts`, and pass it both fields. It never follows a redirect, and only it and `deviceSocket` may skip a certificate check. It returns the device's answer as it is: check the status and the body yourself. For a device that needs a socket, `deviceSocket` gives the address and the certificate rule to connect with.
 4. **Make sure it's the right device** before the first request with a key or password: `makeSure(device, isAcme)`. `isAcme` looks at a page that anyone may see, without a key. `packages/internal/recognise.ts` has the usual ones: a web app's manifest, its title, and an app on a UniFi console. This catches a wrong address, not a device that pretends.
-5. **Let the user find it** with `find` on the connector: the usual address on one machine, and the same check. If a stricter check can tell it from every other device, that's `isSurelyAt`. The Connectors page then gets a button, and the machine at home looks on its own network when the user presses it. `apps/cli/serve/search.ts` has the limits. Tests must never search a real network, so give `createSearch` the addresses to try.
+5. **Let the user find it** with `find` in `serve.ts`: the usual address on one machine, and the same check. If a stricter check can tell it from every other device, that's `isSurelyAt`. The Connectors page then gets a button, and the machine at home looks on its own network when the user presses it. `apps/cli/serve/search.ts` has the limits. Tests must never search a real network, so give `createSearch` the addresses to try.
 6. **Test it** by adding a fake device to `tests/home-lab-cases.ts`, instead of `connector-cases.ts` and `FAKES`. Its calls go through the compiled CLI, MCP and the real `serve`.
 
 Nothing in a tool should depend on that machine remembering something from an earlier call: `serve` keeps nothing, and may restart. Never print anything in a tool, because `serve`'s output goes to its log. A call may take 40 seconds in all.
+
+## When the CLI gets a new release
+
+A merge publishes one when the CLI's files differ from the last release's, byte for byte. People then have to upgrade, and so does the machine at home, so keep what only the site needs out of it:
+
+- **In the CLI:** `apps/cli`, the tools that run on the calling machine, `packages/catalog/serve.ts` with everything it imports, the dependencies of those, and Bun.
+- **Not in it:** connectors that run in the hosted app, and `index.ts` and `connection.ts` of the local ones. `tests/cli-files.test.ts` fails when one of them gets in. Comments, types and code that nothing calls don't count either.
+- **In it, though the machine at home doesn't use it:** a local tool's description and `alwaysAsks`, and the texts of `fields`. They stay next to what they describe, so that nobody can add a tool and forget to say whether it always asks. The hosted app decides with its own copy at once, so nobody has to wait for that release.
+
+The Home Connection page says that the machine at home is outdated when the code of its `serve` differs from the hosted app's. `apps/cli/serve/print-code-id.ts` gives that code its name.
 
 ## Add a tool that runs on the calling machine
 
