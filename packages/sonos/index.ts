@@ -1,10 +1,9 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { connect, fields } from "./connect";
-import { checkStatus } from "./operations/status";
-import { tools } from "./tools";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const sonos: HomeBoxConnector = {
-  service: "sonos",
+  ...served,
   label: "Sonos",
   about: "speakers: music, volume and alarms",
   cardText: "Rooms, queue and volume.",
@@ -25,6 +24,4 @@ export const sonos: HomeBoxConnector = {
   runsOn: "home-box",
   access: "allow",
   fields,
-  tools,
-  status: async (context) => checkStatus(await connect(context)),
 };

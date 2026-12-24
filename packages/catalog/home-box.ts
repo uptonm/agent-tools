@@ -6,10 +6,7 @@ import { sonos } from "@agent-tools/sonos";
 import { unifi } from "@agent-tools/unifi";
 import { uptimeKuma } from "@agent-tools/uptime-kuma";
 
-/**
- * Every connector that runs on the home box. `agent-tools serve` is built from
- * this list alone, so nothing else can run there.
- */
+/** Every connector that runs on the home box, as the site knows it. What runs there is in serve.ts. */
 export const homeBoxConnectors: readonly HomeBoxConnector[] = [
   assistant,
   unifi,

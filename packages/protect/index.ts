@@ -1,10 +1,9 @@
 import type { HomeBoxConnector } from "@agent-tools/internal";
-import { isSurelyProtect } from "./client";
-import { connect, fields } from "./connect";
-import { tools } from "./tools";
+import { fields } from "./connect";
+import { served } from "./serve";
 
 export const protect: HomeBoxConnector = {
-  service: "protect",
+  ...served,
   label: "UniFi Protect",
   about: "cameras, doorbells, locks and motion",
   cardText: "Cameras, events and lights.",
@@ -24,15 +23,4 @@ export const protect: HomeBoxConnector = {
   runsOn: "home-box",
   access: "off",
   fields,
-  find: { addressOn: (host) => `https://${host}`, isAt: isSurelyProtect },
-  tools,
-  async status(context) {
-    const client = await connect(context);
-    const { nvr, cameras } = await client.everything();
-    return {
-      console: nvr.name ?? null,
-      version: typeof nvr.version === "string" ? nvr.version : null,
-      cameras: String(cameras.length),
-    };
-  },
 };

@@ -150,3 +150,6 @@ export interface OAuthSignIn extends Shared {
 }
 
 export type Connection = InstalledApp | OAuthSignIn;
+
+/** The steps of a sign-in that talk to the service, for one that only the home network reaches. */
+export type SignInSteps = Pick<OAuthSignIn, "exchange" | "refresh" | "revoke">;
