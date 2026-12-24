@@ -1,11 +1,10 @@
 import { catalog } from "@agent-tools/catalog";
 import type { ToolEffect } from "@agent-tools/internal";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
+  Server,
+  type Tool,
   type ToolAnnotations,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import type { Caller } from "./auth/caller";
 import { callTool } from "./call-tool";
 import { toMcp } from "./mcp-result";
@@ -22,15 +21,16 @@ export function createMcpServer(caller: Caller): Server {
     { name: "agent-tools", version: "0.0.0" },
     { capabilities: { tools: {} } },
   );
-  server.setRequestHandler(ListToolsRequestSchema, () => ({
+  server.setRequestHandler("tools/list", () => ({
     tools: catalog.map(({ name, description, effect, inputSchema }) => ({
       name,
       description,
-      inputSchema,
+      // Zod and the SDK have different types for the same JSON Schema.
+      inputSchema: inputSchema as Tool["inputSchema"],
       annotations: ANNOTATIONS[effect],
     })),
   }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
+  server.setRequestHandler("tools/call", async ({ params }) =>
     toMcp(await callTool(caller, params.name, params.arguments ?? {})),
   );
   return server;
