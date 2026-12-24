@@ -98,6 +98,8 @@ export function startFakeCloudflareApi() {
     /** What it says about a tunnel without any routes yet: nothing, or that there's no such thing. */
     refusesEmptyRoutes: false,
     isDown: false,
+    /** An account that never set it up has no Access. The status is real. The code and the words may be others there. */
+    hasZeroTrust: true,
     /** What the next change is refused with. */
     refusal: undefined as Refusal | undefined,
     /** Which change goes wrong, by its number from 1: refused, done while the answer gets lost, or only done once `finishLate` is called. */
@@ -432,6 +434,9 @@ export function startFakeCloudflareApi() {
       if (!route.scopes.some((scope) => grant.scopes.includes(scope))) {
         throw new Refusal(403, 10000, "Authentication error");
       }
+      if (!state.hasZeroTrust && path.includes("/access/")) {
+        throw new Refusal(403, 10000, "Authentication error");
+      }
       const query = url.searchParams;
       const run = () => {
         const answered = answer(route, { parts, query, body });
@@ -506,6 +511,7 @@ export function startFakeCloudflareApi() {
         losesTokens: false,
         refusesEmptyRoutes: false,
         isDown: false,
+        hasZeroTrust: true,
         refusal: undefined,
         fault: undefined,
         finishLate: () => {},

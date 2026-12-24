@@ -4,7 +4,11 @@
  * hosted app's Home Connection page uses this. None of it is a tool, so no agent can
  * call it.
  */
-export { type CloudflareClient, createCloudflareClient } from "../client";
+export {
+  type CloudflareClient,
+  createCloudflareClient,
+  ZERO_TRUST,
+} from "../client";
 export { build, type Note } from "./build";
 export { type Keys, nameOf, newTag, type Setup } from "./names";
 export { findPlace, pickHostname, USUAL_NAME } from "./place";

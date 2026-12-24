@@ -314,6 +314,7 @@ The address is locked before it exists, and leads nowhere until the lock was see
 It says what:
 
 - **A step failed.** What the run had made is deleted again. Start again.
+- **Cloudflare doesn't allow this sign-in to use Access.** Most likely, Zero Trust was never set up in the account. Open it at https://one.dash.cloudflare.com, choose a team name and a plan, then start again. If it's there already, your role in the account doesn't allow it.
 - **It couldn't clean up, or was cut off, or Cloudflare didn't say how a step went.** The page shows the name of what may still be there. The next setup deletes that first, and shows it in the plan. It only knows its own things, by the ID that Cloudflare gave them or by their random name, so it never touches anything else.
 - **Nothing was deleted, because something changed.** You've used the setup's things for something else, such as another address on its tunnel, another policy on its application, or its service token for another application. Undo that. Or select **Forget them**, and delete them in Cloudflare's dashboard yourself.
 - **The sign-in may still be active.** Nobody has it any more, but it's better ended: use the link on the page. Otherwise it runs out by itself. Cloudflare's docs don't say how long that takes. It tells the app at each sign-in, and the page shows the time.
