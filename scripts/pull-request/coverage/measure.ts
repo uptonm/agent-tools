@@ -1,6 +1,6 @@
-import { mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { failedWith, runHeavy } from "../runs";
+import { mkdir, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { failedWith, type Place, runHeavy } from "../runs";
 import { CACHE, checkOut } from "../versions";
 import { type Counted, countIn, type Ran } from "./count";
 import { joinRuns, type Lines, linesOf } from "./lines";
@@ -20,17 +20,14 @@ const PARTS = [1, 2, 3, 4];
 /** Counts up when the numbers of this version and an older one can't be compared. */
 const VERSION = 1;
 
-export async function measure(
-  commit: string,
-  queue: string[],
-): Promise<Measured> {
-  const kept = Bun.file(join(CACHE, `coverage-${VERSION}`, `${commit}.json`));
+export async function measure(commit: string, place: Place): Promise<Measured> {
+  const file = join(CACHE, `coverage-${VERSION}`, `${commit}.json`);
+  const kept = Bun.file(file);
   if (await kept.exists()) return kept.json();
-  const out = join(CACHE, "counting", commit);
-  await rm(out, { recursive: true, force: true });
+  const out = join(place.work, "counting", commit);
   const ran = join(out, "ran");
   const parts = await Promise.all(
-    PARTS.map((part) => runPart(commit, part, { out, ran, queue })),
+    PARTS.map((part) => runPart(commit, part, { ...place, out, ran })),
   );
   const runs = await Promise.all(
     [...new Bun.Glob("*.json").scanSync(ran)].map(
@@ -48,15 +45,18 @@ export async function measure(
     tests: parts.reduce((sum, { tests }) => sum + tests, 0),
     failed: parts.flatMap(({ failed }) => failed),
   };
-  await Bun.write(kept, JSON.stringify(measured));
-  await rm(out, { recursive: true });
+  // In two steps, because another run may read it at the same time.
+  const made = join(out, "measured.json");
+  await Bun.write(made, JSON.stringify(measured));
+  await mkdir(dirname(file), { recursive: true });
+  await rename(made, file);
   return measured;
 }
 
 async function runPart(
   commit: string,
   part: number,
-  { out, ran, queue }: { out: string; ran: string; queue: string[] },
+  { out, ran, ...place }: Place & { out: string; ran: string },
 ): Promise<{
   files: Record<string, Counted>;
   tests: number;
@@ -75,7 +75,7 @@ async function runPart(
       `--shard=${part}/${PARTS.length}`,
       ...(isTimed ? [`--timings=${timings}`] : []),
     ],
-    { log, queue, cwd: folder },
+    { ...place, log, cwd: folder },
   );
   const text = await Bun.file(log).text();
   // A failed test is part of the result. Tests that never came to their end aren't.

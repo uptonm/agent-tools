@@ -8,18 +8,16 @@ import { compareOutput } from "./output/compare";
 import { launchBrowser } from "./pictures/browser";
 import { comparePictures } from "./pictures/compare";
 import { useReady, writeComparison } from "./pictures/write";
-import { type Shown, showBoth } from "./runs";
+import { type Place, type Shown, showBoth } from "./runs";
 import type { Versions } from "./versions";
 
 /** Makes what the parts of the text show, and puts their files into a folder. */
 
-export interface Wishes {
+export interface Wishes extends Place {
   /** Pictures that somebody took. */
   pictures?: string;
   /** Why a part isn't made. */
   skip: { pictures?: string; coverage?: string };
-  /** A command that waits for its turn. */
-  queue: string[];
 }
 
 interface Part {
@@ -55,7 +53,7 @@ function writeProblems({ before, after }: Record<"before" | "after", Shown>) {
 export async function makePictures(
   versions: Versions,
   folder: string,
-  { pictures, skip, queue }: Wishes,
+  { pictures, skip, ...place }: Wishes,
 ): Promise<string> {
   const ready = pictures ? await useReady(resolve(pictures), folder) : [];
   const taken = await write(
@@ -72,7 +70,7 @@ export async function makePictures(
       .filter(Boolean)
       .join("\n\n");
   }
-  const shown = await showBoth(versions, queue);
+  const shown = await showBoth(versions, place);
   const browser = await launchBrowser();
   const comparison = await comparePictures(
     browser,
@@ -100,12 +98,12 @@ export async function makePictures(
 export async function makeCoverage(
   versions: Versions,
   folder: string,
-  { skip, queue }: Wishes,
+  { skip, ...place }: Wishes,
 ): Promise<string> {
   if (skip.coverage) return `Not measured: ${skip.coverage}`;
   const [before, after] = await Promise.all([
-    measure(versions.before, queue),
-    measure(versions.after, queue),
+    measure(versions.before, place),
+    measure(versions.after, place),
   ]);
   const change = await compareCoverage(versions, { before, after });
   for (const look of LOOKS) {

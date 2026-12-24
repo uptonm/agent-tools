@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { withAddresses } from "./blocks";
@@ -13,8 +13,8 @@ import { attachLink, readIssue } from "./issues";
 import { keepFiles, removeOld } from "./keep";
 import { findSection, issuesIn, placesIn, writeLinks } from "./links";
 import { makeCoverage, makePictures } from "./proof";
-import { fill, readText, writeText } from "./template";
-import { CACHE, findVersions } from "./versions";
+import { fill, isEmpty, readText, writeText } from "./template";
+import { findVersions, newWork } from "./versions";
 
 const HELP = `bun run pull-request: makes the text of this branch's pull request, and opens or updates it.
 
@@ -74,13 +74,16 @@ async function run() {
   if (ids.length === 0) throw new Error("Name the issue with --issue.");
   const title = flags.title ?? existing?.title;
   if (!title) throw new Error("Give it a --title.");
+  if (isEmpty(text.changes)) throw new Error("Say what changes with --what.");
   const sections = places.map(findSection);
   const issues = await Promise.all(ids.map(readIssue));
   text.links = fill(text.links, writeLinks(sections, issues, commit), commit);
 
-  const folder = flags.try ? resolve(flags.try) : await newFolder();
+  const work = await newWork();
+  const folder = flags.try ? resolve(flags.try) : join(work, "files");
   await mkdir(folder, { recursive: true });
   const wishes = {
+    work,
     pictures: flags.pictures,
     skip: readSkips(flags.skip),
     queue: flags.queue?.split(" ") ?? [],
@@ -103,11 +106,12 @@ async function run() {
   const draft = writeBody((file) => file);
   if (flags.try) {
     await Bun.write(join(folder, "text.md"), draft);
+    await rm(work, { recursive: true });
     return console.log(`${join(folder, "text.md")}: "${title}"`);
   }
 
   const kept = await keepFiles(folder, branch, commit);
-  await rm(folder, { recursive: true });
+  await rm(work, { recursive: true });
   const body = writeBody(kept.addressOf);
   // The text goes first: the check runs on the push, and wants a text for that commit.
   if (existing) await changePullRequest(existing.number, { title, body });
@@ -125,11 +129,6 @@ async function run() {
   const old = await removeOld();
   if (old.length > 0) console.log(`Removed old pictures: ${old.join(", ")}`);
 }
-
-const newFolder = async () => {
-  await mkdir(CACHE, { recursive: true });
-  return mkdtemp(join(CACHE, "text-"));
-};
 
 try {
   await run();

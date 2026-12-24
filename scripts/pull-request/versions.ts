@@ -1,4 +1,4 @@
-import { mkdir, rename, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
@@ -11,6 +11,20 @@ export const CACHE = join(homedir(), ".cache/agent-tools-pull-requests");
 
 const git = async (...argv: string[]) =>
   (await $`git ${argv}`.cwd(REPO).quiet().text()).trim();
+
+/** A folder for one run of the command. Several can run at the same time. */
+export async function newWork(): Promise<string> {
+  await mkdir(CACHE, { recursive: true });
+  // One that failed stays for a day, so that somebody can read its logs.
+  for (const name of await readdir(CACHE)) {
+    const folder = join(CACHE, name);
+    const isOld = Date.now() - (await stat(folder)).mtimeMs > 86_400_000;
+    if (name.startsWith("run-") && isOld) {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+  return mkdtemp(join(CACHE, "run-"));
+}
 
 export interface Versions {
   /** The commit on main that the branch started from. */
@@ -28,7 +42,9 @@ export async function findVersions(base = "origin/main"): Promise<Versions> {
   if (!branch) throw new Error("Switch to the branch first.");
   await git("fetch", "--quiet", "origin");
   const after = await git("rev-parse", "HEAD");
-  return { before: await git("merge-base", base, after), after, branch };
+  const before = await git("merge-base", base, after);
+  if (before === after) throw new Error(`${base} has all of this already.`);
+  return { before, after, branch };
 }
 
 /** Lets a build skip the types. `bun run check` looks at them, and here they'd only take time and memory. */
