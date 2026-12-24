@@ -711,7 +711,7 @@ This lets anyone register an agent, under any name. It doesn't let any of them i
 Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk's page, where you sign in. **Check where it sends you back to before you select Allow.** The name is whatever the agent chose. For Muse, the address is `agent.meta.ai`.
 
 - **Muse:** send it this message: "Create a custom connector for a remote MCP server. Name: Agent Tools. Transport: remote streamable HTTP. URL: https://tools.uptonm.dev/api/mcp. Auth: OAuth. There is no API key."
-- **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
+- **Claude:** on the [Agents page](https://tools.uptonm.dev/agents), select **Add to Claude**. Claude opens with the name and the address filled in. Check that the address is the one above, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
 Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose levels**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
