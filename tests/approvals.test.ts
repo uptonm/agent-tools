@@ -724,6 +724,40 @@ test("what a call came to gets back when the log can't be written", async () => 
   }
 });
 
+test("a change is in the log before it runs, and only once after it", async () => {
+  const agent = allowed(await addAgent());
+  const { fetch } = globalThis;
+  const during: unknown[] = [];
+  const look = async (...asked: Parameters<typeof fetch>) => {
+    during.push(...(await app.listCalls(OWNER)));
+    return fetch(...asked);
+  };
+  globalThis.fetch = Object.assign(look, fetch);
+  const result = await comment(agent).finally(() => {
+    globalThis.fetch = fetch;
+  });
+  expect(result.ok).toBe(true);
+  expect(during[0]).toMatchObject({
+    tool: "linear_comment_on_issue",
+    agent: "Muse",
+    errorCode: "unfinished",
+    errorMessage: expect.stringContaining("may have changed something"),
+  });
+  const calls = await app.listCalls(OWNER);
+  expect(calls).toMatchObject([{ errorCode: null, errorMessage: null }]);
+
+  // The server stops before the end, or the database does.
+  await whileRefusing(
+    { table: "activity", when: "new.error_code is null" },
+    async () => {
+      expect((await comment(agent)).ok).toBe(true);
+    },
+  );
+  expect((await app.listCalls(OWNER))[0]).toMatchObject({
+    errorCode: "unfinished",
+  });
+});
+
 test("a log that hangs holds nobody up for long", async () => {
   const agent = allowed(await addAgent());
   const log = spyOn(console, "error").mockImplementation(() => {});

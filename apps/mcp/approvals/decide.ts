@@ -18,8 +18,8 @@ import { logged } from "../log-call";
 import { mayCall } from "../may-call";
 import { note } from "../note";
 import { type FoundTool, findTool, runTool } from "../run-tool";
-import { toolContext } from "../tool-context";
 import { connectionVersion } from "./connection-version";
+import { describeCall } from "./describe-call";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
 
@@ -61,12 +61,11 @@ async function findAllowed(
 
 async function describe(
   { userId, input }: SavedRequest,
-  { connector, tool }: FoundTool,
+  found: FoundTool,
 ): Promise<Description> {
-  const summary = await tool.describe?.(input, toolContext(userId, connector));
-  if (!summary) throw new Error(`${tool.name} changes nothing.`);
+  const summary = await describeCall(userId, found, input);
   const seen = createHash("sha256")
-    .update(JSON.stringify([tool.name, input, summary]))
+    .update(JSON.stringify([found.tool.name, input, summary]))
     .digest("hex");
   return { ...summary, seen };
 }

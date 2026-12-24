@@ -199,6 +199,42 @@ test("Activity shows only one way in on request, and never guesses one", async (
   expect(await see("/activity?via=mcp")).toContain("No calls over MCP");
 });
 
+test("Activity finds what a machine changed behind any number of reads, and says what it was", async () => {
+  await database.query("delete from activity");
+  const machine = await createSignedInMachine();
+  const comment = (...flags: string[]) =>
+    machine.run(
+      ...["linear", "comment-on-issue", "--issue", "ENG-18"],
+      ...["--body", "Privately", ...flags],
+    );
+  expect(await comment("--confirm")).toMatchObject({ exitCode: 0 });
+  await comment();
+  await machine.run("linear", "list-my-issues");
+  await database.query(
+    `insert into activity (user_id, machine_id, via, tool, duration_ms)
+     select user_id, machine_id, via, tool, 1 from activity, generate_series(1, 150)
+     where tool = 'linear_list_my_issues'`,
+  );
+  const see = async (path: string) =>
+    visible(await (await createBrowser(OWNER).open(path)).text());
+  expect(await see("/activity")).not.toContain("commented");
+  for (const path of [
+    "/activity?show=changes",
+    "/activity?show=changes&via=cli",
+  ]) {
+    const page = await see(path);
+    // The one that only heard what would happen isn't a change.
+    expect(page.match(/commented/g)).toHaveLength(1);
+    expect(page).toContain("Issue: ENG-18, Body: (9 characters)");
+    expect(page).toContain("The last 100 changes.");
+    expect(page).not.toContain("Privately");
+  }
+  expect(await see("/activity?show=changes&via=mcp")).toContain(
+    "No changes over MCP",
+  );
+  expect(await see("/activity?show=other")).toContain("The last 100 calls.");
+});
+
 test("today's MCP clients get the same tools and answers as older ones", async () => {
   const token = await (await createSignedInMachine()).token();
   const older = await callMcp(token, { limit: 2 });

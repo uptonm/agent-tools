@@ -23,7 +23,7 @@ import { createAgents } from "./agent";
 import { checkConnectorCase } from "./check-connector-case";
 import { buildEditedCli, startServe } from "./cli-binary";
 import { createClients, findForm, pageOf, stateOn, visible } from "./clients";
-import { OWNER } from "./fake-clerk";
+import { APP_HOST, OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
@@ -442,6 +442,58 @@ test("an agent's sound file and its call to the house wait for the owner, then g
   expect(serve.output()).not.toContain(TRIGGER.entity);
 }, 30_000);
 
+test("the owner sees what is there now before a change at home, and approves only that", async () => {
+  const owner = createBrowser(OWNER);
+  const addAgent = await createAgents(stack, database);
+  const agent = await addAgent(["assistant"]);
+  const SWITCH = "assistant_control_switch";
+  const input = { switch: "garden gate", action: "on" };
+  const setGate = (state: string) => {
+    const gate = assistant.states.find(
+      ({ entity_id }) => entity_id === "switch.gate",
+    );
+    if (gate) gate.state = state;
+  };
+  const changes = () =>
+    assistant.calls.filter(({ method }) => method === "POST").length;
+  assistant.calls.length = 0;
+
+  const refused = await clients.callMcp(await laptop.token(), SWITCH, input);
+  expect(refused.text).toBe(
+    'confirmation_required: Refusing to turn on the switch "garden gate" without confirmation. Nothing was changed. Send confirm: true, or --confirm in the CLI.\nGarden gate (switch.gate) is off now. Then it\'s on.',
+  );
+
+  const asked = await agent.ask(SWITCH, input);
+  const page = await readPage("/approvals");
+  expect(visible(page)).toContain("Garden gate (switch.gate) is off now.");
+  expect(page).not.toContain("nobody looked up what is there now");
+
+  // Somebody else opened it while the owner was reading.
+  setGate("on");
+  const body = new FormData();
+  for (const [name, value] of findForm(page, ">Approve<").hidden) {
+    body.append(name, value);
+  }
+  await owner.open("/approvals", { method: "POST", body });
+  expect(changes()).toBe(0);
+  expect(visible(await readPage("/approvals"))).toContain(
+    "Garden gate (switch.gate) is on now. Nothing would change.",
+  );
+  setGate("off");
+  await owner.submit("/approvals", ">Approve<");
+  expect((await agent.answer(asked)).ok).toBe(true);
+  expect(changes()).toBe(1);
+
+  // Nobody can say what is there, so there's nothing to approve.
+  const unknown = await agent.call(SWITCH, { ...input, switch: "gate" });
+  expect(unknown).toMatchObject({
+    error: {
+      code: "not_found",
+      message: expect.stringContaining('No switch entity "gate".'),
+    },
+  });
+}, 30_000);
+
 test("the box refreshes a sign-in, and no tool there ever gets its refresh token", async () => {
   await disconnectAssistant();
   assistant.signIn.state.expiresIn = 60;
@@ -541,6 +593,25 @@ test("an app from before sign-ins still gets its answers", async () => {
     const body = seal(key, "home box request", JSON.stringify(request));
     expect((await askServe(body, "/v1/ask")).status).toBe(200);
   }
+});
+
+test("a change goes home with the names that this app needs, and a read without", async () => {
+  const { token } = await homeBoxToken(await box.token());
+  const lastAsk = () => {
+    const { body = "" } = cloudflare.seen.at(-1) ?? {};
+    return openRequest(token, body)?.ask;
+  };
+  expect((await getConfig()).stderr).toBe("");
+  expect(lastAsk()).toMatchObject({ tool: "assistant_get_config" });
+  expect(lastAsk()).not.toHaveProperty("ownHosts");
+  expect((await trigger("--confirm")).stderr).toBe("");
+  expect(lastAsk()).toMatchObject({
+    tool: "assistant_trigger_automation",
+    ownHosts: expect.arrayContaining([
+      APP_HOST,
+      new URL(cloudflare.address).hostname,
+    ]),
+  });
 });
 
 test("only the chosen machine gets the token", async () => {

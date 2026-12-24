@@ -289,7 +289,8 @@ export const activity = pgTable(
     tool: text("tool").notNull(),
     /** Null when the request body was not JSON. */
     input: json("input"),
-    errorCode: text("error_code").$type<ToolErrorCode>(),
+    /** Null when it worked. `unfinished` is there from the start of a change until its end is known. */
+    errorCode: text("error_code").$type<ToolErrorCode | "unfinished">(),
     errorMessage: text("error_message"),
     durationMs: integer("duration_ms").notNull(),
     /** The request that this call made, or that the owner approved. */

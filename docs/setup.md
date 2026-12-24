@@ -26,7 +26,7 @@ This works on Linux and on a Mac with Apple silicon, without sudo and without a 
 
 ### Machines
 
-**Whoever can run the CLI on a signed-in machine can use every service you connected, without being asked.** That includes sending messages, merging, changing settings and deleting. It counts for you, and just as much for any coding agent or script that runs there as your user. The levels and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
+**Whatever runs the CLI on a signed-in machine counts as you, a coding agent or a script included.** It can use every service you connected, without being asked. That includes sending messages, merging, changing settings and deleting. The levels and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
 
 - Changing something needs `--confirm`. That stops a slip, and nobody who means it.
 - https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
@@ -177,7 +177,7 @@ Why it's done this way:
 This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need this to replace the key or the App.
 
 - **A new key.** **Secret.** Open https://github.com/settings/apps and select **Edit** next to the App. Under **Credentials**, **Key pairs**, select **New key**. GitHub downloads a `.pem` file, once. Save all of its text as `GITHUB_PRIVATE_KEY` and redeploy. Then delete the old key on GitHub, and the file.
-- **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions, all read-only: Metadata, Contents, Pull requests, Issues, Actions, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
+- **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions: **Read and write** for Contents, Pull requests, Issues, Actions and Workflows, and **Read-only** for Metadata, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
 
 ### Register Vercel
 
@@ -233,9 +233,9 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 ## GitHub
 
-The tools act as a GitHub App of their own, never as you. The App can only read. `home` has nothing to copy: it used the login of the `gh` command.
+The tools act as a GitHub App of their own, never as you. On GitHub, the App may read and write contents, pull requests, issues, Actions and workflows. What an agent may do with that is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
-**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may read. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
 A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
 
@@ -707,3 +707,19 @@ Pick an address, such as `home-connection.<your domain>`.
 1. Open https://tools.uptonm.dev/home-connection and then **Set it up by hand**. Choose the machine under **Machine**, and enter the address, the client ID and the client secret.
 2. Select **Check and save**. It tries the whole way first. If a part doesn't work, or the address isn't locked, it says so and saves nothing.
 3. The page should then say **Online**.
+
+## The sign-in that Agent Tools shares
+
+Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, and signing in happens at https://auth.uptonm.dev.
+
+- **Sign out** in Agent Tools signs you out of the other sites too.
+- If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
+- The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
+- **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, and starts with the defaults. If its old entry is still there, open that and select **Disconnect**.
+
+**Left to clean up,** once it has run well for a while:
+
+1. In [Clerk's dashboard](https://dashboard.clerk.com), under **Users**, delete the second user that was only there to test that others stay out.
+2. In the [Vercel project](https://vercel.com/mike-uptons-projects/agent-tools/settings/environment-variables), delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID`. Vercel doesn't let an agent delete a setting.
+3. Then an agent can delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, `giveClerkItsKey` in `settings.ts`, and `CLERK_CLI_CLIENT_ID` in `settings.ts` and `auth/clerk.ts`.

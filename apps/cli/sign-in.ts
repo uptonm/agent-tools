@@ -47,8 +47,9 @@ const REFUSALS = {
  * `show` gets the link and the code to put in front of them. `again` is the
  * command that starts it again.
  *
- * The machine makes its token itself, and only the hash leaves it before the
- * owner says yes. So whoever sees the link or the code gets nothing from it.
+ * The machine makes its token itself, and the app only saves its hash. While it
+ * waits, it asks with the token, which opens nothing before the owner says yes.
+ * No token travels back, so whoever sees the link or the code gets nothing.
  */
 export async function signIn(
   app: string,

@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { constants, open, readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
-import { machineName, RECORD_FILE } from "./names";
+import { COPY_PREFIX } from "../replace-file";
+import { CLI_FILE, machineName, RECORD_FILE } from "./names";
 
 /**
  * What `install` made on this machine. Each thing is noted before it's made, so
@@ -11,6 +13,8 @@ import { machineName, RECORD_FILE } from "./names";
 const recordSchema = z.object({
   /** The files, with the checksum that each may have. During an upgrade, that's two. */
   files: z.record(z.string(), z.array(z.string())).default({}),
+  /** The name of a copy of the CLI, next to it. Usually gone: it's only there when a run was killed. */
+  copy: z.string().startsWith(COPY_PREFIX).optional(),
   /** Whether it made the user, and with which ID. */
   user: z.object({ uid: z.int().positive().optional() }).optional(),
   /** Whether it installed the package. */
@@ -23,6 +27,10 @@ export type Record = z.output<typeof recordSchema>;
 /** What the pages call this machine. */
 export const nameOnPages = (record: Record | undefined) =>
   record?.machine?.name ?? machineName();
+
+/** Where a copy of the CLI is, if a run was killed before it was done. */
+export const copyIn = (record: Record | undefined) =>
+  record?.copy && join(dirname(CLI_FILE), basename(record.copy));
 
 /** Undefined when `install` made nothing here. */
 export async function readRecord(

@@ -114,6 +114,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
       {tried.ok ? (
         <InlineAlert tone="neutral">
           {found.connector.runsOn === "home-box" &&
+            preview === undefined &&
             "It runs at home, and nobody looked up what is there now. "}
           {found.tool.effect === "destructive" &&
             "It replaces or removes something. "}

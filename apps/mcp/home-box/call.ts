@@ -3,12 +3,18 @@ import {
   type HomeBoxAsk,
   readFields,
   type Tool,
+  ToolError,
   type Values,
 } from "@agent-tools/internal";
 import { markHomeBoxSeen } from "../db/home-box";
 import { note } from "../note";
+import { ownHosts } from "../own-hosts";
 import { toolContext } from "../tool-context";
 import { askHomeBox, openHomeBox } from "./request";
+
+/** The host names that this app needs, for a tool that could break one. Without them, such a tool refuses. */
+const ownHostsFor = async (userId: string, { effect }: Tool) =>
+  effect === "read" ? undefined : ownHosts(userId).catch(() => undefined);
 
 /** Everything saved for the connector. It travels with the call and isn't kept on the box. */
 async function readSaved(connector: Connector, userId: string) {
@@ -30,6 +36,23 @@ export async function runOnHomeBox(
   return answer.output();
 }
 
+/**
+ * Throws what the tool would refuse anyway, so that it never leaves this app.
+ * Returns whether the call is confirmed. One that isn't goes on only when the
+ * box has a preview to add to its refusal.
+ */
+function checkInput(tool: Tool, input: unknown): boolean {
+  try {
+    tool.check(input);
+    return true;
+  } catch (error) {
+    const isOnlyUnconfirmed =
+      error instanceof ToolError && error.code === "confirmation_required";
+    if (isOnlyUnconfirmed && tool.hasPreview) return false;
+    throw error;
+  }
+}
+
 /** Runs a home lab tool on the home box. Bad input and missing keys never leave this app. */
 export async function callOnHomeBox(
   userId: string,
@@ -37,15 +60,39 @@ export async function callOnHomeBox(
   tool: Tool,
   input: unknown,
 ): Promise<unknown> {
-  tool.check(input);
+  const isConfirmed = checkInput(tool, input);
   const { service } = connector;
-  const saved = await readSaved(connector, userId);
+  const [saved, hosts] = await Promise.all([
+    readSaved(connector, userId),
+    ownHostsFor(userId, tool),
+  ]);
   const { name, effect } = tool;
+  const call = { userId, service, saved, tool: name, effect, input };
   return runOnHomeBox(
     userId,
-    { kind: "call", userId, service, saved, tool: name, effect, input },
-    { name, isRead: effect === "read" },
+    { kind: "call", ...call, ownHosts: hosts },
+    { name, isRead: effect === "read" || !isConfirmed },
   );
+}
+
+/** What a change on the home box would do, as things are there now. Undefined when the box has no preview for it. */
+export async function previewOnHomeBox(
+  userId: string,
+  connector: Connector,
+  tool: Tool,
+  input: unknown,
+): Promise<string | undefined> {
+  if (!tool.hasPreview) return undefined;
+  const unconfirmed = { ...Object(input), confirm: false };
+  try {
+    await callOnHomeBox(userId, connector, tool, unconfirmed);
+  } catch (error) {
+    if (error instanceof ToolError && error.code === "confirmation_required") {
+      return error.preview;
+    }
+    throw error;
+  }
+  throw new Error(`${tool.name} ran without a confirmation.`);
 }
 
 /** Runs a home lab connector's status check on the home box, with `values` in place of what is saved. */

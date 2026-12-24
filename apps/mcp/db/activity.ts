@@ -1,14 +1,51 @@
-import { and, count, desc, eq, gt, isNull, lt, max, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  isNull,
+  lt,
+  max,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db } from "./client";
 import { activity, agents, approvals, machines, type Via } from "./schema";
 
 const KEPT_DAYS = 30;
 
-/** Logs one call, and drops this user's calls that are past the limit. */
-export async function recordCall(
-  call: typeof activity.$inferInsert & { via: Via },
+type NewCall = typeof activity.$inferInsert & { id: string; via: Via };
+
+/**
+ * Logs a change before it runs. If the server stops in the middle, or can't
+ * reach the database at the end, there's still a trace of it.
+ */
+export async function recordStart(
+  call: Omit<NewCall, "errorCode" | "errorMessage" | "durationMs">,
 ): Promise<void> {
-  await db().insert(activity).values(call);
+  await db()
+    .insert(activity)
+    .values({
+      ...call,
+      errorCode: "unfinished",
+      errorMessage:
+        "It's still running, or its end was never saved. Then it may have changed something.",
+      durationMs: 0,
+    })
+    // It took so long that the end is there already.
+    .onConflictDoNothing();
+}
+
+/** Logs how a call ended, and drops this user's calls that are past the limit. */
+export async function recordCall(call: NewCall): Promise<void> {
+  const { errorCode, errorMessage, durationMs, approvalId } = call;
+  await db().insert(activity).values(call).onConflictDoUpdate({
+    target: activity.id,
+    set: { errorCode, errorMessage, durationMs, approvalId },
+  });
   await db()
     .delete(activity)
     .where(
@@ -55,8 +92,16 @@ export async function countWeek(userId: string, agentId: string) {
   return { calls, asked: requests?.asked ?? 0, denied: requests?.denied ?? 0 };
 }
 
-/** The last 100 calls, or the last 100 that came in one way. */
-export function listCalls(userId: string, { via }: { via?: Via } = {}) {
+/** Which calls to list. */
+export interface Wanted {
+  /** Only those that came in this way. */
+  via?: Via | undefined;
+  /** Only those of other tools, and none that only heard what would change. For finding changes among many reads. */
+  notOf?: readonly string[] | undefined;
+}
+
+/** The last 100 calls that are wanted. */
+export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
   return db()
     .select({
       id: activity.id,
@@ -65,6 +110,7 @@ export function listCalls(userId: string, { via }: { via?: Via } = {}) {
       agentReturnsTo: agents.returnsTo,
       via: activity.via,
       tool: activity.tool,
+      input: activity.input,
       errorCode: activity.errorCode,
       errorMessage: activity.errorMessage,
       approvalId: activity.approvalId,
@@ -77,7 +123,16 @@ export function listCalls(userId: string, { via }: { via?: Via } = {}) {
     .leftJoin(agents, eq(agents.id, activity.agentId))
     .leftJoin(approvals, eq(approvals.id, activity.approvalId))
     .where(
-      and(eq(activity.userId, userId), via ? eq(activity.via, via) : undefined),
+      and(
+        eq(activity.userId, userId),
+        via && eq(activity.via, via),
+        notOf && notInArray(activity.tool, [...notOf]),
+        notOf &&
+          or(
+            isNull(activity.errorCode),
+            ne(activity.errorCode, "confirmation_required"),
+          ),
+      ),
     )
     .orderBy(desc(activity.createdAt))
     .limit(100);

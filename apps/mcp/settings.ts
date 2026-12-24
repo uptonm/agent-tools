@@ -12,7 +12,7 @@ const settingsSchema = z.object({
   OWNER_USER_ID: z.string().startsWith("user_"),
   /** Who the owner is at Clerk's production instance. auth/clerk.ts says when it counts. */
   CLERK_OWNER_ID: z.string().trim().optional(),
-  /** Unused by the CLI since v29. Only kept so that nobody gets in as an agent with it. */
+  /** Unused by the CLI since v30. Only kept so that nobody gets in as an agent with it. */
   CLERK_CLI_CLIENT_ID: z.string().optional(),
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1),
   /** Clerk's own code reads it too. signInPage() below checks it. */

@@ -12,7 +12,7 @@ export const OWNER = "user_owner";
 export const CLERK_OWNER = "user_owner_in_production";
 /** The host name that the hosted app is told it's live on, in a zone of the fake Cloudflare's. */
 export const APP_HOST = "tools.example.com";
-/** What CLIs up to v28 signed in with. */
+/** What CLIs up to v29 signed in with. */
 export const CLI_CLIENT_ID = "fake-cli-client";
 export const SECRET_KEY = "sk_live_fake";
 
