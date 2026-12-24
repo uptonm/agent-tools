@@ -105,6 +105,48 @@ export const agentLevels = pgTable(
   (table) => [primaryKey({ columns: [table.agentId, table.service] })],
 );
 
+/**
+ * `waiting` until the owner decides. `denied`, `expired` and `cancelled` never
+ * ran. `running` becomes `done`, or `unknown` when the server stopped halfway.
+ */
+export type ApprovalStatus =
+  | "waiting"
+  | "denied"
+  | "expired"
+  | "cancelled"
+  | "running"
+  | "done"
+  | "unknown";
+
+/** Changes that an agent asked for and the owner decides about. */
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    service: text("service").$type<Service>().notNull(),
+    tool: text("tool").notNull(),
+    /** Tells the same call from another one, and says nothing about what it was. */
+    digest: text("digest").notNull(),
+    /** Which connection it was asked for: see `connectionVersion`. */
+    connection: text("connection").notNull(),
+    status: text("status").$type<ApprovalStatus>().notNull().default("waiting"),
+    /** Null once it can't run any more. */
+    encryptedInput: text("encrypted_input"),
+    /** Null until it ran, and again soon after the agent got it. */
+    encryptedResult: text("encrypted_result"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    /** When the status last changed. */
+    changedAt: time("changed_at").notNull().defaultNow(),
+    /** When the agent first got its final answer. */
+    fetchedAt: time("fetched_at"),
+  },
+  (table) => [index().on(table.userId, table.createdAt)],
+);
+
 /** The one machine that home lab calls go through, and how to reach it. */
 export const homeBoxes = pgTable("home_boxes", {
   userId: text("user_id").primaryKey(),
@@ -133,6 +175,10 @@ export const activity = pgTable(
     errorCode: text("error_code").$type<ToolErrorCode>(),
     errorMessage: text("error_message"),
     durationMs: integer("duration_ms").notNull(),
+    /** The request that this call made, or that the owner approved. */
+    approvalId: uuid("approval_id").references(() => approvals.id, {
+      onDelete: "set null",
+    }),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [

@@ -1,6 +1,7 @@
 export const TOOL_ERROR_CODES = [
   "invalid_input",
   "confirmation_required",
+  "approval_required",
   "not_allowed",
   "not_found",
   "ambiguous",

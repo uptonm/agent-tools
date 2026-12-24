@@ -1,23 +1,17 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import type { Service, ToolEffect } from "@agent-tools/internal";
-import { Client } from "pg";
+import type { Pool } from "pg";
 import type { AgentCaller, Caller } from "../apps/mcp/auth/caller";
 import { type Level, mayCall } from "../apps/mcp/may-call";
-import { startPostgres } from "./postgres";
+import { startInProcess } from "./app-in-process";
+import { OWNER } from "./fake-clerk";
 
 // What an agent may do, through the one function that runs tools, on a real Postgres.
 
-const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
-const USER = "user_owner";
-
-let folder: string;
-let postgres: Awaited<ReturnType<typeof startPostgres>>;
-let database: Client;
+let database: Pool;
+let stop: () => Promise<void>;
 let app: Awaited<ReturnType<typeof loadApp>>;
 
 /** After the settings are in place. */
@@ -25,44 +19,18 @@ async function loadApp() {
   const { callTool } = await import("../apps/mcp/call-tool");
   const agents = await import("../apps/mcp/db/agents");
   const { listCalls } = await import("../apps/mcp/db/activity");
-  const { db } = await import("../apps/mcp/db/client");
-  return { callTool, ...agents, listCalls, db };
+  return { callTool, ...agents, listCalls };
 }
 
 beforeAll(async () => {
-  folder = await mkdtemp(join(tmpdir(), "agent-tools-agents-"));
-  postgres = await startPostgres(folder);
-  Object.assign(process.env, {
-    DATABASE_URL: postgres.url,
-    DATABASE_URL_UNPOOLED: postgres.url,
-    KEY_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
-    OWNER_USER_ID: USER,
-    CLERK_CLI_CLIENT_ID: "client",
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test",
-    // A service without its app isn't offered to anyone.
-    LINEAR_CLIENT_ID: "client",
-    LINEAR_CLIENT_SECRET: "secret",
-  });
-  const { exitCode, stderr } = Bun.spawnSync(
-    [process.execPath, "db/migrate.ts"],
-    { cwd: HOSTED_APP, env: process.env },
-  );
-  if (exitCode !== 0) throw new Error(stderr.toString());
-  database = new Client(postgres.url);
-  await database.connect();
+  ({ database, stop } = await startInProcess());
   app = await loadApp();
 }, 60_000);
 
-afterAll(async () => {
-  await app.db().$client.end();
-  database.on("error", () => {});
-  await database.end();
-  await postgres.stop();
-  await rm(folder, { recursive: true });
-});
+afterAll(() => stop());
 
 /** A new agent, as the approval saves it. */
-async function addAgent(userId = USER): Promise<string> {
+async function addAgent(userId = OWNER): Promise<string> {
   const { rows } = await database.query(
     "insert into agents (user_id, client_id, name, returns_to) values ($1, $2, 'Muse', 'https://agent.example/callback') returning id",
     [userId, randomBytes(8).toString("hex")],
@@ -71,7 +39,7 @@ async function addAgent(userId = USER): Promise<string> {
 }
 
 async function callerFor(agentId: string): Promise<AgentCaller> {
-  const caller = await app.findAgent(USER, agentId);
+  const caller = await app.findAgent(OWNER, agentId);
   if (!caller) throw new Error("No such agent.");
   return caller;
 }
@@ -84,7 +52,7 @@ async function errorOf(caller: Caller, name: string): Promise<string> {
 
 const agentWith = (service: Service, level?: Level): AgentCaller => ({
   kind: "agent",
-  userId: USER,
+  userId: OWNER,
   agentId: "agent",
   levels: new Map(level && [[service, level]]),
 });
@@ -115,7 +83,7 @@ test("a level counts for its own service only, and never for a machine", () => {
   expect(mayCall(other, { service: "github" }, { effect: "write" })).toBe(
     "refuse",
   );
-  const machine = { kind: "machine", userId: USER, machineId: "m" } as const;
+  const machine = { kind: "machine", userId: OWNER, machineId: "m" } as const;
   for (const connector of connectors) {
     for (const tool of connector.tools) {
       expect(mayCall(machine, connector, tool)).toBe("run");
@@ -128,20 +96,21 @@ test("a changed level and a disconnect count from the next call", async () => {
   const call = async (name: string) => errorOf(await callerFor(id), name);
 
   expect(await call("linear_get_issue")).toBe("not_allowed");
-  await app.setLevel(USER, id, "linear", "read");
+  await app.setLevel(OWNER, id, "linear", "read");
   expect(await call("linear_get_issue")).toBe("invalid_input");
   expect(await call("linear_create_issue")).toBe("not_allowed");
 
-  await app.setLevel(USER, id, "linear", "allow");
+  await app.setLevel(OWNER, id, "linear", "allow");
   expect(await call("linear_create_issue")).toBe("invalid_input");
-  await app.setLevel(USER, id, "linear", "ask");
-  expect(await call("linear_create_issue")).toBe("not_allowed");
-  await app.setLevel(USER, id, "linear", "off");
+  // The owner isn't asked about a call that can't work.
+  await app.setLevel(OWNER, id, "linear", "ask");
+  expect(await call("linear_create_issue")).toBe("invalid_input");
+  await app.setLevel(OWNER, id, "linear", "off");
   expect(await call("linear_get_issue")).toBe("not_allowed");
 
-  await app.disconnectAgent(USER, id);
-  expect(await app.findAgent(USER, id)).toBeUndefined();
-  await app.setLevel(USER, id, "linear", "allow");
+  await app.disconnectAgent(OWNER, id);
+  expect(await app.findAgent(OWNER, id)).toBeUndefined();
+  await app.setLevel(OWNER, id, "linear", "allow");
   const { rows } = await database.query(
     "select level from agent_levels where agent_id = $1",
     [id],
@@ -151,9 +120,9 @@ test("a changed level and a disconnect count from the next call", async () => {
 
 test("another user can't find, change or disconnect an agent", async () => {
   const id = await addAgent("user_other");
-  expect(await app.findAgent(USER, id)).toBeUndefined();
-  await app.setLevel(USER, id, "linear", "allow");
-  await app.disconnectAgent(USER, id);
+  expect(await app.findAgent(OWNER, id)).toBeUndefined();
+  await app.setLevel(OWNER, id, "linear", "allow");
+  await app.disconnectAgent(OWNER, id);
   expect(await app.findAgent("user_other", id)).toMatchObject({
     agentId: id,
     levels: new Map(),
@@ -165,14 +134,14 @@ test("the log says which agent or machine made a call, refused ones too", async 
   await app.callTool(caller, "linear_create_issue", { title: "Hello" });
   const { rows } = await database.query(
     "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', 'hash') returning id",
-    [USER],
+    [OWNER],
   );
   await errorOf(
-    { kind: "machine", userId: USER, machineId: rows[0].id },
+    { kind: "machine", userId: OWNER, machineId: rows[0].id },
     "linear_get_issue",
   );
 
-  expect((await app.listCalls(USER)).slice(0, 2)).toMatchObject([
+  expect((await app.listCalls(OWNER)).slice(0, 2)).toMatchObject([
     { machine: "laptop", agent: null, tool: "linear_get_issue" },
     {
       machine: null,

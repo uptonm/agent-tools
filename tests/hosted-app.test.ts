@@ -447,10 +447,13 @@ test("the log keeps no long, private or misplaced text", async () => {
 
 test("a page shows what an agent wrote as text, and what could fool a reader as a mark", async () => {
   const token = await (await createSignedInMachine()).token();
-  const shown = async (name: string) => {
-    await callMcp(token, {}, name);
+  await callMcp(token, {}, "x".repeat(5_000));
+  const { rows } = await database.query("select tool from activity");
+  expect(rows).toContainEqual({ tool: "x".repeat(100) });
+  /** As the name of a tool, in the log. */
+  const shown = async (text: string) => {
+    await database.query("update activity set tool = $1", [text]);
     const page = await (await createBrowser(OWNER).open("/activity")).text();
-    // The newest call comes first.
     const [box = ""] = page.match(/<div class="untrusted".*?<\/div>/s) ?? [];
     return box
       .replaceAll("<!-- -->", "")

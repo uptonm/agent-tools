@@ -1,0 +1,118 @@
+import { createHash } from "node:crypto";
+import { ToolError, type ToolResult } from "@agent-tools/internal";
+import { attempt } from "../attempt";
+import type { AgentCaller } from "../auth/caller";
+import { findAgent } from "../db/agents";
+import {
+  endRequest,
+  finishRequest,
+  readRequest,
+  type SavedRequest,
+  startRequest,
+  tidyRequests,
+} from "../db/approvals";
+import type { ApprovalStatus } from "../db/schema";
+import { logged } from "../log-call";
+import { mayCall } from "../may-call";
+import { type FoundTool, findTool, runTool } from "../run-tool";
+import { toolContext } from "../tool-context";
+import { connectionVersion } from "./connection-version";
+
+/** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
+
+/** What a call would do as things are now. */
+export interface Description {
+  readonly action: string;
+  readonly preview: string | undefined;
+  /** Stands for all of what the owner was shown. Approving takes it back. */
+  readonly seen: string;
+}
+
+/** What still allows a request to run, or undefined when something changed since it was asked. */
+async function findAllowed(
+  request: SavedRequest,
+): Promise<(FoundTool & { caller: AgentCaller }) | undefined> {
+  const { userId, agentId, service, connection } = request;
+  const found = await findTool(userId, request.tool);
+  const caller = await findAgent(userId, agentId);
+  if (!found || !caller) return undefined;
+  if (mayCall(caller, found.connector, found.tool) === "refuse") {
+    return undefined;
+  }
+  const isSame = connection === (await connectionVersion(userId, service));
+  return isSame ? { ...found, caller } : undefined;
+}
+
+async function describe(
+  { userId, input }: SavedRequest,
+  { connector, tool }: FoundTool,
+): Promise<Description> {
+  const summary = await tool.describe?.(input, toolContext(userId, connector));
+  if (!summary) throw new Error(`${tool.name} changes nothing.`);
+  const seen = createHash("sha256")
+    .update(JSON.stringify([tool.name, input, summary]))
+    .digest("hex");
+  return { ...summary, seen };
+}
+
+/**
+ * Describes a waiting request, looking everything up again. Undefined when it
+ * can't run any more, and then it's ended. Throws a ToolError when the tool
+ * would refuse it now.
+ */
+export async function describeRequest(
+  request: SavedRequest,
+): Promise<Description | undefined> {
+  const allowed = await findAllowed(request);
+  if (allowed) return describe(request, allowed);
+  await endRequest(request.userId, request.id, "cancelled");
+}
+
+export type Decision =
+  /** Where the request is now, and what came of the call if this decision ran it. */
+  | { readonly status: ApprovalStatus; readonly result?: ToolResult }
+  /** Not run, because it would no longer do what the owner was shown. */
+  | { readonly status: "changed" };
+
+async function statusOf(userId: string, id: string): Promise<Decision> {
+  const request = await readRequest(userId, id);
+  if (request) return { status: request.status };
+  throw new ToolError("not_found", "There is no such request.");
+}
+
+/**
+ * Runs the call, if it's still what the owner saw. `seen` comes from the
+ * description they were shown. However often and from wherever this is called,
+ * the call runs at most once.
+ */
+export async function approve(
+  userId: string,
+  id: string,
+  seen: string,
+): Promise<Decision> {
+  await tidyRequests();
+  const request = await readRequest(userId, id);
+  if (request?.status !== "waiting") return statusOf(userId, id);
+  const allowed = await findAllowed(request);
+  if (!allowed) {
+    await endRequest(userId, id, "cancelled");
+    return statusOf(userId, id);
+  }
+  const { seen: now } = await describe(request, allowed);
+  if (now !== seen) return { status: "changed" };
+  if (!(await startRequest(userId, id))) return statusOf(userId, id);
+
+  const { tool, input } = request;
+  const result = await logged(allowed.caller, tool, input, async () => {
+    const result = await attempt(() => runTool(userId, allowed, input));
+    await finishRequest(request, result);
+    return { result, approvalId: id };
+  });
+  return { status: "done", result };
+}
+
+export async function deny(userId: string, id: string): Promise<Decision> {
+  await tidyRequests();
+  await endRequest(userId, id, "denied");
+  return statusOf(userId, id);
+}

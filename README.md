@@ -7,11 +7,12 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   serve/           runs home lab tools on the home box, for the hosted app
 apps/mcp           the hosted app, on Next.js
   app/             pages, and the API the CLI and MCP clients call
+  approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
   auth/            clerk.ts (the only file that talks to Clerk), machine tokens
   connect/         the Connect buttons, one way for each kind of service
-  db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, activity
+  db/              the only code that talks to Neon: schema, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
   home-box/        sends home lab calls through a Cloudflare Tunnel to `agent-tools serve`
-  call-tool.ts     the one way to run a tool, so every call is logged
+  call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
   tool-context.ts  the only values a connector's tools get: their own service's, to read
   settings.ts      the only file that reads the environment
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
