@@ -9,7 +9,7 @@ export const editMessageTool = definePreviewedTool({
   description:
     "Replace the text of a Discord message that the bot itself sent. Files that came with it stay. Without confirm: true, it shows the text now and after.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({
     channelId,
     messageId,

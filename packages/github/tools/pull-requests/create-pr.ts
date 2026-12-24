@@ -8,7 +8,7 @@ export const createPrTool = defineGithubChange({
   description:
     "Open a GitHub pull request from a branch that's already on GitHub, in the same repo. Without confirm: true, it shows how many commits and files that would be.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     title: newName().describe("The title."),
     head: branch().describe("The branch with the changes."),

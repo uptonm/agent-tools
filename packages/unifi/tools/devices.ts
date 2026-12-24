@@ -43,7 +43,7 @@ export const deviceTools = [
     description:
       "Restart a UniFi access point, switch or gateway. Everything connected through it goes offline for minutes. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Takes the network offline",
     input: z.strictObject({ device: deviceRef }),
     action: ({ device }) => `restart ${device}`,
     plan: ({ device }, context) => planRestart(context, device),
@@ -53,7 +53,7 @@ export const deviceTools = [
     description:
       "Turn the PoE power of one UniFi switch port off and on, which restarts what it powers. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Cuts the power",
     input: z.strictObject({
       device: deviceRef,
       port: portNumber,

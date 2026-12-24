@@ -7,7 +7,7 @@ export const setMuteTool = defineSonosTool({
   name: "sonos_set_mute",
   description: "Mute or unmute one Sonos room. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room, state: muteState }),
   action: ({ room, state }) => `turn mute in ${room} to ${state}`,
   run: ({ room, state }, client) => setMute(client, room, state),

@@ -9,7 +9,7 @@ export const pinMessageTool = definePreviewedTool({
   description:
     "Pin a message in its Discord channel or thread, which everyone there sees. Without confirm: true, it shows the message.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({ channelId, messageId }),
   action: ({ channelId, messageId }) =>
     `pin message ${messageId} in channel ${channelId}`,

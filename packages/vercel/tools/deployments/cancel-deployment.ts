@@ -8,7 +8,7 @@ export const cancelDeploymentTool = defineVercelChange({
   description:
     "Stop a Vercel deployment that is still being built. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Stops what's running",
   input: z.strictObject({ deployment: deploymentRef }),
   action: ({ deployment }) => `stop the build of deployment ${deployment}`,
   plan: ({ deployment }, context) => planCancel(context, deployment),

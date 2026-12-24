@@ -54,7 +54,7 @@ const policyTools = [
     description:
       "Add a UniFi firewall policy that allows or stops traffic between two zones. One that stops traffic only stops new connections. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({
       name: newName,
       action: z
@@ -84,7 +84,7 @@ const policyTools = [
     name: "unifi_switch_firewall_policy",
     description: "Turn a UniFi firewall policy on or off. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ policy: policyRef, state: onOff }),
     action: ({ policy, state }) =>
       `turn the firewall policy ${policy} ${state}`,
@@ -96,7 +96,7 @@ const policyTools = [
     description:
       "Delete a UniFi firewall policy. This can't be undone. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes who gets in",
     input: z.strictObject({ policy: policyRef }),
     action: ({ policy }) => `delete the firewall policy ${policy}`,
     plan: ({ policy }, context) => planPolicyDeletion(context, policy),
@@ -131,7 +131,7 @@ const forwardTools = [
     description:
       "Pass a port from the internet on to a device at home. Anyone on the internet can then reach it there. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Opens your network",
     input: z.strictObject({
       ...forward,
       protocol: forward.protocol.default("tcp"),
@@ -145,7 +145,7 @@ const forwardTools = [
     description:
       "Change a UniFi port forward, or turn it on or off. What's left out stays as it is. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Opens your network",
     input: z.strictObject({
       forward: forwardRef,
       state: onOff.optional(),
@@ -164,7 +164,7 @@ const forwardTools = [
     description:
       "Delete a UniFi port forward. This can't be undone. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Can't be undone",
     input: z.strictObject({ forward: forwardRef }),
     action: ({ forward }) => `delete the port forward ${forward}`,
     plan: ({ forward }, context) => planPortForwardDeletion(context, forward),

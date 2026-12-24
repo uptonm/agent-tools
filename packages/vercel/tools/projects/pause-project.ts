@@ -8,7 +8,7 @@ export const pauseProjectTool = defineVercelChange({
   description:
     "Take a whole Vercel project offline until it's unpaused. Without confirm: true, it shows which addresses stop working.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Takes a site offline",
   input: z.strictObject({ project: projectRef }),
   action: ({ project }) => `take the project ${project} offline`,
   plan: ({ project }, context) => planPause(context, project),

@@ -131,15 +131,8 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1798138801861,
-      "tag": "0018_jobs",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "7",
-      "when": 1798141852342,
-      "tag": "0019_devices_and_decisions",
+      "when": 1798139928159,
+      "tag": "0018_permissions_per_tool",
       "breakpoints": true
     }
   ]

@@ -8,7 +8,7 @@ export const movePlaybackTool = defineSpotifyTool({
   description:
     "Move what's playing on my Spotify to another device. Needs Premium and confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ device }),
   action: ({ device }) => `move Spotify to ${device}`,
   run: ({ device }, { client }) => movePlayback(client, device),

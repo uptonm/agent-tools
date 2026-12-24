@@ -8,7 +8,7 @@ export const createMonitorTool = defineKumaChange({
   description:
     "Have Uptime Kuma check something: a web page, a text on one, a ping, or a port. It uses the notifications that are on by default. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Calls any address",
   input: z.strictObject({
     name: monitorName,
     type: z

@@ -77,7 +77,7 @@ It's for what the connectors at home can't reach, such as logs and backups. It's
 
 - One command on Boris sets it up, and one removes it.
 - It has its own user without `sudo`, so it can't open your files or change the system. It gets no Docker either, because that's as much as `sudo`.
-- It's an agent like the others, with its own levels. The CLI isn't signed in there, so it never counts as you.
+- It's an agent like the others, with settings of its own. The CLI isn't signed in there, so it never counts as you.
 - What needs `sudo` comes back to you as a command to read and run. You press **I ran it, check**, and it looks again.
 
 ## What it needs first

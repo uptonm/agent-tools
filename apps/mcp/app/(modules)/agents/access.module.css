@@ -1,4 +1,0 @@
-/* Below the name that they belong to: after the tile and the row's gap. */
-.parts > form {
-  padding-left: calc(32px + var(--space-12));
-}

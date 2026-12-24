@@ -26,7 +26,7 @@ This works on Linux and on a Mac with Apple silicon, without sudo and without a 
 
 ### Machines
 
-**Whatever runs the CLI on a signed-in machine counts as you, a coding agent or a script included.** It can use every service you connected, without being asked. That includes sending messages, merging, changing settings and deleting. The levels and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
+**Whatever runs the CLI on a signed-in machine counts as you, a coding agent or a script included.** It can use every service you connected, without being asked. That includes sending messages, merging, changing settings and deleting. The permissions and approvals under [Agents](#agents) don't apply, because the CLI can't tell yet who calls it.
 
 - Changing something needs `--confirm`. That stops a slip, and nobody who means it.
 - https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
@@ -239,7 +239,7 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
-A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link, rewriting a comment and posting a project update ask you first. Linear keeps no earlier version of a comment. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
+A new agent starts with Writes on **Allow** here, because nearly everything can be undone. Three tools are custom, and start on **Ask**: deleting an issue, deleting a document and posting a project update. Rewriting a comment isn't one of them, and Linear keeps no earlier version of it. If somebody else joins the workspace, think again about all of this: an agent's comments and documents then have readers.
 
 These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
 
@@ -267,14 +267,14 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
-**What asks you:** on Ask, every change does. On Allow, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. These still ask you each time:
+**What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
 - deleting a branch
 - making a release
 - starting or canceling a workflow
 - writing a file straight onto the default branch
 
-That counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
+What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
 **Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
@@ -286,7 +286,7 @@ The tools act as a bot, in the one server that you connect. They refuse every ot
 
 A server that you connected before keeps working for what the bot could do then. The other tools say which permission is missing. Connect again to give it.
 
-Whatever everybody in the server gets to see asks you first, with the channel and the whole text. A message notifies @everyone and roles only if it's asked to, and you see that too.
+A new agent starts with Writes on **Ask** here. So you see the channel and the whole text before anybody in the server does. A message notifies @everyone and roles only if it's asked to, and you see that too.
 
 These are left out on purpose: deleting a channel, changing or deleting messages that others wrote, roles, members and bans, webhooks, private threads, and searching all messages, which Discord doesn't offer to a bot everywhere.
 
@@ -306,7 +306,7 @@ The tools look at your projects and change them. What an agent may do with them 
 | Domains                       | List the team's domains, and check whether each is set up right | Give a project a domain, and take it away                              |
 | Teams                         | Show which team is connected                                    | nothing                                                                |
 
-- **You approve every change,** also on Allow. The page shows what is there now and what would change.
+- **A new agent starts with Writes on Ask,** so you approve every change. The page shows what is there now and what would change.
 - **The value of an environment variable never comes back.** An agent sees that there is one, and never what it says. When an agent sets one, you see its name and how long the value is, and Activity doesn't keep more either. Unless it's for development, nobody can read it on Vercel afterwards.
 - **Agent Tools only changes the variables that it made itself.** Vercel allows an integration nothing more with [this permission](https://vercel.com/docs/integrations/install-an-integration/manage-integrations-reference). The list may also leave out the others. So a variable that you or another integration made, you change on Vercel. The permission **Global Project Environment Variables** would open all of them, with their values, in every project. Agent Tools doesn't ask for it.
 - **Agent Tools never changes the project that it runs in.** It knows that one by its own address. If it can't tell, because the setting under [Cloudflare](#cloudflare) for that is off, it changes nothing on Vercel.
@@ -358,7 +358,7 @@ What the boxes allow:
 | `calendar.events`      | Plan, change and delete events, and answer invitations          |
 | `drive`                | Read, make, change, share and trash files, also Docs and Sheets |
 
-What an agent may do with it is up to you: see [Agents](#agents). Whatever others get to see, and whatever is deleted, waits for you each time, whatever its level. That's sending and forwarding mail, every change in a calendar, and changing, moving, sharing and trashing files that are already there. Google sometimes asks once more by itself. Then you answer that one too, on the same page. With the CLI, it asks in the terminal. Scripts and agents usually run commands without a terminal. Then the call stops, and nothing is changed.
+What an agent may do with it is up to you: see [Agents](#agents). Gmail, Calendar and Drive are three rows there. A new agent starts with Gmail and Drive off, and with Calendar's Writes on **Ask**. The preset **Assistant** has all three, and asks before every change. Google sometimes asks by itself, also about a tool that's on Allow. Then you answer that one too, on the same page. With the CLI, it asks in the terminal. Scripts and agents usually run commands without a terminal. Then the call stops, and nothing is changed.
 
 A few things are refused on purpose: a new file in a folder that others can open, and formulas in a sheet, because one can send data to somebody else.
 
@@ -435,7 +435,7 @@ The optional ones that a tool uses:
 | Workers Metadata Read-Only          | List Workers                                                            |
 | Workers R2 Storage Read             | List storage buckets, not their files                                   |
 
-**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours.
+**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. A new agent starts with Writes on **Ask**, so each one waits for you too.
 
 **What the tools always refuse:**
 
@@ -532,7 +532,7 @@ It needs Home Connection, so set that up first, and update the machine at home i
 
 Home Assistant ends a sign-in that wasn't used for 90 days. Its page then asks you to sign in again. After you change the address, sign in again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
 
-A new agent starts at **Allow** here. It can switch lights and keep a list, such as the one for shopping, without asking. Everything else asks you first, such as moving a cover, locking or unlocking a door, running a script, switching an automation and sending a notification.
+A new agent starts with Reads and Writes on **Allow** here. It can switch lights, start a scene, send a notification and keep a list, such as the one for shopping, without asking. Five tools are custom, and start on **Ask**: locks, covers such as the garage door, running a script, starting an automation, and calling any other service. Reads show the cameras and who's at home.
 
 These are left out on purpose: turning an alarm system on or off, notifications that ring through a phone's silent mode or carry a link, and changing or deleting events in a calendar.
 
@@ -553,9 +553,9 @@ Use the user `home` signs in with. Beszel shows alerts only to the user who set 
 
 It has to be a user with a password. One that signs in through another service can't be used.
 
-A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can add an alert, rename a machine and end a machine's pause without asking. These still ask you each time:
+A new agent starts with Writes on **Ask** here, so it asks before every change. Before you set one of these to Allow, know what it does:
 
-- Changing or deleting an alert, and quiet hours, because Beszel then tells you less. The approval shows quiet hours in UTC.
+- Changing or deleting an alert, and quiet hours: Beszel then tells you less. A request shows quiet hours in UTC.
 - Adding, pausing or deleting a machine. Deleting one takes its history and alerts along.
 
 Changing machines takes a user that isn't read-only in Beszel. Alerts and quiet hours work with any user, and are only that user's. Adding a machine only tells the hub to look for it: Beszel's agent still has to be installed there.
@@ -579,7 +579,7 @@ Signed in, agents see every monitor live, with the reason for each failed check 
 
 This was written for Uptime Kuma 1.23 and 2.x. To read another version, turn on **allow an untested version** under **Settings**. `home` may have that on: `allowUnsupported`, under `uptime-kuma`. Changes never work on another version.
 
-A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can end a monitor's pause without asking. These still ask you each time:
+A new agent starts with Writes on **Ask** here, so it asks before every change. Before you set one of these to Allow, know what it does:
 
 - Adding, changing, pausing or deleting a monitor. A new one tells the notifications that are on by default.
 - Planning or deleting maintenance. Uptime Kuma tells nobody about its monitors in that time.
@@ -607,7 +607,7 @@ The key can do what the admin who made it can do. With a read-only key, agents c
 
 The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
 
-**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't.
+**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. A new agent starts with Writes on **Ask**, so each one waits for you too.
 
 **What they always refuse:** a change that would take the machine with Home Connection off the network or close a way it needs, and one to the port that a switch is itself connected through. If they can't tell which client that machine is, they say so before you agree. A Wi-Fi password never comes back from a tool.
 
@@ -636,7 +636,7 @@ A separate user can be removed without breaking `home`. To make one:
 
 With both, the key makes every change it can, and the user does the rest. Lists come from the user, because Protect tells them more, such as when a camera last saw something move.
 
-A new agent starts at **Off** here. From **Look** on, it sees every camera's picture without asking. Each change asks you first, whatever the level.
+A new agent starts with everything **Off** here. With Reads on Allow, it sees every camera's picture.
 
 These are left out on purpose: unlocking doors, deleting recordings, turning off a camera's microphone for good, which can't be undone, and creating or changing alarm profiles, users and permission groups.
 
@@ -655,7 +655,7 @@ If a firewall is between them, let these through:
 1. From the machine at home to the speakers: TCP port 1400.
 2. From the speakers to that machine, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from there, on a port that is open only while it plays and only to that speaker. With `ufw`: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
 
-A new agent starts at **Allow** here. It can play, pause and set the volume without asking. Playing something from a link, saying something out loud, and making, changing, turning off or deleting an alarm ask you first. An alarm plays Sonos's chime or one of your favorites.
+A new agent starts with Reads and Writes on **Allow** here, so nothing asks you first, also not playing a link, saying something out loud or changing an alarm. To hold one of these back, open Sonos on the agent's page and set that one tool to Ask. An alarm plays Sonos's chime or one of your favorites.
 
 To say something out loud, make the sound first. The first command runs on the machine you call it from:
 
@@ -677,22 +677,25 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 ## Agents
 
-An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose levels**, pick a preset, change what you like, and select **Allow**. It works from its next call.
+An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose settings**, pick a preset, change what you like, and select **Allow**. It works from its next call.
 
-There is one level for each connector, and three for Google: Gmail, Calendar and Drive.
+Each connector has a row with two settings: **Reads**, for the tools that only look something up, and **Writes**, for all others. Google has three rows: Gmail, Calendar and Drive.
 
-- **Off:** it can't use the connector, and doesn't see its tools.
-- **Look:** it sees everything in the connector, without asking, and changes nothing. For Home Assistant and UniFi Protect, that includes the camera pictures.
-- **Ask:** it reads, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it reads and changes, without asking.
+- **Off:** the agent doesn't see these tools.
+- **Ask:** each call waits at https://tools.uptonm.dev/approvals until you approve it.
+- **Allow:** they run at once.
 
-Some changes ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. The page names them all. Looking never asks.
+**The arrow opens a connector and shows every tool it has,** each with its own Off, Ask and Allow. A tool that you set there is custom: it stays that way when you change Reads or Writes. The closed row says how many are, such as "2 custom". **Reset** lets one follow its row again, and **Reset all** does that for all of them. If you turn Reads or Writes off and custom tools in it are still on, the row says "2 still on", and the open row has a button that turns them off too. A few words next to a tool say when to be careful, such as "Sends to other people" or "Can't be undone". They change nothing: a tool on Allow never asks.
 
-On an agent's page you can change a level at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose a level. When a connector learns something new, the level you chose counts for that too.
+**On a request, Always allow** approves this one, and gives that agent a custom setting: that one tool on Allow.
 
-**Presets** are levels to start an agent with. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the levels it has now, and **Start over** replaces them with those of a preset.
+**If Reads aren't all on Allow, a write only says whether it worked.** The agent doesn't hear what's there now, why something was refused, or the ID of what it made. You see all of it, on the request and in Activity.
 
-**Pause all agents** stops every agent at once, until you select **Resume all agents**. No level changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI isn't paused. To stop a machine, revoke it on [Machines](https://tools.uptonm.dev/machines).
+On an agent's page you can change a setting at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose something. When a connector gets a new tool, it follows the connector's Reads or Writes.
+
+**Presets** are settings to start an agent with. Where this page says how a new agent starts, that's the preset Standard. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the settings it has now, and **Start over** replaces them with those of a preset.
+
+**Pause all agents** stops every agent at once, until you select **Resume all agents**. No setting changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI isn't paused. To stop a machine, revoke it on [Machines](https://tools.uptonm.dev/machines).
 
 None of this is about your own machines: the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines).
 
@@ -714,7 +717,7 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** on the [Agents page](https://tools.uptonm.dev/agents), select **Add to Claude**. Claude opens with the name and the address filled in. Check that the address is the one above, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
-Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose levels**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
+Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose settings**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
 
 An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, open the agent on the Agents page and choose so under **Its list of tools**.
 
@@ -843,7 +846,7 @@ Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, an
 - If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
 - The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
 - **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
-- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, where you choose its levels again. If its old entry is still there, open that and select **Disconnect**.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, where you choose its settings again. If its old entry is still there, open that and select **Disconnect**.
 
 **Left to clean up,** once it has run well for a while:
 

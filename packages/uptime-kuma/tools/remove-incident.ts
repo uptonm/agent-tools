@@ -8,7 +8,7 @@ export const removeIncidentTool = defineKumaChange({
   description:
     "Take down every incident that a public Uptime Kuma status page shows. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({ page }),
   action: ({ page }) =>
     `take the incidents off ${page ? `the status page ${page}` : "the status page"}`,

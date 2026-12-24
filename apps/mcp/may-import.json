@@ -7,6 +7,7 @@
     "db",
     "home-box/call",
     "notify",
+    "packages/catalog",
     "server",
     "services/words"
   ],

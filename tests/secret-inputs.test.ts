@@ -28,7 +28,7 @@ const tool = defineTool({
   name: "unifi_forgetful",
   description: "",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Changes a password",
   secretInputs: ["password"],
   input: z.strictObject({ wifi: z.string(), password: z.string().trim() }),
   action: ({ wifi, password }) => `set ${password} on ${wifi}`,

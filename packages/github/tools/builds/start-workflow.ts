@@ -11,7 +11,7 @@ export const startWorkflowTool = defineGithubChange({
   description:
     "Start a GitHub Actions workflow that can be started by hand, which may deploy something. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "May go live",
   input: z.strictObject({
     workflow: text()
       .regex(/^[\w.-]+$/, "Must be the file's name, such as deploy.yml.")

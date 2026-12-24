@@ -9,7 +9,7 @@ export const controlLockTool = definePreviewedTool({
   description:
     "Lock or unlock a door in Home Assistant, or open it if the lock can. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Opens a lock",
   input: z.strictObject({
     lock: exactRef("lock"),
     action: z

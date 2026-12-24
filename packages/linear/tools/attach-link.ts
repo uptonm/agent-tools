@@ -9,7 +9,7 @@ export const attachLinkTool = definePreviewedTool({
   description:
     "Add a link to a Linear issue, such as a pull request or a page. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     issue: issueRef,
     url: z.url({ protocol: /^https?$/ }).describe("The link."),

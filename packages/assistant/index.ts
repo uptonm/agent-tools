@@ -22,9 +22,16 @@ export const assistant: HomeBoxConnector = {
       "Send notifications, and all else it can do",
     ],
   },
-  lookShows: "the cameras and who's at home",
+  readsShow: "the cameras and who's at home",
   runsOn: "home-box",
   access: "allow",
+  startOnAsk: [
+    "assistant_control_lock",
+    "assistant_control_cover",
+    "assistant_call_service",
+    "assistant_run_script",
+    "assistant_trigger_automation",
+  ],
   fields,
   connection,
 };

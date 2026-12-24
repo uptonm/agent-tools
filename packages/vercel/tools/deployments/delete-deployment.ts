@@ -8,7 +8,7 @@ export const deleteDeploymentTool = defineVercelChange({
   description:
     "Delete a Vercel deployment for good. Refuses the one that's live. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can't be undone",
   input: z.strictObject({ deployment: deploymentRef }),
   action: ({ deployment }) => `delete deployment ${deployment}`,
   plan: ({ deployment }, context) => planDeploymentRemoval(context, deployment),

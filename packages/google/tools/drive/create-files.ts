@@ -7,14 +7,14 @@ import { createFile, FOLDER } from "../../servers/files";
 import { typeOf } from "../file-types";
 import { folder, name } from "./inputs";
 
-/** What makes something new in Drive. Nobody else sees it, so none of these always asks. */
+/** What makes something new in Drive. Nobody else sees it, so there's nothing to be careful with. */
 
 export const uploadFileTool = defineServerTool("driveFiles", {
   name: "google_drive_upload_file",
   description:
     "Put a file of up to 3 MB in Google Drive, as it is. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     file: fileInput().describe("The file."),
     name: name.describe("What to call it, with its ending: offer.pdf."),
@@ -36,7 +36,7 @@ export const createFolderTool = defineServerTool("driveFiles", {
   name: "google_drive_create_folder",
   description: "Make a folder in Google Drive. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ name, folder }),
   action: ({ name }) => `make the folder ${name} in Drive`,
   run: async ({ name, folder }, google) =>
@@ -51,7 +51,7 @@ export const createDocTool = defineServerTool("driveFiles", {
   name: "google_drive_create_doc",
   description: "Make a Google Doc from text. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name,
     text: z.string().min(1).describe("What's in it. Plain text."),
@@ -73,7 +73,7 @@ export const createSheetTool = defineServerTool("driveFiles", {
   description:
     "Make a Google Sheet from CSV, without formulas. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({
     name,
     rows: z.string().min(1).describe("The rows, as CSV."),

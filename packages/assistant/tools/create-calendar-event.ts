@@ -11,7 +11,7 @@ export const createCalendarEventTool = definePreviewedTool({
   description:
     "Add an event to a calendar in Home Assistant. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Others may see it",
   input: z
     .strictObject({
       calendar: exactRef("calendar"),

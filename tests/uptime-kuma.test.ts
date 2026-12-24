@@ -377,21 +377,17 @@ test.each([
 test("each tool says what it does to the world", () => {
   const changes = uptimeKuma.tools
     .filter(({ effect }) => effect !== "read")
-    .map(({ name, effect, alwaysAsks }) => [
-      name.replace("uptime-kuma_", ""),
-      effect,
-      alwaysAsks,
-    ]);
+    .map(({ name, effect }) => [name.replace("uptime-kuma_", ""), effect]);
   expect(changes).toEqual([
-    ["create_monitor", "write", true],
-    ["update_monitor", "destructive", true],
-    ["pause_monitor", "destructive", true],
-    ["resume_monitor", "destructive", false],
-    ["delete_monitor", "destructive", true],
-    ["post_incident", "destructive", true],
-    ["remove_incident", "destructive", true],
-    ["create_maintenance", "write", true],
-    ["delete_maintenance", "destructive", true],
+    ["create_monitor", "write"],
+    ["update_monitor", "destructive"],
+    ["pause_monitor", "destructive"],
+    ["resume_monitor", "destructive"],
+    ["delete_monitor", "destructive"],
+    ["post_incident", "destructive"],
+    ["remove_incident", "destructive"],
+    ["create_maintenance", "write"],
+    ["delete_maintenance", "destructive"],
   ]);
 });
 

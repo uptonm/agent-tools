@@ -9,7 +9,7 @@ export const deleteSystemTool = definePreviewedTool({
   description:
     "Delete a machine from Beszel, with its history and alerts. To keep those, use beszel_pause_system. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Can't be undone",
   input: z.strictObject({ system }),
   action: ({ system }) => `delete ${system} from Beszel, with its history`,
   ...planned(planSystemDeletion),

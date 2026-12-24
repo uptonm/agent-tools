@@ -19,7 +19,7 @@ export const deleteEventTool = defineServerTool("calendarEvents", {
   description:
     "Delete a Google Calendar event, and call it off for its guests. With the ID of a whole series, all of it goes. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Deletes",
   input: z.strictObject({ eventId, calendarId: onCalendar, notify }),
   action: ({ eventId }) => `delete event ${eventId}`,
   async preview({ eventId, calendarId, notify }, google) {

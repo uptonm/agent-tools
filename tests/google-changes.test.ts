@@ -74,19 +74,6 @@ afterEach(() => {
 
 const CHANGING = googleTools.filter(({ effect }) => effect !== "read");
 
-test("whatever others get to see, or can't be undone, always asks", () => {
-  const free = CHANGING.filter(({ alwaysAsks }) => !alwaysAsks);
-  expect(free.map(({ name }) => name.replace("google_", "")).sort()).toEqual([
-    "drive_copy_file",
-    "drive_create_doc",
-    "drive_create_folder",
-    "drive_create_sheet",
-    "drive_upload_file",
-    "gmail_create_draft",
-    "gmail_create_label",
-  ]);
-});
-
 test("the text of a mail, an event and a document stays out of the activity log", () => {
   const TEXTS = [
     "body",

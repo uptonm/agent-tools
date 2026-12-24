@@ -8,11 +8,7 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
-import {
-  type Level,
-  ServiceAsks,
-  type ToolResult,
-} from "@agent-tools/internal";
+import { ServiceAsks, type ToolResult } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
 import { startInProcess } from "./app-in-process";
@@ -20,6 +16,7 @@ import { OWNER } from "./fake-clerk";
 import "./fake-google";
 import { drafts, sent, servers } from "./fake-google-servers";
 import { accessTo, GOOGLE_CLIENT } from "./fake-google-sign-in";
+import { connectAs } from "./mcp-caller";
 
 /** Google asks the owner something itself about what an agent wants to do. On a real Postgres. */
 
@@ -81,7 +78,7 @@ beforeEach(async () => {
   await database.query("delete from activity");
   await database.query("delete from approvals");
   await connect();
-  agent = await addAgent("allow");
+  agent = await addAgent();
   sent.length = 0;
   servers.asks.add("send_message");
 });
@@ -95,13 +92,19 @@ afterEach(async () => {
   expect(faults).toEqual([]);
 });
 
-/** With this level for Gmail. Sending always asks, and a draft doesn't. */
-async function addAgent(level: Level): Promise<AgentCaller> {
+/** With Gmail on Allow, and only sending on Ask. */
+async function addAgent(): Promise<AgentCaller> {
   const { rows } = await database.query(
     "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'Muse', 'https://agent.example/callback', now()) returning id",
     [OWNER, randomUUID()],
   );
-  await app.setLevels(OWNER, rows[0].id, [["google/gmail", level]]);
+  await app.changePermissions(
+    OWNER,
+    rows[0].id,
+    { part: "google/gmail", column: "reads", setting: "allow" },
+    { part: "google/gmail", column: "writes", setting: "allow" },
+    { tool: SEND, setting: "ask" },
+  );
   const added = await app.findAgent(OWNER, rows[0].id);
   if (!added) throw new Error("No such agent.");
   return added;
@@ -413,10 +416,12 @@ test("an agent that lost its access while Google asked gets no question through"
   const lost = {
     disconnected: () => app.disconnectAgent(OWNER, agent.agentId),
     lowered: () =>
-      app.setLevels(OWNER, agent.agentId, [["google/gmail", "read"]]),
+      app.changePermissions(OWNER, agent.agentId, {
+        ...{ tool: SEND, setting: "off" },
+      }),
   };
   for (const [subject, lose] of Object.entries(lost)) {
-    agent = await addAgent("allow");
+    agent = await addAgent();
     const id = idIn(await send({ ...MAIL, subject }));
     whenSending(async () => {
       await lose();
@@ -590,6 +595,72 @@ test("a call that needs no approval waits too when Google asks about it", async 
   // Once that's over, the agent makes as many as it likes.
   expect((await make()).ok).toBe(true);
   expect(drafts).toHaveLength(count + 2);
+});
+
+test("Always allow is no answer to Google's question, and sets nothing", async () => {
+  const id = await askedAbout();
+  const seen = await seenIn(id);
+  expect(await app.alwaysAllow(OWNER, id, seen)).toEqual({ status: "changed" });
+  const now = await app.findAgent(OWNER, agent.agentId);
+  expect(now?.permissions.tools.get(SEND)).toBe("ask");
+  expect((await read(id)).status).toBe("waiting");
+  expect(sent).toEqual([]);
+});
+
+test("a read on Ask can bring a file, and only its answer has it", async () => {
+  await app.changePermissions(OWNER, agent.agentId, {
+    ...{ part: "google/drive", column: "reads", setting: "ask" },
+  });
+  agent = (await app.findAgent(OWNER, agent.agentId)) ?? agent;
+  const name = "google_drive_download_file";
+  const asked = await app.callTool(agent, "mcp", name, { file: "Invoice.pdf" });
+  const id = idIn(asked);
+  const approved = await approve(id);
+  if (!("result" in approved) || !approved.result?.ok) {
+    throw new Error("It didn't work.");
+  }
+  const { file } = approved.result.output as { file: { base64: string } };
+  expect(file.base64.length).toBeGreaterThan(0);
+
+  const { encrypted_result, encrypted_input } = await rowOf(id);
+  expect(encrypted_input).toBeNull();
+  expect(encrypted_result).not.toContain(file.base64);
+  const { rows } = await database.query("select * from activity");
+  expect(JSON.stringify(rows)).not.toContain(file.base64);
+  expect((await read(id)).ending).toEqual({ ok: true });
+
+  const client = await connectAs(agent);
+  const { content } = await client.callTool({
+    name: "get_approval_result",
+    arguments: { request: id },
+  });
+  expect(JSON.stringify(content)).toContain(file.base64);
+});
+
+test("an agent that can't read there doesn't hear what Google asked", async () => {
+  servers.asks.add("create_draft");
+  await app.changePermissions(OWNER, agent.agentId, {
+    ...{ part: "google/gmail", column: "reads", setting: "off" },
+  });
+  agent = (await app.findAgent(OWNER, agent.agentId)) ?? agent;
+  const draft = { ...MAIL, subject: "Behind a door" };
+  const asked = await app.callTool(
+    agent,
+    "mcp",
+    "google_gmail_create_draft",
+    draft,
+  );
+  const id = idIn(asked);
+  const question = (await read(id)).question;
+  expect(question?.message).toBeString();
+  for (const heard of [asked, await answerFor(id)]) {
+    expect(JSON.stringify(heard)).not.toContain(question?.message ?? "");
+  }
+  await answer(id);
+  expect(await answerFor(id)).toEqual({
+    ok: true,
+    output: { message: expect.stringContaining("It worked.") },
+  });
 });
 
 test("whoever may not ask anything gets no question saved either", async () => {

@@ -9,7 +9,7 @@ export const unpinMessageTool = definePreviewedTool({
   description:
     "Take a message off the pins of its Discord channel or thread. The message stays. Without confirm: true, it shows the message.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({ channelId, messageId }),
   action: ({ channelId, messageId }) =>
     `unpin message ${messageId} in channel ${channelId}`,

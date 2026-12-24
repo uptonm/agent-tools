@@ -1,0 +1,28 @@
+import type { Column, Setting } from "@agent-tools/internal";
+import type { Place } from "../../../access/permissions";
+import type { Option } from "../../../design/choice";
+
+/** What each setting means for a tool, from the least to the most. */
+export const SETTINGS: (Option & { value: Setting })[] = [
+  { value: "off", label: "Off", about: "Doesn't see it" },
+  { value: "ask", label: "Ask", about: "Each call waits for you" },
+  { value: "allow", label: "Allow", about: "Runs at once" },
+];
+
+export const COLUMNS: { column: Column; label: string }[] = [
+  { column: "reads", label: "Reads" },
+  { column: "writes", label: "Writes" },
+];
+
+/** What a form calls it: "reads:github", or "tool:github_merge_pr". */
+export const fieldOf = (place: Place) =>
+  "tool" in place ? `tool:${place.tool}` : `${place.column}:${place.part}`;
+
+export const labelOf = (setting: Setting) =>
+  SETTINGS.find(({ value }) => value === setting)?.label;
+
+/** For tools that are still on though their column is off. */
+export function turnOff(many: number): string {
+  if (many === 1) return "Turn it off";
+  return many === 2 ? "Turn both off" : `Turn all ${many} off`;
+}

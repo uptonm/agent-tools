@@ -16,7 +16,7 @@ export type ApprovalStatus =
   | "done"
   | "unknown";
 
-/** Changes that an agent asked for and the owner decides about. */
+/** Calls that an agent asked for and the owner decides about. */
 export const approvals = pgTable(
   "approvals",
   {

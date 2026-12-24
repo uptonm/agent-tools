@@ -9,7 +9,7 @@ export const labelIssueTool = defineGithubChange({
   description:
     "Add labels to a GitHub issue or pull request, or take them off. Leaves its other labels alone, and refuses one that the repo doesn't have. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       item,

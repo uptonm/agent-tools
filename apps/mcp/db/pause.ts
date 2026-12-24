@@ -11,7 +11,7 @@ export async function readPause(userId: string): Promise<Date | undefined> {
   return pause?.since;
 }
 
-/** Counts from each agent's next call. Levels and requests stay as they are. */
+/** Counts from each agent's next call. Settings and requests stay as they are. */
 export async function pauseAgents(userId: string): Promise<void> {
   await db().insert(pauses).values({ userId }).onConflictDoNothing();
 }

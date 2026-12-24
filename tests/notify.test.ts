@@ -16,6 +16,7 @@ import { pushAddressOf } from "../apps/mcp/notify/address";
 import { encryptFor } from "../apps/mcp/notify/encrypt";
 import { quoted } from "../apps/mcp/notify/quoted";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 import { reroutePush } from "./fake-push";
@@ -104,7 +105,11 @@ async function addAgent(name = "T3 Code"): Promise<AgentCaller> {
     "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, $3, 'https://agent.example/callback', now()) returning id",
     [OWNER, randomUUID(), name],
   );
-  await app.setLevels(OWNER, rows[0].id, [["linear", "ask"]]);
+  await app.changePermissions(
+    OWNER,
+    rows[0].id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
   const agent = await app.findAgent(OWNER, rows[0].id);
   if (!agent) throw new Error("No such agent.");
   return agent;

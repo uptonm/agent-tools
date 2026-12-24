@@ -16,39 +16,64 @@ Every connector can read and change things. Agent Tools stands between your agen
 
 ## What an agent may do
 
-You choose **one level per connector, for each agent.** It counts for everything in that connector: Allow for GitHub means Allow in every repo. Google counts as three, Gmail, Calendar and Drive, because an agent that plans your day has no need for your mail.
+**Every tool is set to Off, Ask or Allow, for each agent. What you see is what happens.** No rule stands behind it: a tool on Allow never asks, whatever it does.
 
-| Level | Looks | Changes |
-| --- | --- | --- |
-| **Off** | no, and it doesn't see the tools | no |
-| **Look** | yes | no |
-| **Ask** | yes | each change waits for you in Approvals |
-| **Allow** | yes | yes |
+| Set to | What the agent gets |
+| --- | --- |
+| **Off** | It doesn't see the tool |
+| **Ask** | Each call waits for you in Approvals |
+| **Allow** | It runs at once |
 
-**Some changes ask every time, even on Allow.** No level and no preset turns that off. It's what sends something to other people, deletes, shares, opens or unlocks something, puts something live, changes who can get in, or can't be undone.
+### Two columns for each connector
 
-- **Merging doesn't ask on Allow,** and neither does the rest of the work on code: branches, pull requests, reviews, comments, issues, and running a build again. On Ask, all of it waits for you.
-- **What still asks on GitHub:** deleting a branch, a release, starting or canceling a workflow, and a file that goes straight onto the default branch.
+- **Reads and Writes.** A tool that only looks is under Reads, and every other one is under Writes. Setting a column sets all of its tools, such as Reads on Allow and Writes on Ask. Google counts as three connectors, Gmail, Calendar and Drive, because an agent that plans your day has no need for your mail.
+- **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
+- **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
+- **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
+- **A new tool of a connector follows its column.**
 
-**Looking never asks.** What an agent shouldn't see is set to Off. What nobody is shown stays hidden at every level: passwords, keys, and the values of variables.
+### Tools to be careful with
+
+Some tools send something to other people, delete, put something live, unlock, change who gets in, or can't be undone. In the open list, each of them has a few words that say so.
+
+- **The words change nothing by themselves.** They're there for when you choose.
+- **A preset can have such a tool on Ask,** in a column that's on Allow. It's custom like any other: you see it on the row, and can change it.
+- **A tool never decides by what's in a call.** Where one part of it needs more care, it's two tools: writing a file to a branch, and writing one straight to the default branch.
+
+### From a request
+
+On a request in Approvals, next to Approve and Deny, **Always allow** approves this one, and gives this agent a custom setting: this one tool on Allow. That's the quickest way to end a question that comes too often.
+
+### What stays, whatever you set
+
+- **What nobody is shown:** passwords, keys, and the values of variables.
+- **A write tells the agent nothing that its Reads don't.** A request shows you what's there now and what would change. The agent only gets to see that if it may read it.
+- **A service can ask you something itself,** as Google does for some changes. That waits in Approvals too, and says who asks.
 
 ## Presets
 
-A preset is a starting point, so that a new agent takes one choice instead of one per connector.
+A preset is a starting point, so that a new agent takes one choice instead of one per connector. It holds the same as an agent's page: two columns for each connector, and the custom tools.
 
-- **It's copied, not linked.** The agent gets its levels once. After that they belong to the agent, and you can change every one of them.
+- **It's copied, not linked.** The agent gets its settings once. After that they belong to the agent, and you can change every one of them.
 - **Changing a preset changes no agent.** Changing an agent changes no preset.
-- **You can edit, add and delete presets,** and save an agent's present permissions as a new one.
+- **You can edit, add and delete presets,** and save an agent's present settings as a new one.
 - **The page shows what a preset gives** before you press Allow.
 
-Four come with it:
+Four come with it. In all of them, a connector that isn't off has its Reads on Allow.
 
-| Preset | For | In short |
-| --- | --- | --- |
-| **Standard** | most agents | Home Assistant, Sonos and Linear on Allow, most others on Ask, Gmail, Drive and Protect off |
-| **Look only** | trying one out | Look for code, projects and hosting, everything else off |
-| **Assistant** | mail, calendar, home | Gmail, Calendar and Drive on Ask, Home Assistant and Sonos on Allow, code and hosting off |
-| **Builder** | code and projects | GitHub, Vercel, Linear and Cloudflare on Ask, Gmail, Drive and the home off |
+| Preset | For | Writes on Allow | Writes on Ask | Writes off | All off |
+| --- | --- | --- | --- | --- | --- |
+| **Standard** | most agents | Home Assistant, Sonos, Spotify, Linear | most others | | Gmail, Drive, UniFi Protect |
+| **Look only** | trying one out | | | code, projects, hosting | everything else |
+| **Assistant** | mail, calendar, home | Home Assistant, Sonos, Spotify | Gmail, Calendar, Drive | | code and hosting |
+| **Builder** | code and projects | GitHub, Linear | Vercel, Cloudflare | | mail, files, the home |
+
+**Custom, on Ask,** in the columns above that are on Allow:
+
+- **Home Assistant:** locks, covers such as the garage door, and the tools that can call any service, run a script or trigger an automation.
+- **GitHub:** deleting a branch, a release, starting or canceling a workflow, and a file straight onto the default branch. Merging isn't one of them.
+- **Linear:** deleting, and what goes out to others.
+- **Sonos and Spotify:** none.
 
 ## Letting an agent in
 
@@ -59,10 +84,10 @@ Four come with it:
 
 ## Rules that always hold
 
-- An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent with GitHub on Allow can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
+- An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
-- When a connector learns something new, the level you chose counts for that too. What's risky to change still asks every time.
+- When a connector gets a new tool, that follows its column: Reads or Writes, as you set it.
 - A disconnected agent stays out. If you let it back in, it starts over with a preset.
 - Activity keeps every call that an agent or a machine makes: who, through MCP or the CLI, which tool, and what came of it. Secrets are never in it.
 
@@ -72,6 +97,6 @@ What it should do one day, without saying how yet:
 
 - It tells you from an agent.
 - One agent on two machines is two agents, such as "Claude Code on Boris" and "Claude Code on the laptop", each with its own permissions.
-- It works by the same levels and presets as above.
+- It works by the same settings and presets as above.
 
 The hard part: an agent that runs under your user can read whatever you can read there, the CLI's token included. So telling the CLI "I'm an agent" isn't enough, because an agent could leave it out.

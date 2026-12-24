@@ -8,7 +8,7 @@ export const postIncidentTool = defineKumaChange({
   description:
     "Show an incident on a public Uptime Kuma status page, for everyone who can open it. Up to version 2.0, it replaces the one before. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: true,
+  careful: "Others see it",
   input: z.strictObject({
     title: text().max(200).describe("The title."),
     content: text().max(5000).describe("The text, in Markdown."),

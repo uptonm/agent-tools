@@ -7,7 +7,7 @@ export const setVolumeTool = defineSonosTool({
   name: "sonos_set_volume",
   description: "Set the volume of one Sonos room. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z.strictObject({ room, level }),
   action: ({ room, level }) => `set the volume in ${room} to ${level}`,
   run: ({ room, level }, client) => setVolume(client, room, level),

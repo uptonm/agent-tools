@@ -21,7 +21,7 @@ export const createMeetingTool = defineServerTool("calendarEvents", {
   description:
     "Add a Google Calendar event with guests, and invite them. Needs confirm: true.",
   effect: "write",
-  alwaysAsks: true,
+  careful: "Sends to other people",
   input: z.strictObject({
     title,
     start,

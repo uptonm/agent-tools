@@ -19,7 +19,7 @@ export const updateProjectTool = definePreviewedTool({
   description:
     "Change a Linear project: its name, description, overview, state, lead, start date or target date. Replaces what was there, and leaves alone what you don't send. Without confirm: true, it shows what would change.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       project: projectRef,

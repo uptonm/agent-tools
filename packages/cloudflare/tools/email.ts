@@ -55,7 +55,7 @@ export const emailTools = [
     description:
       "Add a mailbox that Cloudflare may send mail on to. It gets a message with a link, and has to open that first. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Sends to other people",
     input: z.strictObject({ email: email() }),
     action: ({ email }) =>
       `add ${email} as a mailbox for forwarded mail, which sends a message there`,
@@ -66,7 +66,7 @@ export const emailTools = [
     description:
       "Delete a mailbox that Cloudflare sends mail on to. Without confirm: true, it shows which rules would stop working.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes where mail goes",
     input: z.strictObject({
       email: text().describe("The email address or its ID."),
     }),
@@ -78,7 +78,7 @@ export const emailTools = [
     description:
       "Say where mail to one address of a zone goes: on to a mailbox, or away. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes where mail goes",
     input: z.strictObject({
       zone: zoneRef,
       ...ruleInput,
@@ -95,7 +95,7 @@ export const emailTools = [
     description:
       "Change where mail to one address goes, or turn its rule on or off. Leaves alone what you don't send. Without confirm: true, it shows the rule as it is now and as it would be.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes where mail goes",
     input: z.strictObject({
       zone: zoneRef,
       rule: emailRuleId,
@@ -118,7 +118,7 @@ export const emailTools = [
     description:
       "Delete an email rule. Without confirm: true, it shows the rule, and what happens to that mail afterwards.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes where mail goes",
     input: z.strictObject({ zone: zoneRef, rule: emailRuleId }),
     action: ({ zone, rule }) => `delete email rule ${rule} from ${zone}`,
     plan: ({ zone, rule }, context) =>
@@ -129,7 +129,7 @@ export const emailTools = [
     description:
       "Say what happens to mail to every address of a zone that has no rule: it goes on to a mailbox, is thrown away, or goes back. Without confirm: true, it shows what happens now.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes where mail goes",
     input: z.strictObject({
       zone: zoneRef,
       action: z

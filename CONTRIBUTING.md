@@ -1,0 +1,63 @@
+# Contributing
+
+`AGENTS.md` says how the code is made. This is about the pull request that brings a change to `main`.
+
+## What every pull request has
+
+Mike reviews by these texts, often several in a row and weeks later. So half a minute has to be enough to see what changed, what it looks like and how well it's tested. Each text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
+
+1. **Spec and issues.** The section of a spec in `docs/specs` that the change makes true. If the spec doesn't say it yet, change the spec in the same pull request. For work on the repo itself, a section of this guide. Then every issue in Linear that it's for. Only link them: no "Fixes" or "Closes" in front of one, because Linear would then move the issue by itself.
+2. **Pictures, before and after.** Each page that looks different, on a desktop and on a phone. And what the CLI prints, if that changed.
+3. **What changes,** as somebody notices it. A few plain sentences.
+4. **Test coverage, before and after.** First how much of the changed code runs in a test. That says more than the number for all code.
+
+CI checks this before anything else. If a part is missing, it names it and stops within seconds.
+
+## Make it with one command
+
+Commit everything first, and then:
+
+```sh
+bun run pull-request --title "Let an agent in with a preset" --what what.md \
+  --spec docs/specs/agent-identities.md#presets --issue UPT-81,UPT-83 --base main
+```
+
+`what.md` is the part "What changes", in your words. The command makes the other three, pushes the branch, opens the pull request, and adds its link to the issues. It stops before that if a section or an issue doesn't exist.
+
+`--base` is the branch that the pull request goes into, and the text compares with that one and names it. Once it's open, the command reads it from there. It pushes only the commit that it's about, and never to `main` or `next`.
+
+- **Look at it first** with `--try <folder>`. It then only writes the text and its files there. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
+- **After a new commit,** run `bun run pull-request` again, without the rest. Only pictures of your own have to be named again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
+- **On a machine that others use too,** the heavy work waits for its turn by itself. `--queue <command>` names another way to wait.
+- **Stop it** whenever you like. Everything that it started ends with it.
+- **To leave something out,** say why: `--skip coverage="Only a text changed"`. The reason is then in the pull request. `--skip pictures="..."` works too, and so do both.
+
+It needs `bwrap`, and `gh` and `agent-tools` signed in. For Linear it uses the released `agent-tools`, not the one in your checkout. If there's no browser for the pictures, it says how to install one.
+
+By hand works too: fill in the template. Leave nothing empty.
+
+## How the pictures are made
+
+The command builds both versions: the commit that the branch started from, and the branch. Each runs on its own with the tests' fakes, the same made-up data and the same time, and without a network or your settings. So nothing of anybody's own is ever in a picture.
+
+A page is only shown if somebody could see a difference. The text says how many were compared, and names each that couldn't be. If a page doesn't open in the new version, the command stops and says what's there instead.
+
+**Add a page:** a new page needs a line in [`pages.ts`](scripts/pull-request/pictures/pages.ts), and a test fails without one. If it shows something new, add made-up data for it in [`data.ts`](scripts/pull-request/sample/data.ts). When that data doesn't fit a table any more, the text says so.
+
+**What the made-up data can't show,** you can photograph yourself. Put the pictures in a folder, as `Agents.before.png`, `Agents.after.png` and `Agents, phone.after.png`, and add `--pictures <folder>`. They come first, and the command leaves out its own picture of a page with the same name. Never sign in anywhere for that, and never show real data.
+
+**A new tool** needs a call in `tests/connector-cases.ts` or `tests/home-lab-cases.ts` anyway. The command uses the same one to show what the tool prints.
+
+## When nothing visible changes
+
+Run the same command. It then says that all pages are the same, and that's worth knowing. Don't skip the pictures because you expect it.
+
+## How the coverage is measured
+
+Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about ten minutes, and about twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
+
+What only runs in a browser counts as not tested, because no test has one. The installer for the machine at home doesn't count either: `tests/home-connection/vm` tests it, on a virtual machine.
+
+## Where the pictures are kept
+
+In this repo on GitHub, but not in a branch: under `refs/pictures/<branch>`. They're as private as the code, and `git clone` doesn't fetch them. A branch only keeps its newest ones. For the largest change so far, on 36 pages, they take 9 MB. The command removes those of pull requests that were closed more than 90 days ago.

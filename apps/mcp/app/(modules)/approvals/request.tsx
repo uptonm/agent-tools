@@ -5,11 +5,14 @@ import {
   DescriptionList,
   InlineAlert,
   InlineCode,
+  TextLink,
 } from "@agent-tools/design-kit";
-import type { Connector, Tool } from "@agent-tools/internal";
+import type { Connector } from "@agent-tools/internal";
 import { type ReactNode, useId } from "react";
-import { type Description, describeRequest } from "../../../approvals/decide";
+import { mayCall } from "../../../access/may-call";
+import { describeRequest } from "../../../approvals/decide";
 import { type FoundTool, findToolIn } from "../../../calls/run-tool";
+import { findAgent } from "../../../db/agents";
 import type { SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
 import { OneOf } from "../../../design/one-of";
@@ -21,7 +24,8 @@ import { ago, lengthOf } from "../../../server/time";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { Address, isFolded, Name, Untrusted } from "../../untrusted";
-import { approveRequest } from "./actions";
+import { labelOf } from "../agents/permission-words";
+import { alwaysAllowRequest, approveRequest } from "./actions";
 import { Decision } from "./decision";
 import { Deny } from "./deny";
 import { actionOf, type Inputs, readInputs } from "./inputs";
@@ -72,7 +76,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
   const { question } = request;
-  const why = description && whyItAsks(found.tool, description, question);
+  const setting = await readSetting(request, found);
   const action = actionOf(request, found.tool);
   const outOfSight = [
     ...(question && [question.title, question.message].some(isFolded)
@@ -103,24 +107,11 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
               question={question}
             />
           ) : (
-            <div className={styles.buttons}>
-              <OneOf>
-                <Deny id={request.id} />
-                {seen && !isPaused && (
-                  <form action={approveRequest}>
-                    <input type="hidden" name="id" value={request.id} />
-                    <input type="hidden" name="seen" value={seen} />
-                    <SubmitButton
-                      size="lg"
-                      variant="primary"
-                      working="Running…"
-                    >
-                      Approve
-                    </SubmitButton>
-                  </form>
-                )}
-              </OneOf>
-            </div>
+            <Decide
+              request={request}
+              seen={isPaused ? undefined : seen}
+              canAlways={setting === "ask"}
+            />
           )}
         </>
       }
@@ -139,7 +130,10 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
       {question && (
         <QuestionCard question={question} askedAt={request.changedAt} />
       )}
-      <Details {...{ request, found, inputs, preview, why }} />
+      <Details
+        {...{ request, found, inputs, preview }}
+        setting={<Setting {...{ request, setting }} />}
+      />
       {tried.ok ? (
         <InlineAlert tone="neutral">
           {found.connector.runsOn === "home-box" &&
@@ -147,7 +141,9 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
             "It runs at home, and nobody looked up what is there now. "}
           {found.tool.effect === "destructive" &&
             "It replaces or removes something. "}
-          This runs once, exactly as shown.
+          {found.tool.effect === "read" &&
+            "It only looks, and the agent gets to see what it finds. "}
+          Approve runs it once, exactly as shown.
         </InlineAlert>
       ) : (
         <InlineAlert
@@ -160,6 +156,52 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
     </Frame>
   );
 }
+
+/** No and yes. "Always allow" is a yes to this one and to all that come after it. */
+const Decide = ({
+  request: { id, service, tool, agentName },
+  seen,
+  canAlways,
+}: {
+  request: SavedRequest;
+  /** Undefined when nothing can be approved now. A no always can. */
+  seen: string | undefined;
+  /** Not for a tool that's on Allow by now. */
+  canAlways: boolean;
+}) => (
+  <>
+    {seen && canAlways && (
+      <p className="ls-help">
+        “Always allow” approves this one, and gives <Name text={agentName} /> a
+        custom setting: “{titleOf(service, tool)}” on Allow. It then runs at
+        once.
+      </p>
+    )}
+    <div className={styles.buttons}>
+      <OneOf>
+        <Deny id={id} />
+        {seen && canAlways && (
+          <form action={alwaysAllowRequest}>
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="seen" value={seen} />
+            <SubmitButton size="lg" working="Running…">
+              Always allow
+            </SubmitButton>
+          </form>
+        )}
+        {seen && (
+          <form action={approveRequest}>
+            <input type="hidden" name="id" value={id} />
+            <input type="hidden" name="seen" value={seen} />
+            <SubmitButton size="lg" variant="primary" working="Running…">
+              Approve
+            </SubmitButton>
+          </form>
+        )}
+      </OneOf>
+    </div>
+  </>
+);
 
 /** Who asks for what, around the rest. */
 function Frame({
@@ -209,35 +251,56 @@ function Frame({
   );
 }
 
-function whyItAsks(
-  { alwaysAsks }: Tool,
-  { wouldAskAnyway }: Description,
-  question: SavedRequest["question"],
-): string {
-  if (question && !question.isApproved) {
-    return `Only because ${question.from} asks. This agent may do it without your approval.`;
-  }
-  if (alwaysAsks) return "This tool always asks first, also on Allow.";
-  return wouldAskAnyway
-    ? "On Ask, this agent asks before every change."
-    : "This agent is on Allow now. If this change asks even so, “What it would change” says why.";
+/** What the tool is set to for this agent now. Undefined for one that's out, or a tool that's gone. */
+async function readSetting(
+  { userId, agentId }: SavedRequest,
+  found: FoundTool | undefined,
+) {
+  const agent = await findAgent(userId, agentId);
+  if (!agent || agent.isWaiting || !found) return undefined;
+  const verdict = mayCall(agent, found.connector, found.tool);
+  return ({ refuse: "off", ask: "ask", run: "allow" } as const)[verdict];
+}
+
+/** Why it asks, or whether it would again, with the way to change that. */
+function Setting({
+  request: { agentId, agentName, service, tool, status, question },
+  setting,
+}: {
+  request: SavedRequest;
+  setting: Awaited<ReturnType<typeof readSetting>>;
+}) {
+  if (!setting) return null;
+  const now = status === "waiting" && setting === "ask" ? "" : " now";
+  return (
+    <span>
+      {question &&
+        !question.isApproved &&
+        `Only because ${question.from} asks. `}
+      “{titleOf(service, tool)}” is on {labelOf(setting)} for{" "}
+      <Name text={agentName} />
+      {now}.{" "}
+      <TextLink inline href={`/agents/${agentId}?tool=${tool}#${tool}`}>
+        Change it
+      </TextLink>
+    </span>
+  );
 }
 
 function Details({
   title = "What will happen",
-  request: { tool, createdAt },
+  request: { tool, createdAt, status },
   found: { connector },
   inputs: { short, long, leftOut },
   preview,
-  why,
+  setting,
 }: {
   title?: string;
   request: SavedRequest;
   found: FoundTool;
   inputs: Inputs;
   preview?: string | undefined;
-  /** Why it asks, while there's still something to decide. */
-  why?: string | undefined;
+  setting: ReactNode;
 }) {
   return (
     <>
@@ -248,7 +311,10 @@ function Details({
             connectorFact(connector),
             ...short,
             ...aboutFacts(tool, createdAt),
-            ...(why ? [{ label: "Why it asks", value: why }] : []),
+            {
+              label: status === "waiting" ? "Why it asks" : "Setting",
+              value: setting,
+            },
           ]}
         />
         <p className={`ls-help ${styles.note}`}>
@@ -305,7 +371,7 @@ const aboutFacts = (tool: string, createdAt: Date) => [
 ];
 
 /** One that the owner can't decide about any more. There's nothing left to press. */
-function Ended({
+async function Ended({
   request,
   found,
   isAlone,
@@ -314,6 +380,7 @@ function Ended({
     request;
   const { text, tone } = outcomeOf(request);
   const label = found?.connector.label ?? service;
+  const setting = await readSetting(request, found);
   return (
     <Frame
       request={request}
@@ -345,6 +412,7 @@ function Ended({
           request={request}
           found={found}
           inputs={readInputs(request, found.tool)}
+          setting={<Setting request={request} setting={setting} />}
         />
       ) : (
         <TitledCard title="What it was">

@@ -37,7 +37,7 @@ export const cameraTools = [
     description:
       "Turn a UniFi Protect camera that can pan and tilt about 10 degrees, or back to its home position. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes what it sees",
     input: z.strictObject({
       camera,
       direction: z.enum(DIRECTIONS).describe("Which way to turn."),
@@ -50,7 +50,7 @@ export const cameraTools = [
     description:
       "Set the infrared night light of a UniFi Protect camera. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Changes what it sees",
     input: z.strictObject({
       camera,
       state: z.enum(INFRARED_MODES).describe("auto follows the daylight."),
@@ -64,7 +64,7 @@ export const cameraTools = [
     description:
       "Switch the flood light of a UniFi Protect camera. On a camera without one, this switches its status light. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Others see it",
     input: z.strictObject({
       camera,
       state: z.enum(["on", "off"]).describe("on or off."),
@@ -79,7 +79,7 @@ export const cameraTools = [
     description:
       "Open two-way audio on a UniFi Protect camera. Returns an address on the home network that plays what it's sent out loud. Needs confirm: true.",
     effect: "destructive",
-    alwaysAsks: true,
+    careful: "Others hear it",
     input: z.strictObject({ camera }),
     action: ({ camera }) => `open the speaker of camera ${camera}`,
     run: (input, client) => openTalkback(client, input.camera),

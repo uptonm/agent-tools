@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { answerQuestion, approve, deny } from "../../../approvals/decide";
+import {
+  alwaysAllow,
+  answerQuestion,
+  approve,
+  type Decision,
+  deny,
+} from "../../../approvals/decide";
 import { requireOwner } from "../../../auth/clerk";
 import { attempt } from "../../../server/attempt";
 import type { NotRun } from "./outcome";
@@ -17,16 +23,29 @@ function show(id: string, notRun?: NotRun): never {
   redirect(`/approvals/${id}${notRun ? `?notRun=${notRun}` : ""}`);
 }
 
-export async function approveRequest(form: FormData) {
-  const userId = await requireOwner();
+/** Whoever calls it has checked that it's the owner. */
+async function runBy(
+  decide: (userId: string, id: string, seen: string) => Promise<Decision>,
+  userId: string,
+  form: FormData,
+): Promise<never> {
   const id = idIn(form);
   let notRun: NotRun | undefined = "refused";
   // When it can't be described any more, the page shows why.
   await attempt(async () => {
-    const { status } = await approve(userId, id, String(form.get("seen")));
+    const { status } = await decide(userId, id, String(form.get("seen")));
     notRun = status === "changed" || status === "paused" ? status : undefined;
   });
   show(id, notRun);
+}
+
+export async function approveRequest(form: FormData) {
+  await runBy(approve, await requireOwner(), form);
+}
+
+/** The form only says which request. Which agent and which tool, the request itself says. */
+export async function alwaysAllowRequest(form: FormData) {
+  await runBy(alwaysAllow, await requireOwner(), form);
 }
 
 /** One of the choices that the service itself offers. */

@@ -23,26 +23,22 @@ export function findToolIn(
 export const findTool = async (userId: string, name: string) =>
   findToolIn(await offeredConnectors(userId), name);
 
-interface HowToRun {
-  /** Whether the owner makes this call, or approved it. */
-  readonly isApproved: boolean;
-  /** Their yes to the service's own question about this exact call. */
-  readonly answer?: ToolContext["answer"];
-}
-
-/** Runs a tool and marks its answer. Only for callTool, and for what the owner approved. */
+/**
+ * Runs a tool and marks its answer. Only for callTool, and for what the owner
+ * approved. `answer` is their yes to the service's own question about this
+ * exact call.
+ */
 export async function runTool(
   userId: string,
   { connector, tool }: FoundTool,
   input: unknown,
-  { isApproved, answer }: HowToRun,
+  answer?: ToolContext["answer"],
 ): Promise<unknown> {
   const output =
     connector.runsOn === "home-box"
       ? await callOnHomeBox(userId, connector, tool, input)
       : await tool.run(input, {
           ...toolContext(userId, connector),
-          isApproved,
           ...(answer && { answer }),
         });
   return markOutside(output);

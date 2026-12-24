@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { change, NOTHING } from "../../../../access/permissions";
 import { requireOwner } from "../../../../auth/clerk";
 import {
   addFirstPresets,
@@ -11,7 +12,7 @@ import {
   deletePreset,
   findPreset,
 } from "../../../../db/presets";
-import { readLevels } from "../levels";
+import { readChanges } from "../permissions";
 import { NAME_TAKEN, readAbout } from "./words";
 
 const readId = (form: FormData) => z.uuid().parse(form.get("id"));
@@ -28,14 +29,14 @@ export async function savePreset(
 ): Promise<string | undefined> {
   const userId = await requireOwner();
   const id = form.has("id") ? readId(form) : undefined;
-  const levels = readLevels(form);
+  const changes = readChanges(form);
   const about = readAbout(form);
   if (typeof about === "string") return about;
-  const before = id && (await findPreset(userId, id));
+  const before = id ? await findPreset(userId, id) : undefined;
   if (id && !before) return "This preset is gone. Somebody deleted it.";
   // What this server doesn't offer isn't on the page, and stays as it was.
-  const kept = before ? before.levels : [];
-  const preset = { ...about, levels: new Map([...kept, ...levels]) };
+  const permissions = change(before?.permissions ?? NOTHING, ...changes);
+  const preset = { ...about, permissions };
   const saved = await (id
     ? changePreset(userId, id, preset)
     : addPreset(userId, preset));

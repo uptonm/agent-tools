@@ -1,5 +1,6 @@
-import type { Level, PartId, Service } from "@agent-tools/internal";
+import type { PartId, Service, Setting } from "@agent-tools/internal";
 import { pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
+import type { Level } from "../../access/older-levels";
 import type { ToolList } from "../../access/tool-list";
 import { time } from "./time";
 
@@ -42,7 +43,39 @@ export const refusedAgents = pgTable(
   (table) => [primaryKey({ columns: [table.userId, table.clientId] })],
 );
 
-/** What an agent may do with each part of a service. Nothing, when there is no row. */
+/** An agent's two columns for each part of a service. Off, when there is no row. */
+export const agentColumns = pgTable(
+  "agent_columns",
+  {
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    part: text("part").$type<PartId>().notNull(),
+    reads: text("reads").$type<Setting>().notNull(),
+    writes: text("writes").$type<Setting>().notNull(),
+    /** What was saved in agent_part_levels with it. Another one there now is from an older version. */
+    level: text("level").$type<Level>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.agentId, table.part] })],
+);
+
+/** The custom tools. All others follow their column. */
+export const agentTools = pgTable(
+  "agent_tools",
+  {
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    tool: text("tool").notNull(),
+    setting: text("setting").$type<Setting>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.agentId, table.tool] })],
+);
+
+/**
+ * Replaced by agent_columns and agent_tools. Still written, because a rollback
+ * brings back a version that reads it: see `levelOfPart`.
+ */
 export const agentPartLevels = pgTable(
   "agent_part_levels",
   {
@@ -57,10 +90,7 @@ export const agentPartLevels = pgTable(
   (table) => [primaryKey({ columns: [table.agentId, table.part] })],
 );
 
-/**
- * Replaced by agent_part_levels. Still written, because a rollback brings back
- * the version that reads it: see `levelWithoutParts`.
- */
+/** The same for the version before that one: see `levelWithoutParts`. */
 export const agentLevels = pgTable(
   "agent_levels",
   {

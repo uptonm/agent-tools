@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { DecisionKind } from "../apps/mcp/decisions/kind";
 import { startInProcess } from "./app-in-process";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 
@@ -59,7 +60,11 @@ async function askToComment(body: string) {
     "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'T3 Code', 'https://agent.example/callback', now()) returning id",
     [OWNER, randomUUID()],
   );
-  await app.setLevels(OWNER, rows[0].id, [["linear", "ask"]]);
+  await app.changePermissions(
+    OWNER,
+    rows[0].id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
   const agent = await app.findAgent(OWNER, rows[0].id);
   if (!agent) throw new Error("No such agent.");
   await app.callTool(agent, "mcp", "linear_comment_on_issue", {

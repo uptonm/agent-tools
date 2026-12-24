@@ -9,7 +9,7 @@ export const updateTodoItemTool = definePreviewedTool({
   description:
     "Mark an item on a Home Assistant to-do list as done or open again, or change its text, due date or description. Needs confirm: true.",
   effect: "destructive",
-  alwaysAsks: false,
+  careful: false,
   input: z
     .strictObject({
       list: toDoList,

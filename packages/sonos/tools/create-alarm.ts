@@ -18,7 +18,7 @@ export const createAlarmTool = definePreviewedTool({
     "Make a Sonos alarm. It will play out loud at its time. Needs confirm: true.",
   effect: "write",
   // It rings when nobody is asked any more.
-  alwaysAsks: true,
+  careful: "Plays out loud later",
   input: z.strictObject({
     room: alarmRoom,
     time: alarmTime,
