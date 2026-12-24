@@ -406,6 +406,47 @@ test("a job can say that its time is sooner, or that nothing waits for it", asyn
   ]);
 });
 
+test("a job that failed can't call a look back before it may run again", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const claims = inventJob("claims", NOON);
+    claims.failsWith = new Error("Linear is down");
+    const other = inventJob("other");
+    const jobs = [claims, other];
+    expect(await clock.look(jobs, NOON, store)).toBe(true);
+    // Whoever speaks up says that it's still due, before each look.
+    const woke: Date[] = [];
+    for (let minute = 15; minute < 120; minute += 15) {
+      await clock.jobIsDue("claims", after((minute - 5) * MINUTE), store);
+      const now = after(minute * MINUTE);
+      if (await clock.look(jobs, now, store)) woke.push(now);
+    }
+    // Once an hour, and not at each of the 7 looks.
+    expect(woke).toEqual([after(HOUR)]);
+    expect(claims.runs).toEqual([NOON, after(HOUR)]);
+
+    // Another job comes back whenever it says so.
+    other.dueAt = after(125 * MINUTE);
+    await clock.jobIsDue("other", other.dueAt, store);
+    claims.failsWith = undefined;
+    expect(await lookFor(0.5, jobs, store, after(2 * HOUR))).toEqual([
+      after(2 * HOUR),
+      after(135 * MINUTE),
+    ]);
+    expect(claims.runs).toHaveLength(3);
+    expect(other.runs).toEqual([after(135 * MINUTE)]);
+    // It worked, so it can say a time again.
+    claims.dueAt = after(140 * MINUTE);
+    await clock.jobIsDue("claims", claims.dueAt, store);
+    expect(await lookFor(0.5, jobs, store, after(150 * MINUTE))).toEqual([
+      after(150 * MINUTE),
+    ]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
 test("a job that says its time changes nothing without a note, and never throws", async () => {
   const errors = spyOn(console, "error").mockImplementation(() => {});
   try {

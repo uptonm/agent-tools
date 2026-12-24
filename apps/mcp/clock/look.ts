@@ -187,13 +187,22 @@ export async function look(
     times.push(waits[at] ?? (await nextOf(job, now)));
   }
   // A time for each job, so that one of them can move its own later, too.
-  const next = (time: Date | null) =>
-    time && Math.max(time.getTime(), nextLook.getTime());
+  const next = (time: Date) => Math.max(time.getTime(), nextLook.getTime());
   await writeNote(store, {
     ...counted,
     next: null,
     jobs: Object.fromEntries(
-      jobs.map(({ name }, at) => [name, next(times[at] ?? null)]),
+      jobs.map(({ name }, at) => {
+        const time = times[at];
+        return [name, time ? next(time) : null];
+      }),
+    ),
+    // And none of them can call a look back for a run that it wouldn't get.
+    notBefore: Object.fromEntries(
+      jobs.flatMap(({ name }, at) => {
+        const wait = waits[at];
+        return wait ? [[name, next(wait)]] : [];
+      }),
     ),
   });
   return true;

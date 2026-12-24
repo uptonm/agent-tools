@@ -21,6 +21,11 @@ export interface Note {
    * before this has none, and then `next` is for all of them.
    */
   readonly jobs?: Readonly<Record<string, number | null>> | undefined;
+  /**
+   * For a job that failed at the last look, or that another look had: the time
+   * before which no look runs it again. Nobody can say that it's due sooner.
+   */
+  readonly notBefore?: Readonly<Record<string, number>> | undefined;
   /** When the database was last asked. A note counts for 6 hours from then. */
   readonly askedAt: number;
   /** The UTC day that `wakes` counts for, such as "2026-12-24". */
@@ -44,6 +49,7 @@ const SECONDS_KEPT = 24 * 60 * 60;
 const noteSchema = z.object({
   next: z.number().nullable(),
   jobs: z.record(z.string(), z.number().nullable()).optional(),
+  notBefore: z.record(z.string(), z.number()).optional(),
   askedAt: z.number(),
   day: z.string(),
   wakes: z.number().int().min(0),
