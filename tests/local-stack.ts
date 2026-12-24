@@ -10,11 +10,12 @@ import {
 } from "./fake-cloudflare-server";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { LINEAR_APP } from "./fake-linear-sign-in";
+import { startFakePush } from "./fake-push-server";
 import { freePort, startPostgres } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
 const HOSTED_APP = join(REPO, "apps/mcp");
-/** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
+/** Every service the tools talk to, and the push services. Each has a tests/fake-<name>.ts. */
 const FAKES = [
   "linear",
   "vercel",
@@ -23,6 +24,7 @@ const FAKES = [
   "google",
   "github",
   "cloudflare-api",
+  "push",
 ];
 
 async function runInApp(command: string[], env: Record<string, string>) {
@@ -70,6 +72,7 @@ export async function startLocalStack(
   let clerk = startFakeClerk(folder, options);
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
+  const push = startFakePush();
   const postgres = await startPostgres(folder);
   const port = await freePort();
   // Not 127.0.0.1: Next rewrites that to localhost and then can't find itself.
@@ -86,6 +89,7 @@ export async function startLocalStack(
   const fakes = {
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
+    FAKE_PUSH_URL: push.url,
   };
 
   let log = "";
@@ -152,6 +156,7 @@ export async function startLocalStack(
     },
     github,
     cloudflare,
+    push,
     /** The hosted app's settings, for running its scripts. */
     env,
     databaseUrl: postgres.url,
@@ -218,7 +223,7 @@ export async function startLocalStack(
       server.kill();
       await server.exited;
       await Promise.all(
-        [postgres, clerk, github, cloudflare].map((each) => each.stop()),
+        [postgres, clerk, github, cloudflare, push].map((each) => each.stop()),
       );
       rmSync(folder, { recursive: true });
     },

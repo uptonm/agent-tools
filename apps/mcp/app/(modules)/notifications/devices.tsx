@@ -20,6 +20,8 @@ export interface Row {
   readonly isOn: boolean;
   /** How it's doing, in words. */
   readonly about: string;
+  /** Whether nothing gets there any more. */
+  readonly isFailing: boolean;
 }
 
 /** Said when something broke on the way, here or on the server. */
@@ -100,8 +102,17 @@ export function Devices({
             }
           />
         )}
-        {others.map(({ id, name, isOn, about }) => (
-          <Line key={id} name={name} title={name} about={about}>
+        {others.map(({ id, name, isOn, about, isFailing }) => (
+          <Line
+            key={id}
+            name={name}
+            title={name}
+            about={
+              isFailing
+                ? `${about} Turn it off and on again on that device.`
+                : about
+            }
+          >
             <Switch
               aria-label={name}
               checked={isOn}
@@ -110,16 +121,16 @@ export function Devices({
             />
           </Line>
         ))}
-        {rows.some(({ isOn }) => isOn) && (
-          <div className={styles.test}>
+        <div className={styles.test}>
+          {rows.some(({ isOn }) => isOn) && (
             <Button size="lg" loading={isBusy} onClick={() => change(test)}>
               Send a test
             </Button>
-          </div>
-        )}
-        <p role="status" className="ls-help">
-          {message}
-        </p>
+          )}
+          <p role="status" className="ls-help">
+            {message}
+          </p>
+        </div>
       </TitledCard>
     </>
   );
@@ -164,7 +175,15 @@ function OwnRow({
     );
   }
   return (
-    <Line name={name} title={title} about={own?.about ?? "Off"}>
+    <Line
+      name={name}
+      title={title}
+      about={
+        own?.isFailing
+          ? `${own.about} Turn it off and on again.`
+          : (own?.about ?? "Off")
+      }
+    >
       <Switch
         aria-label={title}
         checked={own?.isOn ?? false}
@@ -189,11 +208,7 @@ function Line({
   const isPhone = /^iP|Android/.test(name);
   return (
     <div className={styles.device}>
-      <Icon
-        name={isPhone ? "phone" : "laptop"}
-        size={16}
-        color="var(--text-muted)"
-      />
+      <Icon name={isPhone ? "phone" : "laptop"} size={16} color="text-muted" />
       <div className={styles.words}>
         <span className={styles.name}>{title}</span>
         <span className="ls-help">{about}</span>
@@ -213,7 +228,8 @@ const STEPS = [
   {
     icon: "bell",
     title: "Open Agent Tools from there",
-    detail: "Then open Notifications, under More, and turn it on.",
+    detail:
+      "Sign in if it asks. Then open Notifications, under More, and turn it on.",
   },
 ];
 
@@ -233,7 +249,7 @@ function AddToHomeScreen({ name }: { name: string }) {
               <span className={styles.name}>{title}</span>
               <span className="ls-help">{detail}</span>
             </div>
-            <Icon name={icon} size={20} color="var(--text-muted)" />
+            <Icon name={icon} size={20} color="text-muted" />
           </li>
         ))}
       </ol>

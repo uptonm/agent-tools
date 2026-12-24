@@ -6,13 +6,12 @@ import { createAgents } from "./agent";
 import { createClients, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
-import { makePushKeys, startFakePush } from "./fake-push-server";
+import { makePushKeys } from "./fake-push-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 // The pages about notifications: the production build, a real Postgres and fake push services.
 
 const keys = makePushKeys();
-const push = startFakePush();
 let stack: LocalStack;
 let database: Pool;
 let clients: Awaited<ReturnType<typeof createClients>>;
@@ -32,7 +31,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await database.end();
   await stack.stop();
-  await push.stop();
 }, 20_000);
 
 beforeEach(async () => {
@@ -46,7 +44,7 @@ const see = async (path: string) =>
 
 /** A device that is on, or off, or that nothing gets to. */
 async function addDevice(name: string, change = "") {
-  const { subscription } = push.addBrowser();
+  const { subscription } = stack.push.addBrowser();
   Object.assign(process.env, keys);
   const { turnOn } = await import("../apps/mcp/notify/turn-on");
   await turnOn(OWNER, { name, ...subscription });
@@ -61,8 +59,7 @@ async function addDevice(name: string, change = "") {
 const readUnseen = async () =>
   (await database.query("select unseen from devices")).rows[0].unseen;
 
-const restart = () =>
-  stack.changeSettings({ ...keys, FAKE_PUSH_URL: push.url });
+const restart = () => stack.changeSettings(keys);
 
 test("without the settings, nothing mentions notifications", async () => {
   const pages = ["/approvals", "/agents", "/privacy"];

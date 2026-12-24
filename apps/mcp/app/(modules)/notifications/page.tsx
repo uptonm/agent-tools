@@ -13,9 +13,7 @@ export const metadata = { title: "Notifications" };
 
 function aboutOf({ isOn, failsSince, lastAt }: Device): string {
   if (!isOn) return "Off";
-  if (failsSince) {
-    return `None got there since ${shortDayOf(failsSince)}. Turn it off and on again there.`;
-  }
+  if (failsSince) return `None got there since ${shortDayOf(failsSince)}.`;
   return lastAt ? `Last one ${agoAfter(lastAt)}` : "On";
 }
 
@@ -38,6 +36,7 @@ export default async function Notifications() {
               name: device.name,
               isOn: device.isOn,
               about: aboutOf(device),
+              isFailing: device.isOn && device.failsSince !== undefined,
             }))}
           />
           <TitledCard title="When you get one">

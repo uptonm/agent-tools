@@ -4,6 +4,7 @@ import type { Service } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { OWNER } from "./fake-clerk";
 import { rerouteCloudflare } from "./fake-cloudflare-api";
+import { reroutePush } from "./fake-push";
 import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
 import { levelsOf } from "./part-levels";
 
@@ -20,6 +21,7 @@ export async function createAgents(
 ) {
   Object.assign(process.env, stack.env, toSettings(apps));
   rerouteCloudflare(stack.cloudflare.url);
+  reroutePush(stack.push.url);
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const { findAgent, setLevels } = await import("../apps/mcp/db/agents");

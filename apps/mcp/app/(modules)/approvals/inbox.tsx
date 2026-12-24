@@ -41,9 +41,8 @@ export async function Inbox({
   chosen?: string;
   notRun?: NotRun | undefined;
 }) {
-  // More of them make a sound again.
-  await seen(userId);
-  await tidyRequests();
+  // With that, the owner has looked: the next notification makes a sound again.
+  await Promise.all([seen(userId), tidyRequests()]);
   const waiting = await listWaiting(userId);
   const [unsure, ended, pausedSince] = await Promise.all([
     listRequests(userId, ["running", "unknown"]),

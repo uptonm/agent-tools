@@ -27,7 +27,14 @@
 }
 
 .test {
-  margin: var(--space-8) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.test > :global(.ls-btn) {
+  margin: var(--space-8) 0 var(--space-4);
 }
 
 .steps {
