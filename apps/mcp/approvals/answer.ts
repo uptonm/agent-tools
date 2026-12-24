@@ -4,7 +4,7 @@ import { attempt } from "../attempt";
 import type { Caller } from "../auth/caller";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema";
-import { isWaiting, refusalFor } from "../may-call";
+import { isStopped, refusalFor } from "../may-call";
 
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),
@@ -37,7 +37,7 @@ const EXPLANATIONS: Record<ApprovalStatus, string> = {
 /** An agent sees its own requests only. A machine never has any. */
 export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
   return attempt(async () => {
-    if (isWaiting(caller)) {
+    if (isStopped(caller)) {
       throw new ToolError("not_allowed", refusalFor(caller, ANSWER_TOOL.name));
     }
     const parsed = inputSchema.safeParse(input);

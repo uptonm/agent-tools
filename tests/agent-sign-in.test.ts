@@ -182,11 +182,16 @@ test.each(["registers", "describes itself in a document"])(
       expect(await agent.call(tool, input)).toEqual({ isError: true, text });
     }
 
-    // Linear is the only service that's connected.
-    const preview = await readPage("/agents");
-    expect(preview).toContain("<dt>Looks and changes</dt><dd>Linear</dd>");
-    expect(preview).toContain("once you connect them");
-    expect(preview).toContain("<dd>Home Assistant, Sonos</dd>");
+    // Its page shows what the first preset gives, and sends just that.
+    const page = await readPage(await agentPage(agent.clientId));
+    const { hidden } = findForm(page, ">Allow<");
+    expect(Object.fromEntries(hidden)).toMatchObject({
+      linear: "allow",
+      assistant: "allow",
+      sonos: "allow",
+      vercel: "ask",
+      protect: "off",
+    });
     await press("Allow", agent.clientId);
     expect(await agent.toolNames()).toEqual(namesOf("linear"));
     expect(await agent.call("linear_list_teams")).toMatchObject({
@@ -197,8 +202,10 @@ test.each(["registers", "describes itself in a document"])(
     expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
 
     const origin = isMuse ? "https://agent.meta.ai" : "https://claude.ai";
-    const asText = `<div class="untrusted" dir="auto">${origin}</div>`;
-    expect(await readPage("/agents")).toContain(`Returns to ${asText}`);
+    const asText = `<span class="own-address" dir="ltr">${origin}</span>`;
+    expect(await readPage("/agents")).toContain(
+      `<span>Returns to</span> ${asText}`,
+    );
     const activity = await readPage("/activity");
     // Of each agent so far, four calls while it waited and two after that.
     expect(waysOn(activity)).toEqual(Array(isMuse ? 6 : 12).fill("MCP"));
@@ -213,8 +220,9 @@ test("only the owner lets an agent in, at this very site", async () => {
   await agent.signIn();
   await agent.connect();
   const { id } = await agentRow(agent.clientId);
-  const page = await (await owner().open("/agents")).text();
-  const { hidden } = findForm(page, `value="${id}"`, ">Allow<");
+  const path = `/agents/${id}`;
+  const page = await (await owner().open(path)).text();
+  const { hidden } = findForm(page, ">Allow<");
   expect(hidden).toContainEqual(["id", id]);
   const allow = (
     browser: ReturnType<typeof owner>,
@@ -222,7 +230,7 @@ test("only the owner lets an agent in, at this very site", async () => {
   ) => {
     const body = new FormData();
     for (const [name, value] of hidden) body.append(name, value);
-    return browser.open("/agents", { method: "POST", body, headers });
+    return browser.open(path, { method: "POST", body, headers });
   };
 
   const nobody = clients.createBrowser();
@@ -326,7 +334,7 @@ test("a connector's page says who may use it, and changes that", async () => {
   });
   const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
   expect(await readPage(`/approvals/${request}`)).toContain(
-    "When it asked, this agent was on Ask me.",
+    "When it asked, this agent was on Ask.",
   );
 });
 

@@ -20,7 +20,7 @@ import { type FoundTool, findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { ago, lengthOf } from "../../../time";
-import { isFolded, Untrusted } from "../../untrusted";
+import { Address, isFolded, Name, Untrusted } from "../../untrusted";
 import { approveRequest, denyRequest } from "./actions";
 import { actionOf, type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
@@ -48,12 +48,14 @@ interface Props {
   request: SavedRequest;
   /** Why the owner's press on Approve ran nothing. */
   notRun: NotRun | undefined;
+  /** Whether the owner paused all agents. Then nothing can be approved. */
+  isPaused: boolean;
   /** Whether the page is about nothing else. */
   isAlone: boolean;
 }
 
 /** One request: everything the owner has to know about it, and then what they can do. */
-export async function Request({ request, notRun, isAlone }: Props) {
+export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   const found = findToolIn(connectors, request.tool);
   if (request.status !== "waiting") {
     return <Ended {...{ request, found, isAlone }} />;
@@ -95,7 +97,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
                   Deny
                 </SubmitButton>
               </form>
-              {seen && (
+              {seen && !isPaused && (
                 <form action={approveRequest}>
                   <input type="hidden" name="id" value={request.id} />
                   <input type="hidden" name="seen" value={seen} />
@@ -109,7 +111,17 @@ export async function Request({ request, notRun, isAlone }: Props) {
         </>
       }
     >
-      {notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>}
+      {isPaused ? (
+        <InlineAlert
+          tone="warning"
+          title="You can't approve it while all agents are paused"
+        >
+          Approving runs it for the agent. It waits here until you resume, or
+          until its time runs out. You can deny it now.
+        </InlineAlert>
+      ) : (
+        notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>
+      )}
       <Details {...{ request, found, inputs, preview }} isWaiting />
       {tried.ok ? (
         <InlineAlert tone="neutral">
@@ -157,11 +169,9 @@ function Frame({
       <div className={styles.by}>
         <Avatar name="Agent" bot size={24} />
         <div className={styles.agent}>
-          <Untrusted text={agentName} />
-          <div className={styles.address}>
-            <span className="ls-sr">at</span>
-            <Untrusted text={agentReturnsTo} />
-          </div>
+          <Name text={agentName} />
+          <span className="ls-sr">at</span>
+          <Address text={agentReturnsTo} isWhole />
         </div>
         <div className={styles.end}>{end}</div>
       </div>
@@ -216,7 +226,7 @@ function Details({
                     label: "Why it asks",
                     value: foundTool.alwaysAsks
                       ? "This tool always asks first, also on Allow."
-                      : "When it asked, this agent was on Ask me.",
+                      : "When it asked, this agent was on Ask.",
                   },
                 ]
               : []),
@@ -224,7 +234,8 @@ function Details({
         />
         <p className={`ls-help ${styles.note}`}>
           What stands in a box was written by an agent or comes from a service.
-          Nothing in there is from this app, whatever it says.
+          Nothing in there is from this app, whatever it says. The agent also
+          chose its own name.
         </p>
       </TitledCard>
       {long.map(({ name, text }) => (
@@ -279,7 +290,7 @@ function Ended({
   request,
   found,
   isAlone,
-}: Omit<Props, "notRun"> & { found: FoundTool | undefined }) {
+}: Pick<Props, "request" | "isAlone"> & { found: FoundTool | undefined }) {
   const { service, tool, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);

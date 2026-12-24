@@ -1,6 +1,5 @@
 import { connectors } from "@agent-tools/catalog";
 import {
-  type Connector,
   type Level,
   type Part,
   type PartId,
@@ -10,16 +9,11 @@ import { z } from "zod";
 import type { listAgents } from "../../../db/agents";
 import type { Option } from "../../../design/choice";
 import { MANY_TOOLS, type ToolList } from "../../../tool-list";
+import type { Entry } from "../connectors/entries";
+import type { LevelItem } from "./level-rows";
+import { LEVELS } from "./level-words";
 
 export type Agent = Awaited<ReturnType<typeof listAgents>>[number];
-
-/** From the least to the most. */
-export const LEVELS: (Option & { value: Level })[] = [
-  { value: "off", label: "Off", about: "Can't use it" },
-  { value: "read", label: "Read", about: "Looks only" },
-  { value: "ask", label: "Ask me", about: "Asks before any change" },
-  { value: "allow", label: "Allow", about: "Looks and changes" },
-];
 
 export const TOOL_LISTS: (Option & { value: ToolList })[] = [
   {
@@ -48,20 +42,18 @@ export const isWaiting = ({
 }: Pick<Agent, "allowedAt" | "disconnectedAt">) =>
   allowedAt === null && disconnectedAt === null;
 
-/** The tools that Allow doesn't cover. */
-export const alwaysAskIn = ({ tools }: Pick<Part, "tools">) =>
-  tools.filter(({ alwaysAsks }) => alwaysAsks);
-
 /** The levels to choose from, and what each means for these tools. */
 export function levelsFor(part: Part): (Option & { value: Level })[] {
-  const asking = alwaysAskIn(part);
+  const asking = part.tools.filter(({ alwaysAsks }) => alwaysAsks);
   const isPrivate = asking.some(({ effect }) => effect === "read");
   const abouts: Partial<Record<Level, string>> = {
     ...(isPrivate && {
-      read: "Looks, and asks before some of it",
-      ask: "Asks before any change, and some looks",
+      read: "Only reads, and asks before some of it",
+      ask: "You approve changes, and some looks",
     }),
-    ...(asking.length > 0 && { allow: "Asks before some of it" }),
+    ...(asking.length > 0 && {
+      allow: "Changes by itself, and asks before some of it",
+    }),
   };
   return LEVELS.map((level) => ({
     ...level,
@@ -72,7 +64,7 @@ export function levelsFor(part: Part): (Option & { value: Level })[] {
 export const levelOf = ({ levels }: Agent, { id }: Part): Level =>
   levels.get(id) ?? "off";
 
-/** The levels that the form names. Throws for anything it doesn't offer. */
+/** The levels that the form names, for the connectors there are. Throws for a level that there isn't. */
 export function readLevels(form: FormData): [PartId, Level][] {
   return connectors
     .flatMap(partsOf)
@@ -90,13 +82,19 @@ export const readToolList = (form: FormData) =>
     ? z.enum(["auto", "all", "search"]).parse(form.get("toolList"))
     : undefined;
 
-/** What a new agent gets at each level, the most first. */
-export function defaultsOf(connectors: readonly Connector[]) {
-  return LEVELS.toReversed().flatMap(({ value, about }) => {
-    const names = connectors
-      .flatMap(partsOf)
-      .filter(({ startsWith }) => startsWith === value)
-      .map(({ label }) => label);
-    return names.length > 0 ? [{ about, names }] : [];
+/** Everything with a level of its own, as the pages list it. */
+export const itemsOf = (entries: readonly Entry[]): LevelItem[] =>
+  entries.flatMap(({ connector, isConnected }) => {
+    const { service, group, evenOnLook } = connector;
+    const notes = [
+      ...(isConnected ? [] : ["Not connected yet"]),
+      ...(evenOnLook ? [`Even on Look, ${evenOnLook}`] : []),
+    ];
+    return partsOf(connector).map(({ id, label }) => ({
+      id,
+      label,
+      service,
+      group,
+      notes,
+    }));
   });
-}

@@ -6,24 +6,18 @@ import {
   SectionHeader,
   TextLink,
 } from "@agent-tools/design-kit";
-import type { Connector } from "@agent-tools/internal";
 import Form from "next/form";
 import { Suspense } from "react";
 import { requireOwner } from "../../../../auth/clerk";
 import { Page } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
+import { GROUPS } from "../../../../services/groups";
 import { ServiceTile } from "../../../../services/service-tile";
 import { check } from "../check";
 import { pathOf } from "../draft";
 import { type Entry, listEntries } from "../entries";
 import { HomeLegend, HomeMark } from "../home";
 import styles from "./page.module.css";
-
-const GROUPS: Record<Connector["group"], string> = {
-  work: "Work",
-  infrastructure: "Infrastructure",
-  home: "Home and media",
-};
 
 /** Whether every word is somewhere in what the page or an agent says about it. */
 function isAbout({ connector }: Entry, words: string[]) {

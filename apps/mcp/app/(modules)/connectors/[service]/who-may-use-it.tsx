@@ -2,7 +2,7 @@ import { Avatar } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { listAgents } from "../../../../db/agents";
 import { TitledCard } from "../../../../design/titled-card";
-import { Untrusted } from "../../../untrusted";
+import { Address, Name } from "../../../untrusted";
 import { Access } from "../../agents/access";
 import { isIn } from "../../agents/levels";
 import styles from "./who-may-use-it.module.css";
@@ -28,11 +28,9 @@ export async function WhoMayUseIt({
             lead={<Avatar name="Agent" bot size={32} />}
             title={
               <span className={styles.who}>
-                <Untrusted text={agent.name} />
+                <Name text={agent.name} />
                 <span className="ls-sr">at</span>
-                <span className={styles.address}>
-                  <Untrusted text={agent.returnsTo} />
-                </span>
+                <Address text={agent.returnsTo} />
               </span>
             }
           />

@@ -1,28 +1,33 @@
 import {
   Avatar,
+  Button,
   Card,
   CopyField,
   DescriptionList,
   GroupedList,
   InlineCode,
   ListRow,
-  SectionHeader,
+  StatusIndicator,
 } from "@agent-tools/design-kit";
 import { requireOwner } from "../../../auth/clerk";
 import { mcpAddress } from "../../../auth/mcp-address";
-import { connectedConnectors } from "../../../connected";
 import { listAgents, listRefusals } from "../../../db/agents";
+import { readPause } from "../../../db/pause";
+import { listPresets } from "../../../db/presets";
 import { Page, Stack } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
+import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
-import { offeredConnectors } from "../../../offered";
 import { ago } from "../../../time";
-import { Untrusted } from "../../untrusted";
-import { Defaults } from "./defaults";
-import { type Agent, isIn, isWaiting } from "./levels";
-import { NewAgent } from "./new-agent";
+import { Address, Name } from "../../untrusted";
+import { listEntries } from "../connectors/entries";
+import { disconnect, pause } from "./actions";
+import { type Agent, isIn, isWaiting, itemsOf } from "./levels";
 import styles from "./page.module.css";
+import { Paused } from "./paused";
+import { PresetList } from "./presets/preset-list";
 import { ReturnsTo } from "./returns-to";
+import { Section, Sections } from "./sections";
 
 type Refusal = Awaited<ReturnType<typeof listRefusals>>[number];
 
@@ -30,15 +35,18 @@ export const metadata = { title: "Agents" };
 
 export default async function Agents() {
   const userId = await requireOwner();
-  const [agents, refusals, offered, connected] = await Promise.all([
+  const [agents, refusals, presets, entries, pausedSince] = await Promise.all([
     listAgents(userId),
     listRefusals(userId),
-    offeredConnectors(userId),
-    connectedConnectors(userId),
+    listPresets(userId),
+    listEntries(userId),
+    readPause(userId),
   ]);
+  const isPaused = pausedSince !== undefined;
   const waiting = agents.filter(isWaiting);
+  const allowed = agents.filter(isIn);
   const groups = [
-    { title: "Allowed", members: agents.filter(isIn) },
+    { title: "Allowed", members: allowed },
     {
       title: "Disconnected",
       members: agents.filter(({ disconnectedAt }) => disconnectedAt),
@@ -56,25 +64,36 @@ export default async function Agents() {
   );
   return (
     <>
-      <PageHeader title="Agents" />
+      <PageHeader title="Agents">
+        {!isPaused && allowed.length > 0 && (
+          <form action={pause}>
+            <SubmitButton icon="pause" working="Pausing…">
+              Pause all agents
+            </SubmitButton>
+          </form>
+        )}
+      </PageHeader>
       <Page>
-        <div className={styles.sections}>
+        <Sections>
+          {isPaused && <Paused userId={userId} since={pausedSince} />}
           {waiting.length > 0 && (
-            <section>
-              <SectionHeader
-                title="Waiting for you"
-                count={waiting.length}
-                description="Can't use anything until you allow it."
-              />
+            <Section
+              title="Waiting for you"
+              count={waiting.length}
+              description={
+                isPaused
+                  ? "You can let it in now. It starts once you resume."
+                  : "Can't use anything until you allow it."
+              }
+            >
               <Stack>
                 {waiting.map((agent) => (
-                  <NewAgent key={agent.id} agent={agent}>
-                    <Defaults offered={offered} connected={connected} />
-                  </NewAgent>
+                  <Waiting key={agent.id} agent={agent} />
                 ))}
               </Stack>
-            </section>
+            </Section>
           )}
+          {agents.length === 0 && <Connect isFirst />}
           {groups.length > 0 && (
             <div className={styles.lists}>
               <GroupedList
@@ -82,65 +101,119 @@ export default async function Agents() {
                   title,
                   count: members.length,
                   children: members.map((agent) => (
-                    <Row key={agent.id} agent={agent} />
+                    <Row key={agent.id} agent={agent} isPaused={isPaused} />
                   )),
                 }))}
               />
             </div>
           )}
           {stillOut.length > 0 && (
-            <section>
-              <SectionHeader
-                title="Couldn't connect"
-                description="You approved these, and they still got nothing."
-              />
+            <Section
+              title="Couldn't connect"
+              description="You approved these, and they still got nothing."
+            >
               <Stack>
                 {stillOut.map((refusal) => (
                   <Refused key={refusal.clientId} refusal={refusal} />
                 ))}
               </Stack>
-            </section>
+            </Section>
           )}
-          <TitledCard title="Connect an agent">
-            <div className={styles.connect}>
-              <p>
-                Tell Muse, Claude, ChatGPT or another agent to use this MCP
-                server. It opens a page where you sign in and approve it. Then
-                it waits here until you allow it.
-              </p>
-              <CopyField label="Address" value={mcpAddress()} />
-              <p>
-                An agent chooses its own name, and anyone can choose any name.
-                Go by the address next to it: that's where your approval went.
-              </p>
-            </div>
-          </TitledCard>
-        </div>
+          <PresetList presets={presets} items={itemsOf(entries)} />
+          {agents.length > 0 && <Connect />}
+        </Sections>
       </Page>
     </>
   );
 }
 
-function Row({
-  agent: { id, name, returnsTo, lastSeenAt, disconnectedAt },
+/** One that signed in and has no levels yet. They're chosen on its own page. */
+const Waiting = ({
+  agent: { id, name, returnsTo, approvedAt },
 }: {
   agent: Agent;
+}) => (
+  <Card>
+    <div className={styles.who}>
+      <Avatar name="Agent" bot size={32} />
+      <div>
+        <h3>
+          <Name text={name} />
+        </h3>
+        <ReturnsTo address={returnsTo} isWhole />
+      </div>
+      <span className="ls-time">{ago(approvedAt)}</span>
+    </div>
+    <div className={styles.buttons}>
+      <form action={disconnect}>
+        <input type="hidden" name="id" value={id} />
+        <SubmitButton size="lg" working="Keeping it out…">
+          Don't allow
+        </SubmitButton>
+      </form>
+      <Button size="lg" variant="primary" href={`/agents/${id}`}>
+        Choose levels
+      </Button>
+    </div>
+  </Card>
+);
+
+function Row({
+  agent: { id, name, returnsTo, lastSeenAt, disconnectedAt },
+  isPaused,
+}: {
+  agent: Agent;
+  isPaused: boolean;
 }) {
   const lastUsed = lastSeenAt ? ago(lastSeenAt) : "Never used";
   return (
     <ListRow
       href={`/agents/${id}`}
       lead={<Avatar name="Agent" bot size={32} />}
-      title={<Untrusted text={name} />}
+      title={<Name text={name} />}
       subtitle={<ReturnsTo address={returnsTo} />}
       trail={
-        <span className="ls-time">
-          {disconnectedAt ? ago(disconnectedAt) : lastUsed}
-        </span>
+        isPaused && !disconnectedAt ? (
+          <StatusIndicator hollow>Paused</StatusIndicator>
+        ) : (
+          <span className="ls-time">
+            {disconnectedAt ? ago(disconnectedAt) : lastUsed}
+          </span>
+        )
       }
     />
   );
 }
+
+/** How an agent gets here, in the order that it happens. */
+const Connect = ({ isFirst = false }: { isFirst?: boolean }) => (
+  <TitledCard title={isFirst ? "Connect your first agent" : "Connect an agent"}>
+    <div className={styles.connect}>
+      <p>
+        Muse, Claude, ChatGPT, or anything else that can use an MCP server. An
+        agent chooses its own name, so go by the address next to it: that's
+        where your approval went.
+      </p>
+      <ol>
+        <li>
+          <b>Give it this address</b>
+          <CopyField label="Address" value={mcpAddress()} />
+        </li>
+        <li>
+          <b>Sign in and approve it</b>
+          <p>A page for that opens. It only says who the agent is.</p>
+        </li>
+        <li>
+          <b>Come back here</b>
+          <p>
+            It waits here and can do nothing yet. Pick a preset, change what you
+            like, and press Allow.
+          </p>
+        </li>
+      </ol>
+    </div>
+  </TitledCard>
+);
 
 function Refused({
   refusal: { name, returnsTo, clientId, issuedFor, lastTriedAt },
@@ -152,16 +225,16 @@ function Refused({
       <DescriptionList
         labelWidth={88}
         items={[
-          { label: "Name", value: <Untrusted text={name} /> },
-          { label: "Returns to", value: <Untrusted text={returnsTo} /> },
-          { label: "Client ID", value: <Untrusted text={clientId} /> },
+          { label: "Name", value: <Name text={name} /> },
+          { label: "Returns to", value: <Address text={returnsTo} isWhole /> },
+          { label: "Client ID", value: <Address text={clientId} isWhole /> },
           { label: "Tried", value: ago(lastTriedAt) },
           {
             label: "Why",
             value: issuedFor ? (
               <span>
                 Its sign-in is for another server:{" "}
-                <Untrusted text={issuedFor} />
+                <Address text={issuedFor} isWhole />
               </span>
             ) : (
               <span>

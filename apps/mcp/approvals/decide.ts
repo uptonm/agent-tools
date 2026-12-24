@@ -99,8 +99,8 @@ export async function listWaiting(userId: string): Promise<SavedRequest[]> {
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown. */
-  | { readonly status: "changed" };
+  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
   const request = await readRequest(userId, id);
@@ -126,6 +126,7 @@ export async function approve(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
+  if (allowed.caller.isPaused) return { status: "paused" };
   const { seen: now } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
   if (!(await startRequest(userId, id))) return statusOf(userId, id);

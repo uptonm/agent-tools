@@ -1,10 +1,16 @@
 "use client";
 
-import { AppShell, CountBadge, Sidebar } from "@agent-tools/design-kit";
+import {
+  AppShell,
+  Banner,
+  Button,
+  CountBadge,
+  Sidebar,
+} from "@agent-tools/design-kit";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, use } from "react";
 import { AccountMenu } from "./account-actions";
-import { COUNTED, MODULES, SECTIONS } from "./modules";
+import { AGENTS, COUNTED, MODULES, SECTIONS } from "./modules";
 import styles from "./shell.module.css";
 import { TabBar } from "./tab-bar";
 import { useFastLinks } from "./use-fast-links";
@@ -14,10 +20,13 @@ const CONTENT = "content";
 /** The kit's frame: a sidebar on a desktop, a tab bar on a phone. */
 export function Shell({
   waiting,
+  isPaused,
   children,
 }: {
-  /** How many requests wait. The page doesn't wait for it. */
+  /** How many requests wait. */
   waiting: Promise<number>;
+  /** Whether the owner paused all agents. */
+  isPaused: Promise<boolean>;
   children: ReactNode;
 }) {
   useFastLinks();
@@ -55,6 +64,12 @@ export function Shell({
         }
       >
         <div id={CONTENT} tabIndex={-1} className={styles.content}>
+          {/* That page says it itself, with the button to resume. */}
+          {path !== AGENTS.path && (
+            <Suspense>
+              <PausedStrip isPaused={isPaused} />
+            </Suspense>
+          )}
           {children}
         </div>
       </AppShell>
@@ -62,6 +77,22 @@ export function Shell({
     </div>
   );
 }
+
+const PausedStrip = ({ isPaused }: { isPaused: Promise<boolean> }) =>
+  use(isPaused) && (
+    <div className={styles.strip}>
+      <Banner
+        tone="warning"
+        actions={
+          <Button size="sm" href={AGENTS.path}>
+            Go to Agents
+          </Button>
+        }
+      >
+        All agents are paused.
+      </Banner>
+    </div>
+  );
 
 function Count({
   waiting,

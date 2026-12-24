@@ -170,7 +170,7 @@ async function checkEverythingWorks() {
   const { rows: tables } = await database.query(
     "select table_name from information_schema.columns where column_name = 'user_id' and table_schema = 'public'",
   );
-  expect(tables).toHaveLength(11);
+  expect(tables).toHaveLength(12);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,
@@ -204,7 +204,7 @@ async function checkSigningInWorks(name: string) {
   await agent.signIn();
   expect((await agent.call("linear_list_teams")).isError).toBe(true);
   expect(await see("/agents")).toContain(name);
-  await owner().submit("/agents", [">Allow<"]);
+  await press("Allow", agent.clientId);
   expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
 }
 

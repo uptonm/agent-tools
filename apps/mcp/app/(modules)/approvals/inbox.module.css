@@ -11,24 +11,21 @@
   flex-direction: column;
 }
 
-/* The box of the action needs some room below the one of the name. */
+/* The box of the action needs some room around it. */
 .list :global(.ls-lrow > .main) {
   gap: 3px;
 }
 
-/* The agent's name gives way first. */
-.title {
+/* Who asks. A long address gives way with "…", and a long name leaves it half of the line. */
+.from {
   display: flex;
-  gap: var(--space-6);
+  gap: var(--space-4);
+  margin-top: 3px;
 }
 
-.title > :first-child {
+.from > :global(.own-name) {
   flex: none;
-  max-width: calc(100% - 62px);
-}
-
-.title > :last-child {
-  font-weight: 450;
+  max-width: 50%;
 }
 
 .none {

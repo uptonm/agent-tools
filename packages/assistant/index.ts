@@ -20,6 +20,7 @@ export const assistant: HomeBoxConnector = {
       "Do anything else it can, such as unlock a door",
     ],
   },
+  evenOnLook: "it sees who's at home",
   runsOn: "home-box",
   access: "allow",
   fields,
