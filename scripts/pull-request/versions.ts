@@ -24,12 +24,11 @@ export async function findVersions(base = "origin/main"): Promise<Versions> {
   if (await git("status", "--porcelain")) {
     throw new Error("Commit everything first. The proof is about a commit.");
   }
+  const branch = await git("branch", "--show-current");
+  if (!branch) throw new Error("Switch to the branch first.");
+  await git("fetch", "--quiet", "origin");
   const after = await git("rev-parse", "HEAD");
-  return {
-    before: await git("merge-base", base, after),
-    after,
-    branch: await git("rev-parse", "--abbrev-ref", "HEAD"),
-  };
+  return { before: await git("merge-base", base, after), after, branch };
 }
 
 /** Lets a build skip the types. `bun run check` looks at them, and here they'd only take time and memory. */
