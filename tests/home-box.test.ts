@@ -507,34 +507,19 @@ test("the owner sees what is there now before a change at home, and approves onl
   });
 }, 30_000);
 
-test("an agent gets a camera's picture only once the owner approved it", async () => {
-  const owner = createBrowser(OWNER);
+test("an agent gets a camera's picture without asking, as a machine does", async () => {
   const agent = await (await createAgents(stack, database))(["assistant"]);
   const SNAPSHOT = "assistant_get_camera_snapshot";
-  assistant.calls.length = 0;
-  const asked = await agent.ask(SNAPSHOT, { camera: "camera.door" });
-  const page = visible(await readPage("/approvals"));
-  expect(page).toContain("get the current picture of camera.door");
-  expect(page).toContain("It only looks, and the agent gets what is there");
-  expect(page).not.toContain("It runs at home");
-  expect(assistant.calls).toEqual([]);
-
-  await owner.submit("/approvals", ">Approve<");
-  const answer = await agent.answer(asked);
-  expect(answer).toMatchObject({
+  const camera = { camera: "camera.door" };
+  expect(await agent.call(SNAPSHOT, camera)).toMatchObject({
     ok: true,
     output: { file: { mimeType: "image/jpeg" } },
   });
-  expect(visible(await readPage("/approvals"))).toContain(
-    "Approved, and done.",
+  const { isError } = await clients.callMcp(
+    await laptop.token(),
+    SNAPSHOT,
+    camera,
   );
-  // The next picture is another one, so it asks again. A machine never does.
-  const again = await agent.ask(SNAPSHOT, { camera: "camera.door" });
-  expect(again).not.toBe(asked);
-  await owner.submit("/approvals", ">Deny<");
-  const { isError } = await clients.callMcp(await laptop.token(), SNAPSHOT, {
-    camera: "camera.door",
-  });
   expect(isError).toBe(false);
 }, 30_000);
 
