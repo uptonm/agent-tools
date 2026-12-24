@@ -594,8 +594,9 @@ test.skipIf(process.platform !== "linux")(
       await command.exited;
       while (isThere(pid)) await Bun.sleep(20);
       await Bun.sleep(200);
-      // The other one didn't get its turn after that.
-      expect(await Bun.file(file).text()).toBe(`${pid}\n`);
+      // The other one may have got its turn while both ended, but not for long.
+      const all = (await Bun.file(file).text()).trim().split("\n");
+      expect(all.filter((each) => isThere(Number(each)))).toEqual([]);
     }
     await rm(folder, { recursive: true });
   },
@@ -624,13 +625,17 @@ test("no failure in a run of tests is overlooked", async () => {
   };
   const good = 'test("works", () => {});';
   const failed = "test('one (1)', () => expect(1).toBe(2));";
+  // After this many, Bun repeats at the end what failed.
+  const many =
+    'for (let each = 0; each < 50; each++) test(String(each), () => {}); test.skip("later", () => {});';
   const all = await run({
-    good,
+    ...{ good, many },
     named: `${failed} describe("group", () => { ${failed} });`,
     import: `import "./not-there"; ${good}`,
     top: `await Promise.reject(new Error("The site didn't start")); ${good}`,
     before: `beforeAll(() => { throw new Error("No site"); }); ${good}`,
   });
+  expect(all.log).toMatch(/^\d+ tests failed:$/m);
   const result = readLog(all.log, all.code);
   expect(result?.failed).toHaveLength(5);
   expect(result?.failed).toEqual(

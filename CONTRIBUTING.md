@@ -56,7 +56,7 @@ Run the same command. It then says that all pages are the same, and that's worth
 
 Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about ten minutes, and about twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
 
-What only runs in a browser counts as not tested, because no test has one.
+What only runs in a browser counts as not tested, because no test has one. The installer for the machine at home doesn't count either: `tests/home-connection/vm` tests it, on a virtual machine.
 
 ## Where the pictures are kept
 
