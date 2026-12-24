@@ -11,7 +11,7 @@ import { findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
 import { deedOf, wordsOf } from "../../../services/words";
 import { ago, durationOf } from "../../../time";
-import { Untrusted, UntrustedLine } from "../../untrusted";
+import { Address, Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
@@ -53,14 +53,8 @@ const describeInput = (input: unknown): string =>
     .map(([name, value]) => `${wordsOf(name)}: ${value}`)
     .join(", ");
 
-interface Props {
-  call: Call;
-  /** Whether an agent at another address goes by the same name. */
-  hasTwin: boolean;
-}
-
 /** Who did what, which way it came in, and how it went. */
-export function CallRow({ call, hasTwin }: Props) {
+export function CallRow({ call }: { call: Call }) {
   const { via, approvalId, approval, createdAt, errorCode, errorMessage } =
     call;
   const asked = errorCode === "approval_required" ? approval : null;
@@ -84,11 +78,7 @@ export function CallRow({ call, hasTwin }: Props) {
       }
       title={
         <span className={styles.line}>
-          {call.machine ? (
-            <span className="ls-trunc">{call.machine}</span>
-          ) : (
-            <UntrustedLine text={call.agent ?? ""} />
-          )}{" "}
+          <Name text={call.machine ?? call.agent ?? ""} />{" "}
           <span className="ls-trunc">
             <span className="ls-muted">
               {asked
@@ -103,11 +93,11 @@ export function CallRow({ call, hasTwin }: Props) {
       }
       subtitle={
         <span className={styles.notes}>
-          <span className={hasTwin ? styles.twin : styles.line}>
-            {hasTwin && (
+          <span className={styles.line}>
+            {call.agentReturnsTo !== null && (
               <>
                 <span className="ls-sr">at</span>{" "}
-                <UntrustedLine text={call.agentReturnsTo ?? ""} />{" "}
+                <Address text={call.agentReturnsTo} />{" "}
               </>
             )}
             {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}

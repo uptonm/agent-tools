@@ -14,11 +14,14 @@ export type Levels = ReadonlyMap<PartId, Level>;
 /** What decides about an agent's calls. */
 export type AgentAccess = Pick<AgentCaller, "kind" | "isWaiting" | "levels">;
 
-/** Whether it's an agent that the owner hasn't allowed yet. */
-export const isWaiting = (caller: Caller): boolean =>
-  caller.kind === "agent" && caller.isWaiting;
+/** Whether it's an agent that can't use anything now, whatever its levels: the owner hasn't allowed it yet, or paused all of them. */
+export const isStopped = (caller: Caller): boolean =>
+  caller.kind === "agent" && (caller.isWaiting || caller.isPaused);
 
-/** The one place that decides whether a caller may use a tool. */
+/**
+ * The one place that decides whether a caller may use a tool. It says nothing
+ * about a pause, because what an agent asked for has to outlast that: see `isStopped`.
+ */
 export function mayCall(
   caller: MachineCaller | AgentAccess,
   connector: Pick<Connector, "service" | "label" | "access" | "tools">,
@@ -43,8 +46,16 @@ export function mayCall(
   }
 }
 
+/** What every agent hears while the owner has paused them. */
+export const PAUSED =
+  "The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.";
+
 /** What to tell an agent that may not use `what`, and where its owner can change that. */
-export const refusalFor = (caller: Caller, what: string): string =>
-  isWaiting(caller)
-    ? `The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at ${agentsPage()}. Then try again.`
+export function refusalFor(caller: Caller, what: string): string {
+  if (caller.kind === "agent" && caller.isWaiting) {
+    return `The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at ${agentsPage()}. Then try again.`;
+  }
+  return isStopped(caller)
+    ? PAUSED
     : `The owner doesn't let this agent use ${what}. They can change that at ${agentsPage()}.`;
+}

@@ -77,6 +77,8 @@ export interface Connector {
   readonly group: "work" | "infrastructure" | "home";
   /** What agents can do with it, for a person who thinks about connecting it. */
   readonly abilities: Abilities;
+  /** The most private of what an agent on Look sees, such as "who's at home". Shown where its level is chosen. */
+  readonly lookShows?: string;
   readonly runsOn: RunsOn;
   /**
    * What a new agent may do with it. Where one level for all tools makes no

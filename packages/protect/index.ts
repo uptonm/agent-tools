@@ -21,6 +21,7 @@ export const protect: HomeBoxConnector = {
       "Turn the alarm on and off",
     ],
   },
+  lookShows: "the cameras",
   runsOn: "home-box",
   access: "off",
   fields,

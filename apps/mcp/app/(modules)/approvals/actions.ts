@@ -24,7 +24,7 @@ export async function approveRequest(form: FormData) {
   // When it can't be described any more, the page shows why.
   await attempt(async () => {
     const { status } = await approve(userId, id, String(form.get("seen")));
-    notRun = status === "changed" ? "changed" : undefined;
+    notRun = status === "changed" || status === "paused" ? status : undefined;
   });
   show(id, notRun);
 }

@@ -2,10 +2,8 @@ import { connectors } from "@agent-tools/catalog";
 import { type Level, type PartId, partsOf } from "@agent-tools/internal";
 import {
   and,
-  countDistinct,
   desc,
   eq,
-  gt,
   inArray,
   isNotNull,
   isNull,
@@ -25,6 +23,7 @@ import {
   agentPartLevels,
   agents,
   approvals,
+  pauses,
   refusedAgents,
 } from "./schema";
 
@@ -119,11 +118,13 @@ export async function findAgent(
   userId: string,
   agentId: string,
 ): Promise<AgentCaller | undefined> {
-  const [agent] = await db()
-    .select()
+  const [found] = await db()
+    .select({ agent: agents, pausedSince: pauses.since })
     .from(agents)
+    .leftJoin(pauses, eq(pauses.userId, agents.userId))
     .where(connected(userId, agentId));
-  if (!agent) return undefined;
+  if (!found) return undefined;
+  const { agent, pausedSince } = found;
   const isWaiting = agent.allowedAt === null;
   const levels = isWaiting
     ? undefined
@@ -133,6 +134,7 @@ export async function findAgent(
     userId,
     agentId,
     isWaiting,
+    isPaused: pausedSince !== null,
     levels: levels ?? new Map(),
     toolList: agent.toolList,
   };
@@ -270,17 +272,6 @@ export async function listAgents(userId: string) {
     ...agent,
     levels: levels.get(agent.id) ?? (new Map() as Levels),
   }));
-}
-
-/** The names that agents at different addresses go by, whether they're still connected or not. */
-export async function listSharedNames(userId: string): Promise<Set<string>> {
-  const rows = await db()
-    .select({ name: agents.name })
-    .from(agents)
-    .where(eq(agents.userId, userId))
-    .groupBy(agents.name)
-    .having(gt(countDistinct(agents.returnsTo), 1));
-  return new Set(rows.map(({ name }) => name));
 }
 
 /** The owner approved this agent, but its sign-in names another address, or none. */

@@ -1,4 +1,9 @@
-import type { Connector, Tool, ToolResult } from "@agent-tools/internal";
+import {
+  type Connector,
+  type Tool,
+  ToolError,
+  type ToolResult,
+} from "@agent-tools/internal";
 import { Server } from "@modelcontextprotocol/server";
 import { ANSWER_TOOL, getAnswer } from "./approvals/answer";
 import { attempt } from "./attempt";
@@ -13,7 +18,7 @@ import {
   findFor,
   refuse,
 } from "./few-tools";
-import { mayCall, refusalFor } from "./may-call";
+import { isStopped, mayCall, refusalFor } from "./may-call";
 import { toMcp } from "./mcp-result";
 import { toMcpTool } from "./mcp-tool";
 import { offeredConnectors } from "./offered";
@@ -72,13 +77,11 @@ async function call(
 ): Promise<ToolResult> {
   if (name === ANSWER_TOOL.name) return getAnswer(caller, input);
   if (caller.kind === "agent" && name === FIND_TOOLS) {
-    return attempt(async () =>
-      findFor(
-        await connectorsFor(caller),
-        input,
-        refusalFor(caller, "any tool"),
-      ),
-    );
+    return attempt(async () => {
+      const whyNone = refusalFor(caller, "any tool");
+      if (isStopped(caller)) throw new ToolError("not_allowed", whyNone);
+      return findFor(await connectorsFor(caller), input, whyNone);
+    });
   }
   if (caller.kind === "agent" && name === CALL_TOOL) {
     const { data, error } = callInput.safeParse(input);

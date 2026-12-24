@@ -267,7 +267,7 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
-**What asks you:** on Ask me, every change does. On Allow, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy. These still ask you each time:
+**What asks you:** on Ask, every change does. On Allow, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. These still ask you each time:
 
 - deleting a branch
 - making a release
@@ -435,7 +435,7 @@ The optional ones that a tool uses:
 | Workers Metadata Read-Only          | List Workers                                                            |
 | Workers R2 Storage Read             | List storage buckets, not their files                                   |
 
-**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours. Four lists ask every time too, because they show people: Access logins, firewall events, email rules and mailboxes.
+**What asks first:** every change needs `--confirm`. Without it, the tool shows what it would change, as it is and as it would be. For an agent, every change asks you each time, also when you set Cloudflare to Allow. The one exception is development mode, which ends by itself after three hours.
 
 **What the tools always refuse:**
 
@@ -555,7 +555,6 @@ It has to be a user with a password. One that signs in through another service c
 
 A new agent starts at **Ask** here, so it asks before every change. At **Allow**, it can add an alert, rename a machine and end a machine's pause without asking. These still ask you each time:
 
-- Reading a container's logs, because passwords and what people did can be in them.
 - Changing or deleting an alert, and quiet hours, because Beszel then tells you less. The approval shows quiet hours in UTC.
 - Adding, pausing or deleting a machine. Deleting one takes its history and alerts along.
 
@@ -608,7 +607,7 @@ The key can do what the admin who made it can do. With a read-only key, agents c
 
 The same key usually opens Protect too, if the console runs both. Protect's page then offers to use it with one press.
 
-**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't. Vouchers and one client's traffic ask every time too, because a voucher's code lets somebody in and the traffic shows what a person does.
+**What the tools can change:** firewall policies, port forwards, Wi-Fi networks and their passwords, fixed IP addresses, names at home, switch ports, devices, clients and guests. Every change needs `--confirm`. For an agent, every change asks you each time, also when you set UniFi to Allow. Only a device's name, its light and making it flash don't.
 
 **What they always refuse:** a change that would take the machine with Home Connection off the network or close a way it needs, and one to the port that a switch is itself connected through. If they can't tell which client that machine is, they say so before you agree. A Wi-Fi password never comes back from a tool.
 
@@ -637,7 +636,7 @@ A separate user can be removed without breaking `home`. To make one:
 
 With both, the key makes every change it can, and the user does the rest. Lists come from the user, because Protect tells them more, such as when a camera last saw something move.
 
-A new agent starts at **Off** here. Each picture and each change asks you first, whatever the level.
+A new agent starts at **Off** here. From **Look** on, it sees every camera's picture without asking. Each change asks you first, whatever the level.
 
 These are left out on purpose: unlocking doors, deleting recordings, turning off a camera's microphone for good, which can't be undone, and creating or changing alarm profiles, users and permission groups.
 
@@ -678,20 +677,22 @@ For `gt`, follow https://graphite.com/docs/install-the-cli and then run `gt auth
 
 ## Agents
 
-An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you select **Allow** there.
+An agent that runs somewhere else, such as Muse, Claude or ChatGPT, signs in by itself and asks you to approve it. That only says who it is. It then waits at https://tools.uptonm.dev/agents, and can't use anything until you let it in there: select **Choose levels**, pick a preset, change what you like, and select **Allow**. It works from its next call.
 
-With that one press it gets the defaults, which the page shows you first. Each service has its own: Home Assistant, Sonos and Linear are on Allow, for example, most others on Ask me, and Gmail, Drive and Protect are off. They count for services you connect later, too. A service that only a newer Agent Tools has is off for every agent that's already in, until you choose a level or go back to the defaults.
+There is one level for each connector, and three for Google: Gmail, Calendar and Drive.
 
-On the same page you can disconnect an agent, and choose a level for each service. Google has three, for Gmail, Calendar and Drive. All of it counts from the agent's next call. When a newer Agent Tools can do more with a service, the level you chose counts for that too.
+- **Off:** it can't use the connector, and doesn't see its tools.
+- **Look:** it sees everything in the connector, without asking, and changes nothing. For Home Assistant and UniFi Protect, that includes the camera pictures.
+- **Ask:** it reads, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
+- **Allow:** it reads and changes, without asking.
 
-- **Off:** it can't use the service, and doesn't see its tools.
-- **Read:** it looks and changes nothing.
-- **Ask me:** it looks, and every change waits at https://tools.uptonm.dev/approvals until you approve it.
-- **Allow:** it looks and changes, without asking.
+Some changes ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. The page names them all. Looking never asks.
 
-Some tools ask you every time, also on Allow. That's what sends, deletes, opens or can't be undone, such as sending a message or changing a DNS record. It's also what's very private to look at, such as a camera's picture: those ask on Read too. The page names them all.
+On an agent's page you can change a level at any time, or disconnect it. All of that counts from its next call, and what it asked for and may no longer do is cancelled. A connector that comes later is off for every agent that's already in, and marked as new until you choose a level. When a connector learns something new, the level you chose counts for that too.
 
-**Back to the defaults** gives an agent what a new one would get now, whatever you chose before. What it asked for and may no longer do is cancelled.
+**Presets** are levels to start an agent with. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the levels it has now, and **Start over** replaces them with those of a preset.
+
+**Pause all agents** stops every agent at once, until you select **Resume all agents**. No level changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI isn't paused. To stop a machine, revoke it on [Machines](https://tools.uptonm.dev/machines).
 
 None of this is about your own machines: the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines).
 
@@ -713,13 +714,13 @@ Give the agent this address: `https://tools.uptonm.dev/api/mcp`. It opens Clerk'
 - **Claude:** at https://claude.ai/customize/connectors, select **Add**, then **Add custom connector**. Enter the address, select **Continue**, keep what Claude found, then **Add**.
 - **ChatGPT:** at https://chatgpt.com/plugins, select the plus button, then **Add custom MCP server**. Enter a name and the address, choose **OAuth**, then **Create as a plugin**.
 
-Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
+Then open https://tools.uptonm.dev/agents. The agent is under **Waiting for you**, with the address you just checked. Select **Choose levels**, and then **Allow**. If there's one you didn't connect yourself, select **Don't allow**. It can start right away, with a search for its tools. To have them in its list, it may need a new chat.
 
 An agent that may use more than 50 tools gets two instead: one that finds the right tool, and one that calls it. With hundreds in its list it would be slower and pick the wrong one more often. To give an agent every tool, or the search, whatever the number, open the agent on the Agents page and choose so under **Its list of tools**.
 
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
-A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with the defaults.
+A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with a preset.
 
 ## Check and clean up
 
@@ -846,7 +847,7 @@ Since December 24, 2026, Agent Tools shares the Clerk app of the other sites, an
 - If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**.
 - The sign-in and the Google connector are in the same Google Cloud project. So if you ever [disconnect Google](#google) in Agent Tools, the next sign-in with Google asks for your approval once more.
 - **Machines don't use it.** Each has a token of Agent Tools' own. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
-- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, and starts with the defaults. If its old entry is still there, open that and select **Disconnect**.
+- An agent from before the move has to be let in again: remove Agent Tools in Muse, Claude or ChatGPT, then [connect it](#connect-one). It's a new one under **Waiting for you**, where you choose its levels again. If its old entry is still there, open that and select **Disconnect**.
 
 **Left to clean up,** once it has run well for a while:
 

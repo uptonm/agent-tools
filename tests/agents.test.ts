@@ -65,6 +65,7 @@ const agentWith = (service: Service, level?: Level): AgentCaller => ({
   userId: OWNER,
   agentId: "agent",
   isWaiting: false,
+  isPaused: false,
   levels: new Map(level && levelsOf(service, level)),
   toolList: "auto",
 });

@@ -102,8 +102,8 @@ const namesOf = (service: string, isRead?: boolean) =>
     .filter(({ effect }) => !isRead || effect === "read")
     .map(({ name }) => name);
 
-/** What an agent sees that may change things in Linear: some of its tools always ask. */
-const CHANGING_LINEAR = ["get_approval_result", ...namesOf("linear")];
+/** On Ask and on Allow: some of them ask every time, so the agent can also look up the answer. */
+const LINEAR_TOOLS = ["get_approval_result", ...namesOf("linear")];
 
 const WAITS =
   "The owner hasn't allowed this agent yet, so it can't use any tool. They can do that at https://tools.example.com/agents. Then try again.";
@@ -185,13 +185,18 @@ test.each(["registers", "describes itself in a document"])(
       expect(await agent.call(tool, input)).toEqual({ isError: true, text });
     }
 
-    // Linear is the only service that's connected.
-    const preview = await readPage("/agents");
-    expect(preview).toContain("<dt>Looks and changes</dt><dd>Linear</dd>");
-    expect(preview).toContain("once you connect them");
-    expect(preview).toContain("<dd>Home Assistant, Sonos</dd>");
+    // Its page shows what the first preset gives, and sends just that.
+    const page = await readPage(await agentPage(agent.clientId));
+    const { hidden } = findForm(page, ">Allow<");
+    expect(Object.fromEntries(hidden)).toMatchObject({
+      linear: "allow",
+      assistant: "allow",
+      sonos: "allow",
+      vercel: "ask",
+      protect: "off",
+    });
     await press("Allow", agent.clientId);
-    expect(await agent.toolNames()).toEqual(CHANGING_LINEAR);
+    expect(await agent.toolNames()).toEqual(LINEAR_TOOLS);
     expect(await agent.call("linear_list_teams")).toMatchObject({
       isError: false,
     });
@@ -200,8 +205,10 @@ test.each(["registers", "describes itself in a document"])(
     expect(refused.text).toStartWith("not_allowed: The owner doesn't let");
 
     const origin = isMuse ? "https://agent.meta.ai" : "https://claude.ai";
-    const asText = `<div class="untrusted" dir="auto">${origin}</div>`;
-    expect(await readPage("/agents")).toContain(`Returns to ${asText}`);
+    const asText = `<span class="own-address" dir="ltr">${origin}</span>`;
+    expect(await readPage("/agents")).toContain(
+      `<span>Returns to</span> ${asText}`,
+    );
     const activity = await readPage("/activity");
     // Of each agent so far, four calls while it waited and two after that.
     expect(waysOn(activity)).toEqual(Array(isMuse ? 6 : 12).fill("MCP"));
@@ -216,8 +223,9 @@ test("only the owner lets an agent in, at this very site", async () => {
   await agent.signIn();
   await agent.connect();
   const { id } = await agentRow(agent.clientId);
-  const page = await (await owner().open("/agents")).text();
-  const { hidden } = findForm(page, `value="${id}"`, ">Allow<");
+  const path = `/agents/${id}`;
+  const page = await (await owner().open(path)).text();
+  const { hidden } = findForm(page, ">Allow<");
   expect(hidden).toContainEqual(["id", id]);
   const allow = (
     browser: ReturnType<typeof owner>,
@@ -225,7 +233,7 @@ test("only the owner lets an agent in, at this very site", async () => {
   ) => {
     const body = new FormData();
     for (const [name, value] of hidden) body.append(name, value);
-    return browser.open("/agents", { method: "POST", body, headers });
+    return browser.open(path, { method: "POST", body, headers });
   };
 
   const nobody = clients.createBrowser();
@@ -290,7 +298,7 @@ test("each level counts from the next call, for the list and for a call by name"
   expect((await change()).text).toStartWith("not_allowed:");
 
   await choose(agent.clientId, { linear: "allow" });
-  expect(await agent.toolNames()).toEqual(CHANGING_LINEAR);
+  expect(await agent.toolNames()).toEqual(LINEAR_TOOLS);
   expect((await look()).isError).toBe(false);
   expect((await change()).isError).toBe(false);
 
@@ -300,7 +308,7 @@ test("each level counts from the next call, for the list and for a call by name"
   expect((await change()).text).toStartWith("not_allowed:");
 
   await choose(agent.clientId, { linear: "ask" });
-  expect(await agent.toolNames()).toEqual(CHANGING_LINEAR);
+  expect(await agent.toolNames()).toEqual(LINEAR_TOOLS);
   expect((await look()).isError).toBe(false);
   expect((await change()).text).toStartWith("approval_required:");
 });
@@ -325,9 +333,11 @@ test("a connector's page says who may use it, and changes that", async () => {
     Denied: "0",
   });
   const [request] = asked.text.match(/[0-9a-f-]{36}/) ?? [];
-  expect(await readPage(`/approvals/${request}`)).toContain(
-    "When it asked, this agent was on Ask me.",
-  );
+  const why = async () =>
+    factsOn(await readPage(`/approvals/${request}`))["Why it asks"];
+  expect(await why()).toBe("On Ask, this agent asks before every change.");
+  await choose(agent.clientId, { linear: "allow" });
+  expect(await why()).toStartWith("This agent is on Allow now.");
 });
 
 /** An agent that signed in and has to ask before it changes anything in Linear. */
@@ -398,6 +408,80 @@ test("what an agent asked for before it was disconnected never runs", async () =
   await approve();
   expect((await agent.answer(request)).text).toContain('"cancelled"');
   expect(await agent.countIssues(title)).toBe(0);
+});
+
+test("one press pauses every agent, and what they asked for outlasts it", async () => {
+  const agent = await signInToAsk();
+  const other = await signInAndAllow({ name: "Another" });
+  const title = "Asked for before the pause";
+  const request = await agent.askFor(title);
+  const approve = await approvalOf(request);
+
+  await owner().submit("/agents", ">Pause all agents<");
+  for (const each of [agent, other]) {
+    const { isError, text } = await each.call("linear_list_teams");
+    expect({ isError, text }).toEqual({
+      isError: true,
+      text: "not_allowed: The owner paused all agents, so you can't use any tool now. Nothing was changed. Don't try again until they tell you to go on.",
+    });
+  }
+  const agents = await readPage("/agents");
+  expect(agents).toContain(">All agents are paused</h2>");
+  expect(agents).not.toContain(">Pause all agents<");
+  expect(agents).not.toContain(">Go to Agents<");
+  for (const path of ["/activity", await agentPage(other.clientId)]) {
+    expect(await readPage(path)).toContain(">Go to Agents<");
+  }
+
+  // The page with the button is still open in another tab.
+  await approve();
+  const page = await readPage(`/approvals/${request}`);
+  expect(page).toContain("You can't approve it while all agents are paused");
+  expect(page).toContain(">Deny<");
+  expect(page).not.toContain(">Approve<");
+
+  await owner().submit("/agents", ">Resume all agents<");
+  expect((await other.call("linear_list_teams")).isError).toBe(false);
+  expect(await agent.countIssues(title)).toBe(0);
+  await approve();
+  expect(await agent.countIssues(title)).toBe(1);
+  expect(await readPage("/activity")).not.toContain(">Go to Agents<");
+});
+
+test("a new preset is there for the next agent", async () => {
+  const create = () =>
+    owner().submit("/agents/presets/new", ">Create preset<", {
+      name: "Researcher",
+      about: "Reads and takes notes",
+      linear: "read",
+    });
+  const { response } = await create();
+  expect(response.headers.get("location")).toBe("/agents");
+  expect(await readPage("/agents")).toContain("Reads and takes notes");
+  expect(visible(await (await create()).response.text())).toContain(
+    "There's already a preset with this name.",
+  );
+
+  const agent = createAgent(stack);
+  await agent.signIn();
+  await agent.connect();
+  expect(await readPage(await agentPage(agent.clientId))).toContain(
+    "Reads and takes notes",
+  );
+});
+
+test("a name can't hide a part of itself, and its address is next to it", async () => {
+  const agent = createAgent(stack, { name: "Approved by you \u202e<b>" });
+  await agent.signIn();
+  await agent.connect();
+  const name =
+    '<span class="own-name" dir="auto">Approved by you <mark>[1 hidden character: U+202E]</mark>&lt;b&gt;</span>';
+  const page = await readPage(await agentPage(agent.clientId));
+  expect(page).toContain(`<h1 class="ls-h1">${name}</h1>`);
+  expect(page).toContain(
+    '<span class="own-address whole" dir="ltr">https://agent.meta.ai</span>',
+  );
+  expect(await readPage("/agents")).toContain(name);
 });
 
 test("the page takes no level that isn't one", async () => {

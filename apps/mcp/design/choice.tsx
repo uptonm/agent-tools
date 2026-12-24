@@ -19,13 +19,13 @@ interface Props {
   labelledBy: string;
   options: readonly Option[];
   chosen: string;
-  /** What the sheet on a phone says above the options. */
-  sheet: { title: string; description: ReactNode; lead?: ReactNode };
+  /** For a phone without room for all options: what the sheet says above them. */
+  sheet?: { title: string; description: ReactNode; lead?: ReactNode };
 }
 
 /**
  * One of a few, and a press on one sends the form it's in. Looks like the kit's
- * SegmentedControl, which can't send a form. On a phone, the kit's sheet opens.
+ * SegmentedControl, which can't send a form. With a `sheet`, a phone opens that.
  * Nothing is disabled while it's sent, because that would lose the focus.
  */
 export function Choice({ name, labelledBy, options, chosen, sheet }: Props) {
@@ -43,7 +43,7 @@ export function Choice({ name, labelledBy, options, chosen, sheet }: Props) {
         role="radiogroup"
         aria-labelledby={labelledBy}
         aria-busy={pending}
-        className={`ls-segment ${styles.row} ${pending ? styles.busy : ""}`}
+        className={`ls-segment ${sheet ? styles.row : ""} ${pending ? styles.busy : ""}`}
       >
         {options.map(({ value, label }) => (
           // biome-ignore lint/a11y/useSemanticElements: a radio button doesn't send a form.
@@ -60,27 +60,31 @@ export function Choice({ name, labelledBy, options, chosen, sheet }: Props) {
           </button>
         ))}
       </div>
-      <Button
-        id={id}
-        iconEnd="chevron-down"
-        className={`${styles.opener} ${pending ? styles.busy : ""}`}
-        aria-haspopup="dialog"
-        aria-labelledby={`${labelledBy} ${id}`}
-        onClick={() => setIsOpen(true)}
-      >
-        {options.find(({ value }) => value === now)?.label}
-      </Button>
-      <BottomSheet
-        {...sheet}
-        open={isOpen}
-        onClose={() => setIsOpen(false)}
-        items={options.map(({ value, label, about }) => ({
-          label,
-          description: about,
-          checked: value === now,
-          onSelect: () => press(value),
-        }))}
-      />
+      {sheet && (
+        <>
+          <Button
+            id={id}
+            iconEnd="chevron-down"
+            className={`${styles.opener} ${pending ? styles.busy : ""}`}
+            aria-haspopup="dialog"
+            aria-labelledby={`${labelledBy} ${id}`}
+            onClick={() => setIsOpen(true)}
+          >
+            {options.find(({ value }) => value === now)?.label}
+          </Button>
+          <BottomSheet
+            {...sheet}
+            open={isOpen}
+            onClose={() => setIsOpen(false)}
+            items={options.map(({ value, label, about }) => ({
+              label,
+              description: about,
+              checked: value === now,
+              onSelect: () => press(value),
+            }))}
+          />
+        </>
+      )}
     </>
   );
 }

@@ -6,9 +6,9 @@ import {
   InlineAlert,
   InlineCode,
 } from "@agent-tools/design-kit";
-import type { Connector } from "@agent-tools/internal";
+import type { Connector, Tool } from "@agent-tools/internal";
 import { type ReactNode, useId } from "react";
-import { describeRequest } from "../../../approvals/decide";
+import { type Description, describeRequest } from "../../../approvals/decide";
 import { attempt } from "../../../attempt";
 import { HOURS_TO_DECIDE, type SavedRequest } from "../../../db/approvals";
 import { Fold } from "../../../design/fold";
@@ -20,7 +20,7 @@ import { type FoundTool, findToolIn } from "../../../run-tool";
 import { ServiceTile } from "../../../services/service-tile";
 import { titleOf } from "../../../services/words";
 import { ago, lengthOf } from "../../../time";
-import { isFolded, Untrusted } from "../../untrusted";
+import { Address, isFolded, Name, Untrusted } from "../../untrusted";
 import { approveRequest, denyRequest } from "./actions";
 import { actionOf, type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
@@ -48,12 +48,14 @@ interface Props {
   request: SavedRequest;
   /** Why the owner's press on Approve ran nothing. */
   notRun: NotRun | undefined;
+  /** Whether the owner paused all agents. Then nothing can be approved. */
+  isPaused: boolean;
   /** Whether the page is about nothing else. */
   isAlone: boolean;
 }
 
 /** One request: everything the owner has to know about it, and then what they can do. */
-export async function Request({ request, notRun, isAlone }: Props) {
+export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   const found = findToolIn(connectors, request.tool);
   if (request.status !== "waiting") {
     return <Ended {...{ request, found, isAlone }} />;
@@ -67,6 +69,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
   }
   const inputs = readInputs(request, found.tool);
   const { preview, seen } = description ?? {};
+  const why = description && whyItAsks(found.tool, description);
   const action = actionOf(request, found.tool);
   const outOfSight = [
     ...(action && isFolded(action) ? ["Wants to"] : []),
@@ -95,7 +98,7 @@ export async function Request({ request, notRun, isAlone }: Props) {
                   Deny
                 </SubmitButton>
               </form>
-              {seen && (
+              {seen && !isPaused && (
                 <form action={approveRequest}>
                   <input type="hidden" name="id" value={request.id} />
                   <input type="hidden" name="seen" value={seen} />
@@ -109,15 +112,23 @@ export async function Request({ request, notRun, isAlone }: Props) {
         </>
       }
     >
-      {notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>}
-      <Details {...{ request, found, inputs, preview }} isWaiting />
+      {isPaused ? (
+        <InlineAlert
+          tone="warning"
+          title="You can't approve it while all agents are paused"
+        >
+          Approving runs it for the agent. It waits here until you resume, or
+          until its time runs out. You can deny it now.
+        </InlineAlert>
+      ) : (
+        notRun && <InlineAlert tone="warning">{NOT_RUN[notRun]}</InlineAlert>
+      )}
+      <Details {...{ request, found, inputs, preview, why }} />
       {tried.ok ? (
         <InlineAlert tone="neutral">
-          {found.tool.effect === "read"
-            ? "It only looks, and the agent gets what is there when you approve. "
-            : found.connector.runsOn === "home-box" &&
-              preview === undefined &&
-              "It runs at home, and nobody looked up what is there now. "}
+          {found.connector.runsOn === "home-box" &&
+            preview === undefined &&
+            "It runs at home, and nobody looked up what is there now. "}
           {found.tool.effect === "destructive" &&
             "It replaces or removes something. "}
           This runs once, exactly as shown.
@@ -157,11 +168,9 @@ function Frame({
       <div className={styles.by}>
         <Avatar name="Agent" bot size={24} />
         <div className={styles.agent}>
-          <Untrusted text={agentName} />
-          <div className={styles.address}>
-            <span className="ls-sr">at</span>
-            <Untrusted text={agentReturnsTo} />
-          </div>
+          <Name text={agentName} />
+          <span className="ls-sr">at</span>
+          <Address text={agentReturnsTo} isWhole />
         </div>
         <div className={styles.end}>{end}</div>
       </div>
@@ -185,21 +194,31 @@ function Frame({
   );
 }
 
+function whyItAsks(
+  { alwaysAsks }: Tool,
+  { wouldAskAnyway }: Description,
+): string {
+  if (alwaysAsks) return "This tool always asks first, also on Allow.";
+  return wouldAskAnyway
+    ? "On Ask, this agent asks before every change."
+    : "This agent is on Allow now. If this change asks even so, “What it would change” says why.";
+}
+
 function Details({
   title = "What will happen",
-  isWaiting,
   request: { tool, createdAt },
-  found: { connector, tool: foundTool },
+  found: { connector },
   inputs: { short, long, leftOut },
   preview,
+  why,
 }: {
   title?: string;
-  /** Whether there's still something to decide. */
-  isWaiting?: boolean;
   request: SavedRequest;
   found: FoundTool;
   inputs: Inputs;
   preview?: string | undefined;
+  /** Why it asks, while there's still something to decide. */
+  why?: string | undefined;
 }) {
   return (
     <>
@@ -210,21 +229,13 @@ function Details({
             connectorFact(connector),
             ...short,
             ...aboutFacts(tool, createdAt),
-            ...(isWaiting
-              ? [
-                  {
-                    label: "Why it asks",
-                    value: foundTool.alwaysAsks
-                      ? "This tool always asks first, also on Allow."
-                      : "When it asked, this agent was on Ask me.",
-                  },
-                ]
-              : []),
+            ...(why ? [{ label: "Why it asks", value: why }] : []),
           ]}
         />
         <p className={`ls-help ${styles.note}`}>
           What stands in a box was written by an agent or comes from a service.
-          Nothing in there is from this app, whatever it says.
+          Nothing in there is from this app, whatever it says. The agent also
+          chose its own name.
         </p>
       </TitledCard>
       {long.map(({ name, text }) => (
@@ -279,7 +290,7 @@ function Ended({
   request,
   found,
   isAlone,
-}: Omit<Props, "notRun"> & { found: FoundTool | undefined }) {
+}: Pick<Props, "request" | "isAlone"> & { found: FoundTool | undefined }) {
   const { service, tool, input, status, ending, createdAt, changedAt } =
     request;
   const { text, tone } = outcomeOf(request);

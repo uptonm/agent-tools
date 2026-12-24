@@ -13,6 +13,7 @@ import {
   startRequest,
   tidyRequests,
 } from "../db/approvals";
+import { readPause } from "../db/pause";
 import type { ApprovalStatus } from "../db/schema";
 import { logged } from "../log-call";
 import { mayCall } from "../may-call";
@@ -32,6 +33,8 @@ export interface Description {
   readonly preview: string | undefined;
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
+  /** Whether the agent's level or the tool makes it ask, whatever this call is about. */
+  readonly wouldAskAnyway: boolean;
 }
 
 /** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
@@ -61,13 +64,15 @@ async function findAllowed(
 
 async function describe(
   { userId, input }: SavedRequest,
-  found: FoundTool,
+  found: FoundTool & { caller: AgentCaller },
 ): Promise<Description> {
   const summary = await describeCall(userId, found, input);
   const seen = createHash("sha256")
     .update(JSON.stringify([found.tool.name, input, summary]))
     .digest("hex");
-  return { ...summary, seen };
+  const { caller, connector, tool } = found;
+  const wouldAskAnyway = mayCall(caller, connector, tool) === "ask";
+  return { ...summary, seen, wouldAskAnyway };
 }
 
 /**
@@ -99,13 +104,21 @@ export async function listWaiting(userId: string): Promise<SavedRequest[]> {
 export type Decision =
   /** Where the request is now, and what came of the call if this decision ran it. */
   | { readonly status: ApprovalStatus; readonly result?: ToolResult }
-  /** Not run, because it would no longer do what the owner was shown. */
-  | { readonly status: "changed" };
+  /** Not run, because it would no longer do what the owner was shown, or because all agents are paused. */
+  | { readonly status: "changed" | "paused" };
 
 async function statusOf(userId: string, id: string): Promise<Decision> {
   const request = await readRequest(userId, id);
   if (request) return { status: request.status };
   throw new ToolError("not_found", "There is no such request.");
+}
+
+/** Looking the call up can take seconds, and the owner may pause or decide meanwhile. */
+async function whyNotStarted(userId: string, id: string): Promise<Decision> {
+  const decision = await statusOf(userId, id);
+  const isPaused =
+    decision.status === "waiting" && (await readPause(userId)) !== undefined;
+  return isPaused ? { status: "paused" } : decision;
 }
 
 /**
@@ -126,9 +139,10 @@ export async function approve(
     await endRequest(userId, id, "cancelled");
     return statusOf(userId, id);
   }
+  if (allowed.caller.isPaused) return { status: "paused" };
   const { seen: now } = await describe(request, allowed);
   if (now !== seen) return { status: "changed" };
-  if (!(await startRequest(userId, id))) return statusOf(userId, id);
+  if (!(await startRequest(userId, id))) return whyNotStarted(userId, id);
 
   const { tool, input } = request;
   // It still runs for the agent, and that has no other way in than MCP.
