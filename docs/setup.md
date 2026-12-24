@@ -229,6 +229,10 @@ The tools act as you, with everything you can see and change in one workspace.
 
 **Connect:** open https://tools.uptonm.dev/connectors/linear, select **Connect Linear**, pick the workspace and allow it. `home` has nothing to copy. If you saved an API key here before, it keeps working until you connect.
 
+A new agent starts at **Allow** here, because nearly everything can be undone. Deleting, removing a link and posting a project update ask you first. If somebody else joins the workspace, think again about that level: an agent's comments and documents then have readers.
+
+These are left out on purpose: making cycles, milestones, uploading files, and deleting comments and labels.
+
 A **default team** is optional, under **Settings** on the same page: the tools use it when you don't name one. `home` may have it: `defaultTeam`, under `linear`.
 
 **Disconnect Linear** ends the sign-in at Linear. If an old API key is still saved here, the tools go back to using it, and that page says so. To end that key too, delete it in Linear under **Settings**, **Security & access**, **Personal API keys**. If it's the one `home` uses, `home` stops working with Linear as well.
@@ -247,7 +251,13 @@ A **default repo** is optional, under **Settings** on the same page. `home` may 
 
 The tools act as a bot, in the one server that you connect. They refuse every other server the bot is in, and its direct messages. To use another server, connect that one instead.
 
-**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow three permissions: View Channels, Send Messages and Read Message History.
+**Connect:** open https://tools.uptonm.dev/connectors/discord, select **Connect Discord** and pick the server. Do this even if the bot is already in it: that's how Agent Tools learns which server is yours. Discord asks you to allow twelve permissions, one for each thing the tools can do: see channels, read and send messages, embed links, attach files, react, mention everyone, pin messages, make threads, write in them and manage them, and manage channels.
+
+A server that you connected before keeps working for what the bot could do then. The other tools say which permission is missing. Connect again to give it.
+
+Whatever everybody in the server gets to see asks you first, with the channel and the whole text. A message notifies @everyone and roles only if it's asked to, and you see that too.
+
+These are left out on purpose: deleting a channel, changing or deleting messages that others wrote, roles, members and bans, webhooks, private threads, and searching all messages, which Discord doesn't offer to a bot everywhere.
 
 **Disconnect Discord** only forgets the server here. To remove the bot, open the server's settings in Discord, then **Integrations**.
 
@@ -451,6 +461,10 @@ It needs Home Connection, so set that up first, and update the machine at home i
 
 Home Assistant ends a sign-in that wasn't used for 90 days. The error then says to connect again. After you change the address, connect again too: a sign-in never goes to another address than the one it was made at. If you still use an old token, the page first asks whether to forget it.
 
+A new agent starts at **Allow** here. It can switch lights and keep a list, such as the one for shopping, without asking. Everything else asks you first, such as moving a cover, locking or unlocking a door, running a script, switching an automation and sending a notification.
+
+These are left out on purpose: turning an alarm system on or off, notifications that ring through a phone's silent mode or carry a link, and changing or deleting events in a calendar.
+
 ## Beszel
 
 It needs Home Connection, so set that up first.
@@ -554,6 +568,8 @@ If a firewall is between them, let these through:
 
 1. From the machine at home to the speakers: TCP port 1400.
 2. From the speakers to that machine, only for `sonos notify --file`: TCP ports 32768 to 60999. The speaker fetches the sound from there, on a port that is open only while it plays and only to that speaker. With `ufw`: `sudo ufw allow proto tcp from <subnet> to any port 32768:60999`.
+
+A new agent starts at **Allow** here. It can play, pause and set the volume without asking. Playing something from a link, saying something out loud, and making, changing, turning off or deleting an alarm ask you first. An alarm plays Sonos's chime or one of your favorites.
 
 To say something out loud, make the sound first. The first command runs on the machine you call it from:
 
