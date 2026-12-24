@@ -9,7 +9,7 @@ import {
 import { Pool } from "pg";
 import { checkConnectorCase } from "./check-connector-case";
 import { createClients, findForm } from "./clients";
-import { CONNECTOR_CASES } from "./connector-cases";
+import { appsOfCases, CONNECTOR_CASES } from "./connector-cases";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -31,7 +31,7 @@ const callMcp = (
 ) => clients.callMcp(token, name, input);
 
 beforeAll(async () => {
-  stack = await startLocalStack();
+  stack = await startLocalStack({ linear: LINEAR_APP, ...appsOfCases() });
   clients = await createClients(stack);
   database = new Pool({ connectionString: stack.databaseUrl });
 }, 60_000);
@@ -71,9 +71,9 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect((await stat(machine.loginFile)).mode & 0o777).toBe(0o600);
 
   expect((await listIssues()).stderr).toBe(
-    "missing_key: This server has no Linear app yet. The owner adds it on the Server setup page.\n",
+    "missing_key: Linear isn't connected. Connect it on the Connectors page.\n",
   );
-  await clients.setUpLinear(createBrowser(OWNER));
+  await connectLinear();
 
   const { stdout, exitCode } = await listIssues();
   expect(exitCode).toBe(0);
@@ -86,7 +86,12 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(JSON.parse(mcp.text)).toEqual(output);
   const hintsOf = (name: string) =>
     mcp.tools.find((tool) => tool.name === name)?.annotations;
-  expect(mcp.tools).toHaveLength(catalog.length);
+  // Every tool but those of the services that this server has no app for.
+  expect(mcp.tools.map(({ name }) => name)).toEqual(
+    catalog
+      .map(({ name }) => name)
+      .filter((name) => !/^(google|github|cloudflare)_/.test(name)),
+  );
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,
@@ -119,10 +124,9 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   // None of the secrets can be read out of the database.
   const { rows: stored } = await database.query(
     `select encrypted_values as value from connections
-     union all select encrypted_values from server_apps
      union all select token_hash from machines`,
   );
-  expect(stored).toHaveLength(3);
+  expect(stored).toHaveLength(2);
   for (const { value } of stored) {
     const texts = [value, Buffer.from(value, "base64").toString()];
     for (const secret of [LINEAR_APP.clientSecret, "lin_", token]) {
@@ -336,19 +340,16 @@ test("a browser session can't add a machine or call a tool", async () => {
   }
 });
 
-test.each([
-  "/connectors",
-  "/server-setup",
-  "/home-box",
-  "/machines",
-  "/activity",
-])("%s is only for the owner", async (path) => {
-  const signedOut = await createBrowser().open(path);
-  expect(signedOut.headers.get("location")).toContain("/sign-in");
+test.each(["/connectors", "/home-box", "/machines", "/activity"])(
+  "%s is only for the owner",
+  async (path) => {
+    const signedOut = await createBrowser().open(path);
+    expect(signedOut.headers.get("location")).toContain("/sign-in");
 
-  const stranger = await createBrowser("user_stranger").open(path);
-  expect(stranger.headers.get("location")).toBe("/not-allowed");
-});
+    const stranger = await createBrowser("user_stranger").open(path);
+    expect(stranger.headers.get("location")).toBe("/not-allowed");
+  },
+);
 
 test("no other site can show our pages in a frame, or press a button on them", async () => {
   const machine = await createSignedInMachine();

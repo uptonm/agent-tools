@@ -26,7 +26,6 @@ afterAll(async () => {
 }, 20_000);
 
 beforeEach(async () => {
-  await database.query("delete from server_apps");
   await database.query("delete from connections");
   await database.query("delete from connector_fields");
 });
@@ -66,17 +65,17 @@ test("the old key works until Linear is connected, through every step on the way
   }
   const OLD = "This uses the key you saved before, until you connect.";
 
-  // The deploy: nothing is set up yet.
+  // This server has no Linear app, so there is nothing to connect. The key still works.
   expect((await callBoth()).exitCode).toBe(0);
   // The status comes in after the rest, at the end of the page.
   const WORKING = "Working. Ada Owner";
   expect(await see()).toContain(WORKING);
   let page = await seeLinear();
-  expect(page).toContain(OLD);
-  expect(page).toContain("This server has no Linear app yet.");
+  expect(page).not.toContain(">Connect Linear<");
+  expect(page).not.toContain(OLD);
   expect(page).not.toContain('name="apiKey"');
 
-  await clients.saveLinearApp(browser);
+  await stack.deploy({ linear: LINEAR_APP });
   expect((await callBoth()).exitCode).toBe(0);
   page = await seeLinear();
   expect(page).toContain(OLD);
@@ -115,46 +114,8 @@ test("the old key works until Linear is connected, through every step on the way
   expect(await seeLinear()).toContain(OLD);
 });
 
-test("Server setup links to a form that's filled in, and checks the app first", async () => {
-  const callback = `${stack.app}/connectors/linear/callback`;
-  const setup = await seeLinear("/server-setup");
-  const link = new URL(setup.match(/href="(https:[^"]+)"/)?.[1] ?? "");
-  expect(link.origin + link.pathname).toBe(
-    "https://linear.app/settings/api/applications/new",
-  );
-  expect(JSON.parse(link.searchParams.get("manifest") ?? "")).toEqual({
-    schemaVersion: "1.0.0",
-    distribution: "private",
-    display: { description: expect.any(String) },
-    developer: { name: "agent-tools" },
-    oauth: {
-      client_name: "agent-tools",
-      client_uri: stack.app,
-      redirect_uris: [callback],
-      grant_types: ["authorization_code"],
-    },
-  });
-  expect(setup).toContain(`<code>${callback}</code>`);
-
-  const wrong = { ...LINEAR_APP, clientSecret: "wrong-secret" };
-  const browser = clients.createBrowser(OWNER);
-  const refused = await clients.saveLinearApp(browser, wrong);
-  expect(visible(refused)).toContain(
-    "Not saved. Linear rejected this server's client ID or secret.",
-  );
-  expect(refused).not.toContain("wrong-secret");
-  expect((await database.query("select 1 from server_apps")).rowCount).toBe(0);
-
-  await clients.saveLinearApp(browser);
-  const saved = await seeLinear("/server-setup");
-  expect(saved).toContain("Set up. Saved ");
-  expect(saved).not.toContain(LINEAR_APP.clientId);
-  expect(saved).not.toContain(LINEAR_APP.clientSecret);
-});
-
 test("only this browser's own sign-in connects, and Disconnect ends it at Linear", async () => {
   const browser = clients.createBrowser(OWNER);
-  await clients.saveLinearApp(browser);
   const page = await clients.pressConnect(browser, "Linear");
   expect(page.origin + page.pathname).toBe(
     "https://linear.app/oauth/authorize",

@@ -39,16 +39,6 @@ export const PERMISSIONS = {
 
 const OWNER = { id: 1, login: "octo" };
 
-const manifestSchema = z.strictObject({
-  name: z.string().max(34),
-  url: z.url(),
-  hook_attributes: z.strictObject({ url: z.url(), active: z.boolean() }),
-  redirect_url: z.url(),
-  setup_url: z.url(),
-  public: z.boolean(),
-  default_permissions: z.record(z.string(), z.enum(["read", "write"])),
-});
-
 const querySchema = z.object({
   query: z.string(),
   variables: z.record(z.string(), z.unknown()),
@@ -249,7 +239,6 @@ function answerRest(request: Request, granted: Permissions): Response {
 
 export function startFakeGithub() {
   const apps = new Map<number, App>();
-  const codes = new Map<string, { app: App; pem: string }>();
   const tokens = new Map<string, App>();
   /** How many of the next requests to fail. */
   let failures = 0;
@@ -310,15 +299,6 @@ export function startFakeGithub() {
     async fetch(request) {
       const { pathname } = new URL(request.url);
 
-      const code = pathname.match(/^\/app-manifests\/(\w+)\/conversions$/)?.[1];
-      if (code) {
-        const created = codes.get(code);
-        codes.delete(code);
-        if (!created) return notFound();
-        const { id, slug } = created.app;
-        return json({ id, slug, pem: created.pem }, 201);
-      }
-
       const slug = pathname.match(/^\/apps\/([\w-]+)$/)?.[1];
       if (slug) {
         if (failures > 0) {
@@ -378,27 +358,6 @@ export function startFakeGithub() {
     },
     /** An App made by hand on GitHub's website. */
     register,
-    /** Presses "Create GitHub App" on the page the manifest opens. Returns where GitHub goes next. */
-    createFromManifest(action: string, manifest: string): URL {
-      const address = new URL(action);
-      if (
-        address.origin + address.pathname !==
-        "https://github.com/settings/apps/new"
-      ) {
-        throw new Error(`GitHub has no form at ${action}.`);
-      }
-      const parsed = manifestSchema.parse(JSON.parse(manifest));
-      const created = register({
-        permissions: parsed.default_permissions,
-        setupUrl: parsed.setup_url,
-      });
-      const code = randomBytes(20).toString("hex");
-      codes.set(code, created);
-      const next = new URL(parsed.redirect_url);
-      next.searchParams.set("code", code);
-      next.searchParams.set("state", address.searchParams.get("state") ?? "");
-      return next;
-    },
     /** Picks the repos and presses "Install". Returns where GitHub goes next, if the App says so. */
     install(address: URL): URL | undefined {
       const slug = address.pathname.match(

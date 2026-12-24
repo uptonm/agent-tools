@@ -1,17 +1,19 @@
-import { catalog } from "@agent-tools/catalog";
 import { resolveMachine, signedOut } from "../../../auth/caller";
+import { offeredConnectors } from "../../../offered";
 
 export async function GET(request: Request): Promise<Response> {
-  if (!(await resolveMachine(request))) return signedOut();
+  const caller = await resolveMachine(request);
+  if (!caller) return signedOut();
+  const offered = await offeredConnectors(caller.userId);
   return Response.json({
-    tools: catalog.map(
-      ({ name, description, effect, returnsFile, inputSchema }) => ({
+    tools: offered
+      .flatMap(({ tools }) => tools)
+      .map(({ name, description, effect, returnsFile, inputSchema }) => ({
         name,
         description,
         effect,
         returnsFile,
         inputSchema,
-      }),
-    ),
+      })),
   });
 }

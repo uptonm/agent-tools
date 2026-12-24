@@ -11,7 +11,6 @@ import {
 } from "./client";
 import { appFields } from "./connect";
 
-const PORTAL = "https://discord.com/developers/applications";
 const ISSUER = "https://discord.com";
 
 /** View Channels, Send Messages and Read Message History. */
@@ -30,34 +29,8 @@ export const connection: InstalledApp = {
   oldFields: ["botToken", "guildId"],
 
   app: {
-    fields: appFields,
+    fields: Object.keys(appFields),
     forTools: ["botToken"],
-
-    steps: ({ connected }) => [
-      {
-        text: "Pick your app. Or make one with New Application, which accepts Discord's developer terms. Then open OAuth2 and copy the client ID.",
-        link: PORTAL,
-        hasSecret: false,
-      },
-      {
-        text: "On the same page, under Redirects, add this address and save.",
-        copy: connected,
-        hasSecret: false,
-      },
-      {
-        text: "Open Bot, turn on Message Content Intent and save. Without it, messages come back empty.",
-        hasSecret: false,
-      },
-      {
-        text: "Under OAuth2, select Reset Secret and copy the client secret. An old one stops working.",
-        hasSecret: true,
-      },
-      {
-        text: "Under Bot, select Reset Token and copy the bot token. The old one stops working at once, so if something else uses this bot, take the token from there instead.",
-        hasSecret: true,
-      },
-      { text: "Enter all three here.", hasSecret: true },
-    ],
 
     async check(app) {
       const credential = credentialOf(app);

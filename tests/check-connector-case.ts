@@ -9,7 +9,7 @@ import { OWNER } from "./fake-clerk";
 
 type Clients = Awaited<ReturnType<typeof createClients>>;
 
-/** From an empty server to a connected service. Returns every page that was shown. */
+/** Connects a service, after every wrong way to. Returns every page that was shown. */
 export async function connectService(
   clients: Clients,
   { service, connect }: Pick<ConnectorCase, "service" | "connect">,
@@ -17,7 +17,7 @@ export async function connectService(
   const { label = "" } =
     connectors.find((each) => each.service === service) ?? {};
   if (!connect) return [];
-  const { createBrowser, comeBack, pressConnect, saveServerApp } = clients;
+  const { createBrowser, comeBack, pressConnect } = clients;
   const browser = createBrowser(OWNER);
   const seen: string[] = [];
   const show = (page: string) => {
@@ -25,16 +25,6 @@ export async function connectService(
     return page;
   };
 
-  // Every value is checked, so a wrong one is never saved.
-  for (const key of Object.keys(connect.app ?? {})) {
-    const wrong = { ...connect.app, [key]: "wrong" };
-    const page = show(await saveServerApp(browser, service, wrong));
-    expect({ key, page }).toEqual({
-      key,
-      page: expect.stringContaining("Not saved. "),
-    });
-  }
-  if (connect.app) show(await saveServerApp(browser, service, connect.app));
   expect(show(await comeBack(browser, service, {}))).toContain(
     "This sign-in was not started here",
   );
@@ -129,7 +119,7 @@ export async function checkConnectorCase(
   const page = await createBrowser(OWNER).open("/connectors");
   seen.push(stdout, await page.text());
   const { rows } = await database.query(
-    "select activity::text as row from activity union all select connector_fields::text from connector_fields union all select connections::text from connections union all select server_apps::text from server_apps",
+    "select activity::text as row from activity union all select connector_fields::text from connector_fields union all select connections::text from connections",
   );
   const stored = rows.map(({ row }) => row).join("\n");
   for (const text of privateText) expect(stored).not.toContain(text);

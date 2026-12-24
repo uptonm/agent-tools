@@ -22,6 +22,7 @@ import {
   createOwnServerConnector,
   startFakeOAuth,
 } from "./fake-oauth";
+import { toSettings } from "./local-stack";
 import { startPostgres } from "./postgres";
 
 // The hosted app's OAuth, on a real Postgres. Only the service and the browser are fakes.
@@ -55,13 +56,12 @@ let app: Awaited<ReturnType<typeof loadApp>>;
 async function loadApp() {
   const { oauth } = await import("../apps/mcp/connect/oauth");
   const { toolContext } = await import("../apps/mcp/tool-context");
-  const { saveServerApp } = await import("../apps/mcp/db/server-apps");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { changesFor } = await import("../apps/mcp/connect/new-settings");
   const { db } = await import("../apps/mcp/db/client");
   const { saveHomeBox, findHomeBox } = await import("../apps/mcp/db/home-box");
   return {
-    ...{ oauth, toolContext, saveServerApp, changeFields, changesFor, db },
+    ...{ oauth, toolContext, changeFields, changesFor, db },
     ...{ saveHomeBox, findHomeBox },
   };
 }
@@ -101,12 +101,17 @@ afterAll(async () => {
 
 beforeEach(async () => {
   cookies.clear();
+  setCloudApp({ clientId: "", clientSecret: "" });
   host = "tools.example.com";
-  await database.query("truncate connections, server_apps, connector_fields");
+  await database.query("truncate connections, connector_fields");
   service?.stop();
   service = startFakeOAuth();
   cloud = createCloudConnector(service.url);
 });
+
+/** In the server's settings. */
+const setCloudApp = (values: { clientId: string; clientSecret: string }) =>
+  Object.assign(process.env, toSettings({ linear: values }));
 
 const read = (connector: Connector) =>
   app.toolContext(USER, connector).keys.read(USER, connector.service);
@@ -136,7 +141,7 @@ async function connect(connector: Connector) {
 }
 
 const connectCloud = async () => {
-  await app.saveServerApp("linear", service.app);
+  setCloudApp(service.app);
   await connect(cloud);
 };
 
@@ -145,9 +150,9 @@ const countConnections = async () =>
 
 test("signing in needs the state this browser got, and gives tools only an access token", async () => {
   expect(await errorOf(app.oauth.start(USER, cloud))).toStartWith(
-    "missing_key: This server has no Example app yet.",
+    "missing_key: Example isn't available on this server.",
   );
-  await app.saveServerApp("linear", service.app);
+  setCloudApp(service.app);
   expect(await errorOf(read(cloud))).toBe(
     "missing_key: Example isn't connected. Connect it on the Connectors page.",
   );
@@ -208,7 +213,7 @@ test("a key from before the button works until the user connects", async () => {
   await saveField("linear", "team", "ENG");
   const old = { apiKey: "old-key", team: "ENG" };
   expect(await read(cloud)).toEqual(old);
-  await app.saveServerApp("linear", service.app);
+  setCloudApp(service.app);
   expect(await read(cloud)).toEqual(old);
   await connect(cloud);
   expect(await read(cloud)).not.toHaveProperty("apiKey");

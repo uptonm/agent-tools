@@ -23,15 +23,11 @@ const PATH = "/connectors";
 const cookieOf = (service: string) => `sign-in-${service}`;
 
 /** Where this app lives, as the browser sees it. */
-export async function appAddress(): Promise<string> {
+async function appAddress(): Promise<string> {
   const incoming = await headers();
   const protocol = incoming.get("x-forwarded-proto") ?? "https";
   return `${protocol}://${incoming.get("host")}`;
 }
-
-/** Where every service sends the browser back to. */
-export const callbackOf = (home: string, service: string) =>
-  `${home}${PATH}/${service}/callback`;
 
 /** Not kept yet: call `keepPending` once the service's page is known. */
 export async function createPending(service: string): Promise<Pending> {
@@ -39,7 +35,7 @@ export async function createPending(service: string): Promise<Pending> {
     state: randomBytes(32).toString("base64url"),
     verifier: randomBytes(32).toString("base64url"),
     // The service only accepts an address that was registered with it.
-    redirectUri: callbackOf(await appAddress(), service),
+    redirectUri: `${await appAddress()}${PATH}/${service}/callback`,
   };
 }
 

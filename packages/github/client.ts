@@ -40,12 +40,6 @@ const graphqlSchema = z.object({
   errors: z.array(z.object({ type: z.string().optional() })).optional(),
 });
 
-const conversionSchema = z.object({
-  id: z.int(),
-  slug: z.string(),
-  pem: z.string(),
-});
-
 async function send(path: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(`${API}${path}`, {
@@ -229,12 +223,3 @@ export function createGithubClient(
 }
 
 export type GithubClient = ReturnType<typeof createGithubClient>;
-
-/** Swaps the one-time code from GitHub's manifest flow for the new App. Needs no sign-in. */
-export async function convertManifestCode(code: string) {
-  const path = `/app-manifests/${pathPart(code)}/conversions`;
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
-  const response = await send(path, { method: "POST", signal });
-  if (!response.ok) throw refusedError(response, "new App for that code", {});
-  return readJson(response, conversionSchema);
-}

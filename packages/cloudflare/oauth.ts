@@ -25,7 +25,7 @@ const tokensSchema = z.object({
 const refusalSchema = z.object({ error: z.string() });
 
 const WRONG_CLIENT =
-  "Cloudflare refused this server's client ID or client secret. Check both on Server setup, and that the client's token authentication method is Client Secret Basic.";
+  "Cloudflare refused this server's client ID or client secret. Check both, and that the client's token authentication method is Client Secret Basic.";
 
 /** RFC 6749 wants both parts encoded as in a form first. */
 function basicAuth({ clientId = "", clientSecret = "" }: Values): string {
@@ -208,7 +208,7 @@ export async function checkClient(app: Values): Promise<void> {
   if ("refusal" in answer && answer.refusal === "unauthorized_client") {
     throw new ToolError(
       "invalid_input",
-      "This client can't stay signed in. Add the grant type Refresh Token to it on Cloudflare, then save again.",
+      "This client can't stay signed in. Add the grant type Refresh Token to it on Cloudflare.",
     );
   }
 }

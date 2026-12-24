@@ -1,11 +1,10 @@
 import { z } from "zod";
-import type { ConnectorFields } from "./connector";
 
 /**
  * Connecting a service with one button. Three kinds of values are involved:
  *
  * - The server's app is what identifies agent-tools to the service. There is
- *   one for the whole server, and only the owner sets it, on Server setup.
+ *   one for the whole server, set where it's deployed. No page asks for it.
  * - A connection is what one user approved on the service's own page. Nobody
  *   types it in.
  * - Settings are the connector's `fields`, per user. Nearly always optional.
@@ -15,49 +14,15 @@ import type { ConnectorFields } from "./connector";
 export type Values = Readonly<Record<string, string>>;
 
 export interface ServerApp {
-  /** What Server setup asks for. None of it is ever shown again. */
-  readonly fields: ConnectorFields;
+  /** The names of its values. Each is a setting of the hosted app: `clientId` of Linear's is `LINEAR_CLIENT_ID`. */
+  readonly fields: readonly string[];
   /** The fields that the tools' own client needs. Tools never get the others. */
   readonly forTools: readonly string[];
-  /** How the owner makes the app, as Server setup shows it. */
-  steps(addresses: AppAddresses): readonly SetupStep[];
-  /** Throws a ToolError unless the service accepts these. Nothing is saved before that. */
+  /**
+   * Asks the service whether these are right, before a deploy goes live.
+   * Throws a ToolError when they aren't: `unauthorized` or `invalid_input`.
+   */
   check(app: Values): Promise<void>;
-  /** Set when the service can make the app itself, from a form that the owner sends it. */
-  readonly creation?: AppCreation;
-}
-
-/** What a service may want to know about this server. */
-export interface AppAddresses {
-  /** Where the hosted app lives. */
-  readonly home: string;
-  /** Where the service goes once a user has connected: the callback, or redirect address. */
-  readonly connected: string;
-}
-
-/** One thing to do at the service. */
-export interface SetupStep {
-  readonly text: string;
-  /** Where to do it. */
-  readonly link?: string;
-  /** What to enter there. Gets a copy button. */
-  readonly copy?: string;
-  /** Whether it shows a secret, or needs one. The owner can hand the other steps to somebody else. */
-  readonly hasSecret: boolean;
-}
-
-export interface AppCreation {
-  /** Where the form goes, and what's in it. */
-  form(
-    addresses: AppAddresses & {
-      /** Where the service goes with a one-time code once the app is made. */
-      created: string;
-      /** Must come back unchanged. */
-      state: string;
-    },
-  ): { action: string; inputs: Values };
-  /** Swaps the one-time code for the new app. */
-  claim(code: string): Promise<Values>;
 }
 
 /** What a browser brings back from the service's page, once its state was checked. */

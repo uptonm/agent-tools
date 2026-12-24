@@ -39,7 +39,7 @@ async function findAndSave(
   connector: Connector,
   answer?: Answer,
 ): Promise<boolean> {
-  const app = await serverAppOf(connector);
+  const app = serverAppOf(connector);
   const found = await appOf(connector).find(app, answer);
   if (found) await saveConnection(userId, connector.service, found);
   return found !== undefined;
@@ -50,7 +50,7 @@ export const installed: Way = {
     if (await findAndSave(userId, connector)) return null;
     const { service } = connector;
     const pending = await createPending(service);
-    const app = await serverAppOf(connector);
+    const app = serverAppOf(connector);
     const page = await appOf(connector).installPage(app, pending);
     await keepPending(userId, service, pending, MINUTES_TO_INSTALL);
     return page;

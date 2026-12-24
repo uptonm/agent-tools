@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import type { Connector } from "@agent-tools/internal";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,11 +6,12 @@ import { attempt } from "../../attempt";
 import { requireOwner } from "../../auth/clerk";
 import { wayOf } from "../../connect/connect";
 import { pickUpConnection } from "../../connect/installed";
+import { hasServerApp } from "../../connect/saved";
 import type { Way } from "../../connect/way";
 import { listConnections } from "../../db/connections";
 import { listSavedFields, neonKeyStore } from "../../db/key-store";
-import { listServerApps } from "../../db/server-apps";
 import { canFind } from "../../home-box/find";
+import { offeredConnectors } from "../../offered";
 import { ConnectedApp } from "./connected-app";
 import { connectorIn } from "./connector-in";
 import { readDraft } from "./draft";
@@ -82,14 +82,14 @@ export default async function Connectors({
   const search = await searchParams;
   const notice = readNotice(userId, search.notice);
   const anyDraft = readDraft(userId, search.draft);
-  await Promise.all(connectors.map((each) => pickUpConnection(userId, each)));
-  const [saved, connected, apps] = await Promise.all([
+  const offered = await offeredConnectors(userId);
+  await Promise.all(offered.map((each) => pickUpConnection(userId, each)));
+  const [saved, connected] = await Promise.all([
     listSavedFields(userId),
     listConnections(userId),
-    listServerApps(),
   ]);
   const rows = await Promise.all(
-    connectors.map(async (connector) => ({
+    offered.map(async (connector) => ({
       connector,
       draft: anyDraft?.service === connector.service ? anyDraft : undefined,
       settings: await readSettings(userId, connector),
@@ -115,9 +115,7 @@ export default async function Connectors({
                 connector={connector}
                 connection={connector.connection}
                 userId={userId}
-                hasApp={
-                  !connector.connection.app || apps.has(connector.service)
-                }
+                canConnect={hasServerApp(connector)}
                 isConnected={connected.has(connector.service)}
                 hasOldKey={
                   connector.connection.oldFields?.every((field) =>

@@ -25,6 +25,7 @@ import { OWNER } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { ASSISTANT_TOKEN, startFakeHomeAssistant } from "./fake-home-assistant";
 import { ACCESS, REFRESH } from "./fake-home-assistant-sign-in";
+import { LINEAR_APP } from "./fake-linear-sign-in";
 import { FAKE_SUBNET, startFakeSonos } from "./fake-sonos";
 import { HOME_LAB_CASES } from "./home-lab-cases";
 import { startLocalStack } from "./local-stack";
@@ -128,7 +129,7 @@ const refusal = (refused: string) => ({
 });
 
 beforeAll(async () => {
-  stack = await startLocalStack();
+  stack = await startLocalStack({ linear: LINEAR_APP });
   database = new Pool({ connectionString: stack.databaseUrl });
   clients = await createClients(stack);
   assistant = startFakeHomeAssistant();
@@ -559,7 +560,7 @@ test("the page warns when Cloudflare Access was taken away", async () => {
 });
 
 test("offline: home lab calls fail fast and clearly, and the rest works", async () => {
-  await clients.setUpLinear(createBrowser(OWNER));
+  await clients.connectLinear(createBrowser(OWNER));
   const failFast = async () => {
     const startedAt = performance.now();
     const { stderr, exitCode } = await getConfig();

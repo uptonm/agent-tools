@@ -1,14 +1,11 @@
 export { attempt } from "./attempt";
 export {
   type Answer,
-  type AppAddresses,
-  type AppCreation,
   type Connection,
   type InstalledApp,
   type OAuthClient,
   type OAuthSignIn,
   type ServerApp,
-  type SetupStep,
   type Tokens,
   tokensSchema,
   type Values,

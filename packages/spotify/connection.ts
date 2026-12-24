@@ -24,27 +24,8 @@ export const connection: OAuthSignIn = {
   oldFields: ["clientId", "clientSecret"],
 
   app: {
-    fields: appFields,
+    fields: Object.keys(appFields),
     forTools: [],
-
-    steps: ({ connected }) => [
-      {
-        text: "Pick your app. Or select Create app and tick Web API, which accepts Spotify's developer terms and needs Spotify Premium.",
-        link: "https://developer.spotify.com/dashboard",
-        hasSecret: false,
-      },
-      {
-        text: "In the app's settings, select Edit, add this under Redirect URIs, and save.",
-        copy: connected,
-        hasSecret: false,
-      },
-      { text: "On the same page, copy the client ID.", hasSecret: false },
-      {
-        text: "On the same page, select View client secret and copy it.",
-        hasSecret: true,
-      },
-      { text: "Enter both here.", hasSecret: true },
-    ],
 
     async check(app) {
       await appOf(app).signInAsApp();

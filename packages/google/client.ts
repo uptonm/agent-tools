@@ -94,7 +94,7 @@ function explainOAuth(body: unknown): ToolError | undefined {
     case "unauthorized_client":
       return new ToolError(
         "unauthorized",
-        "Google rejected this server's client ID or secret. The owner can replace them on the Server setup page.",
+        "Google rejected this server's client ID or secret. The owner replaces them where it's deployed.",
       );
     default:
       return undefined;

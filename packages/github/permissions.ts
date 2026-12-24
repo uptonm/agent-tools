@@ -12,11 +12,6 @@ const LABELS = {
 const labelOf = (name: string) =>
   Object.entries(LABELS).find(([key]) => key === name)?.[1] ?? name;
 
-/** What a new App asks for. */
-export const PERMISSIONS = Object.fromEntries(
-  Object.keys(LABELS).map((name) => [name, "read"]),
-);
-
 /** `granted` is GitHub's own list, such as `{ contents: "read" }`. */
 export function missingPermissions(granted: Record<string, string>): string[] {
   return Object.keys(LABELS)

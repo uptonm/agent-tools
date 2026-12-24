@@ -4,7 +4,7 @@ import { Pool } from "pg";
 import { createClients, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { idOf, SAAS_SECRET, SCIM_PASSWORD } from "./fake-cloudflare-data";
-import { Refusal } from "./fake-cloudflare-server";
+import { CLOUDFLARE_CLIENT, Refusal } from "./fake-cloudflare-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** Cloudflare from an empty server to every tool: its client, the Connect button, the CLI and MCP. */
@@ -16,7 +16,7 @@ let clients: Awaited<ReturnType<typeof createClients>>;
 type Browser = ReturnType<typeof clients.createBrowser>;
 
 beforeAll(async () => {
-  stack = await startLocalStack();
+  stack = await startLocalStack({ cloudflare: CLOUDFLARE_CLIENT });
   clients = await createClients(stack);
   database = new Pool({ connectionString: stack.databaseUrl });
 }, 120_000);
@@ -28,23 +28,12 @@ afterAll(async () => {
 
 beforeEach(async () => {
   stack.cloudflare.reset();
-  await database.query("delete from server_apps");
   await database.query("delete from connections");
   await database.query("delete from activity");
 });
 
 const seeAt = async (browser: Browser, path = "/connectors") =>
   visible(await (await browser.open(path)).text());
-
-async function saveClient(browser: Browser, change: object = {}) {
-  const { clientId, clientSecret } = stack.cloudflare.app;
-  const { response } = await browser.submit(
-    "/server-setup",
-    'value="cloudflare"',
-    { clientId, clientSecret, ...change },
-  );
-  return visible(await response.text());
-}
 
 /** Opens one address of ours, and returns the page it leads to. */
 async function follow(browser: Browser, url: URL) {
@@ -57,7 +46,6 @@ const pressConnect = (browser: Browser) =>
   clients.pressConnect(browser, "Cloudflare");
 
 async function connect(browser: Browser) {
-  await saveClient(browser);
   const page = await pressConnect(browser);
   return follow(browser, stack.cloudflare.approve(page));
 }
@@ -65,16 +53,8 @@ async function connect(browser: Browser) {
 const savedConnection = async () =>
   (await database.query("select * from connections")).rows[0];
 
-test("from Server setup to connected, and Disconnect ends the sign-in at Cloudflare", async () => {
+test("Connect, and Disconnect ends the sign-in at Cloudflare", async () => {
   const browser = clients.createBrowser(OWNER);
-  const setup = await seeAt(browser, "/server-setup");
-  expect(setup).toContain(`${stack.app}/connectors/cloudflare/callback`);
-  expect(setup).toContain("Zone Read; DNS Write; Cloudflare Tunnel Read;");
-
-  expect(await saveClient(browser, { clientSecret: "wrong" })).toContain(
-    "Not saved. Cloudflare refused this server's client ID or client secret.",
-  );
-  await saveClient(browser);
   const page = await pressConnect(browser);
   expect(page.origin).toBe("https://dash.cloudflare.com");
   const back = stack.cloudflare.approve(page);
@@ -101,7 +81,6 @@ test("from Server setup to connected, and Disconnect ends the sign-in at Cloudfl
 
 test("a sign-in that this browser didn't start, or that lacks a permission, isn't kept", async () => {
   const browser = clients.createBrowser(OWNER);
-  await saveClient(browser);
   const other = clients.createBrowser(OWNER);
   const elsewhere = stack.cloudflare.approve(await pressConnect(browser));
   expect(await follow(other, elsewhere)).toContain("was not started here");

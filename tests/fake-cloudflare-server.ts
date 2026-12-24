@@ -59,10 +59,15 @@ class List {
 
 const ADDRESSES = ["A", "AAAA", "CNAME"];
 
+/** This server's OAuth client. */
+export const CLOUDFLARE_CLIENT = {
+  clientId: "cloudflare-client",
+  clientSecret: secret("client-secret"),
+};
+
 export function startFakeCloudflareApi() {
   const app = {
-    clientId: "cloudflare-client",
-    clientSecret: secret("client-secret"),
+    ...CLOUDFLARE_CLIENT,
     grantTypes: ["authorization_code", "refresh_token"],
   };
   const codes = new Map<
