@@ -35,7 +35,7 @@ const OUTCOMES: Record<
     short: "Ran out of time",
   },
   cancelled: {
-    text: "This can't run any more, because the agent's access or the service's connection changed since. Nothing was changed.",
+    text: "This can't run any more, because the agent's access, the service's connection or the tool changed since. Nothing was changed.",
     tone: "neutral",
     short: "Couldn't run any more",
   },

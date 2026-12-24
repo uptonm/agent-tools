@@ -1,6 +1,7 @@
 import type { Connector, Tool } from "@agent-tools/internal";
 import { callOnHomeBox } from "./home-box/call";
 import { offeredConnectors } from "./offered";
+import { markOutside } from "./outside-text";
 import { toolContext } from "./tool-context";
 
 export interface FoundTool {
@@ -22,13 +23,15 @@ export function findToolIn(
 export const findTool = async (userId: string, name: string) =>
   findToolIn(await offeredConnectors(userId), name);
 
-/** Runs a tool, whoever asks. Only for callTool, and for what the owner approved. */
+/** Runs a tool, whoever asks, and marks its answer. Only for callTool, and for what the owner approved. */
 export async function runTool(
   userId: string,
   { connector, tool }: FoundTool,
   input: unknown,
 ): Promise<unknown> {
-  return connector.runsOn === "home-box"
-    ? callOnHomeBox(userId, connector, tool, input)
-    : tool.run(input, toolContext(userId, connector));
+  const output =
+    connector.runsOn === "home-box"
+      ? await callOnHomeBox(userId, connector, tool, input)
+      : await tool.run(input, toolContext(userId, connector));
+  return markOutside(output);
 }

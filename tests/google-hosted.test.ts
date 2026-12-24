@@ -326,11 +326,11 @@ test("every tool gives the same answer through the compiled CLI and MCP", async 
     });
     expect(filter.action.addLabelIds).toEqual([label.id]);
     const { id } = filter;
-    expect(await call("gmail_delete_filter", { id })).toEqual({
+    expect(await call("gmail_delete_filter", { id })).toMatchObject({
       deleted: true,
       id,
     });
-    expect(await call("gmail_delete_label", { id: label.id })).toEqual({
+    expect(await call("gmail_delete_label", { id: label.id })).toMatchObject({
       deleted: true,
       id: label.id,
     });

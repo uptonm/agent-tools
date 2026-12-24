@@ -1,19 +1,13 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { codeOf } from "./trace";
 
 /** How long the caller's answer waits for one try. */
 const PATIENCE_MS = 5_000;
 const BETWEEN_TRIES_MS = 500;
 
-/** Only a code, such as Postgres's `22021`. The message holds the values that were to be saved. */
-function codeOf(error: unknown): string {
-  const { code, cause } = Object(error);
-  if (typeof code === "string") return code;
-  return cause ? codeOf(cause) : "no code";
-}
-
 async function giveUp(): Promise<never> {
   await sleep(PATIENCE_MS, undefined, { ref: false });
-  throw Object.assign(new Error("It takes too long."), { code: "too slow" });
+  throw Object.assign(new Error("It takes too long."), { code: "TOO_SLOW" });
 }
 
 /**

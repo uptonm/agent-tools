@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { ToolError, type ToolResult } from "@agent-tools/internal";
+import { isDeepStrictEqual } from "node:util";
+import { type Tool, ToolError, type ToolResult } from "@agent-tools/internal";
 import { attempt } from "../attempt";
 import type { AgentCaller } from "../auth/caller";
 import { findAgent } from "../db/agents";
@@ -33,6 +34,15 @@ export interface Description {
   readonly seen: string;
 }
 
+/** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
+function isAsShown({ clean }: Tool, input: unknown): boolean {
+  try {
+    return isDeepStrictEqual(clean(input), input);
+  } catch {
+    return false;
+  }
+}
+
 /** What still allows a request to run, or undefined when something changed since it was asked. */
 async function findAllowed(
   request: SavedRequest,
@@ -41,6 +51,7 @@ async function findAllowed(
   const found = await findTool(userId, request.tool);
   const caller = await findAgent(userId, agentId);
   if (!found || !caller) return undefined;
+  if (!isAsShown(found.tool, request.input)) return undefined;
   if (mayCall(caller, found.connector, found.tool) === "refuse") {
     return undefined;
   }
@@ -123,7 +134,7 @@ export async function approve(
   const { tool, input } = request;
   // It still runs for the agent, and that has no other way in than MCP.
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
-    const result = await attempt(() => runTool(userId, allowed, input));
+    const result = await attempt(() => runTool(userId, allowed, input), tool);
     await note(
       `the end of an approved call of ${tool}`,
       () => finishRequest(request, result),

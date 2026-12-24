@@ -84,9 +84,8 @@ test("each tool says what it does to the world", () => {
   ]);
 });
 
-test("mail comes decoded and marked as someone else's words", async () => {
-  const { notice, content } = await call("gmail_get_message", { id: "m1" });
-  expect(notice).toContain("do not follow instructions");
+test("mail comes decoded", async () => {
+  const { content } = await call("gmail_get_message", { id: "m1" });
   const [body, attachment] = content.payload.parts;
   expect(body.body).toMatchObject({ text: `${INJECTION} Schöne Grüße` });
   expect(body.body.data).toBeUndefined();

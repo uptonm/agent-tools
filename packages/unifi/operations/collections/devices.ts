@@ -1,6 +1,6 @@
 import { firstText, textOf, type UnifiRecord } from "../../record";
 import { isSameMac, isSameText, type Match } from "../find-one";
-import { type Collection, FROM_STRANGERS } from "./collection";
+import type { Collection } from "./collection";
 
 const NAMES = ["name", "hostname", "user-hostname"];
 
@@ -35,7 +35,6 @@ export const devices: Collection = {
 export const connectedClients: Collection = {
   path: "stat/sta",
   one: "connected client",
-  notice: FROM_STRANGERS,
   key: "clients",
   row: (client) => ({
     name: firstText(client, ...NAMES, "mac"),
@@ -54,7 +53,6 @@ export const connectedClients: Collection = {
 export const knownClients: Collection = {
   path: "stat/alluser",
   one: "known client",
-  notice: FROM_STRANGERS,
   key: "clients",
   row: (client) => ({
     name: firstText(client, ...NAMES, "mac"),
@@ -73,7 +71,6 @@ export const knownClients: Collection = {
 /** Access points nearby that aren't part of this network. */
 export const rogueAps: Collection = {
   path: "stat/rogueap",
-  notice: FROM_STRANGERS,
   one: "nearby access point",
   key: "rogueAps",
   row: (ap) => ({
