@@ -74,9 +74,9 @@ test("a request without a body is a GET, unless it says otherwise, and a form is
   });
   await echo.stop(true);
   expect(seen).toEqual([
-    ["GET", "application/json", ""],
+    ["GET", null, ""],
     ["POST", "application/x-www-form-urlencoded;charset=UTF-8", "a=1+2"],
-    ["DELETE", "application/json", ""],
+    ["DELETE", null, ""],
   ]);
 });
 

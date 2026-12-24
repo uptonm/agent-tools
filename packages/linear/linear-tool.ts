@@ -36,5 +36,5 @@ export function definePreviewedTool<Input extends z.ZodObject>(
     preview: async (input, context) =>
       definition.preview(input, await connect(context)),
     run: withLinear(definition),
-  });
+  } satisfies PreviewedTool<Input>);
 }

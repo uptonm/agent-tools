@@ -172,8 +172,17 @@ test("every tool has one level, and only Google's have three", () => {
  */
 const WITHOUT_ASKING = [
   "assistant_control_light",
+  "linear_archive_issue",
+  "linear_attach_link",
   "linear_comment_on_issue",
+  "linear_create_document",
   "linear_create_issue",
+  "linear_create_label",
+  "linear_create_project",
+  "linear_link_issues",
+  "linear_restore_issue",
+  "linear_update_comment",
+  "linear_update_document",
   "linear_update_issue",
   "linear_update_project",
   "sonos_clear_queue",
