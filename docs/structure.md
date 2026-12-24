@@ -54,6 +54,7 @@ New adapters: `packages/t3-code`, and `packages/file-store` once it's settled wh
 - **`may-call.ts` stays the only place that decides.** It gets one more input: the levels of the agents whose messages the caller has read for its task.
 - **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
 - **The loose files in `apps/mcp` go into two folders,** `calls` and `server`, and `schema.ts` becomes one file for each module. Nothing else changes in that step. It comes first, because it touches what everybody touches.
+- **One way to plan a change, in `packages/internal/plan.ts`.** Four threads each wrote their own this week, for Cloudflare, UniFi, Vercel with GitHub, and the rest. They become one in that same step.
 
 ## A decision isn't an approval
 
