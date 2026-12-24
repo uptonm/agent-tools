@@ -22,13 +22,15 @@ export function startFakeConsole(
     async fetch(request) {
       const { pathname, search } = new URL(request.url);
       const isProtect = pathname.startsWith("/proxy/protect/");
+      // The console's own, but only Protect's stand-in has a user there.
+      const isSignIn = pathname.startsWith("/api/auth/");
       const headers = new Headers(request.headers);
       const key = headers.get("x-api-key");
       if (key && isProtect) state.keysForProtect.push(key);
       if (state.keysOpenBoth && (key === UNIFI_KEY || key === PROTECT_KEY)) {
         headers.set("x-api-key", isProtect ? PROTECT_KEY : UNIFI_KEY);
       }
-      const { address } = isProtect ? protect : unifi;
+      const { address } = isProtect || isSignIn ? protect : unifi;
       return fetch(`${address}${pathname}${search}`, {
         method: request.method,
         headers,

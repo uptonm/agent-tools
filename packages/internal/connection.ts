@@ -175,7 +175,7 @@ export interface PasswordSignIn extends Shared {
   readonly without?: {
     /** The settings it takes. */
     readonly fields: readonly string[];
-    /** What that is: "its public status page". */
+    /** What that is: "its status page". */
     readonly what: string;
   };
   /** `entered` has what `asks` names. Or the `code`, together with what `goesOn` was. */

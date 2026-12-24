@@ -317,7 +317,7 @@ test("Uptime Kuma without an account shows its public page, and more after a sig
   expect(await savedFields()).toEqual([]);
   const less = await submit(ONLY, { statusPage: KUMA_SLUG }, wrong.path);
   expect(less.text).toContain("Uptime Kuma is connected");
-  expect(less.text).toContain("Agents only see its public status page now.");
+  expect(less.text).toContain("Agents only see its status page now.");
   expect(await savedFields()).toEqual(["address", "statusPage"]);
   const summary = async () =>
     JSON.parse((await laptop.run("uptime-kuma", "get-summary")).stdout);

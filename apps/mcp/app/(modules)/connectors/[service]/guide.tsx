@@ -171,7 +171,7 @@ function Find({ connector, draft, sealed, settings, shared }: Props) {
                 </SubmitButton>
               </form>
             )}
-            <form action={search}>
+            <form action={search} className={styles.found}>
               <input type="hidden" name="service" value={service} />
               <SubmitButton
                 size="lg"
