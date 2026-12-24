@@ -89,6 +89,7 @@ export {
   makeSure,
 } from "./recognise";
 export { seal, unseal } from "./seal";
+export { soundTypeOf } from "./sound-type";
 export {
   defineTool,
   type PreviewedTool,

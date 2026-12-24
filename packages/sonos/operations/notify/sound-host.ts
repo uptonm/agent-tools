@@ -2,9 +2,8 @@ import { randomBytes } from "node:crypto";
 import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { ToolError } from "@agent-tools/internal";
+import { soundTypeOf, ToolError } from "@agent-tools/internal";
 import type { Address } from "../../client";
-import { soundTypeOf } from "./sound-type";
 
 export interface HostedSound {
   /** Where the speaker finds it. */
@@ -33,7 +32,14 @@ export async function hostSound(
   bytes: Uint8Array,
   speaker: Address,
 ): Promise<HostedSound> {
-  const { mimeType, extension } = soundTypeOf(bytes);
+  const type = soundTypeOf(bytes);
+  if (!type) {
+    throw new ToolError(
+      "invalid_input",
+      "The file is not an MP3, M4A, AAC, WAV, AIFF, FLAC or Ogg sound.",
+    );
+  }
+  const { mimeType, extension } = type;
   const path = `/${randomBytes(16).toString("hex")}.${extension}`;
   const server = createServer((request, response) => {
     const caller = request.socket.remoteAddress?.replace("::ffff:", "");

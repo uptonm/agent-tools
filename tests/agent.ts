@@ -1,0 +1,58 @@
+import { randomUUID } from "node:crypto";
+import type { Service } from "@agent-tools/internal";
+import type { Pool } from "pg";
+import { OWNER } from "./fake-clerk";
+import { rerouteCloudflare } from "./fake-cloudflare-api";
+import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
+
+/**
+ * Agents that have to ask before they change something. They can't sign in
+ * yet, so their calls run through the app's own code in this process, on the
+ * stack's database and with its settings and `apps`. What the owner approves
+ * runs in the stack's server.
+ */
+export async function createAgents(
+  stack: LocalStack,
+  database: Pool,
+  apps: ServiceApps = {},
+) {
+  Object.assign(process.env, stack.env, toSettings(apps));
+  rerouteCloudflare(stack.cloudflare.url);
+  const { callTool } = await import("../apps/mcp/call-tool");
+  const { getAnswer } = await import("../apps/mcp/approvals/answer");
+  const { findAgent, setLevel } = await import("../apps/mcp/db/agents");
+  const { db } = await import("../apps/mcp/db/client");
+  // It's still open when the stack's Postgres stops.
+  db().$client.on("error", () => {});
+
+  return async function addAgent(
+    services: Service[],
+    { name = "Muse", returnsTo = "https://agent.example/callback" } = {},
+  ) {
+    const { rows } = await database.query(
+      "insert into agents (user_id, client_id, name, returns_to) values ($1, $2, $3, $4) returning id",
+      [OWNER, randomUUID(), name, returnsTo],
+    );
+    const { id } = rows[0];
+    for (const service of services) await setLevel(OWNER, id, service, "ask");
+
+    async function caller() {
+      const agent = await findAgent(OWNER, id);
+      if (!agent) throw new Error("It's disconnected.");
+      return agent;
+    }
+    return {
+      call: async (tool: string, input: object) =>
+        callTool(await caller(), tool, { ...input, confirm: true }),
+      /** Calls a tool that has to be approved. Returns the request's ID. */
+      async ask(tool: string, input: object): Promise<string> {
+        const result = await this.call(tool, input);
+        const message = result.ok ? "It ran." : result.error.message;
+        const [request] = message.match(/[0-9a-f-]{36}/) ?? [];
+        if (!request) throw new Error(message);
+        return request;
+      },
+      answer: async (request: string) => getAnswer(await caller(), { request }),
+    };
+  };
+}

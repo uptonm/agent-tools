@@ -51,3 +51,18 @@ code {
   white-space: pre-wrap;
   vertical-align: top;
 }
+
+dd {
+  margin: 0 0 8px;
+}
+
+/* Far enough apart, and large enough, for a thumb. */
+.decision {
+  display: flex;
+  gap: 32px;
+}
+
+.decision button {
+  min-width: 110px;
+  min-height: 44px;
+}

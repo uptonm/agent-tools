@@ -1,5 +1,3 @@
-import { ToolError } from "@agent-tools/internal";
-
 export interface SoundType {
   mimeType: string;
   extension: string;
@@ -10,8 +8,8 @@ const type = (mimeType: string, extension: string): SoundType => ({
   extension,
 });
 
-/** Tells from the first bytes, because only those arrive and not the file's name. */
-export function soundTypeOf(bytes: Uint8Array): SoundType {
+/** Tells from the first bytes, because only those arrive and not the file's name. Undefined when it's no sound. */
+export function soundTypeOf(bytes: Uint8Array): SoundType | undefined {
   const start = Buffer.from(bytes.subarray(0, 64)).toString("latin1");
   const [first = 0, second = 0] = bytes;
   if (start.startsWith("ID3")) return type("audio/mpeg", "mp3");
@@ -31,8 +29,4 @@ export function soundTypeOf(bytes: Uint8Array): SoundType {
   if (first === 0xff && (second & 0xe0) === 0xe0) {
     return type("audio/mpeg", "mp3");
   }
-  throw new ToolError(
-    "invalid_input",
-    "The file is not an MP3, M4A, AAC, WAV, AIFF, FLAC or Ogg sound.",
-  );
 }

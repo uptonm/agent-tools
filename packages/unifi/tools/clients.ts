@@ -71,7 +71,8 @@ export const clientTools = [
         .optional()
         .describe("How long for. The site's own limit applies when missing."),
     }),
-    action: ({ client }) => `authorize ${client} as a guest`,
+    action: ({ client, minutes }) =>
+      `authorize ${client} as a guest for ${minutes ? `${minutes} minutes` : "as long as the site allows"}`,
     run: (input, client) => authorizeGuest(client, input.client, input.minutes),
   }),
   defineUnifiTool({

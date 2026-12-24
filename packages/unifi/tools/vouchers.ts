@@ -48,8 +48,8 @@ export const voucherTools = [
         .optional()
         .describe("How many people can use each. No limit when missing."),
     }),
-    action: ({ count, minutes }) =>
-      `create ${count} guest voucher(s) for ${minutes} minutes`,
+    action: ({ count, minutes, guests }) =>
+      `create ${count} guest voucher(s) for ${minutes} minutes, each for ${guests ?? "any number of"} guest(s)`,
     run: ({ guests, ...input }, client) =>
       createVouchers(client, { ...input, guests }),
   }),

@@ -3,14 +3,16 @@ import type { ReactNode } from "react";
 /** Longer than this is folded, so what comes after stays in reach. */
 const SHOWN_CHARACTERS = 600;
 const SHOWN_LINES = 12;
+/** Longer than this isn't sent at all, so nobody can make a page too large to open. */
+const MOST_CHARACTERS = 20_000;
 
 /**
  * What can fool a reader: characters that nobody can see or that turn the text
- * around, marks stacked on one letter, and gaps wide enough to hide what
+ * around, marks stacked on one letter or striking it out, and gaps wide enough to hide what
  * follows. Emoji come first, because some hold such characters.
  */
 const PARTS =
-  /(?<emoji>\p{RGI_Emoji})|(?<hidden>[[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]--[\n\t]]+)|(?<stacked>\p{M}{5,})|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})/gv;
+  /(?<emoji>\p{RGI_Emoji})|(?<hidden>[[\p{C}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]--[\n\t]]+)|(?<stacked>\p{M}{5,}|[\u0334-\u0338\u20D2\u20D3\u20E5\u20EB]+)|(?<spaces>[\p{Zs}\t]{20,})|(?<lines>\n(?:[\p{Zs}\t]*\n){4,})/gv;
 
 const count = (many: number, one: string) =>
   `${many.toLocaleString("en")} ${one}${many === 1 ? "" : "s"}`;
@@ -51,7 +53,7 @@ function markUp(text: string): ReactNode[] {
   return [...nodes, text.slice(end)];
 }
 
-/** Where to fold: after so many characters or lines, and never inside a character. */
+/** Where long text is folded: after so many characters or lines, and never inside a character. */
 function foldAt(text: string): number {
   const start = Array.from(text.slice(0, SHOWN_CHARACTERS * 2))
     .slice(0, SHOWN_CHARACTERS)
@@ -59,15 +61,19 @@ function foldAt(text: string): number {
   return start.split("\n").slice(0, SHOWN_LINES).join("\n").length;
 }
 
+/** Whether some of the text is out of sight at first. */
+export const isFolded = (text: string) => foldAt(text) < text.length;
+
 /**
  * Text that somebody else wrote, such as an agent, in a box of its own. It
  * can't leave the box, hide a part of itself or become a link. Long text is
- * folded, and says how much more there is.
+ * folded, and says how much more there is. Very long text is cut, and says so.
  */
 export function Untrusted({ text }: { text: string }) {
   const lines = text.replaceAll("\r\n", "\n");
   const fold = foldAt(lines);
   const rest = lines.slice(fold);
+  const missing = rest.length - MOST_CHARACTERS;
   return (
     <div className="untrusted" dir="auto">
       {text === "" ? <mark>[empty]</mark> : markUp(lines.slice(0, fold))}
@@ -76,7 +82,10 @@ export function Untrusted({ text }: { text: string }) {
           <summary>
             Not all of it: {count(rest.length, "more character")}
           </summary>
-          {markUp(rest)}
+          {markUp(rest.slice(0, MOST_CHARACTERS))}
+          {missing > 0 && (
+            <mark>[{count(missing, "more character")}, too long to show]</mark>
+          )}
         </details>
       )}
     </div>

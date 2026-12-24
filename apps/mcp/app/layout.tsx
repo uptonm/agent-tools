@@ -13,6 +13,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <ClerkProvider>
           <nav>
             <strong>agent-tools</strong>
+            <Link href="/approvals">Approvals</Link>
             <Link href="/connectors">Connectors</Link>
             <Link href="/machines">Machines</Link>
             <Link href="/activity">Activity</Link>
