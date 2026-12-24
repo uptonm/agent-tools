@@ -132,6 +132,15 @@ body {
   }
 }
 
+/* The kit stops its elements, but not what's drawn before and after them, such as a switch's knob. */
+@media (prefers-reduced-motion: reduce) {
+  [class*="ls-"]::before,
+  [class*="ls-"]::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 /* Windows' high contrast replaces every background, and the kit's switch is made of them. */
 @media (forced-colors: active) {
   .ls-switch,
