@@ -6,7 +6,7 @@ import { serverAppOf } from "./connect/saved";
 const REPO = "uptonm/agent-tools";
 
 async function readNewest() {
-  const newest = await readRelease(await serverAppOf(github), REPO);
+  const newest = await readRelease(serverAppOf(github), REPO);
   const release = Number(newest.tag.match(/^v(\d+)$/)?.[1]);
   if (!release) {
     throw new ToolError("upstream", `${newest.tag} isn't a CLI release.`);

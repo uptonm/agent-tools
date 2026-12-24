@@ -64,10 +64,7 @@ beforeAll(async () => {
   const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
   githubApp = app;
   githubApp.isInstalled = true;
-  await clients.saveGithubApp(clients.createBrowser(OWNER), {
-    appId: String(app.id),
-    privateKey: pem,
-  });
+  await stack.deploy({ github: { appId: String(app.id), privateKey: pem } });
 }, 90_000);
 
 beforeEach(async () => {
