@@ -1,8 +1,9 @@
 import { type CatalogTool, ToolError } from "@agent-tools/internal";
 import { flagsOf, parseFlags } from "./args";
+import { fileBytes, saveFile } from "./files";
 import { callTool, getCatalog } from "./hosted-app";
 import { login } from "./login";
-import { readLogin, SIGNED_OUT } from "./saved-login";
+import { readLogin, type SavedLogin, SIGNED_OUT } from "./saved-login";
 
 /** `linear_list_my_issues` becomes `linear list-my-issues`. */
 function commandOf(tool: CatalogTool): string {
@@ -22,6 +23,16 @@ function help(catalog: CatalogTool[]): string {
     "  login [--app <address>]\n      Sign this machine in.",
     ...commands,
   ].join("\n");
+}
+
+async function callOrThrow(
+  login: SavedLogin,
+  tool: CatalogTool,
+  input: Record<string, unknown>,
+): Promise<unknown> {
+  const result = await callTool(login, tool.name, input);
+  if (!result.ok) throw new ToolError(result.error.code, result.error.message);
+  return result.output;
 }
 
 /** Prints the result of a command. Throws a ToolError when it fails. */
@@ -48,7 +59,14 @@ export async function run(argv: string[]): Promise<void> {
       `No such command.\n\n${help(catalog)}`,
     );
   }
-  const result = await callTool(saved, tool.name, parseFlags(tool, flags));
-  if (!result.ok) throw new ToolError(result.error.code, result.error.message);
-  console.log(JSON.stringify(result.output, null, 2));
+  const values = await parseFlags(tool, flags);
+  if (!tool.returnsFile) {
+    const output = await callOrThrow(saved, tool, values);
+    return console.log(JSON.stringify(output, null, 2));
+  }
+  const { out, stdout, ...input } = values;
+  const output = await callOrThrow(saved, tool, input);
+  if (stdout) return void (await Bun.write(Bun.stdout, fileBytes(output)));
+  const file = await saveFile(output, out?.toString());
+  console.log(JSON.stringify(file, null, 2));
 }

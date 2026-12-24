@@ -14,6 +14,8 @@ interface ToolDefinition<Input extends z.ZodObject> {
   readonly description: string;
   readonly effect: ToolEffect;
   readonly input: Input;
+  /** Set when `run` returns a `file`, made with `toolFile`. */
+  readonly returnsFile?: true;
   run(input: z.output<Input>, context: ToolContext): Promise<unknown>;
 }
 
@@ -22,6 +24,7 @@ export interface Tool {
   readonly name: string;
   readonly description: string;
   readonly effect: ToolEffect;
+  readonly returnsFile: boolean;
   readonly inputSchema: z.core.JSONSchema.ObjectSchema;
   run(input: unknown, context: ToolContext): Promise<unknown>;
 }
@@ -34,6 +37,7 @@ export function defineTool<Input extends z.ZodObject>(
     name,
     description,
     effect,
+    returnsFile: definition.returnsFile ?? false,
     inputSchema: {
       ...z.toJSONSchema(input, { io: "input" }),
       type: "object",

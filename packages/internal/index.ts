@@ -1,5 +1,11 @@
 export { ToolError, type ToolErrorCode } from "./errors";
 export {
+  checkFileSize,
+  fileInput,
+  fileOutputSchema,
+  toolFile,
+} from "./file";
+export {
   type CatalogTool,
   catalogSchema,
   cliSignInSchema,
