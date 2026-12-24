@@ -10,7 +10,9 @@ import {
   changedLines,
   compareLines,
 } from "../scripts/pull-request/coverage/compare";
-import { linesOf } from "../scripts/pull-request/coverage/lines";
+import { countIn } from "../scripts/pull-request/coverage/count";
+import { joinRuns, linesOf } from "../scripts/pull-request/coverage/lines";
+import { TEST } from "../scripts/pull-request/coverage/measure";
 import { rangesOf } from "../scripts/pull-request/coverage/write";
 import {
   anchorOf,
@@ -198,6 +200,55 @@ test("every page of the site is in the pictures", async () => {
   // These two only lead on to another page.
   expect(missing.toSorted()).toEqual(["/", "/connected"]);
   expect(new Set(PAGES.map(({ name }) => name)).size).toBe(PAGES.length);
+});
+
+test("what runs in a short test file counts, and what it starts counts too", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "count-"));
+  const write = (path: string, text: string) =>
+    Bun.write(join(folder, path), text);
+  await write(
+    "packages/one/index.ts",
+    `export function one(isBig: boolean) {
+  if (isBig) return "big";
+  return "small";
+}
+export const never = () => {
+  return 1;
+};
+`,
+  );
+  await write(
+    "packages/one/start.ts",
+    `import { one } from "./index";
+one(true);
+process.exit();
+`,
+  );
+  await write(
+    "one.test.ts",
+    `import { expect, test } from "bun:test";
+import { one } from "./packages/one/index";
+test("small", () => expect(one(false)).toBe("small"));
+test("big", () => {
+  expect(Bun.spawnSync(["bun", "packages/one/start.ts"]).success).toBe(true);
+});
+`,
+  );
+  const out = join(folder, "ran");
+  const files = await countIn(folder, out);
+  expect(Bun.spawnSync(TEST, { cwd: folder }).success).toBe(true);
+  const runs = [...new Bun.Glob("*.json").scanSync(out)].map((name) =>
+    Bun.file(join(out, name)).json(),
+  );
+  expect(runs).toHaveLength(2);
+  const path = "packages/one/index.ts";
+  const { text = "", map } = files[path] ?? {};
+  const ran = joinRuns(await Promise.all(runs)).get(path);
+  expect(map && ran && linesOf(text, map, ran)).toEqual({
+    tested: [2, 3],
+    untested: [6],
+  });
+  await rm(folder, { recursive: true });
 });
 
 test("chance is taken out, and nothing else", () => {

@@ -27,6 +27,8 @@ export type Ran = Record<string, [statements: string[], branches: string[]]>;
 function record(folder: string) {
   const all = globalThis as {
     isRecording?: boolean;
+    /** For save-each.ts. */
+    saveWhatRan?: () => void;
     __coverage__?: Record<
       string,
       { s: Record<string, number>; b: Record<string, number[]> }
@@ -67,6 +69,7 @@ function record(folder: string) {
       // A test can keep a process from writing files. That's no reason to end it.
     }
   };
+  all.saveWhatRan = save;
   process.on("exit", save);
   setInterval(save, 250).unref();
 }

@@ -66,18 +66,18 @@ export function writeCoverage(
     );
   }
   summary.push(LEFT_OUT);
-  const failed = after.failed.filter((name) => !before.failed.includes(name));
-  const both = after.failed.length - failed.length;
-  if (after.failed.length > 0) {
+  for (const [when, { failed, tests }] of [
+    ["Before, ", before],
+    ["Now, ", after],
+  ] as const) {
+    if (failed.length === 0) continue;
     summary.push(
-      [
-        `While it counted, ${count(after.failed.length, "test")} of ${after.tests.toLocaleString("en-US")} failed.`,
-        both > 0 && `${both} of them did before too.`,
-        failed.length > 0 && `Only now: ${failed.join("; ")}.`,
-        "Counting changes the code, and some tests notice. The checks below say what really fails.",
-      ]
-        .filter(Boolean)
-        .join(" "),
+      `**${when}${count(failed.length, "test")} of ${tests.toLocaleString("en-US")} failed,** so the number is too low: ${failed.join("; ")}.`,
+    );
+  }
+  if (after.notCounted.length > 0) {
+    summary.push(
+      `${count(after.notCounted.length, "test")} of ${after.tests.toLocaleString("en-US")} only work on code that doesn't count what runs. They pass there, and what only they run is missing here.`,
     );
   }
   const blocks = files.map(({ path, changed, untested, before, after }) => {
