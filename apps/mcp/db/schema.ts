@@ -34,13 +34,6 @@ export const connectorFields = pgTable(
   ],
 );
 
-/** Unused: services' apps are settings now. Kept until GitHub's is proven there. */
-export const serverApps = pgTable("server_apps", {
-  service: text("service").$type<Service>().primaryKey(),
-  encryptedValues: text("encrypted_values").notNull(),
-  updatedAt: time("updated_at").notNull().defaultNow(),
-});
-
 /** What each user approved on a service's own page. */
 export const connections = pgTable(
   "connections",

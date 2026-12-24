@@ -419,31 +419,60 @@ test("the ID token that an agent gets isn't a sign-in", async () => {
   }
 });
 
+/**
+ * The code of every action in a file. Whatever has "use server" can be called
+ * by anyone, so this throws at one it can't read, instead of leaving it out.
+ */
+function actionsIn(code: string): string[] {
+  const marks = code.match(/["'`]use server["'`]/g)?.length ?? 0;
+  if (marks === 0) return [];
+  // For a whole file, every export is an action. Else it's one function, at the top level.
+  const isWholeFile = code.startsWith('"use server";\n');
+  const [, ...actions] = code.split(
+    isWholeFile ? /^export async function /m : /^ {2}"use server";$/m,
+  );
+  const expected = isWholeFile ? code.match(/^export\b/gm)?.length : marks;
+  if (actions.length !== expected || (isWholeFile && marks > 1)) {
+    throw new Error("This has an action that the test can't read.");
+  }
+  return actions.map((action) => action.split(/^}/m)[0] ?? "");
+}
+
 test("every button's action asks for the owner itself", async () => {
+  const root = join(import.meta.dir, "..");
   let count = 0;
-  for (const file of new Bun.Glob("**/*.{ts,tsx}").scanSync(APP)) {
-    const code = await readFile(join(APP, file), "utf8");
-    const isAllActions = code.startsWith('"use server"');
-    const actions = code
-      .split(isAllActions ? /^export async function /m : /^ +"use server";$/m)
-      .slice(1);
-    if (isAllActions) {
-      // Any other export would be an action too, and wouldn't be looked at here.
-      expect([file, code.match(/^export /gm)?.length]).toEqual([
-        file,
-        actions.length,
-      ]);
-    }
-    for (const action of actions) {
-      const [body] = action.split(/^}$/m);
-      expect([file, body]).toEqual([
-        file,
-        expect.stringContaining("await requireOwner()"),
-      ]);
-      count += 1;
+  for (const file of new Bun.Glob(
+    "{apps,packages}/**/*.{ts,tsx,mts,js,jsx,mjs}",
+  ).scanSync(root)) {
+    if (file.includes("node_modules/")) continue;
+    const code = await readFile(join(root, file), "utf8");
+    try {
+      for (const action of actionsIn(code)) {
+        expect(action).toContain("await requireOwner()");
+        count += 1;
+      }
+    } catch (cause) {
+      throw new Error(`${file} may let a stranger in.`, { cause });
     }
   }
   expect(count).toBeGreaterThan(0);
+});
+
+test.each([
+  ["an arrow function", '"use server";\nexport const pay = async () => {};\n'],
+  ["the default", '"use server";\nexport default async function pay() {}\n'],
+  ["in a list", '"use server";\nasync function pay() {}\nexport { pay };\n'],
+  [
+    "below a comment",
+    '// Pays.\n"use server";\nexport async function pay() {}',
+  ],
+  ["in other quotes", "'use server';\nexport async function pay() {}\n"],
+  [
+    "in a component",
+    'const pay = () => {\n  return () => {\n    "use server";',
+  ],
+])("an action that's %s doesn't slip past that", (_, code) => {
+  expect(() => actionsIn(code)).toThrow("can't read");
 });
 
 test("no other site can show our pages in a frame, or press a button on them", async () => {

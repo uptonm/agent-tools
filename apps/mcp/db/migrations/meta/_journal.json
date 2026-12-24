@@ -71,6 +71,13 @@
       "when": 1798084134594,
       "tag": "0009_tool_list",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798087905306,
+      "tag": "0010_drop_server_apps",
+      "breakpoints": true
     }
   ]
 }
