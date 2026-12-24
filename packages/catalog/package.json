@@ -7,6 +7,7 @@
     "@agent-tools/discord": "workspace:*",
     "@agent-tools/internal": "workspace:*",
     "@agent-tools/linear": "workspace:*",
+    "@agent-tools/spotify": "workspace:*",
     "@agent-tools/vercel": "workspace:*"
   }
 }

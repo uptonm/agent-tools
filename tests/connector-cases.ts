@@ -1,5 +1,11 @@
 import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
 import {
+  FAKE_ACCESS_TOKEN,
+  FAKE_CLIENT_ID,
+  FAKE_CLIENT_SECRET,
+  spotifyId,
+} from "./fake-spotify";
+import {
   FAKE_ENV_VALUE,
   FAKE_VERCEL_TEAM,
   FAKE_VERCEL_TOKEN,
@@ -49,6 +55,23 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
         channelId: GENERAL,
         text: "Hello @everyone, privately",
       },
+    },
+  },
+  {
+    service: "spotify",
+    fields: { clientId: FAKE_CLIENT_ID, clientSecret: FAKE_CLIENT_SECRET },
+    secrets: [FAKE_CLIENT_SECRET, FAKE_ACCESS_TOKEN],
+    calls: {
+      spotify_search: { query: "radio", type: "track,artist", limit: 2 },
+      spotify_get_track: {
+        track: `https://open.spotify.com/track/${spotifyId("Radio1")}?si=abc`,
+      },
+      spotify_get_album: { album: spotifyId("Album1") },
+      spotify_get_artist: { artist: spotifyId("Radio") },
+      spotify_get_playlist: { playlist: spotifyId("RadioMix") },
+      spotify_list_album_tracks: { album: spotifyId("Album1"), offset: 1 },
+      spotify_list_artist_albums: { artist: spotifyId("Radio"), limit: 12 },
+      spotify_list_playlist_tracks: { playlist: spotifyId("RadioMix") },
     },
   },
 ];
