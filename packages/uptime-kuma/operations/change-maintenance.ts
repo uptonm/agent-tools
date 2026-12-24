@@ -88,13 +88,14 @@ export async function planMaintenance(
   };
 }
 
-const describe = ({ title, status, strategy, timeslots }: Maintenance) => {
+/** Without what changes by itself: whether it's on now, and the next time of one that repeats. */
+const describe = ({ title, strategy, timeslots }: Maintenance) => {
+  const name = `"${title ?? "Without a title"}"`;
+  if (strategy !== "single") return `${name}, which repeats (${strategy})`;
   const [slot] = timeslots;
-  const time = slot?.startsAt
-    ? `, from ${show(slot.startsAt)} to ${slot.endsAt ? show(slot.endsAt) : "?"} UTC`
-    : "";
-  const repeats = strategy === "single" ? "" : `, which repeats (${strategy})`;
-  return `"${title ?? "Without a title"}"${repeats}${time}. It's ${status ?? "in an unknown state"} now`;
+  return slot?.startsAt
+    ? `${name}, from ${show(slot.startsAt)} to ${slot.endsAt ? show(slot.endsAt) : "?"} UTC`
+    : name;
 };
 
 export async function planMaintenanceDeletion(

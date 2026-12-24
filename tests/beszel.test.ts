@@ -504,7 +504,7 @@ test("a system is added, renamed, paused, resumed and deleted", async () => {
 
   const system = "storage";
   expect(await previewOf("pause_system", { system })).toContain(
-    "none of its alerts fire until it's resumed",
+    "None of its alerts fire until it's resumed",
   );
   await change("pause_system", { system });
   expect(rowsOf("systems").at(-1)).toMatchObject({ status: "paused" });
@@ -519,6 +519,21 @@ test("a system is added, renamed, paused, resumed and deleted", async () => {
   );
   await change("delete_system", { system });
   expect(rowsOf("systems").map(({ name }) => name)).not.toContain("storage");
+});
+
+test("a system that goes up or down leaves the previews as they are", async () => {
+  // An approval only counts while the preview is word for word the same.
+  const previews = async () => [
+    await previewOf("rename_system", { system: "atlas", name: "atlas-2" }),
+    await previewOf("pause_system", { system: "atlas" }),
+    await previewOf("delete_system", { system: "atlas" }),
+  ];
+  const before = await previews();
+  expect(before[1]).toStartWith("Beszel would stop watching atlas, at ");
+  const row = rowsOf("systems").find(({ name }) => name === "atlas");
+  if (row?.status !== "down") throw new Error("atlas isn't down.");
+  row.status = "up";
+  expect(await previews()).toEqual(before);
 });
 
 test("alert history, and a container's logs without colors", async () => {

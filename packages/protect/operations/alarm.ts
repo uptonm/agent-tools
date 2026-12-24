@@ -14,17 +14,20 @@ export const listAlarmProfiles = async (client: ProtectClient) => ({
 
 const isOn = ({ state }: AlarmProfile) => state !== "off";
 
+/**
+ * One that's still arming is armed a moment later by itself, so both read the
+ * same: an approval only counts for what the owner saw. That it has gone off
+ * is something they have to see first.
+ */
 const STATES = {
   off: "is off",
-  arming: "is about to be armed",
-  armed: "is armed",
+  arming: "is on",
+  armed: "is on",
   alarm: "has gone off, and is still on",
 } as const;
 
-const describe = ({ name, state, since }: AlarmProfile) => {
-  if (!since) return `"${name}" ${STATES[state]}`;
-  return `"${name}" ${STATES[state]}, ${state === "arming" ? "at" : "since"} ${since}`;
-};
+const describe = ({ name, state }: AlarmProfile) =>
+  `"${name}" ${STATES[state]}`;
 
 const describeNow = ({ profiles }: Alarm): string => {
   const on = profiles.filter(isOn);
