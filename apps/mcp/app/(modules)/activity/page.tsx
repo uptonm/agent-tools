@@ -1,4 +1,3 @@
-import { catalog } from "@agent-tools/catalog";
 import { EmptyState, GroupedList } from "@agent-tools/design-kit";
 import { headers } from "next/headers";
 import { requireOwner } from "../../../auth/clerk";
@@ -6,6 +5,7 @@ import { listCalls } from "../../../db/activity";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import { dayOf, shortDayOf } from "../../../server/time";
+import { toolboxes } from "../../../toolboxes";
 import { type Call, CallRow } from "./call-row";
 import { type Chosen, Filter } from "./filter";
 import styles from "./page.module.css";
@@ -13,7 +13,8 @@ import styles from "./page.module.css";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Whatever isn't in here may have changed something. */
-const READS = catalog
+const READS = toolboxes
+  .flatMap(({ tools }) => tools)
   .filter(({ effect }) => effect === "read")
   .map(({ name }) => name);
 

@@ -6,8 +6,8 @@
     "calls",
     "db",
     "home-box/call",
-    "packages/catalog",
-    "server"
+    "server",
+    "toolboxes"
   ],
   "auth": ["access", "db/agents", "db/machines", "server"],
   "calls": [
@@ -19,7 +19,8 @@
     "db",
     "home-box/call",
     "packages/catalog",
-    "server"
+    "server",
+    "toolboxes"
   ],
   "connect": [
     "calls/check-connector",
@@ -60,6 +61,6 @@
   "next.config": [],
   "proxy": ["auth/clerk"],
   "server": [],
-  "services": ["packages/catalog", "packages/design-kit"],
+  "services": ["packages/design-kit", "toolboxes"],
   "toolboxes": ["packages/catalog"]
 }

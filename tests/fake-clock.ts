@@ -36,4 +36,5 @@ export const clockSettings = (clock: Clock) => ({
   FAKE_CLOCK: JSON.stringify(clock),
 });
 
+// biome-ignore lint/correctness/useHookAtTopLevel: it's no React hook, it only sounds like one
 if (process.env.FAKE_CLOCK) useClock(JSON.parse(process.env.FAKE_CLOCK));

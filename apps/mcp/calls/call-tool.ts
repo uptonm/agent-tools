@@ -51,13 +51,12 @@ export async function callTool(
 
     /** The owner's own call. A CLI has somebody in front of it, for a question from the service. */
     async function runForMachine(machine: MachineCaller, found: FoundTool) {
-      const { userId } = machine;
       const answer =
         via === "cli" && answered
           ? await openAnswer(machine, found, input, answered)
           : undefined;
       try {
-        return await runTool(userId, found, input, answer);
+        return await runTool(machine, found, input, answer);
       } catch (error) {
         if (error instanceof ServiceAsks && via === "cli") {
           question = await toTerminalQuestion(machine, found, input, error);
@@ -67,9 +66,8 @@ export async function callTool(
     }
 
     async function runForAgent(agent: AgentCaller, found: FoundTool) {
-      const { connector, tool } = found;
-      const { userId } = agent;
-      if (!mayHear(agent, connector, tool)) {
+      const { toolbox, tool } = found;
+      if (!mayHear(agent, toolbox, tool)) {
         // Its own refusal only knows the input. Everything after it may have looked something up.
         tool.check(input);
         hear = (result) => heardBy(agent, found, result);
@@ -77,12 +75,12 @@ export async function callTool(
       if (tool.effect !== "read" && !isConfirmed(input)) {
         // Set again, so that this can only ever be the tool's own refusal.
         const refused = { ...Object(input), confirm: false };
-        return runTool(userId, found, refused);
+        return runTool(agent, found, refused);
       }
-      if (mayCall(agent, connector, tool) === "ask") {
+      if (mayCall(agent, toolbox, tool) === "ask") {
         return waitFor(await requestApproval(agent, found, input));
       }
-      if (tool.effect === "read") return runTool(userId, found, input);
+      if (tool.effect === "read") return runTool(agent, found, input);
       const ran = await runUnlessAsked(agent, found, input);
       return "output" in ran ? ran.output : waitFor(ran.request);
     }
@@ -92,7 +90,7 @@ export async function callTool(
       if (isStopped(caller)) throw notAllowed(caller, name);
       const found = await findTool(caller.userId, name);
       if (!found) throw new ToolError("invalid_input", "No such tool.");
-      if (mayCall(caller, found.connector, found.tool) === "refuse") {
+      if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
         throw notAllowed(caller, name);
       }
       return caller.kind === "agent"

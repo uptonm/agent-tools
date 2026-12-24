@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import {
   Button,
   Card,
@@ -14,6 +13,7 @@ import { listMachines } from "../../../db/machines";
 import { SubmitButton } from "../../../design/submit-button";
 import { agoAfter } from "../../../server/time";
 import { titleOf } from "../../../services/words";
+import { toolboxes } from "../../../toolboxes";
 import { Address, Name } from "../../untrusted";
 import { resume } from "./actions";
 import styles from "./paused.module.css";
@@ -132,8 +132,8 @@ export async function Paused({
 
 /** "Create issue in Linear". */
 function describeTool(name: string): string {
-  const connector = findToolIn(connectors, name)?.connector;
-  return connector
-    ? `${titleOf(connector.service, name)} in ${connector.label}`
+  const toolbox = findToolIn(toolboxes, name)?.toolbox;
+  return toolbox
+    ? `${titleOf(toolbox.service, name)} in ${toolbox.label}`
     : "An unknown tool";
 }

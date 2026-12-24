@@ -1,5 +1,8 @@
-import { connectors } from "@agent-tools/catalog";
-import type { Service } from "@agent-tools/internal";
+import type { OwnPart, Service } from "@agent-tools/internal";
+import { toolboxes } from "../toolboxes";
+
+/** What a tool belongs to: a service, or a part of Agent Tools itself. */
+type Name = Service | OwnPart;
 
 const SPELLINGS = new Map([
   ..."AP APs DNS DPI EQ ID IDs IP NVR R2 RADIUS TTL TV URI URL WLAN WLANs"
@@ -39,15 +42,15 @@ const spelled = (name: string) =>
     .map((word) => SPELLINGS.get(word) ?? word);
 
 /** A tool's name without its service. */
-const shortName = (service: Service, tool: string) => {
+const shortName = (service: Name, tool: string) => {
   const start = `${service}_`;
   return tool.startsWith(start) ? tool.slice(start.length) : tool;
 };
 
-const connectorOf = (service: Service) =>
-  connectors.find((each) => each.service === service);
+const toolboxOf = (service: Name) =>
+  toolboxes.find((each) => each.service === service);
 
-const labelOf = (service: Service) => connectorOf(service)?.label ?? service;
+const labelOf = (service: Name) => toolboxOf(service)?.label ?? service;
 
 /** "targetDate" and "target_date" as "Target date". */
 export function wordsOf(name: string): string {
@@ -55,7 +58,7 @@ export function wordsOf(name: string): string {
 }
 
 /** "cloudflare_delete_dns_record" as "delete", "deleted" and "DNS record". A tool that's only a verb is about its service. */
-export function deedOf(service: Service, tool: string) {
+export function deedOf(service: Name, tool: string) {
   const words = spelled(shortName(service, tool));
   const part = PARTS.includes(words[0] ?? "") ? words.shift() : undefined;
   const pair = words.slice(0, 2).join(" ");
@@ -71,8 +74,8 @@ export function deedOf(service: Service, tool: string) {
 }
 
 /** What the tool calls itself, otherwise "google_gmail_delete_filter" as "Delete Gmail filter". */
-export function titleOf(service: Service, tool: string): string {
+export function titleOf(service: Name, tool: string): string {
   const { verb, what } = deedOf(service, tool);
-  const own = connectorOf(service)?.tools.find(({ name }) => name === tool);
+  const own = toolboxOf(service)?.tools.find(({ name }) => name === tool);
   return own?.title ?? capitalized(`${verb} ${what}`);
 }

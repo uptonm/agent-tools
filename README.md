@@ -7,7 +7,7 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   home-connection/ sets up the machine at home that `serve` runs on, and looks after it
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
-  toolboxes.ts     the one list of what has Reads and Writes for an agent: today, every connector
+  toolboxes.ts     the one list of what has Reads and Writes for an agent: every connector, and each part of Agent Tools itself that has tools
   jobs.ts          the one list of what runs by itself once a day
   access/          who may do what: permissions, presets, and which tools an agent sees
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused

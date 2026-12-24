@@ -1,4 +1,4 @@
-import type { PartId, Service, Setting } from "@agent-tools/internal";
+import type { OwnPart, PartId, Service, Setting } from "@agent-tools/internal";
 import { pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
 import type { Level } from "../../access/older-levels";
 import type { ToolList } from "../../access/tool-list";
@@ -97,7 +97,7 @@ export const agentLevels = pgTable(
     agentId: uuid("agent_id")
       .notNull()
       .references(() => agents.id),
-    service: text("service").$type<Service>().notNull(),
+    service: text("service").$type<Service | OwnPart>().notNull(),
     level: text("level").$type<Level>().notNull(),
   },
   (table) => [primaryKey({ columns: [table.agentId, table.service] })],

@@ -14,6 +14,7 @@ import {
   saveRequest,
   tidyRequests,
 } from "../db/approvals";
+import { isOwn } from "../toolboxes";
 import { ANSWER_TOOL } from "./answer";
 import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
@@ -66,14 +67,15 @@ function cleanInput(tool: Tool, rawInput: unknown) {
  * when the call can't work anyway, so the owner only sees what they can approve.
  */
 export async function requestApproval(
-  { userId, agentId }: AgentCaller,
-  { connector, tool }: FoundTool,
+  agent: AgentCaller,
+  { toolbox, tool }: FoundTool,
   rawInput: unknown,
 ): Promise<SavedAnswer> {
+  const { userId, agentId } = agent;
   const input = cleanInput(tool, rawInput);
   checkLength(tool, input);
   await tidyRequests();
-  const { service, fields } = connector;
+  const { service } = toolbox;
   const connection = await connectionVersion(userId, service);
   const call: AskedCall = {
     userId,
@@ -85,8 +87,12 @@ export async function requestApproval(
   };
   const same = await findRequestFor(call);
   if (same) return toAnswer(same);
-  await readFields(service, fields, toolContext(userId, connector));
-  await describeCall(userId, { connector, tool }, input);
+  // A part of Agent Tools itself has no keys that could be missing.
+  if (!isOwn(toolbox)) {
+    const { service, fields } = toolbox;
+    await readFields(service, fields, toolContext(userId, toolbox));
+  }
+  await describeCall(agent, { toolbox, tool }, input);
   return toAnswer(orTooMany(await saveRequest(call)));
 }
 
@@ -98,23 +104,25 @@ export async function requestApproval(
  * Allow. And their no still counts.
  */
 export async function runUnlessAsked(
-  { userId, agentId }: AgentCaller,
+  agent: AgentCaller,
   found: FoundTool,
   rawInput: unknown,
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
-  const { connector, tool } = found;
-  const { service, runsOn } = connector;
+  const { userId, agentId } = agent;
+  const { toolbox, tool } = found;
+  const { service } = toolbox;
+  const isAtHome = !isOwn(toolbox) && toolbox.runsOn === "home-box";
   const input = cleanInput(tool, rawInput);
   const [same, connection] = await Promise.all([
     findRequestFor({ agentId, tool: tool.name, input }),
     // Before it runs, so that a question about one account is never answered for another.
     // None comes from a device at home, and a light shouldn't wait for this.
-    runsOn === "home-box" ? undefined : connectionVersion(userId, service),
+    isAtHome ? undefined : connectionVersion(userId, service),
   ]);
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(userId, found, rawInput),
+      output: await runTool(agent, found, rawInput),
     };
   } catch (error) {
     if (!(error instanceof ServiceAsks) || !connection) throw error;

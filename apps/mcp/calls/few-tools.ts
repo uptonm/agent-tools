@@ -1,5 +1,6 @@
-import { type Connector, ToolError } from "@agent-tools/internal";
+import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import type { AnyToolbox } from "../toolboxes";
 import { findTools } from "./find-tools";
 import { toMcpTool } from "./mcp-tool";
 
@@ -27,11 +28,11 @@ export const callInput = z.strictObject({
 
 /** Both, as an agent with these tools sees them. `whyNone` is for one without any. */
 export function describeFewTools(
-  connectors: readonly Connector[],
+  toolboxes: readonly AnyToolbox[],
   whyNone: string,
 ) {
-  const tools = connectors.flatMap((connector) => connector.tools);
-  const services = connectors.map(({ label, about }) => `${label} (${about})`);
+  const tools = toolboxes.flatMap((toolbox) => toolbox.tools);
+  const services = toolboxes.map(({ label, about }) => `${label} (${about})`);
   const effects = tools.map(({ effect }) => effect);
   return [
     {
@@ -62,16 +63,16 @@ export function refuse(error: z.ZodError): never {
 
 /** What `find_tools` answers. */
 export function findFor(
-  connectors: readonly Connector[],
+  toolboxes: readonly AnyToolbox[],
   input: unknown,
   whyNone: string,
 ) {
   const { data, error } = findInput.safeParse(input);
   if (error) refuse(error);
-  if (connectors.length === 0) throw new ToolError("not_allowed", whyNone);
-  const { tools, others, notShown } = findTools(connectors, data.query);
+  if (toolboxes.length === 0) throw new ToolError("not_allowed", whyNone);
+  const { tools, others, notShown } = findTools(toolboxes, data.query);
   if (tools.length === 0) {
-    const services = connectors.map(({ label }) => label).join(", ");
+    const services = toolboxes.map(({ label }) => label).join(", ");
     throw new ToolError(
       "not_found",
       `No tool fits that. Try other words, or one of these: ${services}.`,

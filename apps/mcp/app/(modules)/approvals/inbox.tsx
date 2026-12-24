@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import {
   EmptyState,
   GroupedList,
@@ -20,8 +19,9 @@ import {
 import { readPause } from "../../../db/pause";
 import { PageHeader } from "../../../design/page-header";
 import { agoAfter } from "../../../server/time";
-import { ServiceTile } from "../../../services/service-tile";
+import { ToolboxTile } from "../../../services/toolbox-tile";
 import { titleOf } from "../../../services/words";
+import { toolboxes } from "../../../toolboxes";
 import { Address, Name, UntrustedLine } from "../../untrusted";
 import styles from "./inbox.module.css";
 import { actionOf } from "./inputs";
@@ -71,7 +71,7 @@ export async function Inbox({
       key={each.id}
       href={`/approvals/${each.id}`}
       selected={each.id === id}
-      lead={<ServiceTile service={each.service} size={32} />}
+      lead={<ToolboxTile service={each.service} size={32} />}
       title={titleOf(each.service, each.tool)}
       subtitle={
         <>
@@ -88,7 +88,7 @@ export async function Inbox({
   );
   /** Ten of them can have the same title. */
   const aboutOf = (each: SavedRequest) => {
-    const action = actionOf(each, findToolIn(connectors, each.tool)?.tool);
+    const action = actionOf(each, findToolIn(toolboxes, each.tool)?.tool);
     return action === undefined ? (
       `Asked ${agoAfter(each.createdAt)}`
     ) : (

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import type { OwnPart } from "./access";
 import { ToolError } from "./errors";
 import type { KeyStore, Service } from "./key-store/key-store";
 
@@ -26,10 +27,18 @@ export interface ToolContext {
   readonly ownAddresses?: readonly string[];
   /** What the owner answered to a `ServiceAsks`. Only ever a yes that they gave themselves. */
   readonly answer?: { readonly choice: string; readonly state: string };
+  /**
+   * Which agent or machine makes the call. Only a part of Agent Tools itself
+   * gets it, such as its tasks, and that one gets no keys. A connector never
+   * learns who calls it.
+   */
+  readonly calledBy?:
+    | { readonly agentId: string }
+    | { readonly machineId: string };
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
-  readonly name: `${Service}_${string}`;
+  readonly name: `${Service | OwnPart}_${string}`;
   /** What a person calls it, where its name in plain words would be wrong or say too little: "Reply to a mail". */
   readonly title?: string;
   readonly description: string;

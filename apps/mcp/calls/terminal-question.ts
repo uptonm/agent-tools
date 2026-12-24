@@ -31,10 +31,10 @@ const ticketSchema = z.object({
 /** A ticket opens only for the same machine, tool, input and connection. */
 async function purposeOf(
   { userId, machineId }: MachineCaller,
-  { connector, tool }: FoundTool,
+  { toolbox, tool }: FoundTool,
   input: unknown,
 ): Promise<string> {
-  const connection = await connectionVersion(userId, connector.service);
+  const connection = await connectionVersion(userId, toolbox.service);
   const call = createHash("sha256")
     .update(JSON.stringify([tool.name, input, connection]))
     .digest("base64url");
