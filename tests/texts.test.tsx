@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Changes } from "./changes";
-import { compare, inBoth, isSame } from "./compare";
-import { type LinkTo, Markdown } from "./markdown";
-import { MOST_CHARACTERS, paragraphsOf } from "./paragraphs";
-import { sectionsOf } from "./sections";
+import { Changes } from "../apps/mcp/texts/changes";
+import { compare, inBoth, isSame } from "../apps/mcp/texts/compare";
+import { type LinkTo, Markdown } from "../apps/mcp/texts/markdown";
+import { MOST_CHARACTERS, paragraphsOf } from "../apps/mcp/texts/paragraphs";
+import { sectionsOf } from "../apps/mcp/texts/sections";
 
 const html = (text: string, linkTo?: LinkTo) =>
   renderToStaticMarkup(<Markdown text={text} linkTo={linkTo} />)
