@@ -588,10 +588,13 @@ test("an answer that gets lost on the way costs nothing", async () => {
     },
   });
   const machine = await clients.createMachine();
-  const { exitCode, stderr } = await machine.login(async (code) => {
-    await clients.connectMachine(code);
-    isAnswered = true;
-  }, ["--app", bumpyRoad.url.origin]);
+  const { exitCode, stderr } = await machine.login(
+    async (code) => {
+      await clients.connectMachine(code);
+      isAnswered = true;
+    },
+    ["--app", bumpyRoad.url.origin],
+  );
   await bumpyRoad.stop(true);
   expect([exitCode, stderr, lost]).toEqual([0, "", []]);
   expect(await count("machines")).toBe(1);
