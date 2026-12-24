@@ -663,13 +663,14 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 
 **On the day.** Nothing may be merged until the end, and no deploy may be running.
 
-1. In the [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments), note the address of the one marked **Current**. Note today's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` too. If Vercel doesn't show it, it's in the source of any page of the site.
-2. Set these two:
+1. In the [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments), note the address of the one marked **Current**. Note today's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` too. If Vercel doesn't show it, it's in the source of any page of the site. `CLERK_CLI_CLIENT_ID` is `tEqY3A70jVSaZy28` today.
+2. Set these three:
 
-   | Setting                             | Value                                       |
-   | ----------------------------------- | ------------------------------------------- |
-   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, copied from Clerk's API keys |
-   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                   |
+   | Setting                             | Value                                                                     |
+   | ----------------------------------- | ------------------------------------------------------------------------- |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_live_...`, copied from Clerk's API keys                               |
+   | `CLERK_CLI_CLIENT_ID`               | `ojlubvpA4yHXu636`, so that tokens of the old `Agent Tools CLI` stay out  |
+   | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`     | `https://auth.uptonm.dev`                                                 |
 
    Copy the key, and don't put it together yourself. With a `=` at the end it names the same app, but nobody could sign in. The deploy refuses that.
 
@@ -687,7 +688,7 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 **The way back.** Nothing that's saved changes in the move, so it needs no backup, and no secret either.
 
 1. In the menu of the deployment you noted, select **Instant Rollback**. It takes seconds. A deployment keeps the settings it was built with, so the old ones are in there.
-2. **Before anything is merged,** put the old key back, and set `NEXT_PUBLIC_CLERK_SIGN_IN_URL` to an empty value, which counts as missing. An agent can do that, but Vercel doesn't let it delete a setting without a person's approval. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
+2. **Before anything is merged,** put the two old values back, and set `NEXT_PUBLIC_CLERK_SIGN_IN_URL` to an empty value, which counts as missing. An agent can do that, but Vercel doesn't let it delete a setting without a person's approval. The next deploy takes the settings of that moment, not those of the rollback. `CLERK_OWNER_ID` and both secret keys stay.
 3. **After a rollback, merges look fine and don't go live.** So deploy once more as in step 3, and make that one live with `vercel promote`. From then on, merges go live again.
 
 **Once it has run well for a while,** delete `CLERK_DEVELOPMENT_SECRET_KEY` and `CLERK_CLI_CLIENT_ID` in Vercel. Then delete what the code only has for the old way: `apps/mcp/auth/secret-key.ts`, its imports, and `giveClerkItsKey` and `CLERK_CLI_CLIENT_ID` in `settings.ts`.
