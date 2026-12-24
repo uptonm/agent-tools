@@ -30,7 +30,11 @@ export interface LinearClient {
 }
 
 function toToolError(errors: z.output<typeof errorsSchema>): ToolError {
-  const missing = errors[0]?.message.match(/^Entity not found: (\w+)/)?.[1];
+  // Comments get the second wording, everything else the first.
+  const [, missing] =
+    errors[0]?.message.match(/^Entity not found: (\w+)/) ??
+    errors[0]?.message.match(/^(\w+) not found/) ??
+    [];
   if (missing) {
     return new ToolError(
       "not_found",

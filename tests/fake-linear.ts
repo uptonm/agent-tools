@@ -141,7 +141,10 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
   },
   CreateComment: ({ input }) => {
     const { issueId = "", body = "" } = input;
-    const issue = find("Issue", issues, issueId);
+    const issue = issues.find(({ id, identifier }) =>
+      [id, identifier].includes(issueId),
+    );
+    if (!issue) throw new Refusal("issue not found");
     const comment = { id: newId(), body };
     issue.comments.nodes.push(comment);
     const url = `${issue.url}#comment-${comment.id}`;
