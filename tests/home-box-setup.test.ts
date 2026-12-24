@@ -150,6 +150,8 @@ test("one action: from an empty page to a call through the new tunnel", async ()
     "home-connection.[your domain]",
     "in the domain that Agent Tools itself runs on, or else in your only domain",
     "port 8765",
+    "Zero Trust has to be set up first",
+    "The free plan costs nothing, but Cloudflare asks for a way to pay",
   ]) {
     expect(steps).toContain(text);
   }
@@ -641,6 +643,29 @@ test("it stops when things aren't as planned, and makes nothing", async () => {
   expect(stack.cloudflare.activeGrants()).toEqual([]);
   expect(stack.cloudflare.state.changes).toEqual([]);
   expect(everything()).toEqual(before);
+});
+
+test("without Zero Trust it makes nothing, and leads to where that's set up", async () => {
+  const browser = clients.createBrowser(OWNER);
+  stack.cloudflare.state.hasZeroTrust = false;
+  const back = stack.cloudflare.approve(await agree(browser));
+  const answer = await browser.open(at(back));
+  const page = await browser.open(answer.headers.get("location") ?? "");
+  const html = await page.text();
+  // The address is a link in the middle of the sentence.
+  expect(visible(html).replace(/<[^>]+>/g, "")).toContain(
+    `isn't set up in the account yet. Open https://one.dash.cloudflare.com once and choose a plan: the free one is enough. Otherwise, your own role in the account may not allow it. ${ENDED}`,
+  );
+  expect(html).toContain('href="https://one.dash.cloudflare.com"');
+  expect(stack.log()).toContain(
+    "The Home Connection setup failed. unauthorized: Cloudflare doesn't allow this sign-in to use Access (its code 10000).",
+  );
+  expect(stack.log()).not.toContain("Authentication error");
+  expect(stack.cloudflare.state.changes).toEqual([]);
+  expect(stack.cloudflare.activeGrants()).toEqual([]);
+
+  stack.cloudflare.state.hasZeroTrust = true;
+  expect(await setUp(browser)).toContain(EVERYTHING);
 });
 
 test("wherever it fails, it cleans up, ends the sign-in, and can run again", async () => {

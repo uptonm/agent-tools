@@ -1,4 +1,8 @@
-import { nameOf, USUAL_NAME } from "@agent-tools/cloudflare/home-box";
+import {
+  nameOf,
+  USUAL_NAME,
+  ZERO_TRUST,
+} from "@agent-tools/cloudflare/home-box";
 import {
   AppIconTile,
   Button,
@@ -6,6 +10,7 @@ import {
   InlineAlert,
   InlineCode,
   ListRow,
+  TextLink,
 } from "@agent-tools/design-kit";
 import { HOME_BOX_PORT } from "@agent-tools/internal";
 import { redirect } from "next/navigation";
@@ -148,6 +153,18 @@ export default async function PlanPage(props: {
               is made, and you choose one.
             </p>
           )}
+          <InlineAlert
+            tone="info"
+            title="Cloudflare's Zero Trust has to be set up first."
+          >
+            The lock is part of it. If you've never used it in this account,{" "}
+            <TextLink href={ZERO_TRUST} external>
+              open Zero Trust
+            </TextLink>{" "}
+            and choose a team name and a plan. The free plan costs nothing, but
+            Cloudflare asks for a way to pay all the same. You only do this
+            once.
+          </InlineAlert>
           <p className={styles.note}>
             You sign in to Cloudflare once for this. Nothing else there changes,
             and if a step fails, it's undone.

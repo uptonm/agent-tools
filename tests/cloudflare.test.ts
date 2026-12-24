@@ -558,12 +558,29 @@ test("a list that can't be read in full stops a change", async () => {
   const input = { zone, record: idOf("www"), confirm };
   expect(await refusalOf("delete_dns_record", input)).toMatchObject({
     code: "unauthorized",
-    message: expect.stringContaining("doesn't allow this sign-in"),
+    message: expect.stringContaining(
+      "doesn't allow this sign-in to do that (its code 10000). Connect",
+    ),
   });
   fake.state.isDown = true;
   expect(await refusalOf("delete_dns_record", input)).toMatchObject({
     code: "upstream",
   });
+});
+
+test("without Zero Trust, the Access tools say where to set it up", async () => {
+  fake.reset();
+  accessToken = fake.createToken(SCOPES);
+  fake.state.hasZeroTrust = false;
+  for (const list of ["applications", "policies", "service_tokens"]) {
+    expect(await refusalOf(`list_access_${list}`, {})).toEqual({
+      code: "unauthorized",
+      message:
+        "Cloudflare doesn't allow this sign-in to use Access (its code 10000). Most likely, Zero Trust isn't set up in the account yet. Open https://one.dash.cloudflare.com once and choose a plan: the free one is enough. Otherwise, your own role in the account may not allow it.",
+      preview: "Cloudflare says: Authentication error",
+    });
+  }
+  await call("list_tunnels");
 });
 
 test("Cloudflare's own words come next to the message, which is what gets logged", async () => {
