@@ -304,7 +304,10 @@ export async function createClients(stack: LocalStack) {
     return new URL(response.headers.get("location") ?? "", stack.app);
   }
 
-  /** The browser comes back from a service's page. Returns what this app then shows. */
+  /**
+   * The browser comes back from a service's page. Returns what this app then
+   * shows, in the tab where the user pressed Connect.
+   */
   async function comeBack(
     browser: Browser,
     service: string,
@@ -312,8 +315,21 @@ export async function createClients(stack: LocalStack) {
   ) {
     const query = new URLSearchParams(answer);
     const back = await browser.open(`/connectors/${service}/callback?${query}`);
-    const page = await browser.open(back.headers.get("location") ?? "");
-    return visible(await page.text());
+    let page = back.headers.get("location") ?? "";
+    if (page.startsWith("/connected?"))
+      page = (await goOnFrom(browser, page)).page;
+    return visible(await (await browser.open(page)).text());
+  }
+
+  /** Where the page that goes on by itself can lead. Its script picks one. */
+  async function goOnFrom(browser: Browser, path: string) {
+    const html = await (await browser.open(path)).text();
+    const read = (name: string) => {
+      const [, text = ""] =
+        html.match(new RegExp(`\\\\"${name}\\\\":(\\\\"[^"]*")`)) ?? [];
+      return String(JSON.parse(JSON.parse(`"${text}"`)));
+    };
+    return { html: visible(html), page: read("page"), next: read("next") };
   }
 
   /** Connects, or signs in again, as a user does. Returns what its page then says. */
@@ -359,6 +375,7 @@ export async function createClients(stack: LocalStack) {
     answerMachine,
     connectMachine,
     comeBack,
+    goOnFrom,
     saveSettings,
     pressConnect,
     connect,

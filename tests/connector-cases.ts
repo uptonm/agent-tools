@@ -15,7 +15,7 @@ import {
   FAKE_ENV_VALUE,
   FAKE_HOUR_TOKEN,
   FAKE_VERCEL_APP,
-  installVercel,
+  installVercelWithState,
 } from "./fake-vercel";
 
 export interface ConnectorCase {
@@ -49,7 +49,8 @@ export const appsOfCases = (): Record<string, Record<string, string>> =>
 export const CONNECTOR_CASES: ConnectorCase[] = [
   {
     service: "vercel",
-    connect: { app: FAKE_VERCEL_APP, approve: (page) => installVercel(page) },
+    // Vercel may leave the state out: see service-apps.test.ts.
+    connect: { app: FAKE_VERCEL_APP, approve: installVercelWithState },
     secrets: [FAKE_VERCEL_APP.clientSecret, FAKE_HOUR_TOKEN, FAKE_ENV_VALUE],
     calls: {
       vercel_list_projects: { limit: 3 },

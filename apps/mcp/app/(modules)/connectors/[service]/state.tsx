@@ -7,6 +7,7 @@ import { check } from "../check";
 import { CheckState } from "../check-state";
 import { pathOf } from "../draft";
 import { HomeProblem } from "../home";
+import { LookAgain } from "./look-again";
 
 interface Props {
   connector: Connector;
@@ -108,6 +109,7 @@ export function Again({
 }) {
   return (
     <form action={connect}>
+      <LookAgain />
       <input type="hidden" name="service" value={connector.service} />
       <SubmitButton
         variant="primary"

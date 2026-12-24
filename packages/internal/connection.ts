@@ -27,7 +27,7 @@ export interface ServerApp {
   check(app: Values): Promise<void>;
 }
 
-/** What a browser brings back from the service's page, once its state was checked. */
+/** What a browser brings back from the service's page, once it's sure that this browser asked for it. */
 export interface Answer {
   /** Some services send none. */
   readonly code: string | undefined;
@@ -76,6 +76,22 @@ export interface InstalledApp extends Shared {
    * with the answer's code.
    */
   find(app: Values, answer?: Answer): Promise<Values | undefined>;
+  /**
+   * For a service that may leave the state out when it sends the browser back.
+   * Without this, such an answer is refused. A state that does come back has to
+   * be right either way.
+   *
+   * The state says that the answer belongs to this browser's own Connect. In
+   * its place, `find` must then refuse every installation but one on the
+   * account that the server's app names, and the service has to say whose it is.
+   */
+  readonly mayLeaveOutState?: true;
+  /**
+   * For a service that only finishes once the browser went on to the `next` in
+   * its answer, such as one that opens a window for this. The start of every
+   * such address, as an origin. Any other `next` is ignored.
+   */
+  readonly nextOrigin?: string;
   /** Disconnecting only forgets the installation here. This is where to remove it for real. */
   readonly managePage: string;
 }

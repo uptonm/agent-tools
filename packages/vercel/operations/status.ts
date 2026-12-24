@@ -1,18 +1,13 @@
-import { pathPart, ToolError } from "@agent-tools/internal";
-import { z } from "zod";
+import { ToolError } from "@agent-tools/internal";
+import { readTeamName } from "../client";
 import type { VercelContext } from "../connect";
 import { listDeployments } from "./list-deployments";
 import { listProjects } from "./list-projects";
 
-const teamSchema = z.object({ slug: z.string() });
-
-/** The team's name in Vercel's addresses. */
 async function nameTeam({ client, team }: VercelContext): Promise<string> {
-  if (team.slug) return team.slug;
-  if (!team.teamId) return "your own account";
-  const path = `/v2/teams/${pathPart(team.teamId)}`;
+  if ("slug" in team) return team.slug;
   try {
-    return (await client.get(path, {}, teamSchema)).slug;
+    return await readTeamName(client, team.teamId);
   } catch (error) {
     // Only this name needs the Teams permission. Every tool works without it.
     const isForbidden =
