@@ -641,10 +641,10 @@ Agent Tools will share the Clerk app of the other sites. What changes for you, o
 
 **After**
 
-1. Sign in again, once in each browser.
+1. Sign in again, once in each browser. If you're already signed in at another of your sites, a page may say **You came here with a sign-in from another site.** That's right: select **Sign in here**. From then on, **Sign out** in Agent Tools signs you out of the other sites too, because they share the sign-in.
 2. **Your machines need nothing.** Each has a token of Agent Tools' own, which has nothing to do with Clerk. The same goes for the one that runs Home Connection. If one ever says `This machine is signed out. Run: agent-tools login`, do just that.
 3. Let each agent in again: in Muse, Claude or ChatGPT, remove Agent Tools, then [connect it](#connect-one) as before. Until then it only gets an error, and doesn't ask you by itself.
-4. On the [Agents page](https://tools.uptonm.dev/agents), set the levels of each agent that shows up as a new one. It can look at everything and change nothing until then. Disconnect its old entry. An agent that describes itself in a document keeps its entry and its levels.
+4. On the [Agents page](https://tools.uptonm.dev/agents), a new one is under **Waiting for you**, and can't use anything yet. Select **Allow**: it then has the defaults, not the levels that you chose for its old entry. Open the old entry and select **Disconnect**. An agent that describes itself in a document, as Claude does, keeps its entry and its levels, and needs no **Allow**.
 
 Everything you saved stays: connectors, keys, Home Connection and the activity.
 
@@ -659,7 +659,7 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
 1. In [Clerk's dashboard](https://dashboard.clerk.com), in the app `uptonm.dev`, with **Production** picked: do [Let agents sign in](#let-agents-sign-in). Under **OAuth applications**, delete `Agent Tools CLI` if it's there: machines don't sign in at Clerk any more, and its tokens could count as an agent's. In **Settings** there, turn on **Include Audience**. Clerk's test of the server fails until the move is done.
 2. Has the shared app an older secret key that's going to be deleted? **Delete it there first.** Vercel can't show which key is in `CLERK_SECRET_KEY`, and `Clerk: right.` only says that it's a valid one. Once the old key is gone, that can only be the new one. Otherwise signing in could break on the day somebody deletes the old key.
 3. In Vercel, check that both secret keys are there. Add `CLERK_OWNER_ID`, the owner's user ID in that app. **Compare it with the dashboard:** the deploy only checks that this user exists, and whoever it is gets in. Add `NEXT_PUBLIC_CLERK_SIGN_IN_URL` with an empty value. Neither counts yet.
-4. Make a second user in that app, only to see that others stay out. Delete it afterwards.
+4. In Clerk's dashboard, under **Users**, make a second user, only to see that others stay out. It needs an email address that you can read, because nobody can sign up by themselves in that app. Delete it afterwards.
 
 **On the day.** Nothing may be merged until the end, and no deploy may be running.
 
@@ -679,9 +679,9 @@ For whoever makes it. **None of it needs a secret:** the shared app's key is alr
    - `Clerk: WRONG.`, and which setting. The deploy stopped. Correct it, or put the old values back.
    - `Clerk: not fully checked`. Clerk gave no clear answer, so nobody knows yet whether the key is right. Don't make it live. Try again later.
 4. Make it live: `vercel promote` with the address of that deployment.
-5. Sign in at https://tools.uptonm.dev with the second user. It has to end at **This account can't use Agent Tools**, whichever page you open. Until this has worked, nobody knows whether signing in works at all, so take the way back if it hasn't after ten minutes.
+5. Sign in at https://tools.uptonm.dev with the second user, in a private window. It has to end at **This account can't use Agent Tools**, with that user's address below it, whichever page you open. **One moment** may show for a second before. **Signing in didn't work** means just that. Until this step has worked, nobody knows whether signing in works at all, so take the way back if it hasn't after ten minutes.
 6. On a machine that was signed in, `agent-tools status` and a reading command for each service have to work, without signing in again.
-7. The owner signs in at https://tools.uptonm.dev/connectors, by email and once by Google. Every service has to be connected as before.
+7. The owner signs in at https://tools.uptonm.dev/connectors, by email and once by Google. Every service has to be connected as before. The menu with the owner's address has to open, and **Manage account** in it: both come from Clerk's script, which is the shared app's now.
 8. `agent-tools login --app https://tools.uptonm.dev` on a machine that wasn't signed in: its link leads through the new sign-in to a page with the same code, and **Connect** lets the machine in. Revoke it on the Machines page if it was only for this.
 9. In Clerk's dashboard, test the MCP server again.
 

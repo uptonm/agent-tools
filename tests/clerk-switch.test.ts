@@ -57,10 +57,15 @@ const agentRow = async (clientId: string) =>
 const disconnectedAt = async (clientId: string) =>
   (await agentRow(clientId)).disconnected_at;
 
-/** Presses a button on the Agents page, for one agent. */
-async function press(button: string, clientId: string, fields = {}) {
+/** Presses a button on an agent's page. */
+async function press(button: string, clientId: string) {
   const { id } = await agentRow(clientId);
-  await owner().submit("/agents", [`value="${id}"`, `>${button}<`], fields);
+  await owner().submit(`/agents/${id}`, `>${button}<`);
+}
+
+async function expectNoChange(agent: ReturnType<typeof createAgent>) {
+  const { text } = await agent.call("linear_create_issue", CHANGE);
+  expect(text).toStartWith("not_allowed:");
 }
 
 const askToComment = (body: string) =>
@@ -100,7 +105,8 @@ beforeAll(async () => {
   await clients.connect(browser, "Home Assistant", signIn.approve);
   muse = await (await createAgents(stack, database, apps))(["linear"]);
 
-  // Two agents that signed in at Clerk, and may change things.
+  // Two agents that signed in at Clerk, and that the owner allowed. By
+  // default they'd change things in Linear without asking. These only look.
   for (const { agents } of [development, production]) {
     const all = { registration: true, documents: true, audience: true };
     Object.assign(agents.settings, all);
@@ -115,7 +121,11 @@ beforeAll(async () => {
   for (const agent of [registered, described]) {
     await agent.signIn();
     await agent.call("linear_list_teams");
-    await press("Save", agent.clientId, { linear: "allow" });
+    await press("Allow", agent.clientId);
+    const { id } = await agentRow(agent.clientId);
+    await owner().submit(`/agents/${id}`, 'name="linear"', { linear: "read" });
+    expect((await agent.call("linear_list_teams")).isError).toBeFalsy();
+    await expectNoChange(agent);
   }
 }, 120_000);
 
@@ -320,9 +330,14 @@ test("an agent that registered itself is refused, and starts over once it's adde
 
   const again = createAgent(stack, REGISTERED);
   await again.signIn();
+  // It waits like any new one, and then gets the defaults.
+  const { isError, text } = await again.call("linear_list_teams");
+  expect(isError).toBe(true);
+  expect(text).toContain("The owner hasn't allowed this agent yet");
+  await press("Allow", again.clientId);
   expect((await again.call("linear_list_teams")).isError).toBeFalsy();
   const change = await again.call("linear_create_issue", CHANGE);
-  expect(change.text).toStartWith("not_allowed:");
+  expect(change.isError).toBeFalsy();
 
   // The old entry is still there, and can be disconnected.
   const { clientId } = registered;
@@ -339,8 +354,9 @@ test("an agent that a document describes keeps its levels once it's added again"
   const again = createAgent(stack, DESCRIBED);
   await again.signIn();
   expect(again.clientId).toBe(described.clientId);
-  const change = await again.call("linear_create_issue", CHANGE);
-  expect(change.isError).toBeFalsy();
+  // Without another press.
+  expect((await again.call("linear_list_teams")).isError).toBeFalsy();
+  await expectNoChange(again);
 }, 60_000);
 
 test("without the owner's new ID, nobody gets in, and the log says why", async () => {
