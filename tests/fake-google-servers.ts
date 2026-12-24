@@ -338,11 +338,7 @@ const gmail: Record<string, (input: Input) => unknown> = {
   },
   list_drafts(input) {
     const { items, nextPageToken } = page(drafts, input, 50);
-    const shown = items.map(({ id, threadId }) => ({
-      id,
-      messageId: `m-${id}`,
-      threadId,
-    }));
+    const shown = items.map((draft) => showDraft(draft, "MINIMAL"));
     return { drafts: shown, nextPageToken };
   },
   get_draft: ({ draftId, messageFormat }) =>
@@ -465,7 +461,8 @@ const textsFrom = (input: Input) =>
 
 const calendar: Record<string, (input: Input) => unknown> = {
   list_calendars(input) {
-    const { items, nextPageToken } = page(calendars, input, 250);
+    const listed = calendars.filter(({ hidden }) => !hidden);
+    const { items, nextPageToken } = page(listed, input, 250);
     const shown = items.map(({ id, summary, timeZone }) => ({
       id,
       summary,
@@ -530,6 +527,7 @@ interface FakeFile {
   mimeType: string;
   size?: string;
   parentId?: string;
+  driveId?: string;
   webViewLink: string;
   trashed?: boolean;
 }
@@ -548,6 +546,13 @@ export const allFiles: FakeFile[] = [
       name: "Notes",
       mimeType: "application/vnd.google-apps.document",
       parentId: "file-id-of-the-folder",
+    },
+    {
+      id: "file-id-of-recipes-in-family",
+      name: "Recipes",
+      mimeType: "application/vnd.google-apps.folder",
+      parentId: "0AFakeSharedDrive01",
+      driveId: "0AFakeSharedDrive01",
     },
   ].map((file) => ({
     ...file,
@@ -569,12 +574,18 @@ export const sheet: (string | number)[][] = [
   ["Tea", 3],
 ];
 
+export const sharedDrives = [
+  { id: "0AFakeSharedDrive01", name: "Family", hidden: false },
+  { id: "0AFakeSharedDrive02", name: "Old projects", hidden: true },
+];
+
 const toFile = (file: FakeFile) => ({
   id: file.id,
   title: file.name,
   mimeType: file.mimeType,
   fileSize: file.size,
   parentId: file.parentId,
+  sharedDriveId: file.driveId,
   owner: "me@example.com",
   trashed: file.trashed,
   viewUrl: file.webViewLink,
@@ -599,12 +610,14 @@ function searchDrive(query: string): FakeFile[] {
   const title = text(/title (?:contains|=) '((?:\\.|[^'\\])*)'/);
   const type = text(/mimeType = '([^']*)'/);
   const parent = text(/parentId = '([^']*)'/);
+  const driveId = query.match(/'([^']*)' in ancestors/)?.[1];
   return allFiles.filter(
     (file) =>
       !file.trashed &&
       (!title || file.name.toLowerCase().includes(title)) &&
       (!type || file.mimeType === type) &&
-      (!parent || file.parentId === parent),
+      (!parent || file.parentId === parent) &&
+      (!driveId || file.driveId === driveId),
   );
 }
 
@@ -620,6 +633,10 @@ const drive: Record<string, (input: Input) => unknown> = {
     const found = searchDrive(input.query ?? "");
     const { items, nextPageToken } = page(found, input, 100);
     return { files: items.map(toFile), nextPageToken };
+  },
+  list_shared_drives(input) {
+    const { items, nextPageToken } = page(sharedDrives, input, 100);
+    return { sharedDrives: items, nextPageToken };
   },
   get_file_metadata: ({ fileId }) =>
     fileId === "root"

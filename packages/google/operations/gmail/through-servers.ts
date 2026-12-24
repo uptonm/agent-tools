@@ -138,16 +138,21 @@ export async function findThreads(google: GoogleServers, wanted: Search) {
   };
 }
 
-export async function findDrafts(google: GoogleServers, wanted: Search) {
+export async function findDrafts(
+  google: GoogleServers,
+  { details, ...wanted }: Search & { details: boolean },
+) {
   const { drafts, nextPageToken, omittedContent } = await listDrafts(google, {
     query: await queryFor(google, wanted),
     pageSize: Math.min(wanted.maxResults, MAX_THREADS),
     pageToken: wanted.pageToken,
   });
   return {
-    drafts: drafts.map(({ id, messageId, threadId }) => ({
+    drafts: drafts.map(({ id, messageId, ...mail }) => ({
       id,
-      message: { id: messageId, threadId },
+      message: details
+        ? { ...summaryOf({ ...mail, id }), id: messageId }
+        : { id: messageId, threadId: mail.threadId },
     })),
     nextPageToken,
     omitted: omittedContent,

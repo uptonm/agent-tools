@@ -233,7 +233,9 @@ async function calendar(
   const size = Number(query.get("maxResults") ?? 250);
   if (path[0] === "users") {
     if (path[3]) return Response.json(calendarOf(path[3]));
-    const { items, nextPageToken } = page(calendars, query, size);
+    const showsHidden = query.get("showHidden") === "true";
+    const listed = calendars.filter(({ hidden }) => showsHidden || !hidden);
+    const { items, nextPageToken } = page(listed, query, size);
     return Response.json({ items, nextPageToken });
   }
   const found = calendarOf(path[1] ?? "");

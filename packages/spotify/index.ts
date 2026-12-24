@@ -14,9 +14,11 @@ import { getTrackTool } from "./tools/get-track";
 import { listAlbumTracksTool } from "./tools/list-album-tracks";
 import { listArtistAlbumsTool } from "./tools/list-artist-albums";
 import { listDevicesTool } from "./tools/list-devices";
+import { listFollowedArtistsTool } from "./tools/list-followed-artists";
 import { listLikedSongsTool } from "./tools/list-liked-songs";
 import { listMyPlaylistsTool } from "./tools/list-my-playlists";
 import { listPlaylistTracksTool } from "./tools/list-playlist-tracks";
+import { listSavedAlbumsTool } from "./tools/list-saved-albums";
 import { movePlaybackTool } from "./tools/move-playback";
 import { pauseTool } from "./tools/pause";
 import { playTool } from "./tools/play";
@@ -39,7 +41,7 @@ export const spotify: Connector = {
     look: [
       "Search songs, albums and artists",
       "See what's playing, and on which device",
-      "See your playlists and Liked Songs",
+      "See your playlists, songs, albums and artists",
     ],
     change: [
       "Play, pause, skip and set the volume",
@@ -65,6 +67,8 @@ export const spotify: Connector = {
     getQueueTool,
     listMyPlaylistsTool,
     listLikedSongsTool,
+    listSavedAlbumsTool,
+    listFollowedArtistsTool,
     playTool,
     pauseTool,
     skipNextTool,

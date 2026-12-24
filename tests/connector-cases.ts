@@ -98,6 +98,8 @@ export const CONNECTOR_CASES: ConnectorCase[] = [
       spotify_get_queue: {},
       spotify_list_my_playlists: { limit: 10 },
       spotify_list_liked_songs: {},
+      spotify_list_saved_albums: {},
+      spotify_list_followed_artists: {},
       spotify_play: { items: song("Radio1"), device: "Kitchen" },
       spotify_pause: {},
       spotify_skip_next: {},

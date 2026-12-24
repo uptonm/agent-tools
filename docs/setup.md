@@ -343,8 +343,8 @@ If Spotify blocks the app one day, its tools and its page say so. Everything els
 | -------------------------------------------------------- | --------------------------------------------------------- |
 | `playlist-read-private`, `playlist-read-collaborative`   | List your playlists, and the tracks of a playlist         |
 | `playlist-modify-private`, `playlist-modify-public`      | Make playlists, which are always private, and change them |
-| `user-library-read`, `user-library-modify`               | List, like and unlike songs, and save albums              |
-| `user-follow-read`, `user-follow-modify`                 | Follow and unfollow artists                               |
+| `user-library-read`, `user-library-modify`               | List, save and remove songs and albums                    |
+| `user-follow-read`, `user-follow-modify`                 | List, follow and unfollow artists                         |
 | `user-read-playback-state`, `user-modify-playback-state` | See and control what's playing, and where                 |
 
 If you connected before December 24, 2026, everything you had goes on working. For the rest, select **Connect again** on the same page.
