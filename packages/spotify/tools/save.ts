@@ -6,6 +6,7 @@ import { savable } from "./inputs";
 
 export const saveTool = defineSpotifyTool({
   name: "spotify_save",
+  title: "Save to my library",
   description:
     "Like songs, save albums and follow artists on my Spotify. Needs confirm: true.",
   effect: "write",

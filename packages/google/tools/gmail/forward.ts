@@ -16,6 +16,7 @@ import {
 
 export const forwardTool = defineServerTool("gmail", {
   name: "google_gmail_forward",
+  title: "Forward a mail",
   description:
     "Forward an email with its attachments. Can't be undone. Needs confirm: true.",
   effect: "write",

@@ -5,6 +5,7 @@ import { anyDevice, onDevice } from "./inputs";
 
 export const skipPreviousTool = defineSpotifyTool({
   name: "spotify_skip_previous",
+  title: "Skip to the previous track",
   description:
     "Go back to the previous track on my Spotify. Needs Premium and confirm: true.",
   effect: "destructive",

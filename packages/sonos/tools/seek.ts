@@ -6,6 +6,7 @@ import { groupRoom, text } from "./inputs";
 
 export const seekTool = defineSonosTool({
   name: "sonos_seek",
+  title: "Jump in a track",
   description:
     "Jump to a place in the track a Sonos group is playing. Needs confirm: true.",
   effect: "destructive",

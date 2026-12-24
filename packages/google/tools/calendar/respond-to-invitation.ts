@@ -15,6 +15,7 @@ const ANSWERS = {
 
 export const respondToInvitationTool = defineServerTool("calendarEvents", {
   name: "google_calendar_respond_to_invitation",
+  title: "Answer an invitation",
   description:
     "Say yes, no or maybe to an invitation in Google Calendar. Who invited me sees the answer. Needs confirm: true.",
   effect: "destructive",

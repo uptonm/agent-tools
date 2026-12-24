@@ -27,6 +27,7 @@ export async function describeOpenFile(
 
 export const appendToDocTool = defineServerTool("driveFiles", {
   name: "google_drive_append_to_doc",
+  title: "Add to a Drive doc",
   description:
     "Add text at the end of a Google Doc, as a new paragraph. Needs confirm: true.",
   effect: "write",
@@ -65,6 +66,7 @@ const MOST_SHOWN = 10;
 
 export const replaceInDocTool = defineServerTool("driveFiles", {
   name: "google_drive_replace_in_doc",
+  title: "Replace text in a Drive doc",
   description:
     "Replace a text everywhere in a Google Doc. Capital letters count. Needs confirm: true.",
   effect: "destructive",

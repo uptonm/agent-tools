@@ -5,6 +5,7 @@ import { optionalRoom } from "./inputs";
 
 export const playNextTool = defineSonosTool({
   name: "sonos_play_next",
+  title: "Skip to the next track",
   description: "Skip to the next track in a Sonos group. Needs confirm: true.",
   effect: "destructive",
   careful: false,

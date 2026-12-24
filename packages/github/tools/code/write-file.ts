@@ -13,6 +13,7 @@ const file = {
 
 export const writeFileTool = defineGithubChange({
   name: "github_write_file",
+  title: "Write file to a branch",
   description:
     "Add or replace one text file on a branch of a GitHub repo, as one commit. Send all of the file, not only what changes. For more than one file, use git. Refuses the default branch: use another one and a pull request, or github_write_file_to_default_branch. Without confirm: true, it shows the lines that would change.",
   effect: "destructive",
@@ -31,6 +32,7 @@ export const writeFileTool = defineGithubChange({
 
 export const writeFileToDefaultBranchTool = defineGithubChange({
   name: "github_write_file_to_default_branch",
+  title: "Write file to the default branch",
   description:
     "Add or replace one text file straight on the default branch of a GitHub repo, as one commit. If a commit there starts a deploy, it goes live. For anything that somebody should look at first, use github_write_file on another branch and a pull request. Without confirm: true, it shows the lines that would change.",
   effect: "destructive",

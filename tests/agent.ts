@@ -2,14 +2,13 @@ import { randomUUID } from "node:crypto";
 import { catalog } from "@agent-tools/catalog";
 import type { Service } from "@agent-tools/internal";
 import type { Pool } from "pg";
+import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { rerouteCloudflare } from "./fake-cloudflare-api";
 import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
-import { levelsOf } from "./part-levels";
 
 /**
- * Agents on Ask. They never sign in:
- * their calls run through the app's own code in this process, on the stack's
+ * Agents with Reads on Allow and Writes on Ask. They never sign in: their calls run through the app's own code in this process, on the stack's
  * database and with its settings and `apps`. What the owner approves runs in
  * the stack's server. For one that signs in, see agent-client.ts.
  */
@@ -22,7 +21,9 @@ export async function createAgents(
   rerouteCloudflare(stack.cloudflare.url);
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
-  const { findAgent, setLevels } = await import("../apps/mcp/db/agents");
+  const { changePermissions, findAgent } = await import(
+    "../apps/mcp/db/agents"
+  );
   const { db } = await import("../apps/mcp/db/client");
   // It's still open when the stack's Postgres stops.
   db().$client.on("error", () => {});
@@ -36,8 +37,10 @@ export async function createAgents(
       [OWNER, randomUUID(), name, returnsTo],
     );
     const { id } = rows[0];
-    const levels = services.flatMap((service) => levelsOf(service, "ask"));
-    await setLevels(OWNER, id, levels);
+    const changes = services.flatMap((service) =>
+      columnsOf(service, "allow", "ask"),
+    );
+    await changePermissions(OWNER, id, ...changes);
 
     async function caller() {
       const agent = await findAgent(OWNER, id);

@@ -5,6 +5,7 @@ import { optionalRoom } from "./inputs";
 
 export const playPreviousTool = defineSonosTool({
   name: "sonos_play_previous",
+  title: "Skip to the previous track",
   description:
     "Go back to the previous track in a Sonos group. Needs confirm: true.",
   effect: "destructive",

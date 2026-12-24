@@ -30,6 +30,8 @@ export interface ToolContext {
 
 interface ToolBasics<Input extends z.ZodObject, Context> {
   readonly name: `${Service}_${string}`;
+  /** What a person calls it, where its name in plain words would be wrong or say too little: "Reply to a mail". */
+  readonly title?: string;
   readonly description: string;
   readonly input: Input;
   /** Set when `run` returns a `file`, made with `toolFile`. */
@@ -94,6 +96,7 @@ export interface ToolSummary {
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
   readonly name: string;
+  readonly title: string | undefined;
   readonly description: string;
   readonly effect: ToolEffect;
   /** Why to be careful with it, in a few words for whoever sets it. It decides nothing. */
@@ -220,6 +223,7 @@ export function defineTool<Input extends z.ZodObject>(
 
   return {
     name,
+    title: definition.title,
     description,
     effect,
     careful: definition.careful || undefined,

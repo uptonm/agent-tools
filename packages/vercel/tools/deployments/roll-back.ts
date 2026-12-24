@@ -5,6 +5,7 @@ import { deploymentRef } from "../inputs";
 
 export const rollBackTool = defineVercelChange({
   name: "vercel_roll_back",
+  title: "Roll back production",
   description:
     "Take an earlier production deployment live again on Vercel. New builds then don't go live by themselves until one is promoted. Without confirm: true, it shows what's live now.",
   effect: "destructive",

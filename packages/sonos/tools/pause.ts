@@ -5,6 +5,7 @@ import { optionalRoom } from "./inputs";
 
 export const pauseTool = defineSonosTool({
   name: "sonos_pause",
+  title: "Pause",
   description: "Pause a Sonos group. Needs confirm: true.",
   effect: "destructive",
   careful: false,
