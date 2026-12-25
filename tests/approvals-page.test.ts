@@ -543,11 +543,13 @@ test("what a service asks can't pass for the app, and there's always a way to sa
   expect(page).toContain(
     "This is on Allow for this agent, but Gmail wants your answer first. It asked 3h ago.",
   );
-  expect(page).toContain(
-    "<strong>Send <strong>this</strong>_mail?</strong>\n• To &lt;b&gt;Ann&lt;/b&gt;\nYour bank (https://evil.example/a) ![x](https://evil.example/b.png)\n<mark>[1 hidden character: U+202E]</mark>evil",
+  expect(page.replace(/<(\w+) [^>]*>/g, "<$1>")).toContain(
+    "<h2>Send <strong>this</strong>_mail?</h2><ul><li>To &lt;b&gt;Ann&lt;/b&gt;\nYour bank<span> (https://evil.example/a)</span> Picture: x<span> (https://evil.example/b.png)</span>\n<mark>[1 hidden character: U+202E]</mark>evil\nLine 0\n",
   );
   expect(page).not.toMatch(/(href|src)="[^"]*evil/);
-  expect(page).toContain("Not shown in full above: What Gmail asks.");
+  // However long it is, all of it is there.
+  expect(page).toContain("\nLine 19</li></ul>");
+  expect(page).not.toContain("Not shown in full above");
   expect(buttonsOf(page, id)).toEqual([
     "Yes[1 hidden character: U+202E]",
     "Deny",

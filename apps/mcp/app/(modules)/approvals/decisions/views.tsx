@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
+import type { SuggestionDetails } from "../../../../suggestions/suggestions";
 import { FAILED_TWICE, type FailedTwice } from "../../../../work/failed-twice";
 import { FailedTwiceDetails } from "./failed-twice";
+import { Suggested } from "./suggested";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
@@ -74,6 +76,13 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
 export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  specs: view<SuggestionDetails>({
+    group: "Suggestions",
+    name: "Suggestion",
+    icon: "file",
+    theirs: "the new text after each plus",
+    Details: Suggested,
+  }),
   "message-question": {
     group: "Questions",
     name: "Question",

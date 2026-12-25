@@ -61,9 +61,10 @@ const file = (type: string, bytes: Buffer) => ({
 });
 const files: Record<string, unknown> = {
   docs: [
-    { type: "dir", name: "old", path: "docs/old", size: 0 },
+    { type: "dir", name: "old", path: "docs/old", size: 0, sha: "tree-old" },
     {
       ...{ type: "file", name: "setup.md", path: "docs/setup.md" },
+      sha: `blob-${SETUP.length}`,
       size: SETUP.length,
     },
   ],

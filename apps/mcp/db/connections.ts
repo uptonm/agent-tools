@@ -1,8 +1,10 @@
 import type { Service, Values } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
+import { forgetRepoTexts, SPECS } from "./repo-texts";
 import { connections } from "./schema/connections";
 import { openValues, sealValues } from "./sealed-values";
+import { endSuggestionsFor, type OneRequest } from "./suggestions";
 
 const labelOf = (userId: string, service: Service) =>
   `${userId}/connection/${service}`;
@@ -75,11 +77,17 @@ export async function changeConnection(
   });
 }
 
+/** With what the site has only because of it. Returns the requests with nothing left in them, for `withdrawEmpty`. */
 export async function removeConnection(
   userId: string,
   service: Service,
-): Promise<void> {
-  await db().delete(connections).where(rowOf(userId, service));
+): Promise<OneRequest[]> {
+  return db().transaction(async (transaction) => {
+    await transaction.delete(connections).where(rowOf(userId, service));
+    if (service !== "github") return [];
+    await forgetRepoTexts(transaction, userId);
+    return endSuggestionsFor(transaction, userId, SPECS.kind);
+  });
 }
 
 /** Everyone who connected the service. */

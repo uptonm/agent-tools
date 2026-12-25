@@ -468,7 +468,7 @@ const PAGES = [...new Bun.Glob("**/{page.tsx,route.ts}").scanSync(APP)]
     `/${dirname(file)}`
       .replace(/\/\([^/]+\)/g, "")
       .replace("[service]", "linear")
-      .replace(/\[\w+\]/g, crypto.randomUUID()),
+      .replace(/\[(?:\.{3})?\w+\]/g, crypto.randomUUID()),
   );
 
 test("somebody else is told whose account this is, and can sign out", async () => {

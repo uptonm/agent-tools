@@ -9,7 +9,7 @@ import { titleOf } from "../../../services/words";
 import { ownToolboxes, toolboxes } from "../../../toolboxes";
 import type { Entry } from "../connectors/entries";
 import type { PermissionItem } from "./permission-rows";
-import { COLUMNS, fieldOf } from "./permission-words";
+import { COLUMNS, columnsWith, fieldOf } from "./permission-words";
 
 export type Agent = Awaited<ReturnType<typeof listAgents>>[number];
 
@@ -44,22 +44,31 @@ const settingSchema = z.enum(["off", "ask", "allow"]);
 
 /**
  * What the form sets, of all that can be set. A tool with an empty value goes
- * back to its column. Throws for a setting that there isn't.
+ * back to its column. Throws for a setting that there isn't, and for a column
+ * without a tool: that would count for the first one that comes, and nobody has
+ * decided about it.
  */
 export function readChanges(form: FormData): Change[] {
   const parts = toolboxes.flatMap(partsOf);
-  const columns = parts.flatMap(({ id }) =>
-    COLUMNS.map(({ column }) => ({ part: id, column })),
-  );
+  const columns = parts.flatMap(({ id, tools }) => {
+    const own = columnsWith(tools.map((tool) => ({ column: columnOf(tool) })));
+    return COLUMNS.map((each) => ({
+      place: { part: id, column: each.column },
+      isThere: own.includes(each),
+    }));
+  });
   const tools = parts.flatMap(({ tools }) =>
     tools.map(({ name }) => ({ tool: name })),
   );
   const isSet = (place: Place) => form.has(fieldOf(place));
   return [
-    ...columns.filter(isSet).map((place) => ({
-      ...place,
-      setting: settingSchema.parse(form.get(fieldOf(place))),
-    })),
+    ...columns
+      .filter(({ place }) => isSet(place))
+      .map(({ place, isThere }) => {
+        const field = fieldOf(place);
+        if (!isThere) throw new Error(`There's nothing to set for ${field}.`);
+        return { ...place, setting: settingSchema.parse(form.get(field)) };
+      }),
     ...tools.filter(isSet).map((place) => ({
       ...place,
       setting: settingSchema

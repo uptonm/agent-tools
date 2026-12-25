@@ -1,6 +1,7 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { messageTools } from "./messages/tools";
+import { specTools } from "./repo-texts/tools";
 import { taskTools } from "./work/tools";
 
 /**
@@ -84,6 +85,14 @@ const entries: readonly OwnEntry[] = [
     icon: "checklist",
     readsShow: "what's ready in your Linear, also while Linear is off",
     tools: () => taskTools,
+  },
+  {
+    service: "specs",
+    label: "Specs",
+    about: "what should be true of the owner's systems, and what they approved",
+    icon: "file",
+    readsShow: "the specs you approved in every repo, also while GitHub is off",
+    tools: () => specTools,
   },
 ];
 

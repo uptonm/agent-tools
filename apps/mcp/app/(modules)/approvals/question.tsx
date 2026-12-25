@@ -5,7 +5,7 @@ import { OneOf } from "../../../design/one-of";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { agoAfter } from "../../../server/time";
-import { ButtonWords, Untrusted } from "../../untrusted";
+import { ButtonWords, Untrusted, UntrustedMarkdown } from "../../untrusted";
 import { answerRequest } from "./actions";
 import { Deny } from "./deny";
 import styles from "./request.module.css";
@@ -30,7 +30,7 @@ export const QuestionCard = ({
     </p>
     {message && (
       <div className={`${styles.text} ${styles.message}`}>
-        <Untrusted text={message} isMarkdown />
+        <UntrustedMarkdown text={message} />
       </div>
     )}
   </TitledCard>

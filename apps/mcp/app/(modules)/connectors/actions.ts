@@ -15,6 +15,8 @@ import { forgetSignIn } from "../../../connect/password";
 import { changeFields } from "../../../db/key-store";
 import { canFind, findOnHomeBox } from "../../../home-box/find";
 import { attempt } from "../../../server/attempt";
+import { note } from "../../../server/note";
+import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { connectorIn } from "./connector-in";
 import { draftPath, pathOf, TRUSTED } from "./draft";
 import { noticePath } from "./notice";
@@ -86,7 +88,10 @@ export async function disconnect(form: FormData) {
   }
   let next = "";
   const ended = await attempt(async () => {
-    next = noticePath(userId, path, await way.disconnect(userId, connector));
+    const { empty = [], ...notice } = await way.disconnect(userId, connector);
+    // It's disconnected, whatever happens to these.
+    await note("what ended with a connection", () => withdrawEmpty(empty));
+    next = noticePath(userId, path, notice);
   });
   if (!ended.ok) {
     const text = `Still connected. ${ended.error.message}`;

@@ -1,0 +1,131 @@
+/* A field for text is a little taller than a Select, so that one fills the row. */
+.search {
+  display: flex;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+}
+
+.search > form {
+  flex: 1;
+  min-width: 0;
+}
+
+.repo {
+  display: flex;
+  flex: 0 1 200px;
+  min-width: 0;
+}
+
+.problem:not(:empty) {
+  margin-bottom: var(--space-16);
+}
+
+.one {
+  margin: 0;
+}
+
+/* A row has room of its own. */
+.list {
+  margin: 0 calc(var(--space-8) * -1);
+}
+
+.note {
+  margin: 0 0 var(--space-12);
+  color: var(--text-muted);
+}
+
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* A long name is cut off, and never pushes the mark out of the card. */
+.found h2 {
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.about {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.from {
+  max-width: 320px;
+}
+
+.hit {
+  display: block;
+  padding: var(--space-8) var(--space-12);
+  color: var(--text-muted);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.hit:hover {
+  background: var(--bg-hover);
+}
+
+/* The card's own header has room below it. */
+.hit:first-of-type {
+  padding-top: 0;
+}
+
+.hit:last-child {
+  padding-bottom: var(--space-12);
+}
+
+.hit > * {
+  display: block;
+}
+
+.hit strong {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+/* What was looked for. One in the text itself, for something hidden, stays as it is. */
+.hit > * > mark {
+  padding: 1px 2px;
+  border-radius: var(--radius-4);
+  background: var(--accent-tint);
+  color: var(--link);
+}
+
+@media (width <= 768px) {
+  .search {
+    margin-top: calc(var(--space-12) * -1);
+  }
+
+  .problem:not(:empty) ~ .search {
+    margin-top: 0;
+  }
+
+  .repo {
+    flex-basis: 132px;
+  }
+
+  .about {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+
+  .from {
+    max-width: 160px;
+  }
+}
