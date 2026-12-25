@@ -6,7 +6,16 @@ import type {
   ApiRead,
   ApiRoute,
 } from "@agent-tools/internal/api";
-import { classify, namesKey, routeKey, routeShape, safeRead } from "./classify";
+import {
+  classify,
+  firstWord,
+  knownWord,
+  namesKey,
+  reads,
+  routeKey,
+  routeShape,
+  safeRead,
+} from "./classify";
 import { type Operation, readOpenApi } from "./read/openapi";
 
 export interface Description {
@@ -145,6 +154,14 @@ export function generate(
   );
   const safe = new Set((config.safe ?? []).map(routeShape));
   const ownTools = new Map(handmade.map((tool) => [tool.name, tool]));
+  for (const route of config.writeGets ?? []) {
+    if (
+      !operations.some(
+        (op) => op.method === route.method && op.path === route.path,
+      )
+    )
+      throw new Error(`No call for ${routeKey(route)}.`);
+  }
   const skipped: string[] = [];
   const cases = operations.flatMap((op) => {
     if (op.skip) {
@@ -166,6 +183,12 @@ export function generate(
             (route) =>
               route.method === "POST" &&
               op.method === "POST" &&
+              route.path === op.path,
+          ),
+          config.writeGets?.some(
+            (route) =>
+              (route.method === "GET" || route.method === "HEAD") &&
+              op.method === route.method &&
               route.path === op.path,
           ),
         ),
@@ -306,6 +329,14 @@ export function generate(
     removed,
     omitted,
     keyReads,
+    oddReads: sorted
+      .filter((call) => {
+        if (call.method !== "GET" && call.method !== "HEAD") return false;
+        if (call.effect !== "read") return false;
+        const verb = firstWord(call.title);
+        return verb !== "" && !knownWord(reads, verb);
+      })
+      .map(routeKey),
     leftOut: leftOut.sort((a, b) =>
       `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`),
     ),

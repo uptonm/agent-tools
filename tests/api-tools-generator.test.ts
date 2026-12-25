@@ -123,16 +123,33 @@ test("readPosts, colon verbs, headers, duplicates and fixed values stay strict",
       readPosts: [
         {
           method: "DELETE" as "POST",
-          path: "/search/run",
+          path: "/things/{id}",
           reason: "not a post",
         },
       ],
     },
-    source,
+    `
+openapi: 3.0.3
+info: { title: Delete, version: "1" }
+paths:
+  /things/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    delete:
+      operationId: deleteThing
+      summary: Delete a thing
+      responses:
+        "200": { description: Gone }
+`,
     date,
   );
   expect(
-    deleted.calls.find(({ path }) => path === "/search/run")?.effect,
+    deleted.calls.find(
+      ({ method, path }) => method === "DELETE" && path === "/things/{id}",
+    )?.effect,
   ).not.toBe("read");
   const colon = `
 openapi: 3.0.3
@@ -336,6 +353,198 @@ paths:
     method: "GET",
     path: "/vault/{id}",
   });
+  let sent = false;
+  const { apiTool } = await import("@agent-tools/api-tools");
+  const tool = apiTool(
+    {
+      ...made,
+      config,
+      update: 1,
+      async send() {
+        sent = true;
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Test",
+    call,
+  );
+  if (!tool.describe) throw new Error("Missing describe.");
+  await tool.describe(
+    { id: "one", confirm: true },
+    {
+      userId: "test",
+      keys: {
+        async read() {
+          return {};
+        },
+      },
+    },
+  );
+  expect(sent).toBe(false);
+});
+
+test("a GET that changes something is a write, and oddReads lists the rest", () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Odd, version: "1" }
+paths:
+  /browser/close/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: closeTarget
+      summary: Close a browser target
+      responses:
+        "200": { description: Closed }
+  /pagerduty/connect/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: connectPager
+      summary: Connect PagerDuty
+      responses:
+        "200": { description: Connected }
+  /sbom/generate-report:
+    get:
+      operationId: generateSbom
+      summary: Generates a report
+      responses:
+        "200": { description: Started }
+  /old:
+    get:
+      operationId: deleteOld
+      summary: "Deprecated: Delete old"
+      responses:
+        "200": { description: Gone }
+  /notes:
+    get:
+      operationId: releaseNotes
+      summary: Release notes
+      responses:
+        "200": { description: Notes }
+  /look:
+    get:
+      operationId: lookAround
+      summary: Look around
+      responses:
+        "200": { description: Seen }
+  /keep:
+    get:
+      operationId: keepThing
+      summary: Keep a thing
+      responses:
+        "200": { description: Kept }
+`;
+  const made = generate("test", config, yaml, date);
+  expect(
+    made.calls.find(({ path }) => path === "/browser/close/{id}")?.effect,
+  ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/pagerduty/connect/{id}")?.effect,
+  ).not.toBe("read");
+  expect(
+    made.calls.find(({ path }) => path === "/sbom/generate-report")?.effect,
+  ).not.toBe("read");
+  expect(made.calls.find(({ path }) => path === "/old")?.effect).not.toBe(
+    "read",
+  );
+  expect(made.calls.find(({ path }) => path === "/notes")?.effect).not.toBe(
+    "read",
+  );
+  expect(made.oddReads).toEqual(["GET /keep", "GET /look"]);
+  const named = generate(
+    "test",
+    {
+      ...config,
+      writeGets: [
+        { method: "GET", path: "/keep", reason: "it stores the thing" },
+      ],
+    },
+    yaml,
+    date,
+  );
+  expect(named.calls.find(({ path }) => path === "/keep")?.effect).not.toBe(
+    "read",
+  );
+  expect(() =>
+    generate(
+      "test",
+      {
+        ...config,
+        writeGets: [{ method: "GET", path: "/missing", reason: "gone" }],
+      },
+      yaml,
+      date,
+    ),
+  ).toThrow("No call");
+});
+
+test("a preview does not take the write's fixed header", async () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Header, version: "1" }
+paths:
+  /reports/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getReport
+      summary: Get a report
+      responses:
+        "200": { description: A report }
+    patch:
+      operationId: changeReport
+      summary: Change a report
+      parameters:
+        - in: header
+          name: X-Api-Version
+          required: true
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200": { description: Done }
+`;
+  const made = generate("test", config, yaml, date);
+  const call = made.calls.find(({ method }) => method === "PATCH");
+  if (!call) throw new Error("Missing report write.");
+  expect(call.headers).toEqual({ "X-Api-Version": "1" });
+  expect(call.before?.headers).toBeUndefined();
+  let sent: { headers?: Readonly<Record<string, string>> } | undefined;
+  const { apiTool } = await import("@agent-tools/api-tools");
+  const tool = apiTool(
+    {
+      ...made,
+      config,
+      update: 1,
+      async send(request) {
+        sent = request;
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Test",
+    call,
+  );
+  if (!tool.describe) throw new Error("Missing describe.");
+  await tool.describe(
+    { id: "one", confirm: true },
+    {
+      userId: "test",
+      keys: {
+        async read() {
+          return {};
+        },
+      },
+    },
+  );
+  expect(sent?.headers).toBeUndefined();
 });
 
 test("a colon in a path value is kept when no route has a verb after a colon", async () => {

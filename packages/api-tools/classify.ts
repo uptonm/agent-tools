@@ -5,9 +5,9 @@ import { wordsOf } from "./secret-names";
 
 const set = (words: string) => new Set(words.split(" "));
 const changes = set(
-  "create add delete remove update set revoke rotate regenerate reset start stop restart trigger run execute send generate accept approve cancel activate deactivate enable disable purge sync refresh renew logout unsubscribe redeliver retry rerun dismiss move transfer import publish deploy confirm join leave claim issue mint sign roll merge promote disarm",
+  "create add delete remove update set revoke rotate regenerate reset start stop restart trigger run execute send generate accept approve cancel activate deactivate enable disable purge sync refresh renew logout unsubscribe redeliver retry rerun dismiss move transfer import publish deploy confirm join leave claim issue mint sign roll merge promote disarm close open connect disconnect request acquire release clear archive restore reboot upload reload apply rollback lock unlock block unblock subscribe register install uninstall",
 );
-const reads = set(
+export const reads = set(
   "list get search query find lookup check validate preview render count compare diff resolve simulate trace fetch retrieve read describe show view download export calculate estimate evaluate inspect analyze detect graphql",
 );
 const destructive = set(
@@ -101,15 +101,37 @@ function titleOf({ summary, id }: Operation): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
+const withoutLabel = (title: string) => {
+  let text = title.trim();
+  for (;;) {
+    const next = text
+      .replace(/^\[[^\]]+\]\s*/, "")
+      .replace(/^[A-Za-z][\w]*:\s*/, "")
+      .replace(/^[A-Za-z][\w]*\s+-\s+/, "");
+    if (next === text) return text;
+    text = next;
+  }
+};
+
+const stem = (word: string) =>
+  word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+
+export const knownWord = (words: ReadonlySet<string>, word: string) =>
+  words.has(word) || words.has(stem(word));
+
+export const firstWord = (title: string) =>
+  wordsOf(withoutLabel(title))[0] ?? "";
+
 export function classify(
   op: Operation,
   groupWords: string | undefined,
   namedRead = false,
+  namedWrite = false,
 ) {
   const title = titleOf(op);
-  const verb = wordsOf(title)[0] ?? "";
+  const verb = firstWord(title);
   const looks = safeRead(op);
-  const mayChange = looks && changes.has(verb);
+  const mayChange = looks && (knownWord(changes, verb) || namedWrite);
   const read =
     (looks && !mayChange) ||
     postRead(op, title) ||
