@@ -33,7 +33,13 @@ const goingLive = set("merge rerun start trigger promote roll unpause");
 const stopping = set("cancel stop pause disable restart purge disarm");
 
 export const staticParts = (path: string) =>
-  path.split("/").filter((part) => part && !part.includes("{"));
+  path.split("/").flatMap((part) => {
+    if (!part) return [];
+    const named = /^\{[a-zA-Z0-9_.-]+\}(?::([A-Za-z0-9._-]+))?$/.exec(part);
+    if (named) return named[1] ? [named[1]] : [];
+    const colon = part.indexOf(":");
+    return [colon > 0 ? part.slice(colon + 1) || part : part];
+  });
 
 export const routeKey = ({ method, path }: ApiRoute) => `${method} ${path}`;
 
@@ -43,7 +49,7 @@ export const routeShape = ({ method, path }: ApiRoute) =>
     .split("/")
     .map((part) =>
       /^\{[a-zA-Z0-9_.-]+\}(?::[A-Za-z0-9._-]+)?$/.test(part)
-        ? part.replace(/^\{[a-zA-Z0-9_.-]+\}/, "{}")
+        ? part.replace(/^\{[a-zA-Z0-9_.-]+\}/, "{}").toLowerCase()
         : part.toLowerCase(),
     )
     .join("/")}`;
@@ -56,10 +62,18 @@ export const namesKey = (title: string, path: string) =>
 export const safeRead = ({ method }: ApiRoute) =>
   method === "GET" || method === "HEAD";
 
-export const postRead = ({ method, path }: ApiRoute, title: string): boolean =>
-  method === "POST" &&
-  reads.has(wordsOf(title)[0] ?? "") &&
-  reads.has(staticParts(path).at(-1)?.toLowerCase() ?? "");
+export const postRead = (
+  { method, path }: ApiRoute,
+  title: string,
+): boolean => {
+  const verb = staticParts(path).at(-1)?.toLowerCase() ?? "";
+  return (
+    method === "POST" &&
+    reads.has(wordsOf(title)[0] ?? "") &&
+    reads.has(verb) &&
+    !changes.has(verb)
+  );
+};
 
 const namedVerbs = set(
   "create add delete remove update get list set send search fetch",
@@ -94,7 +108,10 @@ export function classify(
   const verb = wordsOf(title)[0] ?? "";
   const looks = safeRead(op);
   const mayChange = looks && changes.has(verb);
-  const read = (looks && !mayChange) || postRead(op, title) || namedRead;
+  const read =
+    (looks && !mayChange) ||
+    postRead(op, title) ||
+    (namedRead && op.method === "POST");
   const effect: ToolEffect = read
     ? "read"
     : ["DELETE", "PUT", "PATCH"].includes(op.method) || destructive.has(verb)

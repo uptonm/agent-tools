@@ -98,11 +98,28 @@ function fixedHeader(schema: Node): string | undefined {
   if (typeof schema.const === "string" || typeof schema.const === "number")
     return String(schema.const);
   const choices = strings(schema.enum);
-  if (choices.length === 1) return choices[0];
-  if (typeof schema.default === "string" || typeof schema.default === "number")
-    return String(schema.default);
-  return undefined;
+  return choices.length === 1 ? choices[0] : undefined;
 }
+
+const FORBIDDEN_HEADERS = new Set([
+  "authorization",
+  "cookie",
+  "host",
+  "x-http-method-override",
+  "x-http-method",
+  "x-method-override",
+]);
+
+export const headerAllowed = (
+  name: string,
+  allowed: readonly string[] | undefined,
+) => {
+  const key = name.toLowerCase();
+  return (
+    !FORBIDDEN_HEADERS.has(key) &&
+    (allowed ?? []).some((each) => each.toLowerCase() === key)
+  );
+};
 
 function inputOf(
   resolve: Resolve,
@@ -139,42 +156,46 @@ function bodyOf(resolve: Resolve, op: Node) {
   const content = object(body.content);
   const media = MEDIA.find((each) => each in content);
   if (!media) {
-    if (Object.keys(content).length > 0)
+    if (Object.keys(content).length > 0 || body.required === true)
       return { inputs: [], skip: "the body cannot be read" };
     return { inputs: [] };
   }
   const schema = resolve(object(content[media]).schema);
   const props = Object.entries(object(schema.properties));
-  return {
-    media,
-    inputs:
-      props.length && !BRANCHES.some((branch) => schema[branch])
-        ? props.map(([name, raw]) =>
-            inputOf(
+  const inputs =
+    props.length && !BRANCHES.some((branch) => schema[branch])
+      ? props.map(([name, raw]) =>
+          inputOf(
+            resolve,
+            name,
+            "body",
+            raw,
+            strings(schema.required).includes(name),
+          ),
+        )
+      : [
+          {
+            ...inputOf(
               resolve,
-              name,
               "body",
-              raw,
-              strings(schema.required).includes(name),
+              "body",
+              schema,
+              body.required === true,
+              text(body.description),
             ),
-          )
-        : [
-            {
-              ...inputOf(
-                resolve,
-                "body",
-                "body",
-                schema,
-                body.required === true,
-                text(body.description),
-              ),
-              whole: true as const,
-            },
-          ],
-  };
+            whole: true as const,
+          },
+        ];
+  if (body.required === true && inputs.length === 0)
+    return { inputs: [], skip: "the body cannot be read" };
+  return { media, inputs };
 }
 
-function parametersOf(resolve: Resolve, ...parameters: unknown[]) {
+function parametersOf(
+  resolve: Resolve,
+  allowed: readonly string[] | undefined,
+  ...parameters: unknown[]
+) {
   const picked = new Map<string, ApiInput>();
   const headers: Record<string, string> = {};
   for (const raw of parameters.flatMap(list)) {
@@ -185,7 +206,7 @@ function parametersOf(resolve: Resolve, ...parameters: unknown[]) {
     if (at === "header") {
       if (!param.required) continue;
       const value = fixedHeader(resolve(param.schema));
-      if (value === undefined)
+      if (value === undefined || !headerAllowed(name, allowed))
         return { inputs: [], headers, skip: `required header ${name}` };
       headers[name] = value;
       continue;
@@ -273,7 +294,10 @@ export interface Operation extends ApiRoute, ApiRead {
   readonly skip?: string;
 }
 
-export function readOpenApi(source: string): {
+export function readOpenApi(
+  source: string,
+  allowedHeaders?: readonly string[],
+): {
   version: string;
   operations: Operation[];
 } {
@@ -289,7 +313,12 @@ export function readOpenApi(source: string): {
         if (!node) return [];
         const op = resolve(node);
         const body = bodyOf(resolve, op);
-        const params = parametersOf(resolve, item.parameters, op.parameters);
+        const params = parametersOf(
+          resolve,
+          allowedHeaders,
+          item.parameters,
+          op.parameters,
+        );
         const skip = body.skip ?? params.skip;
         const security = list(op.security ?? doc.security).map((each) =>
           Object.values(object(each)).flatMap(strings).sort(),

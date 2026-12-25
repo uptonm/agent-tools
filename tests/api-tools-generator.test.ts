@@ -15,22 +15,27 @@ test("one line per call, with the documented inputs, classifications, rights and
     "POST /login — sign-in",
     "GET /ours — already made by test_get_ours",
     "GET /items/token — gives out a key",
+    "GET /jobs/token — gives out a key",
+    "POST /lookup/token — gives out a key",
     "GET /docs/{id}:token — gives out a key",
     "GET /token — gives out a key",
   ]);
   expect(keyReads).toEqual([
     "GET /items/token — gives out a key",
+    "GET /jobs/token — gives out a key",
     "GET /docs/{id}:token — gives out a key",
     "GET /token — gives out a key",
   ]);
   expect(generate("test", config, source, date).leftOut).toEqual([
     { method: "GET", path: "/docs/{id}:token" },
     { method: "GET", path: "/items/token" },
+    { method: "GET", path: "/jobs/token" },
     { method: "GET", path: "/ours" },
     { method: "GET", path: "/reports/open" },
     { method: "GET", path: "/token" },
     { method: "POST", path: "/files/upload" },
     { method: "POST", path: "/login" },
+    { method: "POST", path: "/lookup/token" },
   ]);
   expect(
     generate("test", config, source, date).calls.find(
@@ -78,7 +83,11 @@ paths:
       date,
     ).calls.some(({ path }) => path === "/token"),
   ).toBe(true);
-  expect(readPosts).toEqual(["POST /events/query", "POST /search/run"]);
+  expect(readPosts).toEqual([
+    "POST /lookup/{part}",
+    "POST /events/query",
+    "POST /search/run",
+  ]);
   expect(writeGets).toEqual(["GET /invoices"]);
   expect(makesKeys).toEqual(["POST /sessions/token"]);
   expect(calls.find(({ old }) => old)?.name.length).toBe(100);
@@ -104,6 +113,208 @@ paths:
   expect(() =>
     generate("test", { ...config, group: () => "" }, source, date),
   ).toThrow("No group");
+});
+
+test("readPosts, colon verbs, headers, duplicates and fixed values stay strict", () => {
+  const deleted = generate(
+    "test",
+    {
+      ...config,
+      readPosts: [
+        {
+          method: "DELETE" as "POST",
+          path: "/search/run",
+          reason: "not a post",
+        },
+      ],
+    },
+    source,
+    date,
+  );
+  expect(
+    deleted.calls.find(({ path }) => path === "/search/run")?.effect,
+  ).not.toBe("read");
+  const colon = `
+openapi: 3.0.3
+info: { title: Colon, version: "1" }
+paths:
+  /search/{id}:delete:
+    post:
+      operationId: searchAndDelete
+      summary: Search and delete
+      responses:
+        "200": { description: Done }
+  /keys/{id}:token:
+    get:
+      operationId: getColonToken
+      summary: Get a colon token
+      responses:
+        "200": { description: A key }
+`;
+  const colonMade = generate("test", config, colon, date);
+  expect(
+    colonMade.calls.some(({ path }) => path === "/search/{id}:delete"),
+  ).toBe(true);
+  expect(
+    colonMade.calls.find(({ path }) => path === "/search/{id}:delete")?.effect,
+  ).not.toBe("read");
+  expect(colonMade.leftOut).toContainEqual({
+    method: "GET",
+    path: "/keys/{id}:token",
+  });
+  const auth = `
+openapi: 3.0.3
+info: { title: Auth, version: "1" }
+paths:
+  /me:
+    get:
+      operationId: getMe
+      summary: Get me
+      parameters:
+        - in: header
+          name: Authorization
+          required: true
+          schema: { type: string, enum: ["Bearer x"] }
+      responses:
+        "200": { description: Me }
+`;
+  expect(
+    generate("test", { ...config, headers: ["Authorization"] }, auth, date)
+      .leftOut,
+  ).toContainEqual({ method: "GET", path: "/me" });
+  const twice = generate(
+    "test",
+    config,
+    [source, source.replace("Gets a thing", "Fetch a thing")],
+    date,
+  );
+  expect(
+    twice.leftOut.some(
+      ({ method, path }) => method === "GET" && path === "/things/{id}",
+    ),
+  ).toBe(true);
+  expect(
+    twice.calls.some(
+      ({ method, path }) => method === "GET" && path === "/things/{id}",
+    ),
+  ).toBe(false);
+  const first = generate("test", config, source, date);
+  const headed = source.replace('enum: ["1"]', 'enum: ["2"]');
+  const next = generate("test", config, headed, date, {
+    previous: first,
+    update: true,
+  });
+  expect(next.calls.find(({ path }) => path === "/reports/fixed")?.since).toBe(
+    2,
+  );
+  const defaults = `
+openapi: 3.0.3
+info: { title: Default, version: "1" }
+paths:
+  /reports/default:
+    get:
+      operationId: getDefaultReport
+      summary: Get a default report
+      parameters:
+        - in: header
+          name: X-Api-Version
+          required: true
+          schema: { type: string, default: "1" }
+      responses:
+        "200": { description: A report }
+  /empty:
+    post:
+      operationId: sendEmpty
+      summary: Send empty
+      requestBody:
+        required: true
+      responses:
+        "200": { description: Done }
+`;
+  const unsure = generate("test", config, defaults, date);
+  expect(unsure.leftOut).toContainEqual({
+    method: "GET",
+    path: "/reports/default",
+  });
+  expect(unsure.leftOut).toContainEqual({ method: "POST", path: "/empty" });
+});
+
+test("a preview uses only a GET that became a call", async () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Preview, version: "1" }
+paths:
+  /vault/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getVaultToken
+      summary: Get a vault token
+      responses:
+        "200": { description: A key }
+    patch:
+      operationId: changeVault
+      summary: Change a vault
+      responses:
+        "200": { description: Done }
+`;
+  const made = generate("test", config, yaml, date);
+  const call = made.calls.find(({ method }) => method === "PATCH");
+  if (!call) throw new Error("Missing vault write.");
+  expect(call.before).toBeUndefined();
+  expect(made.leftOut).toContainEqual({
+    method: "GET",
+    path: "/vault/{id}",
+  });
+});
+
+test("a colon in a path value is kept when no route has a verb after a colon", async () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Emoji, version: "1" }
+paths:
+  /reactions/{name}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getReaction
+      summary: Get a reaction
+      responses:
+        "200": { description: A reaction }
+`;
+  const made = {
+    ...generate("test", config, yaml, date),
+    config,
+    update: 1,
+    async send(request: { path: string }) {
+      return { response: Response.json({ path: request.path }) };
+    },
+  };
+  const call = made.calls[0];
+  if (!call) throw new Error("Missing reaction call.");
+  const { apiTool } = await import("@agent-tools/api-tools");
+  const tool = apiTool(made, "Test", call);
+  expect(
+    await tool.run(
+      { name: "wave:12" },
+      {
+        userId: "test",
+        keys: {
+          async read() {
+            return {};
+          },
+        },
+      },
+    ),
+  ).toEqual({
+    path: "/reactions/wave%3A12",
+  });
 });
 
 test("a rerun is stable and changing a call keeps its name but invalidates old permission", () => {

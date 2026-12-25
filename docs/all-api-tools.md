@@ -416,7 +416,7 @@ For whoever builds the next ones. Copy Spotify.
 2. **Cut the groups** in `groups.ts`. A group's name starts with the service and never changes. A group that must not be on Allow has `mostIs: "ask"`.
 3. **Run** `bun run api-tools <service>`. It writes `calls.json` with `leftOut` and one line for each call, plus `names.json` and `description.json`. Read the printed lists.
 4. **Pass `leftOut` on** in `api/index.ts`, as Spotify does. A connector that forgets it does not type-check.
-5. **Leave out a GET that gives out a key,** unless `safe` lists it with a reason. Name a POST that only looks in `readPosts`, each with a reason. A path input is a string or a number. A body the reader cannot read, or a required header without one fixed value, is left out. Several official descriptions go in `urls`. A path such as `{id}:verb` is kept as it is.
+5. **Leave out a GET that gives out a key,** unless `safe` lists it with a reason. Name a POST that only looks in `readPosts`, each with a reason. A path input is a string or a number. A body the reader cannot read, or a required header without one fixed value, is left out. A required header is sent only when `headers` names it, and never `Authorization`, `Cookie`, `Host` or a method override. Several official descriptions go in `urls`. A path such as `{id}:verb` is kept as it is.
 6. **Hide a field** that is only a secret for this service with `secretField`.
 7. **Load it** from the connector with `api: () => import("./api").then(...)`.
 8. **An update** is `bun run api-tools <service> --update`. What came or changed is Off.

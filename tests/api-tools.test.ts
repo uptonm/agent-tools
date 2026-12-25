@@ -11,6 +11,7 @@ import type {
 } from "@agent-tools/internal/api";
 import { mayCall } from "../apps/mcp/access/may-call";
 import { NOTHING } from "../apps/mcp/access/permissions";
+import { postRead } from "../packages/api-tools/classify";
 import { config, source } from "./api-tools/fixture";
 
 const fixture: ApiConnector = {
@@ -147,7 +148,11 @@ test("every generated call sends the declared method and inputs, and filters its
         expect([
           "GET",
           "HEAD",
-          ...(call.method === "POST" ? ["POST"] : []),
+          ...(api.config.readPosts?.some(
+            (route) => route.method === "POST" && route.path === call.path,
+          ) || postRead(call, call.title)
+            ? ["POST"]
+            : []),
         ]).toContain(call.method);
       }
       const input = { ...values, confirm: true };
@@ -239,18 +244,29 @@ test("a path input that the description leaves open is a string, and cannot reac
   );
   if (!call) throw new Error("Missing job call.");
   expect(call.inputs[0]).toMatchObject({ at: "path", type: "string" });
+  expect(fixture.leftOut).toContainEqual({
+    method: "GET",
+    path: "/jobs/token",
+  });
   const tool = apiTool(fixture, "Test", call);
   await expect(
     tool.run({ job_id: { id: "token" } }, ctx),
   ).rejects.toMatchObject({ code: "invalid_input" });
+  await expect(tool.run({ job_id: "token" }, ctx)).rejects.toMatchObject({
+    code: "invalid_input",
+  });
 });
 
 test("a named POST that only reads cannot reach a left-out call", async () => {
   const call = fixture.calls.find(
-    ({ method, path }) => method === "POST" && path === "/search/run",
+    ({ method, path }) => method === "POST" && path === "/lookup/{part}",
   );
-  if (!call) throw new Error("Missing search call.");
+  if (!call) throw new Error("Missing lookup call.");
   expect(call.effect).toBe("read");
+  expect(fixture.leftOut).toContainEqual({
+    method: "POST",
+    path: "/lookup/token",
+  });
   let sent = false;
   const tool = apiTool(
     {
@@ -259,15 +275,12 @@ test("a named POST that only reads cannot reach a left-out call", async () => {
         sent = true;
         return { response: Response.json({ ok: true }) };
       },
-      async own() {
-        return true;
-      },
     },
     "Test",
     call,
   );
-  await expect(tool.run({}, ctx)).rejects.toMatchObject({
-    code: "not_allowed",
+  await expect(tool.run({ part: "token" }, ctx)).rejects.toMatchObject({
+    code: "invalid_input",
   });
   expect(sent).toBe(false);
 });
