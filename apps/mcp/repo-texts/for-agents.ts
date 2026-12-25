@@ -16,13 +16,16 @@ const missing = (looked: ToolResult, otherwise: ToolError): ToolError =>
     ? otherwise
     : new ToolError(looked.error.code, looked.error.message);
 
+const lookForNew = (userId: string) =>
+  attempt(() => lookAtSpecs(userId), "A look at GitHub");
+
 /**
  * Brings the copy up to date first, at most once a minute for everybody
  * together. When that doesn't work there's still the copy, and `noteOn` says
  * that it may be old. No copy at all is never the same as no specs.
  */
 async function lookFor(userId: string, name?: InRepo) {
-  const looked = await attempt(() => lookAtSpecs(userId), "A look at GitHub");
+  const looked = await lookForNew(userId);
   const all = await listRepos(specsOf(userId), "agent");
   if (all.length === 0) {
     const wait = "No repo has been read yet. Try again in a minute.";
@@ -139,6 +142,51 @@ export async function getSpec(userId: string, place: string) {
       noteOn([repo], looked),
       text === undefined ? NOT_SHOWN : undefined,
     ]),
+  };
+}
+
+/** What in a repo isn't as the owner approved it, for whoever sends an agent there. */
+export interface NotAsApproved {
+  /** Each spec that was changed or deleted there since, as `specs_get_spec` calls it. Whoever pushed the file picked its name, and it can have anything in it. */
+  readonly changed: readonly string[];
+  /** How many they never approved. What those are called stays out, as in `newIn`. */
+  readonly unapproved: number;
+  /** False when the repo couldn't be read just now, so there may be more. */
+  readonly isSure: boolean;
+}
+
+/** A look that somebody else's took over ends without a word, and that one may have begun too early. So it's tried once more. */
+const MOST_LOOKS = 2;
+
+/** Looks into that repo at once, whoever looked before. `name` is as in `acme/web`. */
+export async function notAsApproved(
+  userId: string,
+  name: string,
+): Promise<NotAsApproved> {
+  const shelf = specsOf(userId);
+  const find = async () =>
+    (await listRepos(shelf, "agent")).find(
+      (repo) =>
+        repo.goneSince === null &&
+        repo.name.toLowerCase() === name.toLowerCase(),
+    );
+  // One that nobody has looked into yet has to be found first.
+  let repo = (await find()) ?? (await lookForNew(userId).then(find));
+  let isSure = false;
+  for (let tries = 0; repo && !isSure && tries < MOST_LOOKS; tries++) {
+    const { repoId: only, readAt } = repo;
+    const what = "A look at a repo";
+    const { ok } = await attempt(() => lookAtSpecs(userId, { only }), what);
+    repo = await find();
+    // Only a repo that was read has a new time here. A look can also end without that, and doesn't say so.
+    isSure = ok && repo?.readAt?.getTime() !== readAt?.getTime();
+  }
+  if (!repo) return { changed: [], unapproved: 0, isSure: false };
+  const specs = (await list(shelf, "agent")).filter(among([repo]));
+  return {
+    changed: specs.flatMap(({ mark, place }) => (mark ? [place] : [])),
+    unapproved: await countUnapproved(shelf, [repo.repoId]),
+    isSure,
   };
 }
 

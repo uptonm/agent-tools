@@ -42,6 +42,7 @@ import {
   SETTLING,
   TASKS,
 } from "./runs";
+import { noteOnSpecs } from "./specs";
 import { NEVER_MAIN, stamp, textForReader } from "./text";
 
 // From a worker's pull request to the main branch, with no person there. The
@@ -181,11 +182,12 @@ async function newReader(
   const repo = projects.find(({ id }) => id === run.plan)?.repo;
   if (model === undefined || repo === undefined) return undefined;
   const id = randomUUID();
+  const specs = await noteOnSpecs(userId, repo);
   const reader = {
     ...{ id, issueId: run.issueId, task: run.task, plan: run.plan, model },
     ...{ attempt, version: run.version, startedAt: now },
     ...{ reads: run.id, commit, pullRequest },
-    text: textForReader(run, repo, id, commit),
+    text: textForReader(run, repo, id, commit, specs),
   };
   return (await addRun(userId, reader)) ? reader : undefined;
 }

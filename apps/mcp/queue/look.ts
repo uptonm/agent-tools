@@ -53,6 +53,7 @@ import {
   pausedPlans,
   TASKS,
 } from "./runs";
+import { noteOnSpecs } from "./specs";
 import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
 
 const HOUR_MS = 3_600_000;
@@ -199,11 +200,12 @@ async function begin(
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
+  const specs = await noteOnSpecs(userId, picked.repo);
   const run = {
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left),
+    text: textFor(issue, picked, id, left, specs),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
