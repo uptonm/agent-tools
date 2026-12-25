@@ -111,3 +111,7 @@ function forTools(saved: Values): Values {
   const { accessToken = "" } = saved;
   return { ...originOf(saved).tied, accessToken };
 }
+
+/** What tools get of a saved sign-in as it is, without renewing it. Undefined once it has ended. */
+export const forToolsNow = (saved: Values): Values | undefined =>
+  isFresh(saved) ? forTools(saved) : undefined;

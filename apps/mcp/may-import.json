@@ -30,6 +30,7 @@
     "db",
     "home-box/call",
     "home-box/steps",
+    "kept-sign-in",
     "packages/catalog",
     "packages/github",
     "server"
@@ -78,6 +79,7 @@
     "decisions/carry-out",
     "work/quiet"
   ],
+  "kept-sign-in": ["connect/oauth-tokens", "db/connections", "server/trace"],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],

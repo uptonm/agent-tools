@@ -27,7 +27,12 @@ const PACKAGES = join(import.meta.dir, "../packages");
  * `app` is enough. Whoever has one of these can save an answer that only the
  * owner may give, and then it's carried out.
  */
-const ONLY_BY_NAME = ["db/decisions", "db/schema/decisions"];
+const ONLY_BY_NAME = [
+  "db/decisions",
+  "db/schema/decisions",
+  // It gives out the sign-in that starts agents on the owner's machine.
+  "kept-sign-in",
+];
 
 /** `db` of `db/agents.ts`, and `jobs` of `jobs.ts`. */
 const partOf = (path: string) => nameOf(path.split("/")[0] ?? "");
@@ -93,6 +98,30 @@ test("only decisions and jobs get to what saves an answer", async () => {
   expect(await from("calls/run-tool.ts", "../db/approvals.ts")).toEqual([]);
   // One that nobody listed is refused however it's written.
   expect(await from("server/time.ts", "../access/index.ts")).toHaveLength(1);
+});
+
+test("only who is named gets to the kept sign-in, and no page does", async () => {
+  const from = async (file: string, name: string) =>
+    refusedIn(
+      await importsOf({ [file]: `import { readKeptSignIn } from "${name}";` }),
+    );
+  for (const [file, name] of [
+    ["calls/run-tool.ts", "../kept-sign-in"],
+    ["home-box/call.ts", "../kept-sign-in.ts"],
+    ["jobs.ts", "./kept-sign-in"],
+    ["app/api/clock/route.ts", "../../../kept-sign-in"],
+    ["app/(modules)/connectors/actions.ts", "../../../kept-sign-in"],
+  ] as const) {
+    expect([file, await from(file, name)]).toEqual([
+      file,
+      [expect.stringContaining("kept-sign-in")],
+    ]);
+  }
+  expect(await from("connect/oauth.ts", "../kept-sign-in")).toEqual([]);
+  const named = Object.keys(LISTED).filter((part) =>
+    LISTED[part]?.includes("kept-sign-in"),
+  );
+  expect(named).toEqual(["connect"]);
 });
 
 test("sees an import however it's written, and refuses what it can't read", async () => {

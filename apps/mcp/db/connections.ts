@@ -15,12 +15,30 @@ export async function readConnection(
   userId: string,
   service: Service,
 ): Promise<Values | undefined> {
+  const sealed = await readSealedConnection(userId, service);
+  return sealed === undefined
+    ? undefined
+    : openConnection(userId, service, sealed);
+}
+
+/** The same, still encrypted as it's saved. */
+export async function readSealedConnection(
+  userId: string,
+  service: Service,
+): Promise<string | undefined> {
   const [row] = await db()
     .select({ encryptedValues: connections.encryptedValues })
     .from(connections)
     .where(rowOf(userId, service));
-  return row && openValues(labelOf(userId, service), row.encryptedValues);
+  return row?.encryptedValues;
 }
+
+/** Opens what `readSealedConnection` returned, without the database. Throws for anybody else's. */
+export const openConnection = (
+  userId: string,
+  service: Service,
+  sealed: string,
+): Values => openValues(labelOf(userId, service), sealed);
 
 export async function saveConnection(
   userId: string,
