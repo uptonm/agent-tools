@@ -114,6 +114,7 @@ async function round(seed: number): Promise<string[]> {
   let edits = 0;
   let hangs = 0;
   let losses = 0;
+  let lostBefore = 0;
   fake.repos.before = async (path) => {
     if (path !== "/graphql") {
       await Bun.sleep(random() * 4);
@@ -121,8 +122,11 @@ async function round(seed: number): Promise<string[]> {
     }
     if (losses > 0) {
       losses--;
-      // Before anything has happened, or after it.
-      if (random() < 0.4) return lost();
+      // Before anything has happened, or after it. After three of the first kind in a row, a pull request would be right.
+      if (lostBefore < 2 && random() < 0.4) {
+        lostBefore++;
+        return lost();
+      }
       fake.repos.afterSaving = lost;
     }
     if (hangs > 0) {

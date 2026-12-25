@@ -14,7 +14,8 @@ import { addRuns, type Started } from "./runs";
 /**
  * What the Tasks page shows: a plan that the owner picked for the queue, with
  * tasks that wait for their yes, one that waits for another, and the request
- * to start it in Approvals. All of it is invented. The issues are made in the
+ * to start it in Approvals. Next to it waits the request to start a plan that
+ * isn't in the queue yet. All of it is invented. The issues are made in the
  * fake Linear, through the site's own tools, because that's inside the site.
  * No worker runs: that would take a runner. What the queue asks about runs is
  * in `runs.ts`.
@@ -50,9 +51,35 @@ const STARTED = [
   { title: "Test pull requests on two versions of Node", state: "In Progress" },
 ];
 
+/**
+ * A project that's in the fake Linear and not in the queue. An agent asks to
+ * start it with a repo that the fake GitHub App sees, so one press adds it.
+ */
+const NEW_PLAN = "Home Backups: First tasks from the queue";
+const NEW_REPO = "example/basement";
+const NEW_ISSUES = [
+  {
+    title: "Restore one file each morning",
+    description:
+      "Take a file from last night's copy and compare it with the one on the machine. Done when the morning's report says whether they're the same.",
+  },
+  {
+    title: "Keep the nightly copies for 30 days",
+    description:
+      "They're kept for 7 days now. Done when docs/specs/backups.md and the job both say 30.",
+  },
+  {
+    title: "Say how big each copy is",
+    description: "In the morning's report, next to when it was made.",
+  },
+];
+
+/** A project whose tasks are all done. It left the queue by itself, and Tasks still shows it in one line. */
+const FINISHED_PLAN = "Faster start page";
+
 /** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
 export async function addTasks(place: Place) {
-  const { database, unfit } = place;
+  const { database, unfit, stack } = place;
   const { rows: tables } = await database.query(
     "select 1 from information_schema.tables where table_schema = 'public' and table_name = 'queue_settings'",
   );
@@ -70,10 +97,23 @@ export async function addTasks(place: Place) {
     { ...own, service_level: "allow" },
   ]);
   await insert(place, "agent_columns", [{ ...own, ...COLUMNS.allow }]);
+  // The same model as Claude's, from another provider.
+  const { providers } = stack.t3Code.state;
+  const models = providers[0]?.models.slice(0, 1) ?? [];
+  const other = { displayName: "Grok Build", models, constraints: [] };
+  stack.t3Code.state.providers = [
+    ...providers,
+    { ...other, providerInstanceId: "cursor" },
+    { ...other, providerInstanceId: "cursor-workers" },
+  ];
   await insert(place, "queue_settings", [
     {
       ...{ user_id: OWNER, workers: 2 },
-      models: JSON.stringify([]),
+      // The first one is out of usage: `runs.ts` has the run that says so.
+      models: JSON.stringify([
+        ...["claudeAgent", "cursor"].map((id) => `${id}/claude-opus-5-6`),
+        "claudeAgent/claude-haiku-5-5",
+      ]),
       projects: JSON.stringify([
         { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },
       ]),
@@ -113,9 +153,26 @@ export async function addTasks(place: Place) {
     const version = versionOf({ id: issue, title, description, plan: LAUNCH });
     started.push({ id: issue, name, version });
   }
-  await addRuns(place, LAUNCH, started);
+  const made = await call("linear_create_project", {
+    ...{ name: FINISHED_PLAN, team: "ENG" },
+  });
+  const [, finished] = made.match(/"id": ?"([^"]+)"/) ?? [];
+  if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
+  await addRuns(place, LAUNCH, started, finished);
   // The agent asks the owner to start the plan. That waits in Approvals.
   await call("tasks_ask_to_start", { plan: "Launch" });
+  // And to start one that isn't in the queue, with its repo. That waits there too.
+  await call("linear_create_project", { name: NEW_PLAN, team: "ENG" });
+  for (const issue of NEW_ISSUES) {
+    await call("linear_create_issue", {
+      ...{ ...issue, team: "ENG", project: NEW_PLAN, state: "Todo" },
+    });
+  }
+  const asked = await callAs(place, ASSISTANT, "tasks_ask_to_start", {
+    ...{ plan: NEW_PLAN, repo: NEW_REPO, confirm: true },
+  });
+  // A version from before one press takes no repo, and has no such request to show.
+  if (asked.isFailure) unfit.add("tasks_ask_to_start with a repo");
 
   // None of this is in the activity log: it would be "just now" there, and
   // take as long as it happened to.

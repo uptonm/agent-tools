@@ -26,6 +26,19 @@ interface TokenOptions {
   isFromStranger?: boolean;
   /** Signed with a key that the hosted app has to ask Clerk for. */
   hasNewKeyId?: boolean;
+  /** What else it says, such as who uses it in the user's name. */
+  claims?: Record<string, unknown>;
+}
+
+export interface SessionOptions {
+  /** What else it says. Clerk's marks are among it: `act` and `agt`. */
+  claims?: Record<string, unknown>;
+  /**
+   * Made from one of the instance's JWT templates, for another service. Clerk
+   * signs it with the same key, and leaves out what belongs to the session.
+   * https://clerk.com/docs/guides/sessions/jwt-templates#default-claims
+   */
+  isFromTemplate?: boolean;
 }
 
 interface InstanceOptions {
@@ -68,10 +81,16 @@ export function startFakeClerk(
   const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
   const { publicKey, privateKey } = newKeys();
   const strangerKey = newKeys().privateKey;
-  let isDown = false;
+  /** How many more answers it gives before it's down. */
+  let answersLeft = Number.POSITIVE_INFINITY;
   const opaqueTokens = new Map<
     string,
-    { clientId: string; userId: string; audience?: string }
+    {
+      clientId: string;
+      userId: string;
+      audience?: string;
+      claims?: Record<string, unknown>;
+    }
   >();
 
   function signJwt(header: object, claims: object, key = privateKey): string {
@@ -96,11 +115,18 @@ export function startFakeClerk(
   function issueToken(
     clientId: string,
     userId: string,
-    { format = "jwt", audience, expiresIn = 86_400, ...odd }: TokenOptions = {},
+    {
+      format = "jwt",
+      audience,
+      expiresIn = 86_400,
+      claims,
+      ...odd
+    }: TokenOptions = {},
   ): string {
     if (format === "opaque") {
       const token = `oat_${randomBytes(16).toString("hex")}`;
-      opaqueTokens.set(token, { clientId, userId: idHere(userId), audience });
+      const grant = { clientId, userId: idHere(userId), audience, claims };
+      opaqueTokens.set(token, grant);
       return token;
     }
     return signJwt(
@@ -112,6 +138,7 @@ export function startFakeClerk(
         jti: `oat_${randomBytes(8).toString("hex")}`,
         exp: Math.floor(Date.now() / 1000) + expiresIn,
         ...(audience && { aud: audience }),
+        ...claims,
       },
       odd.isFromStranger ? strangerKey : privateKey,
     );
@@ -128,11 +155,17 @@ export function startFakeClerk(
   function sessionCookies(
     userId: string,
     site: string | null = `https://${APP_HOST}`,
+    { claims, isFromTemplate }: SessionOptions = {},
   ): string[] {
     const session = signJwt(
       // The category marks a session, as opposed to a token for a machine.
-      { typ: "JWT", cat: "cl_B7d4PD111AAA" },
-      { sub: idHere(userId), sid: "sess_fake", ...(site && { azp: site }) },
+      { typ: "JWT", cat: `cl_B7d4PD${isFromTemplate ? "222" : "111"}AAA` },
+      {
+        sub: idHere(userId),
+        ...(!isFromTemplate && { sid: "sess_fake" }),
+        ...(site && { azp: site }),
+        ...claims,
+      },
     );
     return [
       `__session=${session}`,
@@ -207,7 +240,8 @@ export function startFakeClerk(
         wrongKeys++;
         return reply({ errors: [{ code: "clerk_key_invalid" }] }, 401);
       }
-      if (isDown) return reply({ errors: [] }, 500);
+      if (answersLeft <= 0) return reply({ errors: [] }, 500);
+      answersLeft--;
       const { pathname, searchParams } = new URL(request.url);
       if (pathname === "/v1/oauth_applications") {
         return reply(agents.listClients(searchParams));
@@ -231,6 +265,7 @@ export function startFakeClerk(
             client_id: grant.clientId,
             subject: grant.userId,
             ...(grant.audience && { aud: [grant.audience] }),
+            ...grant.claims,
             scopes: ["profile"],
             revoked: false,
             expired: false,
@@ -264,8 +299,8 @@ export function startFakeClerk(
     sessionCookies,
     agents,
     /** Makes Clerk's API fail, or work again. */
-    setDown(value: boolean) {
-      isDown = value;
+    setDown(value: boolean, afterAnswers = 0) {
+      answersLeft = value ? afterAnswers : Number.POSITIVE_INFINITY;
     },
     async stop() {
       await Promise.all([clerk.stop(true), backend.stop(true)]);

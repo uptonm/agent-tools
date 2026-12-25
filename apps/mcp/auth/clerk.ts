@@ -45,7 +45,26 @@ function ownerIdFor(clerkUserId: string | null): string | undefined {
 }
 
 /**
+ * How Clerk marks what somebody else uses in a user's name: `act` is a person
+ * who signed in as them, or an app that got the token from another one, and
+ * `agt` is an agent. The user's ID in it is the same.
+ *
+ * The mark alone counts, whatever is in it. Clerk's own `actor` and `agent`
+ * leave out what they can't read, so they'd let that in.
+ *
+ * https://clerk.com/docs/guides/sessions/session-tokens#actor-claim
+ * https://clerk.com/docs/guides/ai/restrict-agent-sessions#check-for-an-agent-session
+ */
+const MARKS = ["act", "agt"];
+
+const isMarked = (claims: object) => MARKS.some((mark) => mark in claims);
+
+/**
  * For pages and their actions. Sends anyone but the owner away.
+ *
+ * Clerk can sign others in as the owner. That's for support and for agents, and
+ * nothing here is for either. They're told so, and never sent to sign in: Clerk
+ * would send them straight back.
  *
  * Only a session that Clerk made for this site counts, and one that doesn't say
  * for which is no better than another site's. Any site next to ours on the same
@@ -59,6 +78,10 @@ function ownerIdFor(clerkUserId: string | null): string | undefined {
 export async function requireOwner(): Promise<string> {
   const ourSite = ownAddress();
   const { userId, sessionClaims } = await auth.protect();
+  if (isMarked(sessionClaims)) {
+    console.warn(`Refused a session of ${userId} that isn't their own.`);
+    return redirect("/not-allowed");
+  }
   if (sessionClaims.azp !== ourSite) {
     const { redirectToSignIn } = await auth();
     return redirectToSignIn();
@@ -67,14 +90,19 @@ export async function requireOwner(): Promise<string> {
 }
 
 /** Only for telling someone which account they use. It says nothing about what they may do. */
-export async function accountInUse(): Promise<string | null> {
-  return (await auth()).userId;
+export async function accountInUse(): Promise<
+  { id: string; isTheirOwn: boolean } | undefined
+> {
+  const { userId, sessionClaims } = await auth();
+  if (!userId) return undefined;
+  return { id: userId, isTheirOwn: !isMarked(sessionClaims) };
 }
 
 /** For proxy.ts: gives pages Clerk's session, or leads to a better one first. */
 export const giveSession = clerkMiddleware(async (getAuth, request) => {
   const { userId, sessionClaims } = await getAuth();
-  if (!userId) return undefined;
+  // A fresh one would have the same mark. So the page refuses it at once.
+  if (!userId || isMarked(sessionClaims)) return undefined;
   return detourFor(request, sessionClaims.azp);
 });
 
@@ -114,11 +142,13 @@ export interface AgentToken {
 }
 
 /** Clerk couldn't say, which is no reason to make an agent throw its sign-in away. */
+export class NoAnswerFromClerk extends Error {}
+
 function checkAnswered(reason: string | null, message: string): void {
   const isDown =
     ["unexpected-error", "jwk-remote-failed-to-load"].includes(reason ?? "") ||
     /^(Error loading Clerk JWKS|fetch failed)/.test(message);
-  if (isDown) throw new Error(`Clerk can't check tokens now. ${message}`);
+  if (isDown) throw new NoAnswerFromClerk(message);
 }
 
 /** Clerk's client ID, if the token is valid and the owner gave it to an agent. */
@@ -138,29 +168,46 @@ async function agentClientId(
   return isAgent && ownerIdFor(userId) ? clientId : undefined;
 }
 
-/** Only for telling the owner why a token was refused. Clerk decides whether it's valid. */
-function audienceOf(token: string): string | null {
+/** What a token says itself. Clerk decides whether it's valid. Undefined for an opaque one, which says nothing. */
+function claimsOf(token: string): { aud?: unknown } | undefined {
   try {
     const [, claims = ""] = token.split(".");
-    const { aud } = JSON.parse(Buffer.from(claims, "base64url").toString());
-    return aud ? String(aud) : null;
+    return JSON.parse(Buffer.from(claims, "base64url").toString());
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-/** The agent's token in a request. Undefined for one that's invalid, somebody else's, or the CLI's. */
+/**
+ * Whether an agent got this token from another app, and not from the owner.
+ * Clerk's package leaves that out of its answer. For an opaque token it only
+ * names somebody it can read.
+ */
+async function isPassedOn(token: string): Promise<boolean> {
+  const claims = claimsOf(token);
+  if (claims) return isMarked(claims);
+  const { idPOAuthAccessToken } = await clerkClient();
+  try {
+    return Boolean((await idPOAuthAccessToken.verify(token)).act);
+  } catch (error) {
+    // It was valid a moment ago. If it isn't any more, the next try says so.
+    throw new NoAnswerFromClerk("Who uses this token?", { cause: error });
+  }
+}
+
+/** The agent's token in a request. Undefined for one that's invalid, somebody else's, passed on, or the CLI's. */
 export async function readAgentToken(
   request: Request,
   token: string,
 ): Promise<AgentToken | undefined> {
   const address = mcpAddress();
   const ours = await agentClientId(request, address);
-  if (ours) return { clientId: ours, isForUs: true, issuedFor: address };
-  const other = await agentClientId(request);
-  return other
-    ? { clientId: other, isForUs: false, issuedFor: audienceOf(token) }
-    : undefined;
+  const clientId = ours ?? (await agentClientId(request));
+  if (!clientId || (await isPassedOn(token))) return undefined;
+  if (ours) return { clientId, isForUs: true, issuedFor: address };
+  // Only for telling the owner why it was refused.
+  const { aud } = claimsOf(token) ?? {};
+  return { clientId, isForUs: false, issuedFor: aud ? String(aud) : null };
 }
 
 export interface AgentIdentity {

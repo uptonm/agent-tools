@@ -28,6 +28,7 @@ export type { Picked, RunState, Stops };
 export interface Settings {
   readonly workers: number;
   readonly models: readonly string[];
+  readonly efforts: Readonly<Record<string, string>>;
   readonly projects: readonly Picked[];
   readonly toldLowAt: Date | null;
   readonly restsSince: Date | null;
@@ -35,7 +36,7 @@ export interface Settings {
 
 /** Until the owner sets something: two workers, and nothing to work on. */
 const START: Settings = {
-  ...{ workers: 2, models: [] },
+  ...{ workers: 2, models: [], efforts: {} },
   ...{ projects: [], toldLowAt: null, restsSince: null },
 };
 
@@ -57,6 +58,35 @@ export async function saveSettings(
     .onConflictDoUpdate({ target: queueSettings.userId, set: change });
 }
 
+/**
+ * Changes what's saved by what's saved at that moment. The row is held from
+ * the read to the write, so of two presses at once the second one sees what
+ * the first one did, and neither is lost.
+ */
+export async function changeSettings(
+  userId: string,
+  change: (saved: Settings) => Partial<Settings>,
+): Promise<void> {
+  await db().transaction(async (transaction) => {
+    // So that there's a row to hold.
+    await transaction
+      .insert(queueSettings)
+      .values({ ...START, userId })
+      .onConflictDoNothing();
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    const next = change(saved ?? START);
+    if (Object.keys(next).length === 0) return;
+    await transaction
+      .update(queueSettings)
+      .set(next)
+      .where(eq(queueSettings.userId, userId));
+  });
+}
+
 /** The owner's yes for one task. */
 export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
 
@@ -68,16 +98,20 @@ export async function approvals(
   return new Map(rows.map((row) => [row.issueId, row]));
 }
 
+/** The text that a yes is for. */
+type Text = Pick<Approved, "issueId" | "version" | "plan">;
+
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
   userId: string,
-  texts: readonly Pick<Approved, "issueId" | "version" | "plan">[],
+  texts: readonly Text[],
   approvedAt: Date,
   addedByRunId: string | null = null,
+  within: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<void> {
   if (texts.length === 0) return;
   const said = { approvedAt, addedByRunId };
-  await db()
+  await within
     .insert(tasks)
     .values(texts.map((text) => ({ ...text, ...said, userId })))
     .onConflictDoUpdate({
@@ -90,11 +124,83 @@ export async function approve(
     });
 }
 
+/**
+ * The owner's yes to a plan, in one step: a yes for each of these texts, and
+ * with `adds`, the project goes into the queue first. All of it or nothing.
+ * False, and nothing changes, when the queue isn't as the owner saw it any
+ * more: the project is in it with another repo, or they took it out.
+ */
+export async function startPlan(
+  userId: string,
+  { id, name, repo, adds }: Picked & { readonly adds: boolean },
+  texts: readonly Text[],
+  approvedAt: Date,
+): Promise<boolean> {
+  const picked: Picked = { id, name, repo };
+  return db().transaction(async (transaction) => {
+    // So that there's a row to hold: of two presses at once, the second one sees what the first one did.
+    await transaction
+      .insert(queueSettings)
+      .values({ ...START, userId })
+      .onConflictDoNothing();
+    const [saved = START] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    const inQueue = saved.projects.find((one) => one.id === id);
+    if (inQueue ? inQueue.repo !== repo : !adds) return false;
+    if (!inQueue) {
+      await transaction
+        .update(queueSettings)
+        .set({ projects: [...saved.projects, picked] })
+        .where(eq(queueSettings.userId, userId));
+    }
+    await approve(userId, texts, approvedAt, null, transaction);
+    return true;
+  });
+}
+
 /** Takes every yes of a plan back: the owner took it out of the queue. */
 export async function takeBackPlan(userId: string, plan: string) {
   await db()
     .delete(tasks)
     .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
+}
+
+/**
+ * Takes a plan out of the queue because it's finished, with every yes that's
+ * left of it, as when the owner takes it out. False, and nothing changed, when
+ * it isn't in the queue any more, or a yes for it came since `since`: then
+ * there's something new to do. The settings' row is held, as a yes that
+ * starts a plan holds it, so one of the two sees what the other did.
+ */
+export async function leavePlan(
+  userId: string,
+  plan: string,
+  since: Date,
+): Promise<boolean> {
+  return db().transaction(async (transaction) => {
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    if (!saved?.projects.some(({ id }) => id === plan)) return false;
+    const ofPlan = and(eq(tasks.userId, userId), eq(tasks.plan, plan));
+    const [fresh] = await transaction
+      .select({ issueId: tasks.issueId })
+      .from(tasks)
+      .where(and(ofPlan, gte(tasks.approvedAt, since)))
+      .limit(1);
+    if (fresh) return false;
+    await transaction
+      .update(queueSettings)
+      .set({ projects: saved.projects.filter(({ id }) => id !== plan) })
+      .where(eq(queueSettings.userId, userId));
+    await transaction.delete(tasks).where(ofPlan);
+    return true;
+  });
 }
 
 /** How many tries of each task failed since its yes, by Linear's ID of the issue. */
@@ -287,6 +393,24 @@ export async function stopping(userId: string): Promise<Run[]> {
 }
 
 /**
+ * Ends the pause that a plan's merges keep, without the owner's "Go on": the
+ * plan left the queue, so that press would start nothing.
+ */
+export async function endPauses(userId: string, plan: string, now: Date) {
+  await db()
+    .update(runs)
+    .set({ wentOnAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.plan, plan),
+        isNotNull(runs.stops),
+        isNull(runs.wentOnAt),
+      ),
+    );
+}
+
+/**
  * Which place a run has among those that have or wait for a worker, from 1.
  * Asked right before each start: with more workers than the owner set, it waits.
  */
@@ -318,6 +442,33 @@ export async function modelsOut(
     .where(and(eq(runs.userId, userId), gt(runs.modelBackAt, now)))
     .groupBy(runs.model);
   return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
+}
+
+/** How many tasks of a plan the queue did, and when the last one was done. */
+export interface Done {
+  readonly tasks: number;
+  readonly lastAt: Date;
+}
+
+/** What's done of each plan, by Linear's ID of the project. A plan without a task that's done isn't in it. */
+export async function doneByPlan(userId: string): Promise<Map<string, Done>> {
+  const rows = await db()
+    .select({
+      plan: runs.plan,
+      tasks: sql<number>`count(distinct ${runs.issueId})::int`,
+      lastAt: sql<string>`max(${runs.endedAt})`,
+    })
+    .from(runs)
+    .where(
+      and(eq(runs.userId, userId), eq(runs.state, "done"), isNull(runs.reads)),
+    )
+    .groupBy(runs.plan);
+  return new Map(
+    rows.map(({ plan, tasks, lastAt }) => [
+      plan,
+      { tasks, lastAt: new Date(lastAt) },
+    ]),
+  );
 }
 
 /** What changes in a run. Its words are sealed here, and null empties them. */

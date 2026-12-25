@@ -288,7 +288,7 @@ Why it's done this way:
 - **A new client, not `home`'s.** That one is for a **Desktop app**. Google only sends a website's sign-ins to a **Web application** client.
 - **In production, not testing.** While a project's status is **Testing**, [Google ends every sign-in after 7 days](https://developers.google.com/identity/protocols/oauth2#expiration). An app with fewer than 100 users doesn't need Google's verification.
 - **A shared project.** One for Agent Tools alone would be better, but Google limits how many an account can have. What it means: Disconnect ends the sign-in at Google, and [Google then ends it for every client in the same project](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke). So the next time you sign in to an uptonm.dev site with Google, it asks for your approval again.
-- **Google's servers for agents.** From February 1, 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) want agents to go through these, and not through its APIs. The new tools do so from the start. The earlier ones follow with one line, in `packages/google/way.ts`. They're free for 5,000 requests a day for each product.
+- **Google's servers for agents.** From February 1, 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) want agents to go through these, and not through its APIs. The newer tools do so already, and that's free for 5,000 requests a day for each product. The earlier ones stay on the APIs, which [Google then holds to its standard quotas](https://developers.google.com/workspace/guides/quota-usage-tiers). That's [Mike's decision](decisions.md#december-25-2026), until Google refuses them. Then one line in `packages/google/way.ts` changes it.
 - **Not Google's [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding).** It would show no warning, but it only works in a new project.
 
 ### Register GitHub
@@ -367,7 +367,14 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 The tools act as a GitHub App of their own, never as you: what they write, GitHub shows as the App's. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
-**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. Pick **Only select repositories**, and only the ones that Agent Tools should work with. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+
+**To add a repo or take one away later,** open https://github.com/settings/installations and select **Configure** next to the App. Under **Repository access**, change the list, then select **Save**. GitHub enforces that list for every tool at once. Two things to know:
+
+- **A new repo isn't on it by itself.** Until you add it, Agent Tools doesn't see it.
+- **Keep `uptonm/agent-tools` on it.** The site gets the CLI's releases from there, for `agent-tools upgrade` and for install commands.
+
+When you take a repo away, its specs that you never approved leave the page with the next look. The ones that you approved stay readable for you for 30 days, and agents get none of them. If you add it again, what you approved still counts.
 
 A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
 
@@ -579,6 +586,21 @@ T3 Code runs your coding agents on a machine of yours. With this, the queue can 
 Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
 
 **Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, a worker could merge too. It's told never to, and it loses that sign-in later. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+
+### Entries for workers
+
+Workers don't run on your own entry for Claude or Codex, because that one brings the connectors of your account there, such as Gmail. They need one of their own next to it, once on each machine. Your threads keep yours.
+
+In T3 Code, under **Settings**, **Providers**, add:
+
+| Provider | Instance ID           | What to set                                                                                                                                                                                                                                                          |
+| -------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude   | `claudeAgent-workers` | Two environment variables: `ENABLE_CLAUDEAI_MCP_SERVERS` is `false`, and `CLAUDE_CODE_DISABLE_ARTIFACT` is `1`. Launch arguments: `--settings '{"deniedMcpServers":[{"serverName":"claude-code-remote"}]}'`, because that one can read what your cloud sessions said |
+| Codex    | `codex-workers`       | Launch arguments: `--disable apps`                                                                                                                                                                                                                                   |
+
+Leave the rest empty, so they use the sign-ins that are there. The ID has to be exactly that: your own entry's, with `-workers` after it. Your order of models on Tasks stays as it is.
+
+### What the sign-in can do
 
 **Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
 

@@ -297,114 +297,216 @@ test("the first visit reads the repos, and shows every spec", async () => {
 const linesIn = (html: string): string[] =>
   read(html).match(/\d+ specs? in [^|]* for you\|[^|]*\|[^|]*\|/g) ?? [];
 
-/** Presses the only button that accepts several, on a page that was opened before. */
+/** Presses the first button that accepts all of a repo, on a page that was opened before. */
 async function pressAll(html: string) {
-  const form = formOf(html, "Accept all 2") ?? formOf(html, "Accept it");
+  const [button = "Accept it"] = html.match(/Accept all \d+/) ?? [];
+  const form = formOf(html, button);
   if (!form) throw new Error("There's no such button.");
   return app.acceptAll({}, form);
 }
+
+/** What an agent builds by. */
+const approvedIn = async (path: string, { id } = repo) =>
+  (
+    await app.open(
+      { userId: OWNER, folder: "docs/specs" },
+      "agent",
+      `${id}/${path}`,
+    )
+  )?.text;
 
 const inShort = async (reader: "owner" | "agent" = "owner") =>
   (await app.list({ userId: OWNER, folder: "docs/specs" }, reader))
     .map(({ path, mark }) => (mark ? `${path} ${mark}` : path))
     .toSorted();
 
-test("all that came with the first look at a repo can be accepted at once", async () => {
-  repo.push({ "docs/specs/long.md": "a".repeat(200_001) });
+const LATE = "docs/specs/late.md";
+const LONG = "docs/specs/long.md";
+const HIDDEN = "docs/specs/hidden.md";
+const inIt = (places: readonly (readonly [string | undefined, string])[]) => {
+  const form = new FormData();
+  for (const [blob, path] of places) {
+    form.append("seen", `${blob ?? ""} ${repo.id}/${path}`);
+  }
+  return form;
+};
+
+test("one press accepts all that waits in a repo, with what's new, changed and deleted", async () => {
+  await push({
+    [BACKUPS]: SECOND.replace("Nobody does.", "Everybody does."),
+    [PHOTOS]: null,
+    [LATE]: "# Late\n",
+  });
   const html = await listPage();
   expect(linesIn(html)).toEqual([
-    "2 specs in octo/basement wait for you|Agents get them once you accept them. 1 more can't be shown here, so it can't be accepted.|Accept all 2|",
+    "3 specs in octo/basement wait for you|Open one in the list below to see what's different. Agents go by what you accept.|Accept all 3|",
   ]);
-  // Whoever makes up the form gets neither what nobody can read here, nor another version than it says.
-  for (const [path, blob] of [
-    ["docs/specs/long.md", repo.blobOf("docs/specs/long.md")],
-    [BACKUPS, repo.blobOf(PHOTOS)],
-  ]) {
-    const form = new FormData();
-    form.append("seen", `${blob} ${repo.id}/${path}`);
-    expect(await app.acceptAll({}, form)).toHaveProperty("problem");
-  }
-  expect(await inShort("agent")).toEqual([]);
+  // Each one says how much of it is different, and its page shows that.
+  expect(read(html)).toContain(
+    "|Backups|2 places changed · octo/basement|Changed in the repo|",
+  );
+  expect(html).toContain(`href="/specs/${repo.id}/backups"`);
+  expect(await approvedIn(BACKUPS)).toBe(FIRST);
+
   expect(await pressAll(html)).toEqual({});
-  const accepted = [BACKUPS, PHOTOS, "docs/specs/long.md new"];
-  expect(await inShort()).toEqual(accepted);
-  expect(await inShort("agent")).toEqual([BACKUPS, PHOTOS]);
+  expect(await inShort()).toEqual([BACKUPS, LATE]);
+  expect(await approvedIn(BACKUPS)).toBe(repo.textOf(BACKUPS));
+  expect(await approvedIn(LATE)).toBe("# Late\n");
+  expect(await approvedIn(PHOTOS)).toBeUndefined();
   expect(linesIn(await listPage())).toEqual([]);
-  // A second press on the same page says the same.
-  expect(await pressAll(html)).toEqual({});
-  expect(await inShort()).toEqual(accepted);
 });
 
-test("the others can still be accepted at once after the owner looked at one", async () => {
-  const other = fake.repos.add("octo/attic", {
-    "docs/specs/boxes.md": "# Boxes\n",
-  });
+test("each repo has a press of its own, and none above what a search found", async () => {
+  // The same file with the same text, so only its repo tells them apart.
+  const other = fake.repos.add("octo/attic", { [BACKUPS]: FIRST });
   await listPage();
-  expect(linesIn(await listPage())).toHaveLength(2);
-  expect(await press("acceptIt", await specPage())).toEqual({});
-  const lines = [
-    "1 spec in octo/basement waits for you|Agents get it once you accept it.|Accept it|",
-    "1 spec in octo/attic waits for you|Agents get it once you accept it.|Accept it|",
-  ];
-  expect(linesIn(await listPage()).toSorted()).toEqual(lines.toSorted());
-  // Only for what's in the list below it, and not above what a search found.
-  const only = await listPage({ repo: String(other.id) });
-  expect(linesIn(only)).toEqual(lines.slice(1));
+  expect(await press("acceptIt", await specPage(PHOTOS))).toEqual({});
+  const line = (name: string) =>
+    `1 spec in ${name} waits for you|Open it in the list below to see what's different. Agents go by what you accept.|Accept it|`;
+  const lines = ["octo/attic", "octo/basement"].map(line);
+  expect(linesIn(await listPage()).toSorted()).toEqual(lines);
   expect(linesIn(await listPage({ q: "nightly" }))).toEqual([]);
+  const only = await listPage({ repo: String(other.id) });
+  expect(linesIn(only)).toEqual(lines.slice(0, 1));
   expect(await pressAll(only)).toEqual({});
-  expect(await inShort("agent")).toEqual([BACKUPS, "docs/specs/boxes.md"]);
+  expect(await approvedIn(BACKUPS, other)).toBe(FIRST);
+  expect(await approvedIn(BACKUPS)).toBeUndefined();
+  // Nothing waits in a repo that's gone.
   repo.isListed = false;
   await later();
   await listPage();
   expect(linesIn(await listPage())).toEqual([]);
 });
 
-test("what changed or came later is never accepted together with others", async () => {
-  const late = "docs/specs/late.md";
+test("one press only counts for the versions that the page showed", async () => {
+  await push({ [BACKUPS]: SECOND, [PHOTOS]: null, [LATE]: "# Late\n" });
   const old = await listPage();
-  repo.push({ [BACKUPS]: SECOND, [late]: "# Late\n" });
-  await later();
-  await listPage();
-  // It isn't what the old page showed.
-  const problem =
-    "1 spec has changed since you opened this page, so it's not accepted.";
-  expect(await pressAll(old)).toEqual({ problem });
-  const now = [`${BACKUPS} new`, PHOTOS, `${late} new`].toSorted();
-  expect(await inShort()).toEqual(now);
-  // Each of them has only its own page for that.
-  expect(linesIn(await listPage())).toEqual([]);
-  expect(buttonsOn(await specPage(late))).toEqual(["Accept it"]);
-
-  // Nor when somebody makes up the form.
+  const THIRD = SECOND.replace("30 days", "700 days");
   await push({
-    [PHOTOS]: "Theirs.\n",
-    "docs/specs/long.md": "a".repeat(200_001),
+    [BACKUPS]: THIRD,
+    [PHOTOS]: "Not deleted any more.\n",
+    "docs/specs/later.md": "# Later\n",
   });
-  const form = new FormData();
-  for (const path of [BACKUPS, late, PHOTOS, "docs/specs/long.md"]) {
-    form.append("seen", `${repo.blobOf(path)} ${repo.id}/${path}`);
+  await listPage();
+  expect(await pressAll(old)).toEqual({
+    problem:
+      "2 specs have changed since you opened this page, so they're not accepted.",
+  });
+  // The one that stayed as it was is accepted, and one that the page didn't have isn't.
+  const now = [
+    `${BACKUPS} changed`,
+    `${PHOTOS} changed`,
+    LATE,
+    "docs/specs/later.md new",
+  ];
+  expect(await inShort()).toEqual(now.toSorted());
+  expect(await approvedIn(BACKUPS)).toBe(FIRST);
+  expect(await approvedIn(PHOTOS)).toBe(LIBRARY);
+  expect(linesIn(await listPage())).toEqual([
+    expect.stringContaining("3 specs in octo/basement wait for you|"),
+  ]);
+});
+
+test("two presses at once are the same as one", async () => {
+  await push({ [BACKUPS]: SECOND, [PHOTOS]: null, [LATE]: "# Late\n" });
+  const old = await listPage();
+  expect(await Promise.all([pressAll(old), pressAll(old)])).toEqual([{}, {}]);
+  expect(await inShort()).toEqual([BACKUPS, LATE]);
+  expect(await pressAll(old)).toEqual({});
+
+  // Of two pages, only the one with what's there now counts.
+  await push({ [BACKUPS]: FIRST });
+  const between = await listPage();
+  await push({ [BACKUPS]: SECOND.replace("30 days", "8 days") });
+  const now = await listPage();
+  await Promise.all([pressAll(between), pressAll(now), pressAll(between)]);
+  expect(await inShort()).toEqual([BACKUPS, LATE]);
+  expect(await approvedIn(BACKUPS)).toBe(repo.textOf(BACKUPS));
+});
+
+test("what the owner has to open isn't in the one press, and the list says why", async () => {
+  // Each of these lines is a paragraph that changed, and a page can't hold as many.
+  const many = (word: string) =>
+    Array.from({ length: 5_001 }, (_, at) => `${word} ${at}\n`).join("\n");
+  const HUGE = "docs/specs/huge.md";
+  repo.push({ [HUGE]: many("one") });
+  await push({
+    [HUGE]: many("two"),
+    [LONG]: "a".repeat(MOST_CHARACTERS + 1),
+    [HIDDEN]: "# Hidden\n\nKeep it.\u{e0041}\u{e0042}\n",
+    "docs/specs/\u202edm.txt.md": "Turned around.\n",
+    // Many tables have wide gaps.
+    [LATE]: `# Late\n\n| a${" ".repeat(40)}| b |\n| --- | --- |\n`,
+  });
+  const html = await listPage();
+  const text = read(html);
+  expect(linesIn(html)).toEqual([
+    "1 spec in octo/basement waits for you|Open it in the list below to see what's different. Agents go by what you accept. 4 more aren't in this press, and the list says why.|Accept it|",
+  ]);
+  for (const title of ["Long", "Huge"]) {
+    expect(text).toContain(`|${title}|can't be shown in full · octo/basement|`);
   }
+  expect(text.split("has hidden characters · octo/basement")).toHaveLength(3);
+  // Nor when somebody makes up the form.
+  const all = [HUGE, LONG, HIDDEN, "docs/specs/\u202edm.txt.md"];
+  const form = inIt(all.map((path) => [repo.blobOf(path), path]));
+  expect(await app.acceptAll({}, form)).toHaveProperty("problem");
+  expect(await approvedIn(HUGE)).toBe(many("one"));
+  for (const path of all.slice(1)) {
+    expect(await approvedIn(path)).toBeUndefined();
+  }
+  // The page of one with hidden characters points them out, so there it can be accepted.
+  expect(await press("acceptIt", await specPage(HIDDEN))).toEqual({});
+});
+
+test("a form that somebody made up accepts nothing else", async () => {
+  const other = fake.repos.add("octo/attic", { [BACKUPS]: FIRST });
+  await listPage();
+  // Somebody else has the same files, and hasn't approved them either.
+  const theirs = "user_somebody";
+  await database.query(
+    "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived, read_at) select $1, folder, repo_id, name, branch, is_archived, read_at from repo_folders",
+    [theirs],
+  );
+  await database.query(
+    "insert into repo_texts (user_id, folder, repo_id, path, blob, encrypted_about) select $1, folder, repo_id, path, blob, encrypted_about from repo_texts",
+    [theirs],
+  );
+  const waits = async () => {
+    const { rows } = await database.query(
+      "select user_id, repo_id, path from repo_texts where approved_blob is null order by 1, 2, 3",
+    );
+    return rows.map((row) => Object.values(row).join(" "));
+  };
+  const all = await waits();
+  expect(all).toHaveLength(6);
+
+  // Another file's text, another repo's place with this one's file, and no place at all.
+  const form = inIt([
+    [repo.blobOf(PHOTOS), BACKUPS],
+    [undefined, BACKUPS],
+    [repo.blobOf(PHOTOS), "../setup.md"],
+  ]);
+  form.append("seen", `${repo.blobOf(PHOTOS)} ${other.id}/${PHOTOS}`);
+  form.append("seen", `${repo.blobOf(PHOTOS)} ${repo.id + 999}/${PHOTOS}`);
   form.append("seen", "");
   form.append("seen", "a b/c");
-  expect(await app.acceptAll({}, form)).toEqual({
-    problem:
-      "6 specs have changed since you opened this page, so they're not accepted.",
-  });
-  expect(await inShort("agent")).toEqual([`${PHOTOS} changed`]);
+  expect(await app.acceptAll({}, form)).toHaveProperty("problem");
+  expect(await waits()).toEqual(all);
   expect(await app.acceptAll({}, new FormData())).toEqual({});
-  // Nor one that's back to how it came, after the owner accepted something newer.
-  expect(await press("acceptIt", await specPage())).toEqual({});
-  await push({ [BACKUPS]: FIRST });
-  const back = new FormData();
-  back.append("seen", `${repo.blobOf(BACKUPS)} ${repo.id}/${BACKUPS}`);
-  expect(await app.acceptAll({}, back)).toHaveProperty("problem");
-  expect(await inShort()).toContain(`${BACKUPS} changed`);
+
+  // One that's right only counts for this owner and this repo.
+  const right = inIt([[repo.blobOf(BACKUPS), BACKUPS]]);
+  expect(await app.acceptAll({}, right)).toEqual({});
+  expect(await waits()).toEqual(
+    all.filter((one) => one !== `${OWNER} ${repo.id} ${BACKUPS}`),
+  );
 });
 
 test("what waits for the owner is on top, and says why", async () => {
   await push({ [PHOTOS]: `${LIBRARY}\nAnd more.\n` });
   expect(await seeList()).toMatch(
-    /\|Photos\|octo\/basement\|Changed in the repo\|Backups\|octo\/basement\|/,
+    /\|Photos\|1 place changed · octo\/basement\|Changed in the repo\|Backups\|octo\/basement\|/,
   );
   await push({ [PHOTOS]: null, "docs/specs/alerts.md": "# Alerts\n" });
   const text = await seeList();
@@ -418,7 +520,9 @@ test("the list shows what it has at once, and says when GitHub has something new
   await later();
   // This one was made before the answer, and the browser asks for the next.
   expect(await seeList()).not.toContain("Changed in the repo");
-  expect(await seeList()).toContain("|Backups|octo/basement|Changed in");
+  expect(await seeList()).toContain(
+    "|Backups|1 place changed · octo/basement|Changed in the repo|",
+  );
 
   repo.push({ [BACKUPS]: FIRST });
   await later();
@@ -859,18 +963,17 @@ test("one that's too long can't be accepted unseen", async () => {
 
 test("one whose approved text GitHub doesn't have any more is shown whole, and can be accepted", async () => {
   await begin();
-  const old = `/git/blobs/${repo.blobOf(BACKUPS)}`;
-  const gone = `/git/blobs/${repo.blobOf(PHOTOS)}`;
+  // Versions that GitHub doesn't know, and that this server never opened.
+  await database.query("update repo_texts set approved_blob = md5(path)");
   repo.push({ [BACKUPS]: SECOND, [PHOTOS]: null });
   await app.removeConnection(OWNER, "github");
   await connectGithub();
-  fake.repos.before = (path) =>
-    path.endsWith(old) || path.endsWith(gone)
-      ? new Response("{}", { status: 404 })
-      : undefined;
   await listPage();
   // Nothing on top of the list offers to accept it unseen.
-  expect(linesIn(await listPage())).toEqual([]);
+  const list = await listPage();
+  expect(linesIn(list)).toEqual([]);
+  expect(read(list)).toContain("|can't be compared · octo/basement|");
+  expect(read(list)).toContain("|can't be shown in full · octo/basement|");
   const changed = await specPage();
   expect(read(changed)).toContain("|Changed in the repo, not here|");
   expect(read(changed)).toContain(

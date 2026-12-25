@@ -17,6 +17,7 @@ import { OneOf } from "../../../../design/one-of";
 import { type Step, Steps } from "../../../../design/steps";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
+import { canFind } from "../../../../home-box/find";
 import { search } from "../actions";
 import { DRAFT, type Draft, pathOf } from "../draft";
 import { allow, bring, choose, shareKey } from "../guide-actions";
@@ -40,11 +41,15 @@ interface Props {
 
 type KeyProps = Props & { keyPage: KeyPage };
 
-/** Whether it's connected one step at a time. The others have a page of their own for it, or need nothing. */
-export const isGuided = ({ keyPage, connection, fields }: Connector) =>
-  keyPage !== undefined ||
-  connection?.kind === "password" ||
-  (connection?.kind === "oauth" && addressFields(fields).length > 0);
+/**
+ * Whether it's connected one step at a time. The others have a page of their
+ * own for it, or need nothing. One on the web can have an address too, but the
+ * machine at home doesn't look there, so that's typed in on a form.
+ */
+export const isGuided = (connector: Connector) =>
+  connector.keyPage !== undefined ||
+  connector.connection?.kind === "password" ||
+  (connector.connection?.kind === "oauth" && canFind(connector));
 
 /** What comes after its address: the key and back with that, or whatever the service has instead. */
 function stepsAfter(props: Props): Step[] {

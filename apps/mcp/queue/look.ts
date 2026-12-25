@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { daily } from "../clock/daily";
@@ -10,8 +11,10 @@ import {
   addRun,
   approvals,
   changeRun,
+  doneByPlan,
   endedRuns,
   findRun,
+  leavePlan,
   listRuns,
   modelsOut,
   ownersWithAYes,
@@ -31,7 +34,8 @@ import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
-import { listIssues, type PlanIssue, putBack, start } from "./linear";
+import { effortOf } from "./effort";
+import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
   lookAtLanding,
@@ -40,9 +44,11 @@ import {
   lookAtRead,
   lookAtRevert,
 } from "./merge";
+import { patience } from "./patience";
 import {
   CLEAR_NO,
   end,
+  endRequests,
   FAILED_TWICE,
   isHeld,
   LOOK_MS,
@@ -52,9 +58,19 @@ import {
   pausedPlans,
   TASKS,
 } from "./runs";
-import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
+import { noteOnSpecs } from "./specs";
+import {
+  couldStart,
+  isBlocked,
+  NEVER_MAIN,
+  stamp,
+  textFor,
+  versionOf,
+} from "./text";
 
 const HOUR_MS = 3_600_000;
+/** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
+const WAIT_MS = 1_800_000;
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -82,7 +98,8 @@ async function send(
   if (repo === undefined || !(await mayStart(run))) return;
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
-  const job = { requestId, text, model, repo };
+  const effort = effortOf(await readSettings(userId), model);
+  const job = { requestId, text, model, effort, repo };
   const workerRun = await workers.start(job).catch(async (error) => {
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
@@ -112,13 +129,29 @@ async function send(
   }
 }
 
+/**
+ * A worker that waits for GitHub holds its place. So after half an hour of
+ * silence it's told to report instead, once for each thing that it said last:
+ * from then on it's the queue that waits. Noted before it's written, so a
+ * worker is rather not told than told at every look.
+ */
+async function urge(run: Run, lastWords: string): Promise<void> {
+  if (!run.workerRun || (await readPause(run.userId))) return;
+  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+  const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
+  await workersOf(run.userId).write(run.workerRun, text);
+}
+
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
 async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const lastWords = stamp(asks, words);
-  const isNew = lastWords !== run.lastWords;
-  const isQuiet =
-    run.toldAt === null &&
-    now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS;
+  // What it said last, and that it was asked to go on since.
+  const urged = stamp(asks, words, "urged");
+  const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
+  const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
+  const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
+  const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
+  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
@@ -197,11 +230,12 @@ async function begin(
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
+  const specs = await noteOnSpecs(userId, picked.repo);
   const run = {
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left),
+    text: textFor(issue, picked, id, left, specs),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
@@ -223,6 +257,37 @@ async function begin(
   return true;
 }
 
+/**
+ * A plan that's finished leaves the queue by itself, so that the owner never
+ * has to clean up: the queue did at least one task of it, Linear has no open
+ * issue of it, no run of it is still open, and it isn't paused. A project
+ * that never had a task done stays: it may be one that's still being filled.
+ * It leaves as when the owner takes it out, so nothing of it starts again
+ * without a new yes. Nobody is told: the Tasks page shows it for a week,
+ * which `finishedPlans` works out from what's done.
+ */
+async function letGo(
+  userId: string,
+  projects: readonly Picked[],
+  now: {
+    readonly issues: readonly PlanIssue[];
+    readonly open: readonly Run[];
+    readonly paused: ReadonlySet<string>;
+  },
+  since: Date,
+): Promise<void> {
+  const done = await doneByPlan(userId);
+  for (const { id } of projects) {
+    const isFinished =
+      done.has(id) &&
+      !now.paused.has(id) &&
+      !now.issues.some(({ plan }) => plan === id) &&
+      !now.open.some(({ plan }) => plan === id);
+    if (!isFinished || !(await leavePlan(userId, id, since))) continue;
+    await endRequests(userId, id);
+  }
+}
+
 /** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
@@ -234,7 +299,10 @@ async function fill(userId: string, now: Date): Promise<void> {
   const busy = new Set(open.map(({ issueId }) => issueId));
   const yeses = await approvals(userId);
   const ids = projects.map(({ id }) => id);
-  const issues = ids.length > 0 ? await listIssues(userId, ids) : [];
+  const { issues, hasMore } =
+    ids.length > 0
+      ? await readIssues(userId, ids)
+      : { issues: [], hasMore: false };
   // The owner's yes stands for the text that the issue has now, and this read is the one that a worker gets.
   let line = issues.filter(
     (issue) =>
@@ -272,6 +340,8 @@ async function fill(userId: string, now: Date): Promise<void> {
     ...(tells && { toldLowAt: now }),
   };
   if (Object.keys(change).length > 0) await saveSettings(userId, change);
+  // Only by a list that's all of Linear's: otherwise a project without an issue here may still have some.
+  if (!hasMore) await letGo(userId, projects, { issues, open, paused }, now);
   if (!tells) return;
   notify(userId, async () => ({
     title: "Tasks",
@@ -340,10 +410,33 @@ async function ownersDue(): Promise<string[]> {
   return [...new Set([...(await ownersWithRuns()), ...going])];
 }
 
+/**
+ * After a merge, the main branch's checks mostly take two minutes: the same
+ * files were tested in the pull request already. So the look stays for them,
+ * and what the task blocked starts right after, and not with the net. Checks
+ * that take longer are the net's.
+ */
+async function stayForMain(userId: string, until: number): Promise<void> {
+  const listMerged = async () =>
+    (await listRuns(userId, new Date())).filter(
+      ({ state }) => state === "merged",
+    );
+  let merged = await listMerged();
+  if (merged.length === 0) return;
+  while (Date.now() + patience.everyMs < until) {
+    await sleep(patience.everyMs);
+    for (const run of merged) await lookAtMain(run, new Date());
+    merged = await listMerged();
+    if (merged.length === 0) return look(userId, new Date());
+  }
+}
+
 async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
+  const until = Date.now() + patience.stayMs;
   for (const userId of owners) {
     try {
       await look(userId, now);
+      await stayForMain(userId, until);
     } catch (error) {
       console.error(`The queue couldn't look: ${codeOf(error)}`);
     }

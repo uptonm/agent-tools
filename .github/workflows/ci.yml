@@ -62,7 +62,9 @@ jobs:
     # Also when `tested` was skipped or broke: only its clear yes leaves this out.
     if: ${{ !cancelled() && needs.tested.outputs.already != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Each part takes about 6. Tests that are added make that more over time, and
+    # a part that's cut off fails without a reason.
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -95,7 +97,8 @@ jobs:
       - if: matrix.part == 1
         run: bun run check:code
       # timings.json says how long each file took here, so that all parts take
-      # equally long. A file that isn't in it runs too.
+      # equally long. A file that isn't in it runs too. When the parts drift
+      # apart, take the times from the logs of a run.
       - run: bun test --isolate --timeout=30000 --shard=${{ matrix.part }}/4 --timings=tests/timings.json
 
   # Also runs on pull requests, so a broken build shows up before the merge.

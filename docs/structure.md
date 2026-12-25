@@ -21,7 +21,7 @@ All in `apps/mcp`, except where it says `packages`.
 
 | Module        | Its one job                                                                           | Used by                                                                     | May import               |
 | ------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------ |
-| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, files, notes, today's daily clean-up        | nothing                  |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, today's daily clean-up                      | nothing                  |
 | `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                        | nothing                  |
 | `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                             | nothing                  |
 | `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Plans to start, suggestions, tasks that failed twice, stopped conversations | `notify`, `clock`        |
@@ -35,15 +35,15 @@ All in `apps/mcp`, except where it says `packages`.
 | ------------ | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
 | `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
 | `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
-| `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
+| `schedules`  | Starts a run when a time or an event comes. The run can open tasks                       | Tasks, second tab | `queue`, the adapters it looks with                          |
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
-| `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
-| `notes`      | Keeps facts: who may read one, and when it ends                                          | Memory            | nothing                                                      |
-| `files`      | Keeps files by version, within our limits                                                | Artifacts         | `packages/file-store`                                        |
+| `rules`      | Adds Mike's rules and the names of his skills to the text of every run                   | Rules and skills  | `repo-texts`                                                 |
+| `memories`   | Stores facts, and finds them for agents that may read them                               | Memory            | nothing                                                      |
+| `files`      | Saves an agent's Markdown and HTML into one folder of a repo, and shows them             | Artifacts         | `packages/github`, `texts`                                   |
 | `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is           | Machines, Agents  | nothing                                                      |
 
-New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
+New adapter: `packages/t3-code`.
 
 ### The line to T3 Code
 
@@ -78,7 +78,10 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 
 - **Permissions.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name and tools, and each tool is under Reads or Writes. So the rows, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
 - **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in step 2, together with Tasks.
-- **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in Vercel Blob. The limits are ours, because Vercel only warns: 50 MB for one file, 200 MB and 1,000 files a day, and 3 GB for what Mike keeps. `files` counts before it gives out an address, and that address takes no more than the size it was asked for.
+- **Artifacts need no storage of their own.** They're in `docs/artifacts/` of a private repo, on the branch `artifacts`, which shares no commit with `main`. So `files` has no table, and one file of 1 MB at most fits into a tool call. The branch has no workflows, and GitHub only runs those that are in the pushed commit. In a repo that Vercel builds from GitHub by itself, it also needs a `vercel.json` that turns that off, which nobody has tried. On `main`, each saved file would make the next merge run all tests again, and would need the App's way past [the rule for `main`](setup.md#the-rule-for-main), which only Specs uses.
+- **`files` makes the path and the words of the commit itself.** An agent only gives the repo, a name of small letters, digits and dashes that ends in `.md` or `.html`, and the text. The branch and the folder are fixed in the code, and right before each save GitHub is asked whether the repo is private.
+- **The closed box is an answer of the site with rules of its own,** at an address that has nothing else. It has a `sandbox` that allows scripts and nothing more, and lets nothing in or out. So it's closed too when somebody opens that address without the page around it. A sandbox alone doesn't stop a page from going to another address with something in it. So a test in real browsers tries each way out, and a server that listens must hear nothing.
+- **Mermaid draws in such a box too,** on its strict level. The strict level alone isn't enough: holes that let foreign HTML in were found in it in 2025 and 2026.
 - **A note about a person needs nothing new either.** It's a tool of its own that starts on Ask, with today's 24 hours.
 - **`may-call.ts` stays the only place that decides.** It gets one more input: the settings of the agents whose messages the caller has read for its task.
 - **`auth/caller.ts` stays the only place that says who is calling.** It learns the sign-ins of agents on machines.
@@ -149,7 +152,7 @@ All of them only add. One for each step that needs one, made by the lead after t
 | Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
 | Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
 | Later        | `schedules`                                                                              | Nothing starts by itself                                                 |
-| Later        | `rules`, `notes`, `files`, `file_versions`                                               | Agents get no rules and no notes. Files stay stored                      |
+| Later        | `memories`                                                                               | Agents can't store or recall                                             |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
@@ -157,13 +160,13 @@ The settings of a new part need no migration: they have a name of their own in t
 
 ## Order
 
-What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
+What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand, and the switch for each repo, which came after this plan. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
 
 |     | Step                                       | What goes live                                                                                                       | Who builds it                  |
 | --- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | 1   | Messages to Mike                           | An agent tells him something, or asks him. He answers on the page                                                    | Messages                       |
 | 2   | The thin queue, and Specs                  | `queue`, and `workers` with T3 Code behind it. `repo-texts` as it is                                                 | Tasks, Starting work, Specs    |
-| 3   | The real try with T3 Code                  | Nothing. It shows that a worker can be started from outside                                                          | Starting work                  |
+| 3   | The real try with T3 Code: **worked**      | `t3-code` in the list of connectors, so Mike can connect it                                                          | Starting work                  |
 | 4   | The first full loop                        | His yes starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
 | 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                        | Identities, the lead           |
 | 6   | The queue runs without him watching        | Nothing new. It takes step 5, and his yes to each plan stays                                                         | The lead                       |
@@ -201,7 +204,7 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 
 ## Going live
 
-- **GitHub's minutes are what runs short first.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
+- **GitHub's minutes are what runs short first.** There are 3,000 a month with GitHub Pro, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 70 pull requests a month, so two a day.
 - **Never test the same files twice.** When `main` gets exactly the files that the pull request was tested with, the second run adds nothing. It then only has to look that up, build and deploy. That brings a pull request down to about 25 minutes, which is 80 a month. When `main` has moved since, everything runs again, as today.
 - **Leaving out tests that a change doesn't touch isn't worth it.** Then `main` would have to run everything after the merge, so it saves no more, and a mistake shows up after the merge instead of before it.
 - **Several finished tasks go up in one pull request.** That's what saves the most. The queue collects them on one branch, with one commit for each. They stay apart on `main` too, so one can be taken back alone.
@@ -212,10 +215,10 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
 - **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
 - **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
-- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which note, and the closed box for pages in Artifacts.
+- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which memory, and the closed box for pages in Artifacts.
 
 ## To find out before anyone builds on it
 
 1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. It can be looked at since Notify is live.
-2. **Starting a thread in T3 Code from outside.** Nobody has tried it. The adapter is written against a fake first. One try with a real sign-in comes before anything is built on what it answers, and before it goes live. That sign-in is Mike's to give.
-3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
+2. **Starting a thread in T3 Code from outside.** It worked on December 25, 2026, on Supervised: see [starting work](specs/starting-work.md). A worker on Auto, and the words that T3 Code uses when a model is out of usage, are still to be seen for real.
+3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, rules, skills and memory stay with the runs on T3 Code.

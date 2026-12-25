@@ -12,12 +12,14 @@ import { PERMISSIONS } from "../../../tests/fake-github-server";
 import { approve, GOOGLE_CLIENT } from "../../../tests/fake-google-sign-in";
 import { LINEAR_APP } from "../../../tests/fake-linear-sign-in";
 import { makePushKeys } from "../../../tests/fake-push-server";
+import { T3_CODE_ADDRESS } from "../../../tests/fake-t3-code";
 import { HOME_LAB_CASES } from "../../../tests/home-lab-cases";
 import { startLocalStack, toSettings } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
 import { withoutPaths } from "../chance";
 import { CLOCK } from "./clock";
 import { fillWithData } from "./data";
+import type { State } from "./states";
 import { addTasks } from "./tasks";
 
 /**
@@ -42,13 +44,6 @@ const SERVE_CLOCK = { ...CLOCK, shows: CLOCK.shows - 1_900 };
 
 /** Its lock on Cloudflare, as the fake there knows it. */
 const LOCK = { accessId: "first.access", accessSecret: "first-secret" };
-
-/**
- * The site before anybody used it, with only Home Connection set up, after some
- * weeks of use, and when things went wrong.
- */
-export const STATES = ["new", "home only", "in use", "in trouble"] as const;
-export type State = (typeof STATES)[number];
 
 const labelOf = (service: string) =>
   connectors.find((each) => each.service === service)?.label ?? service;
@@ -138,6 +133,14 @@ export async function startSample(repo: string) {
     await attempt("Connecting Cloudflare", () =>
       clients.connect(newBrowser(), "Cloudflare", stack.cloudflare.approve),
     );
+    const { approve: approveT3Code } = stack.t3Code;
+    await connect({
+      service: "t3-code",
+      fields: { address: T3_CODE_ADDRESS },
+      connect: {
+        approve: (page) => Object.fromEntries(approveT3Code(page).searchParams),
+      },
+    });
   }
 
   let tunnel: ReturnType<typeof startFakeCloudflare> | undefined;
@@ -175,7 +178,6 @@ export async function startSample(repo: string) {
     await connectDevice("sonos");
   }
 
-  /** Each goes on from the one before. */
   const states: Record<State, () => Promise<void>> = {
     async new() {},
     "home only": () => attempt("Setting up Home Connection", connectHome),
@@ -212,6 +214,8 @@ export async function startSample(repo: string) {
     app: stack.app,
     clock: CLOCK,
     cookies: stack.clerk.sessionCookies(OWNER),
+    /** Where the site sends a browser that isn't signed in. */
+    signInPage: stack.clerk.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL,
     database,
     states,
     problems,

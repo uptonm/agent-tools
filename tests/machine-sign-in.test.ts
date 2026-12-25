@@ -721,7 +721,12 @@ test.each(["SIGINT", "SIGHUP"] as const)(
     let stdout = "";
     for await (const chunk of child.stdout) {
       stdout += Buffer.from(chunk).toString();
-      if (codeIn(stdout)) child.kill(signal);
+      if (codeIn(stdout)) break;
+    }
+    // A closed terminal can say it more than once, also while the CLI stops.
+    while (child.exitCode === null && child.signalCode === null) {
+      child.kill(signal);
+      await Bun.sleep(0);
     }
     expect(await child.exited).toBe(130);
     expect(await readdir(dirname(machine.loginFile))).toEqual([]);

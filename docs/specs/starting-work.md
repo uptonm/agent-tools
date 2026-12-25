@@ -1,6 +1,6 @@
 # Starting work
 
-**Nobody has tried it yet.** The line to T3 Code is written, and only tested against a copy of it that we made. The queue would start its workers with it, but T3 Code can't be connected on the site before the first real try has worked.
+**It works with T3 Code 0.1.17, tried for real on December 25, 2026.** First by hand: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo, all on Supervised. Then [the queue](tasks.md) started two workers on Claude and two readers on Codex in an empty test repo, all on Auto. They reported back with our CLI, and nobody had to approve a step. Two things were only tested against a copy of T3 Code that we made: running out of usage, and a start that says how hard the model thinks. No worker has done a task in a real repo yet.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
@@ -8,11 +8,11 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 
 | | |
 | --- | --- |
-| **Start** | Gives it a text, a model and a repo. It works in a copy of its own, from the default branch. The text is all that it gets |
+| **Start** | Gives it a text, a model with how hard that thinks, and a repo. It works in a copy of its own, from the default branch. The text is all that it gets |
 | **Look** | Says that it works, asks, is done, failed, was stopped, is out of usage or is gone, with its last message and a link that opens it |
 | **Write** | Reaches it in the middle of its work. One that has ended goes on, and still knows all that it did |
 | **Stop** | Ends what it's doing. You can still write to it after |
-| **Models** | Lists what a worker can run on right now |
+| **Models** | Lists what a worker can run on right now, whose each one is, and how hard it can think |
 
 - **No start makes two workers.** When the answer to one gets lost, Agent Tools sends it again with the same ID and gets the same worker.
 - **"Done" only means that it stopped by itself.** Whether the task is done is for the queue to find out.
@@ -29,10 +29,14 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 
 - **You sign in there every 30 days,** and pick how much every worker may do without asking: see [setup](../setup.md#t3-code). When the sign-in ends, work waits for the next one.
 - **You pick Auto.** A worker can then change files, run commands, push code and open pull requests without asking you. A check that comes with its model stops most of what looks dangerous, but not everything. On a lower level it would stop and ask you before commands, and Full access has no such check.
+- **A worker doesn't get the connectors of your Claude and ChatGPT accounts,** such as Gmail. T3 Code can't leave them out for a single start. So next to your own entry for Claude and for Codex stands one for workers, with them switched off. Every start goes there, and without that entry nothing starts. Your order of models stays as it is, and so do your own threads. T3 Code doesn't tell us what's switched off in an entry, so we only know it by its name. See [setup](../setup.md#entries-for-workers).
+- **That's no wall.** Our CLI on that machine still counts as you, with your Gmail too, until agents there have [a sign-in of their own](cli-identities.md).
 - **A model without a check of its own asks at every step,** also on Auto. Claude and Codex have one.
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
 - **A repo needs exactly one project there.** Otherwise nothing starts, and the message says what to do.
+- **A worker's copy of the repo has no packages in it.** T3 Code skips a project's set-up command on Auto, so the queue's text tells the worker to install them itself, the way the repo says.
+- **How hard a model thinks is an option of T3 Code's,** with another name at each provider. One that a model doesn't have is left out, and it starts with T3 Code's default.
 - **Out of usage is read from T3 Code's words.** With words that are new to us, the worker counts as failed.
 - **Helpers that a worker starts by itself aren't seen,** and don't count for how many work at once.
 

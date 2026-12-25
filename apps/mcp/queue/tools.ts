@@ -25,15 +25,26 @@ const askToStartTool = defineTool({
   name: "tasks_ask_to_start",
   title: "Ask to start a plan",
   description:
-    "Ask the owner to start a plan: a project in their Linear that they picked for the queue. They see every task with its exact text and say yes once for all of them. Asking again while that waits changes nothing. Cut the issues in Linear first. Needs confirm: true.",
+    "Ask the owner to start a plan: a project in their Linear. They see every task with its exact text and say yes once for all of them. For a project that isn't in their queue yet, name its repo too: their one yes then also puts it into the queue with that repo, so they set nothing up by hand. Asking again while that waits changes nothing. Cut the issues in Linear first. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
-    plan: text().describe("The project's name or ID, from tasks_list_tasks."),
+    plan: text().describe(
+      "The project's exact name, or its ID from Linear or from tasks_list_tasks.",
+    ),
+    repo: text()
+      .max(200)
+      .optional()
+      .describe(
+        "Only for a project that isn't in the queue yet: its repo as owner/name, one that Agent Tools' GitHub App sees. Its workers write there, and the queue merges there.",
+      ),
   }),
-  action: ({ plan }) => `ask the owner to start the plan "${plan}"`,
-  async run({ plan }, { userId }) {
-    await askToStart(userId, plan);
+  action: ({ plan, repo }) =>
+    repo === undefined
+      ? `ask the owner to start the plan "${plan}"`
+      : `ask the owner to start the plan "${plan}" in the repo ${repo}`,
+  async run({ plan, repo }, { userId }) {
+    await askToStart(userId, plan, repo);
     return "The owner was asked. Nothing starts before their yes.";
   },
 });

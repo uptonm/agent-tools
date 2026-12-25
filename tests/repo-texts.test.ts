@@ -176,11 +176,6 @@ const kept = async () => {
 const keptAs = (path: string, blob = repo.blobOf(path), { id } = repo) => ({
   ...{ user_id: OWNER, folder: "docs/specs", repo_id: String(id), path, blob },
 });
-/** What the owner can accept with one press. */
-const inTheLine = async () => {
-  const { seen = [] } = (await app.listFirst(SHELF)).get(repo.id) ?? {};
-  return seen.map(({ place }) => place);
-};
 
 test("after connecting GitHub again, the owner sees what changed since they approved it", async () => {
   const [same, gone, waits, late] = ["same", "gone", "waits", "late"].map(
@@ -210,8 +205,6 @@ test("after connecting GitHub again, the owner sees what changed since they appr
     `${waits} new`,
   ];
   expect((await listed()).toSorted()).toEqual(now.toSorted());
-  // The owner approved something here before, so what's new waits by itself.
-  expect(await inTheLine()).toEqual([]);
 
   // Everybody gets what was approved, by its ID.
   expect(await open(BACKUPS)).toMatchObject({ text: SECOND, approved: FIRST });
@@ -377,7 +370,6 @@ test("disconnecting keeps only this owner's approvals, and touches nobody else's
   await connectGithub();
   await lookAgain();
   expect(await listed()).toEqual([`${BACKUPS} new`, `${PHOTOS} new`]);
-  expect(await inTheLine()).toHaveLength(2);
   expect(await kept()).toHaveLength(2);
 });
 
@@ -612,6 +604,36 @@ test("a repo with another name keeps everything, and so does one with another ma
   repo.branch = "trunk";
   expect((await lookAgain()).asked).toHaveLength(3);
   expect(await listed()).toEqual([`${BACKUPS} changed`, PHOTOS]);
+});
+
+test("when a repo is gone, what the owner never approved leaves at once, and the rest is below what waits", async () => {
+  await begin();
+  const other = fake.repos.add("octo/recipes", { "docs/specs/a.md": "Bread." });
+  repo.push({ [BACKUPS]: SECOND, "docs/specs/new.md": "Nightly, too." });
+  await lookAgain();
+  expect(await listed()).toHaveLength(4);
+
+  // As when they take it off the App's list on GitHub.
+  repo.isListed = false;
+  expect(await lookAgain()).toMatchObject({ closed: [repo.id], hasNews: true });
+  expect(await listed()).toEqual([
+    "docs/specs/a.md new",
+    `${BACKUPS} changed`,
+    PHOTOS,
+  ]);
+  expect(await open("docs/specs/new.md")).toBeUndefined();
+  const { hits } = await app.search(SHELF, "owner", "nightly");
+  expect(hits.map(({ file }) => file.path)).toEqual([BACKUPS]);
+
+  // Back again, it's as if it had never been away.
+  repo.isListed = true;
+  other.isListed = false;
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([
+    `${BACKUPS} changed`,
+    PHOTOS,
+    "docs/specs/new.md new",
+  ]);
 });
 
 test("a repo that's gone is only for the owner, and is deleted after 30 days", async () => {

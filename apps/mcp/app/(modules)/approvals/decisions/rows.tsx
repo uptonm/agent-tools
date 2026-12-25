@@ -100,11 +100,15 @@ function OpenRow({
     );
   }
   const { shown, title } = decision;
-  const { line, words, from } = shown ?? {};
+  const { line, words, from, details } = shown ?? {};
+  const { Line } = viewOf(decision.kind);
+  const own = Line && details !== undefined && <Line details={details} />;
   return (
     <Row
       decision={{ ...decision, title: shown?.title ?? title }}
-      subtitle={line ?? (words ? <UntrustedLine text={words} /> : asked)}
+      subtitle={
+        own || (line ?? (words ? <UntrustedLine text={words} /> : asked))
+      }
       from={from}
       trail={trail}
       isChosen={isChosen}

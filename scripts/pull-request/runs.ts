@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { exists, mkdir, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { linkPostgres } from "../../tests/link-postgres";
 import type { Printed } from "./output/run";
 import { findBrowser } from "./pictures/browser";
 import { NO_PAGE, type Shot } from "./pictures/shot";
@@ -52,16 +53,21 @@ export function findQueue(work: string, chosen?: string): string[] {
  * into a page. Only its own addresses exist, so nothing can reach an account or
  * a device. Its name is made up too, because the site shows it.
  */
-const sandbox = (work: string) => [
-  ...["sh", "-c", 'exec env -i "PATH=$PATH" "$@"', "sh"],
-  ...["LANG=C.UTF-8", "TZ=UTC", `HOME=${join(work, "home")}`],
-  // /tmp is in memory on some machines, and too small for this.
-  `TMPDIR=${join(work, "tmp")}`,
-  ...["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"],
-  ...["--tmpfs", "/tmp", "--bind", work, work],
-  ...["--die-with-parent", "--unshare-pid", "--unshare-net"],
-  ...["--unshare-uts", "--hostname", "little-server"],
-];
+export async function sandbox(work: string): Promise<string[]> {
+  const [home, tmp] = [join(work, "home"), join(work, "tmp")];
+  for (const folder of [home, tmp]) await mkdir(folder, { recursive: true });
+  // In a new copy of the repo nobody has made them yet, and in there nobody can.
+  await linkPostgres();
+  return [
+    ...["sh", "-c", 'exec env -i "PATH=$PATH" "$@"', "sh"],
+    // /tmp is in memory on some machines, and too small for this.
+    ...["LANG=C.UTF-8", "TZ=UTC", `HOME=${home}`, `TMPDIR=${tmp}`],
+    ...["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"],
+    ...["--tmpfs", "/tmp", "--bind", work, work],
+    ...["--die-with-parent", "--unshare-pid", "--unshare-net"],
+    ...["--unshare-uts", "--hostname", "little-server"],
+  ];
+}
 
 const SAMPLE = join(import.meta.dir, "sample/run.ts");
 
@@ -70,10 +76,7 @@ export async function runHeavy(
   argv: string[],
   { log, work, queue, cwd = work }: Place & { log: string; cwd?: string },
 ): Promise<number> {
-  for (const name of ["home", "tmp"]) {
-    await mkdir(join(work, name), { recursive: true });
-  }
-  return runLogged([...queue, ...sandbox(work), ...argv], { log, cwd });
+  return runLogged([...queue, ...(await sandbox(work)), ...argv], { log, cwd });
 }
 
 /** What makes the pictures: this command, its data, and the names of the connectors. */

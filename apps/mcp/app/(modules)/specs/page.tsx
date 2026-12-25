@@ -10,16 +10,12 @@ import Form from "next/form";
 import { Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
 import { readConnection } from "../../../db/connections";
-import { type Folder, type Shelf, SPECS } from "../../../db/repo-texts";
+import { type Folder, SPECS } from "../../../db/repo-texts";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import {
-  type Listed,
-  list,
-  listFirst,
-  listRepos,
-} from "../../../repo-texts/read";
+import { type Listed, list, listRepos } from "../../../repo-texts/read";
 import { specsOf } from "../../../repo-texts/specs";
+import { listWaiting, type Waiting } from "../../../repo-texts/waiting";
 import { ago } from "../../../server/time";
 import { count, markUp } from "../../../texts/hidden";
 import { AcceptAll } from "./accept-all";
@@ -75,6 +71,7 @@ async function All({ userId, asked }: { userId: string; asked: Asked }) {
   const own = specs.filter(
     ({ repoId }) => asked.repoId === undefined || repoId === asked.repoId,
   );
+  const waiting = asked.words ? [] : await listWaiting(shelf, own);
   return (
     <>
       <Problems repos={repos} />
@@ -89,14 +86,18 @@ async function All({ userId, asked }: { userId: string; asked: Asked }) {
         <Nothing userId={userId} repos={repos} problem={first?.problem} />
       ) : (
         <>
-          {!asked.words && <Waiting shelf={shelf} specs={own} />}
+          <InOnePress waiting={waiting} />
           <Search asked={asked} specs={specs} many={own.length} />
           {asked.words ? (
             <Found shelf={shelf} asked={asked.words} among={own} />
           ) : (
             <div className={styles.list}>
               {own.map((spec) => (
-                <Row key={spec.place} spec={spec} />
+                <Row
+                  key={spec.place}
+                  spec={spec}
+                  waiting={waiting.find((one) => one.spec === spec)}
+                />
               ))}
             </div>
           )}
@@ -106,28 +107,21 @@ async function All({ userId, asked }: { userId: string; asked: Asked }) {
   );
 }
 
-/** For each repo with something new: accepting all of what came with it, while there's any of that. */
-async function Waiting({
-  shelf,
-  specs,
-}: {
-  shelf: Shelf;
-  specs: readonly Listed[];
-}) {
-  const first = await listFirst(shelf);
-  const repos = new Map(
-    specs
-      .filter(({ mark, repo }) => mark === "new" && repo.goneSince === null)
-      .map(({ repo }) => [repo.repoId, repo.name]),
-  );
-  return [...repos].map(([id, name]) => (
-    <div key={id} className={styles.problem}>
-      <AcceptAll
-        repo={name}
-        {...(first.get(id) ?? { seen: [], unreadable: 0 })}
-      />
-    </div>
-  ));
+/** For each repo where something waits: one press for all of it. */
+function InOnePress({ waiting }: { waiting: readonly Waiting[] }) {
+  const byRepo = Map.groupBy(waiting, ({ spec }) => spec.repoId);
+  return [...byRepo].map(([id, inIt]) => {
+    const ready = inIt.filter(({ problem }) => !problem);
+    return (
+      <div key={id} className={styles.problem}>
+        <AcceptAll
+          repo={inIt[0]?.spec.repo.name ?? ""}
+          seen={ready.map(({ spec: { place, blob } }) => ({ place, blob }))}
+          others={inIt.length - ready.length}
+        />
+      </div>
+    );
+  });
 }
 
 function Search({
@@ -167,13 +161,26 @@ function Search({
   );
 }
 
-function Row({ spec }: { spec: Listed }) {
+/** Its page says what else it can be: empty lines, or the ends of lines. */
+const howMuch = (places: number) =>
+  places === 0 ? "no words changed" : `${count(places, "place")} changed`;
+
+function Row({
+  spec,
+  waiting,
+}: {
+  spec: Listed;
+  waiting: Waiting | undefined;
+}) {
   const { title, repo, changedAt } = spec;
+  const { places, problem } = waiting ?? {};
+  const more = problem ?? (places !== undefined && howMuch(places));
   return (
     <ListRow
       href={pathOfSpec(spec)}
       title={<span dir="auto">{markUp(title)}</span>}
-      subtitle={repo.name}
+      // On a phone, only its start may fit.
+      subtitle={more ? `${more} · ${repo.name}` : repo.name}
       trail={
         badgeOf(spec) ??
         (changedAt && (
@@ -256,6 +263,7 @@ async function Nothing({
       </EmptyState>
     );
   }
+  const there = repos.filter(({ goneSince }) => goneSince === null);
   return (
     <EmptyState
       icon="file"
@@ -268,7 +276,7 @@ async function Nothing({
     >
       A spec is a Markdown file in the folder {SPECS.folder} of a repo. Put one
       there, and it shows up here by itself. GitHub is connected to{" "}
-      {count(repos.length, "repo")}, and none has one.
+      {count(there.length, "repo")}, and none has one.
     </EmptyState>
   );
 }

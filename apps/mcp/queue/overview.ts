@@ -2,9 +2,14 @@ import { ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
   approvals,
+  changeSettings,
+  type Done,
+  doneByPlan,
+  endPauses,
   failedTries,
   findRun,
   listRuns,
+  modelsOut,
   type Picked,
   type Run,
   type RunState,
@@ -14,9 +19,17 @@ import {
   takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
-import { listIssues, listProjects } from "./linear";
+import { repoPath } from "./github";
+import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
+import {
+  end,
+  endRequests,
+  MOST_TRIES,
+  OPEN,
+  ownersMerge,
+  SETTLING,
+} from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
@@ -137,18 +150,77 @@ function standOf(run: Run): RunLine["state"] | undefined {
     : state;
 }
 
+/** A plan that's finished and has left the queue, as the Tasks page still shows it for a while. */
+export interface FinishedPlan {
+  readonly id: string;
+  /** Linear's name for the project now, which anybody there may have written. */
+  readonly name: string;
+  /** Its page in Linear. */
+  readonly url: string;
+  /** How many tasks the queue did of it. */
+  readonly tasks: number;
+  /** When the last one was done. */
+  readonly doneAt: Date;
+}
+
+/** A finished plan is shown for this long. */
+const SHOWN_MS = 7 * 24 * 3_600_000;
+
+/**
+ * The plans that are finished and not in the queue, the last one first: the
+ * queue did a task of each in the last seven days, and Linear has no open
+ * issue of it now. Nothing is saved for this. So one that the owner took out
+ * when all of it was done is here too, and one that got new tasks since is
+ * not. Throws when Linear can't be read, and says nothing when it has more
+ * issues than it gives at once.
+ */
+export async function finishedPlans(
+  userId: string,
+  picked: readonly Picked[],
+  done: ReadonlyMap<string, Done>,
+  now: Date,
+): Promise<FinishedPlan[]> {
+  const ids = [...done]
+    .filter(
+      ([id, { lastAt }]) =>
+        now.getTime() - lastAt.getTime() < SHOWN_MS &&
+        !picked.some((one) => one.id === id),
+    )
+    .map(([id]) => id);
+  if (ids.length === 0) return [];
+  const [projects, { issues, hasMore }] = await Promise.all([
+    findProjects(userId, ids),
+    readIssues(userId, ids),
+  ]);
+  if (hasMore) return [];
+  return projects
+    .filter(({ id }) => !issues.some(({ plan }) => plan === id))
+    .flatMap(({ id, name, url }) => {
+      const its = done.get(id);
+      return its
+        ? [{ id, name, url, tasks: its.tasks, doneAt: its.lastAt }]
+        : [];
+    })
+    .toSorted((one, other) => other.doneAt.getTime() - one.doneAt.getTime());
+}
+
 /** What the Tasks page shows. Each part that couldn't be read is left out, and the rest stands. */
 export async function overview(userId: string) {
   const settings = await readSettings(userId);
+  const now = new Date();
   const orNothing = <Value>(read: Promise<Value>) =>
     read.catch(() => undefined);
-  const [isPaused, plans, models, projects, runs] = await Promise.all([
-    readPause(userId).then((since) => since !== undefined),
-    orNothing(plansOf(userId)),
-    orNothing(workersOf(userId).models()),
-    orNothing(listProjects(userId)),
-    listRuns(userId, new Date()),
-  ]);
+  const done = await doneByPlan(userId);
+  const [isPaused, plans, models, projects, runs, out, finished] =
+    await Promise.all([
+      readPause(userId).then((since) => since !== undefined),
+      orNothing(plansOf(userId)),
+      orNothing(workersOf(userId).models()),
+      orNothing(listProjects(userId)),
+      listRuns(userId, now),
+      modelsOut(userId, now),
+      orNothing(finishedPlans(userId, settings.projects, done, now)),
+    ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = standOf(run);
@@ -156,7 +228,17 @@ export async function overview(userId: string) {
       ? []
       : [{ id, task, state, isReader: run.reads !== null, model, since }];
   });
-  return { settings, isPaused, plans, models, projects, runs: stoppable };
+  return {
+    ...{ settings, isPaused, plans, models, projects, runs: stoppable },
+    /** The models that are out of usage, each with when it has some again. */
+    out: out as ReadonlyMap<string, Date>,
+    /** How many tasks of each picked project are done. */
+    done: new Map(
+      [...done].map(([plan, { tasks }]) => [plan, tasks]),
+    ) as ReadonlyMap<string, number>,
+    /** The plans that are finished and left the queue in the last days. */
+    finished: finished ?? [],
+  };
 }
 
 export type Overview = Awaited<ReturnType<typeof overview>>;
@@ -186,10 +268,11 @@ export async function stopRun(userId: string, id: string): Promise<void> {
   if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
 }
 
-const REPO =
-  /^(?:https:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/;
-
-/** What the owner sets. Each reads what's there first, so only their own project or model changes. */
+/**
+ * What the owner sets. Each changes what's saved at that moment, and only its
+ * own project or model: a page can be older than that, and two presses can
+ * come at once.
+ */
 export const set = {
   async workers(userId: string, workers: number) {
     await saveSettings(userId, { workers });
@@ -200,32 +283,38 @@ export const set = {
     const name = (await listProjects(userId)).find(
       (one) => one.id === id,
     )?.name;
-    const [, path] = repo.trim().match(REPO) ?? [];
+    const path = repoPath(repo);
     if (name === undefined || !path) {
       throw new ToolError(
         "invalid_input",
         "Pick a project, and say its repo as owner/name.",
       );
     }
-    const { projects } = await readSettings(userId);
-    const others = projects.filter((picked) => picked.id !== id);
     const picked = { id, name, repo: `github.com/${path}` };
-    await saveSettings(userId, { projects: [...others, picked] });
+    await changeSettings(userId, ({ projects }) => ({
+      projects: [...projects.filter((other) => other.id !== id), picked],
+    }));
+    // What an agent asked for it is no question any more: they set it up themselves.
+    await endRequests(userId, id);
   },
 
   /**
    * Picked again, nothing of it starts without a new yes. Its runs that have
    * no worker end here, also those that wait for a reader or a merge: the
    * queue merges nothing for a plan that's gone. Those that work go on, and
-   * after a merge the main branch is still watched.
+   * after a merge the main branch is still watched. What waits in Approvals
+   * about starting it ends, also a request with a repo, which would otherwise
+   * offer to put it back. A yes that's being carried out still goes on.
    */
   async unpick(userId: string, id: string) {
-    const { projects } = await readSettings(userId);
-    await saveSettings(userId, {
+    await changeSettings(userId, ({ projects }) => ({
       projects: projects.filter((picked) => picked.id !== id),
-    });
+    }));
     await takeBackPlan(userId, id);
+    await endRequests(userId, id);
     const now = new Date();
+    // Its request in Approvals shows nothing after this, and ends.
+    await endPauses(userId, id, now);
     for (const run of await listRuns(userId, now)) {
       if (run.plan === id && NO_WORKER.includes(run.state)) {
         // From any of them: a look can move it from one to the next meanwhile.
@@ -234,16 +323,47 @@ export const set = {
     }
   },
 
-  /** Puts a model last in the order, or takes it out. */
+  /** Puts a model last in the order, or takes it out. One that's in already keeps its place. */
   async model(userId: string, id: string, isIn: boolean) {
     const offered = await workersOf(userId).models();
     if (isIn && !offered.some((model) => model.id === id)) {
       throw new ToolError("invalid_input", "No worker can run on that model.");
     }
-    const { models } = await readSettings(userId);
-    const others = models.filter((model) => model !== id);
-    await saveSettings(userId, { models: isIn ? [...others, id] : others });
+    await changeSettings(userId, ({ models }) => {
+      if (isIn) return models.includes(id) ? {} : { models: [...models, id] };
+      return { models: models.filter((model) => model !== id) };
+    });
     // Without a model the queue rested, and the net didn't look.
     if (isIn) lookSoon(userId);
+  },
+
+  /**
+   * One place up or down in the order. By its ID, in the order that's saved:
+   * a page shows where it was, and that can be somewhere else by now. At the
+   * end of the order, or gone from it, nothing changes.
+   */
+  async move(userId: string, id: string, to: "up" | "down") {
+    await changeSettings(userId, ({ models }) => {
+      const from = models.indexOf(id);
+      const other = models[from + (to === "up" ? -1 : 1)];
+      if (from < 0 || other === undefined) return {};
+      const swapped = new Map([
+        [id, other],
+        [other, id],
+      ]);
+      return { models: models.map((model) => swapped.get(model) ?? model) };
+    });
+  },
+
+  /** How hard a model of the order thinks, from its next start on. */
+  async effort(userId: string, id: string, effort: string) {
+    const offered = await workersOf(userId).models();
+    const model = offered.find((model) => model.id === id);
+    await changeSettings(userId, ({ models, efforts }) => {
+      if (!models.includes(id) || !model?.efforts.includes(effort)) {
+        throw new ToolError("invalid_input", "That model has no such effort.");
+      }
+      return { efforts: { ...efforts, [id]: effort } };
+    });
   },
 };

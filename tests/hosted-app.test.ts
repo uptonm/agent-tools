@@ -568,6 +568,18 @@ test.each([
     "/not-allowed",
   ],
   [
+    "a person signed in as the owner",
+    () => clients.createBrowser(OWNER, undefined, { claims: { act: {} } }),
+    "/not-allowed",
+    "/not-allowed",
+  ],
+  [
+    "an agent signed in as the owner",
+    () => clients.createBrowser(OWNER, undefined, { claims: { agt: {} } }),
+    "/not-allowed",
+    "/not-allowed",
+  ],
+  [
     "the owner, signed in at another site",
     () => clients.createBrowser(OWNER, "https://home.example.com"),
     "&ask=1",

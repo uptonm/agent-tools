@@ -131,7 +131,19 @@ const project = (id: string, title: string, more = {}) => ({
   ...more,
 });
 
-export const PROVIDERS = [CLAUDE, CODEX];
+/** What the user adds for workers, next to their own. T3 Code doesn't tell what's switched off in it. */
+const forWorkers = <Entry extends typeof CLAUDE | typeof CODEX>(
+  entry: Entry,
+) => ({
+  ...entry,
+  providerInstanceId: `${entry.providerInstanceId}-workers`,
+  displayName: `${entry.displayName ?? "Codex"} for workers`,
+});
+
+export const PROVIDERS = [
+  ...[CLAUDE, forWorkers(CLAUDE)],
+  ...[CODEX, forWorkers(CODEX)],
+];
 export const linkTo = (threadId: string) =>
   `https://app.t3.codes/threads/${ENVIRONMENT}/${threadId}`;
 
@@ -249,7 +261,7 @@ export const TOOLS: Record<string, FakeTool> = {
     answer: () => ({
       success: {
         environmentId: ENVIRONMENT,
-        label: "boris",
+        label: "workshop",
         serverVersion: "0.1.17",
         platform: { os: "linux", arch: "x64" },
         preferences: {},
@@ -259,7 +271,7 @@ export const TOOLS: Record<string, FakeTool> = {
   // mcp/OrchestratorMcpService.ts, `capabilities`
   orchestrator_capabilities: {
     takes: ["environmentId", "search", "refresh"],
-    answer: ({ search }, { access }) => {
+    answer: ({ search }, { access, state }) => {
       const matches = ({ id = "", label = "" }) =>
         `${id} ${label}`.toLowerCase().includes(String(search).toLowerCase());
       return {
@@ -270,7 +282,7 @@ export const TOOLS: Record<string, FakeTool> = {
           // A sign-in that may only read is told the lowest one, too.
           runtimeMode: access === "read-only" ? "approval-required" : access,
           interactionMode: "default",
-          providers: PROVIDERS.map((provider) =>
+          providers: state.providers.map((provider) =>
             search
               ? {
                   ...provider,

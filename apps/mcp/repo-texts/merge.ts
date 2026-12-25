@@ -49,8 +49,6 @@ export function approvedNextTo(copy: Copy, blob: string | null): Sealed | null {
 /**
  * The copy of one repo, brought up to date. Only `accept` and a yes change what
  * the owner approved, so nothing is when a repo is read for the first time.
- * What was there then is noted, because they can accept that all at once. Not
- * if they approved something in it before: then what's new since waits by itself.
  */
 export function merge(
   copies: readonly Copy[],

@@ -8,7 +8,9 @@ import {
   findRun,
   type Picked,
   readSettings,
+  type Settings,
   type Stops,
+  startPlan as savePlan,
   takeBack,
   wrongsOf,
 } from "../db/queue";
@@ -18,8 +20,10 @@ import {
   NotAgain,
   NotNow,
 } from "../decisions/kind";
+import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
-import { listIssues, type PlanIssue } from "./linear";
+import { effortOf } from "./effort";
+import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
 import {
@@ -40,13 +44,32 @@ const changedSince = (what: string) =>
     "ours",
   );
 
+/** A model of the owner's order, as the page names it. */
+export interface PlanModel {
+  /** Its name where it runs, or its ID while nobody can ask there. */
+  readonly name: string;
+  /** Whose it is, such as "Claude". */
+  readonly provider?: string;
+  /** How hard it thinks, when it offers a choice. */
+  readonly effort?: string;
+}
+
 /** What the owner sees of a plan before they start it. */
 export interface PlanToStart {
-  /** The project's name as the owner picked it. */
+  /** The project's name: as the owner picked it, or as their Linear has it now when it isn't in the queue yet. */
   readonly plan: string;
+  /** Where its workers write and the queue merges, such as `github.com/acme/web`. */
   readonly repo: string;
+  /**
+   * Whether the yes also puts the project into the queue, with this repo. An
+   * agent named both. The name is Linear's and the repo is one that our App
+   * sees, so neither is the agent's word, but that they belong together is.
+   */
+  readonly adds: boolean;
   /** How many workers run at once. */
   readonly workers: number;
+  /** In the owner's order: the first one with usage left writes, and the next one reads. */
+  readonly models: readonly PlanModel[];
   /** Each task with its exact text: the yes counts for these words, and for no others. */
   readonly tasks: readonly {
     readonly task: string;
@@ -69,32 +92,87 @@ export async function waitingIn(
   );
 }
 
-/** The plan as it stands, or undefined once nothing of it waits for a yes. */
+/**
+ * A project that isn't in the queue, with the repo that an agent named for
+ * it, as Linear and our App have them now. Undefined when one of them isn't
+ * there any more.
+ */
+async function offered(
+  userId: string,
+  id: string,
+  repo: string,
+): Promise<Picked | undefined> {
+  const [projects, name] = await Promise.all([
+    listProjects(userId),
+    knownRepo(userId, repo.slice(repo.indexOf("/") + 1)),
+  ]);
+  const project = projects.find((one) => one.id === id);
+  if (!project || name === undefined) return undefined;
+  return { id, name: project.name, repo: `github.com/${name}` };
+}
+
+/** The plan as it stands, or undefined once there's nothing left to say yes to. */
 async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
-  const { projects, workers } = await readSettings(userId);
-  const picked = projects.find(({ id }) => id === about);
+  const [id = "", named] = about.split(" ");
+  const settings = await readSettings(userId);
+  const inQueue = settings.projects.find((one) => one.id === id);
+  // In the queue with another repo by now: no agent moves a plan.
+  const isElsewhere =
+    inQueue && named && inQueue.repo.toLowerCase() !== named.toLowerCase();
+  if (isElsewhere) return undefined;
+  const picked =
+    inQueue ?? (named ? await offered(userId, id, named) : undefined);
   if (!picked) return undefined;
   const waiting = await waitingIn(userId, picked);
   if (waiting.length === 0) return undefined;
-  const { name, repo } = picked;
-  const version = stamp(about, name, repo, workers, waiting.map(versionOf));
-  return { picked, workers, waiting, version };
+  const adds = !inQueue;
+  const { workers, models } = settings;
+  const efforts = models.map((model) => effortOf(settings, model));
+  // All that the page shows and that a yes depends on. What a model is called isn't part of it.
+  const version = stamp(
+    ...[about, picked.name, picked.repo, adds],
+    ...[workers, models, efforts, waiting.map(versionOf)],
+  );
+  return { picked, adds, settings, waiting, version };
+}
+
+/** The owner's models in their order, as the page names them. While nobody can ask where they run, each is only its ID. */
+async function modelsOf(
+  userId: string,
+  settings: Settings,
+): Promise<PlanModel[]> {
+  const offers = await workersOf(userId)
+    .models()
+    .catch(() => undefined);
+  return settings.models.map((id) => {
+    const model = offers?.find((one) => one.id === id);
+    if (!model) return { name: id };
+    const { name, provider, efforts } = model;
+    const effort = effortOf(settings, id);
+    return { name, provider, ...(efforts.includes(effort) && { effort }) };
+  });
 }
 
 /**
  * "Start this plan?" One yes is for every task of it, each with the text that
- * was shown. A text that changes while it waits makes it another question.
+ * was shown. For a project that isn't in the queue yet, the same yes puts it
+ * there with the repo that was shown. A text, a name or a repo that changes
+ * while it waits makes it another question.
  */
 export const startPlan: DecisionKind<PlanToStart> = {
   async show(asked) {
     const now = await planOf(asked);
     if (!now) return undefined;
-    const { picked, workers, waiting, version } = now;
+    const { picked, adds, settings, waiting, version } = now;
     const tasks = waiting.map((issue) => ({
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
     }));
-    const details = { plan: picked.name, repo: picked.repo, workers, tasks };
+    const details = {
+      ...{ plan: picked.name, repo: picked.repo, adds },
+      ...{ workers: settings.workers, tasks },
+      models: await modelsOf(asked.userId, settings),
+    };
     // The project's name is Linear's, so it's in the details and not here.
     return { title: "Start this plan?", line: "Plan", version, details };
   },
@@ -103,18 +181,25 @@ export const startPlan: DecisionKind<PlanToStart> = {
     const now = await planOf(asked);
     // Nothing waits any more: this yes was saved before.
     if (!now) return undefined;
-    if (now.version !== asked.version)
-      throw changedSince("A task of this plan");
-    const texts = now.waiting.map((issue) => ({
+    if (now.version !== asked.version) throw changedSince("This plan");
+    const { picked, adds, waiting } = now;
+    const texts = waiting.map((issue) => ({
       ...{ issueId: issue.id, version: versionOf(issue) },
-      plan: now.picked.id,
+      plan: picked.id,
     }));
-    await approve(asked.userId, texts, new Date());
+    // In one step, and only while the queue is as they saw it.
+    const isSaved = await savePlan(
+      asked.userId,
+      { ...picked, adds },
+      texts,
+      new Date(),
+    );
+    if (!isSaved) throw changedSince("This plan");
     lookSoon(asked.userId);
     return undefined;
   },
 
-  // The tasks go on waiting, and anybody can ask again.
+  // The tasks go on waiting, and anybody can ask again. Nothing was saved for a project that isn't in the queue.
   no: async () => undefined,
 };
 

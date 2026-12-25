@@ -2,7 +2,7 @@
 
 **What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, and the agent asks with a tool what came of them.
 
-**Not built yet:** that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
+**Not built yet:** that you can tap [an address in a message](#an-address-in-a-message), that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
 
 Agents that work on the same task write to each other, and to you. Only what needs you comes to you.
 
@@ -40,6 +40,20 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - After an answer, the page offers the next thing that waits, of any kind.
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
 
+## An address in a message
+
+**Not built yet.** Until then, you copy it.
+
+**You can tap an address in a task or a question, and you see the whole address before it opens.** Any agent on Allow can write to you, so:
+
+- **Only `http://` and `https://`.** Everything else stays text. So does an address with a name or a password before its host, such as `https://google.com@example.com`: it looks like another place than it is.
+- **It never hides behind other words.** What you tap is the address itself. In `[Your bank](https://example.com)`, that's only the address, and the rest stands there as the agent wrote it.
+- **A tap shows where it goes:** the host on a line of its own, and below it the whole address, never cut. Letters from other alphabets stand in their plain form, `xn--…`, so one that only looks like a host you know can't pass for it. Then **Open** and **Cancel**.
+- **Nothing opens or loads by itself:** no preview, no picture and no icon from there. The agent doesn't hear that you tapped.
+- **The page that opens can't reach back,** and it isn't told where you came from.
+- **Opening it answers nothing.** The task still waits for Done.
+- An address of Agent Tools itself gets no other way. Answers on buttons and the lock screen stay plain text.
+
 ## How an agent notices
 
 **An agent hears your answer by itself, and doesn't have to ask.** The same agent goes on. If it's gone, a new one takes over with the work so far. None of the ways below is proven yet, and each is tried before anything is built on it. Until then, an agent asks with a tool what came of its own messages.
@@ -64,7 +78,7 @@ After **10 messages** with no progress on the task, the conversation stops. Prog
 
 ## When one talks another into something
 
-- **An agent's words stand in a box,** as in Approvals today. What has no box is from Agent Tools or from you. Names and addresses are plain text.
+- **An agent's words stand in a box,** as in Approvals today. What has no box is from Agent Tools or from you. Names are plain text, and so are addresses in everything but a message to you.
 - **"Mike said" gets a line below it:** whether you wrote anything there, and what each of the two may do. It goes by words, so it can miss one.
 - **No agent gets more through another than it has itself.** Say Muse has Linear's Writes off. If T3 Code reads a message from Muse and then wants to change something there for that task, it asks you, even with Writes on Allow. The request says that this is why. This is the real protection.
 - **The approval shows what the agent read before it asked.** That's no proof that it's the reason.

@@ -209,7 +209,11 @@ test("signs in, and the token goes to two places only", async () => {
   expect(fake.state.sessions.get(accessToken)?.access).toBe("auto");
   expect(
     await t3Code.status(contextOf({ address: T3_CODE, accessToken })),
-  ).toEqual({ machine: "boris", "highest access": "Auto", version: "0.1.17" });
+  ).toEqual({
+    machine: "workshop",
+    "highest access": "Auto",
+    version: "0.1.17",
+  });
 
   await connection.revoke(clientAt(T3_CODE), { accessToken });
   expect(fake.state.sessions.size).toBe(0);
@@ -475,7 +479,7 @@ test("says the same when nobody answers, whatever was asked for", async () => {
 
 test("understands an answer that comes as events", async () => {
   fake.state.asEvents = true;
-  expect(await t3Code.status(signedIn())).toHaveProperty("machine", "boris");
+  expect(await t3Code.status(signedIn())).toHaveProperty("machine", "workshop");
 });
 
 test("cuts a machine's name that's too long for a page", async () => {

@@ -92,7 +92,8 @@ async function askAndSave({
     saved.discard();
     process.exit(130);
   };
-  for (const signal of STOPS) process.once(signal, stop);
+  // Not `once`: a second one that comes at the same moment would end it before it's done here.
+  for (const signal of STOPS) process.on(signal, stop);
   try {
     const code = await ask(hashOf(login.token));
     show(`${login.app}/device?user_code=${code}`, code);

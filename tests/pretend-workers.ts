@@ -62,8 +62,12 @@ export function pretendWorkers() {
       answer();
     },
     models: async () => [
-      { id: "big", name: "The big one" },
-      { id: "small", name: "The small one" },
+      {
+        ...{ id: "big", name: "The big one", provider: "Acme" },
+        efforts: ["low", "high", "xhigh"],
+      },
+      // Without a choice, as some have none.
+      { id: "small", name: "The small one", provider: "Acme", efforts: [] },
     ],
   };
 

@@ -6,6 +6,7 @@ import { ANY_ATTACHMENT, filesIn, withAddresses } from "./blocks";
 import { problemsOf } from "./check";
 import {
   changePullRequest,
+  checkAgain,
   findPullRequest,
   needsPush,
   openPullRequest,
@@ -181,6 +182,13 @@ async function run() {
     now ?? (await openPullRequest(branch, base, { title, body }));
   await rm(work, { recursive: true });
   console.log(`${url}\nIt shows ${count(shown.length, "picture")}.`);
+  if (now && !now.mergedAs) {
+    const isStarted = await checkAgain(commit).catch(({ message }) =>
+      console.log(`CI may have to be started again by hand: ${message}`),
+    );
+    if (isStarted)
+      console.log("CI had stopped at the old text. It runs again.");
+  }
 
   const link = `Pull request ${number}: ${title}`;
   for (const { id } of issues) {

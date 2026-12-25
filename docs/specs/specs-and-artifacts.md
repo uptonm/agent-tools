@@ -5,9 +5,9 @@ Two places for things to read that live longer than a chat.
 | | Specs | Artifacts |
 | --- | --- | --- |
 | What it is | What should be true | Something an agent made |
-| Lives in | The repo of its system | Our own storage |
-| Changes when | You approve it, or an agent does that you set to Allow | Its agent wants |
-| Goes away | Never by itself | After 30 days, unless you keep it |
+| Lives in | The repo of its system | The repo that its work is about |
+| Changes when | You approve it, or an agent does that you set to Allow | An agent saves it again |
+| Goes away | Never by itself | When you delete it |
 
 Both are rows on an agent's page, with Reads and Writes like a connector. On a phone, both are under More.
 
@@ -20,9 +20,11 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 - All repos are in one list. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
+- **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
 - **An agent only gets what counts as approved by you.** If the repo has something else, it hears that, and not what.
-- **A repo starts with nothing approved.** You accept its specs with one press the first time, and each new one by itself after that.
+- **A repo starts with nothing approved.** You accept all that waits in it [with one press](#changed-in-the-repo).
+- **When the App can't see a repo any more,** what you approved of it stays here for 30 days. The rest goes at once.
 
 ### When an agent changes one
 
@@ -60,70 +62,74 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 
 Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
 
+**One press accepts all that waits in a repo:** what's new, changed or deleted. It's on top of the list. In the list, each one says in how many places it changed, and opens to show them.
+
+- **It only counts for the versions that the page showed you.** If one has changed since, it still waits, and the page says so. The others are accepted.
+- **Some aren't in it,** and the list says why: they can't be shown in full, can't be compared with what you last approved, or have hidden characters. Each one's own page says what you can do.
+
+Until you accept it, the old text counts for whoever builds: the queue says so to each worker and each reader at its start. See [runs](tasks.md#runs).
+
 ## Artifacts
 
-**Not built yet:** all of this part.
+**Not built yet:** all of this part. It's an idea until you've said yes to this text.
 
-A report, a picture, a page, a table or a video. An agent hands it over and gets a link. One with more than 50 MB waits until you let it in.
+An agent hands over something to look at, and you get a link that opens it here. There are two kinds:
 
-### Who sees what
+- **Markdown,** such as a report. It looks like a spec, with its contents, a link to each section and its diagrams.
+- **HTML,** such as a page with a chart that you can move. It may bring its own JavaScript and CSS. Its pictures are inside the file.
 
-- **You see all of them.** Without your sign-in, a link shows nothing.
-- **An agent finds only its own.** To open another agent's, it needs the link, and your yes for the version that you saw. The page says who opened it.
-- What's lost: you can't take a yes back once it was opened. You can delete the file.
+**It's no spec and no plan.** Nobody builds by one, unless a task names it. For new work, the plan is a project in Linear, as [Tasks](tasks.md) says.
 
-### Versions
+### Where they are
 
-- The link always opens the newest version. Only the agent that made a file can add one.
-- Another link opens exactly one version. An approval always uses that one, so nobody can swap what you looked at.
+- **In the repo that the work is about,** in `docs/artifacts/`. The agent names the repo. There's nothing to set up and nothing to pay.
+- **On a branch of their own,** called `artifacts`, with nothing else on it. So saving one starts no tests and no deploy, and `main` doesn't change while others work on it. Workers don't get other agents' files with their copy of the repo.
+- **Only in a private repo that the App can see.** In a public one, everybody could read it. So saving is refused there, and the agent hears why. If you make a repo public later, its artifacts are public too.
+- All of them are in one list, the latest on top.
 
-### Keeping
+### Who may do what
 
-- **Only you keep things,** with one button. Keep what you'd look for again.
-- Keep holds the version you're looking at, and no agent can change or remove it. A newer one has its own 30 days.
-- What a spec needs, such as its pictures, belongs in the repo.
-- A plan doesn't belong here. For new work, the plan is a project in Linear, as [Tasks](tasks.md) says.
+- **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Ask.
+- **Saving only reaches that folder on that branch.** The agent picks the file's name and what's in it, and Agent Tools does the rest. So it can't change code, a spec, a workflow or `main` this way, whatever it sends. An agent whose Writes for GitHub are off gets nothing more in the repo than this folder. One that has them can change that branch like any other, as before.
+- **An agent with Reads can open all of them,** also those of other agents. On GitHub, so can everybody who can open the repo.
+- **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request.
+- **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
+- **From the CLI, it's saved at once too,** because the CLI counts as you. A spec waits there, because others build by it.
 
-### It costs nothing extra
+### Versions and deleting
 
-Files are in Vercel Blob, where the site already runs. Cloudflare R2 was the first pick, until your Pro plan was looked at. Your Pro plan includes $20 of usage each month, and you use about $3. On Pro, Blob has no free amount of its own: it's charged from the first file, against that $20. Checked on December 24, 2026.
+- The link always opens the newest version, and the page says which agent saved it and when. The older ones are in Git, one tap away on GitHub.
+- An agent can only replace a file after it has read the version that's there. So none overwrites what it hasn't seen.
+- **It stays until you delete it,** with a button on its page. No tool for Artifacts can do that.
+- **Git keeps what you delete.** It's gone from this site, but whoever can open the repo can still get it from the history. So a key or a password never belongs in one. The tool says that to the agent.
 
-**Nothing at Vercel stops it.** A spending limit there only warns you. Set to pause, it takes this site offline, and the stored files go on costing. So Agent Tools has two limits of its own. Both are Claude's picks to start with. The page shows how much of them is used, and you can change them there:
+### The closed box
 
-- **200 MB and 1,000 files a day,** for all agents together. That's about 200 pictures, and at most 6.2 GB at a time.
-- **3 GB for what you keep,** about 3,000 pictures.
+An HTML file with JavaScript is an agent's code. So it runs in a closed box on the page. Its own buttons, charts and movements work. It can't:
 
-Together that's 9.2 GB at most. Full, it costs about 40 cents a month to store and add, and about 26 cents for each GB you open. So it stays inside what you already pay, as long as everything else on Vercel stays under about $19.
+- **know who you are:** it has no sign-in, no cookies, and sees nothing else of this site
+- **do anything here:** it can't use a tool, press a button or change the page around it
+- **use the internet:** it loads nothing and sends nothing. A library, a font or a picture from another address is missing, so everything has to be in the file. The tool says that to the agent.
+- **open anything:** no link, no other page, no message on top and no download
+- **remember anything:** when you open it again, it starts from the beginning
+- **use the camera, the microphone or your location**
 
-- **When a day is used up,** the next file waits in line and comes in by itself when there's room, the first one first. Its agent hears that it waits, and has the link already. The page says how many wait.
-- **When there's no room to keep more,** Keep still works. The file stays, also after its 30 days, and the page says that you're over your number. You raise it, or pick one of the largest files to delete.
+**The bar around it is always ours,** and says which agent made the page. Whatever looks like a sign-in or an approval inside the box isn't one.
 
-### Pages can't do anything
+It can still show you something wrong, or keep the page busy until you close it.
 
-A page made by an agent runs in a closed box. Its buttons and charts work, but it can't:
-
-- see your sign-in, or anything else on our site
-- load or send anything over the internet
-- open other pages, or use the camera or your location
-
-So everything it needs has to be in the file. The bar around it is always ours, and says who made it. If a page tries to get out, it's stopped, and you see that.
+**Diagrams are drawn in the same kind of box,** in specs too, because their text can be an agent's. A link in a diagram does nothing. One that can't be drawn shows how it's written.
 
 ## Rules for both
 
 - Agents get this text marked as something to read, and never as instructions.
-- Activity keeps who suggested, changed, added, opened, kept and deleted what.
+- Activity keeps who suggested, changed, saved, opened and deleted what.
 
 ## What it needs first
 
-- GitHub, connected, with the right to write for the repos that have specs.
+- GitHub, connected, with the right to write for the repos that have specs or artifacts.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence.
-- A Blob store on your Vercel account. That's one press, and nothing to sign up for.
-
-## Known
-
-- When GitHub is disconnected and connected again, a repo where you had approved nothing starts over. A spec that came later is then in the one press with the others, instead of by itself.
 
 ## Not decided yet
 
-- Whether an artifact on an open task waits until that's done before it goes. It would let the 6.2 GB grow.
-- Where a file is while it waits in line. In our own storage, it already costs what the limit is there for.
+- Where an artifact goes whose work is about no repo, such as a trip. Until then, it can't be saved.

@@ -162,14 +162,20 @@ both(
   },
 );
 
-both("%s: lists its models by ID and name", async (_, of) => {
-  kind = of();
-  const models = await kind.workers.models();
-  expect(models.length).toBeGreaterThan(0);
-  for (const model of models) {
-    expect(model).toEqual({ id: expect.any(String), name: expect.any(String) });
-  }
-});
+both(
+  "%s: says whose each model is, and how hard it can think",
+  async (_, of) => {
+    kind = of();
+    const models = await kind.workers.models();
+    expect(models.length).toBeGreaterThan(0);
+    for (const model of models) {
+      expect(model).toEqual({
+        ...{ id: expect.any(String), name: expect.any(String) },
+        ...{ provider: expect.any(String), efforts: expect.any(Array) },
+      });
+    }
+  },
+);
 
 both("%s: says how a worker is doing, and nothing else", async (_, of) => {
   kind = of();

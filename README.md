@@ -50,6 +50,7 @@ packages/<service> one connector each: client.ts (the only file that talks to th
 docs/setup.md      the steps to connect everything, in order
 docs/roadmap.md    what comes next, in order
 docs/decisions.md  what Mike decided, and why
+docs/research      what workers need, and tools by others that could help. Only ideas
 scripts            writes docs/parity.md, the list of what's ported from home
   pull-request/    makes the text of a pull request: what changed, in pictures and in numbers
 lint               the Biome rule that keeps connectors from reading keys themselves
@@ -60,11 +61,12 @@ tests              end-to-end tests, and the local stack they run on
 
 ```sh
 bun install
-bun run check    # types, lint, tests
-bun run local    # builds the CLI, starts the hosted app, prints how to sign in
+bun run check          # types, lint, tests
+bun run check:quick    # types, lint, and the tests that your change can reach
+bun run local          # builds the CLI, starts the hosted app, prints how to sign in
 ```
 
-Both use the production build and a real Postgres. Clerk and the services behind the tools are fakes. They need `node` and `openssl`.
+All of them use the production build and a real Postgres. Clerk and the services behind the tools are fakes. They need `node` and `openssl`.
 
 ## Set up the real thing
 
