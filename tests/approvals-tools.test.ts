@@ -184,8 +184,8 @@ test("Approvals has two tools that only look, and its row says what they show", 
     [LIST, "read"],
     [GET, "read"],
   ]);
-  expect(toolbox?.readsShow).toContain(
-    "what other agents and workers wrote, such as a mail to send",
+  expect(toolbox?.readsShow).toBe(
+    "all that waits for you in full, such as another agent's mail to send, also from what's off here",
   );
 });
 

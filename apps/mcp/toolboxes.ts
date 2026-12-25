@@ -83,7 +83,7 @@ const entries: readonly OwnEntry[] = [
     icon: "inbox",
     // An exception to what an agent may hear of others: see AGENTS.md.
     readsShow:
-      "all that waits for you, in full: what other agents and workers wrote, such as a mail to send, also where this agent's own Reads are off",
+      "all that waits for you in full, such as another agent's mail to send, also from what's off here",
     tools: () => approvalTools,
   },
   {
