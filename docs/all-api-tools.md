@@ -116,13 +116,13 @@ A tool that has `fromApi`, with its `group` and `since`, never reads a column. `
 
 So an update never turns anything on. A new or changed call waits, and the group's row says "3 new, off".
 
-**What's saved,** in one migration that only adds:
+**What's saved,** in one migration that only adds: `agent_tools` gets `since`, which is empty for a tool made by hand.
 
-- `agent_api_groups`: the agent, the group, `reads`, `writes` and `up_to`. No row means Off.
-- `agent_tools` gets `since`, which is empty for a tool made by hand.
+- **A group is two rows there,** `api:<group>:reads` and `api:<group>:writes`, with its `up_to` in `since`. No row means Off. So an older version, which doesn't know them, drops them on Reset and loses `since` whenever it saves, and both fall to Off.
+- **An own Off holds for every version of a call.** An own Ask or Allow only counts for the one that it was set for.
 - A preset's `permissions` get `groups`, in the same form. A preset without it has none. The four that come with Agent Tools never have one. One that Mike saves from an agent keeps what that agent has.
 
-**After a rollback,** the older version knows no API tool, so no agent has one, and it leaves the new table alone.
+**After a rollback,** the older version knows no API tool, so no agent has one. What it takes away stays away when the newer one is back.
 
 **Agents that are there already** have no row, so everything is Off. Nothing is copied from their columns.
 
