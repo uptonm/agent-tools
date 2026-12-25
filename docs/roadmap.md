@@ -69,7 +69,7 @@ What's clear without a design, what has one that Mike agreed to, and what has a 
 Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
 
 - **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
-- **Messages between agents, with advisors.** See [messages](specs/messages.md).
+- **Messages between agents, with advisors:** parked. [The decision](decisions.md#december-25-2026) says when to look at it again.
 - **Tools for agents to start a worker and write to it.**
 - **Events:** a time, an alert or a webhook starts a run, which can open tasks. Security triage is the first one, once the queue runs by itself. See [the decision](decisions.md#december-25-2026).
 - **Rules and skills,** which are added to the text of every run. See [the decision](decisions.md#december-25-2026).
