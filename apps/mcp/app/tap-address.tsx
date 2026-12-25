@@ -1,14 +1,15 @@
 "use client";
 
 import { Button, ExternalLinkButton, TextLink } from "@agent-tools/design-kit";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 import { Over } from "../design/over";
 import styles from "./tap-address.module.css";
 
 /**
  * An address in an agent's message. A tap shows all of it, and only Open goes
- * there. It's a button until then, so that nothing looks at the address before:
- * a phone loads a preview of a link when somebody holds it.
+ * there. Until then, the link itself leads nowhere, because a phone loads a
+ * preview of one when somebody holds it. It's no button: that would be a box in
+ * the middle of the text, and not break like the words around it.
  */
 export function TapAddress({
   address,
@@ -23,8 +24,16 @@ export function TapAddress({
   const close = () => setIsOpen(false);
   return (
     <>
-      <bdi dir="ltr" className={styles.written}>
-        <TextLink inline aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
+      <bdi dir="ltr">
+        <TextLink
+          inline
+          href="#"
+          aria-haspopup="dialog"
+          onClick={(event: MouseEvent) => {
+            event.preventDefault();
+            setIsOpen(true);
+          }}
+        >
           {children}
         </TextLink>
       </bdi>

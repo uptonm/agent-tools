@@ -175,7 +175,7 @@ const read = (html: string) =>
 const tapped = (html: string) =>
   [
     ...visible(html).matchAll(
-      /<button[^>]*aria-haspopup="dialog"[^>]*>(https?:[^<]*)<\/button>/g,
+      /<a [^>]*aria-haspopup="dialog"[^>]*>(https?:[^<]*)<\/a>/g,
     ),
   ].map(([, address]) => address);
 const see = async (chosen?: string) => read(await open(chosen));
@@ -490,7 +490,7 @@ test("an address in a message can be tapped, and nothing goes there before", asy
       "https://example.com/",
       "https://example.com/a?b=c",
     ]);
-    // No link and nothing to load. Its words are the same as before.
+    // No link leads there, and nothing loads. Its words are the same as before.
     expect(html).not.toMatch(/(?:href|src)="[^"]*example\.(?:com|org)/);
     expect(visible(html).replace(/<[^>]*>/g, "")).toContain(
       `Open https://example.com/\n\n${steps}`,

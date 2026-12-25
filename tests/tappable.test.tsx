@@ -80,17 +80,17 @@ test("letters from other alphabets stand in their plain form", () => {
   expect(goesTo("http://0x7f.1/")).toEqual(["http://127.0.0.1/"]);
 });
 
-const TAPPED = /<button[^>]*>([^<]*)<\/button>/g;
+const TAPPED = /<a [^>]*href="#"[^>]*>([^<]*)<\/a>/g;
 const show = (text: string, canTap = true) =>
   renderToStaticMarkup(<Untrusted text={text} canTap={canTap} />);
-const buttons = (html: string) =>
+const links = (html: string) =>
   [...html.matchAll(TAPPED)].map(([, words]) => words);
 
 test("only a message has addresses to tap, and its words stay the same", () => {
   const text = "Look: [a](https://example.com/a), \u202Ethen\n<b>go</b>";
-  expect(show(text, false)).not.toContain("<button");
-  expect(buttons(show(text))).toEqual(["https://example.com/a"]);
-  expect(show(text).replace(/<\/?(?:bdi|button)[^>]*>/g, "")).toBe(
+  expect(show(text, false)).not.toContain("<a ");
+  expect(links(show(text))).toEqual(["https://example.com/a"]);
+  expect(show(text).replace(/<\/?(?:bdi|a)[^>]*>/g, "")).toBe(
     show(text, false),
   );
 });
@@ -100,14 +100,14 @@ test("a long message is never folded in the middle of an address", () => {
   for (const text of [`Open ${long} now`, `${"b ".repeat(290)}${long}`]) {
     const [above = "", below = ""] = show(text).split("<details>");
     expect(above).not.toContain("https:");
-    expect(buttons(below)).toEqual([long]);
+    expect(links(below)).toEqual([long]);
   }
   // One above the fold and one below it.
   const both = `https://a.example ${"b ".repeat(400)}https://b.example`;
   const [above = "", below = ""] = show(both).split("<details>");
-  expect(buttons(above)).toEqual(["https://a.example"]);
-  expect(buttons(below)).toEqual(["https://b.example"]);
+  expect(links(above)).toEqual(["https://a.example"]);
+  expect(links(below)).toEqual(["https://b.example"]);
   // What's cut off at the very end isn't all of it.
   const cut = `${"b ".repeat(10_290)}https://example.com/${"a".repeat(99)}`;
-  expect(buttons(show(cut))).toEqual([]);
+  expect(links(show(cut))).toEqual([]);
 });
