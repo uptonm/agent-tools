@@ -14,7 +14,7 @@ const TAKEN_OUT: [RegExp, (code: string) => string][] = [
     (code) =>
       code
         .replace(/^import .*messages\/tools.*$/m, "")
-        .replace(/(const ownToolboxes[^=]*= )\[.*?\n\];/s, "$1[];"),
+        .replace(/(const ownToolboxes[^=]*= )\[\n.*?\n\];/s, "$1[];"),
   ],
   [/apps\/mcp\/decision-kinds\.ts$/, () => "export const decisionKinds = {};"],
   [/apps\/mcp\/jobs\.ts$/, (code) => code.replace(/^.*[mM]essages.*$/gm, "")],
