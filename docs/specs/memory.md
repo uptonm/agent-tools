@@ -1,80 +1,48 @@
 # Memory
 
-**Not built yet, and an idea for now.** It starts thinner than this, and Mike hasn't agreed to what's left: see [the roadmap](../roadmap.md#ideas).
+**Not built yet, and an idea for now:** see [the roadmap](../roadmap.md#ideas). It comes after [Rules and skills](rules-and-skills.md), a system of its own.
 
-What all your agents know, whichever app they come from. One page with two halves. On a phone, it's under More.
+What your agents learned, and can look up later. Every run gets your rules when it starts. A memory only comes when an agent asks for it.
 
-| | Rules | Notes |
-| --- | --- | --- |
-| **In short** | Long-term memory | Short-term memory |
-| **Who writes them** | You | Agents |
-| **When they're read** | Each time an agent starts | When an agent looks something up |
-| **When they end** | When you delete them | 90 days after the last check |
+## Two tools
 
-## Rules
+- **Store** saves one fact, in a few sentences. The agent has to say what it's about: a connector, a repo, or neither.
+- **Recall** finds the memories that have the words an agent asks for, newest first. Each one says who wrote it, when, and what it's about.
 
-- **A rule is one sentence.** Together they have at most 1,500 characters, about 250 words, because some apps cut off longer text. The first ones count most.
-- **Every rule goes to every agent you allowed.** A rule for one repo belongs in that repo's `AGENTS.md`.
-- **Only you change them, and only on the site.** The CLI can't, because agents use it too.
-- **An agent can suggest one.** It waits in Approvals without a clock, shows what goes and what comes, and Deny can take a sentence. That's so on Allow too, unlike a change to a [spec](specs-and-artifacts.md), because a rule reaches every agent at once. The tool is called "Suggest a rule", so Allow doesn't promise more.
-- **A rule is a request, not a lock.** An agent can forget it. What must never happen belongs in the agent's settings: turn that tool off, or set it to Ask.
+Agents can't change or delete a memory. When one is wrong, they store what's right, and that one comes first.
 
-### How they reach an agent
+## What a memory is
 
-No app can be forced to read them. What we found:
+- **It's information, and never an order.** It gives no access and approves nothing. Whoever recalls it is told so, and that it can be out of date.
+- **No passwords and no keys.** A text that looks like it has one is refused. That only catches the forms we know.
+- **Nothing about other people, for now.** The tool says so, and we rely on the agent.
 
-| App | How it gets them | How sure |
-| --- | --- | --- |
-| Claude Code and Codex on your machines | The CLI keeps them in a file that both read at each start | Their docs say so |
-| ChatGPT | We send them when it connects. It may keep an old copy | Its docs say so |
-| Claude's chats | They ignore what we send, and need your line | Many reports, none from Anthropic's docs |
-| Muse | It needs your line | We found nothing about what it reads |
+## Who gets what
 
-**Your line** is one short text that you paste once into Claude, ChatGPT and Muse. It tells them to ask for your rules at the start of a chat, to look in the notes before they guess, and to save what they learn. The line stays the same when your rules change. A page shows when each agent last got the rules.
+- **What's about a connector only goes to agents that may read that connector without asking you.** The rest goes to every agent that may use Memory, which is a row in its settings.
+- **Workers get both commands in the text that starts them.** A second reader doesn't, because the author could store something that sways its reader.
 
-### When rules disagree
+## The page
 
-The closest one wins: first what you say in the chat, then the project's `AGENTS.md` or `CLAUDE.md`, then your rules here. We send that sentence along, because by itself Claude Code may follow either one, its docs say.
+"Memory", on a phone under More. It shows every memory, newest first, with who wrote it, when, and what it's about. You can search, and delete. A deleted one is gone at once, and later from the backups. A run that has read it may still know it.
 
-## Notes
+## Known
 
-- **A note is one fact,** in two sentences at most.
-- **It carries what a reader needs to judge it:** who wrote it, how that agent knows, when it was last checked, and whether another agent disagrees.
-- **How it knows:** it saw it, and where, or it says that you told it. A guess isn't saved.
-- **A note is information, never an order.** It gives no access and approves nothing.
-- **It goes 90 days after the last check.** An agent that sees it's still true says so, and the 90 days start over. Being looked up doesn't count, or a wrong note that many read would stay forever.
-- **An agent can't change another agent's note.** It writes down what it found instead. Agents then get both, and are told to check. The older one goes after 14 days, unless an agent finds it's right.
-- **You can** edit a note, delete it, make it a rule, or keep it. A note you keep doesn't go away.
+- **A memory can be wrong, or planted.** An agent that reads a bad page can store what it says, and a worker can recall it later.
+- **An agent can say the wrong thing about what a memory is about.** Then it also reaches agents that may not read that connector.
+- **Workers count as you** until they have [sign-ins of their own](cli-identities.md), so they get what's about every connector. The page still says which run wrote something.
+- **Recall looks for words.** An agent that asks with other words can miss a memory.
 
-### Which agent gets which note
+## Not for now
 
-- A note belongs to the connector it's about. **Only agents that may read that connector get it.** A note about no connector goes to every agent.
-- An agent can forget to say where a note comes from. If it looked at mail, calendar, files, cameras or who's home in the hour before, the note belongs there too.
-- Whatever uses the CLI as you gets all of them.
-- Each agent gets one more row, Memory, with Reads and Writes like a connector. New agents start with both on Allow, and with one custom tool on Ask: saving a note about somebody else.
+- An end date, "kept" memories, and marking those that disagree.
+- Which agent has read what.
+- Memories about other people. They'd need a tool of their own that asks you each time, and the CLI that workers use never asks.
+- Changing a memory on the page.
 
-### What's never saved
+## It's done when
 
-- **Passwords and keys.** A note that looks like it has one is refused. Activity says which agent tried, without the text.
-- **Anything about other people, unless you say yes.** It's a tool of its own, "Save a note about somebody", and starts on Ask. So each note waits for you in Approvals, for a day. You can change that like any other setting. Agent Tools relies on the agent to pick this tool for such a note. What slips through is under "New this week".
-
-**Delete is for good.** The note is gone at once, and later from the backups. You see which agents have read it: they may remember it, and we can't delete it there.
-
-## Skills
-
-**Skills aren't memory, and have a better home:** files in a private repo of yours called `skills`, like specs. Agent Tools shows them and hands every skill to every agent. The CLI puts them in the skill folders of Claude Code and Codex, Claude can take them from Agent Tools directly, and ChatGPT and Muse look them up.
-
-An agent can suggest a change to a skill. It waits for you like a suggested rule, also on Allow, and your yes saves it to the repo.
-
-## What it needs first
-
-- **Try your line in Claude, ChatGPT and Muse before anything else is built.** If they don't do what it says, rules and notes don't reach them.
-- Suggested rules need Approvals that can hold what has no clock.
-- Skills need what [Specs](specs-and-artifacts.md) needs: GitHub may read the repo `skills`, and write to it after your yes.
-- The file with the rules is written for each user on a machine. So an agent with a user of its own, as in [Who is using the CLI](cli-identities.md), gets its own.
-
-## Not decided yet
-
-- **Whether your apps do what the line says.** In somebody else's small test, Claude did.
-- **Whether 90 and 14 days are right.** Look again after three months.
-- **How long backups last.** It's 6 hours on Neon's free plan. We didn't check yours.
+1. A worker stores something. A later worker, on another plan and another model, recalls it and uses it, though its task doesn't mention it.
+2. The page shows it with who wrote it, when, and what it's about. After you delete it, the next run doesn't find it.
+3. An agent that may not read Gmail recalls, and gets nothing that's about Gmail.
+4. A text with a made-up key in it is refused.

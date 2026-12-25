@@ -26,6 +26,7 @@ The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee3
 He gets a notification from Agent Tools itself, for four things and nothing else: a question for him, his approval, something to test, or a change that needs more access than we have. Never that something is done.
 
 - **It comes from one place, Claude,** so that he doesn't hear the same from several threads. A thread that needs him tells the lead, and the lead passes it on in one block that starts with "**Needs Mike:**".
+- **What we need from him is one press, wherever that's possible.** Fill in what an agent can fill in, and give him the link to the page with the button. No form, and no steps on another page. If it takes more than a press, say why, and make an issue for it.
 - **The block says** what he should do, why only he can do it, and what waits for it. Everything else goes on meanwhile.
 - **It gets an issue in Todo,** with him as the assignee, until he has answered.
 

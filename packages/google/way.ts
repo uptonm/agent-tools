@@ -4,7 +4,8 @@
  * from February 1, 2027. This is the only place to change that. The newer tools
  * always go through the servers.
  *
- * To be changed to `servers` once a real read through them has worked. Then
- * whatever only the APIs can do disappears: see `defineGoogleTool`.
+ * Mike decided that it stays `api` until Google refuses these calls: see
+ * docs/decisions.md, December 25, 2026. With `servers`, whatever only the APIs
+ * can do disappears: see `defineGoogleTool`.
  */
 export const WAY = "api" as "api" | "servers";

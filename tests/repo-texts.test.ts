@@ -614,6 +614,36 @@ test("a repo with another name keeps everything, and so does one with another ma
   expect(await listed()).toEqual([`${BACKUPS} changed`, PHOTOS]);
 });
 
+test("when a repo is gone, what the owner never approved leaves at once, and the rest is below what waits", async () => {
+  await begin();
+  const other = fake.repos.add("octo/recipes", { "docs/specs/a.md": "Bread." });
+  repo.push({ [BACKUPS]: SECOND, "docs/specs/new.md": "Nightly, too." });
+  await lookAgain();
+  expect(await listed()).toHaveLength(4);
+
+  // As when they take it off the App's list on GitHub.
+  repo.isListed = false;
+  expect(await lookAgain()).toMatchObject({ closed: [repo.id], hasNews: true });
+  expect(await listed()).toEqual([
+    "docs/specs/a.md new",
+    `${BACKUPS} changed`,
+    PHOTOS,
+  ]);
+  expect(await open("docs/specs/new.md")).toBeUndefined();
+  const { hits } = await app.search(SHELF, "owner", "nightly");
+  expect(hits.map(({ file }) => file.path)).toEqual([BACKUPS]);
+
+  // Back again, it's as if it had never been away.
+  repo.isListed = true;
+  other.isListed = false;
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([
+    `${BACKUPS} changed`,
+    PHOTOS,
+    "docs/specs/new.md new",
+  ]);
+});
+
 test("a repo that's gone is only for the owner, and is deleted after 30 days", async () => {
   fake.repos.add("octo/recipes", { "docs/specs/a.md": "Bread." });
   await begin();

@@ -68,7 +68,8 @@ export async function signIn(
     saved.discard();
     process.exit(130);
   };
-  for (const signal of STOPS) process.once(signal, stop);
+  // Not `once`: a second one that comes at the same moment would end it before it's done here.
+  for (const signal of STOPS) process.on(signal, stop);
   try {
     const code = await askToConnect(app, {
       tokenHash: createHash("sha256").update(login.token).digest("hex"),

@@ -131,7 +131,19 @@ const project = (id: string, title: string, more = {}) => ({
   ...more,
 });
 
-export const PROVIDERS = [CLAUDE, CODEX];
+/** What the user adds for workers, next to their own. T3 Code doesn't tell what's switched off in it. */
+const forWorkers = <Entry extends typeof CLAUDE | typeof CODEX>(
+  entry: Entry,
+) => ({
+  ...entry,
+  providerInstanceId: `${entry.providerInstanceId}-workers`,
+  displayName: `${entry.displayName ?? "Codex"} for workers`,
+});
+
+export const PROVIDERS = [
+  ...[CLAUDE, forWorkers(CLAUDE)],
+  ...[CODEX, forWorkers(CODEX)],
+];
 export const linkTo = (threadId: string) =>
   `https://app.t3.codes/threads/${ENVIRONMENT}/${threadId}`;
 
