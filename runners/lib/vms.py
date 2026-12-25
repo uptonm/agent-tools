@@ -20,6 +20,7 @@ IMAGE = "job"
 LOCK = "/run/runners-root/lock"
 FIREWALL = "/usr/local/lib/runners/firewall.sh"
 OWN_ADDRESS = pathlib.Path("/run/runners-root/own-address")
+FIREWALL_SAYS = pathlib.Path("/run/runners-root/wrong")
 SLOT = "user.runners-slot"
 # setup.sh only takes away what has this.
 MARK = "Made by runners/setup.sh"
@@ -77,8 +78,15 @@ class Machines:
         command = ["systemctl", "is-active", "--quiet", "runners-firewall.service"]
         if subprocess.run(command, capture_output=True).returncode != 0:
             found.append("The service that keeps the firewall's rules in doesn't run")
-        if not OWN_ADDRESS.exists():
-            found.append("Home's own address on the internet isn't known, so nothing starts")
+        try:
+            said = FIREWALL_SAYS.read_text(encoding="utf-8", errors="replace").strip()
+            old = time.time() - OWN_ADDRESS.stat().st_mtime > 3600
+        except OSError:
+            said, old = "it didn't say anything yet", False
+        if said:
+            found.append(f"The firewall isn't whole: {said[-200:]}")
+        if old:
+            found.append("Home's own address on the internet couldn't be asked for an hour")
         space = self._lxd.ask("GET", f"/1.0/storage-pools/{POOL}/resources", project="")
         used, total = space["space"]["used"], space["space"]["total"]
         if used > 0.85 * total:
@@ -128,7 +136,7 @@ class Machines:
             config["security.agent.metrics"] = "false"
         return config
 
-    def create(self, name, source, ephemeral=True, wait=300):
+    def create(self, name, source, ephemeral=True):
         """Makes a machine and starts it, if there's still room for one."""
         self.close_off()
         with one_at_a_time():
@@ -157,7 +165,7 @@ class Machines:
                     "eth0": {"type": "nic", "name": "eth0", "network": network},
                 },
             }
-            self._lxd.ask("POST", "/1.0/instances", body, wait=wait)
+            self._lxd.ask("POST", "/1.0/instances", body, wait=600)
         self._state(name, "start")
 
     def _state(self, name, action, force=False, wait=300):

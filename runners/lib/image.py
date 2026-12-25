@@ -21,6 +21,7 @@ from vms import IMAGE, OWN_ADDRESS, PROJECT, Machines, Refused
 FILES = pathlib.Path("/usr/local/lib/runners/image")
 UBUNTU = {
     "type": "image",
+    "image_type": "virtual-machine",
     "mode": "pull",
     "protocol": "simplestreams",
     "server": "https://cloud-images.ubuntu.com/releases/",
@@ -98,7 +99,7 @@ def create_when_free(machines, name, source, hours=5):
     until = time.monotonic() + hours * 3600
     while True:
         try:
-            return machines.create(name, source, ephemeral=False, wait=900)
+            return machines.create(name, source, ephemeral=False)
         except Refused as error:
             if "no room" not in str(error) or time.monotonic() > until:
                 raise
@@ -132,8 +133,10 @@ def install_inside(machines, name, hours=1.5):
 
 
 def build(machines, lxd, name):
-    say("Starting a fresh Ubuntu")
-    create_when_free(machines, name, UBUNTU)
+    say("Fetching a fresh Ubuntu")
+    # On its own, because no job's machine can start while another one is made.
+    fetched = lxd.ask("POST", "/1.0/images", {"source": UBUNTU}, wait=3600)["fingerprint"]
+    create_when_free(machines, name, {"type": "image", "fingerprint": fetched})
     machines.wait_until_up(name, 900)
     for file in sorted(FILES.iterdir()):
         machines.put(name, f"/root/{file.name}", file.read_bytes(), "0755")

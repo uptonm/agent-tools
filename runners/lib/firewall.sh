@@ -28,6 +28,11 @@ own_address() {
   [ ! -s "$file" ] || cat "$file"
 }
 
+# The network cards with the way to the internet, as nftables writes a list.
+way_out() {
+  ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/"\1"/p' | sort -u | paste -sd,
+}
+
 rules() {
   cat << RULES
 table inet runners {}
@@ -49,24 +54,26 @@ table inet runners {
     iifname "runner*" jump only_an_address
   }
   chain only_an_address {
-    meta nfproto ipv4 udp sport 68 udp dport 67 accept
+    ip daddr { 255.255.255.255, 10.214.0.0/16 } udp sport 68 udp dport 67 accept
     drop
   }
   chain through {
     type filter hook forward priority filter - 10; policy accept;
+    iifname "runner*" jump only_internet
     oifname "runner*" ct state established,related accept
     oifname "runner*" drop
-    iifname "runner*" jump only_internet
   }
   chain only_internet {
     meta nfproto != ipv4 drop
     # Only with the sender that it was given. Otherwise, somebody at home gets the answers.
     fib saddr . iif oif missing counter name "false_sender" drop
     ip daddr @home drop
+    # Not into a VPN, Docker or another machine either, whatever its addresses are.
+    oifname != { $2 } drop
     meta l4proto != { tcp, udp, icmp } drop
     # Some routers open a port to home when they see these. And nobody sends mail from here.
-    tcp dport { 21, 25, 1720, 1723, 5060, 5061, 6667 } drop
-    udp dport { 69, 1719, 5060, 5061 } drop
+    tcp dport { 21, 25, 554, 1720, 1723, 5060, 5061, 6566, 6667 } drop
+    udp dport { 69, 161, 1719, 5060, 5061, 10080 } drop
     # The router only remembers so many connections, and home needs some too.
     ct state new ct count over 8000 drop
     accept
@@ -75,7 +82,12 @@ table inet runners {
 RULES
 }
 
-now_in() { nft -s list table inet runners 2> /dev/null | sha256sum; }
+# Fails if there's nothing.
+now_in() {
+  listed=$(nft -s list table inet runners 2> /dev/null) || return 1
+  [ -n "$listed" ] || return 1
+  printf '%s\n' "$listed" | sha256sum
+}
 
 # Docker and ufw drop everything that they don't know. Lets runners through
 # there. What's dropped above stays dropped: an "accept" here can't undo it.
@@ -100,14 +112,20 @@ once() {
   exec 9> $STATE/firewall-lock
   flock 9
   own=$(own_address)
-  wanted=$(rules "$own")
-  if [ "$wanted" != "$(cat $STATE/wanted 2>/dev/null)" ] ||
-    [ "$(now_in)" != "$(cat $STATE/in 2>/dev/null)" ]; then
-    printf '%s\n' "$wanted" | nft -f -
+  out=$(way_out)
+  # Without a way out, this one takes its place, and nothing gets anywhere.
+  wanted=$(rules "$own" "${out:-\"none\"}")
+  found=$(now_in) || found=
+  if [ -z "$found" ] || [ "$found" != "$(cat $STATE/in 2>/dev/null)" ] ||
+    [ "$wanted" != "$(cat $STATE/wanted 2>/dev/null)" ]; then
+    rm -f $STATE/in
+    printf '%s\n' "$wanted" | nft -f - || { echo "the rules can't be loaded" >&2; exit 3; }
+    found=$(now_in) || { echo "the rules can't be read after loading them" >&2; exit 3; }
     printf '%s\n' "$wanted" > $STATE/wanted
-    now_in > $STATE/in
+    printf '%s\n' "$found" > $STATE/in
   fi
   through_others
+  [ -n "$out" ] || { echo "there's no way to the internet" >&2; exit 3; }
   if [ -z "$own" ]; then
     echo "home's own address on the internet can't be found out" >&2
     exit 3
@@ -119,7 +137,9 @@ case ${1:-} in
   stay)
     before=
     while :; do
-      said=$("$0" once 2>&1) || :
+      said=$("$0" once 2>&1) || said=${said:-it fails and doesn\'t say why}
+      # For `runners`: see problems() in vms.py.
+      printf '%s\n' "$said" > $STATE/wrong 2>/dev/null || :
       [ "$said" = "$before" ] || printf '%s\n' "${said:-The rules are whole again.}"
       before=$said
       sleep 5

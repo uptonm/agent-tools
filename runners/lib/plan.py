@@ -42,10 +42,13 @@ class Plan:
     remove: list = field(default_factory=list)
 
 
-def make(now, computer, slots, oldest, places, machines, starting, unknown_since):
+def make(
+    now, computer, slots, oldest, places, machines, starting, unknown_since, up_since
+):
     """`machines`: name to status. `starting`: names that are on their way.
 
     `unknown_since`: since when GitHub hasn't known a machine's runner.
+    `up_since`: when a machine was up, if that's known. Otherwise its name counts.
     """
     plan = Plan()
     known = {}
@@ -68,7 +71,7 @@ def make(now, computer, slots, oldest, places, machines, starting, unknown_since
             plan.stop.append((name, None, None, f"{place} may not run here any more"))
         elif runner is None and now - unknown_since.get(name, now) > UNKNOWN:
             plan.stop.append((name, None, None, "its job is done"))
-        elif runner and not runner["busy"] and age > PATIENCE:
+        elif runner and not runner["busy"] and now - up_since.get(name, now - age) > PATIENCE:
             plan.stop.append((name, place, runner_id, NO_JOB))
 
     stopping = {name for name, *_ in plan.stop}
@@ -79,7 +82,7 @@ def make(now, computer, slots, oldest, places, machines, starting, unknown_since
             name, age = runner["name"], names.age_of(runner["name"], now)
             if age is None or runner["busy"] or name in stopping:
                 continue
-            if age <= PATIENCE:
+            if name in starting or now - up_since.get(name, now - age) <= PATIENCE:
                 ready += 1
             elif names.computer_of(name) == computer and name not in machines:
                 plan.remove.append((place, runner["id"], name))

@@ -63,7 +63,13 @@ class Service:
         self._starting = {}
         self._stopping = set()
         self._unknown_since = {}
-        self._no_job_came = []
+        self._up_since = {}
+        # Place to how many looks in a row said that it may not run here.
+        self._refusals = {}
+        # Place to when machines were stopped there because no job came.
+        self._no_job_came = {}
+        self._cant_stop = {}
+        self._let_into, self._let_into_at = [], 0
         self._failed = None
         self._told = None
         self._kuma_at = 0
@@ -81,7 +87,11 @@ class Service:
         machines = {each["name"]: each["status"] for each in seen["machines"]}
         places, served, complete = self._look_at_github(settings, problems)
         now = self._now()
-        self._remember_unknown(now, machines, places, complete)
+        self._remember(now, machines, places, complete)
+        waiting = sorted(made for place in places.values() for made in place.waiting)
+        self._hold_back(now, places, problems)
+        problems += self._cant_stop.values()
+        problems += self._let_into_more(now, settings, places)
 
         made = seen["image_made"]
         slots = seen["slots"]
@@ -108,17 +118,14 @@ class Service:
             machines,
             starting,
             self._unknown_since,
+            self._up_since,
         )
         self._carry_out(decided, settings, problems)
 
-        waiting = sorted(made for place in places.values() for made in place.waiting)
         taken = len(set(machines) | set(starting))
         if waiting and now - _time(waiting[0]) > WAITS_TOO_LONG:
             what = "though there's room" if taken < seen["slots"] else "because all are busy"
             problems.append(f"A job has waited for more than half an hour, {what}")
-        self._no_job_came = [at for at in self._no_job_came if now - at < 3600]
-        if len(self._no_job_came) >= 5:
-            problems.append("Machines start, and no job comes: often in the last hour")
         return {
             "at": int(now),
             "problems": problems,
@@ -129,14 +136,38 @@ class Service:
             "image_made": made,
         }
 
-    def _remember_unknown(self, now, machines, places, complete):
+    def _remember(self, now, machines, places, complete):
         known = {runner["name"] for place in places.values() for runner in place.runners}
-        for name in list(self._unknown_since):
-            if name not in machines or name in known:
-                del self._unknown_since[name]
-        if complete:
-            for name in set(machines) - known:
-                self._unknown_since.setdefault(name, now)
+        unknown = set(machines) - known if complete else ()
+        self._unknown_since = {name: self._unknown_since.get(name, now) for name in unknown}
+        for name in set(self._cant_stop) - set(machines):
+            del self._cant_stop[name]
+        for name, up in list(self._up_since.items()):
+            if now - up > 24 * 3600:
+                del self._up_since[name]
+
+    def _hold_back(self, now, places, problems):
+        """Where machines start again and again and no job comes, it takes a break."""
+        for name, place in places.items():
+            times = [at for at in self._no_job_came.get(name, ()) if now - at < 3600]
+            self._no_job_came[name] = times
+            if len(times) >= 5:
+                problems.append(f"{name}: machines start, and no job comes")
+                if now - times[-1] < 900:
+                    place.waiting = []
+
+    def _let_into_more(self, now, settings, places):
+        """Repos that the app is let into without need. The key could change them too."""
+        place = settings.organization or settings.repos[0]
+        if place in places and now - self._let_into_at > 3600:
+            try:
+                self._let_into = self._github.let_into(place)
+                self._let_into_at = now
+            except GitHubError as error:
+                return [str(error)]
+        listed = {repo.lower() for repo in settings.repos}
+        more = [repo for repo in self._let_into if repo.lower() not in listed]
+        return [f"The app on GitHub is let into {', '.join(more)} without need"] if more else []
 
     def _look_at_github(self, settings, problems):
         """What waits and what's there, by place. And which repos are served."""
@@ -145,11 +176,14 @@ class Service:
         for one in filter(None, (organization, *settings.repos)):
             try:
                 why = self._github.why_not(one)
+                self._refusals[one] = self._refusals.get(one, 0) + 1 if why else 0
                 if why:
                     problems.append(f"{one} {why}. Nothing of it runs here")
                     if one == (organization or one):
+                        # Nothing new starts at once. What runs ends when it's sure.
                         runners = self._github.runners(one, settings.label)
-                        places[one] = planning.Place([], runners, refused=True)
+                        sure = self._refusals[one] >= 3
+                        places[one] = planning.Place([], runners, refused=sure)
                 elif one == organization:
                     places[one] = planning.Place([], self._github.runners(one, settings.label))
                 else:
@@ -166,7 +200,7 @@ class Service:
                     problems.append(f"The app on GitHub isn't let into {one}")
                 else:
                     problems.append(f"{one}: {error}")
-            if organization and (organization not in places or places[organization].refused):
+            if organization and (organization not in places or self._refusals[organization]):
                 break  # Without it, there's nothing to do for its repos.
         return places, served, complete
 
@@ -180,7 +214,7 @@ class Service:
         for name, place, runner_id, why in decided.stop:
             if name not in self._stopping:
                 if why == planning.NO_JOB:
-                    self._no_job_came.append(self._now())
+                    self._no_job_came.setdefault(place, []).append(self._now())
                 self._stopping.add(name)
                 self._in_background(self._stop, name, place, runner_id, why)
         for place in decided.start:
@@ -202,6 +236,7 @@ class Service:
             say(f"{name}: stopped, because {why}")
         except (GitHubError, HelperError) as error:
             say(f"{name}: can't be stopped: {error}")
+            self._cant_stop[name] = f"{name} can't be stopped: {error}"
         finally:
             self._stopping.discard(name)
 
@@ -214,6 +249,7 @@ class Service:
             runner_id, jit = self._github.make_runner(place, name, label)
             self._helper({"do": "start", "name": name, "jit": jit}, timeout=2400)
             self._failed = None
+            self._up_since[name] = self._now()
             say(f"{name}: started for {place}")
         except (GitHubError, HelperError) as error:
             say(f"{name}: didn't start for {place}: {error}")

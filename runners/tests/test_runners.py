@@ -46,10 +46,10 @@ def runner(its_name, busy=False, runner_id=1):
     return {"id": runner_id, "name": its_name, "busy": busy}
 
 
-def decide(repos, machines=(), slots=4, starting=None, unknown=0):
+def decide(repos, machines=(), slots=4, starting=None, unknown=0, up=None):
     machines = machines if isinstance(machines, dict) else dict.fromkeys(machines, "Running")
     since = {name: NOW - unknown for name in machines}
-    return plan.make(NOW, "boris", slots, 3600, repos, machines, starting or {}, since)
+    return plan.make(NOW, "boris", slots, 3600, repos, machines, starting or {}, since, up or {})
 
 
 class Settings(unittest.TestCase):
@@ -155,6 +155,14 @@ class Planning(unittest.TestCase):
         decided = decide(repos, [building], slots=2)
         self.assertEqual((decided.start, len(decided.stop)), ([A], 0))
 
+    def test_a_machine_that_starts_slowly_is_waited_for(self):
+        slow = name(900)
+        repos = {A: plan.Place(["x"], [runner(slow)])}
+        nothing = plan.Plan()
+        self.assertEqual(decide(repos, starting={slow: A}), nothing)
+        self.assertEqual(decide(repos, [slow], up={slow: NOW - 30}), nothing)
+        self.assertEqual(len(decide(repos, [slow], up={slow: NOW - 300}).stop), 1)
+
     def test_a_left_over_runner_is_taken_off_github(self):
         gone, theirs = name(500), name(500, "studio")
         repos = {A: plan.Place([], [runner(gone, runner_id=4), runner(theirs)])}
@@ -182,6 +190,8 @@ class FakeMachines:
                 raise service.HelperError("no")
             self.there[request["name"]] = request["jit"]
         else:
+            if self.fails:
+                raise service.HelperError("no")
             self.there.pop(request["name"], None)
         return {}
 
@@ -256,9 +266,9 @@ class Whole(unittest.TestCase):
         self.github.repos[A].update(private=False, visibility="public")
         self.github.add_job(A, LABEL, run=2)
         self.github.runners[A][0]["busy"] = True
-        said = self.turn()
-        self.assertIn("is public", said["problems"][0])
-        self.assertEqual(self.machines.there, {})
+        for left in (1, 1, 0):
+            self.assertIn("is public", self.turn()["problems"][0])
+            self.assertEqual(len(self.machines.there), left)
 
     def test_a_repo_with_no_clear_answer_is_refused(self):
         for odd in ({"private": None}, {"visibility": "internal"}, {"full_name": "x/y"}):
@@ -340,9 +350,35 @@ class Whole(unittest.TestCase):
         self.assertIn("choose only", self.turn()["problems"][0])
         self.assertEqual(self.machines.there, {})
 
-    def test_app_check_sees_every_repo_that_the_app_is_let_into(self):
+    def test_it_says_when_the_app_is_let_into_more_than_it_needs(self):
         self.github.let_into.append("uptonm/other")
-        self.assertEqual(self.hub.let_into(A), [A, "uptonm/other"])
+        self.assertIn("into uptonm/other without need", self.turn()["problems"][0])
+        self.github.let_into.clear()
+        self.later(3700)
+        self.assertEqual(self.turn()["problems"], [])
+
+    def test_ten_minutes_of_errors_dont_count_as_unknown(self):
+        self.a_busy_machine()
+        runners = self.github.runners[A][:]
+        self.github.runners[A].clear()
+        self.turn()
+        self.github.down = 502
+        self.later(1800 + plan.UNKNOWN)
+        self.turn()
+        self.github.down = False
+        self.later(1800 + 2 * plan.UNKNOWN)
+        self.turn()
+        self.assertEqual(len(self.machines.there), 1)
+        self.github.runners[A].extend(runners)
+
+    def test_a_machine_that_cant_be_stopped_is_a_problem(self):
+        self.github.add_job(A, LABEL)
+        self.turn()
+        self.github.runners[A][0]["busy"] = True
+        self.machines.fails = True
+        self.later(5 * 3600)
+        self.turn()
+        self.assertTrue(any("can't be stopped" in why for why in self.turn()["problems"]))
 
     def test_when_github_wants_to_be_left_alone_it_is(self):
         self.github.down, self.github.headers = 403, {"Retry-After": "120"}
@@ -357,10 +393,12 @@ class Whole(unittest.TestCase):
 
     def test_a_job_that_nobody_takes_is_noticed(self):
         self.github.add_job(A, LABEL)
-        for look in range(1, 7):
+        for look in range(12):
             self.later(look * (plan.PATIENCE + 10))
             said = self.turn()
         self.assertTrue(any("no job comes" in problem for problem in said["problems"]))
+        made = [path for _, path, _ in self.github.asked if "jitconfig" in path]
+        self.assertLess(len(made), 10, "it takes a break")
 
     def test_an_idle_machine_that_just_got_a_job_stays(self):
         job = self.github.add_job(A, LABEL)
@@ -414,7 +452,11 @@ class WholeInAnOrganization(Whole):
         runs = {"organization_self_hosted_runners": "write"}
         self.assertEqual(
             self.github.wanted,
-            [{"permissions": runs}, {"repositories": ["a"], "permissions": reads}],
+            [
+                {"permissions": runs},
+                {"repositories": ["a"], "permissions": reads},
+                {"permissions": {"metadata": "read"}},
+            ],
         )
         self.assertEqual(self.github.runners[A][0]["runner_group_id"], 3)
 

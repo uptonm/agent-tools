@@ -27,10 +27,7 @@ stop() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
 exec < /dev/null
 
 has_our_mark() { lxc "$1" show "$2" 2>/dev/null | grep -qF "$mark"; }
-put_our_mark() {
-  has_our_mark "$1" "$2" ||
-    lxc "$1" show "$2" | sed "s|^description:.*|description: $mark|" | lxc "$1" edit "$2"
-}
+is_there() { lxc "$1" show "$2" > /dev/null 2>&1; }
 
 # What has our names and isn't from here. `undo` would take it away, so nothing starts.
 strangers() {
@@ -39,6 +36,7 @@ strangers() {
     [ ! -e "$there" ] || say "$there"
   done
   ! id runners > /dev/null 2>&1 || say "the user runners"
+  ! nft list table inet runners > /dev/null 2>&1 || say "the nftables table inet runners"
   ip -o link | sed -n 's/^[0-9]*: \(runner[^:@]*\).*/the network card \1/p'
 }
 
@@ -48,6 +46,8 @@ look() {
 
   say "System: $(sed -n 's/^PRETTY_NAME="\(.*\)"/\1/p' /etc/os-release), kernel $(uname -r), $(uname -m)"
   [ "$(uname -m)" = x86_64 ] || odd "this isn't an x64 computer"
+  [ "$(printf '%s\n' 6.1 "$(uname -r)" | sort -V | head -n 1)" = 6.1 ] ||
+    odd "the firewall's rules need Linux 6.1 or newer"
   [ -e /dev/kvm ] || odd "it has no /dev/kvm, so no fast virtual machines"
   for program in python3 nft ip curl openssl systemctl lxc; do
     command -v $program > /dev/null || odd "$program is missing"
@@ -89,10 +89,10 @@ look() {
   while read -r there; do
     [ -z "$there" ] || odd "$there is there already, and isn't ours"
   done < <(strangers)
-  if lxc project show runners > /dev/null 2>&1 && ! has_our_mark project runners; then
+  if is_there project runners && ! has_our_mark project runners; then
     odd "LXD has a project runners that isn't ours"
   fi
-  if lxc storage show runners > /dev/null 2>&1 && ! has_our_mark storage runners; then
+  if is_there storage runners && ! has_our_mark storage runners; then
     odd "LXD has a storage pool runners that isn't ours"
   fi
 
@@ -129,23 +129,26 @@ files() {
 }
 
 lxd() {
+  for kind in project storage; do
+    ! is_there $kind runners || has_our_mark $kind runners ||
+      stop "LXD has a $kind called runners that isn't ours"
+  done
   # Beside everything else in LXD, and never in the project of other machines.
-  if ! lxc project show runners > /dev/null 2>&1; then
-    lxc project create runners -c features.images=true -c features.profiles=true \
-      -c features.storage.volumes=true -c limits.containers=0
-    put_our_mark project runners
-  fi
+  is_there project runners || lxc query --wait -X POST /1.0/projects -d '{
+    "name": "runners", "description": "'"$mark"'", "config": {
+      "features.images": "true", "features.profiles": "true",
+      "features.storage.volumes": "true", "limits.containers": "0"}}'
   # One file of a fixed size. When it's full, jobs fail, and nothing else does.
-  if ! lxc storage show runners > /dev/null 2>&1; then
-    lxc storage create runners "$POOL_DRIVER" "size=${POOL_GB}GiB"
-    put_our_mark storage runners
-  fi
+  is_there storage runners || lxc query --wait -X POST /1.0/storage-pools -d '{
+    "name": "runners", "description": "'"$mark"'", "driver": "'"$POOL_DRIVER"'",
+    "config": {"size": "'"$POOL_GB"'GiB"}}'
   lxc storage info runners | sed -n '1,12p'
 }
 
 firewall() {
   systemctl enable --quiet runners-firewall.service
   systemctl restart runners-firewall.service
+  $lib/firewall.sh once || stop "the firewall isn't whole"
   nft list table inet runners > /dev/null
   say "The rules are in."
 }
@@ -209,7 +212,7 @@ start() {
   systemctl enable --quiet runners.service
   systemctl restart runners.service
   sleep 15
-  runners
+  /usr/local/bin/runners
 }
 
 undo() {
@@ -235,7 +238,8 @@ undo() {
   # Last, when no machine is left that they hold back.
   systemctl disable --now runners-firewall.service 2>/dev/null || :
   [ ! -x $lib/firewall.sh ] || $lib/firewall.sh out
-  rm -f /etc/systemd/system/runners.service /etc/systemd/system/runners-*
+  rm -rf /etc/systemd/system/runners.service /etc/systemd/system/runners.service.d \
+    /etc/systemd/system/runners-*
   systemctl daemon-reload
   rm -rf $lib /usr/local/bin/runners /etc/runners /var/lib/runners /run/runners /run/runners-*
   id runners > /dev/null 2>&1 && userdel runners || :
