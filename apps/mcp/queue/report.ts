@@ -10,7 +10,7 @@ import {
   readSettings,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
-import { hubOf, isIn, isSamePull } from "./github";
+import { hubOf, isIn, isSamePull, reposOff } from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues } from "./linear";
 import { lookSoon } from "./look";
@@ -114,7 +114,10 @@ export async function report(
     );
   }
   // The queue only merges into the repo's main branch, so nothing else is taken.
-  const hub = is === "done" && merges && (await hubOf(userId, merges));
+  // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
+  const isOff = repo !== undefined && (await reposOff(userId))(repo);
+  const hub =
+    is === "done" && merges && !isOff && (await hubOf(userId, merges));
   if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
     throw new ToolError(
       "invalid_input",

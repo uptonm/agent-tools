@@ -263,7 +263,11 @@ The tools act as a GitHub App of their own, never as you: what they write, GitHu
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
-A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
+**Turn on the repos that you want.** The same page then lists every repo that the App can see, with a switch for each, and all of them are off. Agent Tools only gets to the ones that are on: the tools, Specs and Tasks alike. A repo that's new on GitHub starts off too. Up to 500 can be on, because GitHub makes no key for more. If one is missing in the list, add it to the App at https://github.com/settings/installations. See [which repos they reach](specs/agent-identities.md#which-repos-they-reach).
+
+The site itself reads one repo whatever you switch: `uptonm/agent-tools`, for the releases of the CLI. That's a key of its own, which can only read, and nothing else uses it. So `agent-tools upgrade` goes on working when that repo is off.
+
+A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`. It has to be on too.
 
 These permissions of the App are for the tools that change something:
 
@@ -288,9 +292,9 @@ If one is missing, the tools that need it say which, and the others go on workin
 - starting or canceling a workflow
 - writing a file straight onto the default branch
 
-What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too, unless the rule lets it past. The one for `main` of Agent Tools does: see [The rule for `main`](#the-rule-for-main).
+What you set counts for every repo that's on, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too, unless the rule lets it past. The one for `main` of Agent Tools does: see [The rule for `main`](#the-rule-for-main).
 
-**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that the App couldn't see for more than 30 days. To change the repos or uninstall the App, use https://github.com/settings/installations.
+**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that was off, or that the App couldn't see, for more than 30 days. It also forgets which repos were on, so you turn them on again after you connect it. To uninstall the App, use https://github.com/settings/installations.
 
 ## Discord
 

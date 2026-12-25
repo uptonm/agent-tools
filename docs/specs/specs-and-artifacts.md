@@ -13,11 +13,11 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 ## Specs
 
-**Every markdown file in `docs/specs` of a repo that GitHub is connected to is a spec.** There's nothing to set up. The repo counts: the site only keeps a copy, for the search.
+**Every markdown file in `docs/specs` of a repo that's on is a spec.** You turn a repo on once, on GitHub's page under Connectors: see [which repos they reach](agent-identities.md#which-repos-they-reach). There's nothing else to set up. The repo counts: the site only keeps a copy, for the search.
 
 ### Reading
 
-- All repos are in one list. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
+- All repos that are on are in one list. When you turn one off, its specs leave the list, and they come back with what you had approved. What waits for you is on top, then the latest change. Search looks through the whole text and opens the right section.
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
@@ -117,7 +117,7 @@ So everything it needs has to be in the file. The bar around it is always ours, 
 
 ## What it needs first
 
-- GitHub, connected, with the right to write for the repos that have specs.
+- GitHub, connected, with the repos that have specs turned on, and the right to write there.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence.
 - A Blob store on your Vercel account. That's one press, and nothing to sign up for.
 

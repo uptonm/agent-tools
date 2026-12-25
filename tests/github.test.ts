@@ -3,6 +3,8 @@ import { github } from "@agent-tools/github";
 import { rerouteGithub } from "./fake-github";
 import { HIDDEN_REPO, PUBLIC_REPO, REPO, repo } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { GITHUB_LOOKS } from "./github-cases";
+import { ALL_ON } from "./switch-repos-on";
 
 const fake = startFakeGithub();
 let undo: () => void;
@@ -20,7 +22,10 @@ function createApp(permissions: Record<string, string> = PERMISSIONS) {
   app.isInstalled = true;
   const credential = { appId: String(app.id), privateKey: pem };
   const installationId = String(app.id * 10);
-  const saved = { ...credential, installationId, defaultRepo: REPO };
+  const saved = {
+    ...{ ...credential, installationId, defaultRepo: REPO },
+    reposOn: ALL_ON,
+  };
   return { app, credential, saved };
 }
 const { saved: working } = createApp();
@@ -243,7 +248,7 @@ test("search_code says when private repos are left out", async () => {
   const noteFor = async (input: object) =>
     (await call("search_code", input)).note;
   const note =
-    "Private repos aren't included, because no repo was named. Name a repo to search it, private or not.";
+    "Private repos aren't included, because no repo was named. Name a repo to search it, private or not. The owner's own repos that aren't switched on for Agent Tools are left out.";
   expect(await noteFor({ query: "a" })).toBe(note);
   expect(await noteFor({ query: "a", owner: "octo" })).toBe(note);
   expect(await noteFor({ query: "a", repo: REPO })).toBeUndefined();
@@ -272,7 +277,7 @@ test("get_summary is about the person it's asked about", async () => {
   }
 });
 
-test("a repo the App can't see looks like one that doesn't exist", async () => {
+test("a repo that isn't on looks like one that doesn't exist", async () => {
   const lookFor = (repo: string) =>
     Promise.all([
       errorOf(call("get_repo", { repo })),
@@ -282,7 +287,7 @@ test("a repo the App can't see looks like one that doesn't exist", async () => {
       errorOf(call("list_releases", { repo })),
     ]);
   for (const repo of [HIDDEN_REPO, "octo/nope"]) {
-    const expected = `not_found: GitHub has no repo ${repo}, or the App can't see it.`;
+    const expected = `not_allowed: ${repo} isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.`;
     expect(new Set(await lookFor(repo))).toEqual(new Set([expected]));
   }
   expect(await errorOf(call("get_issue", { issue: "99" }))).toBe(
@@ -313,45 +318,13 @@ test("without a repo or a default one, it asks which", async () => {
   );
 });
 
-/** What each tool that looks can't do without. */
-const NEEDS: [name: string, input: object, needs: string[]][] = [
-  ["get_pr", { pr: "3" }, ["pull_requests"]],
-  ["list_prs", {}, ["pull_requests"]],
-  ["get_pr_diff", { pr: "3" }, ["pull_requests"]],
-  [
-    "get_pr_checks",
-    { pr: "3" },
-    ["pull_requests", "checks", "statuses", "actions"],
-  ],
-  [
-    "get_summary",
-    { username: "mona" },
-    ["pull_requests", "checks", "statuses", "actions"],
-  ],
-  ["list_pr_files", { pr: "3" }, ["pull_requests"]],
-  ["list_pr_reviews", { pr: "3" }, ["pull_requests"]],
-  ["list_pr_threads", { pr: "3" }, ["pull_requests"]],
-  ["list_issues", {}, ["issues"]],
-  ["get_issue", { issue: "11" }, ["issues"]],
-  ["list_comments", { item: "11" }, ["issues"]],
-  ["list_labels", {}, ["issues"]],
-  ["list_workflows", {}, ["actions"]],
-  ["list_runs", {}, ["actions"]],
-  ["get_run", { run: 900 }, ["actions"]],
-  ["get_run_log", { run: 900 }, ["actions"]],
-  ["list_branches", {}, ["contents"]],
-  ["list_tags", {}, ["contents"]],
-  ["list_commits", {}, ["contents"]],
-  ["get_commit", { commit: "main" }, ["contents"]],
-  ["list_files", {}, ["contents"]],
-  ["get_file", { path: "docs/setup.md" }, ["contents"]],
-  ["list_releases", {}, ["contents"]],
-  ["search_code", { query: "a" }, ["contents"]],
-];
-
 test("reading is enough for every tool that looks", async () => {
   // These two get by with what every App has.
-  const names = [...NEEDS.map(([name]) => name), "get_repo", "list_repos"];
+  const names = [
+    ...GITHUB_LOOKS.map(([name]) => name),
+    "get_repo",
+    "list_repos",
+  ];
   const looks = github.tools.filter(({ effect }) => effect === "read");
   expect(names.map((name) => `github_${name}`).toSorted()).toEqual(
     looks.map(({ name }) => name).toSorted(),
@@ -359,7 +332,7 @@ test("reading is enough for every tool that looks", async () => {
   const { workflows, ...most } = PERMISSIONS;
   const reading = Object.keys(most).map((name) => [name, "read"]);
   const { saved } = createApp(Object.fromEntries(reading));
-  for (const [name, input] of NEEDS) await call(name, input, saved);
+  for (const [name, input] of GITHUB_LOOKS) await call(name, input, saved);
   await call("get_repo", {}, saved);
   await call("list_repos", {}, saved);
 });
@@ -377,7 +350,7 @@ test("a tool that only looks gets a token that can't change anything", async () 
   expect(fake.given).toEqual([canRead]);
   expect(fake.asked).toHaveLength(2);
 
-  const others = NEEDS.filter(([name]) => name !== "list_releases");
+  const others = GITHUB_LOOKS.filter(([name]) => name !== "list_releases");
   for (const [name, input] of others) await call(name, input);
   await call("list_repos");
   await github.status({
@@ -398,18 +371,21 @@ test("a tool that only looks gets a token that can't change anything", async () 
 
 test("only the drafts take a token that may write, for that repo and one request", async () => {
   fake.given.length = 0;
-  fake.givenFor.length = 0;
   fake.asked.length = 0;
   await call("list_releases");
-  expect(fake.given).toEqual([{ contents: "write" }]);
-  expect(fake.givenFor).toEqual([[repo.name]]);
+  expect(fake.given).toEqual([
+    expect.objectContaining({ contents: "read" }),
+    { contents: "write" },
+  ]);
+  expect(fake.givenTo.at(-1)).toEqual([repo.id]);
   expect(fake.asked).toEqual([
+    `/app/installations/${working.installationId}/access_tokens`,
     `/app/installations/${working.installationId}/access_tokens`,
     `/repos/${REPO}/releases`,
   ]);
 });
 
-test.each(NEEDS)(
+test.each(GITHUB_LOOKS)(
   "%s names the permission it's missing",
   async (name, input, needs) => {
     const labels: Record<string, string> = {
@@ -462,9 +438,10 @@ test("rate limits and refused searches", async () => {
   expect(await errorOf(call("search_code", { query: "slow down" }))).toBe(
     "rate_limited: GitHub's rate limit is used up. Try again after 1970-01-01T00:00:00.000Z.",
   );
-  expect(
-    await errorOf(call("search_code", { query: "a", repo: HIDDEN_REPO })),
-  ).toBe("invalid_input: GitHub can't run the code search.");
+  const elsewhere = { query: "a", repo: "mona/nope" };
+  expect(await errorOf(call("search_code", elsewhere))).toBe(
+    "invalid_input: GitHub can't run the code search.",
+  );
 });
 
 test("a request is tried twice when GitHub is down", async () => {
@@ -493,13 +470,13 @@ test("only a private App's installation on its owner's account is taken", async 
   );
 });
 
-test("status says whose account it is and how many repos it can read", async () => {
+test("status says whose account it is and how many repos are on", async () => {
   const status = (saved: Record<string, string>) =>
     github.status({ userId: "user_owner", keys: { read: async () => saved } });
   expect(await status(working)).toEqual({
     account: "octo",
     app: "app-1000",
-    repos: "35 repos",
+    repos: "35 on",
     warning: null,
   });
 

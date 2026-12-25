@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { OWNER } from "./fake-github-data";
 
 /**
  * Repos of the fake GitHub that keep their files, for whoever copies them. A
@@ -227,6 +228,7 @@ export class KeptRepo {
       id: this.id,
       name: this.name.split("/")[1],
       full_name: this.name,
+      owner: OWNER,
       description: null,
       default_branch: this.branch,
       visibility: "private",
@@ -571,9 +573,11 @@ export class KeptRepos {
     return repo;
   }
 
-  /** Whether the App may see the one with this ID. */
-  has(id: number): boolean {
-    return this.#repos.some((repo) => repo.id === id && repo.isListed);
+  /** All that the App may see. */
+  list() {
+    return this.#repos
+      .filter(({ isListed }) => isListed)
+      .map((repo) => repo.toJson());
   }
 
   clear() {
@@ -644,6 +648,10 @@ export class KeptRepos {
     granted: Permissions,
     listed: readonly KeptRepo[],
   ): Promise<Response> {
+    // These repos have files and nothing else to ask about.
+    if (!JSON.stringify(body).includes("createCommitOnBranch")) {
+      return json({ data: null, errors: [{ type: "NOT_FOUND" }] });
+    }
     const { path, input } = commitSchema.parse(body).variables;
     const { repositoryNameWithOwner, branchName } = input.branch;
     const repo = listed.find(({ name }) => name === repositoryNameWithOwner);

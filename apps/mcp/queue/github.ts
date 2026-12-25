@@ -1,5 +1,6 @@
 import { connect, github } from "@agent-tools/github";
 import { toolContext } from "../calls/tool-context";
+import { listReposOn } from "../db/repos-on";
 
 // The only file of the queue that gets to the owner's GitHub.
 
@@ -26,6 +27,23 @@ export function isSamePull(one: string | null, other: string): boolean {
   );
 }
 
+/**
+ * Which plans' repos the owner switched off, by an address such as
+ * `github.com/acme/web`. The queue starts, reads and merges nothing there, and
+ * goes on where it was once one is on again. None are off while GitHub isn't
+ * connected: a worker doesn't need that.
+ */
+export async function reposOff(
+  userId: string,
+): Promise<(repo: string) => boolean> {
+  const repos = await listReposOn(userId);
+  if (!repos) return () => false;
+  const on = new Set(
+    repos.map(({ name }) => `github.com/${name}`.toLowerCase()),
+  );
+  return (repo) => !on.has(repo.toLowerCase());
+}
+
 /** What a merge, a revert and running checks again need. */
 const CHANGES = { contents: "write", pull_requests: "write", actions: "write" };
 
@@ -36,8 +54,10 @@ const CHANGES = { contents: "write", pull_requests: "write", actions: "write" };
 export async function hubOf(userId: string, url: string, changes = false) {
   const [, , owner, name, number] = url.match(PULL_REQUEST) ?? [];
   if (!owner || !name) throw new Error("That's no pull request.");
-  const limits = { repositories: [name], permissions: CHANGES };
   const context = toolContext(userId, github);
-  const { client } = await connect(context, changes ? limits : "look");
+  const { client } = await connect(
+    context,
+    changes ? { permissions: CHANGES } : "look",
+  );
   return { client, repo: { owner, name }, number: Number(number) };
 }

@@ -1,11 +1,15 @@
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { countUnapproved, type Folder } from "../db/repo-texts";
+import { listReposOn } from "../db/repos-on";
 import { attempt } from "../server/attempt";
 import { type Listed, list, listRepos, type Mark, open, search } from "./read";
 import { lookAtSpecs, specsOf } from "./specs";
 
 /** How many places are shown in one spec. A word that's everywhere finds nothing. */
 const MOST_FOUND = 10;
+
+const WHERE_ON =
+  "The owner switches repos on on the Connectors page, under GitHub.";
 
 /** In which repo to look. Undefined for all of them. */
 type InRepo = string | undefined;
@@ -28,6 +32,12 @@ async function lookFor(userId: string, name?: InRepo) {
   const looked = await lookForNew(userId);
   const all = await listRepos(specsOf(userId), "agent");
   if (all.length === 0) {
+    if ((await listReposOn(userId))?.length === 0) {
+      throw new ToolError(
+        "not_allowed",
+        `No repo is switched on for Agent Tools, so there are no specs. ${WHERE_ON}`,
+      );
+    }
     const wait = "No repo has been read yet. Try again in a minute.";
     throw missing(looked, new ToolError("upstream", wait));
   }
@@ -37,7 +47,7 @@ async function lookFor(userId: string, name?: InRepo) {
       (name === undefined || repo.name.toLowerCase() === name.toLowerCase()),
   );
   if (name !== undefined && repos.length === 0) {
-    const unknown = `Agent Tools' GitHub App sees no repo ${name}.`;
+    const unknown = `${name} isn't switched on for Agent Tools, or its GitHub App can't see it. ${WHERE_ON}`;
     throw missing(looked, new ToolError("not_found", unknown));
   }
   return { looked, repos };

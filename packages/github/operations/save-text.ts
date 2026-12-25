@@ -13,7 +13,7 @@ import { getRepo } from "./get-repo";
 
 /** A token that can change the files of this one repo, and do nothing else. */
 export const toSaveIn = (repoId: number) => ({
-  repository_ids: [repoId],
+  only: repoId,
   permissions: { contents: "write" },
 });
 
@@ -141,6 +141,7 @@ export async function saveText(
     .change({
       method: "POST",
       path: "/graphql",
+      repo: parseRepo(repo),
       what: `${path} in ${repo}`,
       body: { query: COMMIT, variables: { input, path } },
       response: committedSchema,

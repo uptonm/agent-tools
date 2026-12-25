@@ -7,6 +7,7 @@ import { OWNER } from "./fake-clerk";
 import { REPO } from "./fake-github-data";
 import { PERMISSIONS } from "./fake-github-server";
 import { type LocalStack, startLocalStack } from "./local-stack";
+import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
 /** GitHub from the Connect button to every tool. */
 
@@ -72,8 +73,11 @@ test("Connect finds an App that's installed already, and Disconnect only forgets
   expect(factsOn(page)).toMatchObject({
     Account: "octo",
     App: app.slug,
-    Repos: "35 repos",
+    Repos: "None on",
   });
+  // Each repo has a switch, and none is on before the owner turns it on.
+  expect(page).toContain("No repo is on");
+  expect(page).toContain(">octo/widgets<");
   expect(page).toContain("Disconnecting only forgets it here.");
   expect(page).toContain("https://github.com/settings/installations");
 
@@ -204,6 +208,9 @@ test("a spec opens at its address, whatever its file is called, and its buttons 
   ]);
   const { repos } = stack.github;
   const repo = repos.add("octo/basement", Object.fromEntries(files));
+  expect(await see("/specs")).toContain("No repo is on");
+  await switchReposOn(database, OWNER, repo);
+  await database.query("update repo_looks set looked_at = '2026-01-01'");
   const linksIn = (page: string) =>
     [...page.matchAll(/href="(\/specs\/[^"]+)"/g)].map(([, link = ""]) => link);
   const links = linksIn(await see("/specs"));
@@ -233,6 +240,7 @@ test("the CLI and MCP have the tools for specs, with only what the owner approve
   const { repos } = stack.github;
   const path = "docs/specs/backups.md";
   const repo = repos.add("octo/basement", { [path]: "# Backups\n\nDaily.\n" });
+  await switchReposOn(database, OWNER, repo);
   const machine = await clients.createSignedInMachine();
   const listSpecs = async () =>
     JSON.parse((await machine.run("specs", "list-specs")).stdout);
@@ -276,6 +284,14 @@ test("every tool gives the same answer in the compiled CLI and over MCP", async 
 
   const machine = await clients.createSignedInMachine();
   const token = await machine.token();
+  // Nothing is on yet, and that's the same for both.
+  const nothing = "not_allowed: No repo is switched on for Agent Tools";
+  expect((await machine.run("github", "get-repo")).stderr).toStartWith(nothing);
+  expect(
+    (await clients.callMcp(token, "github_get_repo", {})).text,
+  ).toStartWith(nothing);
+  await switchAllOn(database, OWNER);
+  expect(factsOn(await see()).Repos).toBe("35 on");
   const calls: [string, string[], object][] = [
     ["get-summary", ["--username", "mona"], { username: "mona" }],
     ["list-repos", ["--name", "repo-1"], { name: "repo-1" }],

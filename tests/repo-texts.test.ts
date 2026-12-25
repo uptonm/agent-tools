@@ -6,6 +6,7 @@ import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import type { KeptRepo } from "./fake-github-repos";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { switchReposOn } from "./switch-repos-on";
 
 // The copy of the Markdown files in `docs/specs` of every repo, on a real
 // Postgres and against a fake GitHub that keeps its files.
@@ -42,7 +43,8 @@ async function loadApp() {
   const { lookAtAll } = await import("../apps/mcp/repo-texts/daily");
   const copies = await import("../apps/mcp/db/repo-texts");
   const connections = await import("../apps/mcp/db/connections");
-  return { look, ...read, lookAtAll, ...copies, ...connections };
+  const { switchOff } = await import("../apps/mcp/db/switch-picks");
+  return { look, ...read, lookAtAll, ...copies, ...connections, switchOff };
 }
 
 beforeAll(async () => {
@@ -61,21 +63,31 @@ afterAll(async () => {
   await stop?.();
 });
 
-const connectGithub = () =>
-  app.saveConnection(OWNER, "github", {
+/** One more repo on GitHub, which the owner switches on. */
+async function addRepo(name: string, files?: Record<string, string>) {
+  const added = fake.repos.add(name, files);
+  await switchReposOn(database, OWNER, added);
+  return added;
+}
+
+/** And the owner switches on every repo there is. */
+async function connectGithub() {
+  await app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
   });
+  await switchReposOn(database, OWNER, ...fake.repos.list());
+}
 
 let repo: KeptRepo;
 
 beforeEach(async () => {
   await database.query(
-    "delete from repo_looks; delete from repo_folders; delete from kept_approvals",
+    "delete from connection_picks; delete from repo_looks; delete from repo_folders; delete from kept_approvals",
   );
-  await connectGithub();
   fake.repos.clear();
+  await connectGithub();
   githubApp.permissions = PERMISSIONS;
-  repo = fake.repos.add("octo/basement", {
+  repo = await addRepo("octo/basement", {
     [BACKUPS]: FIRST,
     [PHOTOS]: LIBRARY,
     "docs/setup.md": "# Not a spec\n",
@@ -113,8 +125,8 @@ const accept = (path: string, blob: string | null | undefined) =>
 
 test("the first look copies every Markdown file in the folder, and approves none", async () => {
   repo.push({ [BACKUPS]: SECOND }, { by: "dana-dev" });
-  fake.repos.add("octo/recipes", { "README.md": "No specs here." });
-  fake.repos.add("octo/empty");
+  await addRepo("octo/recipes", { "README.md": "No specs here." });
+  await addRepo("octo/empty");
   await lookAgain();
 
   const files = await app.list(SHELF, "owner");
@@ -152,7 +164,7 @@ test("the first look copies every Markdown file in the folder, and approves none
 
 test("only the owner approves something, and not a repo that comes later", async () => {
   await begin();
-  fake.repos.add("octo/recipes", { "docs/specs/bread.md": "It rises." });
+  await addRepo("octo/recipes", { "docs/specs/bread.md": "It rises." });
   await lookAgain();
   expect((await listed()).toSorted()).toEqual([
     BACKUPS,
@@ -287,7 +299,7 @@ test("what the owner approved is kept until their repo was really read again", a
 
 test("each repo only gets what was approved in itself", async () => {
   const BREAD = "docs/specs/bread.md";
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     [BACKUPS]: "# Backups of recipes\n",
     [BREAD]: "It rises.\n",
   });
@@ -405,7 +417,7 @@ test("what came with the first look of a repo is noted, as it was then", async (
 });
 
 test("a look costs one request when nothing is new, and nothing at all within a minute", async () => {
-  fake.repos.add("octo/recipes", { "docs/specs/a.md": "A" });
+  await addRepo("octo/recipes", { "docs/specs/a.md": "A" });
   await lookAgain();
   expect((await lookAgain()).asked).toEqual(["/installation/repositories"]);
 
@@ -615,7 +627,7 @@ test("a repo with another name keeps everything, and so does one with another ma
 });
 
 test("a repo that's gone is only for the owner, and is deleted after 30 days", async () => {
-  fake.repos.add("octo/recipes", { "docs/specs/a.md": "Bread." });
+  await addRepo("octo/recipes", { "docs/specs/a.md": "Bread." });
   await begin();
   repo.push({ [BACKUPS]: SECOND });
   await lookAgain();
@@ -668,12 +680,130 @@ test("a repo that's gone is only for the owner, and is deleted after 30 days", a
   expect(await open(BACKUPS, "agent")).toMatchObject({ text: FIRST });
 });
 
+/** The owner switches a repo off on GitHub's page, or on again. */
+async function flip({ id, name }: KeptRepo, isOn: boolean) {
+  if (isOn) await switchReposOn(database, OWNER, { id, name });
+  else await app.switchOff(OWNER, "github", String(id));
+  await app.noteSwitched(SHELF, id, isOn);
+}
+
+const BREAD = "docs/specs/bread.md";
+
+test("a repo that's switched off has no specs, at once, and they come back as they were approved", async () => {
+  const recipes = await addRepo("octo/recipes", { [BREAD]: "It rises.\n" });
+  await begin();
+  repo.push({ [BACKUPS]: SECOND, "docs/specs/late.md": "# Late\n" });
+  await lookAgain();
+  const before = (await listed()).toSorted();
+  expect(before).toHaveLength(4);
+
+  await flip(repo, false);
+  // Nobody has looked since, and nobody gets anything of it.
+  for (const reader of ["owner", "agent"] as const) {
+    expect(await listed(reader)).toEqual([BREAD]);
+    expect(await open(BACKUPS, reader)).toBeUndefined();
+    expect((await app.search(SHELF, reader, "nightly")).hits).toEqual([]);
+    const names = (await app.listRepos(SHELF, reader)).map(({ name }) => name);
+    expect(names).toEqual([recipes.name]);
+  }
+  expect(await inTheLine()).toEqual([]);
+  expect(await app.countUnapproved(SHELF, [repo.id])).toBe(0);
+  expect(await accept(BACKUPS, repo.blobOf(BACKUPS))).toBe(false);
+  // The page where it's switched on again says what comes back.
+  expect(await app.countApproved(SHELF)).toEqual(
+    new Map([
+      [repo.id, 2],
+      [recipes.id, 1],
+    ]),
+  );
+
+  // What agents suggested for it can't be saved, and GitHub isn't asked about it.
+  const { closed, asked } = await lookAgain();
+  expect(closed).toEqual([repo.id]);
+  expect(asked.filter((path) => path.includes(repo.name))).toEqual([]);
+
+  repo.push({ [PHOTOS]: "# Other photos\n" });
+  await flip(repo, true);
+  // It's there at once, and a look finds what's new since.
+  expect((await listed()).toSorted()).toEqual(before);
+  await lookAgain();
+  expect((await listed("agent")).toSorted()).toEqual([
+    `${BACKUPS} changed`,
+    BREAD,
+    `${PHOTOS} changed`,
+  ]);
+  expect(await open(BACKUPS, "agent")).toMatchObject({ text: FIRST });
+});
+
+test("after a month off, what the owner approved still counts", async () => {
+  await addRepo("octo/recipes", { [BREAD]: "It rises.\n" });
+  await begin();
+  await flip(repo, false);
+  await lookAgain();
+  await database.query(
+    "update repo_folders set gone_since = now() - interval '31 days' where gone_since is not null",
+  );
+  await app.lookAtAll();
+  // Only which files they were, and their IDs.
+  expect(await kept()).toEqual([keptAs(BACKUPS), keptAs(PHOTOS)]);
+  expect((await app.countApproved(SHELF)).get(repo.id)).toBe(2);
+  repo.push({ [BACKUPS]: SECOND });
+  await flip(repo, true);
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([
+    `${BACKUPS} changed`,
+    BREAD,
+    PHOTOS,
+  ]);
+  expect(await open(BACKUPS, "agent")).toMatchObject({ text: FIRST });
+});
+
+test("with no repo on there are no specs, and GitHub isn't asked", async () => {
+  await begin();
+  await flip(repo, false);
+  fake.asked.length = 0;
+  expect(await listed()).toEqual([]);
+  await database.query("update repo_looks set looked_at = '2026-12-01'");
+  expect(await app.look(SHELF)).toMatchObject({ closed: [repo.id] });
+  expect(fake.asked).toEqual([]);
+  expect(await listed()).toEqual([]);
+  await flip(repo, true);
+  await lookAgain();
+  expect(await listed()).toEqual([BACKUPS, PHOTOS]);
+});
+
+test("a repo that's off is something else than one that's gone", async () => {
+  await addRepo("octo/recipes", { [BREAD]: "It rises.\n" });
+  await begin();
+  repo.isListed = false;
+  await lookAgain();
+  // The owner can still read what's gone.
+  expect((await listed()).toSorted()).toEqual([BACKUPS, BREAD, PHOTOS]);
+  await flip(repo, false);
+  expect(await listed()).toEqual([BREAD]);
+  await flip(repo, true);
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([BACKUPS, BREAD, PHOTOS]);
+  expect(await listed("agent")).toEqual([BREAD]);
+});
+
+test("the only repo that's on is gone", async () => {
+  await begin();
+  repo.isListed = false;
+  expect(await lookAgain()).toMatchObject({ closed: [repo.id] });
+  expect(await listed("agent")).toEqual([]);
+  expect(await open(BACKUPS)).toMatchObject({ text: FIRST });
+  repo.isListed = true;
+  await lookAgain();
+  expect(await listed("agent")).toEqual([BACKUPS, PHOTOS]);
+});
+
 const down = () => new Response("Unicorn!", { status: 502 });
 const problems = async () =>
   (await app.listFolders(SHELF)).map(({ name, problem }) => [name, problem]);
 
 test("when GitHub fails, the copy stays as it is, and one repo doesn't hold up the others", async () => {
-  const recipes = fake.repos.add("octo/recipes", {
+  const recipes = await addRepo("octo/recipes", {
     "docs/specs/a.md": "Bread.",
   });
   await begin();
@@ -741,7 +871,7 @@ test("an incomplete list of repos doesn't make the others look gone", async () =
   // Several pages of them. A repo without the folder costs two requests.
   fake.repos.before = undefined;
   for (let left = 120; left > 0; left--) {
-    fake.repos.add(`octo/more-${left}`, { "docs/a.md": "" });
+    await addRepo(`octo/more-${left}`, { "docs/a.md": "" });
   }
   expect((await lookAgain()).asked).toHaveLength(2 + 2 * 120);
   expect((await lookAgain()).asked).toHaveLength(2);
@@ -780,7 +910,7 @@ test("an answer with a part missing never makes a spec look deleted", async () =
     `docs/${index}`,
     "x",
   ]);
-  const crowded = fake.repos.add("octo/crowded", {
+  const crowded = await addRepo("octo/crowded", {
     ...Object.fromEntries(many),
     "docs/specs/a.md": "A",
   });
@@ -797,7 +927,7 @@ test("an answer with a part missing never makes a spec look deleted", async () =
 test("after too many requests, a look asks for nothing more and goes on the next time", async () => {
   const count = 80;
   for (let left = count; left > 0; left--) {
-    fake.repos.add(`octo/more-${left}`, { "docs/specs/a.md": "A" });
+    await addRepo(`octo/more-${left}`, { "docs/specs/a.md": "A" });
   }
   let answers = 0;
   fake.repos.before = () => {
@@ -854,8 +984,8 @@ const readIn = (asked: readonly string[]) =>
 
 test("what a look has no time for is known, and comes first the next time", async () => {
   const names = Array.from({ length: 12 }, (_, index) => `octo/r-${index}`);
-  const repos = names.map((name) =>
-    fake.repos.add(name, { "docs/specs/a.md": "A" }),
+  const repos = await Promise.all(
+    names.map((name) => addRepo(name, { "docs/specs/a.md": "A" })),
   );
   await begin();
   expect(await skipped()).toEqual([]);
@@ -900,7 +1030,7 @@ test("what a look has no time for is known, and comes first the next time", asyn
 
 test("what the daily look has no time for is read by the next one, though nobody pushed", async () => {
   for (let left = 8; left > 0; left--) {
-    fake.repos.add(`octo/r-${left}`, { "docs/specs/a.md": "A" });
+    await addRepo(`octo/r-${left}`, { "docs/specs/a.md": "A" });
   }
   await lookAgain();
   const restore = runOutOfTime(isHead);
@@ -920,7 +1050,7 @@ test("what the daily look has no time for is read by the next one, though nobody
 });
 
 test("another main branch is only noted once it's read", async () => {
-  const recipes = fake.repos.add("octo/recipes", { "docs/specs/a.md": "A" });
+  const recipes = await addRepo("octo/recipes", { "docs/specs/a.md": "A" });
   await lookAgain();
   const branch = async () =>
     (await app.listFolders(SHELF)).find(({ repoId }) => repoId === recipes.id)
@@ -942,8 +1072,8 @@ test("another main branch is only noted once it's read", async () => {
 });
 
 test("a repo that GitHub doesn't show isn't taken for an empty one", async () => {
-  fake.repos.add("octo/recipes", { "docs/specs/a.md": "Bread." });
-  const empty = fake.repos.add("octo/empty");
+  await addRepo("octo/recipes", { "docs/specs/a.md": "Bread." });
+  const empty = await addRepo("octo/empty");
   empty.saysPushedAt = new Date(Date.UTC(2026, 11, 1));
   fake.repos.before = (path) =>
     path === "/repos/octo/recipes/commits/HEAD"
@@ -1020,7 +1150,7 @@ test("a title is what the owner approved, whatever the repo says", async () => {
 });
 
 test("only files are copied, and only from a folder", async () => {
-  fake.repos.add("octo/odd", { "docs/specs": "A file with that name." });
+  await addRepo("octo/odd", { "docs/specs": "A file with that name." });
   fake.repos.before = async (path) => {
     const [, tree] = path.match(/basement\/(git\/trees\/\w+)$/) ?? [];
     if (!tree) return undefined;
@@ -1070,7 +1200,7 @@ test("GitHub gets at most 20 requests at once", async () => {
     `${index}`,
   ]);
   for (let left = 6; left > 0; left--) {
-    fake.repos.add(`octo/more-${left}`, Object.fromEntries(many));
+    await addRepo(`octo/more-${left}`, Object.fromEntries(many));
   }
   let running = 0;
   let most = 0;
@@ -1105,6 +1235,7 @@ test("of two looks at the same moment, the older one changes nothing any more", 
   expect(await open(BACKUPS)).toMatchObject({ text: third, approved: FIRST });
 
   // The same for the list of repos: the newer one says that it's back.
+  await addRepo("octo/attic", { "README.md": "Dust.\n" });
   repo.isListed = false;
   await lookAgain();
   isOlder = true;
@@ -1184,7 +1315,7 @@ test("a push in the same second as a look isn't missed", async () => {
 });
 
 test("the daily look finds a change that GitHub's list doesn't show", async () => {
-  fake.repos.add("octo/recipes", { "README.md": "No specs." });
+  await addRepo("octo/recipes", { "README.md": "No specs." });
   await begin();
   repo.saysPushedAt = repo.last?.at;
   repo.push({ [BACKUPS]: SECOND });
@@ -1255,7 +1386,7 @@ test("what can't be shown is in the list, without its text", async () => {
     `docs/specs/${index}.md`,
     "One of many",
   ]);
-  fake.repos.add("octo/many", Object.fromEntries(many));
+  await addRepo("octo/many", Object.fromEntries(many));
   await lookAgain();
   expect(Object.fromEntries(await problems())["octo/many"]).toBe(
     "docs/specs has 301 files, and only 300 fit here.",

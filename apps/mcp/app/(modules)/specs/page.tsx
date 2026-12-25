@@ -9,8 +9,8 @@ import {
 import Form from "next/form";
 import { Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
-import { readConnection } from "../../../db/connections";
 import { type Folder, type Shelf, SPECS } from "../../../db/repo-texts";
+import { listReposOn } from "../../../db/repos-on";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
 import {
@@ -30,8 +30,8 @@ import { badgeOf } from "./marks";
 import styles from "./page.module.css";
 import { ChooseRepo } from "./repo";
 
-/** GitHub's own page, where the App gets more repos. */
-const INSTALLATIONS = "https://github.com/settings/installations";
+/** Where the owner connects GitHub and switches repos on. */
+const GITHUB_PAGE = "/connectors/github";
 
 interface Asked {
   readonly words: string;
@@ -233,19 +233,36 @@ async function Nothing({
   repos: readonly Folder[];
   problem: string | undefined;
 }) {
-  if (!(await readConnection(userId, "github"))) {
+  const on = await listReposOn(userId);
+  if (!on) {
     return (
       <EmptyState
         icon="file"
         title="No specs yet"
         actions={
-          <Button size="touch" href="/connectors/github">
+          <Button size="touch" href={GITHUB_PAGE}>
             Connect GitHub
           </Button>
         }
       >
         A spec is a Markdown file in the folder {SPECS.folder} of a repo.
         Connect GitHub, and the ones in your repos show up here.
+      </EmptyState>
+    );
+  }
+  if (on.length === 0) {
+    return (
+      <EmptyState
+        icon="file"
+        title="No repo is on"
+        actions={
+          <Button size="touch" href={GITHUB_PAGE}>
+            Turn repos on
+          </Button>
+        }
+      >
+        A spec is a Markdown file in the folder {SPECS.folder} of a repo. Turn a
+        repo on, and the ones in it show up here.
       </EmptyState>
     );
   }
@@ -261,14 +278,16 @@ async function Nothing({
       icon="file"
       title="No specs yet"
       actions={
-        <Button size="touch" href={INSTALLATIONS} iconEnd="external">
-          Choose repos on GitHub
+        <Button size="touch" href={GITHUB_PAGE}>
+          Turn repos on
         </Button>
       }
     >
       A spec is a Markdown file in the folder {SPECS.folder} of a repo. Put one
-      there, and it shows up here by itself. GitHub is connected to{" "}
-      {count(repos.length, "repo")}, and none has one.
+      there, and it shows up here by itself.{" "}
+      {repos.length === 1
+        ? "1 repo is on, and it has none."
+        : `${repos.length} repos are on, and none has one.`}
     </EmptyState>
   );
 }

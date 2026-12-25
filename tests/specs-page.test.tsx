@@ -19,6 +19,7 @@ import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
 import type { KeptRepo } from "./fake-github-repos";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
+import { switchReposOn } from "./switch-repos-on";
 
 // The page Specs, rendered in this process against a fake GitHub that keeps its
 // files. Its buttons are the same actions that a browser sends its forms to.
@@ -133,6 +134,13 @@ afterAll(async () => {
   await stop?.();
 });
 
+/** One more repo on GitHub, which the owner switches on. */
+async function addRepo(name: string, files?: Record<string, string>) {
+  const added = fake.repos.add(name, files);
+  await switchReposOn(database, OWNER, added);
+  return added;
+}
+
 const connectGithub = () =>
   app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
@@ -144,11 +152,11 @@ beforeEach(async () => {
   owner = OWNER;
   spyOn(console, "error").mockImplementation(() => {});
   await database.query(
-    "delete from repo_looks; delete from repo_folders; delete from kept_approvals",
+    "delete from connection_picks; delete from repo_looks; delete from repo_folders; delete from kept_approvals",
   );
   await connectGithub();
   fake.repos.clear();
-  repo = fake.repos.add("octo/basement", {
+  repo = await addRepo("octo/basement", {
     [BACKUPS]: FIRST,
     [PHOTOS]: LIBRARY,
   });
@@ -336,7 +344,7 @@ test("all that came with the first look at a repo can be accepted at once", asyn
 });
 
 test("the others can still be accepted at once after the owner looked at one", async () => {
-  const other = fake.repos.add("octo/attic", {
+  const other = await addRepo("octo/attic", {
     "docs/specs/boxes.md": "# Boxes\n",
   });
   await listPage();
@@ -427,7 +435,7 @@ test("the list shows what it has at once, and says when GitHub has something new
 });
 
 test("a list of several repos can be only one of them", async () => {
-  const other = fake.repos.add("octo/attic", {
+  const other = await addRepo("octo/attic", {
     "docs/specs/boxes.md": "# Boxes\n\nThe nightly ones.\n",
   });
   const all = await seeList();
@@ -488,9 +496,9 @@ test("without a spec, the list says what to do", async () => {
   const none = await listPage();
   expect(read(none)).toContain("|No specs yet|");
   expect(read(none)).toContain(
-    "GitHub is connected to 1 repo, and none has one.",
+    "Put one there, and it shows up here by itself. 1 repo is on, and it has none.",
   );
-  expect(none).toContain('href="https://github.com/settings/installations"');
+  expect(none).toContain('href="/connectors/github"');
   expect(read(none)).not.toContain("Search");
 
   await app.removeConnection(OWNER, "github");
@@ -498,6 +506,10 @@ test("without a spec, the list says what to do", async () => {
   // Right after connecting it, nobody has to wait for the next look.
   repo.push({ [BACKUPS]: FIRST });
   await connectGithub();
+  expect(await seeList()).toContain("|No repo is on|");
+  await switchReposOn(database, OWNER, repo);
+  await later();
+  await listPage();
   expect(await seeList()).toContain("|Backups|octo/basement|");
 });
 
@@ -539,7 +551,7 @@ test("says what couldn't be read, and shows the rest", async () => {
 
 test("shows one spec, with its contents and its links", async () => {
   // A link stays in its own repo.
-  fake.repos.add("octo/attic", { "docs/specs/secrets.md": "# Secrets\n" });
+  await addRepo("octo/attic", { "docs/specs/secrets.md": "# Secrets\n" });
   await begin();
   const html = await specPage();
   const text = read(html);
@@ -629,13 +641,12 @@ test("says that GitHub isn't connected, also with a copy that an older version l
   // Its disconnect doesn't know of the copy.
   await database.query("delete from connections where service = 'github'");
   await later();
-  for (const problem of [
-    await render(await app.LookAgain({ userId: OWNER })),
-    await listPage(),
-    await specPage(),
-  ]) {
-    expect(read(problem)).toContain("GitHub isn't connected.");
-  }
+  expect(read(await render(await app.LookAgain({ userId: OWNER })))).toContain(
+    "GitHub isn't connected.",
+  );
+  // Without a connection no repo is on, so nothing of the copy is shown.
+  expect(await seeList()).toContain("|Connect GitHub|");
+  await expect(specPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
 });
 
 test("the list and the search call a spec what the owner approved", async () => {
@@ -788,7 +799,7 @@ test("a new spec says when the owner approved the same text somewhere else", asy
   expect(await seeSpec()).not.toContain("the same text");
   await push({ "docs/specs/c.md": "B.\n" });
   expect(await seeSpec("docs/specs/c.md")).not.toContain("the same text");
-  const other = fake.repos.add("octo/attic", { [moved]: FIRST });
+  const other = await addRepo("octo/attic", { [moved]: FIRST });
   await later();
   await listPage();
   expect(await seeSpec(moved, other)).toContain("|New in the repo|");
@@ -864,6 +875,7 @@ test("one whose approved text GitHub doesn't have any more is shown whole, and c
   repo.push({ [BACKUPS]: SECOND, [PHOTOS]: null });
   await app.removeConnection(OWNER, "github");
   await connectGithub();
+  await switchReposOn(database, OWNER, repo);
   fake.repos.before = (path) =>
     path.endsWith(old) || path.endsWith(gone)
       ? new Response("{}", { status: 404 })

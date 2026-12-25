@@ -32,6 +32,7 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
+import { reposOff } from "./github";
 import { listIssues, type PlanIssue, putBack, start } from "./linear";
 import {
   askToGoOn,
@@ -227,11 +228,13 @@ async function begin(
   return true;
 }
 
-/** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
+/** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
-  const { workers, models, projects, toldLowAt, restsSince } = settings;
+  const { workers, models, toldLowAt, restsSince } = settings;
+  const isOff = await reposOff(userId);
+  const projects = settings.projects.filter(({ repo }) => !isOff(repo));
   const day = new Date(now.getTime() - 24 * HOUR_MS);
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
@@ -269,7 +272,9 @@ async function fill(userId: string, now: Date): Promise<void> {
   // nothing to look for then.
   const isLow = free > 0 && line.every(isBlocked);
   const rests = isLow || models.length === 0;
-  const tells = isLow && !toldLowAt && runs.length > 0;
+  // They know why nothing starts where they switched all of the repos off.
+  const isAllOff = projects.length === 0 && settings.projects.length > 0;
+  const tells = isLow && !toldLowAt && runs.length > 0 && !isAllOff;
   const change = {
     ...(rests !== (restsSince !== null) && { restsSince: rests ? now : null }),
     ...(toldLowAt && !isLow && { toldLowAt: null }),
@@ -292,6 +297,7 @@ export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
   // Asked again here when the request got lost: a plan is never paused in silence.
   for (const run of await stopping(userId)) await askToGoOn(run);
+  const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
@@ -302,6 +308,11 @@ export async function look(userId: string, now: Date): Promise<void> {
         // Or the version before this one took its "fine" for a task's own, and nothing of a reader's is ever merged.
         if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
         await end(listed, "stopped", now, {}, OPEN);
+        continue;
+      }
+      if (repo !== undefined && isOff(repo)) {
+        // A worker that's there goes on. All else waits, and is no failed try.
+        if (listed.state === "works") await lookAtWorker(listed, now);
         continue;
       }
       const reader = listed.state === "read" && (await lookAtRead(listed, now));

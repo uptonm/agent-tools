@@ -14,6 +14,8 @@ const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
 });
 
 const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
+/** Its repo is on, as it is unless the owner switched it off. */
+const isRepoOff = false;
 
 const EMPTY: Overview = {
   settings: {
@@ -42,7 +44,7 @@ const IN_USE: Overview = {
   settings: { ...EMPTY.settings, models: ["big"], projects: [LAUNCH] },
   plans: [
     {
-      ...LAUNCH,
+      ...{ ...LAUNCH, isRepoOff },
       tasks: [
         line(1, "Fix the gate", "works"),
         line(2, "Paint the fence", "asks"),
@@ -260,7 +262,7 @@ test("a project says its repo and how far it is", async () => {
   const shown = async (open: readonly TaskLine[], done: number) => {
     const { text } = await see({
       ...IN_USE,
-      plans: [{ ...LAUNCH, tasks: open }],
+      plans: [{ ...LAUNCH, isRepoOff, tasks: open }],
       done: new Map([[LAUNCH.id, done]]),
     });
     return text.match(/Launch\|github\.com\/acme\/web\|([^|]*)\|/)?.[1];
@@ -299,4 +301,18 @@ test("paused, unreadable and not saved each say so", async () => {
   const { text } = await see(unread, true);
   expect(text).toContain("Linear can't be read right now");
   expect(text).toContain("If you just pressed something, that didn't work");
+});
+
+test("a plan whose repo is off says what that means, and where to turn it on", async () => {
+  const [plan] = IN_USE.plans ?? [];
+  if (!plan) throw new Error("It has one.");
+  const off = await see({ ...IN_USE, plans: [{ ...plan, isRepoOff: true }] });
+  expect(off.text).toContain("|Its repo is off|");
+  expect(off.text.replaceAll("|", " ")).toContain(
+    "The queue starts and merges nothing in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
+  );
+  expect(off.html).toContain('href="/connectors/github"');
+  // The tasks are still there.
+  expect(off.text).toContain("|Fix the gate|");
+  expect((await see(IN_USE)).text).not.toContain("repo is off");
 });

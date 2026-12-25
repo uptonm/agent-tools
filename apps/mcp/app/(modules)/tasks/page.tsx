@@ -1,8 +1,7 @@
 import { requireOwner } from "../../../auth/clerk";
+import { listReposOn } from "../../../db/repos-on";
 import { PageHeader } from "../../../design/page-header";
 import { overview } from "../../../queue/overview";
-import { listRepos } from "../../../repo-texts/read";
-import { specsOf } from "../../../repo-texts/specs";
 import * as press from "./actions";
 import { TasksView } from "./view";
 
@@ -12,17 +11,12 @@ interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/**
- * The repos that a project can get: those that our App sees, as Specs last
- * read them, and nothing more about them. Undefined when that can't be read.
- */
+/** The repos that a project can get: those that are on. Undefined while GitHub isn't connected, and when that can't be read. */
 const reposOf = (userId: string) =>
-  listRepos(specsOf(userId), "owner").then(
+  listReposOn(userId).then(
     (repos) =>
       repos
-        .filter(
-          ({ goneSince, isArchived }) => goneSince === null && !isArchived,
-        )
+        ?.filter(({ isArchived }) => !isArchived)
         .map(({ name }) => name)
         .toSorted((one, other) => one.localeCompare(other)),
     () => undefined,

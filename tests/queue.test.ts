@@ -33,6 +33,7 @@ import {
   prs,
   REPO,
   revert,
+  repo as widgets,
 } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
@@ -45,6 +46,7 @@ import {
   states,
 } from "./fake-linear-data";
 import { pretendWorkers } from "./pretend-workers";
+import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
 // The queue, on the site's own code in this process: a real Postgres, the
 // fake Linear, the fake GitHub, and workers that nobody runs.
@@ -199,6 +201,7 @@ beforeAll(async () => {
   await app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
   });
+  await switchAllOn(database, OWNER);
 }, 60_000);
 
 afterAll(async () => {
@@ -1884,7 +1887,7 @@ test("a second reader reads the pull request, and then the queue merges exactly 
   };
   expect(merges()).toEqual([{ method: "PUT", path: "pulls/3/merge", body }]);
   // With a key for that one repo.
-  expect(fake.givenFor.at(-1)).toEqual(["widgets"]);
+  expect(fake.givenTo.at(-1)).toEqual([widgets.id]);
   expect(await runOf(task)).toMatchObject({ state: "merged", commit: MERGED });
   expect(stateOf(task)).toBe("started");
   // Done once the main branch's checks passed after it.
@@ -3030,4 +3033,127 @@ test("the list of files is asked for by the commit that gets merged, so no push 
   expect(asked).toEqual([`${main.head}...${MOVED}`, `${MOVED}...${main.head}`]);
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
   expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
+});
+
+/** The owner switches the plan's repo off on GitHub's page, or on again. */
+async function flipRepo(isOn: boolean) {
+  if (isOn) return switchReposOn(database, OWNER, widgets);
+  await database.query("delete from connection_picks where item_id = $1", [
+    String(widgets.id),
+  ]);
+}
+
+/** What GitHub was asked for since the last time. */
+const askedGithub = () => fake.asked.splice(0);
+
+test("in a repo that's off the queue starts nothing and merges nothing, its worker goes on, and nothing is a failed try", async () => {
+  const [gate, fence, yard] = [
+    issue("Fix the gate"),
+    issue("Paint the fence"),
+    issue("Sweep the yard"),
+  ];
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  expect(jobs()).toHaveLength(2);
+  await flipRepo(false);
+  try {
+    askedGithub();
+    const { id: run } = await runOf(gate);
+    // The report of a worker that was on it is taken, though GitHub can't be asked about it.
+    const done = { run, is: "done", words: "Oiled it." };
+    ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
+    const working = await runOf(fence);
+    const asks = { run: working.id, is: "question", words: "Which colour?" };
+    ok(await report(REPORT, asks));
+    await look();
+    await look(61 * MINUTE);
+    // No reader, no third task in the free place, and no word to the owner about it.
+    expect(await runOf(gate)).toMatchObject({ state: "read" });
+    expect(await readers()).toEqual([]);
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(jobs()).toHaveLength(2);
+    expect(notices).not.toContain("The queue runs low.");
+    expect((await app.failedTries(OWNER)).size).toBe(0);
+    expect(askedGithub()).toEqual([]);
+    expect(stateOf(gate)).toBe("started");
+    // The page says why.
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+  } finally {
+    await flipRepo(true);
+  }
+  // Then it goes on where it was.
+  await look();
+  expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: false }]);
+  expect(await readerOf(gate)).toMatchObject({ state: "works", commit: HEAD });
+  expect((await app.failedTries(OWNER)).size).toBe(0);
+});
+
+test("a pull request that's read and fine is merged once its repo is on again, and a merged one is done then", async () => {
+  const { task, report, reader } = await reported();
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("merging");
+  commits[HEAD] = PASSED;
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await look();
+    await look(61 * MINUTE);
+    expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+    expect([waited(), askedGithub()]).toEqual([[], []]);
+  } finally {
+    await flipRepo(true);
+  }
+  await look();
+  expect((await runOf(task)).state).toBe("merged");
+  expect(merges()).toHaveLength(1);
+
+  // The same after the merge: what the main branch's checks say is read later.
+  Object.assign(main, { head: MERGED });
+  commits[BEFORE] = PASSED;
+  breakMain(1);
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await look();
+    expect([(await runOf(task)).state, askedGithub()]).toEqual(["merged", []]);
+    expect(fake.made).toHaveLength(1);
+  } finally {
+    await flipRepo(true);
+  }
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  build(MERGED, { conclusion: "success" });
+  await look();
+  expect((await runOf(task)).state).toBe("done");
+  expect(stateOf(task)).toBe("completed");
+});
+
+test("a merge that's under way when its repo is switched off isn't made, and it's no failed try", async () => {
+  const { task, report, reader } = await reported();
+  commits[HEAD] = PASSED;
+  // Right after the queue saw that the repo is on.
+  githubSays = async (request: Request) => {
+    if (await asksFor(request, "PullToMerge")) await flipRepo(false);
+    return undefined;
+  };
+  ok(await report(REPORT, fine(reader.id)));
+  githubSays = undefined;
+  expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+  expect((await app.failedTries(OWNER)).size).toBe(0);
+  await flipRepo(true);
+  await look();
+  expect(merges()).toHaveLength(1);
+});
+
+test("a repo that's off can't be picked for a project, and the refusal names the page", async () => {
+  const before = await app.readSettings(OWNER);
+  for (const repo of ["octo/nope", "https://github.com/octo/nope"]) {
+    await expect(app.set.pick(OWNER, twin.id, repo)).rejects.toMatchObject({
+      code: "not_allowed",
+      message:
+        "octo/nope isn't switched on for Agent Tools. Its switch is on the Connectors page, under GitHub.",
+    });
+  }
+  expect((await app.readSettings(OWNER)).projects).toEqual(before.projects);
+  await app.set.pick(OWNER, twin.id, "OCTO/Widgets");
+  expect((await app.readSettings(OWNER)).projects).toHaveLength(2);
 });
