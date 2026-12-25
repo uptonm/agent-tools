@@ -10,6 +10,7 @@ CREATE TABLE "repo_folders" (
 	"tree" text,
 	"read_at" timestamp with time zone,
 	"problem" text,
+	"skipped_at" timestamp with time zone,
 	"gone_since" timestamp with time zone,
 	CONSTRAINT "repo_folders_user_id_folder_repo_id_pk" PRIMARY KEY("user_id","folder","repo_id")
 );

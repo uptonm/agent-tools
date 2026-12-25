@@ -359,6 +359,11 @@ test("a repo that's gone is only for the owner, and is deleted after 30 days", a
   await goneFor(29);
   await app.lookAtAll();
   expect(await listed()).toHaveLength(3);
+  // Since the first time that it was missing.
+  const { rows } = await database.query(
+    "select gone_since < now() - interval '28 days' as is_old from repo_folders where gone_since is not null",
+  );
+  expect(rows).toEqual([{ is_old: true }]);
   await goneFor(31);
   await app.lookAtAll();
   expect(await listed()).toEqual(["docs/specs/a.md"]);
@@ -462,7 +467,7 @@ test("an answer with a part missing never makes a spec look deleted", async () =
         ? new Response("{}", { status: 404 })
         : undefined,
     ),
-  ).toBe("GitHub doesn't show octo/basement.");
+  ).toBe("GitHub has no commit in octo/basement, or the App can't see it.");
   expect(
     await problemAfter((path) =>
       path.startsWith(`${root}/git/trees/`)
@@ -519,6 +524,265 @@ test("after too many requests, a look asks for nothing more and goes on the next
   expect(asked.filter((path) => path.endsWith("/HEAD"))).toHaveLength(
     count + 1 - readBefore,
   );
+});
+
+/** From the next answer that `isLast` is true for, it's 13 seconds later. */
+function runOutOfTime(isLast: (path: string) => boolean) {
+  const now = Date.now.bind(Date);
+  let isLate = false;
+  const clock = spyOn(Date, "now").mockImplementation(
+    () => now() + (isLate ? 13_000 : 0),
+  );
+  fake.repos.before = (path) => {
+    isLate ||= isLast(path);
+    return undefined;
+  };
+  return () => {
+    fake.repos.before = undefined;
+    clock.mockRestore();
+  };
+}
+
+const isHead = (path: string) => path.endsWith("/commits/HEAD");
+const skipped = async () =>
+  (await app.listFolders(SHELF))
+    .filter(({ skippedAt }) => skippedAt)
+    .map(({ name }) => name)
+    .toSorted();
+const readIn = (asked: readonly string[]) =>
+  asked.filter(isHead).map((path) => path.split("/").slice(2, 4).join("/"));
+
+test("what a look has no time for is known, and comes first the next time", async () => {
+  const names = Array.from({ length: 12 }, (_, index) => `octo/r-${index}`);
+  const repos = names.map((name) =>
+    fake.repos.add(name, { "docs/specs/a.md": "A" }),
+  );
+  await lookAgain();
+  expect(await skipped()).toEqual([]);
+  // The first one has the latest push.
+  for (const [index, each] of repos.entries()) {
+    const at = new Date(Date.UTC(2026, 11, 20 - index));
+    each.push({ "docs/specs/a.md": "B" }, { at });
+  }
+  let restore = runOutOfTime(isHead);
+  let looked = await lookAgain();
+  restore();
+  // Those that were under way are read.
+  expect(readIn(looked.asked).toSorted()).toEqual(names.slice(0, 5).toSorted());
+  expect(looked.hasNews).toBe(true);
+  expect(await skipped()).toEqual(names.slice(5).toSorted());
+
+  // Others have a newer push by now, and still wait for them.
+  for (const each of repos.slice(0, 5)) {
+    each.push({ "docs/specs/a.md": "C" }, { at: new Date() });
+  }
+  restore = runOutOfTime(isHead);
+  looked = await lookAgain();
+  restore();
+  expect(readIn(looked.asked).every((name) => names.indexOf(name) > 4)).toBe(
+    true,
+  );
+  const left = await skipped();
+  expect(left).toHaveLength(7);
+  // Whoever waits the longest is the first.
+  restore = runOutOfTime(isHead);
+  looked = await lookAgain();
+  restore();
+  const longest = left.filter((name) => names.indexOf(name) > 4);
+  expect(longest).toHaveLength(2);
+  expect(readIn(looked.asked)).toEqual(expect.arrayContaining(longest));
+  await lookAgain();
+  expect(await skipped()).toEqual([]);
+  expect((await listed()).filter((each) => each.endsWith(" changed"))).toEqual(
+    Array(12).fill("docs/specs/a.md changed"),
+  );
+});
+
+test("what the daily look has no time for is read by the next one, though nobody pushed", async () => {
+  for (let left = 8; left > 0; left--) {
+    fake.repos.add(`octo/r-${left}`, { "docs/specs/a.md": "A" });
+  }
+  await lookAgain();
+  const restore = runOutOfTime(isHead);
+  const { hasNews } = await lookAgain({ isThorough: true });
+  restore();
+  // The page says how many wait, so that's news, and so is its end.
+  expect(hasNews).toBe(true);
+  const left = await skipped();
+  expect(left).toHaveLength(9 - 5);
+  const next = await lookAgain();
+  expect(readIn(next.asked).toSorted()).toEqual(left);
+  expect(next).toMatchObject({ changed: [], hasNews: true });
+  expect(await skipped()).toEqual([]);
+  expect(await lookAgain()).toMatchObject({
+    ...{ asked: ["/installation/repositories"], hasNews: false },
+  });
+});
+
+test("another main branch is only noted once it's read", async () => {
+  const recipes = fake.repos.add("octo/recipes", { "docs/specs/a.md": "A" });
+  await lookAgain();
+  const branch = async () =>
+    (await app.listFolders(SHELF)).find(({ repoId }) => repoId === recipes.id)
+      ?.branch;
+  recipes.branch = "trunk";
+  recipes.name = "octo/cooking";
+  await database.query("update repo_folders set skipped_at = now()");
+  fake.repos.before = (path) =>
+    path.startsWith("/repos/") ? down() : undefined;
+  await lookAgain();
+  expect(await branch()).toBe("main");
+  // One that was tried doesn't stand in front of the others any more.
+  expect(await skipped()).toEqual([]);
+  fake.repos.before = undefined;
+  await database.query("update repo_folders set problem = null");
+  expect(readIn((await lookAgain()).asked)).toEqual(["octo/cooking"]);
+  expect(await branch()).toBe("trunk");
+  expect((await lookAgain()).asked).toHaveLength(1);
+});
+
+test("a repo that GitHub doesn't show isn't taken for an empty one", async () => {
+  fake.repos.add("octo/recipes", { "docs/specs/a.md": "Bread." });
+  const empty = fake.repos.add("octo/empty");
+  empty.saysPushedAt = new Date(Date.UTC(2026, 11, 1));
+  fake.repos.before = (path) =>
+    path === "/repos/octo/recipes/commits/HEAD"
+      ? new Response("{}", { status: 404 })
+      : undefined;
+  await lookAgain();
+  fake.repos.before = undefined;
+  expect((await problems()).toSorted()).toEqual([
+    ["octo/basement", null],
+    ["octo/empty", null],
+    [
+      "octo/recipes",
+      "GitHub has no commit in octo/recipes, or the App can't see it.",
+    ],
+  ]);
+  // It's read once it's there, and what was there all along isn't new.
+  expect(readIn((await lookAgain()).asked)).toEqual(["octo/recipes"]);
+  expect((await listed()).toSorted()).toEqual([
+    "docs/specs/a.md",
+    BACKUPS,
+    PHOTOS,
+  ]);
+  expect((await lookAgain()).asked).toHaveLength(1);
+});
+
+test("a file with a path that can't be kept is left out, and the others aren't", async () => {
+  const long = `docs/specs/${"a/".repeat(500)}b.md`;
+  repo.push({ [long]: "Long.", "docs/specs/two\nlines.md": "Two." });
+  await lookAgain();
+  const words =
+    "2 files aren't shown here, because of their path: it's very long, or has characters that nobody can see.";
+  expect(await problems()).toEqual([["octo/basement", words]]);
+  expect((await listed()).toSorted()).toEqual([BACKUPS, PHOTOS]);
+
+  repo.push({ [BACKUPS]: SECOND, [long]: null });
+  expect((await lookAgain()).hasNews).toBe(true);
+  expect(await listed()).toContain(`${BACKUPS} changed`);
+  expect((await problems())[0]?.[1]).toStartWith("1 file isn't shown here");
+  // It's still true when nobody has pushed since, and it's no news then.
+  expect((await lookAgain()).hasNews).toBe(false);
+  expect((await problems())[0]?.[1]).toStartWith("1 file isn't shown here");
+  repo.push({ "docs/specs/two\nlines.md": null });
+  expect((await lookAgain()).hasNews).toBe(true);
+  expect(await problems()).toEqual([["octo/basement", null]]);
+  expect((await lookAgain()).asked).toHaveLength(1);
+
+  // As many bytes as there's room for.
+  const fits = `docs/specs/${"é".repeat(493)}.md`;
+  expect(Buffer.byteLength(fits)).toBe(1_000);
+  repo.push({ [fits]: "Fits.", [fits.replace("é", "éé")]: "Doesn't." });
+  await lookAgain();
+  expect(await open(fits)).toMatchObject({ text: "Fits." });
+  expect((await problems())[0]?.[1]).toStartWith("1 file isn't shown here");
+});
+
+test("a title belongs to the text that's shown", async () => {
+  await lookAgain();
+  repo.push({ [BACKUPS]: FIRST.replace("# Backups", "# Approved by you") });
+  await lookAgain();
+  expect(await open(BACKUPS)).toMatchObject({ title: "Approved by you" });
+  repo.push({ [BACKUPS]: null });
+  await lookAgain();
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ title: "Backups", approved: FIRST, mark: "deleted" },
+  });
+  // Back with what was approved, somewhere else.
+  const moved = "docs/specs/copies.md";
+  repo.push({ [moved]: FIRST });
+  await lookAgain();
+  expect(await open(moved)).toMatchObject({
+    ...{ title: "Backups", text: FIRST, mark: undefined },
+  });
+});
+
+test("only files are copied, and only from a folder", async () => {
+  fake.repos.add("octo/odd", { "docs/specs": "A file with that name." });
+  fake.repos.before = async (path) => {
+    const [, tree] = path.match(/basement\/(git\/trees\/\w+)$/) ?? [];
+    if (!tree) return undefined;
+    const query = new URLSearchParams({ recursive: "1" });
+    const found = await repo.answer(tree, query).json();
+    const sha = "0".repeat(40);
+    found.tree.push(
+      { path: "folder.md", mode: "040000", type: "tree", sha },
+      { path: "module.md", mode: "160000", type: "commit", sha },
+    );
+    return Response.json(found);
+  };
+  await lookAgain();
+  expect((await problems()).toSorted()).toEqual([
+    ["octo/basement", null],
+    ["octo/odd", null],
+  ]);
+  expect(await listed()).toEqual([BACKUPS, PHOTOS]);
+});
+
+test("a look at one repo doesn't count as a look at all of them", async () => {
+  await lookAgain();
+  await database.query("update repo_looks set looked_at = '2026-12-01'");
+  await app.look(SHELF, { only: repo.id });
+  fake.asked.length = 0;
+  await app.look(SHELF);
+  expect(fake.asked).toContain("/installation/repositories");
+  fake.asked.length = 0;
+  await app.look(SHELF);
+  expect(fake.asked).toEqual([]);
+});
+
+test("a text can't be taken for another one in the database", async () => {
+  await lookAgain();
+  await database.query(
+    "update repo_texts set encrypted_text = (select encrypted_text from repo_texts where path = $1)",
+    [BACKUPS],
+  );
+  expect(await open(BACKUPS)).toMatchObject({ text: FIRST });
+  const found = await open(PHOTOS).catch(() => undefined);
+  expect(found?.text).toBeUndefined();
+});
+
+test("GitHub gets at most 20 requests at once", async () => {
+  const many = Array.from({ length: 20 }, (_, index) => [
+    `docs/specs/${index}.md`,
+    `${index}`,
+  ]);
+  for (let left = 6; left > 0; left--) {
+    fake.repos.add(`octo/more-${left}`, Object.fromEntries(many));
+  }
+  let running = 0;
+  let most = 0;
+  fake.repos.before = async () => {
+    most = Math.max(most, ++running);
+    await Bun.sleep(3);
+    running--;
+    return undefined;
+  };
+  await lookAgain();
+  expect(await listed()).toHaveLength(6 * 20 + 2);
+  expect(most).toBeLessThanOrEqual(20);
+  expect(most).toBeGreaterThan(15);
 });
 
 test("of two looks at the same moment, the older one changes nothing any more", async () => {
@@ -705,6 +969,9 @@ test("only a place that can be a spec is looked up", async () => {
     ...[`${repo.id}/docs/specs/../setup.md`, `${repo.id}/docs/specs//a.md`],
     ...[`${repo.id}/docs/specs/picture.png`, `${repo.id + 1}/${BACKUPS}`],
     `99999999999999999999/${BACKUPS}`,
+    ...[`${repo.id}/docs/specs/a\0.md`, `${repo.id}/docs/specs/a\n.md`],
+    ...[`${repo.id}/docs/specs/\uD800.md`, `${repo.id}/docs/specs/a\u009F.md`],
+    `${repo.id}/docs/specs/${"a".repeat(1_000)}.md`,
   ]) {
     expect(await app.open(SHELF, "owner", place)).toBeUndefined();
     expect(await app.accept(SHELF, place, null)).toBe(false);
@@ -716,7 +983,7 @@ test("only a place that can be a spec is looked up", async () => {
   for (const path of [
     ...["README.md", "docs/setup.md", "docs/specs-old/a.md", "docs/specs.md"],
     ...["docs/specs/a.sh", "docs/specs/./a.md", "docs/specs/../../a.md"],
-    ...["/docs/specs/a.md", "docs/specs/"],
+    ...["/docs/specs/a.md", "docs/specs/", "docs/specs/\uD800.md"],
   ]) {
     expect(pathOf(path)).toBeUndefined();
   }

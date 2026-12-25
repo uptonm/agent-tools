@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   connect,
   github,
+  isFree,
   proposeText,
   readHead,
   type SavedText,
@@ -73,6 +74,8 @@ export interface NewText {
   /** The commit that it's made from. */
   readonly onto: string;
   readonly text: string;
+  /** Whether the copy has no file there. */
+  readonly isNew: boolean;
   /** What the owner said yes to. */
   readonly change: Approved;
   /** Nothing in it may be an agent's words: a commit stays, and others read it. */
@@ -108,7 +111,7 @@ export async function saveInRepo(
   at: FilePlace,
   next: NewText,
 ): Promise<boolean | Proposed> {
-  const { onto, text, title, lines, reason, isProposed = false } = next;
+  const { onto, text, isNew, title, lines, reason, isProposed = false } = next;
   const { repoId, path } = at;
   const repo = await openRepo(shelf, repoId);
   const context = toolContext(shelf.userId, github);
@@ -117,6 +120,13 @@ export async function saveInRepo(
   for (let refusals = 0; ; refusals++) {
     const head = await readHead(client, repo.name);
     if (head.commit !== onto) return false;
+    // The copy only has files, and a commit would replace whatever else is there.
+    if (isNew && refusals === 0 && !(await isFree(client, head, path))) {
+      throw new ToolError(
+        "not_allowed",
+        `Something else is in its place in ${repo.name}, such as a link to another file. Nothing was saved.`,
+      );
+    }
     if (isProposed || refusals === REFUSALS) {
       // Only now, because the App may do the rest without being allowed to open one.
       const proposing = await connect(context, toProposeIn(repoId));
@@ -158,6 +168,21 @@ const noteOwn = (
     }),
   );
 
+/**
+ * Once the repo isn't at the commit any more that a text was made from. When it
+ * can't be read again, the text can't be made again either, and this says why.
+ */
+export async function catchUp(
+  shelf: Shelf,
+  repoId: number,
+  onto: string,
+  refresh: () => Promise<void>,
+): Promise<void> {
+  await refresh();
+  const { commit, problem } = await openRepo(shelf, repoId);
+  if (commit === onto && problem) throw new ToolError("upstream", problem);
+}
+
 /** They have approved all of it before. */
 const PUT_BACK: Approved = { isIn: () => true, addTo: (text) => text };
 
@@ -185,13 +210,14 @@ export async function putBack(
     }
     const isBack = await saveInRepo(shelf, at, {
       ...{ onto: commit, text: copy.approved, change: PUT_BACK },
+      isNew: copy.blob === null,
       title: commitTitle("Put back", approvedHeading(copy), "text"),
       lines: [],
       // The same for a second press, and another one after the next change.
       reason: `put back ${copy.changedIn ?? copy.approvedBlob}`,
     });
     if (isBack !== false) return isBack;
-    await refresh();
+    await catchUp(shelf, at.repoId, commit, refresh);
   }
   throw new ToolError("upstream", "Others are pushing to this repo right now.");
 }

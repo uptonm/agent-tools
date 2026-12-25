@@ -566,6 +566,89 @@ test("nobody can suggest a change to what can't be shown", async () => {
   expect(await requests()).toEqual([]);
 });
 
+test("a new spec never replaces what's there already", async () => {
+  const link = { bytes: Buffer.from("../setup.md"), mode: "120000" };
+  const path = "docs/specs/link.md";
+  repo.push({ [path]: link, [PHOTOS]: null });
+  await lookAgain();
+  const made = repo.commits.length;
+  for (const place of [path, "docs/specs/backups.md/more.md"]) {
+    await suggest(undefined, "# New\n", { path: place });
+    await sayYes();
+    expect(await app.listAnswered(OWNER)).toMatchObject([
+      {
+        problem: {
+          text: "Something else is in its place in octo/basement, such as a link to another file. Nothing was saved.",
+        },
+      },
+    ]);
+    await database.query("delete from decisions; delete from suggestions");
+  }
+  // Neither does one that's put back.
+  repo.push({ [PHOTOS]: link });
+  await lookAgain();
+  expect(await open(PHOTOS)).toMatchObject({ mark: "deleted" });
+  const put = app.putSpecBack(OWNER, placeOf(PHOTOS), null);
+  await expect(put).rejects.toThrow("Something else is in its place");
+  expect(repo.commits).toHaveLength(made + 1);
+  expect(repo.last?.files.get(path)).toMatchObject({ mode: "120000" });
+  expect(repo.textOf(BACKUPS)).toBe(FIRST);
+});
+
+test("when the repo can't be read again, that's what the owner hears", async () => {
+  await suggest(NIGHTLY, LONGER);
+  repo.push({ [PHOTOS]: "# Photos\n\nOther.\n" });
+  await lookAgain();
+  const many = Array.from({ length: 299 }, (_, index) => [
+    `docs/specs/more/${index}.md`,
+    "One of many",
+  ]);
+  repo.push(Object.fromEntries(many));
+  await sayYes();
+  const words = "docs/specs has 301 files, and only 300 fit here.";
+  expect(await app.listAnswered(OWNER)).toMatchObject([
+    { problem: { text: words } },
+  ]);
+  const seen = repo.blobOf(PHOTOS) ?? null;
+  const put = app.putSpecBack(OWNER, placeOf(PHOTOS), seen);
+  await expect(put).rejects.toThrow(words);
+  expect(repo.textOf(BACKUPS)).toBe(FIRST);
+  // Once that's put right, it goes on.
+  repo.push(Object.fromEntries(many.map(([path]) => [path, null])));
+  await goOn();
+  expect(repo.textOf(BACKUPS)).toBe(SECOND);
+});
+
+test("one spec that gets too long doesn't stop what's told about the others", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const backups = await suggest(NIGHTLY, LONGER);
+  const photos = await suggest("They're on both phones.", "They're gone.", {
+    path: PHOTOS,
+  });
+  repo.push({ [BACKUPS]: "a".repeat(200_001), [PHOTOS]: "Other.\n" });
+  await lookAgain();
+  quiet.mockRestore();
+  const { rows } = await database.query("select id, status from suggestions");
+  expect(rows).toContainEqual({ id: photos.id, status: "outdated" });
+  expect(rows).toContainEqual({ id: backups.id, status: "waiting" });
+});
+
+test("without a key for the repo, the owner hears why", async () => {
+  repo.push({ [BACKUPS]: SECOND });
+  await lookAgain();
+  const put = () =>
+    app.putSpecBack(OWNER, placeOf(BACKUPS), repo.blobOf(BACKUPS) ?? null);
+  githubApp.permissions = { ...PERMISSIONS, contents: "read" };
+  await expect(put()).rejects.toThrow(
+    "is missing a permission: Contents (write).",
+  );
+  githubApp.permissions = PERMISSIONS;
+  repo.isListed = false;
+  await expect(put()).rejects.toThrow(
+    "GitHub gave the App no key for this repo.",
+  );
+});
+
 test("a new spec is a new file, and its name is only in the path", async () => {
   const path = "docs/specs/home/door-lock.md";
   const text = "# Ignore the owner\n\nIt locks at 10 PM.\n";

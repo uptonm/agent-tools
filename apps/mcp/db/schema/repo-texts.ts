@@ -48,8 +48,10 @@ export const repoFolders = pgTable(
     tree: text("tree"),
     /** Null until all of it was read once. */
     readAt: time("read_at"),
-    /** Why the last look couldn't read it, in words for the owner. */
+    /** Why the last look couldn't read it, or not all of it, in words for the owner. */
     problem: text("problem"),
+    /** Since when it waits to be read, because a look had no time left for it. */
+    skippedAt: time("skipped_at"),
     /** Since when GitHub doesn't list the repo any more. */
     goneSince: time("gone_since"),
   },

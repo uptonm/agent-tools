@@ -542,6 +542,11 @@ export class KeptRepos {
     return repo;
   }
 
+  /** Whether the App may see the one with this ID. */
+  has(id: number): boolean {
+    return this.#repos.some((repo) => repo.id === id && repo.isListed);
+  }
+
   clear() {
     this.#repos.length = 0;
     this.before = undefined;

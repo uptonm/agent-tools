@@ -72,7 +72,7 @@ export async function list(shelf: Shelf, reader: Reader): Promise<Listed[]> {
 export interface Opened extends Listed {
   /** Undefined for one that was deleted, or that can't be shown here. */
   readonly text: string | undefined;
-  /** What the owner last approved, if that's another text and can be shown. */
+  /** What the owner last approved, if that's another text and can be shown. An agent gets it too, with the mark, because that's what it should build by. */
   readonly approved: string | undefined;
 }
 

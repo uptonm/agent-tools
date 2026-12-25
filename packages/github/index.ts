@@ -11,6 +11,7 @@ export * from "./operations/folder";
 export { proposeText, toProposeIn } from "./operations/propose-text";
 export { readRelease } from "./operations/release-files";
 export {
+  isFree,
   readHead,
   type SavedText,
   saveText,

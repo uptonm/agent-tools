@@ -246,7 +246,11 @@ export async function listFolders(shelf: Shelf): Promise<Folder[]> {
   return rows.map(({ userId, folder, ...rest }) => rest);
 }
 
-/** Saves GitHub's whole list of repos. Says how each one was before, and which ones are gone. */
+/**
+ * Saves GitHub's whole list of repos. Says how each one was before, and which
+ * ones are gone. Another main branch is only noted once it's read, because
+ * that's how the next look knows that there's something to read.
+ */
 export const noteRepos = (turn: Turn, repos: readonly RepoNow[]) =>
   inTurn(turn, async (transaction) => {
     const { userId, folder } = turn;
@@ -261,7 +265,6 @@ export const noteRepos = (turn: Turn, repos: readonly RepoNow[]) =>
         !row ||
         row.goneSince !== null ||
         row.name !== repo.name ||
-        row.branch !== repo.branch ||
         row.isArchived !== repo.isArchived
       );
     });
@@ -279,7 +282,6 @@ export const noteRepos = (turn: Turn, repos: readonly RepoNow[]) =>
           target: [repoFolders.userId, repoFolders.folder, repoFolders.repoId],
           set: {
             name: sql`excluded.name`,
-            branch: sql`excluded.branch`,
             isArchived: sql`excluded.is_archived`,
             goneSince: null,
           },
@@ -334,8 +336,11 @@ async function saveCopies(
   }
 }
 
-/** Up to where the copy of one repo is read. */
-export type ReadUpTo = Pick<Folder, "pushedAt" | "commit" | "tree">;
+/** Up to where the copy of one repo is read, and what's missing in it. */
+export type ReadUpTo = Pick<
+  Folder,
+  "branch" | "pushedAt" | "commit" | "tree" | "problem"
+>;
 
 /**
  * Notes that a repo was read. `merge` gets all that the copy has of it, and
@@ -375,7 +380,7 @@ export const saveFolder = (
     }
     await transaction
       .update(repoFolders)
-      .set({ ...upTo, readAt: now, problem: null })
+      .set({ ...upTo, readAt: now, skippedAt: null })
       .where(isFolder(turn, repoId));
     return true;
   });
@@ -467,12 +472,27 @@ export const changeApproved = (
     await saveCopies(transaction, shelf, at.repoId, [changed]);
   });
 
+/** Those that a look had no time for. The next one begins with them. */
+export const noteSkipped = (turn: Turn, repoIds: readonly number[]) =>
+  inTurn(turn, async (transaction) => {
+    await transaction
+      .update(repoFolders)
+      .set({ skippedAt: sql`coalesce(${repoFolders.skippedAt}, now())` })
+      .where(
+        and(
+          onShelf(repoFolders, turn),
+          inArray(repoFolders.repoId, [...repoIds]),
+        ),
+      );
+    return true;
+  });
+
 /** Why a repo couldn't be read. The copy stays as it is, and the next look tries again. */
 export const noteProblem = (turn: Turn, repoId: number, problem: string) =>
   inTurn(turn, async (transaction) => {
     await transaction
       .update(repoFolders)
-      .set({ problem })
+      .set({ problem, skippedAt: null })
       .where(isFolder(turn, repoId));
     return true;
   });

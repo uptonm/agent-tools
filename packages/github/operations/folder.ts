@@ -2,6 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../client";
 import { contentsPath, parseRepo, pathOf } from "../refs";
+import { EmptyRepo } from "../responses";
 import { listCommits } from "./commits";
 import { findSha, foundSchema, readText } from "./file";
 import { repoSchema } from "./get-repo";
@@ -72,7 +73,7 @@ export interface FolderNow {
   readonly tree: string | null;
 }
 
-/** Undefined when the repo has no commit, or isn't there. */
+/** Undefined for a repo without a commit. One that GitHub doesn't show is no such repo: then this throws. */
 export async function findFolder(
   client: GithubClient,
   repoName: string,
@@ -80,7 +81,7 @@ export async function findFolder(
 ): Promise<FolderNow | undefined> {
   const repo = parseRepo(repoName);
   const commit = await findSha(client, repo, undefined).catch((error) => {
-    if (error instanceof ToolError && error.code === "not_found") return;
+    if (error instanceof EmptyRepo) return;
     throw error;
   });
   if (!commit) return undefined;

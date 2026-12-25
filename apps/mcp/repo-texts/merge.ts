@@ -65,8 +65,16 @@ export function approvedNextTo(copy: Copy, blob: string | null): Sealed | null {
 export function merge(
   copies: readonly Copy[],
   files: readonly FileNow[],
-  freshOf: (path: string) => Fresh,
-  isFirst: boolean,
+  {
+    isFirst,
+    freshOf,
+    approvedHeadingOf,
+  }: {
+    readonly isFirst: boolean;
+    readonly freshOf: (path: string) => Fresh;
+    /** The heading of what the owner approved last. */
+    readonly approvedHeadingOf: (copy: Copy) => string | null;
+  },
 ): Copy[] {
   const { added, changed, moved, deleted } = differences(copies, files);
   const contentAt = (path: string) => {
@@ -93,6 +101,8 @@ export function merge(
         ...freshOf(copy.path).last,
         ...{ blob: null, text: null },
         approved: approvedNextTo(copy, null),
+        // That's the text that it still has, here and once it's back somewhere else.
+        heading: approvedHeadingOf(copy),
       });
     }
   }

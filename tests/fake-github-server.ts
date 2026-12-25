@@ -409,7 +409,8 @@ export function startFakeGithub() {
             !CLI_REPO.endsWith(`/${name}`) &&
             !data.installedRepos.some((each) => each.name === name),
         );
-        if (isMore || isElsewhere) {
+        const isGone = limits?.repository_ids?.some((id) => !repos.has(id));
+        if (isMore || isElsewhere || isGone) {
           return json({ message: "SECRET-DETAIL" }, 422);
         }
         const token = `ghs_${randomBytes(20).toString("hex")}`;

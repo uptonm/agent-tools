@@ -1,7 +1,7 @@
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../client";
-import { parseRepo } from "../refs";
+import { contentsPath, parseRepo } from "../refs";
 import { queryError } from "../responses";
 import { findSha } from "./file";
 import { getRepo } from "./get-repo";
@@ -54,6 +54,32 @@ export async function readHead(
       findSha(client, asked, undefined),
     ]);
   return { repo, branch, commit };
+}
+
+/**
+ * Whether a new file can be there at this commit. It can't when anything is in
+ * its place, such as a link to another file, and neither when what should be a
+ * folder around it is something else. A commit would replace that.
+ */
+export async function isFree(
+  client: GithubClient,
+  { repo: repoName, commit }: Head,
+  path: string,
+): Promise<boolean> {
+  const repo = parseRepo(repoName);
+  const parts = path.split("/");
+  const found = await Promise.all(
+    parts.map((_, index) => {
+      const at = parts.slice(0, index + 1).join("/");
+      return client.find({
+        path: `${contentsPath(repo, at)}?ref=${commit}`,
+        what: `${at} in ${repoName}`,
+        response: z.union([z.array(z.unknown()), z.object({})]),
+      });
+    }),
+  );
+  const isThere = found.pop() !== undefined;
+  return !isThere && found.every((each) => !each || Array.isArray(each));
 }
 
 /**

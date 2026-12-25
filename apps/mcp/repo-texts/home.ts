@@ -11,7 +11,7 @@ import { note } from "../server/note";
 import type { Home } from "../suggestions/home";
 import { noteApproved } from "./approve";
 import { readPlace } from "./place";
-import { openFile, openRepo, saveInRepo } from "./save";
+import { catchUp, openFile, openRepo, saveInRepo } from "./save";
 import { approvedHeading, commitTitle } from "./title";
 
 /** GitHub's clock and the database's may differ. */
@@ -109,14 +109,18 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       // A look was faster, so there's something newer to read already.
       if (commit !== version) return false;
       const isSaved = await saveInRepo(shelf, at, {
-        ...{ onto: version, text, change, isProposed },
+        ...{ onto: version, text, change, isProposed, isNew: !copy?.blob },
         title: copy?.blob
           ? commitTitle("Change", approvedHeading(copy), noun)
           : `Add a ${noun}`,
         lines: [`Suggestion: ${id}`, proofLine(shelf, at, id)],
         reason: reasonFor(id),
       });
-      if (isSaved === false) await refresh(userId, at.repoId);
+      if (isSaved === false) {
+        await catchUp(shelf, at.repoId, version, () =>
+          refresh(userId, at.repoId),
+        );
+      }
       return isSaved;
     },
   };

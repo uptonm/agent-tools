@@ -179,7 +179,8 @@ function Problems({ repos }: { repos: readonly Folder[] }) {
   const there = repos.filter(({ goneSince }) => goneSince === null);
   const failed = there.filter(({ problem }) => problem !== null);
   const unread = there.filter(
-    ({ problem, readAt }) => problem === null && readAt === null,
+    ({ problem, readAt, skippedAt }) =>
+      problem === null && (readAt === null || skippedAt !== null),
   );
   return (
     <>
@@ -197,8 +198,8 @@ function Problems({ repos }: { repos: readonly Folder[] }) {
       {unread.length > 0 && (
         <div className={styles.problem}>
           <InlineAlert tone="info">
-            {count(unread.length, "repo")} not read yet. Open this page again in
-            a minute.
+            There was no time to read {count(unread.length, "repo")} yet. Open
+            this page again in a minute.
           </InlineAlert>
         </div>
       )}

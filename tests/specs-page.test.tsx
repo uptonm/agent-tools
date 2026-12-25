@@ -358,6 +358,15 @@ test("without a spec, the list says what to do", async () => {
   expect(await seeList()).toContain("|Backups|octo/basement|");
 });
 
+test("says how many repos there was no time for", async () => {
+  await listPage();
+  expect(await seeList()).not.toContain("There was no time");
+  await database.query("update repo_folders set skipped_at = now()");
+  expect(await seeList()).toContain(
+    "There was no time to read 1 repo yet. Open this page again in a minute.",
+  );
+});
+
 test("says what couldn't be read, and shows the rest", async () => {
   await listPage();
   repo.push({ [BACKUPS]: SECOND });

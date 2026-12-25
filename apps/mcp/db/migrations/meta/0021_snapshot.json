@@ -1,5 +1,5 @@
 {
-  "id": "ab282e19-f3dc-4784-bb11-29978e83b493",
+  "id": "dddaf3c3-c95b-4aab-bef2-ee4da47b0d31",
   "prevId": "f8f05106-f0b2-4a1d-802a-d22d641cabde",
   "version": "7",
   "dialect": "postgresql",
@@ -1651,6 +1651,12 @@
         "problem": {
           "name": "problem",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "skipped_at": {
+          "name": "skipped_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
