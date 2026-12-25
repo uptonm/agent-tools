@@ -96,6 +96,7 @@
   "proxy": ["auth/clerk"],
   "public": [],
   "queue": [
+    "approvals/asked",
     "calls/tool-context",
     "clock/daily",
     "clock/job",

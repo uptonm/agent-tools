@@ -8,6 +8,7 @@ import {
   findRun,
   type Picked,
   readSettings,
+  requestOf,
   type Settings,
   type Stops,
   startPlan as savePlan,
@@ -210,6 +211,14 @@ export interface RunWords {
   readonly tries: readonly { readonly model: string; readonly words: string }[];
 }
 
+/** A run whose own words wait for the owner. One that waits for a request has that in Approvals, and no question. */
+async function asking(userId: string, about: string) {
+  const run = await findRun(userId, about);
+  return run?.state === "asks" && requestOf(run) === undefined
+    ? run
+    : undefined;
+}
+
 /**
  * A worker that waits for the owner: it asked, or it ended without a report.
  * The answer is the owner's own sentence, and it only goes to the run that's
@@ -217,8 +226,8 @@ export interface RunWords {
  */
 export const runAsks: DecisionKind<RunWords> = {
   async show({ userId, about }) {
-    const run = await findRun(userId, about);
-    if (run?.state !== "asks") return undefined;
+    const run = await asking(userId, about);
+    if (!run) return undefined;
     return {
       title: `${run.task} waits for your answer`,
       line: "Task",
@@ -231,9 +240,9 @@ export const runAsks: DecisionKind<RunWords> = {
   },
 
   async no({ userId, about, version }, wrote) {
-    const run = await findRun(userId, about);
+    const run = await asking(userId, about);
     // Answered before, or over.
-    if (run?.state !== "asks" || !run.workerRun) return undefined;
+    if (!run?.workerRun) return undefined;
     if (version !== stamp(run.id, run.question ?? ""))
       throw changedSince("What it asks");
     if (await readPause(userId)) {
@@ -334,8 +343,8 @@ export const failedTwice: DecisionKind<RunWords> = {
  */
 export const readTwice: DecisionKind<RunWords> = {
   async show({ userId, about }) {
-    const run = await findRun(userId, about);
-    if (run?.state !== "asks") return undefined;
+    const run = await asking(userId, about);
+    if (!run) return undefined;
     const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
     const tries = wrongs.map(({ model, report: words = "" }) => ({
       ...{ model, words },

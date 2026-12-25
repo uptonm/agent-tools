@@ -306,6 +306,28 @@ export async function readRequest(
   return row && openRequest(row);
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Where one of this owner's requests stands, which tool it's for and which
+ * agent asked. Nothing of what the call says or what came of it. Undefined
+ * when they have none with this ID.
+ */
+export async function findAsked(
+  userId: string,
+  id: string,
+): Promise<
+  { status: ApprovalStatus; tool: string; agentId: string } | undefined
+> {
+  if (!UUID.test(id)) return undefined;
+  const { status, tool, agentId } = approvals;
+  const [row] = await db()
+    .select({ status, tool, agentId })
+    .from(approvals)
+    .where(and(eq(approvals.id, id), eq(approvals.userId, userId)));
+  return row;
+}
+
 /** With these statuses, newest first, for as long as their values are kept. */
 export async function listRequests(
   userId: string,

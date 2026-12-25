@@ -44,6 +44,14 @@ export async function endRequests(userId: string, id: string) {
 export const ownersMerge = (commit: string | null) =>
   stamp(MERGE_YOURSELF, commit);
 
+/**
+ * A run whose own words wait for the owner, as a question in Approvals. It
+ * waits for no request any more: every change to `asks` says which of the two
+ * it is.
+ */
+export const asksOwner = (words: string) =>
+  ({ state: "asks", question: words, answer: null, lastWords: null }) as const;
+
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
 
@@ -120,8 +128,7 @@ export async function end(
  */
 export async function needsOwner(run: Run, words: string): Promise<void> {
   const { userId, id, task } = run;
-  const asks = { state: "asks", question: words, answer: null } as const;
-  if (!(await changeRun(run, ["works", "asks"], asks))) return;
+  if (!(await changeRun(run, ["works", "asks"], asksOwner(words)))) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },
     notice: { title: `Question: ${task}`, text: "Its worker waits for you." },

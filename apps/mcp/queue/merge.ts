@@ -30,6 +30,7 @@ import { notify } from "../notify/notify";
 import { workersOf } from "../workers";
 import { hubOf, repoOf } from "./github";
 import {
+  asksOwner,
   CLEAR_NO,
   end,
   isHeld,
@@ -97,7 +98,7 @@ async function carryOut(author: Run, reader: Run, now: Date): Promise<void> {
   const told = (await wrongsOf(author)).filter(({ toldAt }) => toldAt !== null);
   const asks = (told.length + 1) % MOST_TRIES === 0;
   const next: RunChange = asks
-    ? { state: "asks", question: words, answer: null }
+    ? asksOwner(words)
     : { state: "works", heardAt: now, toldAt: null };
   if (!(await changeRun(author, ["read"], next))) return;
   if (asks) {

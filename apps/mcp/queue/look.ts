@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ToolError } from "@agent-tools/internal";
+import { NotSure, ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
+import { askedOf } from "../approvals/asked";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
 import { jobIsDue } from "../clock/tell";
@@ -26,9 +27,11 @@ import {
   type RunState,
   readSettings,
   removeRun,
+  requestOf,
   saveSettings,
   stopping,
   takeBack,
+  waitingFor,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
@@ -60,8 +63,10 @@ import {
 } from "./runs";
 import { noteOnSpecs } from "./specs";
 import {
+  answered,
   couldStart,
   isBlocked,
+  NEVER,
   NEVER_MAIN,
   stamp,
   textFor,
@@ -194,6 +199,45 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
     // Somebody stopped it, and only the owner starts it again. After a reader, the next one reads.
     if (!run.reads) await takeBack(userId, issueId);
     await end(run, "stopped", now);
+  }
+}
+
+/**
+ * A worker that waits for the owner's answer to a call of its own hears that
+ * they answered, or that the request ended without them. The words are ours:
+ * the tool's name, yes or no, and how to get what came of it. Never that
+ * itself. Only the run that named the request is written to, and only while
+ * it still waits for it. The run changes first and in one step, so two looks
+ * at once write once. Nothing is written while the owner's agents are paused.
+ *
+ * It goes on even when every place is taken by now: its folder and its thread
+ * are there. So for a while there can be one worker more than the owner set,
+ * and nothing new starts until that's over.
+ */
+async function lookAtRequest(run: Run, request: string, now: Date) {
+  const { userId, workerRun } = run;
+  if (!workerRun) return;
+  const text = answered(await askedOf(userId, request), request);
+  if (!text || (await readPause(userId))) return;
+  const waits = waitingFor(request);
+  const going = { state: "works", heardAt: now, toldAt: null } as const;
+  if (!(await changeRun(run, ["asks"], { ...going, lastWords: null }, waits))) {
+    return;
+  }
+  try {
+    const never = run.reads ? NEVER : NEVER_MAIN;
+    await workersOf(userId).write(workerRun, `${text}\n\n${never}`);
+  } catch (error) {
+    const works = { ...run, state: "works" } as const;
+    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+      // Its worker is gone for good. A failed try, and after a reader, the next one reads.
+      const report = "Its worker was gone when the owner had answered.";
+      await end(works, run.reads ? "stopped" : "failed", now, { report });
+    } else if (!(error instanceof NotSure)) {
+      // The next look writes it again. When nobody knows whether it arrived, twice would arrive twice.
+      await changeRun(works, ["works"], { state: "asks", lastWords: waits });
+      throw error;
+    }
   }
 }
 
@@ -380,6 +424,8 @@ export async function look(userId: string, now: Date): Promise<void> {
         listed.state === "read" && (await findRun(userId, listed.id));
       const run = read || listed;
       if (run.state === "works") await lookAtWorker(run, now);
+      const request = requestOf(run);
+      if (request !== undefined) await lookAtRequest(run, request, now);
       if (run.state === "landing") await lookAtLanding(run, now);
       if (run.state === "merged") await lookAtMain(run, now);
       if (run.state === "reverting") await lookAtRevert(run, now);
@@ -445,8 +491,8 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
 
 /**
  * The net, every 15 minutes while a run has or waits for a worker, a reader,
- * a merge, the main branch's checks or a revert, or a yes is left that could
- * start something. Two starts can take longer than a job has, so the look
+ * a merge, the main branch's checks, a revert or the owner's answer to a call
+ * of its worker, or a yes is left that could start something. Two starts can take longer than a job has, so the look
  * goes on after the job is done.
  */
 export const queueJob: Job = {

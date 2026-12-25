@@ -16,9 +16,10 @@ import {
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
+import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
-import { MOST_TEXT, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
+import { MOST_TEXT, NEVER, NEVER_MAIN, taskOf } from "../apps/mcp/queue/text";
 import type { NotAsApproved } from "../apps/mcp/repo-texts/for-agents";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
@@ -190,6 +191,8 @@ async function loadApp() {
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { saveConnection } = await import("../apps/mcp/db/connections");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const requests = await import("../apps/mcp/approvals/decide");
+  const { readRequest } = await import("../apps/mcp/db/approvals");
   const { answer } = await import("../apps/mcp/decisions/decide");
   const { findDecision } = await import("../apps/mcp/decisions/look");
   const { look, queueJob, dailyLook } = await import("../apps/mcp/queue/look");
@@ -202,7 +205,7 @@ async function loadApp() {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{ changeFields, saveConnection, callTool, answer, findDecision },
     ...{ look, queueJob, dailyLook, askToStart, ownToolboxes, savePlan },
-    patience,
+    ...{ patience, requests, readRequest },
   };
 }
 
@@ -261,7 +264,7 @@ beforeEach(async () => {
   pretend = pretendWorkers();
   for (const table of [
     ...["runs", "tasks", "queue_settings", "decisions", "pauses"],
-    "activity",
+    ...["activity", "approvals"],
   ]) {
     await database.query(`delete from ${table}`);
   }
@@ -869,6 +872,7 @@ test("one yes starts the plan: two at once, in Linear's order, each with the ver
     `report --run ${run.id} --is done --pull-request https://${IN_REPO}/pull/NUMBER --words - --confirm`,
     `report --run ${run.id} --is failed --words - --confirm`,
     `report --run ${run.id} --is question --words - --confirm`,
+    `report --run ${run.id} --is waiting --request REQUEST --confirm`,
     `add-task --run ${run.id} --title "A FEW WORDS" --description - --confirm`,
   ]) {
     expect(job?.text).toContain(`: agent-tools tasks ${command}\n`);
@@ -1940,6 +1944,248 @@ test("an answer only counts for the question that the owner saw, and none is wri
   await app.runAsks.no?.(second, "No.");
   await settle();
   expect(written()).toEqual([`The owner answered:\n\nNo.\n\n${NEVER_MAIN}`]);
+});
+
+// A worker's own call that waits for the owner's yes in Approvals.
+
+/** A call of Muse's that the owner has to approve first, and its request's ID. Each needs other inputs: the same call makes no second request. */
+async function callThatWaits(repo = REPO) {
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "ask"));
+  const waits = await asMuse(ASK, { plan: "Twin", repo });
+  expect(errorOf(waits)).toBe("approval_required");
+  const message = waits.ok ? "" : waits.error.message;
+  const [, request = ""] = message.match(/request "([^"]+)"/) ?? [];
+  return request;
+}
+
+/** The owner's yes on the request's page, to what it shows right now. */
+async function approveIt(request: string) {
+  const saved = await app.readRequest(OWNER, request);
+  const shown = saved && (await app.requests.describeRequest(saved));
+  const { seen = "" } = shown ?? {};
+  const { status } = await app.requests.approve(OWNER, request, seen);
+  await settle();
+  return status;
+}
+
+const waitsFor = (run: string, request: string) => ({
+  ...{ run, is: "waiting", request },
+});
+const CALL = "your call of tasks_ask_to_start";
+const SAID_NO = `The owner said no to ${CALL}. It didn't run. Don't ask for the same again. Go on without it, or report that the task can't be done.`;
+const RAN_OUT = `The request for ${CALL} ended without the owner's answer: they didn't decide in time. It didn't run. Ask again only if it's still needed, or go on without it.`;
+
+test("a worker that waits for the owner's yes to a call of its own hears their answer: only the run that named the request, once, and in the queue's own words", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  issue("In the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const [asking, other] = [await runOf(gate), await runOf(fence)];
+  const request = await callThatWaits();
+  const report = await machine();
+  expect(ok(await report(REPORT, waitsFor(asking.id, request)))).toMatchObject({
+    content:
+      "Noted. Stop now: you're told where you run once the owner has answered.",
+  });
+  // It waits for the owner, its place is free, and it's no failed try. The request is all that's in Approvals.
+  expect(await statesOf()).toEqual(["asks", "works"]);
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  const { plans } = await app.overview(OWNER);
+  const standing = plans?.[0]?.tasks.map(({ task, is }) => `${task} ${is}`);
+  expect(standing).toContain(`${gate.identifier} asks`);
+  // No tool shows which request a run waits for.
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "allow"));
+  expect(JSON.stringify(ok(await asMuse(LIST)))).not.toContain(request);
+  // Its worker stopped, as it was told. That's no question to the owner, and nothing is written while they haven't answered.
+  pretend.set(asking.workerRun ?? "", { state: "done", lastMessage: "Bye." });
+  await look();
+  await look();
+  expect(await statesOf()).toEqual(["asks", "works"]);
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  expect([written(asking.id), written(other.id)]).toEqual([[], []]);
+  // The request's own notification is all that the owner got about it.
+  expect(titles.filter((title) => /^(Task|Question):/.test(title))).toEqual([]);
+  // The net looks for as long as it waits: the request runs out by itself.
+  const now = new Date();
+  expect(await app.queueJob.due(now)).toEqual(now);
+  expect(await approveIt(request)).toBe("done");
+  // Two looks at once write it once.
+  await Promise.all([app.look(OWNER, now), app.look(OWNER, now)]);
+  await settle();
+  // That they approved it, which tool, and how to get what came of it. Nothing of the call, and nothing of its answer.
+  expect(written(asking.id)).toEqual([
+    `The owner approved ${CALL}, and it ran. To get its answer: agent-tools answer ${request}. If you asked through a connector, call ${ANSWER_TOOL.name} with that request. Then go on with your task.\n\n${NEVER_MAIN}`,
+  ]);
+  expect(written(other.id)).toEqual([]);
+  expect(await statesOf()).toEqual(["works", "works"]);
+  await look();
+  expect(written(asking.id)).toHaveLength(1);
+});
+
+test("a no and a request that ran out are answers too, a reader hears them as well, and one that's answered already is said to the worker right away", async () => {
+  const { task, report, author, reader } = await reported();
+  const [first, second] = [
+    await callThatWaits(),
+    await callThatWaits(`${REPO}.git`),
+  ];
+  // The author's run waits for its reader, and the reader for the owner.
+  ok(await report(REPORT, waitsFor(reader.id, first)));
+  expect(await readerOf(task)).toMatchObject({ state: "asks" });
+  await app.requests.deny(OWNER, first);
+  await look();
+  expect(written(reader.id)).toEqual([`${SAID_NO}\n\n${NEVER}`]);
+  expect(written(author.id)).toEqual([]);
+  expect(await readerOf(task)).toMatchObject({ state: "works" });
+  expect((await runOf(task)).state).toBe("read");
+  // A day went by without the owner: that ends it, and the worker goes on.
+  ok(await report(REPORT, waitsFor(reader.id, second)));
+  await database.query(
+    "update approvals set created_at = created_at - interval '25 hours' where id = $1",
+    [second],
+  );
+  await look();
+  expect(written(reader.id)).toEqual([
+    `${SAID_NO}\n\n${NEVER}`,
+    `${RAN_OUT}\n\n${NEVER}`,
+  ]);
+  // It reports one that's over: it hears that as the answer to its report, and nothing is written to it.
+  const late = ok(await report(REPORT, waitsFor(reader.id, first)));
+  expect(late).toMatchObject({ content: `${SAID_NO}\n\n${NEVER}` });
+  expect(await readerOf(task)).toMatchObject({ state: "works" });
+  await look();
+  expect(written(reader.id)).toHaveLength(2);
+});
+
+test("only the owner's own request counts, and a run is only written to while it's open and still waits for that request", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  const yard = issue("Sweep the yard");
+  await app.saveSettings(OWNER, { workers: 3 });
+  expect(await startPlan()).toBe("done");
+  const [over, asks] = [await runOf(gate), await runOf(fence)];
+  const stopped = await runOf(yard);
+  const request = await callThatWaits();
+  const report = await machine();
+  // A request that nobody made, somebody else's, and a report that says more than which request.
+  const unknown = waitsFor(over.id, randomUUID());
+  expect(errorOf(await report(REPORT, unknown))).toBe("not_found");
+  await database.query("update approvals set user_id = 'user_somebody_else'");
+  const theirs = await report(REPORT, waitsFor(over.id, request));
+  expect(errorOf(theirs)).toBe("not_found");
+  await database.query("update approvals set user_id = $1", [OWNER]);
+  for (const wrong of [
+    { run: over.id, is: "waiting" },
+    { ...waitsFor(over.id, request), words: "Please." },
+    { ...waitsFor(over.id, request), pullRequest: pull(4) },
+    { run: over.id, is: "done", words: "Done.", request },
+    { run: over.id, is: "question" },
+  ]) {
+    expect(errorOf(await report(REPORT, wrong))).toBe("invalid_input");
+  }
+  expect(await statesOf()).toEqual(["works", "works", "works"]);
+  // Three runs wait for the same request. One reports that it failed, one asks the owner something, and the owner stops one.
+  for (const { id } of [over, asks, stopped]) {
+    ok(await report(REPORT, waitsFor(id, request)));
+  }
+  expect(await statesOf()).toEqual(["asks", "asks", "asks"]);
+  ok(await report(REPORT, { run: over.id, is: "failed", words: "No." }));
+  const question = { run: asks.id, is: "question", words: "Blue or green?" };
+  ok(await report(REPORT, question));
+  await app.stopRun(OWNER, stopped.id);
+  await app.requests.deny(OWNER, request);
+  await look();
+  expect([over, asks, stopped].map(({ id }) => written(id))).toEqual([
+    [],
+    [],
+    [],
+  ]);
+  // The question still waits for the owner, as a question.
+  const [asked] = await waiting(RUN_ASKS);
+  expect(asked?.about).toBe(asks.id);
+  expect((await decisionOf(asked?.id)).shown.title).toBe(
+    `${fence.identifier} waits for your answer`,
+  );
+  // And the other way round: a run that asked something went on, and waits for a request now. Its question is none any more.
+  const next = await callThatWaits(`${REPO}.git`);
+  ok(await report(REPORT, waitsFor(asks.id, next)));
+  expect(await waiting(RUN_ASKS)).toEqual([]);
+  const press = { userId: OWNER, id: asked?.id ?? "", about: asks.id };
+  await app.runAsks.no?.({ ...press, version: "" }, "Blue.");
+  expect(written(asks.id)).toEqual([]);
+  expect((await runOf(fence)).state).toBe("asks");
+  // A look that still has the request from before can't let it go on: the run waits for another one by now.
+  const earlier = app.waitingFor(request);
+  const going = { state: "works" } as const;
+  expect(await app.changeRun(asks, ["asks"], going, earlier)).toBe(false);
+  expect((await runOf(fence)).state).toBe("asks");
+});
+
+test("the net looks for as long as a run waits for a request, which runs out by itself, and not for one that asked a question", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const now = new Date();
+  ok(await report(REPORT, { run: run.id, is: "question", words: "Blue?" }));
+  expect(await app.queueJob.due(now)).toBeNull();
+  ok(await report(REPORT, waitsFor(run.id, await callThatWaits())));
+  expect(await app.queueJob.due(now)).toEqual(now);
+});
+
+test("an answer that comes while the agents are paused, while every place is taken, or to a worker that can't be written to", async () => {
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  const yard = issue("Sweep the yard");
+  await app.saveSettings(OWNER, { workers: 1 });
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const first = await callThatWaits();
+  const second = await callThatWaits(`${REPO}.git`);
+  const third = await callThatWaits(`https://github.com/${REPO}`);
+  // Its place is free while it waits, so the next task starts.
+  ok(await report(REPORT, waitsFor(run.id, first)));
+  expect(await statesOf()).toEqual(["asks", "works"]);
+  // Nothing is written while the owner's agents are paused. It's written once they go on.
+  await app.pauseAgents(OWNER);
+  await app.requests.deny(OWNER, first);
+  await look();
+  expect([written(run.id), await statesOf()]).toEqual([[], ["asks", "works"]]);
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(written(run.id)).toEqual([`${SAID_NO}\n\n${NEVER_MAIN}`]);
+  // It goes on though the one place is taken: one worker more than the owner set, and nothing new starts until that's over.
+  expect(await statesOf()).toEqual(["works", "works"]);
+  ok(await report(REPORT, { run: run.id, is: "failed", words: "No." }));
+  expect(await statesOf()).toEqual(["failed", "works"]);
+  expect(stateOf(yard)).toBe("unstarted");
+  // An answer that got lost on the way: nobody knows whether it arrived, so it's never written twice.
+  const other = await runOf(fence);
+  ok(await report(REPORT, waitsFor(other.id, second)));
+  await app.requests.deny(OWNER, second);
+  pretend.state.losesAnswers = true;
+  await look();
+  pretend.state.losesAnswers = false;
+  await look();
+  expect(written(other.id)).toHaveLength(1);
+  expect((await runOf(fence)).state).toBe("works");
+  // One that couldn't be written is written by the next look.
+  ok(await report(REPORT, waitsFor(other.id, third)));
+  await app.requests.deny(OWNER, third);
+  const { write } = pretend.workers;
+  const refuse = (code: "upstream" | "not_found") => {
+    pretend.workers.write = async () => {
+      throw new ToolError(code, "No.");
+    };
+  };
+  refuse("upstream");
+  await look();
+  expect(await runOf(fence)).toMatchObject({ state: "asks" });
+  // And a worker that's gone for good is a failed try, so its task goes on.
+  refuse("not_found");
+  await look();
+  pretend.workers.write = write;
+  expect(await firstOf(fence)).toMatchObject({
+    state: "failed",
+    report: "Its worker was gone when the owner had answered.",
+  });
 });
 
 test("a plan that's taken out keeps no yes, ends its runs without a worker, and takes no new tasks", async () => {
