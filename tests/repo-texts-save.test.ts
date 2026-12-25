@@ -1826,7 +1826,7 @@ test("a name that the owner never approved is nobody's title", async () => {
   await suggest(NIGHTLY, LONGER);
   const [first, second] = await requests();
   expect(first).toMatchObject({
-    title: `Suggestion: a spec in octo/basement: “${path}”`,
+    title: `Approval: a spec in octo/basement: “${path}”`,
     shown: {
       title: "Change a spec in octo/basement",
       details: { theirName: path },

@@ -222,7 +222,7 @@ export function suggestionsFor(home: Home) {
     const isNew = change.before === undefined;
     const { ours, theirs } = await nameOf(userId, place, isNew);
     const notice = {
-      title: `Suggestion: ${ours}`,
+      title: `Approval: ${ours}`,
       from: agentName,
       text: isNew ? "suggests a new one." : "suggests a change.",
     };

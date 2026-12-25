@@ -272,7 +272,7 @@ test("the owner answers on the page, and hears of it once", async () => {
   }
   await Bun.sleep(100);
   expect(phone.shown()).toMatchObject([
-    { title: "Suggestion: Backups", body: "“Atlas” suggests a change." },
+    { title: "Approval: Backups", body: "“Atlas” suggests a change." },
   ]);
   expect(await app.countWaiting(OWNER)).toBe(1);
   expect((await open()).can).toMatchObject({
@@ -1331,10 +1331,10 @@ test("the name of a new text is the agent's, and never in our words", async () =
     await Bun.sleep(20);
   }
   expect(phone.shown()).toMatchObject([
-    { title: "Suggestion: new spec", body: "“Atlas” suggests a new one." },
+    { title: "Approval: new spec", body: "“Atlas” suggests a new one." },
   ]);
   const { title, shown } = await open();
-  expect(title).toBe(`Suggestion: new spec: “${name}”`);
+  expect(title).toBe(`Approval: new spec: “${name}”`);
   expect(shown).toMatchObject({
     title: "Add a new spec",
     details: { theirName: name },
@@ -1370,7 +1370,7 @@ test("a new text doesn't get the name that the owner knew an old one by", async 
   home.put(PLACE, undefined);
   await suggest(await addAgent("Atlas"), undefined, "# Backups\n\nNew.");
   expect(await open()).toMatchObject({
-    title: "Suggestion: new spec: “Backups”",
+    title: "Approval: new spec: “Backups”",
     shown: { title: "Add a new spec", details: { theirName: "Backups" } },
   });
 });
