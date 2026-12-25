@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
 import { rerouteGithub } from "./fake-github";
-import { SETUP } from "./fake-github-changes";
+import { rules, SETUP } from "./fake-github-changes";
 import { HIDDEN_REPO, REPO, repo as repoData } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { GITHUB_CHANGES } from "./github-cases";
@@ -448,6 +448,29 @@ test("a file shows the lines that change, and only replaces the one it showed", 
     expect(await errorOf("write_file", { ...onBranch, ...wrong })).toContain(
       reason,
     );
+  }
+});
+
+test("a file only goes onto a default branch whose rules take a single commit", async () => {
+  const input = { path: "docs/new.md", content: "New\n", message: "Add it" };
+  try {
+    for (const type of ["pull_request", "update", "required_status_checks"]) {
+      rules.main = ["deletion", type];
+      expect(await errorOf(ON_MAIN, input)).toBe(
+        `invalid_input: A rule of ${REPO} keeps single commits off main: ${type}. Use github_write_file on another branch, and a pull request.`,
+      );
+    }
+    // Not even one that GitHub thinks of later.
+    rules.main = ["something_new"];
+    expect(await errorOf(ON_MAIN, input)).toContain("something_new");
+    const onBranch = { ...input, branch: "feature/x" };
+    const { made } = await change("write_file", onBranch);
+    expect(made).toHaveLength(1);
+
+    rules.main = ["deletion", "non_fast_forward"];
+    expect((await change(ON_MAIN, input)).made).toHaveLength(1);
+  } finally {
+    delete rules.main;
   }
 });
 

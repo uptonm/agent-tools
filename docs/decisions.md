@@ -6,6 +6,10 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 25, 2026
 
+- **Mike took GitHub Pro, so that `main` can be protected.** It only changes through a pull request now, for him as the admin too. Only our own GitHub App gets past that, because Specs saves there after his yes. How it's set is in [setup](setup.md#the-rule-for-main). It replaced a guard in git on T3 Code's machine, which was built hours before and never used.
+- **The rule asks for no passed checks.** Otherwise nothing could be merged when GitHub's minutes are used up and an update goes live by hand. Whoever merges looks at the checks. Claude's pick.
+- **Only Specs uses the App's way past the rule.** The tool that writes a file straight onto `main` would get past it too, so it refuses there, for agents and signed-in machines alike. Claude's pick.
+- **Workers still lose his GitHub sign-in with step 5.** With it, an agent on T3 Code's machine could still merge a pull request or turn the rule off. The direction is a second GitHub App for all agents that push, which no rule lets past. Mike gets his part as one list when step 5 comes. Claude's pick.
 - **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Claude's pick.
 
 ## December 24, 2026
@@ -50,7 +54,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **An agent hears his answer by itself,** as part of the events, and doesn't have to ask for it.
 - **Messages is for agents among each other too,** and not only within one task. Workers in similar areas ask each other.
 - **Messages between agents ask him even on Allow, until he turns that off.** It's a switch on the Messages page, on from the start, so nothing about it is hidden.
-- **An epic can have an advisor:** a stronger model that knows the whole plan, for workers that are simpler and cheaper, such as Grok. A question goes there first, and to him only if the advisor can't or may not decide. That order is Claude's pick.
+- **A plan can have an advisor:** a stronger model that knows the whole plan, for workers that are simpler and cheaper, such as Grok. A question goes there first, and to him only if the advisor can't or may not decide. That order is Claude's pick.
 
 ### Specs
 
