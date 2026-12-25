@@ -231,7 +231,7 @@ test("an agent with Reads sees the specs of every repo, though GitHub is off for
     path: BACKUPS,
     status: "approved",
     changedAt: "2026-12-01T00:02:00.000Z",
-    changedBy: "dana-dev",
+    authorInCommit: "dana-dev",
   } as never);
   expect(specs.map((spec) => spec.spec)).toContain(
     `${recipes.id}/docs/specs/bread.md`,
@@ -297,7 +297,7 @@ test("a changed spec has both texts, until the owner accepts the change", async 
     status: "changed",
     approvedText: FIRST,
     repoText: SECOND,
-    changedBy: "dana-dev",
+    authorInCommit: "dana-dev",
   });
   // What isn't approved is on top.
   expect(inShort(await listSpecs())).toEqual([
@@ -373,7 +373,7 @@ test("a spec that somebody deleted still counts, until the owner accepts that", 
       path: BACKUPS,
       title: "Backups",
       status: "deleted",
-      changedBy: "dana-dev",
+      authorInCommit: "dana-dev",
     },
     { path: PHOTOS, status: "approved" },
   ]);

@@ -56,8 +56,9 @@ async function loadApp() {
   const connections = await import("../apps/mcp/db/connections");
   const { withdrawEmpty } = await import("../apps/mcp/suggestions/withdraw");
   const { branchFor, proofOf } = await import("../apps/mcp/db/repo-texts");
+  const { tidySuggestions } = await import("../apps/mcp/db/suggestions");
   return {
-    ...{ branchFor, proofOf },
+    ...{ branchFor, proofOf, tidySuggestions },
     ...specs,
     ...read,
     ...look,
@@ -698,8 +699,8 @@ test("a commit that GitHub refuses once is made a moment later", async () => {
 const ownBranch = () => [...repo.branches.keys()].at(-1);
 const textOn = (branch = "") =>
   repo.branches.get(branch)?.at(-1)?.files.get(BACKUPS)?.bytes.toString();
-const pushTo = (branch = "", text = "Theirs.\n") =>
-  repo.push({ [BACKUPS]: text }, { by: "atlas" }, repo.branches.get(branch));
+const pushTo = (branch = "", text = "Theirs.\n", path = BACKUPS) =>
+  repo.push({ [path]: text }, { by: "atlas" }, repo.branches.get(branch));
 
 /** Everything about the only pull request is as the owner approved it. */
 function expectApproved(text = SECOND) {
@@ -900,9 +901,13 @@ test("each part of a pull request that isn't as approved is put right", async ()
     const last = repo.branches.get(branch)?.at(-1)?.sha ?? "";
     pull.body = pull.body.replace(/commit \w+/, `commit ${last}`);
   };
-  const put1 = (files: Record<string, string>, message = approved.message) => {
+  const put1 = (
+    files: Record<string, string>,
+    message = approved.message,
+    other?: string,
+  ) => {
     repo.branches.set(branch, repo.upTo(repo.last?.sha ?? ""));
-    repo.push(files, { message }, repo.branches.get(branch));
+    repo.push(files, { message, other }, repo.branches.get(branch));
     renamed();
   };
   const spoil: (() => void)[] = [
@@ -915,6 +920,8 @@ test("each part of a pull request that isn't as approved is put right", async ()
     () => put1({ [BACKUPS]: `${FIRST}More.\n` }),
     () => put1({ [BACKUPS]: FIRST, "docs/more.md": "Theirs.\n" }),
     () => put1({ [BACKUPS]: FIRST }, "Something else"),
+    // The same file, and with it whatever is on another branch.
+    () => put1({ [BACKUPS]: FIRST }, approved.message, "0".repeat(40)),
     // The same file, after a commit that nobody has approved.
     () => {
       put1({ "docs/more.md": "Theirs.\n" });
@@ -933,6 +940,7 @@ test("each part of a pull request that isn't as approved is put right", async ()
       -2,
     );
     expect(others).toEqual([]);
+    expect(last?.other).toBeUndefined();
     expect(parent?.sha).toBe(repo.last?.sha);
     expect(last?.message).toBe("Put back Backups");
     expect(last?.files.get(BACKUPS)?.bytes.toString()).toBe(FIRST);
@@ -1225,19 +1233,373 @@ test("a pull request that the owner closes ends it, and the daily look finds tha
   repo.close();
   await lookAgain();
   await app.lookAtSpecs(OWNER, { isThorough: true });
-  fake.asked.length = 0;
   // Until its agent has heard it, the same one again is no new question.
   expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "closed" });
   expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
     ...{ status: "closed", link: repo.pulls[0]?.html_url },
     message: expect.stringContaining("closed and not merged"),
   });
-  expect(fake.asked).toEqual([]);
   expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "waiting" });
   // The owner's yes to that one is a new one.
   await sayYes();
   expect(repo.pulls).toHaveLength(2);
   expect(repo.pulls[1]?.head).not.toBe(repo.pulls[0]?.head ?? "");
+});
+
+test("one whose pull request was closed is never saved another way", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  const [request] = await requests();
+  await sayYes();
+  repo.close();
+  repo.isProtected = false;
+  // The same yes again, whatever is noted about it by then.
+  for (const status of ["saving", "proposed", "closed"]) {
+    await database.query("update suggestions set status = $1", [status]);
+    const asked = { userId: OWNER, id: request?.id ?? "", about: "" };
+    const { rows } = await database.query("select request from suggestions");
+    const again = { ...asked, about: rows[0].request, version: suggested.id };
+    expect(await app.specs.decision.yes(again)).toMatchObject({
+      link: repo.pulls[0]?.html_url,
+    });
+    expect(commits()).toEqual([]);
+    expect(repo.pulls).toHaveLength(1);
+    // What's noted as over is only said again.
+    if (status === "saving") await closedAt(suggested);
+  }
+});
+
+test("a look that's under way doesn't go on from what was approved before", async () => {
+  repo.isProtected = true;
+  await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  repo.merge();
+  repo.push({ [BACKUPS]: null });
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  // GitHub doesn't say what came of the pull request.
+  fake.repos.before = (path) =>
+    path.endsWith("/pulls") ? new Response("{}", { status: 502 }) : undefined;
+  await lookAgain();
+  expect(quiet).toHaveBeenCalled();
+  quiet.mockClear();
+  // It's back somewhere else, as it was before. So it has moved, until
+  // somebody finds out that the owner has approved another text by now.
+  const moved = "docs/specs/moved.md";
+  repo.push({ [moved]: FIRST });
+  let isUnderWay = false;
+  fake.repos.before = async (path) => {
+    if (isUnderWay || !path.endsWith("/commits")) return undefined;
+    isUnderWay = true;
+    await app.specs.textsChanged(OWNER, () => true);
+    return undefined;
+  };
+  await lookAgain();
+  expect(isUnderWay).toBe(true);
+  expect(quiet).not.toHaveBeenCalled();
+  quiet.mockRestore();
+  const { rows } = await database.query("select problem from repo_folders");
+  expect(rows).toEqual([{ problem: null }]);
+  await lookAgain();
+  expect(await open(moved)).toMatchObject({ mark: "new", text: FIRST });
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ mark: "deleted", approved: SECOND },
+  });
+});
+
+/** It's over for the agent, and the site may still learn something about it. */
+const closedAt = async ({ id }: { id: string }) => {
+  const { rows } = await database.query(
+    "select status, changed_at from suggestions where id = $1",
+    [id],
+  );
+  expect(rows).toMatchObject([{ status: "closed" }]);
+  return rows[0].changed_at as Date;
+};
+
+test("a pull request that's opened again is looked for again, and counts once it's merged", async () => {
+  repo.isProtected = true;
+  const nightly = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  const [first] = repo.pulls;
+  // Its agent closes it, and asks at once.
+  repo.close();
+  await tenMinutesLater();
+  expect(await statusOf(nightly)).toBe("closed");
+  const since = await closedAt(nightly);
+  await app.lookAtSpecs(OWNER, { isThorough: true });
+  await tenMinutesLater();
+  expect(await statusOf(nightly)).toBe("closed");
+  // Nothing puts off that it's tidied away.
+  expect(await closedAt(nightly)).toEqual(since);
+
+  // It waits again, for as long as it takes.
+  repo.reopen(first);
+  await tenMinutesLater();
+  expect(await app.specs.outcome(atlas.agentId, nightly.id)).toMatchObject({
+    ...{ status: "proposed", link: first?.html_url },
+  });
+  repo.close(first);
+  await app.lookAtSpecs(OWNER, { isThorough: true });
+  expect(await statusOf(nightly)).toBe("closed");
+
+  // The owner opens it again and merges it, before anybody looks.
+  repo.reopen(first);
+  repo.merge(first);
+  await lookAgain();
+  expect(await statusOf(nightly)).toBe("saved");
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: SECOND, approved: undefined, mark: undefined },
+  });
+
+  // Another one with something else in it by then.
+  const weekly = await suggest(WEEKLY, FOREVER);
+  await sayYes();
+  repo.close();
+  await app.lookAtSpecs(OWNER, { isThorough: true });
+  await closedAt(weekly);
+  repo.reopen();
+  pushTo(ownBranch());
+  repo.merge();
+  await lookAgain();
+  expect(await statusOf(weekly)).toBe("reworded");
+});
+
+test("one that waits in a pull request is never tidied away, and one that was closed is", async () => {
+  repo.isProtected = true;
+  const nightly = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  const [first] = repo.pulls;
+  const weekly = await suggest(WEEKLY, FOREVER);
+  await sayYes();
+  repo.close();
+  expect(await statusOf(weekly)).toBe("closed");
+  const daysLater = async (days: number) => {
+    await database.query(
+      "update suggestions set changed_at = changed_at - make_interval(days => $1)",
+      [days],
+    );
+    await app.tidySuggestions();
+  };
+  await daysLater(29);
+  await closedAt(weekly);
+  await daysLater(300);
+  await expect(statusOf(weekly)).rejects.toThrow("no such suggestion");
+
+  expect(await statusOf(nightly)).toBe("proposed");
+  repo.merge(first);
+  await lookAgain();
+  expect(await statusOf(nightly)).toBe("saved");
+  expect(await open(BACKUPS)).toMatchObject({ text: SECOND, mark: undefined });
+});
+
+/** From now on, the database refuses each change of one table, until this is called. */
+async function refuseChangesOf(table: string) {
+  await database.query(`
+    create or replace function refuse_for_a_test() returns trigger as $$
+    begin raise exception 'SECRET-DETAIL'; end $$ language plpgsql;
+    create trigger refuse_for_a_test before insert or update on ${table}
+      for each row execute function refuse_for_a_test();
+  `);
+  return () => database.query(`drop trigger refuse_for_a_test on ${table}`);
+}
+
+test("it's only saved here once the copy knows that it's approved", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const suggested = await suggest(NIGHTLY, LONGER);
+  let repair = async (): Promise<unknown> => undefined;
+  fake.repos.afterSaving = async () => {
+    repair = await refuseChangesOf("repo_texts");
+    return undefined;
+  };
+  await sayYes();
+  await repair();
+  // It's in the repo, and nobody could note that.
+  expect(commits()).toHaveLength(1);
+  const { rows } = await database.query("select status from suggestions");
+  expect(rows).toEqual([{ status: "saving" }]);
+
+  await lookAgain();
+  expect(await statusOf(suggested)).toBe("saved");
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: SECOND, approved: undefined, mark: undefined },
+  });
+  await goOn();
+  expect(commits()).toHaveLength(1);
+
+  // The same when nobody looks, and it's tried again.
+  const weekly = await suggest(WEEKLY, FOREVER);
+  fake.repos.afterSaving = async () => {
+    repair = await refuseChangesOf("repo_texts");
+    return undefined;
+  };
+  await sayYes();
+  await repair();
+  await goOn();
+  quiet.mockRestore();
+  expect(await statusOf(weekly)).toBe("saved");
+  expect(commits()).toHaveLength(2);
+  await lookAgain();
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: SECOND.replace(WEEKLY, FOREVER), mark: undefined },
+  });
+});
+
+const RULES = "# Rules\n\nAsk first.\n\nNever push.\n\n## More\n\nBe kind.\n";
+const LESS = RULES.replace("Never push.\n\n", "");
+
+/** The owner says yes to leaving out a paragraph, and it waits in a pull request. */
+async function leaveOut() {
+  repo.isProtected = false;
+  repo.push({ [PHOTOS]: RULES });
+  await lookAgain();
+  await app.accept(SHELF, placeOf(PHOTOS), repo.blobOf(PHOTOS) ?? null);
+  repo.isProtected = true;
+  const suggested = await suggest("Never push.", "", { path: PHOTOS });
+  await sayYes();
+  expect(await statusOf(suggested)).toBe("proposed");
+  return suggested;
+}
+
+test("what only goes is saved when nothing has come in its place", async () => {
+  // Somebody rewords it in the pull request instead.
+  const reworded = await leaveOut();
+  pushTo(ownBranch(), RULES.replace("Never push.", "Always push."), PHOTOS);
+  repo.merge();
+  await lookAgain();
+  expect(await statusOf(reworded)).toBe("reworded");
+  expect(await open(PHOTOS)).toMatchObject({
+    mark: "changed",
+    approved: RULES,
+  });
+
+  // What's next to it changes meanwhile, and that's still not in its place.
+  const left = await leaveOut();
+  const [ours, theirs] = [LESS, RULES].map((text) =>
+    text.replace("Ask first.", "Always ask first."),
+  );
+  repo.push({ [PHOTOS]: theirs ?? "" });
+  pushTo(ownBranch(), ours, PHOTOS);
+  repo.merge();
+  await lookAgain();
+  expect(await statusOf(left)).toBe("saved");
+  expect(await open(PHOTOS)).toMatchObject({
+    ...{ mark: "changed", text: ours, approved: LESS },
+  });
+});
+
+test("what comes is saved when all of it is there, also with more next to it", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  const more = SECOND.replace(LONGER, `${LONGER}\nAnd so is the weekly one.`);
+  pushTo(ownBranch(), more);
+  repo.merge();
+  await lookAgain();
+  expect(await statusOf(suggested)).toBe("saved");
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ mark: "changed", text: more, approved: SECOND },
+  });
+});
+
+test("what only goes is found when the answer got lost", async () => {
+  await suggest(`${WEEKLY}`, "");
+  fake.repos.afterSaving = () => {
+    fake.repos.before = () => new Response("Unicorn!", { status: 502 });
+    return new Response("Unicorn!", { status: 502 });
+  };
+  await sayYes();
+  fake.repos.before = undefined;
+  expect(commits()).toHaveLength(1);
+  await goOn();
+  await lookAgain();
+  const { rows } = await database.query("select status from suggestions");
+  expect(rows).toEqual([{ status: "saved" }]);
+  expect(commits()).toHaveLength(1);
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: `# Backups\n\n${NIGHTLY}\n\n`, mark: undefined },
+  });
+});
+
+test("a new spec is saved when it's all that's in the file", async () => {
+  repo.isProtected = true;
+  const path = "docs/specs/restore.md";
+  const add = async (merged: string) => {
+    const added = await suggest(undefined, "# Restore\n\nOne by one.", {
+      path,
+    });
+    await sayYes();
+    pushTo(ownBranch(), merged, path);
+    repo.merge();
+    await lookAgain();
+    const status = await statusOf(added);
+    const { mark } = (await open(path)) ?? {};
+    repo.push({ [path]: null });
+    await lookAgain();
+    await app.accept(SHELF, placeOf(path), null);
+    return { status, mark };
+  };
+  expect(await add("# Restore\n\nOne by one.\n\nOr not.\n")).toEqual({
+    ...{ status: "reworded", mark: "new" },
+  });
+  // Only the ends of its lines are others.
+  expect(await add("# Restore\r\n\r\nOne by one.\r\n")).toEqual({
+    ...{ status: "saved", mark: "changed" },
+  });
+});
+
+test("only a pull request from the site's own branch into the main one says how it went", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  const [own] = repo.pulls;
+  const head = own?.head ?? "";
+  const expectOwn = async (status: "proposed" | "closed") => {
+    await tenMinutesLater();
+    expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+      ...{ status, link: own?.html_url },
+    });
+  };
+  // Everybody can read what the branch is called, and give one in a fork that name.
+  repo.openPull({ head, base: "main", fork: repo.id + 100 });
+  repo.openPull({ head, base: "main", fork: null });
+  await expectOwn("proposed");
+  // The same branch, into another one. Merged there, it isn't in the text.
+  repo.branches.set("dev", repo.upTo(repo.last?.sha ?? ""));
+  const elsewhere = repo.openPull({ head, base: "dev" });
+  await expectOwn("proposed");
+  pushTo("dev", SECOND);
+  repo.close(elsewhere);
+  elsewhere.merged = repo.branches.get("dev")?.at(-1);
+  await expectOwn("proposed");
+  expect(await open(BACKUPS)).toMatchObject({ text: FIRST, mark: undefined });
+  repo.close(own);
+  await expectOwn("closed");
+});
+
+test("nobody makes the site look through more than 20 commits that say they're its own", async () => {
+  const suggested = await suggest(NIGHTLY, LONGER);
+  fake.repos.afterSaving = () => {
+    fake.repos.before = () => new Response("Unicorn!", { status: 502 });
+    return new Response("Unicorn!", { status: 502 });
+  };
+  await sayYes();
+  fake.repos.before = undefined;
+  const { message = "", at } = repo.last ?? {};
+  expect(message).toMatch(/^Approval: /m);
+  const claim = (many: number) => {
+    for (let left = many; left > 0; left--) {
+      repo.push({ [BACKUPS]: `Theirs ${left}.\n` }, { at, message });
+    }
+  };
+  claim(20);
+  fake.asked.length = 0;
+  expect(await statusOf(suggested)).toBe("saving");
+  const files = fake.asked.filter((path) => path.includes("/contents/"));
+  expect(files).toHaveLength(20);
+  // Nothing was concluded from that, and with one less its own is found.
+  repo.commits.splice(-1);
+  await tenMinutesLater();
+  expect(await statusOf(suggested)).toBe("saved");
 });
 
 test("a pull request for putting back that was closed is opened again as a new one", async () => {
@@ -1477,6 +1839,9 @@ test("a name that the owner never approved is nobody's title", async () => {
     "Change a spec",
     "Change Backups",
   ]);
+  const seen = repo.blobOf(BACKUPS) ?? null;
+  expect(await app.putSpecBack(OWNER, placeOf(BACKUPS), seen)).toBe(true);
+  expect(repo.last?.message).toBe("Put back Backups");
 });
 
 test("the owner puts back what they approved, by what they saw", async () => {
@@ -1499,7 +1864,7 @@ test("the owner puts back what they approved, by what they saw", async () => {
   repo.push({ "docs/setup.md": "New.\n" });
   expect(await put(BACKUPS, now)).toBe(true);
   // A second press.
-  expect(await put(BACKUPS, now)).toBe(true);
+  expect(await put(BACKUPS, now)).toBe("already");
   expect(repo.textOf(BACKUPS)).toBe(FIRST);
   expect(repo.last?.message).toBe("Put back Backups");
   expect(repo.commits).toHaveLength(5);
@@ -1507,6 +1872,13 @@ test("the owner puts back what they approved, by what they saw", async () => {
     ...{ text: FIRST, mark: undefined, approved: undefined },
   });
   expect(await statusOf(nightly)).toBe("outdated");
+
+  // It's the site's own work, also when GitHub's answer gets lost.
+  repo.push({ [BACKUPS]: SECOND });
+  await lookAgain();
+  fake.repos.afterSaving = () => new Response("Unicorn!", { status: 502 });
+  expect(await put(BACKUPS, repo.blobOf(BACKUPS))).toBe(true);
+  expect(repo.textOf(BACKUPS)).toBe(FIRST);
 
   // One that was deleted comes back.
   expect(await put(PHOTOS, null)).toBe(true);

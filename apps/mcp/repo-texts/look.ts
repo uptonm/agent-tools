@@ -12,7 +12,6 @@ import {
 import { ToolError } from "@agent-tools/internal";
 import { toolContext } from "../calls/tool-context";
 import {
-  type Copy,
   type FilePlace,
   type Folder,
   giveTurnBack,
@@ -20,7 +19,6 @@ import {
   noteProblem,
   noteRepos,
   noteSkipped,
-  openApproved,
   type Shelf,
   saveFolder,
   sealText,
@@ -202,11 +200,7 @@ async function readRepo(
     if (!one) throw new Error("A file changed without the turn.");
     return one;
   };
-  const approvedHeadingOf = (copy: Copy) => {
-    const text = openApproved(turn, repo.id, copy);
-    return text === undefined ? null : headingOf(text);
-  };
-  const how = { isFirst: !isRead, freshOf, approvedHeadingOf };
+  const how = { isFirst: !isRead, freshOf };
   ifOwn(
     await saveFolder(turn, repo.id, { ...upTo, problem }, (copies) =>
       merge(copies, files, how),

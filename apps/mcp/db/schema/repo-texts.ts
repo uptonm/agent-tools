@@ -76,7 +76,7 @@ export const repoTexts = pgTable(
     blob: text("blob"),
     /** Null for a file that's gone, or that can't be shown. */
     encryptedText: text("encrypted_text"),
-    /** What the list says about it: its heading, and who changed it last. */
+    /** What the list says about it: its heading, the approved one while that's another text's, and who changed it last. */
     encryptedAbout: text("encrypted_about").notNull(),
     /** The ID of what the owner last approved. */
     approvedBlob: text("approved_blob"),

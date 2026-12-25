@@ -68,12 +68,9 @@ export function merge(
   {
     isFirst,
     freshOf,
-    approvedHeadingOf,
   }: {
     readonly isFirst: boolean;
     readonly freshOf: (path: string) => Fresh;
-    /** The heading of what the owner approved last. */
-    readonly approvedHeadingOf: (copy: Copy) => string | null;
   },
 ): Copy[] {
   const { added, changed, moved, deleted } = differences(copies, files);
@@ -99,10 +96,8 @@ export function merge(
       after.set(copy.path, {
         ...copy,
         ...freshOf(copy.path).last,
-        ...{ blob: null, text: null },
+        ...{ blob: null, text: null, heading: null },
         approved: approvedNextTo(copy, null),
-        // That's the text that it still has, here and once it's back somewhere else.
-        heading: approvedHeadingOf(copy),
       });
     }
   }
@@ -113,15 +108,18 @@ export function merge(
       ...freshOf(file.path).last,
       ...file,
       // One that was gone for a while has its text only as what was approved.
-      ...(copy.blob === null && { text: copy.approved, approved: null }),
+      ...(copy.blob === null && {
+        ...{ text: copy.approved, heading: copy.approvedHeading },
+        approved: null,
+      }),
     });
   }
   for (const file of added) {
+    const content = contentAt(file.path);
     after.set(file.path, {
-      ...freshOf(file.path).last,
-      ...contentAt(file.path),
-      ...file,
+      ...{ ...freshOf(file.path).last, ...content, ...file },
       approvedBlob: isFirst ? file.blob : null,
+      approvedHeading: isFirst ? content.heading : null,
       approved: null,
     });
   }

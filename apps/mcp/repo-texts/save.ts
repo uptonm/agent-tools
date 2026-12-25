@@ -26,7 +26,7 @@ import { note } from "../server/note";
 import type { Approved, Proposed } from "../suggestions/home";
 import { withApproved } from "./approve";
 import { approvedNextTo } from "./merge";
-import { approvedHeading, commitTitle, headingOf } from "./title";
+import { commitTitle, headingOf } from "./title";
 
 /** Not there after so many tries, although nobody pushed. Mostly a rule of the repo is against it. */
 const REFUSALS = 3;
@@ -161,6 +161,7 @@ const noteOwn = (
             text: sealText(shelf, at.repoId, blob, text),
             heading: headingOf(text),
             approvedBlob: copy?.approvedBlob ?? null,
+            approvedHeading: copy?.approvedHeading ?? null,
             approved: copy ? approvedNextTo(copy, blob) : null,
           }
         : copy;
@@ -186,6 +187,9 @@ export async function catchUp(
 /** They have approved all of it before. */
 const PUT_BACK: Approved = { isIn: () => true, addTo: (text) => text };
 
+/** "already" when it was what the owner approved before anybody did anything, such as after they accepted it on another page. */
+export type PutBack = boolean | "already" | Proposed;
+
 /**
  * Makes a file what the owner last approved, by what they saw: the ID of
  * what's in it, or null when it was deleted. False when that isn't how it is
@@ -196,11 +200,13 @@ export async function putBack(
   at: FilePlace,
   blob: string | null,
   refresh: () => Promise<void>,
-): Promise<boolean | Proposed> {
+): Promise<PutBack> {
   for (let left = TRIES; left > 0; left--) {
     const { commit, copy } = await openFile(shelf, at);
-    // Somebody was faster, such as this one a moment ago.
-    if (copy?.blob && copy.blob === copy.approvedBlob) return true;
+    if (copy?.blob && copy.blob === copy.approvedBlob) {
+      // Later, it can be what this one did itself a moment ago.
+      return left === TRIES ? "already" : true;
+    }
     if (!copy?.approvedBlob || copy.blob !== blob) return false;
     if (copy.approved === undefined) {
       throw new ToolError(
@@ -211,7 +217,7 @@ export async function putBack(
     const isBack = await saveInRepo(shelf, at, {
       ...{ onto: commit, text: copy.approved, change: PUT_BACK },
       isNew: copy.blob === null,
-      title: commitTitle("Put back", approvedHeading(copy), "text"),
+      title: commitTitle("Put back", copy.approvedHeading, "text"),
       lines: [],
       // The same for a second press, and another one after the next change.
       reason: `put back ${copy.changedIn ?? copy.approvedBlob}`,

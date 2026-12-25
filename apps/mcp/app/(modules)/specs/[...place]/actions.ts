@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwner } from "../../../../auth/clerk";
 import { accept } from "../../../../repo-texts/read";
+import type { PutBack } from "../../../../repo-texts/save";
 import { putSpecBack, specsOf } from "../../../../repo-texts/specs";
 import { attempt } from "../../../../server/attempt";
-import type { Proposed } from "../../../../suggestions/home";
 import { type Pressed, pressedOf } from "./pressed";
 
 /** Empty when the form doesn't have it. */
@@ -19,10 +19,10 @@ function textIn(form: FormData, name: string): string {
 async function press(
   form: FormData,
   what: string,
-  act: (place: string, blob: string | null) => Promise<boolean | Proposed>,
+  act: (place: string, blob: string | null) => Promise<PutBack>,
 ): Promise<Pressed> {
   const blob = textIn(form, "blob") || null;
-  let done: boolean | Proposed = false;
+  let done: PutBack = false;
   const tried = await attempt(async () => {
     done = await act(textIn(form, "place"), blob);
   }, what);

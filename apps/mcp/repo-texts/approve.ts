@@ -31,17 +31,21 @@ export function withApproved(
   const approvedBlob = blobIdOf(after);
   if (approvedBlob === copy.approvedBlob) return copy;
   if (approvedBlob === copy.blob) {
-    return { ...copy, approvedBlob, approved: null };
+    const { heading } = copy;
+    return { ...copy, approvedBlob, approvedHeading: heading, approved: null };
   }
   // It was done before, and the change would be in there twice.
   if (before !== undefined && isIn(before)) return copy;
-  const approved = sealText(shelf, repoId, approvedBlob, after);
-  return { ...copy, approvedBlob, approved };
+  return {
+    ...{ ...copy, approvedBlob, approvedHeading: headingOf(after) },
+    approved: sealText(shelf, repoId, approvedBlob, after),
+  };
 }
 
 const NOT_THERE: Omit<Copy, "path"> = {
   ...{ blob: null, text: null, approvedBlob: null, approved: null },
-  ...{ heading: null, by: null, changedIn: null, changedAt: null },
+  ...{ heading: null, approvedHeading: null },
+  ...{ by: null, changedIn: null, changedAt: null },
 };
 
 /**
@@ -55,10 +59,6 @@ export const noteApproved = (
   at: FilePlace,
   change: Approved,
 ): Promise<void> =>
-  changeApproved(shelf, at, (copy) => {
-    if (copy) return withApproved(shelf, at.repoId, copy, change);
-    const missing = { ...NOT_THERE, path: at.path };
-    const text = change.addTo(undefined);
-    const heading = text === undefined ? null : headingOf(text);
-    return withApproved(shelf, at.repoId, { ...missing, heading }, change);
-  });
+  changeApproved(shelf, at, (copy = { ...NOT_THERE, path: at.path }) =>
+    withApproved(shelf, at.repoId, copy, change),
+  );

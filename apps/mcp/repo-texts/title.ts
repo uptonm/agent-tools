@@ -1,3 +1,4 @@
+import type { About } from "../db/repo-texts";
 import { paragraphsOf, wordsOf } from "../texts/paragraphs";
 
 const MOST_CHARACTERS = 200;
@@ -20,30 +21,21 @@ export function headingOf(text: string): string | null {
   return wordsOf(heading).slice(0, MOST_CHARACTERS) || null;
 }
 
-/** Its heading, or else the name of its file. */
+/**
+ * The heading that the owner approved, because anybody can have written another
+ * one since. One that they never approved has only its own. Without a heading,
+ * it's the name of the file.
+ */
 export const titleOf = ({
-  heading,
   path,
-}: {
-  readonly heading: string | null;
-  readonly path: string;
-}): string => heading ?? titleFromPath(path);
-
-/** The heading that the owner has approved. Anybody can have written another one since. */
-export function approvedHeading({
-  blob,
   approvedBlob,
-  text,
-  approved,
-}: {
-  readonly blob: string | null;
-  readonly approvedBlob: string | null;
-  readonly text: string | undefined;
-  readonly approved: string | undefined;
-}): string | null {
-  const own = blob === approvedBlob ? text : approved;
-  return own === undefined ? null : headingOf(own);
-}
+  heading,
+  approvedHeading,
+}: Pick<
+  About,
+  "path" | "approvedBlob" | "heading" | "approvedHeading"
+>): string =>
+  (approvedBlob === null ? heading : approvedHeading) ?? titleFromPath(path);
 
 /** The title of a commit about one text. `noun` stands for one that has no approved heading, or none of plain words. */
 export const commitTitle = (

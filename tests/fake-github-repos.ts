@@ -28,6 +28,8 @@ interface Commit {
   readonly at: Date;
   readonly message: string;
   readonly files: ReadonlyMap<string, File>;
+  /** The last commit of what else came in with it. */
+  readonly other?: string | undefined;
 }
 
 /** How a repo takes a pull request over. */
@@ -37,6 +39,8 @@ interface Pull {
   readonly number: number;
   readonly head: string;
   readonly base: string;
+  /** The ID of the fork that its branch is in. Null once that's deleted. */
+  readonly fork?: number | null;
   readonly html_url: string;
   title: string;
   body: string;
@@ -182,7 +186,7 @@ export class KeptRepo {
   /** Null deletes a file. A minute after the last push, unless it says when. */
   push(
     changes: Record<string, string | Buffer | File | null>,
-    { by = "mona", at, message = "Change" }: Partial<Commit> = {},
+    { by = "mona", at, message = "Change", other }: Partial<Commit> = {},
     commits = this.commits,
   ): string {
     const last = commits.at(-1);
@@ -200,7 +204,7 @@ export class KeptRepo {
     const time =
       at ?? new Date((last?.at.getTime() ?? Date.UTC(2026, 11, 1)) + 60_000);
     const sha = hash("commit", Buffer.from(`${this.id} ${this.#made++}`));
-    commits.push({ sha, by, at: time, message, files });
+    commits.push({ sha, by, at: time, message, files, other });
     return sha;
   }
 
@@ -351,16 +355,35 @@ export class KeptRepo {
     return files;
   }
 
-  #pullToJson({ merged, last, head, base, ...pull }: Pull) {
+  #pullToJson({ merged, last, head, base, fork = this.id, ...pull }: Pull) {
     const sha = last ?? this.branches.get(head)?.at(-1)?.sha;
     const repo = { id: this.id };
     return {
       ...pull,
       merged_at: merged?.at.toISOString() ?? null,
       merge_commit_sha: merged?.sha ?? null,
-      head: { ref: head, sha, repo },
+      head: { ref: head, sha, repo: fork === null ? null : { id: fork } },
       base: { ref: base, sha: this.last?.sha, repo },
     };
+  }
+
+  /** Somebody opens one on GitHub that the site didn't: from a fork, or into another branch. */
+  openPull(asked: Pick<Pull, "head" | "base" | "fork">): Pull {
+    const number = this.pulls.length + 1;
+    const pull: Pull = {
+      ...{ ...asked, number, title: "Theirs", body: "", state: "open" },
+      ...{ merged: undefined, last: undefined },
+      html_url: `https://github.com/${this.name}/pull/${number}`,
+    };
+    this.pulls.push(pull);
+    return pull;
+  }
+
+  /** And opens one again that was closed. */
+  reopen(pull = this.pulls.at(-1)) {
+    if (!pull) throw new Error("There's no pull request.");
+    pull.last = undefined;
+    pull.state = "open";
   }
 
   /** The owner turns one down on GitHub. */
@@ -403,7 +426,11 @@ export class KeptRepo {
     if (path === "") return json(this.toJson());
     if (!this.last) return json({ message: "SECRET-DETAIL" }, 409);
     const at = (ref: string | null) =>
-      ref ? this.commits.find(({ sha }) => sha === ref) : this.last;
+      ref
+        ? [this.commits, ...this.branches.values()]
+            .flat()
+            .find(({ sha }) => sha === ref)
+        : this.last;
 
     if (path === "commits/HEAD") return new Response(this.last.sha);
     if (path === "pulls") {
@@ -421,7 +448,9 @@ export class KeptRepo {
       return json({
         ...{ sha: commit.sha, message: commit.message },
         tree: { sha: rootOf(commit.files) },
-        parents: parent ? [{ sha: parent.sha }] : [],
+        parents: [parent?.sha, commit.other].flatMap((sha) =>
+          sha ? [{ sha }] : [],
+        ),
       });
     }
     if (path === "commits") {

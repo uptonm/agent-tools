@@ -112,9 +112,9 @@ export function Untrusted({
   );
 }
 
-/** The same for Markdown. All of it is there, so what comes after can be far below. Its links lead nowhere. */
+/** The same for Markdown in a request. All of it is there, so what comes after can be far below. */
 export const UntrustedMarkdown = ({ text }: { text: string }) => (
   <div className="untrusted markdown">
-    <Markdown text={text} isInert />
+    <Markdown text={text} isInRequest />
   </div>
 );

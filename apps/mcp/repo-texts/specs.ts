@@ -1,10 +1,9 @@
 import { type Shelf, SPECS } from "../db/repo-texts";
-import type { Proposed } from "../suggestions/home";
 import { suggestionsFor } from "../suggestions/suggestions";
 import { repoHome } from "./home";
 import { type LookOptions, look } from "./look";
 import { placeOf, readPlace } from "./place";
-import { putBack } from "./save";
+import { type PutBack, putBack } from "./save";
 
 /** Suggested changes to the specs in every repo. */
 export const specs = suggestionsFor(
@@ -49,20 +48,20 @@ export async function lookAtSpecs(
 /**
  * Makes a spec in its repo what the owner last approved, by what they saw: the
  * ID of what's in it, or null when it was deleted. Only for the owner's own
- * page. False when that isn't how it is any more, and a link when it waits in a
- * pull request.
+ * page. False when that isn't how it is any more, "already" when there was
+ * nothing to do, and a link when it waits in a pull request.
  */
 export async function putSpecBack(
   userId: string,
   place: string,
   blob: string | null,
-): Promise<boolean | Proposed> {
+): Promise<PutBack> {
   const at = readPlace(place, SPECS.folder);
   if (!at) return false;
   const isBack = await putBack(specsOf(userId), at, blob, async () => {
     await lookAtSpecs(userId, { only: at.repoId });
   });
-  if (isBack === true) {
+  if (isBack === true || isBack === "already") {
     await specs.textsChanged(userId, (each) => each === place);
   }
   return isBack;

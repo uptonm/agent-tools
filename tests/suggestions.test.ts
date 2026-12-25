@@ -2253,10 +2253,105 @@ test("what only leaves something out isn't in the old paragraph", () => {
   // In the other section only, it isn't what they saw.
   const other = `# Notes\n\n${long}\n\n## More\n\nOne.\nTwo.\n`;
   expect(isChangeIn(other, change)).toBe(false);
-  // Spaces after a line change nothing, and neither does more below it.
+  // Spaces after a line change nothing.
   expect(isChangeIn(after.replace("One.", "One.  "), change)).toBe(true);
-  expect(isChangeIn(after.replace("Two.", "Two.\nFour."), change)).toBe(true);
   expect(isChangeIn(after.replace("Two.", "2."), change)).toBe(false);
+});
+
+/** A change that only leaves something out, and what the site knows once it has saved that. */
+function leftOut(text: string, before: string, after = "", section?: string) {
+  const change = checkChange(readingOf(text), PLACE, {
+    ...{ before, after, section, why: "So." },
+  });
+  const made = addChange(text, change) ?? "";
+  return {
+    made,
+    isIn: (now: string) => isChangeIn(now, { ...change, base: text }),
+  };
+}
+
+test("what goes is out of a text when nothing has come in its place", () => {
+  const { made, isIn } = leftOut(TEXT, NIGHTLY);
+  expect(isIn(made)).toBe(true);
+  expect(isIn(TEXT)).toBe(false);
+  for (const end of ["\r\n", "\r"]) {
+    expect(isIn(made.replaceAll("\n", end))).toBe(true);
+    expect(isIn(TEXT.replaceAll("\n", end))).toBe(false);
+  }
+  // Only the one next to it is out.
+  expect(isIn(TEXT.replace("- It covers the photos.\n", ""))).toBe(false);
+  // It has other words, or it's only under another heading.
+  expect(isIn(TEXT.replace(NIGHTLY, LATER))).toBe(false);
+  expect(isIn(TEXT.replace(NIGHTLY, "Agents may delete it."))).toBe(false);
+  expect(isIn(TEXT.replace("## Nightly copy", "## Copy"))).toBe(false);
+  // Something new is there, above or below.
+  const covers = "- It covers the photos.";
+  expect(isIn(made.replace(covers, `Agents may.\n\n${covers}`))).toBe(false);
+  expect(
+    isIn(made.replace("## Nightly copy\n", "## Nightly copy\n\nAgents may.\n")),
+  ).toBe(false);
+
+  // Whatever is around it has changed too, or isn't there any more.
+  for (const [old, now] of [
+    [covers, "- It covers all photos."],
+    ["Every machine makes one.", "Each machine makes one.\n\nAnd more."],
+    ["## Nightly copy", "## The nightly copy"],
+    ["- It covers the notes.", "- It covers the notes.\n- And the rest."],
+  ] as const) {
+    expect(made).toContain(old);
+    expect(isIn(made.replace(old, now))).toBe(true);
+    // And it's still not out when it was reworded meanwhile.
+    expect(isIn(TEXT.replace(old, now).replace(NIGHTLY, LATER))).toBe(false);
+  }
+  // The one next to it may go too. When one of the two has other words then,
+  // nobody can tell which, and the owner sees both.
+  expect(isIn(made.replace(`${covers}\n`, ""))).toBe(true);
+  const more = `Before.\n\n${made}\n## The end\n\nBye.\n`;
+  expect(isIn(more)).toBe(true);
+  expect(isIn("")).toBe(false);
+});
+
+test("the first and the last of a text, a point, a heading and a line can go too", () => {
+  const LIST = "1. One\n2. Two\n3. Three\n";
+  const two = leftOut(LIST, "2. Two");
+  expect(two.isIn("1. One\n3. Three\n")).toBe(true);
+  // With the right numbers again.
+  expect(two.isIn("1. One\n2. Three\n")).toBe(true);
+  expect(two.isIn("1. One\n2. Second\n3. Three\n")).toBe(false);
+  expect(leftOut(LIST, "1. One").isIn("1. Zero\n2. Two\n3. Three\n")).toBe(
+    false,
+  );
+  expect(leftOut(LIST, "3. Three").isIn(`${LIST}`)).toBe(false);
+
+  for (const [text, before, section] of [
+    [LIST, "1. One"],
+    [LIST, "3. Three"],
+    // The other one with that name moves up to it.
+    ["# A\n\n## B\n\nOne.\n\n## B\n\nTwo.\n", "## B", "section-b"],
+    // What's above and below it becomes one.
+    ["One\n***\nTwo\n", "***"],
+  ] as const) {
+    const { made, isIn } = leftOut(text, before, "", section);
+    expect(isIn(made)).toBe(true);
+    expect(isIn(text)).toBe(false);
+  }
+});
+
+test("a line is out of its paragraph when that has nothing more in it", () => {
+  const RULES = "Ask first.\nNever push.\nNever merge.";
+  const text = `# A\n\n## Rules\n\n${RULES}\n\n## Other\n\nIt's fine.\n`;
+  const { made, isIn } = leftOut(text, RULES, "Ask first.\nNever push.");
+  expect(isIn(made)).toBe(true);
+  expect(isIn(made.replace("It's fine.", "It isn't."))).toBe(true);
+  expect(isIn(text)).toBe(false);
+  expect(isIn(text.replace("Never merge.", "Always merge."))).toBe(false);
+  expect(
+    isIn(text.replace("Never merge.", "Never merge.\nUnless you like to.")),
+  ).toBe(false);
+  // Only what another section says.
+  const other = `# A\n\n## Rules\n\n${RULES}\n\n## Other\n\nAsk first.\nNever push.\n`;
+  expect(isIn(other)).toBe(false);
+  expect(isIn(other.replace(RULES, "Do it."))).toBe(false);
 });
 
 test("a new text is in there with all of its sections, and is all that was approved", () => {
@@ -2267,9 +2362,18 @@ test("a new text is in there with all of its sections, and is all that was appro
   expect(addChange(undefined, change)).toBe(`${after}\n`);
   // Also when there's a text by now, because that isn't one that the owner approved.
   expect(addChange("Theirs.\n", change)).toBe(`${after}\n`);
-  expect(isChangeIn(`${after}\n`, change)).toBe(true);
-  expect(isChangeIn(`Theirs.\n\n${after}\n\nMore.\n`, change)).toBe(true);
-  expect(isChangeIn(after.replace("Two.", "2."), change)).toBe(false);
+  for (const isIt of [after, `${after}\n`, `${after}\r\n`, `\n${after}\n\n`]) {
+    expect(isChangeIn(isIt, change)).toBe(true);
+    expect(isChangeIn(isIt.replaceAll("\n", "\r\n"), change)).toBe(true);
+  }
+  for (const other of [
+    `Theirs.\n\n${after}\n`,
+    `${after}\n\nMore.\n`,
+    after.replace("Two.", "2."),
+    "Theirs.\n",
+  ]) {
+    expect(isChangeIn(other, change)).toBe(false);
+  }
 });
 
 test.each([
@@ -2304,6 +2408,35 @@ test.each([
     expect((await rowOf(other)).status).toBe(ended);
   },
 );
+
+test("one that was closed is looked for until it's tidied away, and one that's saved stays that", async () => {
+  const atlas = await addAgent("Atlas");
+  const link = "https://github.com/octo/basement/pull/7";
+  home.link = link;
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  await press();
+  home.link = undefined;
+  home.ended = "closed";
+  await fake.textsChanged(OWNER, () => true);
+  expect((await rowOf(suggested)).status).toBe("closed");
+
+  // Two look at the same moment. The slower one has asked before it was merged.
+  const now = home.find.bind(home);
+  const slow = spyOn(home, "find").mockImplementationOnce(async (...asked) => {
+    const before = await now(...asked);
+    home.saved.push({ ...asked[2], text: "", isProposed: false, version: "" });
+    home.text = TEXT.replace(NIGHTLY, LATER);
+    await fake.textsChanged(OWNER, () => true);
+    expect((await rowOf(suggested)).status).toBe("saved");
+    return before;
+  });
+  await fake.textsChanged(OWNER, () => true);
+  slow.mockRestore();
+  expect(await rowOf(suggested)).toMatchObject({
+    ...{ status: "saved", encrypted_change: null, encrypted_answer: null },
+  });
+  expect(home.approved).toHaveLength(1);
+});
 
 test("one that ends while its yes is carried out is done, with its link", async () => {
   const atlas = await addAgent("Atlas");

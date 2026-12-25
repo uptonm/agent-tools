@@ -54,6 +54,8 @@ export interface About {
   readonly approvedBlob: string | null;
   /** The one on top of its text. */
   readonly heading: string | null;
+  /** The one on top of what the owner last approved. */
+  readonly approvedHeading: string | null;
   /** Who changed it last. */
   readonly by: string | null;
   readonly changedIn: string | null;
@@ -141,9 +143,11 @@ const aboutColumns = {
 function toAbout(row: Pick<Row, keyof typeof aboutColumns>): About {
   const { path, blob, approvedBlob, changedIn, changedAt } = row;
   const about = openValues(aboutLabel(row, row), row.encryptedAbout);
+  const heading = about.heading ?? null;
   return {
-    ...{ path, blob, approvedBlob, changedIn, changedAt },
-    heading: about.heading ?? null,
+    ...{ path, blob, approvedBlob, changedIn, changedAt, heading },
+    approvedHeading:
+      blob === approvedBlob ? heading : (about.approvedHeading ?? null),
     by: about.by ?? null,
   };
 }
@@ -155,7 +159,8 @@ const toCopy = (row: Row): Copy => ({
 });
 
 const toRow = (shelf: Shelf, repoId: number, copy: Copy): Row => {
-  const { path, blob, approvedBlob, heading, by, changedIn, changedAt } = copy;
+  const { path, blob, approvedBlob, changedIn, changedAt } = copy;
+  const { heading, approvedHeading, by } = copy;
   return {
     ...{ userId: shelf.userId, folder: shelf.folder, repoId, path },
     ...{ blob, approvedBlob, changedIn, changedAt },
@@ -163,6 +168,8 @@ const toRow = (shelf: Shelf, repoId: number, copy: Copy): Row => {
     encryptedApproved: copy.approved,
     encryptedAbout: sealValues(aboutLabel(shelf, { repoId, path }), {
       ...(heading !== null && { heading }),
+      ...(approvedHeading !== null &&
+        blob !== approvedBlob && { approvedHeading }),
       ...(by !== null && { by }),
     }),
   };

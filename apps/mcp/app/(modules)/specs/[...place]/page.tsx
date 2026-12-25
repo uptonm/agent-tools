@@ -7,7 +7,6 @@ import { PageTitle, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { list, type Opened, open } from "../../../../repo-texts/read";
 import { specsOf } from "../../../../repo-texts/specs";
-import { approvedHeading } from "../../../../repo-texts/title";
 import { agoAfter, dayOf } from "../../../../server/time";
 import { Changes } from "../../../../texts/changes";
 import { compare, type Difference, isSame } from "../../../../texts/compare";
@@ -37,7 +36,7 @@ const find = cache(
 );
 
 /** What the owner has approved as its name. Anybody can have written another one since, or picked the file's. */
-const nameOf = (spec: Opened) => approvedHeading(spec) ?? "Spec";
+const nameOf = (spec: Opened) => spec.approvedHeading ?? "Spec";
 
 export async function generateMetadata({ params }: Props) {
   const userId = await requireOwner();
@@ -146,21 +145,39 @@ const CantBeShown = ({ spec }: { spec: Opened }) => (
   </EmptyState>
 );
 
-/** Who did it, and when. Everybody picks the name on their own commits. */
-function Who({ spec: { by, changedAt }, did }: { spec: Opened; did: string }) {
+/**
+ * What happened to it, and when. Everybody picks the name on their own commits,
+ * "You" as well. So that name has a line of its own, which says where it's from.
+ */
+function Happened({
+  spec: { by, changedAt },
+  what,
+  children,
+}: {
+  spec: Opened;
+  what: string;
+  children: ReactNode;
+}) {
   return (
     <>
-      {by ? <Name text={by} /> : "Somebody"} {did}
-      {changedAt && (
-        <time
-          dateTime={changedAt.toISOString()}
-          title={changedAt.toUTCString()}
-        >
-          {" "}
-          {whenOf(changedAt)}
-        </time>
+      <p className={styles.line}>
+        It was {what}
+        {changedAt && (
+          <time
+            dateTime={changedAt.toISOString()}
+            title={changedAt.toUTCString()}
+          >
+            {" "}
+            {whenOf(changedAt)}
+          </time>
+        )}
+        . {children}
+      </p>
+      {by && (
+        <p className={styles.line}>
+          Author in the commit: <Name text={by} />
+        </p>
       )}
-      .
     </>
   );
 }
@@ -192,21 +209,27 @@ function Why({
   if (mark === "changed") {
     return (
       <Alert title="Changed in the repo, not here">
-        <Who spec={spec} did="changed it" /> {differenceIn(difference)}
+        <Happened spec={spec} what="changed">
+          {differenceIn(difference)}
+        </Happened>
       </Alert>
     );
   }
   if (mark === "new") {
     return (
       <Alert title="New in the repo">
-        <Who spec={spec} did="added it" /> You haven't approved it yet.
+        <Happened spec={spec} what="added">
+          You haven't approved it yet.
+        </Happened>
       </Alert>
     );
   }
   return (
     mark === "deleted" && (
       <Alert title="Deleted in the repo">
-        <Who spec={spec} did="deleted it" /> This is what you last approved.
+        <Happened spec={spec} what="deleted">
+          This is what you last approved.
+        </Happened>
       </Alert>
     )
   );
@@ -234,7 +257,7 @@ function differenceIn(difference: Difference | undefined): string {
   return `${count(many, "place")} ${isOne ? "isn't" : "aren't"} as you last approved ${isOne ? "it" : "them"}.`;
 }
 
-/** Only for one with a mark, in a repo that's there. */
+/** Without a mark, there's nothing to decide, but maybe still something to say about the last press. */
 function Buttons({
   spec: { mark, repo, place, blob, text, approved },
   difference,
@@ -242,20 +265,21 @@ function Buttons({
   spec: Opened;
   difference: Difference | undefined;
 }) {
-  if (!mark || repo.goneSince) return null;
-  const canPutBack = approved !== undefined && !repo.isArchived;
+  if (repo.goneSince) return null;
+  const canPutBack = !!mark && approved !== undefined && !repo.isArchived;
   // Nobody accepts what they can't read all of.
   const isReadable =
     mark === "changed" ? difference?.missing === 0 : text !== undefined;
-  const canAccept = mark === "deleted" || isReadable;
-  if (!canPutBack && !canAccept) return null;
+  const canAccept = mark === "deleted" || (!!mark && isReadable);
   const notes = [
     canPutBack &&
       `"Put it back" ${mark === "deleted" ? "adds the file again" : "changes the file"} in ${repo.name}.`,
     approved !== undefined &&
       repo.isArchived &&
       `${repo.name} is archived, so it can't be put back.`,
-    !canAccept && "It can't be accepted here, because not all of it is shown.",
+    !!mark &&
+      !canAccept &&
+      "It can't be accepted here, because not all of it is shown.",
   ];
   return (
     <Decide

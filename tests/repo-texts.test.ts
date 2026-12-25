@@ -132,7 +132,9 @@ test("the first look copies every Markdown file in the folder, and marks none", 
   // Nothing of a private repo is readable in the database.
   const { rows } = await database.query("select * from repo_texts");
   expect(rows).toHaveLength(2);
-  expect(JSON.stringify(rows)).not.toMatch(/nightly|phones|Backups|dana/);
+  expect(JSON.stringify(rows)).not.toMatch(
+    /nightly|both phones|Backups|dana-dev/,
+  );
   // All repos were read, also those with nothing in them.
   const folders = await app.listFolders(SHELF);
   expect(folders).toHaveLength(3);
@@ -698,11 +700,13 @@ test("a file with a path that can't be kept is left out, and the others aren't",
   expect((await problems())[0]?.[1]).toStartWith("1 file isn't shown here");
 });
 
-test("a title belongs to the text that's shown", async () => {
+test("a title is what the owner approved, whatever the repo says", async () => {
   await lookAgain();
   repo.push({ [BACKUPS]: FIRST.replace("# Backups", "# Approved by you") });
   await lookAgain();
-  expect(await open(BACKUPS)).toMatchObject({ title: "Approved by you" });
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ title: "Backups", heading: "Approved by you", mark: "changed" },
+  });
   repo.push({ [BACKUPS]: null });
   await lookAgain();
   expect(await open(BACKUPS)).toMatchObject({

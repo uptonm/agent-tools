@@ -12,7 +12,7 @@ import type { Home } from "../suggestions/home";
 import { noteApproved } from "./approve";
 import { readPlace } from "./place";
 import { catchUp, openFile, openRepo, saveInRepo } from "./save";
-import { approvedHeading, commitTitle } from "./title";
+import { commitTitle } from "./title";
 
 /** GitHub's clock and the database's may differ. */
 const CLOCKS_MS = 10 * 60_000;
@@ -58,7 +58,7 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
     async nameOf(userId, place) {
       const { shelf, at } = open(userId, place);
       const { repo, copy } = await openFile(shelf, at);
-      const heading = copy?.blob ? approvedHeading(copy) : null;
+      const heading = copy?.blob ? copy.approvedHeading : null;
       return {
         name: heading ?? at.path,
         isApproved: heading !== null,
@@ -111,7 +111,7 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       const isSaved = await saveInRepo(shelf, at, {
         ...{ onto: version, text, change, isProposed, isNew: !copy?.blob },
         title: copy?.blob
-          ? commitTitle("Change", approvedHeading(copy), noun)
+          ? commitTitle("Change", copy.approvedHeading, noun)
           : `Add a ${noun}`,
         lines: [`Suggestion: ${id}`, proofLine(shelf, at, id)],
         reason: reasonFor(id),

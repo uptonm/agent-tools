@@ -80,7 +80,8 @@ const about = (spec: Listed) => ({
   path: spec.path,
   status: spec.mark ?? "approved",
   changedAt: spec.changedAt?.toISOString(),
-  changedBy: spec.by ?? undefined,
+  // Everybody picks the name on their own commits, so it's never more than that.
+  authorInCommit: spec.by ?? undefined,
 });
 
 /** The specs of these repos. */

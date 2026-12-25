@@ -3,10 +3,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
+import { UntrustedMarkdown } from "../apps/mcp/app/untrusted";
 import type { LinkTo } from "../apps/mcp/texts/addresses";
 import { Changes } from "../apps/mcp/texts/changes";
 import { compare, inBoth, isSame } from "../apps/mcp/texts/compare";
 import { Markdown } from "../apps/mcp/texts/markdown";
+import styles from "../apps/mcp/texts/markdown.module.css";
 import {
   isTooLong,
   MOST_CHARACTERS,
@@ -226,7 +228,7 @@ test("a link can't hide a word, or where it goes", () => {
 test("where nothing may lead anywhere, a link only says where it would go", () => {
   const inert = (text: string) =>
     renderToStaticMarkup(
-      <Markdown text={text} linkTo={() => "/specs/a"} isInert />,
+      <Markdown text={text} linkTo={() => "/specs/a"} isInRequest />,
     ).replaceAll(/ (class|dir)="[^"]*"/g, "");
   for (const [text, shown] of [
     ["[a](https://example.com/x)", "a<span> (https://example.com/x)</span>"],
@@ -242,6 +244,38 @@ test("where nothing may lead anywhere, a link only says where it would go", () =
     expect(inert(text)).toBe(`<div><p>${shown}</p></div>`);
   }
   expect(inert("# A\n\n[a](#a)")).not.toContain("<a");
+});
+
+test("in a request, nothing is out of sight", () => {
+  const show = (text: string, isInRequest: boolean) =>
+    renderToStaticMarkup(<Markdown text={text} isInRequest={isInRequest} />);
+  const row = (cells: number, what: string) => `|${`${what}|`.repeat(cells)}`;
+  const table = (cells: number) =>
+    [
+      row(cells, "a"),
+      row(cells, "-"),
+      row(cells, "word"),
+      row(cells, "end"),
+    ].join("\n");
+  // One that's as wide as there's room, and not in a box that moves.
+  const small = table(5);
+  expect(show(small, true)).toContain("<table>");
+  expect(show(small, true)).toContain(`"${styles.whole}"`);
+  expect(show(small, true)).not.toContain(`"${styles.wide}"`);
+  expect(show(small, false)).toContain(`"${styles.wide}"`);
+  // No room for so many columns, also in a quote: that's as it's written, which wraps.
+  for (const text of [table(6), table(6).replaceAll(/^/gm, "> ")]) {
+    expect(show(text, false)).toContain("<table>");
+    const written = show(text, true);
+    expect(written).not.toContain("<table>");
+    expect(written).toContain("Shown as it&#x27;s written");
+    expect(written).toContain(row(6, "end"));
+  }
+  // That's how a request shows what an agent or a service wrote.
+  const asked = `${small}\n\n[a](https://example.com/)`;
+  expect(renderToStaticMarkup(<UntrustedMarkdown text={asked} />)).toBe(
+    `<div class="untrusted markdown">${show(asked, true)}</div>`,
+  );
 });
 
 test("a picture isn't loaded", () => {

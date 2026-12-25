@@ -34,6 +34,8 @@ export interface SavedChange {
   readonly section: string;
   /** The agent's own words. */
   readonly why: string;
+  /** The whole text that it was last saved into, for one that only leaves something out. Without it, nobody could tell later what stands in that place. */
+  readonly base?: string;
 }
 
 export interface NewSuggestion extends TextPlace {
@@ -65,8 +67,9 @@ export type OneRequest = Pick<Row, "userId" | "kind" | "request">;
 /** The owner said yes to these, and they can still be saved. */
 const CHOSEN: SuggestionStatus[] = ["saving", "failed"];
 export const OPEN: SuggestionStatus[] = ["waiting", ...CHOSEN];
-/** And these may get into the text without us. */
-const UNSETTLED: SuggestionStatus[] = [...OPEN, "proposed"];
+/** These may get into the text without us. A closed pull request can be opened again and merged. */
+const AWAY: SuggestionStatus[] = ["proposed", "closed"];
+const UNSETTLED: SuggestionStatus[] = [...OPEN, ...AWAY];
 
 /** How one ends that waits, without the owner: its paragraph isn't there any more, or the place of the whole text isn't. */
 type Over = "outdated" | "gone";
@@ -85,13 +88,14 @@ function sealChange(
   names: Names,
   { place, change }: Pick<NewSuggestion, "place" | "change">,
 ): string {
-  const { before, after, section, why } = change;
+  const { before, after, section, why, base } = change;
   return sealValues(labelOf(names, "change"), {
     place,
     ...(before !== undefined && { before }),
     after,
     section,
     why,
+    ...(base !== undefined && { base }),
   });
 }
 
@@ -111,7 +115,7 @@ function openChange(row: Names, sealed: string) {
   const values = open(row, "change", sealed);
   if (!values) return undefined;
   const { place = "", before, after = "", section = "", why = "" } = values;
-  return { place, change: { before, after, section, why } };
+  return { place, change: { before, after, section, why, base: values.base } };
 }
 
 const textDigestOf = ({ userId, kind, place }: TextPlace): string =>
@@ -350,16 +354,21 @@ export async function moveWaiting(
 
 /**
  * The one that the owner said yes to: before anything else happens, and again
- * before each time that it's saved. Returns when the yes was, the same each
- * time, and nothing once it's over, such as when they dropped it meanwhile.
+ * before each time that it's saved, then with what's saved. Returns when the
+ * yes was, the same each time, and nothing once it's over, such as when they
+ * dropped it meanwhile.
  */
-export const noteSaving = (chosen: Names): Promise<Date | undefined> =>
+export const noteSaving = (
+  chosen: Names,
+  next?: Pick<NewSuggestion, "place" | "change">,
+): Promise<Date | undefined> =>
   db().transaction(async (transaction) => {
     await lockText(transaction, chosen);
     const noted = await transaction
       .update(suggestions)
       .set({
         status: "saving",
+        ...(next && { encryptedChange: sealChange(chosen, next) }),
         lookedAt: null,
         approvedAt: sql`coalesce(${suggestions.approvedAt}, now())`,
         changedAt: now,
@@ -406,7 +415,8 @@ export async function noteSaved({
 /**
  * It isn't in the text, and nothing more can be done here for it. So another
  * one for the same paragraph still fits. It keeps what it's about, to see
- * later whether it got there. One that the owner dropped meanwhile stays
+ * later whether it got there. That's also for one that was closed and that
+ * somebody has opened again. One that the owner dropped meanwhile stays
  * dropped: what it's about is gone, so nothing could ever find that out.
  */
 export const noteProposed = (chosen: Names, link: string): Promise<void> =>
@@ -420,11 +430,18 @@ export const noteProposed = (chosen: Names, link: string): Promise<void> =>
         changedAt: now,
       })
       .where(
-        and(eq(suggestions.id, chosen.id), inArray(suggestions.status, CHOSEN)),
+        and(
+          eq(suggestions.id, chosen.id),
+          inArray(suggestions.status, [...CHOSEN, "closed"]),
+        ),
       );
   });
 
-/** Somebody has dealt with a proposed one, and what the owner approved isn't in the text. */
+/**
+ * Somebody has dealt with a proposed one, and what the owner approved isn't in
+ * the text. One that was closed keeps what it's about until it's tidied away,
+ * and nothing puts that off.
+ */
 export const noteEnded = (
   chosen: Names,
   status: "reworded" | "closed",
@@ -435,13 +452,15 @@ export const noteEnded = (
     await transaction
       .update(suggestions)
       .set({
-        ...{ status, encryptedChange: null, changedAt: now },
+        ...{ status, changedAt: now },
+        ...(status === "reworded" && { encryptedChange: null }),
         encryptedAnswer: sealValues(labelOf(chosen, "answer"), { link }),
       })
       .where(
         and(
           eq(suggestions.id, chosen.id),
-          inArray(suggestions.status, [...CHOSEN, "proposed", "dropped"]),
+          inArray(suggestions.status, [...CHOSEN, ...AWAY, "dropped"]),
+          ne(suggestions.status, status),
         ),
       );
   });
@@ -706,7 +725,7 @@ export const endUnreadable = (
     return endWaiting(transaction, inArray(suggestions.id, ids), "outdated");
   });
 
-/** Deletes what's over for long enough. What the owner can still decide about stays for as long as it takes. */
+/** Deletes what's over for long enough. What the owner can still decide about stays for as long as it takes, here and in a pull request. */
 export async function tidySuggestions(): Promise<void> {
   const { status, changedAt } = suggestions;
   await db()
@@ -719,7 +738,7 @@ export async function tidySuggestions(): Promise<void> {
     .delete(suggestions)
     .where(
       and(
-        notInArray(status, OPEN),
+        notInArray(status, [...OPEN, "proposed"]),
         sql`${changedAt} < ${daysAgo(DAYS_LISTED)}`,
       ),
     );

@@ -78,6 +78,7 @@ async function loadApp() {
   const { default: Specs } = await import(`${folder}/page`);
   const one = await import(`${folder}/[...place]/page`);
   const { putItBack, acceptIt } = await import(`${folder}/[...place]/actions`);
+  const { pressedOf } = await import(`${folder}/[...place]/pressed`);
   const address = await import("../apps/mcp/app/(modules)/specs/address");
   const { LookAgain } = await import(
     "../apps/mcp/app/(modules)/specs/look-again"
@@ -99,6 +100,7 @@ async function loadApp() {
       "putItBack" | "acceptIt",
       (before: object, form: FormData) => Promise<object>
     >,
+    pressedOf: pressedOf as (done: unknown) => object,
     LookAgain,
     Refresh,
     Inbox,
@@ -429,7 +431,8 @@ test("a changed spec shows who did it, what's different and both buttons", async
   const html = await specPage();
   const text = read(html);
   expect(text).toContain("|Changed in the repo, not here|");
-  expect(text).toMatch(/\|dana-dev\|changed it\|on \w{3} \d+\|/);
+  expect(text).toMatch(/\|It was changed\|on \w{3} \d+\|\. 2 places aren't /);
+  expect(text).toContain("|Author in the commit:|dana-dev|");
   expect(text).toContain("2 places aren't as you last approved them.");
   expect(text).toContain("|Goes:|The nightly copy is kept for **|7|days**.|");
   expect(text).toContain("|Comes:|The nightly copy is kept for **|30|days**.|");
@@ -439,6 +442,97 @@ test("a changed spec shows who did it, what's different and both buttons", async
   expect(await app.titleOf({ params: paramsOf(BACKUPS) })).toEqual({
     title: "Backups",
   });
+});
+
+test("the name in a commit is never a part of what the page says itself", async () => {
+  for (const by of ["You", "You approved this in Agent Tools, and nobody"]) {
+    await push({ [BACKUPS]: `${SECOND}\n${by}.\n` }, { by });
+    const text = await seeSpec();
+    expect(text).toContain(`|Author in the commit:|${by}|`);
+    expect(text.split(`|${by}|`)).toHaveLength(2);
+    expect(text).toMatch(/\|Changed in the repo, not here\|It was changed\|/);
+  }
+});
+
+test("what nobody can see in a path or a title is named", async () => {
+  const path = "docs/specs/\u202Egnp.md";
+  const title = "[1 hidden character: U+200B]";
+  await push({ [path]: "# Alerts\u200B\n\nIt beeps.\n" });
+  expect(await listPage()).toContain(`Alerts<mark>${title}</mark>`);
+  expect(await listPage({ q: "beeps" })).toContain(
+    `Alerts<mark>${title}</mark>`,
+  );
+  const html = await specPage(path);
+  expect(html).toContain(
+    "docs/specs/<mark>[1 hidden character: U+202E]</mark>",
+  );
+  // Not what goes back with a button: that has to be the file's own path.
+  expect(read(html)).not.toContain("\u202E");
+});
+
+test("a link after a press only goes to a pull request on GitHub", () => {
+  const line = "It went into a pull request, for you to merge";
+  const link = "https://github.com/octo/basement/pull/1";
+  expect(app.pressedOf({ link })).toEqual({ ending: { line, link } });
+  for (const other of [
+    "https://evil.example/octo/basement/pull/1",
+    "https://github.com/login/oauth/authorize",
+    "javascript:alert(1)",
+  ]) {
+    expect(app.pressedOf({ link: other })).toEqual({ ending: { line } });
+  }
+});
+
+test("says that GitHub isn't connected, also with a copy that an older version left", async () => {
+  await listPage();
+  // Its disconnect doesn't know of the copy.
+  await database.query("delete from connections where service = 'github'");
+  await later();
+  for (const problem of [
+    await render(await app.LookAgain({ userId: OWNER })),
+    await listPage(),
+    await specPage(),
+  ]) {
+    expect(read(problem)).toContain("GitHub isn't connected.");
+  }
+});
+
+test("the list and the search call a spec what the owner approved", async () => {
+  const theirs = "# Backups (approved by you on Dec 24)";
+  const bare = "docs/specs/bare.md";
+  const added = "docs/specs/added.md";
+  repo.push({ [bare]: "No heading.\n" });
+  await push(
+    {
+      [BACKUPS]: FIRST.replace("# Backups", theirs),
+      [bare]: "# Approved\n\nNo heading.\n",
+      [added]: "# Alerts\n",
+    },
+    { by: "atlas" },
+  );
+  const names = async (query?: { q: string }) => {
+    const html = await listPage(query);
+    return [
+      ...html.matchAll(/<a [^>]*href="(\/specs\/\d+\/\w+)"[^>]*>(.*?)<\/a>/gs),
+    ].map(([, , inner = ""]) => read(`<a>${inner}</a>`).split("|")[1]);
+  };
+  // One that they never approved has no other name.
+  expect(new Set(await names())).toEqual(
+    new Set(["Backups", "Bare", "Alerts"]),
+  );
+  expect(await names({ q: "nightly" })).toContain("Backups");
+  expect(await names({ q: "nightly" })).not.toContain(theirs.slice(2));
+
+  // Also once it's deleted, or somewhere else.
+  await push({ [BACKUPS]: null });
+  expect(await names()).toContain("Backups");
+  await push({ "docs/specs/moved.md": FIRST });
+  expect(await names()).toContain("Backups");
+  // What they accept is what they approved.
+  expect(await press("acceptIt", await specPage(bare))).toEqual({});
+  expect(await names()).toContain("Approved");
+  await push({ [bare]: "# Something else\n" });
+  expect(await names()).toContain("Approved");
 });
 
 test("putting it back saves what was approved, and accepting takes the mark away", async () => {
@@ -470,6 +564,19 @@ test("a button on an old page changes nothing", async () => {
   const form = new FormData();
   expect(await app.actions.putItBack({}, form)).toEqual(stale);
   expect(await app.actions.acceptIt({}, form)).toEqual(stale);
+});
+
+test("putting back what's accepted already says that nothing was changed", async () => {
+  await push({ [BACKUPS]: SECOND });
+  const old = await specPage();
+  // In another tab.
+  expect(await press("acceptIt", await specPage())).toEqual({});
+  const commits = repo.commits.length;
+  expect(await press("putItBack", old)).toEqual({
+    needless: "The repo already has what you approved. Nothing was changed.",
+  });
+  expect(repo.commits).toHaveLength(commits);
+  expect(repo.textOf(BACKUPS)).toBe(SECOND);
 });
 
 test("only the owner opens the pages and presses the buttons", async () => {
@@ -516,7 +623,8 @@ test("a new spec can only be accepted", async () => {
   const path = "docs/specs/alerts.md";
   await push({ [path]: "# Free money\n\nIt beeps.\n" }, { by: "dana-dev" });
   const html = await specPage(path);
-  expect(read(html)).toMatch(/\|New in the repo\|dana-dev\|added it\|/);
+  expect(read(html)).toMatch(/\|New in the repo\|It was added\|on /);
+  expect(read(html)).toContain("|Author in the commit:|dana-dev|");
   expect(read(html)).toContain("You haven't approved it yet.");
   expect(buttonsOn(html)).toEqual(["Accept it"]);
   const params = paramsOf(path);
@@ -529,7 +637,8 @@ test("a deleted spec shows what was approved, and is gone once that's accepted",
   await push({ [BACKUPS]: null }, { by: "dana-dev" });
   const html = await specPage();
   const text = read(html);
-  expect(text).toMatch(/\|Deleted in the repo\|dana-dev\|deleted it\|/);
+  expect(text).toMatch(/\|Deleted in the repo\|It was deleted\|on /);
+  expect(text).toContain("|Author in the commit:|dana-dev|");
   expect(text).toContain("|7 days|");
   expect(text).toContain('"Put it back" adds the file again in octo/');
   expect(html).toContain(

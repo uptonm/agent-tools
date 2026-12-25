@@ -115,8 +115,8 @@ export interface Home {
   find(userId: string, place: string, suggestion: MaybeSaved): Promise<Found>;
   /**
    * The change is in the text, whichever way it got there, so it's a part of
-   * what the owner has approved there. Called again, it does nothing more.
-   * `save` does this itself when it returns true.
+   * what the owner has approved there. It's only noted as saved after this.
+   * Called again, it does nothing more, so `save` may do it too.
    */
   noteApproved(userId: string, place: string, change: Approved): Promise<void>;
   /**

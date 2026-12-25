@@ -1,6 +1,6 @@
 import { ToolError } from "@agent-tools/internal";
 import type { SavedChange } from "../db/suggestions";
-import { compare, type Difference } from "../texts/compare";
+import { compare, type Difference, inBoth } from "../texts/compare";
 import {
   isTooLong,
   MOST_CHARACTERS,
@@ -163,30 +163,90 @@ export function applyChange(
 const linesOf = (text: string) =>
   text.split("\n").map((line) => line.trimEnd());
 
+/** Whether each new line is in the old paragraph too, in the same order. So nothing new is there to look for. */
+export function onlyLeavesOut({
+  before,
+  after,
+}: Pick<SavedChange, "before" | "after">): boolean {
+  if (before === undefined) return false;
+  const old = linesOf(before);
+  let next = 0;
+  return linesOf(after)
+    .filter((line) => line !== "")
+    .every((line) => {
+      const found = old.indexOf(line, next);
+      next = found + 1;
+      return found >= 0;
+    });
+}
+
+/**
+ * Whether what goes is out of a text, and nothing else has come in its place.
+ * `base` is the text that the site took it out of. So this compares what the
+ * site made of that with the text: what's left of the paragraph is there and
+ * has nothing more in it, or there are no more paragraphs in its place than the
+ * site left. Whoever changes one next to it doesn't matter.
+ */
+function isLeftOut(text: string, change: SavedChange, base: string): boolean {
+  const { before = "", after, section } = change;
+  const reading = readingOf(withPlainEnds(base));
+  const place = placeOf(reading, change);
+  if (!place) return false;
+  const ours = readingOf(applyChange(reading, place, change));
+  const theirs = readingOf(text);
+  const stillIn = (one: Reading) =>
+    placesOf(one, before).filter((each) => each.section === section).length;
+  if (stillIn(theirs) > stillIn(ours)) return false;
+
+  const written = ({ paragraphs }: Reading) =>
+    paragraphs.map((paragraph) => linesOf(paragraph.text).join("\n"));
+  const same = inBoth(written(ours), written(theirs));
+  const end = place.start + after.length;
+  const left = [...ours.paragraphs.entries()].filter(
+    ([, paragraph]) => paragraph.start < end && paragraph.end > place.start,
+  );
+  if (left.length > 0) {
+    const places = new Map(same);
+    return left.every(([index, paragraph]) => {
+      const found = theirs.paragraphs[places.get(index) ?? -1];
+      return found?.section === paragraph.section;
+    });
+  }
+  const above = ours.paragraphs.filter(({ start }) => start < end).length - 1;
+  const [first, theirFirst] = same.findLast(([index]) => index <= above) ?? [
+    -1, -1,
+  ];
+  const [last, theirLast] = same.find(([index]) => index > above) ?? [
+    ours.paragraphs.length,
+    theirs.paragraphs.length,
+  ];
+  return theirLast - theirFirst <= last - first;
+}
+
 /**
  * Whether a text has a change that the owner said yes to: its new lines, one
- * after the other, in the section where they saw it. Or what goes isn't there
- * any more, when nothing comes in its place.
+ * after the other, in the section where they saw it. A new text has to be all
+ * there is.
  *
  * It goes by lines, because what comes can make one paragraph with what's below.
  * When it only leaves something out, its lines are in the old paragraph too, so
- * there they don't count.
+ * there they don't count, and `isLeftOut` looks at what's around them.
  */
-export function isChangeIn(
-  text: string,
-  { before = "", after, section }: SavedChange,
-): boolean {
+export function isChangeIn(text: string, change: SavedChange): boolean {
+  const { before, after, section, base } = change;
   const reading = readingOf(withPlainEnds(text));
   const { paragraphs } = reading;
   if (reading.text === undefined) return false;
-  const old = before === "" ? [] : placesOf(reading, before);
+  if (before === undefined) return clean(reading.text) === after;
+  if (base !== undefined) return isLeftOut(reading.text, change, base);
+  const old = placesOf(reading, before);
   if (after === "") return !old.some((one) => one.section === section);
   const lines = linesOf(reading.text);
   const wanted = linesOf(after);
-  // A new text has all of its sections with it, and a heading begins its own.
-  const isAnywhere =
-    !before ||
-    [before, after].some((part) => paragraphsOf(part)[0]?.section !== "");
+  // A heading begins its own section.
+  const isAnywhere = [before, after].some(
+    (part) => paragraphsOf(part)[0]?.section !== "",
+  );
   const paragraphAt = (line: number) => {
     const above = reading.text?.split("\n", line).join("\n").length ?? 0;
     return paragraphs.findLast(({ start }) => start <= above + 1);

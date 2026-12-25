@@ -47,6 +47,7 @@ import {
   checkChange,
   checkResult,
   isChangeIn,
+  onlyLeavesOut,
   placeOf,
   type Reading,
   readingOf,
@@ -287,6 +288,17 @@ export function suggestionsFor(home: Home) {
     );
   }
 
+  /**
+   * It's in the text. In this order, because only what isn't noted as saved is
+   * looked for again. When this fails, whoever looks next finds it there and
+   * notes both.
+   */
+  async function noteInText(chosen: OpenSuggestion): Promise<void> {
+    const { userId, place, change } = chosen;
+    await home.noteApproved(userId, place, approvedOf(change));
+    await noteSaved(chosen);
+  }
+
   /** Finds out what has become of one that the owner said yes to, at least up to a version that `read` has just returned, and notes it once it's over. */
   async function findOut(
     chosen: OpenSuggestion,
@@ -298,9 +310,10 @@ export function suggestionsFor(home: Home) {
     const maybe = { id, since, change, version };
     const found = await home.find(userId, place, maybe);
     if (found.state === "saved") {
-      // In this order, because only what isn't noted as saved is looked for again.
-      await home.noteApproved(userId, place, change);
-      await noteSaved(chosen);
+      await noteInText(chosen);
+    } else if (found.state === "proposed" && chosen.status === "closed") {
+      // Somebody has opened it again, so it can take as long as it likes.
+      await noteProposed(chosen, found.link);
     } else if (found.state === "reworded" || found.state === "closed") {
       await noteEnded(chosen, found.state, found.link);
     }
@@ -533,12 +546,13 @@ export function suggestionsFor(home: Home) {
    * Returns where it went when it isn't in the text.
    */
   async function save(chosen: OpenSuggestion): Promise<Proposed | undefined> {
-    const { userId, id, place, change } = chosen;
+    const { userId, id, place } = chosen;
+    let { change } = chosen;
     for (let left = TRIES; left > 0; left--) {
       // In this order: a save that comes after the look makes another version,
       // and then the one below saves nothing.
       const { text: before, version } = await home.read(userId, place);
-      const found = await findOut(chosen, version);
+      const found = await findOut({ ...chosen, change }, version);
       if (found.state === "saved") return undefined;
       if (found.state === "reworded" || found.state === "closed") return found;
       const reading = readingOf(before);
@@ -547,8 +561,10 @@ export function suggestionsFor(home: Home) {
         await noteTooLate(chosen);
         throw new NotAgain(HAS_CHANGED, "ours");
       }
+      if (onlyLeavesOut(change)) change = { ...change, base: before };
       // Once more, because the owner may have dropped it meanwhile.
-      if (!(await noteSaving(chosen))) throw new NotAgain(HAS_CHANGED, "ours");
+      if (!(await noteSaving(chosen, { place, change })))
+        throw new NotAgain(HAS_CHANGED, "ours");
       const saved = await home.save(userId, place, {
         ...{ id, version, change: approvedOf(change) },
         text: applyChange(reading, spot, change),
@@ -556,7 +572,7 @@ export function suggestionsFor(home: Home) {
       });
       if (saved === false) continue;
       if (saved === true) {
-        await noteSaved(chosen);
+        await noteInText({ ...chosen, change });
         return undefined;
       }
       await noteProposed(chosen, saved.link);

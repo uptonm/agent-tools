@@ -1,6 +1,6 @@
 "use client";
 
-import { TextLink } from "@agent-tools/design-kit";
+import { Button, TextLink } from "@agent-tools/design-kit";
 import { type ReactNode, useActionState, useEffect, useState } from "react";
 import { ActionBar } from "../../../../design/action-bar";
 import { OneOf } from "../../../../design/one-of";
@@ -22,7 +22,10 @@ function useIsSettled(blob: string): boolean {
   return settled === blob;
 }
 
-/** For a spec with a mark: put it back in the repo, or accept what's there. */
+/**
+ * For a spec with a mark: put it back in the repo, or accept what's there. When
+ * there was nothing to do, the mark is gone, and this stays to say so.
+ */
 export function Decide({
   place,
   blob,
@@ -38,10 +41,23 @@ export function Decide({
   /** What's to decide, or why one of the buttons isn't there. */
   note: ReactNode;
 }) {
-  const [first] = useState(blob);
+  const hasButtons = canPutBack || canAccept;
+  const [first, setFirst] = useState(blob);
+  if (!hasButtons && first !== blob) setFirst(blob);
   const isSettled = useIsSettled(blob);
   const [back, putBack] = useActionState(putItBack, {});
   const [accepted, accept] = useActionState(acceptIt, {});
+  const [read, setRead] = useState<Pressed>();
+  if (back.needless && back !== read) {
+    return (
+      <ActionBar note={<span role="status">{back.needless}</span>}>
+        <Button size="lg" onClick={() => setRead(back)}>
+          Close
+        </Button>
+      </ActionBar>
+    );
+  }
+  if (!hasButtons) return null;
   const about = (
     <>
       <input type="hidden" name="place" value={place} />

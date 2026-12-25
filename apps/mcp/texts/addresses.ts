@@ -12,8 +12,8 @@ export type LinkTo = (address: string) => string | undefined;
 
 export interface Page {
   readonly linkTo?: LinkTo;
-  /** Whether no link leads anywhere. */
-  readonly isInert?: boolean;
+  /** Whether it's in a request, where nothing leads anywhere and nothing may be out of sight. */
+  readonly isInRequest?: boolean;
   /** The names of the sections that a link can go to. */
   readonly names: ReadonlySet<string>;
 }
