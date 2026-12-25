@@ -16,6 +16,7 @@ import { readThread } from "./operations/thread";
 
 export { readSignInId as t3CodeSignInId } from "./connect";
 export { LEVEL_NAMES, type Level } from "./levels";
+export type { NoCredits } from "./operations/failure";
 export type { Choices, Model, Provider } from "./operations/models";
 export type { Project } from "./operations/projects";
 export { addedText } from "./operations/result";

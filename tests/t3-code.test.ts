@@ -580,6 +580,7 @@ test("reads a thread's state and last words", async () => {
     model: "claude-opus-5-6",
     level: "auto",
     changedAt: expect.any(String),
+    noCredits: undefined,
     content: {
       title: "Thread done-1",
       lastWords: {
@@ -587,6 +588,7 @@ test("reads a thread's state and last words", async () => {
         isCut: false,
         at: expect.any(String),
       },
+      failure: undefined,
     },
   });
 
@@ -612,6 +614,125 @@ test("reads a thread's state and last words", async () => {
   expect(await errorOf(t3CodeThread(context, "gone"))).toBe(
     "not_found: T3 Code has no such thread, or not any more.",
   );
+});
+
+/** The failed thread, with this at its end. Says what was read of it. */
+async function readFailed(
+  ...end: { type: "error" | "system_notice"; text: string; run?: string }[]
+) {
+  const thread = fake.state.threads.find(({ id }) => id === "failed-1");
+  const at = "2026-12-24T20:00:00.000Z";
+  if (thread) {
+    thread.items = [
+      { type: "user_message", text: "Fix the typo." },
+      // An agent can write whatever it likes, and it's never the reason.
+      { type: "assistant_message", text: "Claude usage limit reached." },
+      { type: "command_execution", text: "$ echo You've hit your limit" },
+      ...end.map((item) => ({ ...item, at })),
+    ];
+  }
+  const { state, noCredits, content } = await t3CodeThread(
+    signedIn(),
+    "failed-1",
+  );
+  return { state, noCredits, text: content.failure };
+}
+
+const paused = (rest: string) =>
+  ({
+    type: "system_notice",
+    text: `Claude usage limit reached. This turn is paused until the ${rest}.`,
+  }) as const;
+const error = (text: string) => ({ type: "error", text }) as const;
+const OUT = error(
+  "Claude usage limit reached. Send the message again once the limit resets.",
+);
+
+test("says when a run ended because the credits are used up, and when they're back", async () => {
+  expect(await readFailed(paused("5-hour limit resets in 2h 5m"), OUT)).toEqual(
+    {
+      state: "no-credits",
+      noCredits: { backAt: "2026-12-24T22:05:00.000Z", isOnlyThisModel: false },
+      text: OUT.text,
+    },
+  );
+  const backAfter = async (...rests: string[]) =>
+    (await readFailed(...rests.map(paused), OUT)).noCredits;
+  expect(await backAfter("7-day limit resets in 30h")).toEqual({
+    ...{ backAt: "2026-12-26T02:00:00.000Z", isOnlyThisModel: false },
+  });
+  expect(await backAfter("limit resets in 12m")).toEqual({
+    ...{ backAt: "2026-12-24T20:12:00.000Z", isOnlyThisModel: false },
+  });
+  // Another model of the same provider can go on.
+  expect(await backAfter("7-day Opus limit resets in 1h")).toEqual({
+    ...{ backAt: "2026-12-24T21:00:00.000Z", isOnlyThisModel: true },
+  });
+  // Two at once: the later one, and only for one model when both are.
+  expect(
+    await backAfter(
+      "7-day Opus limit resets in 9h",
+      "5-hour limit resets in 2h",
+    ),
+  ).toEqual({ backAt: "2026-12-25T05:00:00.000Z", isOnlyThisModel: false });
+  // When one of them has no time, nobody knows.
+  expect(
+    await backAfter("5-hour limit resets in 2h", "7-day limit resets"),
+  ).toEqual({ backAt: undefined, isOnlyThisModel: false });
+});
+
+test("knows the words of each provider for it, and guesses no time from them", async () => {
+  for (const text of [
+    OUT.text,
+    "Claude API rate limit reached. Try again later.",
+    "You've hit your session limit · resets 11:10am (Australia/Sydney)",
+    "You’ve hit your usage limit. Try again at Nov 11th, 2033 3:37 PM.",
+    "Your ChatGPT usage limit was reached. Check ChatGPT Usage settings for your available allowance.",
+    "You reached your workspace's limit for using ChatGPT in other apps. Ask your workspace admin to increase it.",
+  ]) {
+    expect(await readFailed(error(text))).toEqual({
+      state: "no-credits",
+      noCredits: { backAt: undefined, isOnlyThisModel: false },
+      text,
+    });
+  }
+  // The error can be missing, and then the notice says enough.
+  expect(await readFailed(paused("5-hour limit resets in 1h"))).toMatchObject({
+    state: "no-credits",
+    noCredits: { backAt: "2026-12-24T21:00:00.000Z" },
+    text: undefined,
+  });
+});
+
+test("a run that failed for something else just failed, and says why", async () => {
+  const failed = { state: "failed" as const, noCredits: undefined };
+  const killed = "Killed: out of memory.";
+  expect(await readFailed(error(killed))).toEqual({ ...failed, text: killed });
+  // There was a notice, and then the run ended for another reason.
+  const notice = paused("5-hour limit resets in 1h");
+  expect(await readFailed(notice, error(killed))).toEqual({
+    ...{ ...failed, text: killed },
+  });
+  // What an earlier run ended with says nothing about this one.
+  const earlier = "run-0";
+  expect(
+    await readFailed({ ...notice, run: earlier }, { ...OUT, run: earlier }),
+  ).toEqual({ ...failed, text: undefined });
+  expect(await readFailed()).toEqual({ ...failed, text: undefined });
+});
+
+test("asks for the reason only when a run failed", async () => {
+  const context = signedIn();
+  const views = () =>
+    fake.state.used
+      .filter(({ tool }) => tool === "t3_thread_read")
+      .map(({ input }) => input.view);
+  for (const id of ["done-1", "works-1", "asks-1", "new-1", "newer-1"]) {
+    await t3CodeThread(context, id);
+  }
+  expect(views()).toEqual(Array(5).fill("messages"));
+  await t3CodeThread(context, "failed-1");
+  expect(views().slice(5)).toEqual(["messages", "activity"]);
 });
 
 test("makes a thread's address itself, and it only ever leads to T3 Code's app", () => {
