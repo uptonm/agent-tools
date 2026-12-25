@@ -14,6 +14,7 @@ import { makeSureItsT3Code } from "./recognise";
 const NAME = "Agent Tools";
 /** Every access but Read only has it, so it's how to tell. */
 const MAY_CHANGE = "orchestration:operate";
+const YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 const placesSchema = z.object({
   issuer: z.string(),
@@ -91,7 +92,7 @@ export async function requestClientId(
 
 const tokenSchema = z.object({
   access_token: z.string().min(1),
-  expires_in: z.number(),
+  expires_in: z.int().positive().max(YEAR_SECONDS),
   scope: z.string(),
 });
 

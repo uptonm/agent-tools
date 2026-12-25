@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
 import { type Level, levelSchema } from "../levels";
+import { nameSchema } from "../shown";
 
 /** Enough to find the agent's last message behind a few of the user's. */
 const MESSAGES = 20;
@@ -10,8 +11,7 @@ const MAX_LETTERS = 20_000;
 const threadSchema = z.object({
   thread: z.object({
     threadId: z.string(),
-    title: z.string(),
-    link: z.string().optional(),
+    title: nameSchema,
     // A newer T3 Code may have one more.
     status: z.string(),
     latestRunId: z.string().nullable(),
@@ -58,8 +58,6 @@ const STATES: Readonly<Record<string, ThreadState>> = {
 export interface Thread {
   readonly id: string;
   readonly state: ThreadState;
-  /** Opens it in T3 Code. */
-  readonly link: string | undefined;
   readonly provider: string;
   readonly model: string;
   readonly level: Level;
@@ -73,14 +71,6 @@ export interface Thread {
       | undefined;
   };
 }
-
-const T3_CODE_APP = "https://app.t3.codes/threads/";
-
-/** T3 Code sends the link, and somebody will press it. So it's only ever one to T3 Code's own app. */
-export const safeLink = (link: string | undefined) => {
-  const url = URL.parse(link ?? "")?.href;
-  return url?.startsWith(T3_CODE_APP) ? url : undefined;
-};
 
 export async function readThread(
   client: T3CodeClient,
@@ -105,7 +95,6 @@ export async function readThread(
   return {
     id: thread.threadId,
     state: thread.pendingRequestCount > 0 ? "asks" : state,
-    link: safeLink(thread.link),
     provider: thread.providerInstanceId,
     model: thread.model,
     level: thread.runtimeMode,

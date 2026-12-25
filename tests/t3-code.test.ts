@@ -9,6 +9,7 @@ import {
 import { t3Code } from "@agent-tools/t3-code";
 import {
   t3CodeChoices,
+  t3CodeLink,
   t3CodeMachine,
   t3CodeProjects,
   t3CodeThread,
@@ -19,7 +20,7 @@ import {
   T3_CODE,
   T3_CODE_ADDRESS,
 } from "./fake-t3-code";
-import { ENVIRONMENT, LONG } from "./fake-t3-code-data";
+import { ENVIRONMENT, LONG, linkTo } from "./fake-t3-code-data";
 
 const BACK = "https://tools.example.com/connectors/t3-code/callback";
 const SILENT =
@@ -89,6 +90,31 @@ const signIn = async (access?: Parameters<typeof fake.approve>[1]) => {
   return comeBack(fake.approve(page, access), verifier);
 };
 
+/** What T3 Code's answers have in them, as far as a test changes it. */
+interface Content {
+  thread: { title: string };
+  projects: { title: string }[];
+  providers: { displayName: string; models: { label: string }[] }[];
+}
+
+/** Answers the next call as T3 Code does, with this changed in it. */
+function changeNext(change: (content: Content) => void) {
+  fake.state.instead = (path, request) => {
+    if (path !== "/mcp") return undefined;
+    fake.state.instead = undefined;
+    return (async () => {
+      const answer = await fetch(T3_CODE_ADDRESS, {
+        method: "POST",
+        headers: request.headers,
+        body: await request.text(),
+      });
+      const body = await answer.json();
+      change(body.result.structuredContent);
+      return Response.json(body);
+    })();
+  };
+}
+
 // The address.
 
 test.each([
@@ -100,6 +126,7 @@ test.each([
   T3_CODE.toUpperCase(),
 ])("takes %s as the address", async (address) => {
   expect(await t3CodeMachine(signedIn(address))).toEqual({
+    id: ENVIRONMENT,
     name: "boris",
     version: "0.1.17",
   });
@@ -316,6 +343,26 @@ test("doesn't keep a sign-in that may only read, and says what to pick", async (
   }
 });
 
+test("only takes a sign-in with a sensible end", async () => {
+  const YEAR = 365 * 24 * 60 * 60;
+  const signInFor = (expires_in: unknown) => {
+    fake.state.instead = (path) =>
+      path === "/oauth/mcp/token"
+        ? Response.json({
+            ...{ access_token: "token", token_type: "Bearer", expires_in },
+            scope: "orchestration:read orchestration:operate",
+          })
+        : undefined;
+    return signIn();
+  };
+  for (const odd of [0, -1, 1.5, YEAR + 1, 1e300, "3600", null, undefined]) {
+    expect(await errorOf(signInFor(odd))).toStartWith(
+      "upstream: T3 Code sent an answer that Agent Tools doesn't understand",
+    );
+  }
+  expect(await signInFor(YEAR)).toHaveProperty("expiresIn", YEAR);
+});
+
 test("says plainly that T3 Code refused to start a sign-in", async () => {
   fake.state.instead = (path) =>
     path === "/oauth/mcp/register"
@@ -470,7 +517,7 @@ test("lists the models, and which provider is ready", async () => {
   );
   expect(providers[0]).toMatchObject({
     kind: "claudeAgent",
-    levels: ["approval-required", "auto-accept-edits", "auto", "full-access"],
+    levels: ["approval-required", "auto-accept-edits", "auto"],
     moreModels: 3,
   });
   expect(providers[0]?.models[0]).toEqual({
@@ -493,6 +540,24 @@ test("lists the models, and which provider is ready", async () => {
   ]);
 });
 
+test("offers the levels that both the sign-in and the provider have", async () => {
+  const levelsFor = async (access: Parameters<typeof fake.signIn>[0]) => {
+    const accessToken = fake.signIn(access);
+    const context = contextOf({ address: T3_CODE_ADDRESS, accessToken });
+    const { providers } = await t3CodeChoices(context);
+    return providers.map(({ levels }) => levels);
+  };
+  // Claude doesn't say, so it has all of them. Codex names some, and one that nobody here knows.
+  expect(await levelsFor("full-access")).toEqual([
+    ["approval-required", "auto-accept-edits", "auto", "full-access"],
+    ["approval-required", "auto"],
+  ]);
+  expect(await levelsFor("auto-accept-edits")).toEqual([
+    ["approval-required", "auto-accept-edits"],
+    ["approval-required"],
+  ]);
+});
+
 test("lists every project but the archived ones", async () => {
   const projects = await t3CodeProjects(signedIn());
   expect(projects).toHaveLength(119);
@@ -511,7 +576,6 @@ test("reads a thread's state and last words", async () => {
   expect(done).toEqual({
     id: "done-1",
     state: "done",
-    link: `https://app.t3.codes/threads/${ENVIRONMENT}/done-1`,
     provider: "claudeAgent",
     model: "claude-opus-5-6",
     level: "auto",
@@ -550,33 +614,52 @@ test("reads a thread's state and last words", async () => {
   );
 });
 
-test("only ever links to T3 Code's own app", async () => {
-  const context = signedIn();
-  for (const link of [
-    "javascript:alert(1)",
-    "https://app.t3.codes.evil.example.com/threads/a/b",
-    "https://app.t3.codes@evil.example.com/threads/a/b",
-    "https://app.t3.codes/threads/../../elsewhere",
-    "http://app.t3.codes/threads/a/b",
-    "",
-  ]) {
-    fake.state.instead = async (path, request) => {
-      if (path !== "/mcp") return undefined as unknown as Response;
-      fake.state.instead = undefined;
-      const answer = await fetch(T3_CODE_ADDRESS, {
-        method: "POST",
-        headers: request.headers,
-        body: await request.text(),
-      });
-      const body = await answer.json();
-      body.result.structuredContent.thread.link = link;
-      return Response.json(body);
-    };
-    expect(await t3CodeThread(context, "done-1")).toHaveProperty(
-      "link",
-      undefined,
-    );
+test("makes a thread's address itself, and it only ever leads to T3 Code's app", () => {
+  // The same as T3 Code's own, for a browser.
+  expect(t3CodeLink(ENVIRONMENT, "done-1")).toBe(linkTo("done-1"));
+  const id = "mcp:launch:4d73";
+  expect(t3CodeLink("a", id)).toBe(
+    "https://app.t3.codes/threads/a/mcp%3Alaunch%3A4d73",
+  );
+  for (const odd of ["../../elsewhere", "a/b", "a?b#c", "@evil.example.com"]) {
+    const { origin, pathname, search, hash } = new URL(t3CodeLink("a", odd));
+    expect([origin, search, hash]).toEqual(["https://app.t3.codes", "", ""]);
+    expect(pathname.split("/")).toHaveLength(4);
   }
+  for (const part of ["", ".", ".."]) {
+    expect(() => t3CodeLink("a", part)).toThrow("not a valid ID");
+    expect(() => t3CodeLink(part, "a")).toThrow("not a valid ID");
+  }
+});
+
+test("cuts names and titles that are too long for a page", async () => {
+  const context = signedIn();
+  const long = "a".repeat(1000);
+  const cut = "a".repeat(200);
+  changeNext((content) =>
+    Object.assign(content, { label: long, serverVersion: long }),
+  );
+  expect(await t3CodeMachine(context)).toEqual({
+    ...{ id: ENVIRONMENT, name: cut, version: cut },
+  });
+  // Half an emoji would be left at the end.
+  changeNext(({ thread }) => {
+    thread.title = `${"a".repeat(199)}🚀`;
+  });
+  const { content } = await t3CodeThread(context, "done-1");
+  expect(content.title).toBe("a".repeat(199));
+  changeNext(({ projects }) => {
+    for (const project of projects) project.title = long;
+  });
+  expect((await t3CodeProjects(context))[0]?.name).toBe(cut);
+  changeNext(({ providers }) => {
+    for (const provider of providers) {
+      provider.displayName = long;
+      for (const model of provider.models) model.label = long;
+    }
+  });
+  const [provider] = (await t3CodeChoices(context)).providers;
+  expect([provider?.name, provider?.models[0]?.name]).toEqual([cut, cut]);
 });
 
 test("understands an answer that comes as events", async () => {

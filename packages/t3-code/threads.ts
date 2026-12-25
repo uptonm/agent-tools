@@ -18,6 +18,7 @@ export { readSignInId as t3CodeSignInId } from "./connect";
 export { LEVEL_NAMES, type Level } from "./levels";
 export type { Choices, Model, Provider } from "./operations/models";
 export type { Project } from "./operations/projects";
+export { addedText } from "./operations/result";
 export type { Message, Sent } from "./operations/send";
 export {
   type Choice,
@@ -27,6 +28,7 @@ export {
 } from "./operations/start";
 export type { Thread, ThreadState } from "./operations/thread";
 export { NotSure } from "./refusals";
+export { threadLink as t3CodeLink } from "./shown";
 
 export const t3CodeMachine = async (context: ToolContext) =>
   readMachine(await connect(context));

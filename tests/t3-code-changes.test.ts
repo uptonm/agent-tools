@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import {
+  addedText,
   checkText,
   type NewThread,
   NotSure,
@@ -14,7 +15,7 @@ import {
 } from "@agent-tools/t3-code/threads";
 import { z } from "zod";
 import { type Access, startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
-import { linkTo, PROJECT } from "./fake-t3-code-data";
+import { PROJECT } from "./fake-t3-code-data";
 
 const NOT_SURE =
   "upstream: T3 Code's answer got lost, so nobody knows whether this was done. Look in T3 Code before you try again.";
@@ -86,7 +87,6 @@ test("starts a thread with exactly the text and the choice", async () => {
   const { context, signInId } = await signedIn();
   const started = await t3CodeStart(context, { ...START, signInId });
   expect(started).toMatchObject({
-    link: linkTo(started.id),
     ...{ provider: "claudeAgent", model: "claude-opus-5-6" },
   });
   expect(fake.state.used).toEqual([
@@ -191,7 +191,7 @@ test("a second press after a lost answer starts no second thread", async () => {
 
   const found = await t3CodeFindStarted(context, start);
   const id = fake.state.threads.at(-1)?.id ?? "";
-  expect(found).toEqual({ id, link: linkTo(id) });
+  expect(found).toEqual({ id });
   expect(countStarted()).toBe(1);
 
   fake.state.losesAnswers = false;
@@ -497,6 +497,8 @@ test("a thread hands back a result as data, and only in the form that was asked 
   expect(await read()).toBeUndefined();
   const thread = fake.state.threads.at(-1);
   if (!thread) throw new Error("It's gone.");
+  // The owner can see all of what the agent gets.
+  expect(thread.prompt).toBe(`${TEXT}\n\n${addedText(verdict)}`);
   thread.status = "completed";
   expect(await read()).toBeUndefined();
   for (const output of [POISON, null, { mayMerge: "yes", findings: [] }]) {
