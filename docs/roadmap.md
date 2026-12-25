@@ -1,6 +1,6 @@
 # What comes next
 
-The aim, in Mike's words: "a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." [What he decided](decisions.md) has the reasons, [the specs](specs/) say how each part works, and [the structure](structure.md) says who builds what.
+The aim, in Mike's words: "a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." And what that's for: "The whole goal is to give the runners on Boris as many tools as possible to reduce most need for my involvement in building things." So a part is worth it when it takes away a reason to come to him: see [what workers need](research/what-workers-need.md). [What he decided](decisions.md) has the reasons, [the specs](specs/) say how each part works, and [the structure](structure.md) says who builds what.
 
 ## How the parts fit
 

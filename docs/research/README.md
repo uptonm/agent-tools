@@ -1,6 +1,8 @@
 # Research
 
-Tools by others that could become a part of Agent Tools. Each page is an idea: nothing in it is decided, and no worker builds by it.
+What workers need, and tools by others that could become a part of Agent Tools. Each page is an idea: nothing in it is decided, and no worker builds by it.
+
+**Start with [what workers need](what-workers-need.md).** It says why work came to Mike so far, and what takes that away.
 
 **A tool fits when**
 
@@ -16,3 +18,4 @@ We run such a tool as it is, and don't fork it into this repo. T3 Code is the ex
 | ------------------------------- | ----------------------------------- | --------------------------------- |
 | [OpenDesign](open-design.md)    | Designs with our own kit            | Try it on Boris                   |
 | [Computer use](computer-use.md) | A computer of their own for workers | Try Cua, after the security check |
+| [Memory](memory.md)             | What agents store and recall        | Build it ourselves                |
