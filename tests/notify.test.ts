@@ -455,7 +455,9 @@ test("a message that doesn't get there leaves its sound to the next one, and an 
   });
   phone.answer(() => new Response(null, { status: 201 }));
   await ask(agent);
-  await until(async () => (await sounds()).unseen === 1);
+  // It's counted before it's sent, so the count alone doesn't say that it got there.
+  await until(() => phone.deliveries().length === 2);
+  expect(await sounds()).toMatchObject({ approval: true, unseen: 1 });
   // A failed message doesn't take the approval's away.
   phone.answer(() => new Response(null, { status: 400 }));
   await database.query("update devices set message_sounded_at = null");
