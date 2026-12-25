@@ -13,6 +13,8 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 - **Finds something,** such as a bug, or a thing that nobody has tried: also when it's fixed right away.
 - **Postpones or drops something:** why, and until when. A list in a thread or in a file is no place for it.
 
+**A decision by Mike goes into [docs/decisions.md](docs/decisions.md) the same day,** also when he made it in a chat or on a call. Whoever hears it adds the line, changes the spec that it touches, and puts it on its issue. A chat is never the only place that has it.
+
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
 ## What every pull request has
