@@ -14,6 +14,7 @@ import {
   usePermissions,
 } from "./choose-permissions";
 import { Legend, type PermissionItem } from "./permission-rows";
+import { apiPresetSnapshot } from "./permissions";
 import { PresetCards } from "./preset-cards";
 import { bringBack } from "./presets/actions";
 import { Section, Sections } from "./sections";
@@ -110,6 +111,16 @@ export function LetIn({
           )}
           <form action={allow}>
             <input type="hidden" name="id" value={agentId} />
+            {preset && (
+              <>
+                <input type="hidden" name="presetId" value={preset.id} />
+                <input
+                  type="hidden"
+                  name="presetApi"
+                  value={apiPresetSnapshot(preset.permissions)}
+                />
+              </>
+            )}
             <PermissionInputs chosen={chosen} />
             <SubmitButton
               size="lg"

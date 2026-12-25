@@ -1,6 +1,12 @@
 "use client";
 
-import { Badge, Card, Icon, SearchField } from "@agent-tools/design-kit";
+import {
+  Badge,
+  Card,
+  Icon,
+  SearchField,
+  TextLink,
+} from "@agent-tools/design-kit";
 import type {
   Column,
   Connector,
@@ -45,6 +51,13 @@ export interface PermissionItem extends Pick<Part, "id" | "label"> {
   /** What to know about it before choosing. */
   readonly notes: readonly string[];
   readonly tools: readonly ToolItem[];
+  readonly api?: {
+    readonly href: string;
+    readonly tools: number;
+    readonly groups: number;
+    readonly on: number;
+    readonly pending: number;
+  };
 }
 
 /** How a page sets something: at once, or together with the rest of a form. */
@@ -166,7 +179,7 @@ export function PermissionRow({
   /** Where the row is open from the start, for a browser without scripts. */
   hrefToOpen?: string;
 }) {
-  const { id, service, icon, label, notes, tools } = item;
+  const { id, service, icon, label, notes, tools, api } = item;
   const listId = useId();
   const [isOpen, setIsOpen] = useState(startsOpen);
   const columns = permissions.columns.get(id) ?? OFF;
@@ -195,6 +208,17 @@ export function PermissionRow({
             {title ?? label}
             {whyNew && <Badge tone="info">New</Badge>}
           </div>
+          {api && api.on > 0 && (
+            <Badge tone="info">
+              API: {api.on} {api.on === 1 ? "group" : "groups"}{" "}
+              {columns.reads === "off" && columns.writes === "off"
+                ? "still on"
+                : "on"}
+            </Badge>
+          )}
+          {api && api.pending > 0 && (
+            <Badge tone="warning">{api.pending} new, off</Badge>
+          )}
           {newTools.length > 0 && (
             <Badge tone="warning">{newTools.length} new, off</Badge>
           )}
@@ -250,6 +274,15 @@ export function PermissionRow({
               })),
             )}
           <Tools {...{ item, permissions, controls, chosen }} />
+          {api && (
+            <div className={styles.tools}>
+              <TextLink href={api.href}>
+                From the API: {api.tools} more in {api.groups}{" "}
+                {api.groups === 1 ? "group" : "groups"}.
+                {api.on === 0 ? " All off." : ""}
+              </TextLink>
+            </div>
+          )}
         </div>
       )}
     </div>

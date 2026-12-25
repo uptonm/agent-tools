@@ -336,7 +336,7 @@ export async function allowAgent(
 }
 
 /** Changes what an agent that's in may do, one after the other. Returns its messages that ended with it. */
-async function changeAll(
+export async function editPermissions(
   userId: string,
   agentId: string,
   next: (permissions: Permissions) => Permissions,
@@ -352,14 +352,14 @@ export const changePermissions = (
   userId: string,
   agentId: string,
   ...changes: readonly Change[]
-) => changeAll(userId, agentId, (now) => change(now, ...changes));
+) => editPermissions(userId, agentId, (now) => change(now, ...changes));
 
 /** Replaces all of it, whatever the owner chose before. */
 export const resetPermissions = (
   userId: string,
   agentId: string,
   permissions: Permissions,
-) => changeAll(userId, agentId, () => permissions);
+) => editPermissions(userId, agentId, () => permissions);
 
 /** Every agent that ever signed in, with what it may do. The last one that was let in comes first. */
 export async function listAgents(userId: string) {

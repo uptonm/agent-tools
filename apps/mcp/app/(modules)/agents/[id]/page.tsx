@@ -6,6 +6,7 @@ import {
 } from "@agent-tools/design-kit";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { loadApi } from "../../../../access/api-catalog";
 import { requireOwner } from "../../../../auth/clerk";
 import { countWeek } from "../../../../db/activity";
 import { listAgents } from "../../../../db/agents";
@@ -22,6 +23,7 @@ import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
 import { SaveAsPreset, StartOver } from "../agent-presets";
+import { groupsFor, pathFor, settingFor } from "../api-tools/model";
 import { LetIn } from "../let-in";
 import { Legend } from "../permission-rows";
 import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
@@ -127,7 +129,30 @@ async function Allowed({
     readPause(userId),
   ]);
   const isPaused = pausedSince !== undefined;
-  const items = itemsOf(entries);
+  const apiItems = await Promise.all(
+    entries.map(async ({ connector }) => {
+      const loaded = await loadApi(connector);
+      if (!loaded) return undefined;
+      const groups = groupsFor(loaded, permissions);
+      return {
+        service: connector.service,
+        href: pathFor(id, connector.service),
+        tools: loaded.tools.length,
+        groups: groups.length,
+        on: groups.filter(({ calls }) =>
+          calls.some((call) => settingFor(permissions, call) !== "off"),
+        ).length,
+        pending: groups.reduce((sum, { pending }) => sum + pending.length, 0),
+      };
+    }),
+  );
+  const items = itemsOf(entries).map((item) => ({
+    ...item,
+    api:
+      item.id === item.service
+        ? apiItems.find((api) => api?.service === item.service)
+        : undefined,
+  }));
   const status = isPaused ? (
     <StatusIndicator hollow>Paused</StatusIndicator>
   ) : (

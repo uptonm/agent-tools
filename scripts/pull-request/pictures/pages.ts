@@ -138,6 +138,16 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Agents", path: "/agents", state: "in use" },
   { name: "One agent", path: `/agents/${ASSISTANT}`, state: "in use" },
   {
+    name: "Spotify API tools",
+    path: `/agents/${ASSISTANT}/api/spotify`,
+    state: "in use",
+  },
+  {
+    name: "A Spotify API group",
+    path: `/agents/${ASSISTANT}/api/spotify?group=spotify/playlists`,
+    state: "in use",
+  },
+  {
     name: "One agent, for code",
     path: `/agents/${CODER}`,
     state: "in use",

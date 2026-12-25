@@ -1,0 +1,292 @@
+import {
+  Badge,
+  Card,
+  Checkbox,
+  InlineCode,
+  ListRow,
+  SearchField,
+  TextLink,
+} from "@agent-tools/design-kit";
+import type { ReactNode } from "react";
+import type { LoadedApi } from "../../../../access/api-catalog";
+import type { Permissions } from "../../../../access/permissions";
+import { Choice } from "../../../../design/choice";
+import { Page, PageTitle, Stack } from "../../../../design/page";
+import { PageHeader } from "../../../../design/page-header";
+import { SubmitButton } from "../../../../design/submit-button";
+import { SETTINGS } from "../permission-words";
+import { setApiPermission } from "./action";
+import { ApiBulk } from "./bulk";
+import { customFor, pathFor, settingFor, toolsFor, type Wanted } from "./model";
+import styles from "./view.module.css";
+
+interface Props {
+  readonly agent: string;
+  readonly loaded: LoadedApi;
+  readonly permissions: Permissions;
+  readonly wanted: Wanted;
+}
+
+export function ApiToolsView({ agent, loaded, permissions, wanted }: Props) {
+  const { service, label } = loaded.toolbox;
+  const base = pathFor(agent, service);
+  const result = toolsFor(loaded, permissions, wanted);
+  const title = result.selected?.label ?? `${label} API tools`;
+  const url = (next: Wanted) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(next))
+      if (value) query.set(key, value);
+    return `${base}${query.size ? `?${query}` : ""}`;
+  };
+  const hidden = (
+    <>
+      <input type="hidden" name="agent" value={agent} />
+      <input type="hidden" name="service" value={service} />
+      <input type="hidden" name="version" value={loaded.api.update} />
+    </>
+  );
+  const form = (children: ReactNode) => (
+    <form action={setApiPermission}>
+      {hidden}
+      {children}
+    </form>
+  );
+  const bulk = `api-groups-${service}`;
+  return (
+    <>
+      <PageHeader
+        title={title}
+        parents={[
+          { label: "Agents", href: "/agents", icon: "bot" },
+          { label: "Agent", href: `/agents/${agent}?open=${service}` },
+        ]}
+      />
+      <Page>
+        <Stack>
+          <PageTitle
+            title={title}
+            lead={
+              result.selected
+                ? result.selected.note
+                : "Set what this agent can use from the API."
+            }
+          />
+          <Card>
+            <form action={base} className={styles.controls}>
+              {wanted.group && (
+                <input type="hidden" name="group" value={wanted.group} />
+              )}
+              {wanted.filter && (
+                <input type="hidden" name="filter" value={wanted.filter} />
+              )}
+              <SearchField
+                name="q"
+                placeholder="Find an API tool"
+                defaultValue={wanted.q ?? ""}
+              />
+              <SubmitButton variant="secondary">Search</SubmitButton>
+            </form>
+            <nav className={styles.controls} aria-label="Filter API tools">
+              {[
+                ["", "All"],
+                ["on", "On"],
+                ["new", "New or changed"],
+                ["rights", "Needs a right"],
+              ].map(
+                ([filter, text]) =>
+                  filter !== undefined && (
+                    <TextLink
+                      key={filter}
+                      href={url({ ...wanted, filter, page: undefined })}
+                    >
+                      {(wanted.filter ?? "") === filter ? (
+                        <strong>{text}</strong>
+                      ) : (
+                        text
+                      )}
+                    </TextLink>
+                  ),
+              )}
+              {result.selected && <TextLink href={base}>All groups</TextLink>}
+            </nav>
+          </Card>
+          {result.groups.length > 0 && (
+            <Card flush title="Groups">
+              <ApiBulk id={bulk}>{hidden}</ApiBulk>
+              {result.groups.map((group) => (
+                <div className={styles.entry} key={group.name}>
+                  <ListRow
+                    lead={
+                      <Checkbox
+                        form={bulk}
+                        name="group"
+                        value={group.name}
+                        label={`Select ${group.label}`}
+                      />
+                    }
+                    title={
+                      <TextLink href={url({ group: group.name })} inline>
+                        {group.label}
+                      </TextLink>
+                    }
+                    subtitle={`${group.calls.length} tools: ${group.reads} look, ${group.writes} change`}
+                    trail={
+                      group.pending.length > 0 && (
+                        <Badge tone="warning">
+                          {group.pending.length} new, off
+                        </Badge>
+                      )
+                    }
+                  />
+                  <div className={styles.groupDetails}>
+                    {group.note && <p>{group.note}</p>}
+                    {group.carefulWords.length > 0 && (
+                      <p>{group.carefulWords.join(" · ")}</p>
+                    )}
+                    {group.needs.length > 0 && (
+                      <p>Needs {group.needs.join(", ")}</p>
+                    )}
+                    <div className={styles.controls}>
+                      {(["reads", "writes"] as const).map((column) => (
+                        <div key={column}>
+                          <span className="ls-help">
+                            {column === "reads" ? "Reads" : "Writes"}
+                          </span>
+                          {form(
+                            <>
+                              <input
+                                type="hidden"
+                                name="group"
+                                value={group.name}
+                              />
+                              <input
+                                type="hidden"
+                                name="column"
+                                value={column}
+                              />
+                              <Choice
+                                label={`${column} of ${group.label}`}
+                                name="setting"
+                                options={SETTINGS}
+                                chosen={group.chosen[column]}
+                              />
+                            </>,
+                          )}
+                        </div>
+                      ))}
+                      {group.pending.length > 0 &&
+                        form(
+                          <>
+                            <input
+                              type="hidden"
+                              name="group"
+                              value={group.name}
+                            />
+                            <SubmitButton size="sm">
+                              {group.keepOff
+                                ? `Keep these ${group.pending.length} off`
+                                : `Turn on these ${group.pending.length}`}
+                            </SubmitButton>
+                            <TextLink
+                              href={url({ group: group.name, filter: "new" })}
+                            >
+                              See new tools
+                            </TextLink>
+                          </>,
+                        )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+          {result.showingTools && (
+            <Card
+              flush
+              title={`${result.total} ${result.total === 1 ? "tool" : "tools"}`}
+            >
+              {result.tools.map((call) => (
+                <div className={styles.entry} id={call.name} key={call.name}>
+                  <ListRow
+                    title={call.title}
+                    subtitle={<InlineCode>{call.name}</InlineCode>}
+                    trail={
+                      result.pending.has(call.name) && (
+                        <Badge tone="warning">New, off</Badge>
+                      )
+                    }
+                  />
+                  <div className={styles.groupDetails}>
+                    {call.careful && (
+                      <p>
+                        {call.careful}
+                        {call.careful === "Makes a key" &&
+                          ". The key is hidden."}
+                      </p>
+                    )}
+                    <div className={styles.controls}>
+                      {form(
+                        <>
+                          <input type="hidden" name="tool" value={call.name} />
+                          <Choice
+                            label={call.title}
+                            name="setting"
+                            options={SETTINGS}
+                            chosen={settingFor(permissions, call)}
+                          />
+                        </>,
+                      )}
+                      {customFor(permissions, call) && (
+                        <>
+                          <Badge>Custom</Badge>
+                          {form(
+                            <>
+                              <input
+                                type="hidden"
+                                name="tool"
+                                value={call.name}
+                              />
+                              <input
+                                type="hidden"
+                                name="setting"
+                                value="reset"
+                              />
+                              <SubmitButton size="sm" variant="ghost">
+                                Reset
+                              </SubmitButton>
+                            </>,
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+          {result.pages > 1 && (
+            <nav className={styles.controls} aria-label="Pages">
+              {result.page > 1 && (
+                <TextLink
+                  href={url({ ...wanted, page: String(result.page - 1) })}
+                >
+                  Previous
+                </TextLink>
+              )}
+              <span>
+                Page {result.page} of {result.pages}
+              </span>
+              {result.page < result.pages && (
+                <TextLink
+                  href={url({ ...wanted, page: String(result.page + 1) })}
+                >
+                  Next
+                </TextLink>
+              )}
+            </nav>
+          )}
+        </Stack>
+      </Page>
+    </>
+  );
+}

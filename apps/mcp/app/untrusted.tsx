@@ -92,13 +92,16 @@ export const Address = ({
 export function Untrusted({
   text,
   shown,
+  whole = false,
 }: {
   text: string;
   /** How many characters to show before the rest is folded. For lists, where the usual is a lot. */
   shown?: number;
+  /** For values already checked against the request length limit. */
+  whole?: boolean;
 }) {
   const lines = text.replaceAll("\r\n", "\n");
-  const fold = foldAt(lines, shown);
+  const fold = whole ? lines.length : foldAt(lines, shown);
   const rest = lines.slice(fold);
   const missing = rest.length - MOST_CHARACTERS;
   return (

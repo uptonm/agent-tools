@@ -19,7 +19,7 @@ import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { isOwn } from "../../../toolboxes";
-import { readChanges, readToolList } from "./permissions";
+import { apiPresetSnapshot, readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));
@@ -49,7 +49,20 @@ export async function allow(form: FormData) {
   const agentId = idIn(form);
   const changes = readChanges(form);
   if (changes.length === 0) throw new Error("The form has no settings.");
-  const permissions = change(NOTHING, ...changes);
+  const presetId = form.get("presetId");
+  const preset =
+    presetId && (await findPreset(userId, z.uuid().parse(presetId)));
+  if (
+    presetId &&
+    (!preset || apiPresetSnapshot(preset.permissions) !== form.get("presetApi"))
+  ) {
+    throw new Error("The preset changed. Open the page again.");
+  }
+  const services = (await offeredToolboxes(userId))
+    .filter((box) => !isOwn(box))
+    .map(({ service }) => service);
+  const api = preset ? onlyFor([], preset.permissions, services) : NOTHING;
+  const permissions = change(api, ...changes);
   await withdrawEmpty(await allowAgent(userId, agentId, permissions));
   show();
 }
