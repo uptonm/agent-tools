@@ -1,6 +1,6 @@
 # Runners at home
 
-> **Unfinished.** The parts without a machine are tested. The whole on a real LXD, and a try to break it, are still to come.
+> **Built, and off.** Nothing of this runs anywhere, and every job runs on GitHub's machines, until Mike decides about a GitHub organization: see [below](#a-personal-account-or-an-organization). Two reviews tried to break it. It still has to run once on a real LXD and with the real GitHub.
 
 GitHub Actions jobs of Mike's private repos run on Boris, his home server. Each job gets a fresh virtual machine that's thrown away afterwards. This folder has everything for that. Nothing else in the repo uses it, and it uses nothing else here, so it can move into a repo of its own.
 
@@ -120,4 +120,4 @@ With 96 GB, give each job more instead: `job_memory_gb = 8` and `memory_gb = 68`
 | `image/`                                                       | What goes into the image for jobs            |
 | `tests/`                                                       | `python3 -m unittest discover runners/tests` |
 
-It needs Python 3.9 and nothing that has to be installed. `tests` use a stand-in for GitHub. The rest was tried on a whole Ubuntu with a real LXD.
+It needs Python 3.9 and nothing that has to be installed. `tests` use a stand-in for GitHub. What needs root, LXD or a real network isn't in them, and hasn't run as a whole yet.
