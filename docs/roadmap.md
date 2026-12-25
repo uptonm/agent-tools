@@ -34,24 +34,40 @@ flowchart LR
 
 ## The order
 
+The queue builds most of this. So the question for each part is: does the queue need it to build the rest? Only then it's built by hand.
+
 **Notify is live** since December 24, 2026: a notification when an approval waits.
 
-|     | Part                                       | What Mike can do then                                                           | Spec                                                                 |
-| --- | ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | **Messages** to him                        | Gets tasks and questions from agents, and answers with a tap                    | [messages](specs/messages.md)                                        |
-| 2   | **Wake,** only the try                     | Nothing new yet. It shows whether Claude Code goes on by itself                 | [messages](specs/messages.md)                                        |
-| 3   | **Specs,** and a thin **Queue**            | Approves plans, and sees all work in one place                                  | [specs](specs/specs-and-artifacts.md), [tasks](specs/tasks.md)       |
-| 4   | **The first full loop,** with a press      | Starts all tasks of a plan. A second model reads each change before it's merged | [starting work](specs/starting-work.md)                              |
-| 5   | **Identity**                               | Agents on his machines stop counting as him                                     | [CLI identities](specs/cli-identities.md)                            |
-| 6   | **Messages** between agents, with advisors | Gets fewer questions, and can use simpler models for the work                   | [messages](specs/messages.md)                                        |
-| 7   | Security audit, then the queue by itself   | Approves plans, and the work goes on day and night without a press              | [tasks](specs/tasks.md)                                              |
-| 8   | **Events**                                 | A time, an alert or a webhook makes a task                                      | [starting work](specs/starting-work.md)                              |
-| 9   | **Skills**, **Memory**, **Artifacts**      | Agents share how-tos, remember, and hand over files                             | [memory](specs/memory.md), [artifacts](specs/specs-and-artifacts.md) |
+### By hand, in this order
 
-- **After 4, Mike tries the whole loop on a small, real plan** and says what's off. That may change everything below it.
-- **A merge that breaks the site gets taken back by itself,** from 4 on. That and the second model are the simplest piece of the Review Gate. The rest of it waits until they aren't enough.
-- **Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization.
-- **Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer. Each is tried before anything is built on it.
+|     | Part                                  | What Mike can do then                                                                                         | Spec                                                           |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | **Messages** to him                   | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
+| 2   | The thin **Queue,** and **Specs**     | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
+| 3   | A real try with T3 Code               | Signs in there once                                                                                           | [starting work](specs/starting-work.md)                        |
+| 4   | **The first full loop,** with a press | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 5   | **Identity,** and a security check    | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
+| 6   | The press goes away                   | Says yes to a plan, and its tasks start by themselves                                                         | [tasks](specs/tasks.md)                                        |
+
+After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
+
+### Through the queue, as its first real work
+
+Linear has the order. Each gets a spec that Mike has agreed to before it's ready.
+
+- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
+- **Messages between agents, with advisors.** See [messages](specs/messages.md).
+- **Tools for agents to start a worker and write to it.**
+- **Events:** a time, an alert or a webhook makes a task.
+- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
+- **Google's new rules,** by February 1, 2027.
+- **The small things** below, and what's on the list for January.
+
+**An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
+
+**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. Before the queue runs around the clock, it needs them or another answer: GitHub's free 2,000 minutes a month are about 80 pull requests.
+
+**Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer.
 
 ## Later
 

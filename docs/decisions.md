@@ -8,6 +8,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ### The aim
 
+- **The queue builds the rest of the roadmap.** "I honestly want to get to a state where you aren't even picking up tasks. I want us to build this queue system so that all the pending work on the roadmap gets part of the queue, and we'll just use T3 to dispatch jobs. … our conversation will just be us talking, writing specs, fine tuning, grilling them, getting them ready, cutting linear issues, and having the orchestration queue automatically pick them up and building them." So only what the queue needs is built by hand. Linear's order is then the order of the work.
 - **What this is:** "a highly adaptable connector system and hub for agents, and more specifically a software factory". It's as much an assistant for his day: "The whole goal of this system is to make my life easier."
 - **Why specs, skills and artifacts are our own, though plain files could do it:** "The whole goal of building our own system around it is so that we can mold it to what I want over time. On day one, it's probably going to be at parallel or less powerful than what we get for free, but it'll be consistent across multiple agent interfaces, and we can shape it into exactly what I need." So these parts start thin, on top of files in a repo, with one page and one way in for every agent. What's more than that waits until he misses it.
 - **A queue of work that never stands still.** "I'd much rather have a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." Few workers that never stop, not many at once.
@@ -20,13 +21,14 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **The queue is ours, and T3 Code only runs the workers.** "I don't want to use a system like T3 to manage my workflow. … T3 should be a system that is loosely coupled and just is kind of like our orchestration layer. If down the line I decide that T3 isn't the approach I want to use and I want to use a different system, I'd like to be able to replace it. So I'm wary about using it for too many things." So nothing about the workflow lives there: not the queue, its order, schedules, tries, approvals or questions. This replaced Claude's idea from an hour before, to use T3 Code's own workflows as the engine.
 - **The line to T3 Code is four calls:** start a worker, look at it, write to it, stop it. Claude's pick. The question to ask each time: if T3 Code were gone tomorrow, would only its adapter have to be written again?
 - **The queue gives out the work, and stays thin.** Agents don't take tasks themselves, so Muse and ChatGPT get none. They write plans and tasks with him instead. Which one is ready stays in Linear. Claude's pick, and it replaced claims, the match by needs, 30 minutes of silence, 24 hours of waiting for another agent, and the stop when a plan had grown by half.
-- **A run gets one more try by itself, then it's his.** Silence only sends him a notification, and nothing gets stopped. Claude's pick.
+- **A run gets one more try by itself, then it's his.** Silence only sends him a notification, and nothing gets stopped. When a worker's request ends after 24 hours without his answer, the task waits for him, and that's no failed try. Claude's picks.
 - **One number for how many workers run at once,** which he sets: "a parallelism cap is all we need". It starts at 2. That number is Claude's pick, and it was 5 for a few hours. At the cap, work waits in line.
 - **A worker that waits for him frees its place.** Claude's pick.
 - **The queue only takes tasks from the Linear projects that he picks.**
 - **Inside a plan that he approved, a task that a worker of the same plan adds may start.** Anything else that an agent adds waits for his yes. Claude's pick, so that there's no third exception to the rule below about getting more through another.
 - **When a model is out of usage, the next one in his order takes over.** When all are out, the queue goes on at the first reset. This replaced "Agent Tools never switches by itself". Never several accounts of one provider.
-- **He hears about it when the queue runs low.** Claude's pick.
+- **He hears about it when the queue runs low,** as a Task, because he's the one who can fill it. Claude's pick.
+- **His yes to a plan is the only one.** Once agents on machines have their own sign-ins and T3 Code's machine is checked, its tasks start by themselves, in Linear's order. Until then, one press starts a plan.
 - **When T3 Code was off, a schedule's missed times become one run.** Claude's pick.
 
 ### T3 Bridge
@@ -66,7 +68,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 ### Runners, Review Gate and Events
 
 - **All builds of private repos are meant to run on Boris,** each in a fresh machine. iOS builds stay on GitHub's Macs for now.
-- **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. GitHub's free minutes are enough for one or two updates a day.
+- **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. GitHub's free minutes are enough for one or two updates a day. A queue that never stands still needs more, so this has to be decided before it runs around the clock.
 - **The code reviewer is built on GitHub, Linear and T3 Code together.** Its simplest piece comes with the first full loop: a second model reads each change before it's merged, and a merge that breaks the site gets taken back by itself. Moving that up is Claude's pick.
 - **Webhooks are the way for events in the long run.** Looking every 15 minutes comes first and stays as a safety net.
 
