@@ -39,12 +39,12 @@ Mike asked for it on December 25, 2026, at 4:08 PM ET: every tool that we could 
 
 | Service        | Have    | New       | Never   | Needs a right | Not clear | All       |
 | -------------- | ------- | --------- | ------- | ------------- | --------- | --------- |
-| GitHub         | 44      | 1,223     | 40      | 904           | 66        | 1,307     |
-| Vercel         | 26      | 521       | 7       | 15            | 408       | 554       |
+| GitHub         | 44      | 1,231     | 32      | 908           | 70        | 1,307     |
+| Vercel         | 26      | 522       | 6       | 15            | 408       | 554       |
 | Linear         | 33      | 471       | 13      | 16            | 0         | 517       |
-| Cloudflare     | 52      | 4,079     | 28      | 2,348         | 494       | 4,159     |
+| Cloudflare     | 52      | 4,086     | 21      | 2,350         | 495       | 4,159     |
 | Google         | 48      | 157       | 0       | 28            | 0         | 205       |
-| Discord        | 19      | 223       | 8       | 78            | 23        | 250       |
+| Discord        | 19      | 228       | 3       | 78            | 23        | 250       |
 | Clerk          | 0       | 259       | 12      | 259           | 0         | 271       |
 | T3 Code        | 0       | 101       | 3       | 36            | 0         | 104       |
 | Graphite       | 10      | 46        | 1       | 0             | 0         | 57        |
@@ -56,17 +56,17 @@ Mike asked for it on December 25, 2026, at 4:08 PM ET: every tool that we could 
 | Sonos          | 46      | 161       | 0       | 0             | 0         | 207       |
 | Spotify        | 28      | 27        | 0       | 3             | 0         | 55        |
 | Text to speech | 1       | 3         | 0       | 0             | 0         | 4         |
-| **Together**   | **472** | **8,283** | **147** | **3,687**     | **991**   | **8,902** |
+| **Together**   | **472** | **8,304** | **126** | **3,693**     | **996**   | **8,902** |
 
 - **Have:** a tool of ours does this today. `ours` says which one. These are calls and not tools: one of our tools can use several.
 - **New:** no tool does it yet. That includes what the pages above call "Better not": Mike wants those too, turned off for every agent.
-- **Never:** it doesn't exist on purpose. That's three things: signing in as somebody or changing how somebody signs in, a key to his whole account at a service, and what Agent Tools itself signs in with. `why` says which. A call that hands out a smaller key is in, and the key is taken out of its answer. For Clerk it's the 12 calls that exist in neither half in the draft on `clerk-wider` (`aa41cdd6`), which isn't agreed yet. 22 more are marked as only for test users, and no change works on his own user.
+- **Never:** it doesn't exist on purpose. That's three things: signing in as somebody or changing how somebody signs in, a key to his whole account at a service, and what Agent Tools itself signs in with. `why` says which. A call that only looks at such things is in, unless its title or path names a key. A call that hands out a smaller key is in, and the key is taken out of its answer. For Clerk it's the 12 calls that exist in neither half in the draft on `clerk-wider` (`aa41cdd6`), which isn't agreed yet. 22 more are marked as only for test users, and no change works on his own user.
 - **Needs a right:** part of "New". He hasn't given that right, or the service doesn't open the call to an app like ours. `needs` says what's missing.
 - **Not clear:** part of "New" too. The service doesn't say which right it takes, so only a try shows it.
 
 `why`, `area` and the titles speak to him, because he reads them on a page.
 
-**Columns, careful words and what stays out follow [the notes for API tools](https://github.com/uptonm/agent-tools/blob/all-api-tools/docs/all-api-tools.md),** on the branch `all-api-tools`. A script applied them. The titles are the services' own words, cleaned up by a script. Nobody read all of it. What isn't clearly a read is under Writes. What we have keeps the words that a person chose.
+**Columns, careful words and what stays out follow [the notes for API tools](https://github.com/uptonm/agent-tools/blob/all-api-tools/docs/all-api-tools.md),** on the branch `all-api-tools`. A script applied them. The titles are the services' own words, cleaned up by a script. Nobody read all of it. What isn't clearly a read is under Writes. What we have keeps the words that a person chose. "Not checked by hand" means that the rule found no careful words for a change. It doesn't mean that the change is harmless.
 
 **Not in this round:** 1,069 of the new ones, and `later` says why. They're T3 Code, Graphite, text to speech, Clerk, Home Assistant's calls that aren't documented, and Uptime Kuma's commands.
 
