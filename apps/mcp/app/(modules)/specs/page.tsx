@@ -62,10 +62,10 @@ export default async function Specs({
 
 async function All({ userId, asked }: { userId: string; asked: Asked }) {
   const shelf = specsOf(userId);
-  let repos = await listRepos(shelf);
+  let repos = await listRepos(shelf, "owner");
   // The first time, there's nothing to show until it's read.
   const first = repos.length === 0 ? await lookNow(userId) : undefined;
-  if (first) repos = await listRepos(shelf);
+  if (first) repos = await listRepos(shelf, "owner");
   const specs = await list(shelf, "owner");
   const own = specs.filter(
     ({ repoId }) => asked.repoId === undefined || repoId === asked.repoId,

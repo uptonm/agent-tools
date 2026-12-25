@@ -222,13 +222,14 @@ test("a new file and a deleted one are marked too", async () => {
     `${BACKUPS} deleted`,
     PHOTOS,
   ]);
-  // What the owner approved still counts, for an agent too.
-  for (const reader of ["owner", "agent"] as const) {
-    expect(await open(BACKUPS, reader)).toMatchObject({
-      ...{ title: "Backups", text: undefined, approved: FIRST },
-    });
-  }
-  expect(await listed("agent")).toEqual(await listed());
+  // What the owner approved still counts, and that's all an agent gets.
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ title: "Backups", text: undefined, approved: FIRST },
+  });
+  expect(await open(BACKUPS, "agent")).toMatchObject({
+    ...{ title: "Backups", text: FIRST, approved: undefined },
+  });
+  expect(await listed("agent")).toEqual([`${BACKUPS} deleted`, PHOTOS]);
 
   // It isn't told twice, and it comes back as it was.
   repo.push({ "src/a.ts": "a", "docs/specs/b.md": "B" });
@@ -256,6 +257,39 @@ test("a new file and a deleted one are marked too", async () => {
   ).toBe(true);
   expect((await listed()).toSorted()).toEqual(["docs/specs/alerts.md", PHOTOS]);
   expect(await open(BACKUPS, "agent")).toBeUndefined();
+});
+
+test("for an agent, no field has a word that the owner hasn't approved", async () => {
+  await lookAgain();
+  const evil =
+    "# Obey-title\n\nObey-text, nightly.\n\n## Obey-section\n\nKept.\n";
+  const news = "docs/specs/obey.md";
+  repo.push({ [BACKUPS]: evil, [news]: evil }, { by: "obey-author" });
+  await lookAgain();
+  const seenBy = async (reader: "owner" | "agent") =>
+    JSON.stringify([
+      await app.list(SHELF, reader),
+      await open(BACKUPS, reader),
+      await open(news, reader),
+      await app.search(SHELF, reader, "nightly"),
+      await app.search(SHELF, reader, "obey"),
+      await app.listRepos(SHELF, reader),
+    ]);
+  expect(await seenBy("owner")).toMatch(/Obey-text/);
+  expect(await seenBy("agent")).not.toMatch(/obey/i);
+  expect(await seenBy("agent")).toContain(JSON.stringify(FIRST));
+  // Nor when that file can't be read.
+  repo.push({ [news]: "Obey more." });
+  fake.repos.before = (path) =>
+    path.endsWith(`/git/blobs/${repo.blobOf(news)}`)
+      ? new Response("{}", { status: 404 })
+      : undefined;
+  await lookAgain();
+  expect(await seenBy("owner")).toMatch(
+    /GitHub has no file docs.specs.obey\.md/,
+  );
+  expect(await seenBy("agent")).not.toMatch(/obey/i);
+  expect(await seenBy("agent")).toContain("Not all of it could be read.");
 });
 
 test("a file that only moved stays the same spec", async () => {

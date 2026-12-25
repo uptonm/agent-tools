@@ -1,4 +1,9 @@
-import { type FilePlace, readTexts, type Shelf } from "../db/repo-texts";
+import {
+  type FilePlace,
+  readTexts,
+  type Shelf,
+  type Version,
+} from "../db/repo-texts";
 
 /**
  * Texts that this server has opened already. The database's plan has a limit
@@ -24,13 +29,15 @@ function keep(key: string, text: string) {
 }
 
 interface Wanted extends FilePlace {
+  /** The ID of the version that's asked for. */
   readonly blob: string | null;
 }
 
-/** The text of each file, or undefined for one that can't be shown. */
+/** The text of each file in one version, or undefined for one that can't be shown. */
 export async function openTexts<File extends Wanted>(
   shelf: Shelf,
   files: readonly File[],
+  version: Version,
 ): Promise<Map<File, string | undefined>> {
   const keyOf = ({ repoId, blob }: Pick<Wanted, "repoId" | "blob">) =>
     `${shelf.userId}/${repoId}/${blob}`;
@@ -39,7 +46,10 @@ export async function openTexts<File extends Wanted>(
     (file) => file.blob !== null && texts.get(file) === undefined,
   );
   const read = new Map(
-    (await readTexts(shelf, missing)).map((row) => [keyOf(row), row.text]),
+    (await readTexts(shelf, missing, version)).map((row) => [
+      keyOf(row),
+      row.text,
+    ]),
   );
   for (const file of files) {
     const key = keyOf(file);

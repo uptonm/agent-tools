@@ -13,12 +13,18 @@ import { openTexts } from "./opened";
 import { placeOf, readPlace } from "./place";
 import { titleOf } from "./title";
 
-/** An agent gets nothing of a repo that's gone. The owner can still read its copy. */
+/**
+ * The owner sees what the repos have, and what of it they haven't approved. An
+ * agent gets only what they approved: whoever can push can write anything into
+ * a repo, and other agents would build by it. So for an agent, no field of what
+ * these functions return has a word that the owner hasn't said yes to.
+ */
 export type Reader = "owner" | "agent";
 
 /** Why the owner sees a mark: what's in the repo isn't what they last approved. */
 export type Mark = "new" | "changed" | "deleted";
 
+/** For an agent, `blob` and `heading` are of what the owner approved, and nobody is named. */
 export interface Listed extends About, FilePlace {
   readonly title: string;
   /** What everybody else calls it. */
@@ -33,25 +39,42 @@ function markOf({ blob, approvedBlob }: About): Mark | undefined {
   return blob === approvedBlob ? undefined : "changed";
 }
 
-/** Every repo that GitHub showed, also those without such a folder. */
-export const listRepos = (shelf: Shelf): Promise<Folder[]> =>
-  listFolders(shelf);
+/** Every repo that GitHub showed, also those without such a folder. Why one couldn't be read can name a file in it, so an agent only gets that it couldn't. */
+export async function listRepos(
+  shelf: Shelf,
+  reader: Reader,
+): Promise<Folder[]> {
+  const repos = await listFolders(shelf);
+  if (reader === "owner") return repos;
+  const problem = "Not all of it could be read.";
+  return repos.map((repo) =>
+    repo.problem === null ? repo : { ...repo, problem },
+  );
+}
 
 /**
- * An agent also gets one that was deleted, until the owner accepts that:
- * whoever can push can delete it, and what the owner approved still counts.
+ * What this reader gets of a file, if anything. An agent still gets one that
+ * was changed or deleted, as the owner approved it, until they accept that. It
+ * gets nothing of a repo that's gone, which the owner can still read.
  */
-const mayRead = (reader: Reader, repo: Folder, { blob, approvedBlob }: About) =>
-  reader === "owner" ||
-  (repo.goneSince === null && (blob !== null || approvedBlob !== null));
-
-const toListed = (file: About & FilePlace, repo: Folder): Listed => ({
-  ...file,
-  title: titleOf(file),
-  place: placeOf(file),
-  repo,
-  mark: markOf(file),
-});
+function seenBy(
+  reader: Reader,
+  file: About & FilePlace,
+  repo: Folder,
+): Listed | undefined {
+  const listed = {
+    ...file,
+    ...{ title: titleOf(file), place: placeOf(file) },
+    ...{ repo, mark: markOf(file) },
+  };
+  if (reader === "owner") return listed;
+  const { approvedBlob, approvedHeading } = file;
+  if (approvedBlob === null || repo.goneSince !== null) return undefined;
+  return {
+    ...{ ...listed, blob: approvedBlob, heading: approvedHeading },
+    ...{ by: null, changedIn: null },
+  };
+}
 
 /** What has a mark is on top, and then the latest change. */
 const byMarkAndTime = (one: Listed, other: Listed) =>
@@ -62,22 +85,22 @@ const byMarkAndTime = (one: Listed, other: Listed) =>
 /** All repos in one list. */
 export async function list(shelf: Shelf, reader: Reader): Promise<Listed[]> {
   const [folders, files] = await Promise.all([
-    listFolders(shelf),
+    listRepos(shelf, reader),
     listAbout(shelf),
   ]);
   const repos = new Map(folders.map((folder) => [folder.repoId, folder]));
   return files
     .flatMap((file) => {
       const repo = repos.get(file.repoId);
-      return repo && mayRead(reader, repo, file) ? [toListed(file, repo)] : [];
+      return (repo && seenBy(reader, file, repo)) ?? [];
     })
     .toSorted(byMarkAndTime);
 }
 
 export interface Opened extends Listed {
-  /** Undefined for one that was deleted, or that can't be shown here. */
+  /** Undefined for one that was deleted, or that can't be shown here. For an agent, it's always what the owner last approved. */
   readonly text: string | undefined;
-  /** What the owner last approved, if that's another text and can be shown. An agent gets it too, with the mark, because that's what it should build by. */
+  /** Only for the owner: what they last approved, if that's another text and can be shown. */
   readonly approved: string | undefined;
 }
 
@@ -90,13 +113,16 @@ export async function open(
   const at = readPlace(place, shelf.folder);
   if (!at) return undefined;
   const [folders, { copy: file }] = await Promise.all([
-    listFolders(shelf),
+    listRepos(shelf, reader),
     readCopy(shelf, at),
   ]);
   const repo = folders.find(({ repoId }) => repoId === at.repoId);
-  return file && repo && mayRead(reader, repo, file)
-    ? { ...toListed(file, repo), text: file.text, approved: file.approved }
-    : undefined;
+  const listed = file && repo && seenBy(reader, file, repo);
+  if (!listed) return undefined;
+  const { text, approved, blob, approvedBlob } = file;
+  if (reader === "owner") return { ...listed, text, approved };
+  const own = blob === approvedBlob ? text : approved;
+  return { ...listed, text: own, approved: undefined };
 }
 
 export interface Hit {
@@ -106,26 +132,27 @@ export interface Hit {
 }
 
 /**
- * Every text that has all the words, and the sections that have them. It goes
- * through what the repos have, so it leaves out what was deleted there.
+ * Every text that has all the words, and the sections that have them. For the
+ * owner, it goes through what the repos have, so without what was deleted there.
  */
 export async function search(
   shelf: Shelf,
   reader: Reader,
   query: string,
-): Promise<{ hits: Hit[]; total: number; deleted: Listed[] }> {
+): Promise<{ hits: Hit[]; total: number }> {
   const all = await list(shelf, reader);
   const files = all.filter(({ blob }) => blob !== null);
   const words = wordsIn(query);
-  const texts = words.length > 0 ? await openTexts(shelf, files) : new Map();
+  const version = reader === "owner" ? "repo" : "approved";
+  const texts =
+    words.length > 0 ? await openTexts(shelf, files, version) : new Map();
   const hits = files.flatMap((file) => {
     // Not its folder or repo, because then a word in those would find everything there.
     const about = `${file.title}\n${file.path.split("/").at(-1)}`;
     const sections = findIn(texts.get(file) ?? "", words, about);
     return sections.length > 0 ? [{ file, sections }] : [];
   });
-  const deleted = all.filter(({ blob }) => blob === null);
-  return { hits, total: files.length, deleted };
+  return { hits, total: files.length };
 }
 
 /**

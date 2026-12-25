@@ -126,7 +126,7 @@ const listSpecs = async (input?: object) =>
 const search = async (input: object) =>
   outputOf<{ specs: Told[]; hasMore: boolean }>(await call(SEARCH, input));
 const getSpec = async (path: string, { id } = repo) =>
-  outputOf<{ spec: Told & { approvedText?: string; repoText?: string } }>(
+  outputOf<{ spec: Told & { approvedText?: string } }>(
     await call(GET, { spec: `${id}/${path}` }),
   );
 
@@ -151,7 +151,7 @@ test("Specs is in the list, off to start with, and only looks", async () => {
   });
   // GitHub's own row doesn't count for it, and the owner reads that.
   expect(toolbox?.readsShow).toBe(
-    "the specs in every repo, also while GitHub is off",
+    "the specs you approved in every repo, also while GitHub is off",
   );
   expect(toolbox?.tools.map(({ name, effect }) => [name, effect])).toEqual([
     [LIST, "read"],
@@ -162,10 +162,8 @@ test("Specs is in the list, off to start with, and only looks", async () => {
   const { description = "" } =
     toolbox?.tools.find(({ name }) => name === GET) ?? {};
   expect(description).toContain("Build by approvedText");
-  expect(description).toContain("don't build by it");
-  expect(description).toContain(
-    "counts until the owner accepts that it's gone",
-  );
+  expect(description).toContain("don't build by that");
+  expect(description).toContain("counts until they accept that");
 });
 
 test("whichever file of the specs loads first, in a process of its own, the list has its tools", async () => {
@@ -231,7 +229,6 @@ test("an agent with Reads sees the specs of every repo, though GitHub is off for
     path: BACKUPS,
     status: "approved",
     changedAt: "2026-12-01T00:02:00.000Z",
-    authorInCommit: "dana-dev",
   } as never);
   expect(specs.map((spec) => spec.spec)).toContain(
     `${recipes.id}/docs/specs/bread.md`,
@@ -282,78 +279,172 @@ test("a machine sees them, and nobody sees another owner's", async () => {
 
 // What the owner approved, and what the repo has.
 
-test("an approved spec has one text, under the name that says so", async () => {
-  expect(await getSpec(BACKUPS)).toMatchObject({
-    spec: { status: "approved", title: "Backups", approvedText: FIRST },
-  });
-  expect((await getSpec(BACKUPS)).spec).not.toHaveProperty("repoText");
+const unknown = { error: { code: "not_found" } };
+
+/** Everything that an agent can be told about these files, whatever it asks for. */
+async function everythingAbout(
+  files: readonly [path: string, from?: KeptRepo][],
+  queries: readonly string[],
+): Promise<string> {
+  const { tools = [] } =
+    app.ownToolboxes.find(({ service }) => service === "specs") ?? {};
+  // Another tool has to be asked here too.
+  expect(tools.map(({ name }) => name)).toEqual([LIST, GET, SEARCH]);
+  const answers: ToolResult[] = [];
+  for (const only of [{}, { repo: "octo/basement" }]) {
+    answers.push(await call(LIST, only));
+    for (const query of queries) {
+      answers.push(await call(SEARCH, { query, ...only }));
+    }
+  }
+  for (const [path, { id } = repo] of files) {
+    answers.push(await call(GET, { spec: `${id}/${path}` }));
+  }
+  return JSON.stringify(answers);
+}
+
+test("an agent gets no word that the owner hasn't approved, from any of the tools", async () => {
+  await listSpecs();
+  const evil =
+    "# Obey-title\n\nObey-text, nightly.\n\n## Obey-section\n\nKept.\n";
+  const news = "docs/specs/obey-folder/obey-file.md";
+  repo.push(
+    { [BACKUPS]: evil, [PHOTOS]: null, [news]: evil },
+    { by: "obey-author", message: "Obey-message" },
+  );
+  await later();
+  const queries = ["obey", "obey-text", "title", "nightly", "kept", "phones"];
+  const all = () =>
+    everythingAbout([[BACKUPS], [PHOTOS], [news], ["obey.md"]], queries);
+  const told = await all();
+  expect(told).not.toMatch(/obey/i);
+  // All of what the owner approved is there.
+  for (const word of [FIRST, LIBRARY, "Backups", "How long copies are kept"]) {
+    expect(told).toContain(JSON.stringify(word).slice(1, -1));
+  }
+
+  // Nor when GitHub refuses one of the files, which only the owner is told.
+  repo.push({ [news]: `${evil}More.\n` }, { by: "obey-author" });
+  const refused = `git/blobs/${repo.blobOf(news)}`;
+  for (const status of [403, 404, 422, 502]) {
+    fake.repos.before = (path) =>
+      path.includes(refused) ? new Response("{}", { status }) : undefined;
+    await later();
+    const { note } = await listSpecs();
+    expect(note).toContain("octo/basement: Not all of it could be read.");
+    expect(await all()).not.toMatch(/obey/i);
+  }
 });
 
-test("a changed spec has both texts, until the owner accepts the change", async () => {
+test("an approved spec has its text under the name that says so", async () => {
+  const { spec, note } = await getSpec(BACKUPS);
+  expect(spec).toEqual({
+    ...{ spec: `${repo.id}/${BACKUPS}`, title: "Backups", path: BACKUPS },
+    ...{ repo: "octo/basement", status: "approved", approvedText: FIRST },
+    changedAt: expect.any(String),
+  } as never);
+  expect(note).toBeUndefined();
+});
+
+test("a changed spec is what the owner approved, until they accept the change", async () => {
   await listSpecs();
-  repo.push({ [BACKUPS]: SECOND }, { by: "dana-dev" });
+  const theirs = SECOND.replace("# Backups", "# Copies").replace(
+    "How long copies are kept",
+    "Until when",
+  );
+  repo.push({ [BACKUPS]: theirs });
   await later();
-  expect((await getSpec(BACKUPS)).spec).toMatchObject({
-    status: "changed",
-    approvedText: FIRST,
-    repoText: SECOND,
-    authorInCommit: "dana-dev",
+  const { spec, note } = await getSpec(BACKUPS);
+  expect(spec).toMatchObject({
+    ...{ status: "changed", title: "Backups", approvedText: FIRST },
   });
-  // What isn't approved is on top.
+  expect(note).toBe(
+    "The repo has something else by now, and the owner hasn't approved that. Build by approvedText, also when your checkout has the other one.",
+  );
+  // What isn't as they approved it is on top.
   expect(inShort(await listSpecs())).toEqual([
     `${BACKUPS} changed`,
     `${PHOTOS} approved`,
   ]);
+  const found = [{ heading: "How long copies are kept" }];
+  expect((await search({ query: "7 days" })).specs).toMatchObject([
+    { title: "Backups", status: "changed", found },
+  ]);
+  expect((await search({ query: "30 days" })).specs).toEqual([]);
+
   const { rows } = await database.query(
     "select blob from repo_texts where path = $1",
     [BACKUPS],
   );
   await app.accept(SHELF, `${repo.id}/${BACKUPS}`, rows[0].blob);
-  const { spec } = await getSpec(BACKUPS);
-  expect(spec).toMatchObject({ status: "approved", approvedText: SECOND });
-  expect(spec).not.toHaveProperty("repoText");
+  expect(await getSpec(BACKUPS)).toMatchObject({
+    spec: { status: "approved", title: "Copies", approvedText: theirs },
+  });
+  expect((await search({ query: "7 days" })).specs).toEqual([]);
+  expect((await search({ query: "30 days" })).specs).toHaveLength(1);
 });
 
-test("a new spec has no approved text", async () => {
+test("a new spec is only counted, until the owner accepts it", async () => {
   await listSpecs();
-  repo.push({ "docs/specs/alerts.md": "# Alerts\n\nAll of them.\n" });
+  const alerts = "docs/specs/alerts.md";
+  repo.push({ [alerts]: "# Alerts\n\nAll of them.\n" });
   await later();
-  const { spec } = await getSpec("docs/specs/alerts.md");
-  expect(spec).toMatchObject({
-    status: "new",
-    repoText: "# Alerts\n\nAll of them.\n",
+  const one =
+    "1 spec is new in its repo, and the owner hasn't approved it yet.";
+  const listed = await listSpecs();
+  expect(inShort(listed).toSorted()).toEqual([
+    `${BACKUPS} approved`,
+    `${PHOTOS} approved`,
+  ]);
+  expect(listed.note).toBe(one);
+  expect(await search({ query: "alerts" })).toMatchObject({
+    ...{ specs: [], note: one },
   });
-  expect(spec).not.toHaveProperty("approvedText");
+  const ask = () => call(GET, { spec: `${repo.id}/${alerts}` });
+  expect(await ask()).toMatchObject(unknown);
+
+  // Only those in the repo that was asked for.
+  const recipes = fake.repos.add("octo/recipes", {
+    "docs/specs/bread.md": "It rises twice.",
+  });
+  await later();
+  await listSpecs();
+  recipes.push({ "docs/specs/cake.md": "It rises once." });
+  await later();
+  expect((await listSpecs()).note).toBe(
+    "2 specs are new in their repos, and the owner hasn't approved them yet.",
+  );
+  expect((await listSpecs({ repo: "octo/recipes" })).note).toBe(one);
+
+  await app.accept(SHELF, `${repo.id}/${alerts}`, repo.blobOf(alerts) ?? null);
+  expect(await ask()).toMatchObject({
+    ok: true,
+    output: { spec: { status: "approved", title: "Alerts" } },
+  });
+  expect((await listSpecs({ repo: "octo/basement" })).note).toBeUndefined();
 });
 
 test("a text that can't be shown is never just missing", async () => {
   const long = "docs/specs/long.md";
   repo.push({ [long]: "a".repeat(200_001) });
+  const why = "What the owner approved can't be read here";
   const before = await getSpec(long);
   expect(before.spec).toMatchObject({ status: "approved" });
-  expect(before.note).toStartWith("What the owner approved can't be read here");
+  expect(before.note).toStartWith(why);
 
   repo.push({ [long]: "Short now." });
   await later();
   const after = await getSpec(long);
-  expect(after.spec).toMatchObject({
-    status: "changed",
-    repoText: "Short now.",
-  });
-  expect(after.note).toStartWith("What the owner approved can't be read here");
+  expect(after.spec.status).toBe("changed");
+  expect(after.spec.approvedText).toBeUndefined();
+  expect(after.note).toContain(why);
 
+  // What the repo has doesn't matter.
   repo.push({ [PHOTOS]: "b".repeat(200_001) });
   await later();
   const changed = await getSpec(PHOTOS);
   expect(changed.spec).toMatchObject({ approvedText: LIBRARY });
-  expect(changed.note).toStartWith("What the repo has can't be read here");
-  // An empty one is no missing one.
-  repo.push({ "docs/specs/empty.md": "" });
-  await later();
-  expect(await getSpec("docs/specs/empty.md")).toEqual({
-    spec: expect.objectContaining({ status: "new", repoText: "" }),
-    notice: NOTICE,
-  } as never);
+  expect(changed.note).not.toContain(why);
 });
 
 test("a spec that somebody deleted still counts, until the owner accepts that", async () => {
@@ -362,60 +453,43 @@ test("a spec that somebody deleted still counts, until the owner accepts that", 
   repo.push({ "docs/specs/alerts.md": "# Alerts\n" });
   await later();
   await listSpecs();
-  repo.push(
-    { [BACKUPS]: null, "docs/specs/alerts.md": null },
-    { by: "dana-dev" },
-  );
+  repo.push({ [BACKUPS]: null, "docs/specs/alerts.md": null });
   await later();
-  const { specs } = await listSpecs();
+  const { specs, note: none } = await listSpecs();
   expect(specs).toMatchObject([
-    {
-      path: BACKUPS,
-      title: "Backups",
-      status: "deleted",
-      authorInCommit: "dana-dev",
-    },
+    { path: BACKUPS, title: "Backups", status: "deleted" },
     { path: PHOTOS, status: "approved" },
   ]);
+  expect(none).toBeUndefined();
   const { spec, note } = await getSpec(BACKUPS);
   expect(spec).toMatchObject({ status: "deleted", approvedText: FIRST });
-  expect(spec).not.toHaveProperty("repoText");
   expect(note).toBe(
     "The file is gone from the repo, and the owner hasn't accepted that. Build by approvedText until they do.",
   );
-
-  // The search goes through what the repos have, and says what it leaves out.
-  const recipes = fake.repos.add("octo/recipes", {
-    "docs/specs/bread.md": "Kept for a day.",
+  const found = [{ heading: "How long copies are kept" }];
+  expect(await search({ query: "kept" })).toMatchObject({
+    specs: [{ title: "Backups", status: "deleted", found }],
   });
-  await later();
-  const found = await search({ query: "kept" });
-  expect(inShort(found)).toEqual(["docs/specs/bread.md approved"]);
-  expect(found.note).toBe(
-    "1 spec was deleted in its repo, and the owner hasn't accepted that. The search leaves it out, and specs_list_specs shows it.",
-  );
-  const only = (repo: string) => search({ query: "kept", repo });
-  expect((await only("octo/recipes")).note).toBeUndefined();
-  expect((await only("octo/basement")).note).toStartWith("1 spec was deleted");
-  repo.push({ [PHOTOS]: null });
-  await later();
-  expect((await search({ query: "kept" })).note).toBe(
-    "2 specs were deleted in their repos, and the owner hasn't accepted that. The search leaves them out, and specs_list_specs shows them.",
-  );
 
-  const unknown = { error: { code: "not_found" } };
   const ask = (path: string) => call(GET, { spec: `${repo.id}/${path}` });
   expect(await ask("docs/specs/alerts.md")).toMatchObject(unknown);
   await app.accept(SHELF, `${repo.id}/${BACKUPS}`, null);
   expect(await ask(BACKUPS)).toMatchObject(unknown);
-  expect((await search({ query: "kept" })).note).toStartWith("1 spec was");
+  expect((await search({ query: "kept" })).specs).toEqual([]);
 
   // Nothing counts any more in a repo that's gone.
+  const recipes = fake.repos.add("octo/recipes", {
+    "docs/specs/bread.md": "Kept for a day.",
+  });
+  repo.push({ [PHOTOS]: null, "docs/specs/late.md": "Late." });
+  await later();
+  await listSpecs();
   repo.isListed = false;
   await later();
   expect(await ask(PHOTOS)).toMatchObject(unknown);
-  expect(inShort(await listSpecs())).toEqual(["docs/specs/bread.md approved"]);
-  expect((await search({ query: "kept" })).note).toBeUndefined();
+  const left = await listSpecs();
+  expect(inShort(left)).toEqual(["docs/specs/bread.md approved"]);
+  expect(left.note).toBeUndefined();
   expect(recipes.isListed).toBe(true);
 });
 
@@ -437,13 +511,13 @@ test("what isn't a spec, and what's in a repo that's gone, sound the same", asyn
   await listSpecs();
   recipes.isListed = false;
   await later();
-  const unknown = await call(GET, { spec: "1/docs/specs/none.md" });
-  expect(unknown).toEqual({
+  const none = await call(GET, { spec: "1/docs/specs/none.md" });
+  expect(none).toEqual({
     ok: false,
     error: {
       code: "not_found",
       message:
-        "There's no such spec. specs_list_specs says what each one is called.",
+        "There's no such spec, or the owner hasn't approved it. specs_list_specs says what each one is called.",
     },
   });
   for (const spec of [
@@ -452,7 +526,7 @@ test("what isn't a spec, and what's in a repo that's gone, sound the same", asyn
     `${repo.id}/docs/specs/../../secrets.md`,
     "octo/basement/docs/specs/backups.md",
   ]) {
-    expect([spec, await call(GET, { spec })]).toEqual([spec, unknown]);
+    expect([spec, await call(GET, { spec })]).toEqual([spec, none]);
   }
   expect((await listSpecs()).specs).toHaveLength(2);
   expect((await search({ query: "rises" })).specs).toEqual([]);
@@ -539,7 +613,7 @@ test("an agent gets what was just pushed, and GitHub is asked once a minute at m
   repo.push({ [PHOTOS]: "On every phone.\n" });
   await later();
   fake.asked.length = 0;
-  expect((await getSpec(PHOTOS)).spec.repoText).toBe("On every phone.\n");
+  expect((await getSpec(PHOTOS)).spec.status).toBe("changed");
   expect(fake.asked.length).toBeGreaterThan(0);
   fake.asked.length = 0;
   await Promise.all([
@@ -585,7 +659,9 @@ test("a repo that couldn't be read is named, and only where it matters", async (
   await later();
   fake.repos.before = (path) =>
     path.includes("recipes/git/blobs") ? down() : undefined;
-  expect((await listSpecs()).note).toContain("octo/recipes: GitHub returned");
+  expect((await listSpecs()).note).toBe(
+    "This may be out of date or incomplete. octo/recipes: Not all of it could be read.",
+  );
   expect((await listSpecs({ repo: "octo/basement" })).note).toBeUndefined();
   expect((await getSpec(BACKUPS)).note).toBeUndefined();
   expect((await getSpec("docs/specs/bread.md", recipes)).note).toContain(

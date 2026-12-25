@@ -83,7 +83,7 @@ const entries: readonly OwnEntry[] = [
     label: "Specs",
     about: "what should be true of the owner's systems, and what they approved",
     icon: "file",
-    readsShow: "the specs in every repo, also while GitHub is off",
+    readsShow: "the specs you approved in every repo, also while GitHub is off",
     tools: () => specTools,
   },
 ];

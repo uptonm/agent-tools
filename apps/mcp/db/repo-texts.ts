@@ -550,16 +550,45 @@ export async function readCopy(shelf: Shelf, { repoId, path }: FilePlace) {
   return { commit, copy };
 }
 
-/** The texts of these files as they are now, by the ID of what's in them. */
+/** How many of the files in these repos the owner never approved. */
+export async function countUnapproved(
+  shelf: Shelf,
+  repoIds: readonly number[],
+): Promise<number> {
+  return db().$count(
+    repoTexts,
+    and(
+      onShelf(repoTexts, shelf),
+      inArray(repoTexts.repoId, [...repoIds]),
+      isNull(repoTexts.approvedBlob),
+    ),
+  );
+}
+
+/** Which text of a file: the one in the repo, or the one that the owner approved last. */
+export type Version = "repo" | "approved";
+
+/** One text of each of these files, by the ID of what's in it. */
 export async function readTexts(
   shelf: Shelf,
   places: readonly FilePlace[],
+  version: Version,
 ): Promise<{ repoId: number; blob: string; text: string }[]> {
   const byRepo = Map.groupBy(places, ({ repoId }) => repoId);
   if (byRepo.size === 0) return [];
-  const { repoId, path, blob, encryptedText } = repoTexts;
+  const { repoId, path, blob, approvedBlob } = repoTexts;
+  const { encryptedText, encryptedApproved } = repoTexts;
+  const wanted =
+    version === "repo"
+      ? { repoId, blob, sealed: encryptedText }
+      : {
+          ...{ repoId, blob: approvedBlob },
+          sealed: sql<
+            string | null
+          >`case when ${blob} = ${approvedBlob} then ${encryptedText} else ${encryptedApproved} end`,
+        };
   const rows = await db()
-    .select({ repoId, blob, encryptedText })
+    .select(wanted)
     .from(repoTexts)
     .where(
       and(
@@ -578,7 +607,7 @@ export async function readTexts(
       ),
     );
   return rows.flatMap((row) => {
-    const text = openText(shelf, row.repoId, row.blob, row.encryptedText);
+    const text = openText(shelf, row.repoId, row.blob, row.sealed);
     return text === undefined || row.blob === null
       ? []
       : [{ repoId: row.repoId, blob: row.blob, text }];
