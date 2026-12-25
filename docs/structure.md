@@ -27,16 +27,16 @@ All in `apps/mcp`, except where it says `packages`.
 | `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Gates, suggestions, tasks that failed twice, stopped conversations   | `notify`, `clock`        |
 | `inbox`       | Puts everything that waits for Mike in one order, and counts it                       | Approvals page, the number in the navigation                         | `approvals`, `decisions` |
 | `suggestions` | Holds a suggested change to a text, and knows whether it still fits                   | Specs, skills, rules                                                 | `decisions`, `texts`     |
-| `runners`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                  | `packages/t3-code`       |
+| `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                  | `packages/t3-code`       |
 
 ### For the parts
 
 | Module       | Its one job                                                                              | Page              | May import                                                   |
 | ------------ | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
 | `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
-| `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `runners`, `decisions`, `notify`, `clock` |
+| `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
 | `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
-| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `runners`, `decisions`                              |
+| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
 | `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
 | `notes`      | Keeps facts: who may read one, and when it ends                                          | Memory            | nothing                                                      |
 | `files`      | Keeps files by version, within our limits                                                | Artifacts         | `packages/file-store`                                        |
@@ -46,7 +46,7 @@ New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
 
 ### The line to T3 Code
 
-The queue is ours, and T3 Code only runs the workers. Mike wants to be able to replace it. So `runners` has one small interface:
+The queue is ours, and T3 Code only runs the workers. Mike wants to be able to replace it. So `workers` has one small interface. It isn't called "runners", because those are the machines that run the builds:
 
 | Call      | It takes                      | It gives back                                                                             |
 | --------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
@@ -56,7 +56,7 @@ The queue is ours, and T3 Code only runs the workers. Mike wants to be able to r
 | **stop**  | the run's ID                  | nothing                                                                                   |
 
 - **Nothing of T3 Code's own is in it.** Which level, worktree and project a worker gets is settled inside `packages/t3-code`, from its own settings.
-- **Only `runners` may import `packages/t3-code`,** and only in the one file that lists them. The test for `may-import.json` holds that.
+- **Only `workers` may import `packages/t3-code`,** and only in the one file that lists them. The test for `may-import.json` holds that.
 - **The queue is tested against a small pretend runner,** which isn't T3 Code's fake. That proves that another one fits. A second real one is built when Mike wants one.
 - **Never in T3 Code:** the queue, its order, how many work at once, tries, which model comes next, schedules, approvals, questions to Mike, and the state of a task. Workers ask through Messages. If one asks inside T3 Code anyway, Mike gets a notification with the link, and that's all we do with it.
 - **Tools for agents are named for what they do,** such as "start a worker", never after T3 Code.
@@ -162,7 +162,7 @@ From Mike and Claude, on December 24, 2026. What Mike can do after each step is 
 | --- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | 1   | Messages to Mike                  | An agent tells him something, or asks him. He answers on the page                                                      | Messages                       |
 | 2   | Wake, only the try                | Nothing. It shows whether Claude Code goes on by itself after his answer                                               | Messages                       |
-| 3   | Specs, and the thin queue         | `repo-texts` as it is. `queue`, and `runners` with T3 Code behind it                                                   | Specs, Tasks, Starting work    |
+| 3   | Specs, and the thin queue         | `repo-texts` as it is. `queue`, and `workers` with T3 Code behind it                                                   | Specs, Tasks, Starting work    |
 | 4   | The first full loop, with a press | One press starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
 | 5   | Morning brief                     | Mail, calendar, home, and what got merged or failed at night                                                           | Named when it's its turn       |
 | 6   | Identity                          | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities                     |
@@ -212,7 +212,7 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
 - **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
 - **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
-- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `runners`, who gets which note, and the closed box for pages in Artifacts.
+- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which note, and the closed box for pages in Artifacts.
 
 ## To find out before anyone builds on it
 
