@@ -126,6 +126,16 @@ So an update never turns anything on. A new or changed call waits, and the group
 
 **Agents that are there already** have no row, so everything is Off. Nothing is copied from their columns.
 
+### Tools made by hand that start Off
+
+From now on, every new tool starts Off, also one made by hand. Claude decided that on December 25, for [the tools that workers need most](decisions.md).
+
+- **`startsOff: true` on a tool made by hand:** it's Off for every agent that's there, every new one and every preset, until Mike sets this one tool. It never follows its column. **Reset** takes it back to Off.
+- **On the CLI, one that only looks is there** like today's tools. One that changes something is refused for a machine until UPT-118, with the same words as an API tool, and is in no list and no help.
+- **The connector's row says "2 new, off",** and shows them with one button, **Turn on these 2**, which puts each on its column's setting as it is then.
+- **What an agent may hear stays as it is.** `mayHear` asks whether every Read next to a Write is on Allow. A Read that's Off only because it's new doesn't count there, or every new Read would silence the previews of the tools that are there. One that Mike himself turned off counts.
+- **Tools that are there today don't get the mark,** so nothing changes for them. A test lists the tools without it and fails when a new one comes without it.
+
 ### The Agents page
 
 Never one list of thousands. The most that a page shows is about 60 rows.
@@ -204,6 +214,15 @@ Nobody is ever shown a password, a key or the value of a variable. That stays. A
 - **An input that's named like a secret** is in `secretInputs`. So the log and Mike get only its length, as today.
 - **A call that hands out a key** is in, Off, with "Makes a key". For now its key is taken out like any other, so nobody ever sees it, and the tool's row says that. [Keeping such a key](#after-the-connectors) comes later, and needs Mike's yes.
 
+## What it sends, and what it passes on
+
+- **A value never changes which call it is.** Each one goes into the path through `pathPart`. Where a service wants a path with slashes in one place, such as a file's path on GitHub, each part goes through it. After that the runner compares the finished path with the line's: another call, or one that must not exist, is refused before it's sent.
+- **Only to the service's own host,** with its sign-in. It never follows an answer to another host. A call whose answer is a file somewhere else says so, and doesn't fetch it.
+- **A Read is tried again when the service is busy, a change never,** as `requestJson` does it.
+- **An answer is somebody else's text.** All of it is marked as data and not instructions, as `packages/google/untrusted.ts` does.
+- **An answer that's too long** says that it's cut, how long it was, and which input makes it shorter. An answer that isn't text or JSON only says what it is and how big.
+- **The activity log keeps where, and not what.** Values that go into the path or the query are kept, unless they're named like a secret. Of what goes into the body, only the length is kept, because nobody looked at whether it's a message to somebody.
+
 ## Approvals
 
 What Mike sees for an API tool, top to bottom. Nothing is cut: a request over the 20,000 characters of today doesn't run, as today.
@@ -234,6 +253,8 @@ Not Off: not generated. Each connector has the calls that fit in `api/never.ts`,
 - **What protects `main` is in,** in a group of its own, Off. Mike's point about tiers: something strong can belong to one narrow identity in place of nobody. Its row says what Allow means there.
 - **Everything else is in:** what costs money, deletes, lets somebody in or locks him out. Off, with careful words.
 - **For what's ours, the path often doesn't say it.** A call that deletes a Vercel project is fine, unless it's the project that Agent Tools runs in. So a connector can have `api/own.ts`, which says for a call with its values whether it's about Agent Tools itself. Such a call is refused for everybody, as `context.ownHosts()` does today.
+
+- **What one of our tools makes already** stands in `api/ours.json`: the method and path, and our tool's name. It's made once by script, from `ours` in `docs/research/connectors/all-tools.json` on the branch `connector-coverage`. The big list itself doesn't go to `main`.
 
 By first patterns, which each connector's commit makes exact: 40 of GitHub's calls, 28 of Cloudflare's, 8 of Discord's and 7 of Vercel's. Clerk has [a list of its own](#all-17).
 
@@ -302,6 +323,7 @@ No test for each tool. One loop over all of them, and one whole way for each con
 | | What | Done when |
 | --- | --- | --- |
 | a | **A tool can be one that starts Off.** `fromApi` on `Tool`, `settingOf`, `mayCall`, the migration, presets | A test with an invented API tool: Off for an agent that's there, a new one and each of the four presets, with its column on Allow. On after Mike sets its group. Off again when its `since` is higher than the group's `upTo`. A machine is refused |
+| a2 | **A tool made by hand can start Off:** `startsOff`, as [above](#tools-made-by-hand-that-start-off) | A test with an invented Read and an invented Write: both Off everywhere, the Read runs for a machine, the Write doesn't. What an agent may hear stays the same with a new Read next to it |
 | b | **The generator,** `packages/api-tools`: reads OpenAPI, makes `calls.json` and `names.json`, by the rules above. `bun run api-tools <service>` | Its tests pass on `small.yaml`, one call for each rule. Run twice, it changes nothing |
 | c | **The runner and the answer filter** | The loop passes for Spotify and for `small.yaml`, in under 2 seconds |
 | d | **The Agents page:** the line in a connector, the page with groups, a group's tools, the search, the filters, "Turn on these 3" | Pictures on a desktop and on a phone, with invented data: 36 groups, and a group with 200 tools. No page has more than 60 rows |
@@ -311,7 +333,7 @@ No test for each tool. One loop over all of them, and one whole way for each con
 | h | **Spotify:** `packages/spotify/api/`, and `tests/spotify-api.test.ts` | The commit's text has its short lists. Its four calls with a missing scope say which one |
 | i | **The docs:** "Add API tools to a connector" in `AGENTS.md`, and the sentence about a new tool in [agent identities](specs/agent-identities.md) | Both say that an API tool never follows a column |
 
-It's one pull request, because b to h prove a. If it gets too big to read, a and g go first: they're what decides who may do what, so they get the review by a fresh Claude Fable 5.2.
+It's one pull request, because b to h prove a. If it gets too big to read, a, a2 and g go first: they're what decides who may do what, so they get the review by a fresh Claude Fable 5.2.
 
 ### 2. One commit for each connector
 
