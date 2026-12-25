@@ -48,7 +48,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **No agent gets more through another than it has itself.** That's Claude's rule. Only Mike can make an exception, on Allow, and the row says what it means. There are two so far: Writes for Specs, and Writes for T3 Code.
 - **Every connector reads and writes.** Agent Tools is the layer that decides who may do what.
 - **Presets, never roles.** A preset is a start that he can change.
-- **Every CLI counts as him** until agents on machines have sign-ins of their own.
+- **Every CLI counts as him** until agents on machines have sign-ins of their own. One exception, Claude's pick: a change to a spec through the CLI waits for his press until then, because nobody knows which agent is behind it.
 - **Claude Code on Boris, through his tunnel, is him** and no agent. "It's more a tunnel through which I can run Claude code as me on the host."
 
 ### Runners, Review Gate and Events
