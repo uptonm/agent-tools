@@ -157,7 +157,7 @@ The settings of a new part need no migration: they have a name of their own in t
 
 ## Order
 
-What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
+What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand, and the switch for each repo, which came after this plan. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
 
 |     | Step                                       | What goes live                                                                                                       | Who builds it                  |
 | --- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |

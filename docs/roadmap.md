@@ -46,6 +46,7 @@ The queue builds most of this. So the question for each part is: does the queue 
 | 2   | The thin **Queue,** and **Specs**              | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
 | 3   | A real try with T3 Code: **worked**            | Connects T3 Code on the site                                                                                  | [starting work](specs/starting-work.md)                        |
 | 4   | The first full loop: **worked** in a test repo | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 4b  | **Which repos** Agent Tools may reach          | Switches each repo on or off on GitHub's page. What's off can't be reached                                    | [the decision](decisions.md#december-25-2026)                  |
 | 5   | **Identity,** and a security check             | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
 | 6   | The queue runs without him watching            | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
 
@@ -53,7 +54,14 @@ After 4, Mike says what's off. That may change everything below it. After 6, nob
 
 ### Through the queue
 
-What's clear without a design, what has one that Mike agreed to, and what has a date. Linear has the list and the order.
+Linear has the list and the order. First these four, one after the other, each once Mike has said yes to its spec:
+
+1. **Rules and skills,** which are added to the text of every run.
+2. **Runs** on a schedule or an event. A run can open tasks. Security triage is the first one.
+3. **Memory,** which agents store and recall. [Its spec](specs/memory.md) still has rules in it too.
+4. **Artifacts:** HTML and Markdown files that agents make, in the repo. Drawing Mermaid in Specs comes first. [Their spec](specs/specs-and-artifacts.md) still says it the old way.
+
+[The decisions](decisions.md#december-25-2026) say what each of them is. In between comes what's clear without a design, or what has a date:
 
 - **Saving an agent's change to a spec at once,** on Allow, with "Put it back". See [specs](specs/specs-and-artifacts.md).
 - **What's on the list for January,** as far as it's clear.
@@ -69,11 +77,6 @@ What's clear without a design, what has one that Mike agreed to, and what has a 
 Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
 
 - **Tools for agents to start a worker and write to it.**
-- **Events:** a time, an alert or a webhook starts a run, which can open tasks. Security triage is the first one, once the queue runs by itself. See [the decision](decisions.md#december-25-2026).
-- **Rules and skills,** which are added to the text of every run. See [the decision](decisions.md#december-25-2026).
-- **Memory,** which agents store and recall. It comes after rules and skills, and [its spec](specs/memory.md) still has both in one.
-- **Artifacts:** HTML and Markdown files that agents make, in the repo. See [the decision](decisions.md#december-25-2026). [Their spec](specs/specs-and-artifacts.md) still says it the old way.
-- **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
 - **Finer rules,** such as "may write, but only in this repo".
 - **Hand a secret to an agent's machine** without showing it to the agent.
 - **Let an agent make a Cloudflare service token,** whose secret Cloudflare shows only once:
@@ -87,6 +90,7 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
 - **iOS App,** to answer from the lock screen.
 - **Undo,** where the service can.
 - **Monorepo:** all of Mike's repos in one.
+- **Claude on Boris** as a worker of its own. T3 Code does that.
 
 ## To decide when we get there
 
