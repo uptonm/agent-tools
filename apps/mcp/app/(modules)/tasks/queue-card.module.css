@@ -137,6 +137,11 @@
     margin-left: auto;
   }
 
+  /* The row's own gap is smaller than the one between the two arrows. */
+  .presses + .presses {
+    margin-left: var(--space-8);
+  }
+
   .choices {
     grid-template-columns: minmax(0, 1fr);
   }
