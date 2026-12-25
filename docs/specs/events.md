@@ -24,10 +24,12 @@ What you set up is a job. A run is one time that it happens.
 
 Saving it is your yes to every run of it, with exactly that text. You can turn it off, and **Run now** tries it at once.
 
+Your jobs and their runs are on Tasks, below the plans. They get no tab of their own yet.
+
 ## The first one: security triage
 
-1. **You set it up:** every night at 3, for the projects you pick.
-2. **At 3, a worker starts** in a new copy of the repo and runs `bun audit`. That lists every package in `bun.lock` with a known security problem. It's free and needs no sign-in.
+1. **You set it up:** once a week, such as Monday at 3 in the morning, for the projects you pick. `bun audit` alone finds little new in one night. So a new problem can wait up to a week, unless you press **Run now**.
+2. **When it's time, a worker starts** in a new copy of the repo and runs `bun audit`. That lists every package in `bun.lock` with a known security problem. It's free and needs no sign-in.
 3. **It reads the last run's report,** and what became of the tasks from earlier ones. It leaves out what has an open task, and what you canceled.
 4. **It drops what doesn't matter,** such as a problem in a tool that never goes live. The report says why.
 5. **It opens tasks for the rest.** All that newer versions fix is one task, because two changes to `bun.lock` get in each other's way. What needs other code is a task of its own. Each says what could happen in this repo, and it's done when `bun audit` doesn't list it any more.
@@ -65,5 +67,4 @@ Agent Tools looks for events every 15 minutes. Webhooks come after that.
 
 ## Not decided yet
 
-- **Where you see runs:** on Tasks, or on a tab of their own.
-- **What a run costs when it finds nothing.** Each night takes a worker, also a quiet one. Agent Tools could ask by itself whether anything is new, and only then start one.
+- **Whether Agent Tools checks by itself first if anything is new,** and only then starts a worker. Until the first runs show what a quiet one costs, every run takes a worker.
