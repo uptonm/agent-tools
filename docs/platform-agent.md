@@ -27,6 +27,8 @@ Show **Agent Tools** in Activity. Log each change, failure and unfinished call w
 
 Generate 66 tools from the external MCP registry at one commit in T3 Code’s public source. Exclude `request_secret` at generation and dispatch. Check every effect against its implementation. Bind each wrapper to one upstream name and validate its schema. Reuse API-tool confirmation, approvals and secret filtering. Each tool starts Off for existing and new agents and presets. New or changed tools stay Off under enabled groups. Ask waits for Mike, and Allow runs with the usual confirmation for Writes. [Connector research on `connector-coverage`](https://github.com/uptonm/agent-tools/blob/connector-coverage/docs/research/connectors/t3-code.md)
 
+The pinned release yields 67 because its external registry already hides `request_secret`. The source inventory keeps all 67 for review while the published count is decided. [Catalog review](../packages/t3-code/api/README.md)
+
 | Column | Examples and careful words |
 | --- | --- |
 | Reads | Verify observational calls against upstream behavior, including list, read, search and wait for threads and lookups of projects, models, machines, builds and issues. No careful words. |
