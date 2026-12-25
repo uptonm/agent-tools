@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants, readdirSync, rmSync } from "node:fs";
-import { mkdir, open, rename } from "node:fs/promises";
+import { chmod, mkdir, open, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { agentNameSchema, ToolError } from "@agent-tools/internal";
@@ -180,7 +180,10 @@ export async function prepareLogin(login: SavedLogin, to = FILE) {
   const newFile = `${to}.${randomUUID()}`;
   const discard = () => rmSync(newFile, { force: true });
   try {
-    await mkdir(dirname(to), { recursive: true, mode: 0o700 });
+    const folder = dirname(to);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    // mkdir leaves an existing folder as it is. Only this folder, never the one above.
+    await chmod(folder, 0o700).catch(() => undefined);
     const file = await open(newFile, "wx", 0o600);
     try {
       await file.writeFile(JSON.stringify(login));

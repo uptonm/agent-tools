@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname } from "node:path";
 import { machineNameOf } from "@agent-tools/internal";
@@ -651,6 +659,18 @@ test("a CLI from before is told to get the new one", async () => {
   expect((await fetch(`${stack.app}${root}`)).status).toBe(404);
 });
 
+test("the folder with the sign-ins is private even when it exists already", async () => {
+  const machine = await clients.createMachine();
+  const folder = dirname(machine.loginFile);
+  const above = dirname(folder);
+  await mkdir(folder, { recursive: true });
+  await chmod(above, 0o755);
+  await chmod(folder, 0o755);
+  expect((await machine.login()).exitCode).toBe(0);
+  expect((await stat(folder)).mode & 0o777).toBe(0o700);
+  expect((await stat(above)).mode & 0o777).toBe(0o755);
+}, 20_000);
+
 test("a login file that can't be used is no reason for a riddle", async () => {
   const machine = await clients.createMachine();
   const run = () => machine.run("linear", "list-teams");
@@ -691,9 +711,16 @@ test("a sign-in that can't be saved stops before anybody is asked", async () => 
     stderr: `internal: Can't save a sign-in in ${folder} (${code}). Nothing has changed.\n`,
   });
 
-  await chmod(folder, 0o500);
-  expect(await machine.run("login")).toEqual(says("EACCES"));
-  await chmod(folder, 0o700);
+  await rm(folder, { recursive: true });
+  await writeFile(folder, "");
+  expect(await machine.run("login", "--app", stack.app)).toMatchObject({
+    exitCode: 1,
+    stdout: "",
+    stderr: expect.stringContaining(`Can't save a sign-in in ${folder}`),
+  });
+  await rm(folder);
+  await mkdir(folder, { mode: 0o700 });
+  await writeFile(machine.loginFile, before);
 
   // No file can grow, as on a full disk.
   const full = Bun.spawn(
