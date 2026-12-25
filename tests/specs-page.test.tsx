@@ -12,6 +12,7 @@ import type { Pool } from "pg";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { MOST_CHARACTERS } from "../apps/mcp/texts/paragraphs";
+import { acceptAll } from "./accept-all";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
 import { OWNER } from "./fake-clerk";
@@ -178,9 +179,16 @@ const specPage = async (path = BACKUPS, from = repo) =>
 const seeSpec = async (path?: string, from?: KeptRepo) =>
   read(await specPage(path, from));
 
+/** The first look, and the owner accepts all of what was there. */
+async function begin() {
+  await listPage();
+  await acceptAll(database);
+}
+
 /** A push that the site has seen, after the first look. */
 async function push(...change: Parameters<KeptRepo["push"]>) {
-  await listPage();
+  const { rowCount } = await database.query("select 1 from repo_folders");
+  if (!rowCount) await begin();
   repo.push(...change);
   await later();
   await listPage();
@@ -270,8 +278,10 @@ test("the first visit reads the repos, and shows every spec", async () => {
   expect(html).toContain(`href="/specs/${repo.id}/backups"`);
   expect(html).toContain(`href="/specs/${repo.id}/home/photos"`);
   expect(html).toContain('placeholder="Search 2 specs"');
-  // With one repo there's nothing to choose, and nothing waits.
-  for (const word of ["All repos", "in the repo", "out of date", "not read"]) {
+  // The owner hasn't seen any of them yet.
+  expect(text.split("|New in the repo|")).toHaveLength(3);
+  // With one repo there's nothing to choose, and nothing else is the matter.
+  for (const word of ["All repos", "Changed in", "out of date", "not read"]) {
     expect(text).not.toContain(word);
   }
 });
@@ -288,7 +298,7 @@ test("what waits for the owner is on top, and says why", async () => {
 });
 
 test("the list shows what it has at once, and says when GitHub has something newer", async () => {
-  await listPage();
+  await begin();
   repo.push({ [BACKUPS]: SECOND });
   await later();
   // This one was made before the answer, and the browser asks for the next.
@@ -399,7 +409,7 @@ test("says what couldn't be read, and shows the rest", async () => {
 test("shows one spec, with its contents and its links", async () => {
   // A link stays in its own repo.
   fake.repos.add("octo/attic", { "docs/specs/secrets.md": "# Secrets\n" });
-  await listPage();
+  await begin();
   const html = await specPage();
   const text = read(html);
   expect(text).toContain("|octo/basement|docs/specs/backups.md|");
@@ -716,7 +726,7 @@ async function seeSuggestion(
   after: string,
   names = ["Muse"],
 ) {
-  await listPage();
+  await begin();
   await database.query("delete from suggestions; delete from decisions");
   for (const [index, name] of names.entries()) {
     const { rows } = await database.query(

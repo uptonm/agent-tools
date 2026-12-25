@@ -349,6 +349,7 @@ async function copySpecs({ database, clients, stack, unfit }: Place) {
   };
   push(false);
   await look("now() - interval '1 hour'");
+  await database.query("update repo_texts set approved_blob = blob");
   push(true);
   // No page looks again, because GitHub has other repos on the other pages.
   await look("now() + interval '1 year'");

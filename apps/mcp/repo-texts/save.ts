@@ -163,6 +163,7 @@ const noteOwn = (
             approvedBlob: copy?.approvedBlob ?? null,
             approvedHeading: copy?.approvedHeading ?? null,
             approved: copy ? approvedNextTo(copy, blob) : null,
+            firstBlob: copy?.firstBlob ?? null,
           }
         : copy;
       return now && withApproved(shelf, at.repoId, now, change);

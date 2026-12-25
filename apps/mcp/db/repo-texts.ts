@@ -52,6 +52,8 @@ export interface About {
   readonly blob: string | null;
   /** Null for one that the owner never approved. */
   readonly approvedBlob: string | null;
+  /** What was in it when its repo was read for the first time. Null for one that came later. */
+  readonly firstBlob: string | null;
   /** The one on top of its text. */
   readonly heading: string | null;
   /** The one on top of what the owner last approved. */
@@ -135,17 +137,18 @@ const aboutColumns = {
   path: repoTexts.path,
   blob: repoTexts.blob,
   approvedBlob: repoTexts.approvedBlob,
+  firstBlob: repoTexts.firstBlob,
   encryptedAbout: repoTexts.encryptedAbout,
   changedIn: repoTexts.changedIn,
   changedAt: repoTexts.changedAt,
 };
 
 function toAbout(row: Pick<Row, keyof typeof aboutColumns>): About {
-  const { path, blob, approvedBlob, changedIn, changedAt } = row;
+  const { path, blob, approvedBlob, firstBlob, changedIn, changedAt } = row;
   const about = openValues(aboutLabel(row, row), row.encryptedAbout);
   const heading = about.heading ?? null;
   return {
-    ...{ path, blob, approvedBlob, changedIn, changedAt, heading },
+    ...{ path, blob, approvedBlob, firstBlob, changedIn, changedAt, heading },
     approvedHeading:
       blob === approvedBlob ? heading : (about.approvedHeading ?? null),
     by: about.by ?? null,
@@ -159,11 +162,11 @@ const toCopy = (row: Row): Copy => ({
 });
 
 const toRow = (shelf: Shelf, repoId: number, copy: Copy): Row => {
-  const { path, blob, approvedBlob, changedIn, changedAt } = copy;
+  const { path, blob, approvedBlob, firstBlob, changedIn, changedAt } = copy;
   const { heading, approvedHeading, by } = copy;
   return {
     ...{ userId: shelf.userId, folder: shelf.folder, repoId, path },
-    ...{ blob, approvedBlob, changedIn, changedAt },
+    ...{ blob, approvedBlob, firstBlob, changedIn, changedAt },
     encryptedText: copy.text,
     encryptedApproved: copy.approved,
     encryptedAbout: sealValues(aboutLabel(shelf, { repoId, path }), {
@@ -336,6 +339,7 @@ async function saveCopies(
           encryptedAbout: sql`excluded.encrypted_about`,
           approvedBlob: sql`excluded.approved_blob`,
           encryptedApproved: sql`excluded.encrypted_approved`,
+          firstBlob: sql`excluded.first_blob`,
           changedIn: sql`excluded.changed_in`,
           changedAt: sql`excluded.changed_at`,
         },

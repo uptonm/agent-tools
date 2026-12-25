@@ -44,7 +44,7 @@ export function withApproved(
 
 const NOT_THERE: Omit<Copy, "path"> = {
   ...{ blob: null, text: null, approvedBlob: null, approved: null },
-  ...{ heading: null, approvedHeading: null },
+  ...{ heading: null, approvedHeading: null, firstBlob: null },
   ...{ by: null, changedIn: null, changedAt: null },
 };
 

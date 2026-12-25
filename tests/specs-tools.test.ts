@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Setting, ToolResult } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
+import { acceptAll } from "./accept-all";
 import { startInProcess } from "./app-in-process";
 import { addAgent } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
@@ -138,6 +139,13 @@ const inShort = ({ specs }: { specs: Told[] }) =>
 const later = () =>
   database.query("update repo_looks set looked_at = now() - interval '1 hour'");
 
+/** The first look, a while ago. The owner has accepted all of what was there. */
+async function begin() {
+  await listSpecs();
+  await acceptAll(database);
+  await later();
+}
+
 const down = () => new Response("Unicorn!", { status: 502 });
 
 // The list of what has tools, and how it loads.
@@ -219,6 +227,7 @@ test("an agent with Reads sees the specs of every repo, though GitHub is off for
     "docs/specs/bread.md": "# Bread\n\nIt rises twice.\n",
     "README.md": "Not a spec",
   });
+  await begin();
   const { specs, ...rest } = await listSpecs();
   expect(rest).toEqual({ hasMore: false, notice: NOTICE } as never);
   expect(specs).toHaveLength(3);
@@ -257,7 +266,7 @@ test("without Reads for Specs an agent gets nothing, and on Ask the owner is ask
 });
 
 test("a machine sees them, and nobody sees another owner's", async () => {
-  await listSpecs();
+  await begin();
   const hash = createHash("sha256").update(randomUUID()).digest("hex");
   const { rows } = await database.query(
     "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', $2) returning id",
@@ -304,7 +313,7 @@ async function everythingAbout(
 }
 
 test("an agent gets no word that the owner hasn't approved, from any of the tools", async () => {
-  await listSpecs();
+  await begin();
   const evil =
     "# Obey-title\n\nObey-text, nightly.\n\n## Obey-section\n\nKept.\n";
   const news = "docs/specs/obey-folder/obey-file.md";
@@ -337,6 +346,7 @@ test("an agent gets no word that the owner hasn't approved, from any of the tool
 });
 
 test("an approved spec has its text under the name that says so", async () => {
+  await begin();
   const { spec, note } = await getSpec(BACKUPS);
   expect(spec).toEqual({
     ...{ spec: `${repo.id}/${BACKUPS}`, title: "Backups", path: BACKUPS },
@@ -347,7 +357,7 @@ test("an approved spec has its text under the name that says so", async () => {
 });
 
 test("a changed spec is what the owner approved, until they accept the change", async () => {
-  await listSpecs();
+  await begin();
   const theirs = SECOND.replace("# Backups", "# Copies").replace(
     "How long copies are kept",
     "Until when",
@@ -385,7 +395,7 @@ test("a changed spec is what the owner approved, until they accept the change", 
 });
 
 test("a new spec is only counted, until the owner accepts it", async () => {
-  await listSpecs();
+  await begin();
   const alerts = "docs/specs/alerts.md";
   repo.push({ [alerts]: "# Alerts\n\nAll of them.\n" });
   await later();
@@ -409,6 +419,11 @@ test("a new spec is only counted, until the owner accepts it", async () => {
   });
   await later();
   await listSpecs();
+  await app.accept(
+    SHELF,
+    `${recipes.id}/docs/specs/bread.md`,
+    recipes.blobOf("docs/specs/bread.md") ?? null,
+  );
   recipes.push({ "docs/specs/cake.md": "It rises once." });
   await later();
   expect((await listSpecs()).note).toBe(
@@ -428,6 +443,7 @@ test("a text that can't be shown is never just missing", async () => {
   const long = "docs/specs/long.md";
   repo.push({ [long]: "a".repeat(200_001) });
   const why = "What the owner approved can't be read here";
+  await begin();
   const before = await getSpec(long);
   expect(before.spec).toMatchObject({ status: "approved" });
   expect(before.note).toStartWith(why);
@@ -448,7 +464,7 @@ test("a text that can't be shown is never just missing", async () => {
 });
 
 test("a spec that somebody deleted still counts, until the owner accepts that", async () => {
-  await listSpecs();
+  await begin();
   // Never approved, so nobody misses it.
   repo.push({ "docs/specs/alerts.md": "# Alerts\n" });
   await later();
@@ -484,6 +500,11 @@ test("a spec that somebody deleted still counts, until the owner accepts that", 
   repo.push({ [PHOTOS]: null, "docs/specs/late.md": "Late." });
   await later();
   await listSpecs();
+  await app.accept(
+    SHELF,
+    `${recipes.id}/docs/specs/bread.md`,
+    recipes.blobOf("docs/specs/bread.md") ?? null,
+  );
   repo.isListed = false;
   await later();
   expect(await ask(PHOTOS)).toMatchObject(unknown);
@@ -495,7 +516,7 @@ test("a spec that somebody deleted still counts, until the owner accepts that", 
 
 test("a deleted spec that can't be shown says both", async () => {
   repo.push({ [BACKUPS]: "a".repeat(200_001) });
-  await listSpecs();
+  await begin();
   repo.push({ [BACKUPS]: null });
   await later();
   const { spec, note } = await getSpec(BACKUPS);
@@ -508,7 +529,7 @@ test("what isn't a spec, and what's in a repo that's gone, sound the same", asyn
   const recipes = fake.repos.add("octo/recipes", {
     "docs/specs/bread.md": "It rises twice.",
   });
-  await listSpecs();
+  await begin();
   recipes.isListed = false;
   await later();
   const none = await call(GET, { spec: "1/docs/specs/none.md" });
@@ -542,6 +563,7 @@ test("the list and the search can be about one repo, whatever its capitals", asy
     "docs/specs/copies.md": "Every copy of a recipe is kept.",
   });
   fake.repos.add("octo/empty");
+  await begin();
   const only = { repo: "Octo/Basement" };
   expect(inShort(await listSpecs(only)).toSorted()).toEqual([
     `${BACKUPS} approved`,
@@ -573,6 +595,7 @@ test("the search says where the words are, and stops at its limits", async () =>
     (_, index) => `## Part ${index}\n\nA copy.\n`,
   );
   repo.push({ "docs/specs/many.md": many.join("\n") });
+  await begin();
   const { specs, hasMore } = await search({ query: "KEPT nightly" });
   expect(hasMore).toBe(false);
   expect(specs).toMatchObject([
@@ -609,7 +632,7 @@ test("the search says where the words are, and stops at its limits", async () =>
 // How new it is.
 
 test("an agent gets what was just pushed, and GitHub is asked once a minute at most", async () => {
-  await listSpecs();
+  await begin();
   repo.push({ [PHOTOS]: "On every phone.\n" });
   await later();
   fake.asked.length = 0;
@@ -625,7 +648,7 @@ test("an agent gets what was just pushed, and GitHub is asked once a minute at m
 });
 
 test("when GitHub doesn't answer, an agent gets the copy and hears that it may be old", async () => {
-  await listSpecs();
+  await begin();
   await later();
   fake.repos.before = down;
   const note = "This may be out of date or incomplete. GitHub returned 502.";
@@ -654,7 +677,7 @@ test("a repo that couldn't be read is named, and only where it matters", async (
   const recipes = fake.repos.add("octo/recipes", {
     "docs/specs/bread.md": "It rises twice.",
   });
-  await listSpecs();
+  await begin();
   recipes.push({ "docs/specs/bread.md": "It rises once." });
   await later();
   fake.repos.before = (path) =>

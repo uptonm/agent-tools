@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { DecisionKind } from "../apps/mcp/decisions/kind";
 import { commitTitle } from "../apps/mcp/repo-texts/title";
+import { acceptAll } from "./accept-all";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
@@ -111,6 +112,7 @@ beforeEach(async () => {
   });
   atlas = await addAgent("Atlas");
   await lookAgain();
+  await acceptAll(database);
 });
 
 async function addAgent(name: string) {

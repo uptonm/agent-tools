@@ -59,8 +59,8 @@ export function approvedNextTo(copy: Copy, blob: string | null): Sealed | null {
 
 /**
  * The copy of one repo, brought up to date. Only `accept` and a yes change what
- * the owner approved. The first time, that's everything there is: otherwise
- * each file would start with a mark.
+ * the owner approved, so nothing is when a repo is read for the first time.
+ * What was there then is noted, because they can accept that all at once.
  */
 export function merge(
   copies: readonly Copy[],
@@ -115,12 +115,10 @@ export function merge(
     });
   }
   for (const file of added) {
-    const content = contentAt(file.path);
     after.set(file.path, {
-      ...{ ...freshOf(file.path).last, ...content, ...file },
-      approvedBlob: isFirst ? file.blob : null,
-      approvedHeading: isFirst ? content.heading : null,
-      approved: null,
+      ...{ ...freshOf(file.path).last, ...contentAt(file.path), ...file },
+      ...{ approvedBlob: null, approvedHeading: null, approved: null },
+      firstBlob: isFirst ? file.blob : null,
     });
   }
   return [...after.values()];

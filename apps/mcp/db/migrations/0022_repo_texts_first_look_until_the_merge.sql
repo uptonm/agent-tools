@@ -1,0 +1,1 @@
+ALTER TABLE "repo_texts" ADD COLUMN "first_blob" text;

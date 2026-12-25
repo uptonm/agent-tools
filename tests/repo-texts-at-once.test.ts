@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, mock, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { DecisionKind } from "../apps/mcp/decisions/kind";
+import { acceptAll } from "./accept-all";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
@@ -99,6 +100,7 @@ async function round(seed: number): Promise<string[]> {
     await app.lookAtSpecs(OWNER);
   };
   await lookAgain();
+  await acceptAll(database);
   const agents = await Promise.all(["Atlas", "Muse", "Iris"].map(addAgent));
   /** What each suggestion wanted. */
   const wanted = new Map<
