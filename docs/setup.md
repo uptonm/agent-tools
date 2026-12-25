@@ -474,6 +474,21 @@ Agent Tools only takes an address like that one: no IP address, no other port, a
 
 **Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, a worker could merge too. It's told never to, and it loses that sign-in later. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
 
+### Entries for workers
+
+Workers don't run on your own entry for Claude or Codex, because that one brings the connectors of your account there, such as Gmail. They need one of their own next to it, once on each machine. Your threads keep yours.
+
+In T3 Code, under **Settings**, **Providers**, add:
+
+| Provider | Instance ID | What to set |
+| --- | --- | --- |
+| Claude | `claudeAgent-workers` | Two environment variables: `ENABLE_CLAUDEAI_MCP_SERVERS` is `false`, and `CLAUDE_CODE_DISABLE_ARTIFACT` is `1` |
+| Codex | `codex-workers` | Launch arguments: `--disable apps` |
+
+Leave the rest empty, so they use the sign-ins that are there. The ID has to be exactly that: your own entry's, with `-workers` after it. Your order of models on Tasks stays as it is.
+
+### What the sign-in can do
+
 **Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
