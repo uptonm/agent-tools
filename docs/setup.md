@@ -467,6 +467,18 @@ Agent Tools only takes an address like that one: no IP address, no other port, a
 
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
+### The machine that T3 Code runs on
+
+**Have git refuse a push to the main branch there,** before any worker starts. In a checkout of this repo on that machine, as the user that T3 Code runs as:
+
+```sh
+scripts/push-guard/install.sh
+```
+
+It counts for every repo and every agent of that user. Other branches and tags go through, and so does the first push to a new repo. Merging a pull request on GitHub isn't touched. `--remove` takes it back.
+
+**It stops a mistake, and nobody who wants around it:** git itself has a flag for that, and `gh` can still change `main`. A repo that sets a folder of its own for its hooks, as Husky does, isn't covered either. A repo's own hooks go on working, except `push-to-checkout`.
+
 ## Home Connection
 
 Local tools, such as Home Assistant's, run on a machine at home. The hosted app reaches it through Home Connection, which is a Cloudflare Tunnel. Two locks protect it: a Cloudflare Access service token, and a token of our own that only the two sides know. Everything sent is also encrypted with ours, so Cloudflare can't read the connectors' keys.

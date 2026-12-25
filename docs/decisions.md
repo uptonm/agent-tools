@@ -4,6 +4,10 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 **Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. Until Agent Tools has its own page for specs, this repo and Linear are the record. If they disagree, the newest line here counts.
 
+## December 25, 2026
+
+- **`main` isn't protected with GitHub Pro.** Mike asked whether that's the only way, and it isn't. It wouldn't hold either: `gh` on T3 Code's machine is signed in as him, with admin rights, and GitHub's protection doesn't hold an admin back by default. Instead, git on that machine refuses a push to `main` before the first full loop: see [setup](setup.md#the-machine-that-t3-code-runs-on). And with step 5, workers don't get his GitHub sign-in any more. A short proposal comes before that's built. Claude's pick, after his question.
+
 ## December 24, 2026
 
 ### The aim
@@ -46,7 +50,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **An agent hears his answer by itself,** as part of the events, and doesn't have to ask for it.
 - **Messages is for agents among each other too,** and not only within one task. Workers in similar areas ask each other.
 - **Messages between agents ask him even on Allow, until he turns that off.** It's a switch on the Messages page, on from the start, so nothing about it is hidden.
-- **An epic can have an advisor:** a stronger model that knows the whole plan, for workers that are simpler and cheaper, such as Grok. A question goes there first, and to him only if the advisor can't or may not decide. That order is Claude's pick.
+- **A plan can have an advisor:** a stronger model that knows the whole plan, for workers that are simpler and cheaper, such as Grok. A question goes there first, and to him only if the advisor can't or may not decide. That order is Claude's pick.
 
 ### Specs
 
