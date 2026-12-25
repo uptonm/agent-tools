@@ -1,7 +1,8 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { withAddresses } from "./blocks";
+import { attach } from "./attachments";
+import { ANY_ATTACHMENT, filesIn, withAddresses } from "./blocks";
 import { problemsOf } from "./check";
 import {
   changePullRequest,
@@ -11,8 +12,8 @@ import {
   pushBranch,
 } from "./github";
 import { attachLink, readIssue } from "./issues";
-import { addressIn, commitFiles, removeOld, sendFiles } from "./keep";
 import { findSection, issuesIn, placesIn, writeLinks } from "./links";
+import { PAGES } from "./pictures/pages";
 import { makeCoverage, makePictures } from "./proof";
 import { findQueue } from "./runs";
 import { fill, isEmpty, readText, replaceWords, writeText } from "./template";
@@ -26,6 +27,8 @@ const HELP = `bun run pull-request: makes the text of this branch's pull request
   --what <file>            "What changes", in your words. Without it, what's there stays.
   --title <text>           Needed to open one.
   --pictures <folder>      Pictures that you took, above its own: "Agents.before.png", "Agents, phone.after.png".
+  --show <page>            A page that the change is about: "Agents". Again for more. Others that differ are only named.
+                           Without it, the text has the new ones and those that differ most.
   --skip <part>=<why>      Leaves out its own pictures or coverage, and says why: --skip coverage="..."
   --base <branch>          Where it goes, such as main or next. Needed to open one.
   --queue <command>        What says whose turn it is with heavy work, if not this machine's own.
@@ -40,6 +43,7 @@ const { values: flags } = parseArgs({
     what: { type: "string" },
     title: { type: "string" },
     pictures: { type: "string" },
+    show: { type: "string", multiple: true },
     skip: { type: "string", multiple: true, default: [] },
     base: { type: "string" },
     queue: { type: "string" },
@@ -61,6 +65,18 @@ function readSkips(skips: string[]) {
     reasons[part as keyof typeof reasons] = why.trim();
   }
   return reasons;
+}
+
+/** More pictures than anybody looks at. */
+const MOST_PICTURES = 100;
+
+function checkPages(names: string[] = []) {
+  const all = PAGES.map(({ name }) => name);
+  const unknown = names.filter((name) => !all.includes(name));
+  if (unknown.length === 0) return;
+  throw new Error(
+    `There's no page "${unknown.join('", "')}" in scripts/pull-request/pictures/pages.ts. It has: ${all.join("; ")}.`,
+  );
 }
 
 async function run() {
@@ -89,6 +105,7 @@ async function run() {
   if (places.length === 0) throw new Error("Name the spec with --spec.");
   if (ids.length === 0) throw new Error("Name the issue with --issue.");
   if (!flags.title && !existing) throw new Error("Give it a --title.");
+  checkPages(flags.show);
   const sections = places.map(findSection);
   const issues = await Promise.all(ids.map(readIssue));
 
@@ -98,6 +115,7 @@ async function run() {
   const wishes = {
     work,
     pictures: flags.pictures,
+    show: flags.show,
     skip: readSkips(flags.skip),
     queue: findQueue(work, flags.queue),
   };
@@ -107,49 +125,62 @@ async function run() {
     coverage: await makeCoverage(versions, folder, wishes),
   };
 
-  // As it is now, because somebody may have written in it in the meantime.
-  const now = await findPullRequest(branch, commit);
-  if (now && now.base !== base) {
-    throw new Error(`${now.url} goes into ${now.base} by now. Run this again.`);
+  const files = await readdir(folder);
+  const shown = filesIn(Object.values(made).join("\n")).filter((file) =>
+    files.includes(file),
+  );
+  if (shown.length > MOST_PICTURES) {
+    throw new Error(
+      `That's ${count(shown.length, "picture")}, and nobody looks at more than ${MOST_PICTURES}. Name the pages that the change is about with --show.`,
+    );
   }
-  const text = readText(now?.body ?? "");
-  if (words) text.changes = replaceWords(text.changes, words);
-  const writeBody = (addressOf: (file: string) => string) => {
+  /** The text as it is now, because somebody may have written in it in the meantime, and the new parts in it. */
+  const putTogether = async (addressOf: (file: string) => string) => {
+    const now = await findPullRequest(branch, commit);
+    if (now && now.base !== base) {
+      throw new Error(
+        `${now.url} goes into ${now.base} by now. Run this again.`,
+      );
+    }
+    const text = readText(now?.body ?? "");
+    if (words) text.changes = replaceWords(text.changes, words);
     const put = (part: keyof typeof made) =>
       fill(text[part], withAddresses(made[part], addressOf), commit);
-    return writeText({
+    const body = writeText({
       ...text,
       links: put("links"),
       pictures: put("pictures"),
       coverage: put("coverage"),
     });
+    return { now, body, title: flags.title ?? now?.title ?? "" };
   };
-  const kept = await commitFiles(folder, `Pictures of ${branch} at ${commit}`);
-  const body = writeBody((file) => addressIn(kept.at ?? "", file));
+  const check = (body: string) => {
+    const problems = problemsOf(body, commit);
+    if (problems.length > 0) throw new Error(problems.join("\n"));
+  };
   // Before anything leaves this machine.
-  const problems = problemsOf(body, commit);
-  if (problems.length > 0) throw new Error(problems.join("\n"));
-  const title = flags.title ?? now?.title ?? "";
+  check((await putTogether(() => ANY_ATTACHMENT)).body);
 
   if (flags.try) {
     const out = resolve(flags.try);
     await cp(folder, out, { recursive: true });
-    await Bun.write(
-      join(out, "text.md"),
-      writeBody((file) => file),
-    );
+    const { body, title } = await putTogether((file) => file);
+    await Bun.write(join(out, "text.md"), body);
     await rm(work, { recursive: true });
     return console.log(`${join(out, "text.md")}: "${title}"`);
   }
-  if (kept.at) await sendFiles(kept.at, branch);
+  const addresses = await attach(shown.map((file) => join(folder, file)));
+  const { now, body, title } = await putTogether(
+    (file) => addresses.get(join(folder, file)) ?? `kept:${file}`,
+  );
+  check(body);
   // Before the text, or that would be about a commit that isn't there.
   if (!now?.mergedAs) await pushBranch({ commit, branch, base });
   if (now) await changePullRequest(now.number, { title, body });
   const { number, url } =
     now ?? (await openPullRequest(branch, base, { title, body }));
   await rm(work, { recursive: true });
-  const size = (kept.bytes / 1_000_000).toFixed(1);
-  console.log(`${url}\nIt shows ${count(kept.files, "file")}, ${size} MB.`);
+  console.log(`${url}\nIt shows ${count(shown.length, "picture")}.`);
 
   const link = `Pull request ${number}: ${title}`;
   for (const { id } of issues) {
@@ -157,8 +188,6 @@ async function run() {
       console.log(`${id} doesn't have the link yet: ${message}`),
     );
   }
-  const gone = await removeOld();
-  if (gone.length > 0) console.log(`Removed old pictures: ${gone.join(", ")}`);
 }
 
 try {
