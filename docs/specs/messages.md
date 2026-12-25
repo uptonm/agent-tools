@@ -1,5 +1,9 @@
 # Messages, and how anything reaches you
 
+**What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, and the agent asks with a tool what came of them.
+
+**Not built yet:** that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
+
 Agents that work on the same task write to each other, and to you. Only what needs you comes to you.
 
 ## What a message is
@@ -14,25 +18,31 @@ Agents that work on the same task write to each other, and to you. Only what nee
 
 | Comes to you | Waits on the page | Folded |
 | --- | --- | --- |
-| A question | A message to you that asks nothing | What agents write to each other |
-| A conversation that stopped | Who waits for an agent that isn't awake | Finished conversations |
+| A task: something that only you can do | A message to you that asks nothing | What agents write to each other |
+| A question | Who waits for an agent that isn't awake | Finished conversations |
+| A conversation that stopped | | |
 
-- **A question has two to four answers to tap.** It says what happens without one: the agent waits, or picks one at a time it names.
+- **A task has one short line, steps if it needs them, and Done.** Done only tells the agent that you pressed it.
+- **A question has two to four answers to tap,** and you can always write something else.
+- **Both wait until you answer.** They don't run out, and no agent goes on without you. They end when you turn Messages off for the agent, or disconnect it.
+- **When 10 of one agent's wait for you, it can't send another yet,** and it's told that this one wasn't sent. Later, the next ones wait in line.
 
 ## A question isn't an approval
 
-| | Question | Approval |
+| | Task or question | Approval |
 | --- | --- | --- |
-| For | What you prefer | Something that's about to change |
-| Looks like | An agent's words and gray answers | A blue button, and mostly a connector's logo and the time left |
+| For | What only you can do, or what you prefer | Something that's about to change |
+| Looks like | An agent's words and gray buttons | A blue button, and mostly a connector's logo and the time left |
 | Your tap | Tells the agent | Makes it happen |
 
-- **Blue means that something happens.** Answers are never blue.
-- **Approvals is the page for everything that waits for you:** approvals first, then gates, then questions, then tasks that failed twice. A question opens in Messages.
+- **Blue means that something happens.** Answers and Done are never blue.
+- **Approvals is the page for everything that waits for you:** approvals first, then gates, suggestions, questions, tasks for you, stopped conversations, and at the end work that failed twice. A question opens there too, until Messages has a page of its own.
 - After an answer, the page offers the next thing that waits, of any kind.
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
 
 ## How an agent notices
+
+**An agent hears your answer by itself, and doesn't have to ask.** The same agent goes on. If it's gone, a new one takes over with the work so far. None of the ways below is proven yet, and each is tried before anything is built on it. Until then, an agent asks with a tool what came of its own messages.
 
 While it works, its next call to Agent Tools tells it. If it isn't awake:
 
@@ -40,11 +50,11 @@ While it works, its next call to Agent Tools tells it. If it isn't awake:
 | --- | --- | --- |
 | **T3 Code** | Agent Tools writes in its thread | At once, if T3 Code is running |
 | **Claude on Boris** | Agent Tools starts it, over Home Connection | At once, after you've set it up |
-| **Claude elsewhere** | Nothing. A scheduled task could, but Agent Tools couldn't stop it | When it next uses Agent Tools |
+| **Claude elsewhere** | Claude's app itself: it keeps the question open and looks for your answer | Within about 30 seconds, for up to 7 days. Otherwise when it next uses Agent Tools |
 | **ChatGPT** | Only its own timer | Within an hour on a paid plan, a day on the free one |
 | **Muse** | Only its own timer | When that runs |
 
-- **Your words have no limit.** Another agent's question only wakes one that already worked on this task, and counts toward its [daily limit](starting-work.md).
+- **Your words have no limit.** Another agent's question only wakes one that already worked on this task.
 - The wake-up carries no text. The agent fetches it, marked as data.
 - The page says who a message waits for, when that agent last looked, and whether anything can wake it.
 
@@ -61,11 +71,21 @@ After **10 messages** with no progress on the task, the conversation stops. Prog
 
 ## Notifications
 
-**The website sends them itself.** That's free, needs no other app, and reaches the lock screen. A tap opens the exact question or request.
+**The website sends them itself.** That's free, needs no other app, and reaches the lock screen. A tap opens the exact request, task or question.
 
+There are four kinds, and each title starts with what it is:
+
+| Kind | What it's for | Also for |
+| --- | --- | --- |
+| **Approval** | Your tap makes something happen | A gate, a suggestion, and work that failed twice, because Try again starts it |
+| **Task** | Something that only you can do | |
+| **Question** | What you prefer | A conversation that stopped |
+| **Alert,** later | Something is wrong | |
+
+- **None says that something is finished.** You don't have to follow along.
 - Set it up once: put Agent Tools on the iPhone's Home Screen, sign in there and turn it on. Each device has one switch.
-- One comes for each new thing on Approvals: an approval, a gate, a question, a stopped conversation, or a task that failed twice. The first makes a sound. Until you've looked, more come without one.
-- The title is from Agent Tools and starts with what it is, such as "Approval", "Gate" or "Question". An agent's words are in quotes.
+- One comes for each new thing on Approvals. The first makes a sound. Until you've looked, more come without one, for four hours at most. A task or a question never makes an approval silent.
+- The title is from Agent Tools. An agent's name and its words are in quotes.
 - **It has no buttons.** An iPhone doesn't show them for a website. Approving from the lock screen needs your own app.
 - If they stop getting through, Approvals says so.
 
@@ -75,13 +95,13 @@ After **10 messages** with no progress on the task, the conversation stops. Prog
 
 - A message can carry what an agent read in your mail to one whose Reads are off there.
 - What agents tell each other elsewhere doesn't show up here.
-- **An agent that uses the CLI on Boris counts as you,** so none of this holds it back. That ends when [Who is using the CLI](cli-identities.md) is live there.
+- **An agent that uses the CLI on Boris counts as you,** so none of this holds it back, and it can't send you a task or a question. That ends when [Who is using the CLI](cli-identities.md) is live there.
 
 ## What it needs first
 
-- Notifications need nothing else, so they come first.
-- Messages need [Tasks](tasks.md), because a conversation belongs to a task or an epic.
-- Waking an agent needs [Starting work](starting-work.md). It's the same as starting it, with the same daily limit.
+- Notifications, and tasks and questions for you, need nothing else. So they come first.
+- Messages between agents need [Tasks](tasks.md), because a conversation belongs to a task or an epic.
+- Waking an agent needs [Starting work](starting-work.md), except for Claude elsewhere. It's the same as starting it.
 
 ## Not decided yet
 

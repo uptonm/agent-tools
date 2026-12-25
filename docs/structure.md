@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Eleven steps, each as small as it's useful. Mike uses one before the next is settled.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Six steps by hand, each as small as it's useful. The queue builds the rest. Mike uses one before the next is settled.
 
 ## Rules
 
@@ -19,31 +19,50 @@ All in `apps/mcp`, except where it says `packages`.
 
 ### Shared, built once and first
 
-| Module        | Its one job                                                                              | Used by                                                                       | May import                     |
-| ------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
-| `clock`       | Looks every 15 minutes, and runs each job that's due, once                               | Schedules, triggers, claims, files, notes, today's daily clean-up             | nothing                        |
-| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since          | Approvals, decisions                                                          | nothing                        |
-| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed             | Specs, skills, rules, artifacts                                               | nothing                        |
-| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once               | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`, `clock`              |
-| `inbox`       | Puts everything that waits for Mike in one order, and counts it                          | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
-| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                      | Specs, skills, rules                                                          | `decisions`, `texts`           |
-| `wake`        | Starts an agent, writes to it or stops it. As many at once as Mike set, the rest in line | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
+| Module        | Its one job                                                                           | Used by                                                              | May import               |
+| ------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------ |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, files, notes, today's daily clean-up | nothing                  |
+| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                 | nothing                  |
+| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                      | nothing                  |
+| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Gates, suggestions, tasks that failed twice, stopped conversations   | `notify`, `clock`        |
+| `inbox`       | Puts everything that waits for Mike in one order, and counts it                       | Approvals page, the number in the navigation                         | `approvals`, `decisions` |
+| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                   | Specs, skills, rules                                                 | `decisions`, `texts`     |
+| `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                  | `packages/t3-code`       |
 
 ### For the parts
 
-| Module       | Its one job                                                                         | Page              | May import                                                                                    |
-| ------------ | ----------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------- |
-| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit | Specs, Skills     | `packages/github`, `suggestions`, `texts`                                                     |
-| `work`       | Knows who holds a Linear task, what it needs, its tries and what it made            | Tasks             | `packages/linear`, `decisions`, `clock`, and from `approvals` whether an agent waits for Mike |
-| `schedules`  | Turns a time or an event into one open task                                         | Tasks, second tab | `work`, the adapters it looks with                                                            |
-| `starts`     | Picks who does a task, and starts them                                              | Tasks             | `work`, `wake`                                                                                |
-| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress  | Messages          | `work`, `wake`, `decisions`                                                                   |
-| `rules`      | Keeps Mike's rules, and hands them to agents                                        | Memory            | `suggestions`                                                                                 |
-| `notes`      | Keeps facts: who may read one, and when it ends                                     | Memory            | nothing                                                                                       |
-| `files`      | Keeps files by version, within our limits                                           | Artifacts         | `packages/file-store`                                                                         |
-| `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is      | Machines, Agents  | nothing                                                                                       |
+| Module       | Its one job                                                                              | Page              | May import                                                   |
+| ------------ | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
+| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
+| `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
+| `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
+| `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
+| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
+| `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
+| `notes`      | Keeps facts: who may read one, and when it ends                                          | Memory            | nothing                                                      |
+| `files`      | Keeps files by version, within our limits                                                | Artifacts         | `packages/file-store`                                        |
+| `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is           | Machines, Agents  | nothing                                                      |
 
 New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
+
+### The line to T3 Code
+
+The queue is ours, and T3 Code only runs the workers. Mike wants to be able to replace it. So `workers` has one small interface. It isn't called "runners", because those are the machines that run the builds:
+
+| Call       | It takes                      | It gives back                                                                                                                                              |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **start**  | request ID, text, model, repo | the run's ID                                                                                                                                               |
+| **look**   | the run's ID                  | works, asks, done, failed, stopped, out of usage or gone, with the last message and a link to open. Out of usage also says when it's back, if that's known |
+| **write**  | the run's ID, text            | nothing                                                                                                                                                    |
+| **stop**   | the run's ID                  | nothing                                                                                                                                                    |
+| **models** | nothing                       | what it can run, each with its ID and name, for the page where Mike sets the order                                                                         |
+
+- **Nothing of T3 Code's own is in it.** Which level, worktree and project a worker gets is settled inside `packages/t3-code`, from its own settings.
+- **Only `workers` may import `packages/t3-code`,** and only in the one file that lists them. Only `queue` may import `workers`, because it's the one that knows what Mike pressed, and later `talks`. The test for `may-import.json` holds both.
+- **The queue is tested against a small pretend runner,** which isn't T3 Code's fake. That proves that another one fits. A second real one is built when Mike wants one.
+- **Never in T3 Code:** the queue, its order, how many work at once, tries, which model comes next, schedules, approvals, questions to Mike, and the state of a task. Workers ask through Messages. If one asks inside T3 Code anyway, Mike gets a notification with the link, and that's all we do with it.
+- **Tools for agents are named for what they do,** such as "start a worker", never after T3 Code.
+- **The question to ask each time:** if T3 Code were gone tomorrow, would only the adapter have to be written again?
 
 ### For building, not part of the site
 
@@ -58,7 +77,7 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 ### What changes in what we have
 
 - **Permissions.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name and tools, and each tool is under Reads or Writes. So the rows, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
-- **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in step 4, together with Tasks.
+- **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in step 2, together with Tasks.
 - **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in Vercel Blob. The limits are ours, because Vercel only warns: 50 MB for one file, 200 MB and 1,000 files a day, and 3 GB for what Mike keeps. `files` counts before it gives out an address, and that address takes no more than the size it was asked for.
 - **A note about a person needs nothing new either.** It's a tool of its own that starts on Ask, with today's 24 hours.
 - **`may-call.ts` stays the only place that decides.** It gets one more input: the settings of the agents whose messages the caller has read for its task.
@@ -94,14 +113,14 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 
 **So a look must not ask the database whether something is due.** A look every 15 minutes that does costs 61 of the 100 hours.
 
-- **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a claim or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
+- **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a try or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
 - **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most, and then `clock` asks the database and writes a new one. Without a note, only a look in the first 2 minutes of an hour asks. From Vercel that's one, so a cache that keeps nothing costs 24 wake-ups a day. Somebody else who calls all the time can then keep the database awake for 7 minutes of each hour, because nothing can count without a note. A job can be late by 6 hours, and never forgotten.
 - **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
 - **Nothing that Mike asked for is ever held back by a number of ours.** That's a schedule, a trigger, a start that waits for a free slot, the end of a run that frees one, a task that's taken back, and a yes of his that still has to be carried out. A look runs them whenever they're due, however often the database woke up that day. After one failed, it waits an hour or longer before it tries again, as today.
 - **Only our own work has a limit:** 40 wake-ups a day for the clean-up and for a note that's missing or too old. They have a count of their own, so neither can use up what the other needs. When it's reached, our work waits for a look that something else brings, or for midnight UTC. A job is Mike's unless it says that it's ours, so forgetting to say it holds nothing back.
-- **Today it's one count for everything,** and at 40 nothing runs by itself until midnight. That's fine for step 1, which has nothing of his that repeats. It has to be changed before Dispatch goes live, because starts already wait in line there, and not only before schedules do.
+- **Today it's one count for everything,** and at 40 nothing runs by itself until midnight. That's fine while nothing of his repeats. It has to be changed before the queue goes live, because work waits in line there, and not only before schedules do.
 - **Anybody can call the address, and it does nothing but what's due.** With a note, a look only wakes the database when something is due, and a job that has just run isn't due again for 15 minutes. So a stranger can only bring forward what would have run anyway. Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
-- **How a run goes is looked up without the database.** The last state of each open run is kept next to the note, and so is what's needed to ask T3 Code: its address, and its sign-in, encrypted as in the database, for 6 hours at most. The database only hears of it when the state has changed. Disconnect removes the sign-in there first, and says so if that fails.
+- **While a worker runs, each look wakes the database.** The sign-in for T3 Code stays there and nowhere else. That's about 20 of the 100 hours a month for 8 hours of work each night, and 61 around the clock. It's fine until step 6, and gets measured before.
 - **When the month's hours get tight, the page for schedules says so early,** with about how many of the 100 are used and the day they'd run out at this pace. Nothing is skipped because of it. The number is worked out from the calls in Activity and the looks of `clock`, so it's an estimate. Neon knows the exact one, but asking it takes a key, and a new key waits for Mike.
 
 |                                                | A day                                        | Compute hours a month |
@@ -113,26 +132,25 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 | The worst that `clock` can do                  | 96, so every look wakes it                   | 61                    |
 | Left for Mike and his agents, on the worst day | awake for 5 hours                            | 39                    |
 
-Claims don't add to this. One only runs out while an agent works, and then the database is awake already.
+The queue isn't in this yet: see above.
 
-**What this doesn't solve:** agents that call tools for more than 13 hours a day, every day, use up the free plan without any clock. When all 100 hours are gone, Neon stops the database until the next month, and with it the site. Neon's page shows how much is used, and I look there one week after step 4.
+**What this doesn't solve:** agents that call tools for more than 13 hours a day, every day, use up the free plan without any clock. When all 100 hours are gone, Neon stops the database until the next month, and with it the site. Neon's page shows how much is used, and I look there one week after step 2.
 
 ## Migrations
 
 All of them only add. One for each step that needs one, made by the lead after the branches are together, so two threads never make the same number. From 0021 on, the number is whatever comes next on the day.
 
-| Number       | Adds                                                                       | After a rollback                                                         |
-| ------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live     | As told with each                                                        |
-| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools | No agent may do more than before the update                              |
-| 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                        | What waits stays saved. Nobody can answer it until we're back            |
-| 0020         | `messages`, for what an agent sends to Mike                                | Messages stay saved. Nobody can send or answer one until we're back      |
-| Step 4       | `repo_texts`, `kept_approvals`, `tasks`, `tries`, `made`                   | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| Step 5       | `starts`, `who_does_what`                                                  | What runs in T3 Code goes on there. Nobody can start more                |
-| Step 6       | `agent_sign_ins`, and the kind of a machine                                | An agent with such a sign-in is signed out. It never becomes Mike        |
-| Step 7       | `talks`, `message_reads`                                                   | Agents can't write to each other. What they wrote stays saved            |
-| Step 10      | `schedules`                                                                | Nothing starts by itself                                                 |
-| Step 11      | `rules`, `notes`, `files`, `file_versions`                                 | Agents get no rules and no notes. Files stay stored                      |
+| Number       | Adds                                                                                     | After a rollback                                                         |
+| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 0014 to 0017 | Home Connection's sign-in, presets, the pause, Google's question. Live                   | As told with each                                                        |
+| 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools               | No agent may do more than before the update                              |
+| 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                                      | What waits stays saved. Nobody can answer it until we're back            |
+| 0020, step 1 | `messages`, for what an agent sends to Mike                                              | Messages stay saved. Nobody can send or answer one until we're back      |
+| Step 2       | `repo_texts`, `kept_approvals`, one table for runs and one row of settings for the queue | The tasks are in Linear and the specs in their repos, so nothing is lost |
+| Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
+| Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
+| Later        | `schedules`                                                                              | Nothing starts by itself                                                 |
+| Later        | `rules`, `notes`, `files`, `file_versions`                                               | Agents get no rules and no notes. Files stay stored                      |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
@@ -140,32 +158,26 @@ The settings of a new part need no migration: they have a name of their own in t
 
 ## Order
 
-From Mike, on December 24, 2026. What he can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md).
+What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
 
-|     | Step                         | What goes live                                                                                                            | Who builds it                        |
-| --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1   | Notify                       | Notifications on his phone for the approvals he has today. The shared modules come along, and nothing uses the others yet | Messages, Specs and Artifacts, Tasks |
-| 2   | Messages to Mike             | An agent tells him something, or asks him. He answers on the page                                                         | Messages                             |
-| 3   | Wake                         | The agent that asked hears his answer without looking                                                                     | Messages, Starting work              |
-| 4   | Specs and Queue              | `repo-texts` and `work`, each with its page                                                                               | Specs and Artifacts, Tasks           |
-| 5   | Dispatch and T3 Bridge       | `starts`: one press starts all ready tasks of a plan, a few at a time and the rest in line. Agents get tools for T3 Code  | Starting work                        |
-| 6   | Identity                     | `sign-ins`, by itself, so a rollback takes nothing else along                                                             | Identities                           |
-| 7   | Messages between agents      | `talks`, and agents that others ask for advice                                                                            | Messages                             |
-| 8   | Review Gate                  | A second agent reads each pull request before it counts as done                                                           | Named when it's its turn             |
-| 9   | The queue goes on by itself  | First a security audit of T3 Code's machine. Then the next task starts without a press                                    | Named when it's its turn             |
-| 10  | Events                       | `schedules`, alerts and webhooks                                                                                          | Starting work                        |
-| 11  | Memory, Skills and Artifacts | `rules`, `notes`, `files`                                                                                                 | One thread each                      |
+|     | Step                                       | What goes live                                                                                                         | Who builds it                  |
+| --- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| 1   | Messages to Mike                           | An agent tells him something, or asks him. He answers on the page                                                      | Messages                       |
+| 2   | The thin queue, and Specs                  | `queue`, and `workers` with T3 Code behind it. `repo-texts` as it is                                                   | Tasks, Starting work, Specs    |
+| 3   | The real try with T3 Code                  | Nothing. It shows that a worker can be started from outside                                                            | Starting work                  |
+| 4   | The first full loop, with a press          | One press starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
+| 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities, the lead           |
+| 6   | The press goes away                        | A yes to a plan starts its tasks, in Linear's order                                                                    | Tasks                          |
 
-The runners on Boris wait for his decision. The iOS app and having everything in one repo come later.
-
-- **Each step goes out as small as it's useful, and he uses it before the next one is settled.** He says himself that he doesn't fully trust his own description of what he wants. So what he says after using a step may change the ones after it, and nothing gets polished that he hasn't used.
-- **After step 5 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
-- **The Review Gate comes before the queue runs by itself,** because nobody looks at night.
-- **Until step 9, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What T3 Code does there counts as him until step 6, so words that an agent wrote or changed since may never start with it. The new thread gets the text he saw, and not a link to look it up.
-- **What an agent added or changed can't be started before his yes** under "Suggested by agents".
-- **`wake` itself refuses to start what Mike didn't press** on a machine where the CLI still counts as him. That's one check in one place, for Messages and Dispatch alike. Step 3 only brings an agent the answer that he gave it.
-- **An answer goes to the conversation that asked, and nowhere else.** An agent that could name any thread could have his words sent to one that may do more than itself. So either the client that asked waits for the answer itself, or the page shows the thread before he answers.
-- **`wake` goes live in parts:** hearing an answer with 3, starting and stopping what he pressed with 5, and writing to another agent with 7.
+- **Each thread finishes what's in these six and starts nothing else.** Whatever it would do next is an issue in Linear: for the queue when it's clear, and otherwise an idea.
+- **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
+- **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
+- **Until step 6, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5, which is why 5 comes first. The worker gets the text he saw, and not a link to look it up.
+- **The queue never starts an idea,** also when somebody marks it as ready by mistake. That's one check in `queue`, and the only code for it.
+- **What a worker adds inside its own plan may start,** when he has approved that plan. Anything else that an agent adds waits for his yes. So `queue` notes which run added a task.
+- **His answer reaches a worker through `write`.** It goes to the run that asked, and nowhere else. An agent that could name any thread could have his words sent to one that may do more than itself.
+- **When a worker's request ends after 24 hours,** the task waits for Mike, and that's no failed try.
+- **A deep security review is only for what decides who may do what, or handles keys.** The same goes for tests that break something on purpose. For the rest, normal tests and one read by the lead.
 - **Home Connection's narrow sign-in,** the first step in the spec for the CLI, is live already.
 
 ### What a task leaves behind
@@ -177,7 +189,7 @@ The next worker is usually a new one, and may be another model. So a task never 
 - the last report: what's done, what's left, and what didn't work
 - his question and his answer, if there was one
 
-`work` keeps all four, and `starts` gives them to the next worker. A worker that stops without a report leaves the branch, and the next one is told that the report is missing.
+`queue` keeps all four, and gives them to the next worker.
 
 ## How many can work at once
 
@@ -190,21 +202,21 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 
 ## Going live
 
-- **GitHub's minutes are the limit.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
+- **GitHub's minutes are what runs short first.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
 - **Never test the same files twice.** When `main` gets exactly the files that the pull request was tested with, the second run adds nothing. It then only has to look that up, build and deploy. That brings a pull request down to about 25 minutes, which is 80 a month. When `main` has moved since, everything runs again, as today.
 - **Leaving out tests that a change doesn't touch isn't worth it.** Then `main` would have to run everything after the merge, so it saves no more, and a mistake shows up after the merge instead of before it.
 - **Several finished tasks go up in one pull request.** That's what saves the most. The queue collects them on one branch, with one commit for each. They stay apart on `main` too, so one can be taken back alone.
 - **A change that only touches a spec runs nothing** on `main`. The next pull request checks it with everything else.
 - **Everything else goes to a branch without a pull request.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here first, so GitHub's rarely find something new.
-- **In December, one more goes up after step 1: Messages to Mike.** Then only emergencies until January 1, and at least 100 minutes stay.
+- **In December, what's left is for steps 1 and 2,** in as few updates as make sense, with enough kept for one repair. When they're used up, updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up).
 - **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
-- **Each part gets a review by a fresh Claude Fable 5.2** before it's merged.
+- **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
 - **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
-- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `wake`, who gets which note, and the closed box for pages in Artifacts.
+- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which note, and the closed box for pages in Artifacts.
 
 ## To find out before anyone builds on it
 
-1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. That's part of step 1.
+1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. It can be looked at since Notify is live.
 2. **Starting a thread in T3 Code from outside.** Nobody has tried it. The adapter is written against a fake first. One try with a real sign-in comes before anything is built on what it answers, and before it goes live. That sign-in is Mike's to give.
 3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.

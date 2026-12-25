@@ -9,8 +9,7 @@ The thick lines are the main loop: a plan becomes work, work asks Mike, and his 
 ```mermaid
 flowchart LR
   Specs == "his yes makes tasks of it" ==> Queue
-  Queue == "next ready task" ==> Dispatch
-  Dispatch == "starts a worker" ==> T3[T3 Bridge]
+  Queue == "gives out the next ready task" ==> T3[T3 Bridge]
   T3 == "needs a yes" ==> Approvals
   T3 == "needs an answer" ==> Messages
   Approvals == "waits for him" ==> Notify
@@ -19,7 +18,7 @@ flowchart LR
   Mike == "yes, no or answer" ==> Events
   Events == "the answer is in" ==> Wake
   Wake == "same worker goes on" ==> T3
-  Wake == "or a new one takes over" ==> Dispatch
+  Wake == "or a new one takes over" ==> Queue
   T3 -- "ended or stuck" --> Events
   Events -- "a time or an alert adds a task" --> Queue
   Identity -- "signs in as itself" --> T3
@@ -35,40 +34,55 @@ flowchart LR
 
 ## The order
 
-|     | Part                                       | What Mike can do then                                                                  | Spec                                                                 |
-| --- | ------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | **Notify**                                 | Gets a notification when an approval waits                                             | [messages](specs/messages.md)                                        |
-| 2   | **Messages** to him                        | Gets tasks and questions from agents, and answers with a tap                           | [messages](specs/messages.md)                                        |
-| 3   | **Wake**                                   | Answers, and the agent goes on without being told                                      | [messages](specs/messages.md)                                        |
-| 4   | **Specs** and **Queue**                    | Approves plans, and sees all work in one place                                         | [specs](specs/specs-and-artifacts.md), [tasks](specs/tasks.md)       |
-| 5   | **Dispatch** and **T3 Bridge**             | Starts all tasks of a plan with one press. **The whole loop works for the first time** | [starting work](specs/starting-work.md)                              |
-| 6   | **Identity**                               | Agents on his machines stop counting as him                                            | [CLI identities](specs/cli-identities.md)                            |
-| 7   | **Messages** between agents, with advisors | Gets fewer questions, and can use simpler models for the work                          | [messages](specs/messages.md)                                        |
-| 8   | **Review Gate**                            | Another model reads each pull request                                                  | Not written yet                                                      |
-| 9   | Security audit, then the queue by itself   | Approves plans, and the work goes on day and night without a press                     | [starting work](specs/starting-work.md)                              |
-| 10  | **Events**                                 | A time, an alert or a webhook makes a task                                             | [starting work](specs/starting-work.md)                              |
-| 11  | **Memory**, **Skills**, **Artifacts**      | Agents remember, share how-tos, and hand over files                                    | [memory](specs/memory.md), [artifacts](specs/specs-and-artifacts.md) |
+The queue builds most of this. So the question for each part is: does the queue need it to build the rest? Only then it's built by hand.
 
-- **After 5, Mike tries the whole loop on a small, real plan** and says what's off. That may change everything below it.
-- **Runners** are built and stay off, until he decides about a GitHub organization.
-- **Not proven yet:** starting a T3 thread from outside, waking a Claude chat with an answer, and T3 Code's webhooks in the version on Boris. Each is tried before anything is built on it.
+**Notify is live** since December 24, 2026: a notification when an approval waits.
 
-## Later
+### By hand, in this order
 
+|     | Part                                  | What Mike can do then                                                                                         | Spec                                                           |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | **Messages** to him                   | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
+| 2   | The thin **Queue,** and **Specs**     | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
+| 3   | A real try with T3 Code               | Signs in there once                                                                                           | [starting work](specs/starting-work.md)                        |
+| 4   | **The first full loop,** with a press | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 5   | **Identity,** and a security check    | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
+| 6   | The press goes away                   | Says yes to a plan, and its tasks start by themselves                                                         | [tasks](specs/tasks.md)                                        |
+
+After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
+
+### Through the queue
+
+What's clear without a design, what has one that Mike agreed to, and what has a date. Linear has the list and the order.
+
+- **Saving an agent's change to a spec at once,** on Allow, with "Put it back". See [specs](specs/specs-and-artifacts.md).
+- **Google's new rules for agents,** by February 1, 2027. Mike still has to choose how, so it needs a spec first.
+- **What's on the list for January,** as far as it's clear.
+
+**An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
+
+**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. The queue doesn't have to wait for them: GitHub's free 2,000 minutes a month are about 80 pull requests, and after that updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up). Once the queue runs a lot, they're the better answer, because tests then get a machine of their own.
+
+**Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer.
+
+## Ideas
+
+Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
+
+- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
+- **Messages between agents, with advisors.** See [messages](specs/messages.md).
+- **Tools for agents to start a worker and write to it.**
+- **Events:** a time, an alert or a webhook makes a task.
+- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
 - **iOS App,** to answer from the lock screen.
 - **Monorepo:** all of Mike's repos in one.
 - **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
-
-## Small things that fit in along the way
-
-- Pause every agent with one button.
-- Undo, where the service can.
-- Finer rules, such as "may write, but only in this repo".
-- Hand a secret to an agent's machine without showing it to the agent.
-- Let an agent make a Cloudflare service token, whose secret Cloudflare shows only once:
+- **Undo,** where the service can.
+- **Finer rules,** such as "may write, but only in this repo".
+- **Hand a secret to an agent's machine** without showing it to the agent.
+- **Let an agent make a Cloudflare service token,** whose secret Cloudflare shows only once:
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
-- Skills that every agent shares.
 
 ## To decide when we get there
 
