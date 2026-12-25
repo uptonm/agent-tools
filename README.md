@@ -29,6 +29,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
   inbox/           everything that waits for the owner, in one order and as one number
+  messages/        what agents ask the owner to do or to answer, and what came of it
   notify/          notifications on the owner's devices
   public/logos/    one file for each service
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
@@ -43,6 +44,7 @@ packages/tts       text to speech: these two run inside the CLI, on the machine 
 packages/<service> one connector each: client.ts (the only file that talks to the service), operations/, tools/
 docs/setup.md      the steps to connect everything, in order
 docs/roadmap.md    what comes next, in order
+docs/decisions.md  what Mike decided, and why
 scripts            writes docs/parity.md, the list of what's ported from home
   pull-request/    makes the text of a pull request: what changed, in pictures and in numbers
 lint               the Biome rule that keeps connectors from reading keys themselves
@@ -118,12 +120,23 @@ Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves ea
 
 [`ci.yml`](.github/workflows/ci.yml) runs everything that `bun run check` does, in four parts at the same time, and builds the CLI on every pull request. On `main` it goes on, one step after the other:
 
-1. **Deploy**, only if the checks passed. Vercel builds the app, runs new migrations and then goes live. If the build or a migration fails, the old version stays up.
+1. **Deploy**, only if the checks passed. They don't run again when `main` has exactly the files that the pull request passed with. Vercel builds the app, runs new migrations and then goes live. If the build or a migration fails, the old version stays up.
 2. **Release**, only if the CLI changed: CI builds the last release's number again and compares the bytes. It's numbered `v1`, `v2` and so on, and holds the three binaries and `SHA256SUMS`. Each binary knows its number. [AGENTS.md](AGENTS.md) says what counts as a change.
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.
 
 To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`. An older version also doesn't know what came after it: one from before all agents could be paused lets them go on, and gives Home Connection's own sign-in every tool. Revoke that one on the Machines page first if that matters.
+
+### When GitHub's minutes are used up
+
+Then an update goes live from the lead's machine, by hand. It takes a GitHub sign-in that may merge and release, and a Vercel sign-in that may deploy.
+
+1. **Test the commit that goes live,** from a clean checkout: `bun run check:code` and every test, one part after the other. That's about 18 minutes. The pull request says that they ran there, and what came out.
+2. **Build the CLI next,** before anything goes live: with the last release's number, and compare `SHA256SUMS`, as CI does. If they differ, build the next number. If it can't be built, the site isn't deployed either.
+3. **Merge, then deploy** with `vercel deploy --prod` from a clean checkout of `main` that's linked to the project. The Vercel CLI uploads whatever lies around, so clean matters.
+4. **Publish the CLI's release right after,** if there's a new one. Then look at the live site, as after every deploy.
+
+One update at a time, never from two threads, and never next to a run of CI for `main`.
 
 `agent-tools upgrade` replaces the CLI with the newest release, without a GitHub login, and `agent-tools version` says whether there is one. The hosted app gives a signed-in machine an address on GitHub's own storage that works for a few minutes. It finds it with its GitHub App, which has to be installed on this repo.
 

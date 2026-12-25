@@ -18,9 +18,9 @@ export const columnOf = ({ effect }: Pick<Tool, "effect">): Column =>
  * The parts of Agent Tools itself that have tools for agents, such as its
  * tasks. None is a service: it has no keys and nothing to connect. Only the
  * hosted app has them, in its `toolboxes.ts`, so a name here is all that a new
- * one adds outside of it, and the CLI needs no release. There's none yet.
+ * one adds outside of it, and the CLI needs no release.
  */
-export type OwnPart = never;
+export type OwnPart = "messages";
 
 /**
  * An agent's columns are saved under it. A new one is off for every agent

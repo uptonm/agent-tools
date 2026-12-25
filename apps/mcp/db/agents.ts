@@ -31,6 +31,7 @@ import type { AgentIdentity } from "../auth/clerk";
 import { toolboxes } from "../toolboxes";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
+import { ASK_TOOL, cancelMessages } from "./messages";
 import { activity } from "./schema/activity";
 import {
   agentColumns,
@@ -133,12 +134,15 @@ async function readPermissions(
   );
 }
 
-/** Saves all that an agent may do, and ends what it asked for and may no longer do. */
+/**
+ * Saves all that an agent may do, and ends what it asked for and may no longer
+ * do. Returns its messages that ended with it, for `withdrawEmpty`.
+ */
 export async function replacePermissions(
   transaction: Transaction,
   agentId: string,
   permissions: Permissions,
-): Promise<void> {
+): Promise<OneRequest[]> {
   const access = { kind: "agent", isWaiting: false, permissions } as const;
   const refused = toolboxes.flatMap((toolbox) =>
     toolbox.tools
@@ -165,6 +169,9 @@ export async function replacePermissions(
     setting,
   }));
   await cancelRequests(transaction, agentId, refused);
+  const ended = refused.includes(ASK_TOOL)
+    ? await cancelMessages(transaction, agentId)
+    : [];
   for (const table of [
     agentColumns,
     agentTools,
@@ -177,6 +184,7 @@ export async function replacePermissions(
   if (tools.length > 0) await transaction.insert(agentTools).values(tools);
   await transaction.insert(agentPartLevels).values(parts);
   await transaction.insert(agentLevels).values(services);
+  return ended;
 }
 
 /**
@@ -286,13 +294,14 @@ export async function addAgent(
 /**
  * Lets in an agent that waits, or that was disconnected, with these permissions
  * and none from before. Changes nothing for one that's in, so a second press doesn't either.
+ * Returns its messages that ended with it, for `withdrawEmpty`.
  */
 export async function allowAgent(
   userId: string,
   agentId: string,
   permissions: Permissions,
-): Promise<void> {
-  await db().transaction(async (transaction) => {
+): Promise<OneRequest[]> {
+  return db().transaction(async (transaction) => {
     const [agent] = await transaction
       .update(agents)
       .set({ allowedAt: new Date(), disconnectedAt: null })
@@ -303,19 +312,23 @@ export async function allowAgent(
         ),
       )
       .returning({ id: agents.id });
-    if (agent) await replacePermissions(transaction, agentId, permissions);
+    if (!agent) return [];
+    // A version from before messages leaves them when it disconnects an agent.
+    const ended = await cancelMessages(transaction, agentId);
+    await replacePermissions(transaction, agentId, permissions);
+    return ended;
   });
 }
 
-/** Changes what an agent that's in may do, one after the other. */
+/** Changes what an agent that's in may do, one after the other. Returns its messages that ended with it. */
 async function changeAll(
   userId: string,
   agentId: string,
   next: (permissions: Permissions) => Permissions,
-): Promise<void> {
-  await db().transaction(async (transaction) => {
+): Promise<OneRequest[]> {
+  return db().transaction(async (transaction) => {
     const now = await holdPermissions(transaction, userId, agentId);
-    if (now) await replacePermissions(transaction, agentId, next(now));
+    return now ? replacePermissions(transaction, agentId, next(now)) : [];
   });
 }
 
@@ -395,6 +408,9 @@ export async function disconnectAgent(
       .returning({ id: agents.id });
     if (disconnected.length === 0) return [];
     await cancelRequests(transaction, agentId);
-    return cancelSuggestions(transaction, agentId);
+    return [
+      ...(await cancelSuggestions(transaction, agentId)),
+      ...(await cancelMessages(transaction, agentId)),
+    ];
   });
 }

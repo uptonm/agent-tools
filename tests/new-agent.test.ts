@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { catalog, connectors } from "@agent-tools/catalog";
+import { connectors } from "@agent-tools/catalog";
 import { partsOf, type Setting } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
 import { standard } from "../apps/mcp/access/presets";
 import type { AgentCaller } from "../apps/mcp/auth/caller";
+import { toolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
 import { OWNER } from "./fake-clerk";
@@ -206,7 +207,7 @@ test("one press gives what the first preset has, for every app, connected or not
   expect(isWaiting).toBe(false);
   expect(inShort(permissions)).toEqual(inShort(standard()));
   expect([...permissions.columns.keys()].sort()).toEqual(
-    connectors
+    toolboxes
       .flatMap(partsOf)
       .map(({ id }) => id)
       .sort(),
@@ -498,7 +499,9 @@ test("machines don't change: every tool runs, and none says it asks", async () =
   } as const;
   const { tools } = await (await connectAs(machine)).listTools();
   const descriptions = new Map(
-    catalog.map(({ name, description }) => [name, description]),
+    toolboxes
+      .flatMap(({ tools }) => tools)
+      .map(({ name, description }) => [name, description]),
   );
   expect(tools.length).toBeGreaterThan(5);
   for (const { name, description } of tools) {

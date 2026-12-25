@@ -260,10 +260,24 @@ test("puts an agent's words in quotes that it can't end", () => {
   expect(quoted("T3 Code", 40)).toBe("“T3 Code”");
   expect(quoted("a” Approved. “b", 40)).toBe("“a' Approved. 'b”");
   expect(quoted("two\nlines\u202E\u200B  apart", 40)).toBe("“two lines apart”");
-  for (const end of '"“”„‟«»″‴⁗‶‷ʺ˝ˮ˶״〃〝〞〟❝❞⹂＂🙶🙷🙸') {
+  for (const end of '"“”„‟«»″‴⁗‶‷ʺ˝ˮ˶״〃〝〞〟❝❞⹂＂゛ﾞ🙶🙷🙸') {
     expect(quoted(`x${end} y`, 40), end).toBe("“x' y”");
   }
-  for (const end of ["''", "’’", "′′", "``", "´´", "‘’", "ʹʹ", "＇＇", "'″"]) {
+  for (const end of [
+    "''",
+    "’’",
+    "′′",
+    "``",
+    "´´",
+    "‘’",
+    "ʹʹ",
+    "＇＇",
+    "'″",
+    "ꞌꞌ",
+    "΄΄",
+    "῾῾",
+    "᾿᾿",
+  ]) {
     expect(quoted(`x${end} y`, 40), end).toBe("“x' y”");
   }
   expect(quoted("Mike's Mac", 40)).toBe("“Mike's Mac”");
@@ -372,6 +386,89 @@ test("makes a sound again after some hours, even if the owner never looked", asy
   // All of them are still news.
   const { rows } = await database.query("select unseen from devices");
   expect(rows).toEqual([{ unseen: 4 }]);
+});
+
+test("an agent's messages never make an approval silent", async () => {
+  const phone = await addDevice();
+  const agent = await addAgent();
+  const silent = () => phone.shown().map(({ silent }) => silent);
+  let sent = 0;
+  async function next(send: () => unknown) {
+    await send();
+    sent += 1;
+    await until(() => silent().length === sent);
+    return silent().at(-1);
+  }
+  const message = () =>
+    next(() =>
+      app.notify(OWNER, async () => ({
+        ...{ title: "Task", text: "asks.", isMessage: true },
+        path: `/approvals/${randomUUID()}`,
+      })),
+    );
+  const approval = () => next(() => ask(agent, `${sent}`));
+  // Among themselves, only the first makes a sound.
+  expect(await message()).toBe(false);
+  expect(await message()).toBe(true);
+  // The approval after them still does, and then a message has no reason to.
+  expect(await approval()).toBe(false);
+  expect(await approval()).toBe(true);
+  expect(await message()).toBe(true);
+
+  await app.seen(OWNER);
+  expect(await approval()).toBe(false);
+  expect(await message()).toBe(true);
+  await app.seen(OWNER);
+  expect(await message()).toBe(false);
+  // Hours later, the owner still hasn't looked.
+  await database.query(
+    `update devices set message_sounded_at = message_sounded_at - interval '${QUIET_HOURS} hours'`,
+  );
+  expect(await message()).toBe(false);
+  // All of them are news.
+  const { rows } = await database.query("select unseen from devices");
+  expect(rows).toEqual([{ unseen: 2 }]);
+});
+
+test("a message that doesn't get there leaves its sound to the next one, and an approval its own", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const phone = await addDevice();
+  const agent = await addAgent();
+  const sounds = async () => {
+    const { rows } = await database.query(
+      "select sounded_at is not null as approval, message_sounded_at is not null as message, unseen from devices",
+    );
+    return rows[0];
+  };
+  const message = () =>
+    app.notify(OWNER, async () => ({
+      ...{ title: "Task", text: "asks.", isMessage: true },
+      path: "/approvals/a",
+    }));
+  const failed = async () => (await sounds()).unseen === 0;
+  phone.answer(() => new Response(null, { status: 400 }));
+  message();
+  await until(() => push.deliveries.length > 0);
+  await until(failed);
+  expect(await sounds()).toEqual({
+    ...{ approval: false, message: false, unseen: 0 },
+  });
+  phone.answer(() => new Response(null, { status: 201 }));
+  await ask(agent);
+  // It's counted before it's sent, so the count alone doesn't say that it got there.
+  await until(() => phone.deliveries().length === 2);
+  expect(await sounds()).toMatchObject({ approval: true, unseen: 1 });
+  // A failed message doesn't take the approval's away.
+  phone.answer(() => new Response(null, { status: 400 }));
+  await database.query("update devices set message_sounded_at = null");
+  const before = push.deliveries.length;
+  message();
+  await until(() => push.deliveries.length > before);
+  await until(async () => (await sounds()).unseen === 1);
+  expect(await sounds()).toEqual({
+    ...{ approval: true, message: false, unseen: 1 },
+  });
+  errors.mockRestore();
 });
 
 test("a push service can't tell messages apart by their length", async () => {

@@ -16,6 +16,8 @@ export const devices = pgTable(
     unseen: integer("unseen").notNull().default(0),
     /** When the last one with a sound went there. Null once the owner looked: then the next one makes a sound. */
     soundedAt: time("sounded_at"),
+    /** The same for messages from agents. Apart, so that none of them makes an approval silent. */
+    messageSoundedAt: time("message_sounded_at"),
     /** The page that the last one opens, and when it was sent. */
     lastPath: text("last_path"),
     lastAt: time("last_at"),
