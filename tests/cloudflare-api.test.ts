@@ -1,0 +1,318 @@
+import { expect, test } from "bun:test";
+import { connectors } from "@agent-tools/catalog";
+import type { ToolContext } from "@agent-tools/internal";
+import type { ApiCall, ApiRequest } from "@agent-tools/internal/api";
+import { loadApi } from "../apps/mcp/access/api-catalog";
+import { change } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
+import { findTools } from "../apps/mcp/calls/find-tools";
+import { toolboxes } from "../apps/mcp/toolboxes";
+import { own } from "../packages/cloudflare/api/own";
+import { startInProcess } from "./app-in-process";
+import { OWNER } from "./fake-clerk";
+import { ACCOUNT, idOf } from "./fake-cloudflare-data";
+import { callAs, connectAs } from "./mcp-caller";
+
+const TOKEN = "cf-test-token-not-real";
+const OWN = "tools.example.com";
+
+const cloudflare = connectors.find(({ service }) => service === "cloudflare");
+if (!cloudflare) throw new Error("Cloudflare is missing.");
+const generated = await loadApi(cloudflare);
+if (!generated) throw new Error("Cloudflare API tools are missing.");
+
+function callFor(path: string, method: ApiCall["method"] = "GET") {
+  const call = generated?.api.calls.find(
+    (call) => call.path === path && call.method === method,
+  );
+  if (!call) throw new Error(`No API call for ${method} ${path}.`);
+  return call;
+}
+
+const phrases = [
+  "list open issues",
+  "merge a pull request",
+  "create a pull request",
+  "comment on an issue",
+  "why did the build fail",
+  "read the log of a run",
+  "create a dns record",
+  "delete dns record",
+  "list deployments",
+  "roll back production",
+  "set an environment variable",
+  "send a mail",
+  "search my mail",
+  "what is on my calendar",
+  "create an issue in linear",
+  "list projects",
+  "play music",
+  "what is playing",
+  "send a message to a channel",
+  "list files in a repo",
+  "get a file",
+  "search code",
+  "list tunnels",
+  "who is on the wifi",
+  "list cameras",
+];
+
+const keys = {
+  async read() {
+    return { accessToken: TOKEN };
+  },
+};
+
+const context = (hosts?: readonly string[]): ToolContext => ({
+  userId: "user_owner",
+  keys,
+  ...(hosts && { ownHosts: async () => hosts }),
+});
+
+function request(
+  path: string,
+  body?: unknown,
+  query: Record<string, string> = {},
+): ApiRequest {
+  return {
+    method: "POST",
+    path,
+    query: new URLSearchParams(query),
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  };
+}
+
+test("the first result for each of the 25 phrases is made by hand, with every Cloudflare API tool available", () => {
+  const all = toolboxes.map((box) =>
+    box.service === "cloudflare"
+      ? {
+          ...box,
+          tools: [...box.tools, ...generated.tools],
+        }
+      : box,
+  );
+  for (const query of phrases) {
+    const best = findTools(all, query).tools[0];
+    expect([query, !!best && !best.fromApi]).toEqual([query, true]);
+  }
+});
+
+test("own hosts are refused in one DNS record, a batch, a query and a tunnel address", async () => {
+  const hosts = [OWN];
+  const ctx = context(hosts);
+  expect(
+    await own(
+      request(`/zones/${idOf("example.com")}/dns_records/rec1`, {
+        name: OWN,
+        content: "192.0.2.1",
+        type: "A",
+      }),
+      ctx,
+    ),
+  ).toBe(true);
+  expect(
+    await own(
+      request(`/zones/${idOf("example.com")}/dns_records/batch`, {
+        posts: [{ name: "www.example.com", type: "A", content: "192.0.2.8" }],
+        puts: [{ name: OWN, type: "CNAME", content: "app.example.org" }],
+      }),
+      ctx,
+    ),
+  ).toBe(true);
+  expect(
+    await own(
+      request(`/zones/${idOf("example.com")}/dns_records/export`, undefined, {
+        name: OWN,
+      }),
+      ctx,
+    ),
+  ).toBe(true);
+  expect(
+    await own(
+      request(`/accounts/${ACCOUNT.id}/warp_connector/tun1/hostnames`, {
+        hostname: OWN,
+      }),
+      ctx,
+    ),
+  ).toBe(true);
+  expect(
+    await own(
+      request(`/zones/${idOf("example.com")}/dns_records/rec1`, {
+        name: "www.example.com",
+        content: "192.0.2.1",
+        type: "A",
+      }),
+      ctx,
+    ),
+  ).toBe(false);
+  expect(
+    await own(
+      request(`/zones/${idOf("example.com")}/dns_records/rec1`, {
+        name: OWN,
+      }),
+      context(),
+    ),
+  ).toBe(true);
+});
+
+test("an API DNS write of an own host is refused before it is sent", async () => {
+  const put = generated.tools.find(
+    (tool) =>
+      tool.name ===
+      callFor("/zones/{zone_id}/dns_records/{dns_record_id}", "PUT").name,
+  );
+  const batch = generated.tools.find(
+    (tool) =>
+      tool.name === callFor("/zones/{zone_id}/dns_records/batch", "POST").name,
+  );
+  if (!put || !batch) throw new Error("Missing DNS API tools.");
+  let sends = 0;
+  const original = globalThis.fetch;
+  globalThis.fetch = Object.assign(async () => {
+    sends++;
+    return Response.json({ success: true, result: {} });
+  }, original);
+  try {
+    await expect(
+      put.run(
+        {
+          zone_id: idOf("example.com"),
+          dns_record_id: "rec1",
+          body: JSON.stringify({
+            type: "A",
+            name: OWN,
+            content: "192.0.2.1",
+          }),
+          confirm: true,
+        },
+        context([OWN]),
+      ),
+    ).rejects.toMatchObject({ code: "not_allowed" });
+    await expect(
+      batch.run(
+        {
+          zone_id: idOf("example.com"),
+          posts: JSON.stringify([
+            { type: "A", name: OWN, content: "192.0.2.1" },
+          ]),
+          confirm: true,
+        },
+        context([OWN]),
+      ),
+    ).rejects.toMatchObject({ code: "not_allowed" });
+    expect(sends).toBe(0);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("Cloudflare API access, settings, search and a filtered answer through MCP", async () => {
+  const stack = await startInProcess();
+  const original = globalThis.fetch;
+  let sends = 0;
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.host !== "api.cloudflare.com") return original(input, init);
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        `Bearer ${TOKEN}`,
+      );
+      expect(init?.redirect).toBe("manual");
+      sends++;
+      if (url.pathname === "/client/v4/ips")
+        return Response.json({
+          success: true,
+          result: {
+            ipv4_cidrs: ["192.0.2.0/24"],
+            privateKey: "fixture-only-private",
+            note: TOKEN,
+          },
+        });
+      return Response.json(
+        {
+          success: false,
+          errors: [{ message: "refused", credential: TOKEN }],
+        },
+        { status: 403 },
+      );
+    },
+    original,
+  );
+  process.env.CLOUDFLARE_CLIENT_ID = "cloudflare-client";
+  process.env.CLOUDFLARE_CLIENT_SECRET = "cloudflare-secret";
+  try {
+    const app = await import("../apps/mcp/db/agents");
+    const { saveConnection } = await import("../apps/mcp/db/connections");
+    const { callTool } = await import("../apps/mcp/calls/call-tool");
+    await saveConnection(OWNER, "cloudflare", { accessToken: TOKEN });
+    const clientId = "cloudflare-api-test";
+    await app.addAgent(OWNER, {
+      clientId,
+      name: "Muse",
+      returnsTo: "https://agent.example",
+    });
+    const id = (
+      await stack.database.query("select id from agents where client_id = $1", [
+        clientId,
+      ])
+    ).rows[0].id as string;
+    await app.allowAgent(OWNER, id, standard());
+    await app.setToolList(OWNER, id, "all");
+    const caller = async () => {
+      const agent = await app.findAgent(OWNER, id);
+      if (!agent) throw new Error("Expected the test agent.");
+      return agent;
+    };
+    const ips = callFor("/ips");
+    expect((await callAs(await caller(), ips.name, {})).isError).toBe(true);
+    expect((await callTool(await caller(), "mcp", ips.name, {})).ok).toBe(
+      false,
+    );
+    expect(sends).toBe(0);
+
+    const allowed = change(
+      standard(),
+      ...generated.api.config.groups.map(
+        ({ name }) =>
+          ({
+            group: name,
+            setting: {
+              reads: "allow",
+              writes: "allow",
+              upTo: generated.api.update,
+            },
+          }) as const,
+      ),
+    );
+    await app.resetPermissions(OWNER, id, allowed);
+
+    const mcp = await connectAs(await caller());
+    try {
+      const names = (await mcp.listTools()).tools.map(({ name }) => name);
+      expect(names).toContain("find_tools");
+      expect(names).toContain("call_tool");
+      expect(names).not.toContain(ips.name);
+      const found = await mcp.callTool({
+        name: "find_tools",
+        arguments: { query: ips.name },
+      });
+      expect(JSON.stringify(found.content)).toContain(ips.name);
+    } finally {
+      await mcp.close();
+    }
+    const success = await callAs(await caller(), "call_tool", {
+      name: ips.name,
+      input: {},
+    });
+    expect(success.isError).not.toBe(true);
+    expect(success.text).toContain("192.0.2.0/24");
+    expect(success.text).not.toContain("fixture-only-private");
+    expect(success.text).not.toContain(TOKEN);
+    expect((await callTool(await caller(), "mcp", ips.name, {})).ok).toBe(true);
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.CLOUDFLARE_CLIENT_ID;
+    delete process.env.CLOUDFLARE_CLIENT_SECRET;
+    await stack.stop();
+  }
+}, 60_000);
