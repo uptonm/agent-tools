@@ -119,7 +119,7 @@ export function ConnectForms({ connector, settings, draft }: Props) {
   );
   return forms.map((form) => (
     <TitledCard
-      key={form.values[address]}
+      key={form.values[address] ?? ""}
       title={isPlace ? "Another address" : "Connect"}
     >
       <FieldsForm

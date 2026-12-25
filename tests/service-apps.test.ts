@@ -24,6 +24,7 @@ import {
   REMOVED_INSTALLATION,
   VERCEL_NEXT,
 } from "./fake-vercel";
+import { forAgents } from "./for-agents";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** This server's own app at each service: settings of the deployment, that no page asks for. */
@@ -143,10 +144,10 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  // And the parts of Agent Tools itself, which need no app.
+  // An agent gets those that have tools, and the parts of Agent Tools itself, which need no app.
   for (const part of OWN_PARTS) expect(offered).toContain(part);
   expect(offered.size).toBe(
-    connectors.length - onlyWithApp.length + OWN_PARTS.length,
+    forAgents.length - onlyWithApp.length + OWN_PARTS.length,
   );
 });
 

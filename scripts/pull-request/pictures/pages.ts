@@ -73,6 +73,7 @@ const TO_CONNECT = {
   Linear: "linear",
   Google: "google",
   UniFi: "unifi",
+  "T3 Code": "t3-code",
   Beszel: "beszel",
   "Home Assistant": "assistant",
 };

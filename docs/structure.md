@@ -163,7 +163,7 @@ What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and 
 | --- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | 1   | Messages to Mike                           | An agent tells him something, or asks him. He answers on the page                                                    | Messages                       |
 | 2   | The thin queue, and Specs                  | `queue`, and `workers` with T3 Code behind it. `repo-texts` as it is                                                 | Tasks, Starting work, Specs    |
-| 3   | The real try with T3 Code                  | Nothing. It shows that a worker can be started from outside                                                          | Starting work                  |
+| 3   | The real try with T3 Code: **worked**      | `t3-code` in the list of connectors, so Mike can connect it                                                          | Starting work                  |
 | 4   | The first full loop                        | His yes starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
 | 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                        | Identities, the lead           |
 | 6   | The queue runs without him watching        | Nothing new. It takes step 5, and his yes to each plan stays                                                         | The lead                       |
@@ -201,7 +201,7 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 
 ## Going live
 
-- **GitHub's minutes are what runs short first.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
+- **GitHub's minutes are what runs short first.** There are 3,000 a month with GitHub Pro, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 70 pull requests a month, so two a day.
 - **Never test the same files twice.** When `main` gets exactly the files that the pull request was tested with, the second run adds nothing. It then only has to look that up, build and deploy. That brings a pull request down to about 25 minutes, which is 80 a month. When `main` has moved since, everything runs again, as today.
 - **Leaving out tests that a change doesn't touch isn't worth it.** Then `main` would have to run everything after the merge, so it saves no more, and a mistake shows up after the merge instead of before it.
 - **Several finished tasks go up in one pull request.** That's what saves the most. The queue collects them on one branch, with one commit for each. They stay apart on `main` too, so one can be taken back alone.
@@ -217,5 +217,5 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 ## To find out before anyone builds on it
 
 1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. It can be looked at since Notify is live.
-2. **Starting a thread in T3 Code from outside.** Nobody has tried it. The adapter is written against a fake first. One try with a real sign-in comes before anything is built on what it answers, and before it goes live. That sign-in is Mike's to give.
+2. **Starting a thread in T3 Code from outside.** It worked on December 25, 2026, on Supervised: see [starting work](specs/starting-work.md). A worker on Auto, and the words that T3 Code uses when a model is out of usage, are still to be seen for real.
 3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.

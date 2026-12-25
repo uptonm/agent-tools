@@ -7,8 +7,8 @@ import { type Job, NotSure, type Workers } from "../apps/mcp/workers/workers";
 /**
  * Tries the adapter for T3 Code once with a real one. The user approves a
  * sign-in for it, and then it starts two workers with harmless texts, writes to
- * one and stops it. No test runs this with a real T3 Code, and nobody does
- * without the user.
+ * one and stops it. A third one looks for our CLI from Codex. No test runs this
+ * with a real T3 Code, and nobody does without the user.
  *
  *   bun tests/try-t3-code.ts
  *
@@ -34,6 +34,11 @@ export const SECOND_TEXT =
   "That worked. Answer once more, with this one word: again";
 export const LONG_TEXT =
   "This is the last part. Don't use any tools, and don't read, change or run anything. Write the numbers from 1 to 500 in words, one on each line, and leave none out. You'll be stopped in the middle, and that's part of the test.";
+
+export const CODEX_TEXT = `${TITLE}
+
+This is a test of whether you find the command of Agent Tools. Run this one command and nothing else: command -v agent-tools
+Then answer with only the line that it printed. If it printed nothing, answer with this one word: missing`;
 
 /** The version that the fake in the tests copies. */
 const COPIED = "0.1.17";
@@ -156,7 +161,7 @@ async function tryEverything(
   }
   if (status["highest access"] !== PICK) {
     throw new Failed(
-      `Something else than ${PICK} was picked in T3 Code. Nothing was started.`,
+      `${status["highest access"]} was picked in T3 Code, and not ${PICK}. Nothing was started.`,
     );
   }
   if (!(await workers.models()).some(({ id }) => id === MODEL)) {
@@ -176,11 +181,12 @@ async function tryEverything(
       throw error;
     }
   }
-  /** Looks until it doesn't work any more. */
-  async function end(run: string) {
+  /** Looks until it doesn't work any more, or until the user has answered it too. */
+  async function end(run: string, isAnswered = false) {
     for (let looks = 0; looks < MOST_LOOKS; looks++) {
       const now = await workers.look(run);
-      if (now.state !== "works") return now;
+      const goesOn = now.state === "asks" && isAnswered;
+      if (now.state !== "works" && !goesOn) return now;
       await wait(LOOK_EVERY_MS);
       signal.throwIfAborted();
     }
@@ -224,6 +230,38 @@ async function tryEverything(
   say(`The thread in a repo: ${(await workers.look(inRepo)).link}`);
   await says(inRepo, "ready");
   works("starting one in a repo");
+
+  /** Says whether a worker in Codex finds our CLI. That's no part of the adapter, so the try can't fail by it. */
+  async function lookInCodex() {
+    const models = await workers.models();
+    const model = models.find(({ id }) => id.startsWith("codex/"))?.id;
+    if (!model) throw new Failed("T3 Code can't use Codex now.");
+    const requestId = randomUUID();
+    const run = await start({ requestId, text: CODEX_TEXT, model, repo: REPO });
+    say(`The thread in Codex: ${(await workers.look(run)).link}`);
+    let now = await end(run);
+    if (now.state === "asks") {
+      say("It asks first. Approve there, if it's only: command -v agent-tools");
+      now = await end(run, true);
+    }
+    if (now.state !== "done") {
+      throw new Failed(`The thread should be done, and it's "${now.state}".`);
+    }
+    const isFound = /^`?\/\S+\/agent-tools`?$/.test(
+      now.lastMessage?.trim() ?? "",
+    );
+    say(
+      isFound
+        ? "Works: Codex finds agent-tools"
+        : "Look out: Codex didn't find agent-tools. Its thread says more.",
+    );
+  }
+  await lookInCodex().catch((error) => {
+    signal.throwIfAborted();
+    say(
+      `Look out: nobody knows whether Codex finds agent-tools. ${reasonOf(error)}`,
+    );
+  });
 }
 
 /** Stops what may still run. Says whether it's sure. */

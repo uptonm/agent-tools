@@ -27,6 +27,7 @@ import { columnsOf, inShort } from "./columns-of";
 import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
+import { forAgents } from "./for-agents";
 import {
   ADD,
   DELETE,
@@ -325,7 +326,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "tasks",
     "specs",
   ]);
-  expect(real.all).toEqual([...connectors, ...real.own]);
+  expect(real.all).toEqual([...forAgents, ...real.own]);
   expect(problemsIn(real.own)).toEqual([]);
 });
 

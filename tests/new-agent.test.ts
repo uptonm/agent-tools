@@ -12,6 +12,7 @@ import { EVERY_PART, EVERY_TOOL } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD, GENERAL } from "./fake-discord";
 import { FAKE_KEY } from "./fake-linear";
+import { forAgents } from "./for-agents";
 import { callAs, connectAs } from "./mcp-caller";
 
 // From its sign-in to the owner's press, and what it may do then. On a real Postgres.
@@ -211,7 +212,7 @@ test("one press gives what the first preset has, for every app, connected or not
 
 test("a new agent starts as the owner decided", () => {
   const starting = (setting: Setting) =>
-    connectors
+    forAgents
       .flatMap(partsOf)
       .filter(({ startsWith }) => startsWith === setting)
       .map(({ id }) => id)

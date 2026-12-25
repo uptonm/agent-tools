@@ -44,7 +44,7 @@ The queue builds most of this. So the question for each part is: does the queue 
 | --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | 1   | **Messages** to him                 | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
 | 2   | The thin **Queue,** and **Specs**   | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
-| 3   | A real try with T3 Code             | Signs in there once                                                                                           | [starting work](specs/starting-work.md)                        |
+| 3   | A real try with T3 Code: **worked** | Connects T3 Code on the site                                                                                  | [starting work](specs/starting-work.md)                        |
 | 4   | **The first full loop**             | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
 | 5   | **Identity,** and a security check  | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
 | 6   | The queue runs without him watching | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
@@ -61,9 +61,9 @@ What's clear without a design, what has one that Mike agreed to, and what has a 
 
 **An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
 
-**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. The queue doesn't have to wait for them: GitHub's free 2,000 minutes a month are about 80 pull requests, and after that updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up). Once the queue runs a lot, they're the better answer, because tests then get a machine of their own.
+**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. The queue doesn't have to wait for them: the 3,000 minutes a month that come with GitHub Pro are about 70 pull requests, and after that updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up). Once the queue runs a lot, they're the better answer, because tests then get a machine of their own.
 
-**Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer.
+**Not proven yet:** waking a Claude chat with an answer.
 
 ## Ideas
 

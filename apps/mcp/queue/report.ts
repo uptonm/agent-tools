@@ -10,7 +10,7 @@ import {
   readSettings,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
-import { hubOf, isIn } from "./github";
+import { hubOf, isIn, isSamePull } from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues } from "./linear";
 import { lookSoon } from "./look";
@@ -103,7 +103,9 @@ export async function report(
     is === "done" && merges ? await endedRuns(userId, issueId) : [];
   const wasMerged = before.some(
     ({ pullRequest: earlier, stops }) =>
-      earlier === merges && (stops === "taken back" || stops === "not known"),
+      merges !== undefined &&
+      isSamePull(earlier, merges) &&
+      (stops === "taken back" || stops === "not known"),
   );
   if (wasMerged) {
     throw new ToolError(

@@ -1,6 +1,6 @@
 # Starting work
 
-**Nobody has tried it yet.** The line to T3 Code is written, and only tested against a copy of it that we made. The queue would start its workers with it, but T3 Code can't be connected on the site before the first real try has worked.
+**No worker has done real work with it yet.** A real try with T3 Code 0.1.17 worked on December 25, 2026, with the same code as the site: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo. Codex finds our CLI there too. That was on Supervised. Auto and running out of usage were only tested against a copy of T3 Code that we made. The queue starting one, and a worker reporting back to it, come with the first full loop.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
@@ -28,9 +28,12 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 ## How T3 Code does it
 
 - **You sign in there every 30 days,** and pick how much every worker may do without asking: see [setup](../setup.md#t3-code). When the sign-in ends, work waits for the next one.
+- **You pick Auto.** A worker can then change files, run commands, push code and open pull requests without asking you. A check that comes with its model stops most of what looks dangerous, but not everything. On a lower level it would stop and ask you before commands, and Full access has no such check.
+- **A model without a check of its own asks at every step,** also on Auto. Claude and Codex have one.
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
 - **A repo needs exactly one project there.** Otherwise nothing starts, and the message says what to do.
+- **A worker's copy of the repo has no packages in it.** T3 Code skips a project's set-up command on Auto, so the queue's text tells the worker to install them itself, the way the repo says.
 - **Out of usage is read from T3 Code's words.** With words that are new to us, the worker counts as failed.
 - **Helpers that a worker starts by itself aren't seen,** and don't count for how many work at once.
 

@@ -14,6 +14,18 @@ export const repoOf = (url: string | null): string | undefined =>
 export const isIn = (repo: string, url: string): boolean =>
   repoOf(url) === repo.toLowerCase();
 
+/** Whether two addresses lead to the same pull request: GitHub takes a name in any spelling, and a number with zeros before it. */
+export function isSamePull(one: string | null, other: string): boolean {
+  const numberOf = (url: string) => Number(url.match(PULL_REQUEST)?.[4]);
+  const repo = repoOf(one);
+  return (
+    one !== null &&
+    repo !== undefined &&
+    repo === repoOf(other) &&
+    numberOf(one) === numberOf(other)
+  );
+}
+
 /** What a merge, a revert and running checks again need. */
 const CHANGES = { contents: "write", pull_requests: "write", actions: "write" };
 
