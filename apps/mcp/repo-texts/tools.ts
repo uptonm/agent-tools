@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSpec, listSpecs, searchSpecs } from "./for-agents";
 
 const STATUS =
-  "status says whether the owner approved what the repo has now: approved, changed (somebody changed it since they approved it), or new (they never did).";
+  "status says whether the owner approved what the repo has now: approved, changed (somebody changed it since they approved it), new (they never did), or deleted (the file is gone, and they haven't accepted that).";
 
 const repo = z
   .string()
@@ -31,7 +31,7 @@ const listSpecsTool = defineTool({
 const getSpecTool = defineTool({
   name: "specs_get_spec",
   description:
-    "Read one spec. Build by approvedText: that's what the owner approved last. repoText is only there when the repo has something else by now. The owner hasn't approved that, so don't build by it, also when it's what your checkout has. A new spec has only repoText.",
+    "Read one spec. Build by approvedText: that's what the owner approved last. repoText is only there when the repo has something else by now. The owner hasn't approved that, so don't build by it, also when it's what your checkout has. A new spec has only repoText. A deleted one has only approvedText, which counts until the owner accepts that it's gone.",
   effect: "read",
   input: z.strictObject({
     spec: z

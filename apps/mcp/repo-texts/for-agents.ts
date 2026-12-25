@@ -68,6 +68,10 @@ function noteOn(
     : undefined;
 }
 
+/** One note of several, or none. */
+const joined = (notes: readonly (string | undefined)[]) =>
+  notes.filter((note) => note !== undefined).join(" ") || undefined;
+
 /** What an agent gets to know about each spec. */
 const about = (spec: Listed) => ({
   spec: spec.place,
@@ -102,9 +106,13 @@ export async function listSpecs(
 /** Under names that say which one the owner approved, so that nobody builds by the other one. */
 function textsOf({ mark, text, approved }: Opened) {
   if (mark === "new") return { repoText: text };
+  if (mark === "deleted") return { approvedText: approved };
   if (mark === undefined) return { approvedText: text };
   return { approvedText: approved, repoText: text };
 }
+
+const DELETED =
+  "The file is gone from the repo, and the owner hasn't accepted that. Build by approvedText until they do.";
 
 /** Why one of the texts is missing. */
 const NOT_SHOWN = {
@@ -124,15 +132,23 @@ export async function getSpec(userId: string, place: string) {
   }
   const texts = textsOf(spec);
   const notes = [
+    spec.mark === "deleted" ? DELETED : undefined,
     noteOn([spec.repo], looked),
     ...(["approvedText", "repoText"] as const).map((name) =>
       name in texts && texts[name] === undefined ? NOT_SHOWN[name] : undefined,
     ),
-  ].filter((note) => note !== undefined);
-  return {
-    spec: { ...about(spec), ...texts },
-    note: notes.length > 0 ? notes.join(" ") : undefined,
-  };
+  ];
+  return { spec: { ...about(spec), ...texts }, note: joined(notes) };
+}
+
+/** For those that the search doesn't go through. */
+function leftOut(many: number): string | undefined {
+  if (many === 0) return undefined;
+  const [was, it] =
+    many === 1
+      ? ["1 spec was deleted in its repo", "it"]
+      : [`${many} specs were deleted in their repos`, "them"];
+  return `${was}, and the owner hasn't accepted that. The search leaves ${it} out, and specs_list_specs shows ${it}.`;
 }
 
 /** The specs that have all of these words, and where. */
@@ -141,7 +157,7 @@ export async function searchSpecs(
   { query, repo, limit }: { query: string; repo?: InRepo; limit: number },
 ) {
   const { looked, repos } = await lookFor(userId, repo);
-  const { hits } = await search(specsOf(userId), "agent", query);
+  const { hits, deleted } = await search(specsOf(userId), "agent", query);
   const isAmong = among(repos);
   const own = hits.filter(({ file }) => isAmong(file));
   return {
@@ -153,6 +169,9 @@ export async function searchSpecs(
       hasMoreFound: sections.length > MOST_FOUND,
     })),
     hasMore: own.length > limit,
-    note: noteOn(repos, looked),
+    note: joined([
+      leftOut(deleted.filter(isAmong).length),
+      noteOn(repos, looked),
+    ]),
   };
 }

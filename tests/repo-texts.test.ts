@@ -220,15 +220,13 @@ test("a new file and a deleted one are marked too", async () => {
     `${BACKUPS} deleted`,
     PHOTOS,
   ]);
-  // The owner still sees what they approved. An agent sees what's in the repo.
-  expect(await open(BACKUPS)).toMatchObject({
-    ...{ title: "Backups", text: undefined, approved: FIRST },
-  });
-  expect(await open(BACKUPS, "agent")).toBeUndefined();
-  expect((await listed("agent")).toSorted()).toEqual([
-    "docs/specs/alerts.md new",
-    PHOTOS,
-  ]);
+  // What the owner approved still counts, for an agent too.
+  for (const reader of ["owner", "agent"] as const) {
+    expect(await open(BACKUPS, reader)).toMatchObject({
+      ...{ title: "Backups", text: undefined, approved: FIRST },
+    });
+  }
+  expect(await listed("agent")).toEqual(await listed());
 
   // It isn't told twice, and it comes back as it was.
   repo.push({ "src/a.ts": "a", "docs/specs/b.md": "B" });
@@ -255,6 +253,7 @@ test("a new file and a deleted one are marked too", async () => {
     await accept("docs/specs/alerts.md", repo.blobOf("docs/specs/alerts.md")),
   ).toBe(true);
   expect((await listed()).toSorted()).toEqual(["docs/specs/alerts.md", PHOTOS]);
+  expect(await open(BACKUPS, "agent")).toBeUndefined();
 });
 
 test("a file that only moved stays the same spec", async () => {

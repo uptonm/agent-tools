@@ -1,7 +1,7 @@
 import type { Setting } from "@agent-tools/internal";
 import { OFF, type Permissions, settingOf } from "../../../access/permissions";
 import type { PermissionItem } from "./permission-rows";
-import { COLUMNS } from "./permission-words";
+import { columnsWith } from "./permission-words";
 
 export interface Differences {
   readonly columns: readonly {
@@ -19,11 +19,13 @@ export const differencesIn = (
   before: Permissions,
   after: Permissions,
 ): Differences => ({
-  columns: COLUMNS.map(({ column, label }) => ({
-    label,
-    before: (before.columns.get(id) ?? OFF)[column],
-    after: (after.columns.get(id) ?? OFF)[column],
-  })).filter((each) => each.before !== each.after),
+  columns: columnsWith(tools)
+    .map(({ column, label }) => ({
+      label,
+      before: (before.columns.get(id) ?? OFF)[column],
+      after: (after.columns.get(id) ?? OFF)[column],
+    }))
+    .filter((each) => each.before !== each.after),
   tools: tools.filter(
     ({ name }) => before.tools.get(name) !== after.tools.get(name),
   ).length,

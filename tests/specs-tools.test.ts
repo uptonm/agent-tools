@@ -163,6 +163,9 @@ test("Specs is in the list, off to start with, and only looks", async () => {
     toolbox?.tools.find(({ name }) => name === GET) ?? {};
   expect(description).toContain("Build by approvedText");
   expect(description).toContain("don't build by it");
+  expect(description).toContain(
+    "counts until the owner accepts that it's gone",
+  );
 });
 
 test("whichever file of the specs loads first, in a process of its own, the list has its tools", async () => {
@@ -353,12 +356,85 @@ test("a text that can't be shown is never just missing", async () => {
   } as never);
 });
 
-test("what isn't a spec, what's deleted and what's in a repo that's gone sound the same", async () => {
+test("a spec that somebody deleted still counts, until the owner accepts that", async () => {
+  await listSpecs();
+  // Never approved, so nobody misses it.
+  repo.push({ "docs/specs/alerts.md": "# Alerts\n" });
+  await later();
+  await listSpecs();
+  repo.push(
+    { [BACKUPS]: null, "docs/specs/alerts.md": null },
+    { by: "dana-dev" },
+  );
+  await later();
+  const { specs } = await listSpecs();
+  expect(specs).toMatchObject([
+    {
+      path: BACKUPS,
+      title: "Backups",
+      status: "deleted",
+      changedBy: "dana-dev",
+    },
+    { path: PHOTOS, status: "approved" },
+  ]);
+  const { spec, note } = await getSpec(BACKUPS);
+  expect(spec).toMatchObject({ status: "deleted", approvedText: FIRST });
+  expect(spec).not.toHaveProperty("repoText");
+  expect(note).toBe(
+    "The file is gone from the repo, and the owner hasn't accepted that. Build by approvedText until they do.",
+  );
+
+  // The search goes through what the repos have, and says what it leaves out.
+  const recipes = fake.repos.add("octo/recipes", {
+    "docs/specs/bread.md": "Kept for a day.",
+  });
+  await later();
+  const found = await search({ query: "kept" });
+  expect(inShort(found)).toEqual(["docs/specs/bread.md approved"]);
+  expect(found.note).toBe(
+    "1 spec was deleted in its repo, and the owner hasn't accepted that. The search leaves it out, and specs_list_specs shows it.",
+  );
+  const only = (repo: string) => search({ query: "kept", repo });
+  expect((await only("octo/recipes")).note).toBeUndefined();
+  expect((await only("octo/basement")).note).toStartWith("1 spec was deleted");
+  repo.push({ [PHOTOS]: null });
+  await later();
+  expect((await search({ query: "kept" })).note).toBe(
+    "2 specs were deleted in their repos, and the owner hasn't accepted that. The search leaves them out, and specs_list_specs shows them.",
+  );
+
+  const unknown = { error: { code: "not_found" } };
+  const ask = (path: string) => call(GET, { spec: `${repo.id}/${path}` });
+  expect(await ask("docs/specs/alerts.md")).toMatchObject(unknown);
+  await app.accept(SHELF, `${repo.id}/${BACKUPS}`, null);
+  expect(await ask(BACKUPS)).toMatchObject(unknown);
+  expect((await search({ query: "kept" })).note).toStartWith("1 spec was");
+
+  // Nothing counts any more in a repo that's gone.
+  repo.isListed = false;
+  await later();
+  expect(await ask(PHOTOS)).toMatchObject(unknown);
+  expect(inShort(await listSpecs())).toEqual(["docs/specs/bread.md approved"]);
+  expect((await search({ query: "kept" })).note).toBeUndefined();
+  expect(recipes.isListed).toBe(true);
+});
+
+test("a deleted spec that can't be shown says both", async () => {
+  repo.push({ [BACKUPS]: "a".repeat(200_001) });
+  await listSpecs();
+  repo.push({ [BACKUPS]: null });
+  await later();
+  const { spec, note } = await getSpec(BACKUPS);
+  expect(spec.status).toBe("deleted");
+  expect(note).toStartWith("The file is gone from the repo");
+  expect(note).toContain("What the owner approved can't be read here");
+});
+
+test("what isn't a spec, and what's in a repo that's gone, sound the same", async () => {
   const recipes = fake.repos.add("octo/recipes", {
     "docs/specs/bread.md": "It rises twice.",
   });
   await listSpecs();
-  repo.push({ [PHOTOS]: null });
   recipes.isListed = false;
   await later();
   const unknown = await call(GET, { spec: "1/docs/specs/none.md" });
@@ -371,7 +447,6 @@ test("what isn't a spec, what's deleted and what's in a repo that's gone sound t
     },
   });
   for (const spec of [
-    `${repo.id}/${PHOTOS}`,
     `${recipes.id}/docs/specs/bread.md`,
     `${repo.id}/README.md`,
     `${repo.id}/docs/specs/../../secrets.md`,
@@ -379,7 +454,7 @@ test("what isn't a spec, what's deleted and what's in a repo that's gone sound t
   ]) {
     expect([spec, await call(GET, { spec })]).toEqual([spec, unknown]);
   }
-  expect(inShort(await listSpecs())).toEqual([`${BACKUPS} approved`]);
+  expect((await listSpecs()).specs).toHaveLength(2);
   expect((await search({ query: "rises" })).specs).toEqual([]);
   expect(await call(LIST, { repo: "octo/recipes" })).toMatchObject({
     error: { code: "not_found" },

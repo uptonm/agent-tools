@@ -37,8 +37,13 @@ function markOf({ blob, approvedBlob }: About): Mark | undefined {
 export const listRepos = (shelf: Shelf): Promise<Folder[]> =>
   listFolders(shelf);
 
-const mayRead = (reader: Reader, repo: Folder, { blob }: About) =>
-  reader === "owner" || (repo.goneSince === null && blob !== null);
+/**
+ * An agent also gets one that was deleted, until the owner accepts that:
+ * whoever can push can delete it, and what the owner approved still counts.
+ */
+const mayRead = (reader: Reader, repo: Folder, { blob, approvedBlob }: About) =>
+  reader === "owner" ||
+  (repo.goneSince === null && (blob !== null || approvedBlob !== null));
 
 const toListed = (file: About & FilePlace, repo: Folder): Listed => ({
   ...file,
@@ -100,13 +105,17 @@ export interface Hit {
   readonly sections: readonly Found[];
 }
 
-/** Every text that has all the words, and the sections that have them. */
+/**
+ * Every text that has all the words, and the sections that have them. It goes
+ * through what the repos have, so it leaves out what was deleted there.
+ */
 export async function search(
   shelf: Shelf,
   reader: Reader,
   query: string,
-): Promise<{ hits: Hit[]; total: number }> {
-  const files = (await list(shelf, reader)).filter(({ blob }) => blob !== null);
+): Promise<{ hits: Hit[]; total: number; deleted: Listed[] }> {
+  const all = await list(shelf, reader);
+  const files = all.filter(({ blob }) => blob !== null);
   const words = wordsIn(query);
   const texts = words.length > 0 ? await openTexts(shelf, files) : new Map();
   const hits = files.flatMap((file) => {
@@ -115,7 +124,8 @@ export async function search(
     const sections = findIn(texts.get(file) ?? "", words, about);
     return sections.length > 0 ? [{ file, sections }] : [];
   });
-  return { hits, total: files.length };
+  const deleted = all.filter(({ blob }) => blob === null);
+  return { hits, total: files.length, deleted };
 }
 
 /**
