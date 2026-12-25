@@ -309,17 +309,46 @@ export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
     );
 }
 
-/** A run of this owner's by our own ID. Undefined when there's none, also for somebody else's. */
+/** A run of this owner's by our own ID. With an agent, only a run of its own. */
 export async function findRun(
   userId: string,
   id: string,
+  agentId?: string,
 ): Promise<Run | undefined> {
   // Anything else is nobody's run, such as what the runner calls one.
   if (!UUID.test(id)) return undefined;
   const [row] = await db()
     .select()
     .from(runs)
-    .where(and(eq(runs.userId, userId), eq(runs.id, id)));
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        agentId === undefined ? undefined : eq(runs.agentId, agentId),
+      ),
+    );
+  return row && toRun(row);
+}
+
+/** Saves the first agent that names a run that can still hear from its worker. */
+export async function claimRun(
+  userId: string,
+  id: string,
+  agentId: string,
+): Promise<Run | undefined> {
+  if (!UUID.test(id)) return undefined;
+  const [row] = await db()
+    .update(runs)
+    .set({ agentId })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        isNull(runs.agentId),
+        inArray(runs.state, ["waits", "works", "asks"]),
+      ),
+    )
+    .returning();
   return row && toRun(row);
 }
 
@@ -492,7 +521,7 @@ export const requestOf = ({
 
 /** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
-  Omit<Row, "id" | "userId" | (typeof WORDS)[Words]>
+  Omit<Row, "id" | "userId" | "agentId" | (typeof WORDS)[Words]>
 > & { readonly [What in Exclude<Words, "text">]?: string | null };
 
 /**

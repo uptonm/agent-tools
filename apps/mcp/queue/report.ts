@@ -5,6 +5,7 @@ import {
   approvals,
   approve,
   changeRun,
+  claimRun,
   endedRuns,
   findRun,
   type Picked,
@@ -31,22 +32,22 @@ import { answered, NEVER, NEVER_MAIN, versionOf } from "./text";
 
 const NO_WORKER = "The queue has no worker on that run.";
 
-/**
- * The run that a worker names, by the ID that the queue made for it and wrote
- * into its text. Until workers sign in as agents, only a machine may name
- * one: from an agent it's refused, and no tool shows one.
- */
+/** Only the owner's CLI or the run's agent on a machine may name it. */
 async function runOf(
   { userId, calledBy }: ToolContext,
   id: string,
 ): Promise<Run> {
-  if (!calledBy || !("machineId" in calledBy)) {
+  if (!calledBy || ("agentId" in calledBy && !calledBy.onMachine)) {
     throw new ToolError(
       "not_allowed",
       "Only a worker that the queue started can say something about a run, and only with the CLI on the machine where it runs: agent-tools tasks report.",
     );
   }
-  const run = await findRun(userId, id);
+  const run =
+    "agentId" in calledBy
+      ? ((await claimRun(userId, id, calledBy.agentId)) ??
+        (await findRun(userId, id, calledBy.agentId)))
+      : await findRun(userId, id);
   if (run?.state === "waits") {
     throw new ToolError(
       "upstream",
@@ -78,15 +79,19 @@ const STOP =
 
 /**
  * A worker waits for the owner's answer to a call of its own, and says which
- * request that is. The ID only says which run waits: it has to be a request of
- * this owner's, and the run learns no more of it than the owner's yes or no.
+ * request that is. Only the agent that asked can name it. The owner's CLI
+ * can name any request of theirs.
  * The run's place is free, and it's no failed try. The next look that finds
  * the request answered writes that to this run, and to no other.
  *
  * One that's answered already is said right here, and nothing is written:
  * otherwise the run would wait for what has happened.
  */
-async function waits(run: Run, said: Report): Promise<string> {
+async function waits(
+  run: Run,
+  said: Report,
+  calledBy: ToolContext["calledBy"],
+): Promise<string> {
   const { userId, id } = run;
   const { request } = said;
   const isAlone = said.words === undefined && said.pullRequest === undefined;
@@ -97,7 +102,10 @@ async function waits(run: Run, said: Report): Promise<string> {
     );
   }
   const asked = await askedOf(userId, request);
-  if (!asked) {
+  if (
+    !asked ||
+    (calledBy && "agentId" in calledBy && asked.agentId !== calledBy.agentId)
+  ) {
     throw new ToolError(
       "not_found",
       "The owner has no request with that ID. It's in the answer of the call that has to be approved.",
@@ -142,7 +150,7 @@ export async function report(
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
   const run = await runOf(context, id);
-  if (is === "waiting") return waits(run, said);
+  if (is === "waiting") return waits(run, said, context.calledBy);
   if (words === undefined || said.request !== undefined) {
     throw new ToolError(
       "invalid_input",
@@ -228,6 +236,8 @@ export async function addTask(
   task: { run: string; title: string; description: string },
 ) {
   const run = await runOf(context, task.run);
+  if (run.reads)
+    throw new ToolError("not_allowed", "A reader may only report.");
   const { userId, plan } = run;
   const { projects } = await readSettings(userId);
   if (!projects.some(({ id }) => id === plan)) {

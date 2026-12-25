@@ -183,6 +183,13 @@
       "when": 1798233389789,
       "tag": "0025_sign_ins_until_the_merge",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798235288327,
+      "tag": "0026_run_agent",
+      "breakpoints": true
     }
   ]
 }

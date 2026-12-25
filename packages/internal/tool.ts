@@ -33,7 +33,7 @@ export interface ToolContext {
    * learns who calls it.
    */
   readonly calledBy?:
-    | { readonly agentId: string }
+    | { readonly agentId: string; readonly onMachine?: true }
     | { readonly machineId: string };
 }
 

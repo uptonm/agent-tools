@@ -15,7 +15,7 @@ import {
   type ToolResult,
 } from "@agent-tools/internal";
 import type { Pool } from "pg";
-import { type Change, NOTHING } from "../apps/mcp/access/permissions";
+import { type Change, change, NOTHING } from "../apps/mcp/access/permissions";
 import { ANSWER_TOOL } from "../apps/mcp/approvals/answer";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
 import { specsNote } from "../apps/mcp/queue/specs";
@@ -198,14 +198,26 @@ async function loadApp() {
   const { look, queueJob, dailyLook } = await import("../apps/mcp/queue/look");
   const { patience } = await import("../apps/mcp/queue/patience");
   const kinds = await import("../apps/mcp/queue/kinds");
-  const { askToStart } = await import("../apps/mcp/queue/report");
+  const { addTask, askToStart } = await import("../apps/mcp/queue/report");
+  const { POST: postTool } = await import(
+    "../apps/mcp/app/api/tools/[name]/route"
+  );
   const page = await import("../apps/mcp/queue/overview");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   return {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{ changeFields, saveConnection, callTool, answer, findDecision },
-    ...{ look, queueJob, dailyLook, askToStart, ownToolboxes, savePlan },
+    ...{
+      look,
+      queueJob,
+      dailyLook,
+      addTask,
+      askToStart,
+      ownToolboxes,
+      savePlan,
+    },
     ...{ patience, requests, readRequest },
+    postTool,
   };
 }
 
@@ -333,6 +345,43 @@ async function machine() {
     await settle();
     return result;
   };
+}
+
+async function machineSignIn() {
+  const name = `machine-${randomUUID()}`;
+  const token = `atm_${randomUUID()}`;
+  const hash = createHash("sha256").update(token).digest("hex");
+  const { rows } = await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, $2, 'linux', $3) returning id",
+    [OWNER, name, hash],
+  );
+  const id = String(rows[0].id);
+  return {
+    async guard(writes: Setting = "allow") {
+      const picked = change(NOTHING, ...tasks("allow", writes));
+      const counted = await app.countAsUnnamed(OWNER, name, [id], null, picked);
+      if (counted === "changed") throw new Error("The sign-in changed.");
+      return counted.agentId;
+    },
+    async call(tool: string, input: object): Promise<ToolResult> {
+      const request = new Request(`http://localhost/api/tools/${tool}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...input, ...YES }),
+      });
+      const response = await app.postTool(request, {
+        params: Promise.resolve({ name: tool }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      await settle();
+      return response.json();
+    },
+  };
+}
+
+async function unnamed(writes: Setting = "allow") {
+  const { call, guard } = await machineSignIn();
+  return { call, agentId: await guard(writes) };
 }
 
 /** What waits for the owner, of one kind. */
@@ -1062,7 +1111,7 @@ test("a run's ID for the runner only comes from the queue's own table", async ()
   expect(pretend.state.runs.size).toBe(2);
 });
 
-test("only a machine may say something about a run, until workers sign in as agents", async () => {
+test("a connector is told to use the CLI to say something about a run", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");
   const run = await runOf(gate);
@@ -1075,6 +1124,7 @@ test("only a machine may say something about a run, until workers sign in as age
   );
   const added = { run: run.id, title: "More", description: "Do more." };
   expect(errorOf(await asMuse(ADD, added))).toBe("not_allowed");
+  expect((await runOf(gate)).agentId).toBeNull();
   expect(await statesOf()).toEqual(["works"]);
   expect(issues.some(({ title }) => title === "More")).toBe(false);
 });
@@ -2418,6 +2468,233 @@ async function reported(number = 3, title = "Fix the gate") {
   ok(await report(REPORT, { ...done, pullRequest: pull(number) }));
   return { task, report, author, reader: await readerOf(task) };
 }
+
+test("a run's agent can report as the worker and as its reader", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: worker } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  ok(await call(REPORT, { ...fine(worker), pullRequest: pull(3) }));
+  const { id: reader } = await readerOf(task);
+  expect(await app.findRun(OWNER, worker)).toMatchObject({
+    agentId,
+    state: "read",
+  });
+  expect(await app.findRun(OWNER, reader)).toMatchObject({ agentId: null });
+  ok(await call(REPORT, wrong(reader)));
+  expect(await app.findRun(OWNER, reader)).toMatchObject({
+    agentId,
+    state: "failed",
+  });
+});
+
+test("a run's agent is the only agent that hears anything about it", async () => {
+  const task = issue("Fix the gate");
+  issue("In the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const ours = await unnamed();
+  const other = await unnamed();
+  ok(await ours.call(REPORT, { run, is: "question", words: "Which way?" }));
+  const before = await app.findRun(OWNER, run);
+  expect(before).toMatchObject({ agentId: ours.agentId, state: "asks" });
+  await app.changePermissions(OWNER, other.agentId, {
+    tool: ASK,
+    setting: "ask",
+  });
+  const asked = await other.call(ASK, { plan: "Twin", repo: REPO });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const more = { run, title: "Oil the hinge", description: "It squeaks." };
+  const issuesBefore = issues.length;
+  const missing = randomUUID();
+  const noRun: ToolResult = {
+    ok: false,
+    error: {
+      code: "not_found",
+      message: "The queue has no worker on that run.",
+    },
+  };
+  const question = { run, is: "question", words: "What now?" };
+  const attempts = [
+    [REPORT, question],
+    [ADD, more],
+    [REPORT, waitsFor(run, asked.error.request)],
+  ] as const;
+  const refusals = [];
+  for (const [tool, input] of attempts) {
+    refusals.push(await other.call(tool, { ...input, run: missing }));
+    refusals.push(await other.call(tool, input));
+  }
+  expect(refusals).toEqual(attempts.flatMap(() => [noRun, noRun]));
+  expect(await app.findRun(OWNER, run)).toEqual(before);
+  expect(issues).toHaveLength(issuesBefore);
+
+  ok(await ours.call(REPORT, fine(run)));
+  const ended = await app.findRun(OWNER, run);
+  expect(ended).toMatchObject({ agentId: ours.agentId, state: "done" });
+  expect(await other.call(REPORT, fine(run))).toEqual(noRun);
+  expect(await app.findRun(OWNER, run)).toEqual(ended);
+});
+
+test("a run's agent is picked once when two agents name it together", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const agents = [await unnamed(), await unnamed()];
+  const locker = await database.connect();
+  let calls: Promise<ToolResult[]>;
+  let waiting = 0;
+  try {
+    await locker.query("begin");
+    await locker.query("lock table runs in share mode");
+    calls = Promise.all(
+      agents.map(({ call }, index) =>
+        call(REPORT, { run, is: "question", words: `Question ${index + 1}.` }),
+      ),
+    );
+    // Both calls reach their updates before either one can write.
+    const until = Date.now() + 5_000;
+    while (waiting < agents.length && Date.now() < until) {
+      const { rows } = await database.query(
+        "select count(*)::int as waiting from pg_locks where relation = 'runs'::regclass and mode = 'RowExclusiveLock' and not granted",
+      );
+      waiting = rows[0].waiting;
+      if (waiting < agents.length) await Bun.sleep(10);
+    }
+  } finally {
+    await locker.query("rollback");
+    locker.release();
+  }
+  const results = await calls;
+  expect(waiting).toBe(2);
+  expect(results.map(errorOf).sort()).toEqual(["not_found", undefined]);
+  const winner = results.findIndex((result) => result.ok);
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: agents[winner]?.agentId,
+    question: `Question ${winner + 1}.`,
+  });
+});
+
+test("a run's agent cannot add a task as a reader and a connector cannot report", async () => {
+  const { reader } = await reported();
+  const { call, agentId } = await unnamed();
+  const said = { run: reader.id, is: "question", words: "Which way?" };
+  const refused = await asMuse(REPORT, said);
+  expect(refused).toMatchObject({
+    ok: false,
+    error: {
+      code: "not_allowed",
+      message: expect.stringContaining("with the CLI"),
+    },
+  });
+  expect(await app.findRun(OWNER, reader.id)).toEqual(reader);
+
+  ok(await call(REPORT, said));
+  const before = await app.findRun(OWNER, reader.id);
+  expect(before).toMatchObject({ agentId, state: "asks" });
+  const more = {
+    run: reader.id,
+    title: "Oil the hinge",
+    description: "It squeaks.",
+  };
+  expect(errorOf(await call(ADD, more))).toBe("not_allowed");
+  await expect(
+    app.addTask(
+      {
+        userId: OWNER,
+        calledBy: { machineId: "owner" },
+        keys: {
+          async read() {
+            throw new Error("Tasks has no keys.");
+          },
+        },
+      },
+      more,
+    ),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await app.findRun(OWNER, reader.id)).toEqual(before);
+  expect(issues.some(({ title }) => title === more.title)).toBe(false);
+});
+
+test("a run's agent can report with the same sign-in after its machine is guarded", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const mine = await machineSignIn();
+  ok(await mine.call(REPORT, { run, is: "question", words: "Which way?" }));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: null,
+    state: "asks",
+  });
+
+  const agentId = await mine.guard();
+  ok(await mine.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+});
+
+test("a run's agent does not replace the owner's right to report", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  ok(await call(REPORT, { run, is: "question", words: "Which way?" }));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "asks",
+  });
+  const owner = await machineSignIn();
+  ok(await owner.call(REPORT, fine(run)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+});
+
+test("a run's agent can wait only for its own request", async () => {
+  const task = issue("Fix the gate");
+  issue("In the other plan", { project: twin });
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed();
+  ok(await call(REPORT, { run, is: "question", words: "Which way?" }));
+  const before = await app.findRun(OWNER, run);
+  const theirs = await callThatWaits();
+  const missing = await call(REPORT, waitsFor(run, randomUUID()));
+  expect(errorOf(missing)).toBe("not_found");
+  expect(await call(REPORT, waitsFor(run, theirs))).toEqual(missing);
+  expect(await app.findRun(OWNER, run)).toEqual(before);
+
+  await app.changePermissions(OWNER, agentId, { tool: ASK, setting: "ask" });
+  const asked = await call(ASK, { plan: "Twin", repo: REPO });
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  const request = asked.error.request;
+  ok(await call(REPORT, waitsFor(run, request)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "asks",
+    lastWords: app.waitingFor(request),
+  });
+
+  const owner = await machineSignIn();
+  ok(await owner.call(REPORT, waitsFor(run, theirs)));
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "asks",
+    lastWords: app.waitingFor(theirs),
+  });
+});
+
+test("a run's agent with Tasks writes off never reaches the queue", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const before = await runOf(task);
+  const { call } = await unnamed("off");
+  expect(errorOf(await call(REPORT, fine(before.id)))).toBe("not_allowed");
+  expect(await app.findRun(OWNER, before.id)).toEqual(before);
+});
 
 /** The same, read and found fine, and merged by the queue. The main branch's checks haven't said anything yet. */
 async function merged() {
