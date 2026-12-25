@@ -6,6 +6,12 @@ export interface Job {
   /** In lowercase with dashes, and the same for good: the database knows a job by it. */
   readonly name: string;
   /**
+   * Set for our own work, such as a clean-up: nobody asked for it, and it can
+   * wait until tomorrow. Only such jobs share the 40 wake-ups that `clock` has
+   * a day. Without this it's the owner's, and runs whenever it's due.
+   */
+  readonly isOurs?: boolean;
+  /**
    * When it next has something to do. A time that's past means now, and null
    * that nothing waits. It reads its own tables, and `clock` only asks while
    * the database is awake anyway.

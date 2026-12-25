@@ -74,7 +74,7 @@ export async function somethingIsDue(
  * each time.
  *
  * A note without a time for each job only takes a sooner one: such a note is
- * from the version before, or from a look that's running the jobs now.
+ * from an older version.
  */
 export async function jobIsDue(
   name: string,
