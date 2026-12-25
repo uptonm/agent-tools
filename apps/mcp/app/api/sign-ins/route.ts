@@ -1,4 +1,8 @@
-import { newAgentSchema } from "@agent-tools/internal";
+import {
+  isUnnamedName,
+  newAgentSchema,
+  UNNAMED_AGENT,
+} from "@agent-tools/internal";
 import { signedOut, tokenOf } from "../../../auth/caller";
 import { agentAnswerFor, askForAgent } from "../../../db/machine-requests";
 import { networkOf } from "../../../server/network-of";
@@ -14,6 +18,11 @@ import { isAgentToken } from "../../../sign-ins/token";
  */
 export async function POST(request: Request): Promise<Response> {
   const body = await request.json().catch(() => undefined);
+  const named =
+    body && typeof body === "object" && "name" in body ? body.name : undefined;
+  if (typeof named === "string" && isUnnamedName(named)) {
+    return new Response(UNNAMED_AGENT, { status: 400 });
+  }
   const agent = newAgentSchema.safeParse(body);
   const code =
     agent.success && (await askForAgent(agent.data, networkOf(request)));

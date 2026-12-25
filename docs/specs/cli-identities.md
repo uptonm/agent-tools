@@ -10,6 +10,7 @@ Today, whatever runs the CLI on a signed-in machine counts as you. This says how
 - **The sign-in decides who a call is from.** A name alone decides nothing.
 - **An agent on a machine is an agent like any other,** such as "Claude Code on the laptop": the Agents page, a preset, Approvals and Activity.
 - **A call that proves nothing is an agent too.** Where agents share your user, it's "Unnamed on the laptop", with settings of its own. An agent that leaves its name out should lose rights, not gain them.
+- **No agent may be called unnamed,** in any case and with spaces around it. That name is the built-in agent for a call that gives no name.
 - **The page never says more than a machine can keep.** Each machine shows one of three words.
 
 ## Three kinds of machine

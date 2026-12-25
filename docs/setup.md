@@ -89,7 +89,7 @@ An agent that runs on a machine can have a sign-in of its own. Then it's an agen
 agent-tools agent add codex
 ```
 
-Run it as the user that the agent runs as, or let the agent run it. The name is yours to choose: small letters, digits and hyphens, up to 40. `--machine <name>` gives the machine another name than its own.
+Run it as the user that the agent runs as, or let the agent run it. The name is yours to choose: small letters, digits and hyphens, up to 40. It can't be unnamed, in any case: that is the built-in agent for a call that gives no name. `--machine <name>` gives the machine another name than its own.
 
 1. **The command looks at the machine,** and prints what it found before it asks for anything:
    - which user it runs as, and whether that's in a container.

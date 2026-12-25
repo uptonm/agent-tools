@@ -104,6 +104,7 @@ export {
   type HomeBoxStatus,
   homeBoxStatusSchema,
   homeBoxTokenSchema,
+  isUnnamedName,
   type MachineAnswer,
   machineAnswerSchema,
   machineCodeSchema,
@@ -117,6 +118,7 @@ export {
   type TerminalQuestion,
   type ToolResult,
   toolResultSchema,
+  UNNAMED_AGENT,
   type Who,
   whoSchema,
 } from "./hosted-api";

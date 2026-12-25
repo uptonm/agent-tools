@@ -614,6 +614,19 @@ test("a call that names an agent never uses the owner's sign-in, whatever is wro
     stderr: NOT_A_NAME("--as"),
   });
 
+  const UNNAMED =
+    "invalid_input: No agent may be called unnamed. That is the built-in agent for a call that gives no name. Nothing was done.\n";
+  for (const name of ["unnamed", "Unnamed", "UNNAMED", " unnamed "]) {
+    expect([name, await machine.run("agent", "add", name)]).toEqual([
+      name,
+      { exitCode: 1, stdout: "", stderr: UNNAMED },
+    ]);
+    expect([name, await machine.run("--as", name, "who")]).toEqual([
+      name,
+      { exitCode: 1, stdout: "", stderr: UNNAMED },
+    ]);
+  }
+
   // The flag only counts in front. Anywhere else it would name nobody, and the
   // call would go out as the owner's. So it ends there, before anything is sent.
   const lastSeen = async () =>

@@ -1,4 +1,9 @@
-import { agentNameSchema, ToolError } from "@agent-tools/internal";
+import {
+  agentNameSchema,
+  isUnnamedName,
+  ToolError,
+  UNNAMED_AGENT,
+} from "@agent-tools/internal";
 
 /**
  * Which agent a call says it's from. An agent's app sets this for the commands
@@ -13,6 +18,9 @@ const FLAG = "--as";
 
 /** A name that's set but can't be one is an error, and never "no name": that would be the owner. */
 export function checked(name: string | undefined, from: string): string {
+  if (name !== undefined && isUnnamedName(name)) {
+    throw new ToolError("invalid_input", `${UNNAMED_AGENT} Nothing was done.`);
+  }
   const { data } = agentNameSchema.safeParse(name);
   if (data) return data;
   throw new ToolError(

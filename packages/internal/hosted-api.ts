@@ -46,11 +46,22 @@ export const machineAnswerSchema = z.object({
 });
 export type MachineAnswer = z.output<typeof machineAnswerSchema>["answer"];
 
+/** Why a name that reads as Unnamed is refused: that agent is already there. */
+export const UNNAMED_AGENT =
+  "No agent may be called unnamed. That is the built-in agent for a call that gives no name.";
+
+/** Whether this name is Unnamed, in any case and with spaces around it. */
+export const isUnnamedName = (name: string) =>
+  name.trim().toLowerCase() === "unnamed";
+
 /**
  * What an agent on a machine calls itself. Short and plain, so that no two
- * names look alike, and so that it can stand in a command.
+ * names look alike, and so that it can stand in a command. Unnamed is taken.
  */
-export const agentNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+export const agentNameSchema = z
+  .string()
+  .refine((name) => !isUnnamedName(name), UNNAMED_AGENT)
+  .regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
 
 /** A way to become root that the CLI found. Root reads every sign-in on its machine. */
 export const ROOT_BY = [

@@ -1308,6 +1308,28 @@ test("an ask is refused when it isn't one, and nobody learns anything from the a
     ]);
   }
   expect(await count("machine_requests")).toBe(0);
+  // Unnamed is the built-in agent, so nobody may ask under that name.
+  const unnamed =
+    "No agent may be called unnamed. That is the built-in agent for a call that gives no name.";
+  for (const name of [
+    "unnamed",
+    "Unnamed",
+    "UNNAMED",
+    " unnamed ",
+    " Unnamed",
+  ]) {
+    const response = await postTo(
+      app.ask.POST,
+      "/api/sign-ins",
+      claims(newToken("ata_"), { name }),
+    );
+    expect([name, response.status, await response.text()]).toEqual([
+      name,
+      400,
+      unnamed,
+    ]);
+  }
+  expect(await count("machine_requests")).toBe(0);
   // Names at their limits are fine.
   for (const name of ["a", "0", `a${"b".repeat(39)}`, "claude-code-2"]) {
     const response = await postTo(
