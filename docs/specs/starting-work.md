@@ -33,7 +33,7 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
 - **A repo needs exactly one project there.** Otherwise nothing starts, and the message says what to do.
-- **A worker's copy of the repo has no packages in it.** So the repo's project in T3 Code has a set-up command that installs them in each new folder: see [setup](../setup.md#t3-code).
+- **A worker's copy of the repo has no packages in it.** T3 Code skips a project's set-up command on Auto, so the queue's text tells the worker to install them itself, the way the repo says.
 - **Out of usage is read from T3 Code's words.** With words that are new to us, the worker counts as failed.
 - **Helpers that a worker starts by itself aren't seen,** and don't count for how many work at once.
 

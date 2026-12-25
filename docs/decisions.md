@@ -16,7 +16,6 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **He can tap an address in an agent's message, and sees the whole address before it opens.** "Yes, but show me the whole address first." He picked that in the first real question that an agent sent him. Any agent on Allow can write to him, so nothing opens or loads by itself, and an address never hides behind other words: see [messages](specs/messages.md#an-address-in-a-message). This replaced an address that he could only copy.
 - **There's an empty private repo for tries, `uptonm/agent-tools-test`.** He said yes to it. What decides over a real repo is tried there first, under the same rule for `main`. It isn't deleted without his yes.
 - **T3 Code works with Agent Tools, tried for real.** He signed in there once, from his computer. So it's on the Connectors page now.
-- **A new folder for a worker gets the repo's packages from T3 Code,** with a set-up command on the repo's project there. That's how the machine is set up, so it doesn't belong in a worker's text. Claude's pick.
 
 ## December 24, 2026
 
