@@ -9,7 +9,7 @@ import {
 } from "../db/repo-texts";
 import { note } from "../server/note";
 import type { Home } from "../suggestions/home";
-import { noteApproved } from "./approve";
+import { noteApproved, noteNone } from "./approve";
 import { readPlace } from "./place";
 import { catchUp, openFile, openRepo, saveInRepo } from "./save";
 import { commitTitle } from "./title";
@@ -76,7 +76,9 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
           `This ${noun} can't be shown here, so nobody can suggest a change to it.`,
         );
       }
-      return { text: copy?.text, version: commit };
+      // Also when there's none, and the owner approved none.
+      const isApproved = (copy?.blob ?? null) === (copy?.approvedBlob ?? null);
+      return { text: copy?.text, version: commit, isApproved };
     },
 
     async find(userId, place, { id, since, change, version: upTo }) {
@@ -103,18 +105,35 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       await noteApproved(shelf, at, change);
     },
 
-    async save(userId, place, { id, text, version, change, isProposed }) {
+    async noteNone(userId, place) {
+      const { shelf, at } = open(userId, place);
+      await noteNone(shelf, at);
+    },
+
+    async save(userId, place, next) {
+      const { id, text, version, change, isProposed, isUndo } = next;
       const { shelf, at } = open(userId, place);
       const { commit, copy } = await openFile(shelf, at);
       // A look was faster, so there's something newer to read already.
       if (commit !== version) return false;
+      // A press can only take away what an agent has added.
+      const isNew = !copy?.blob && text !== undefined;
+      const verb = isUndo ? "Put back" : "Change";
+      const titleOfIt = () => {
+        if (text === undefined) return `Take a ${noun} out again`;
+        if (isNew) return `Add a ${noun}`;
+        return commitTitle(verb, copy?.approvedHeading ?? null, noun);
+      };
       const isSaved = await saveInRepo(shelf, at, {
-        ...{ onto: version, text, change, isProposed, isNew: !copy?.blob },
-        title: copy?.blob
-          ? commitTitle("Change", copy.approvedHeading, noun)
-          : `Add a ${noun}`,
-        lines: [`Suggestion: ${id}`, proofLine(shelf, at, id)],
-        reason: reasonFor(id),
+        ...{ onto: version, text, change, isProposed, isNew },
+        title: titleOfIt(),
+        ...(isUndo
+          ? // Nobody looks for it, so it says nothing that `find` could take for the suggestion.
+            { lines: [], reason: `put back ${reasonFor(id)}` }
+          : {
+              lines: [`Suggestion: ${id}`, proofLine(shelf, at, id)],
+              reason: reasonFor(id),
+            }),
       });
       if (isSaved === false) {
         await catchUp(shelf, at.repoId, version, () =>

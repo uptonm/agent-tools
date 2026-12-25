@@ -476,17 +476,29 @@ async function lockCopy(
   return row && toCopy(row);
 }
 
+const deleteCopy = (
+  transaction: Transaction,
+  shelf: Shelf,
+  { repoId, path }: FilePlace,
+) =>
+  transaction
+    .delete(repoTexts)
+    .where(and(inRepo(shelf, repoId), eq(repoTexts.path, path)));
+
 /**
  * For one file, right after the site saved it in the repo. The next look reads
  * the repo in any case. `change` gets what the copy has, and whether that's
- * from right before this commit. It returns what the copy should have, or
- * undefined to leave it to that look.
+ * from right before this commit. It returns what the copy should have, `none`
+ * when the file is gone, or undefined to leave it to that look.
  */
 export const changeCopy = (
   shelf: Shelf,
   at: FilePlace,
   { onto, commit }: OwnCommit,
-  change: (copy: Copy | undefined, isNext: boolean) => Copy | undefined,
+  change: (
+    copy: Copy | undefined,
+    isNext: boolean,
+  ) => Copy | "none" | undefined,
 ): Promise<void> =>
   db().transaction(async (transaction) => {
     // Nobody makes a copy again that was deleted together with the connection.
@@ -500,7 +512,8 @@ export const changeCopy = (
     const isNext = folder.commit === onto;
     const changed = change(await lockCopy(transaction, shelf, at), isNext);
     if (!changed) return;
-    await saveCopies(transaction, shelf, at.repoId, [changed]);
+    if (changed === "none") await deleteCopy(transaction, shelf, at);
+    else await saveCopies(transaction, shelf, at.repoId, [changed]);
     // Only together with the text, because the next save goes by it.
     if (isNext) {
       await transaction
@@ -528,7 +541,10 @@ export const changeApproved = (
     const copy = await lockCopy(transaction, shelf, at);
     const changed = change(copy);
     if (changed.approvedBlob === (copy?.approvedBlob ?? null)) return;
-    await saveCopies(transaction, shelf, at.repoId, [changed]);
+    // Neither in the repo nor approved, so there's nothing to show.
+    const isNone = changed.blob === null && changed.approvedBlob === null;
+    if (isNone) await deleteCopy(transaction, shelf, at);
+    else await saveCopies(transaction, shelf, at.repoId, [changed]);
   });
 
 /** Those that a look had no time for. The next one begins with them. */

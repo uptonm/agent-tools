@@ -1,7 +1,33 @@
 import { connectors } from "@agent-tools/catalog";
-import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
-import { specTools } from "./repo-texts/tools";
+import type { Connector, OwnPart, Setting, Tool } from "@agent-tools/internal";
+import { specTools, suggestToolOn } from "./repo-texts/tools";
 import { taskTools } from "./work/tools";
+
+/** What an agent has a tool on that it can use at all. */
+export type AskOrAllow = Exclude<Setting, "off">;
+
+/**
+ * The one tool of a part that handles Ask itself. On Ask, a call of any other
+ * tool becomes a request, and the owner's yes runs it. This one runs on Ask
+ * too. It puts in front of the owner what they have to decide, because that's
+ * something else than the call: a change to a text, which waits for as long as
+ * they like, next to another agent's for the same paragraph.
+ *
+ * Nothing else is different for it. Off still refuses, it still needs
+ * `confirm`, and no paused agent gets to it.
+ */
+export interface HandlesAsk {
+  /** Its name. It's also in the part's `tools`, as it is on Ask: so whatever only knows that list, such as a call from the CLI, asks the owner. */
+  readonly tool: string;
+  /**
+   * The same tool for one call, by what this agent has it on. `access/may-call.ts`
+   * says that, and nothing else does. When nobody knows, it's Ask. On Ask, it
+   * may change nothing that the owner hasn't said yes to.
+   */
+  readonly on: (setting: AskOrAllow) => Tool;
+  /** What Allow means for it, for its row: after "On Allow, ". */
+  readonly onAllow: string;
+}
 
 /**
  * A part of Agent Tools itself with tools for agents, such as its tasks. It's
@@ -27,6 +53,8 @@ export interface OwnToolbox {
    * row: after "Reads show". Left out when its name says it all.
    */
   readonly readsShow?: string;
+  /** Left out for a part whose tools all wait for the owner's yes on Ask, like a connector's. */
+  readonly handlesAsk?: HandlesAsk;
   /**
    * Off in every preset that comes with Agent Tools, and for every agent
    * that's already in, until the owner decides what each preset gives for it.
@@ -47,6 +75,15 @@ export type Toolbox = Pick<
 /** Every connector has a place where its tools run, and nothing else has one. */
 export const isOwn = (toolbox: AnyToolbox): toolbox is OwnToolbox =>
   !("runsOn" in toolbox);
+
+/** Undefined for every tool that becomes a request on Ask: all of a connector's, whatever it says about itself, and all but the named one of a part. */
+export const handlesAsk = (
+  toolbox: AnyToolbox,
+  { name }: Pick<Tool, "name">,
+): HandlesAsk | undefined => {
+  const own = isOwn(toolbox) ? toolbox.handlesAsk : undefined;
+  return own?.tool === name ? own : undefined;
+};
 
 /** What a part gives for its place in the list. Everything else is the same for all of them. */
 interface OwnEntry extends Omit<OwnToolbox, "access" | "tools"> {
@@ -84,6 +121,13 @@ const entries: readonly OwnEntry[] = [
     about: "what should be true of the owner's systems, and what they approved",
     icon: "file",
     readsShow: "the specs you approved in every repo, also while GitHub is off",
+    handlesAsk: {
+      tool: "specs_suggest_change",
+      on: (setting) =>
+        setting === "allow" ? suggestToolOn.allow : suggestToolOn.ask,
+      onAllow:
+        "its changes count as approved by you, and every agent builds by them. It still asks you when somebody else changed that spec in the repo, and for a change that you said no to or put back",
+    },
     tools: () => specTools,
   },
 ];

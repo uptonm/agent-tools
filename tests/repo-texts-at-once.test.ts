@@ -148,7 +148,12 @@ async function round(seed: number): Promise<string[]> {
       const start = before?.slice(0, 7) ?? "# New\n\nLine 0.";
       const after = `${start} by ${agent.name} ${Math.floor(random() * 3)}.`;
       const change = { before, after, why: "It overlaps." };
-      const { id } = await app.specs.suggest(agent, placeOf(path), change);
+      const { id } = await app.specs.suggest(
+        agent,
+        placeOf(path),
+        change,
+        "ask",
+      );
       wanted.set(id, { path, before, after });
     },
     async answer() {
@@ -177,7 +182,7 @@ async function round(seed: number): Promise<string[]> {
     async ask() {
       const [agent, id] = [pick(agents), pick([...wanted.keys()].slice(-4))];
       if (!agent || !id) return;
-      const { status } = await app.specs.outcome(agent.agentId, id);
+      const { status } = await app.specs.outcome(agent, id);
       if (status === "outdated") refused.add(id);
     },
     clock: async () => app.runDue((await app.nextTime()) ?? new Date()),

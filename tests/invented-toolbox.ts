@@ -5,7 +5,7 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
-import type { OwnToolbox } from "../apps/mcp/toolboxes";
+import type { AskOrAllow, HandlesAsk, OwnToolbox } from "../apps/mcp/toolboxes";
 
 // A part of Agent Tools itself that only the tests have: a notebook that every
 // caller of one owner shares. Its name isn't in `OwnPart`, which is the only
@@ -29,11 +29,14 @@ let notes: Note[] = [];
 let contexts: ToolContext[] = [];
 /** The same for each preview. */
 let previews: ToolContext[] = [];
+/** What each note was added on, by the tool that handles Ask itself. */
+let settings: AskOrAllow[] = [];
 
 export const notebookState = {
   notes: () => notes,
   contexts: () => contexts,
   previews: () => previews,
+  settings: () => settings,
   /** How often any of its tools ran, a preview not counted. */
   runs: () => contexts.length,
   reset(...texts: string[]) {
@@ -44,6 +47,7 @@ export const notebookState = {
     }));
     contexts = [];
     previews = [];
+    settings = [];
   },
 };
 
@@ -61,20 +65,31 @@ const list = defineTool({
   },
 });
 
-const add = defineTool({
-  name: ADD as `${OwnPart}_${string}`,
-  description: "Add a note to the notebook.",
-  effect: "write",
-  careful: false,
-  input: z.object({ text: z.string().min(1) }),
-  privateInputs: ["text"],
-  action: () => "add a note",
-  async run({ text }, context) {
-    contexts.push(context);
-    notes.push({ userId: context.userId, text, by: context.calledBy });
-    return { count: mine(context).length };
-  },
-});
+const addATool = (setting?: AskOrAllow) =>
+  defineTool({
+    name: ADD as `${OwnPart}_${string}`,
+    description: "Add a note to the notebook.",
+    effect: "write",
+    careful: false,
+    input: z.object({ text: z.string().min(1) }),
+    privateInputs: ["text"],
+    action: () => "add a note",
+    async run({ text }, context) {
+      contexts.push(context);
+      if (setting) settings.push(setting);
+      if (setting === "ask") return { asked: "the owner" };
+      notes.push({ userId: context.userId, text, by: context.calledBy });
+      return { count: mine(context).length };
+    },
+  });
+const add = addATool();
+
+/** For a test in which adding a note handles Ask itself: then it says that it asked, and adds nothing. */
+export const addHandlesAsk: HandlesAsk = {
+  tool: ADD,
+  on: addATool,
+  onAllow: "its notes are there at once",
+};
 
 const remove = defineTool({
   name: DELETE as `${OwnPart}_${string}`,

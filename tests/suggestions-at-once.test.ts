@@ -4,7 +4,7 @@ import type { Pool } from "pg";
 import type { DecisionKind } from "../apps/mcp/decisions/kind";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
-import { FakeHome } from "./fake-text-home";
+import { FakeHome, OPEN_RULES } from "./fake-text-home";
 
 // Agents, the owner and the clock, all at once and in any order, on a real
 // Postgres. Whatever happened, the same few things hold in the end.
@@ -79,7 +79,7 @@ async function round(seed: number): Promise<string[]> {
   const paragraphsIn = (place: string) =>
     home.textIn(place)?.trim().split("\n\n") ?? [];
   const somewhere = () => (random() < 0.7 ? PLACE : NEW);
-  const fake = app.suggestionsFor(home);
+  const fake = app.suggestionsFor(home, OPEN_RULES);
   kinds.fake = fake.decision;
   const agents = await Promise.all(
     ["Atlas", "Muse", "Iris", "Juno"].map(addAgent),
@@ -105,7 +105,7 @@ async function round(seed: number): Promise<string[]> {
       const start = before?.slice(0, 7) ?? "Line 0.";
       const after = `${start} by ${agent.name} ${Math.floor(random() * 3)}.`;
       const change = { before, after, why: "It overlaps." };
-      const { id } = await fake.suggest(agent, place, change);
+      const { id } = await fake.suggest(agent, place, change, "ask");
       wanted.set(id, after);
     },
     async answer() {
@@ -135,7 +135,7 @@ async function round(seed: number): Promise<string[]> {
     async ask() {
       const [agent, id] = [pick(agents), pick([...wanted.keys()].slice(-4))];
       if (!agent || !id) return;
-      const { status } = await fake.outcome(agent.agentId, id);
+      const { status } = await fake.outcome(agent, id);
       if (status === "outdated") refused.add(id);
     },
     clock: async () => app.runDue((await app.nextTime()) ?? new Date()),
@@ -225,7 +225,7 @@ async function round(seed: number): Promise<string[]> {
     if (refused.has(id))
       wrong.push("saved, though somebody read that it isn't");
     if (saved.indexOf(id) !== saved.lastIndexOf(id)) wrong.push("saved twice");
-    if (!text.includes(wanted.get(id) ?? "?")) wrong.push("saved as another");
+    if (!text?.includes(wanted.get(id) ?? "?")) wrong.push("saved as another");
   }
   const { rows } = await database.query(
     "select id, status, encrypted_change is not null as kept, exists (select from decisions d where d.about = s.request::text and d.status in ('waiting', 'answered', 'stuck')) as asked from suggestions s",

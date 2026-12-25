@@ -29,6 +29,7 @@ import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 import {
   ADD,
+  addHandlesAsk,
   DELETE,
   LIST,
   NOTEBOOK,
@@ -125,6 +126,7 @@ async function loadApp() {
     ...{ changedTitle, Paused, generateMetadata },
     /** The names that MCP takes before any tool. */
     ownNames: [FIND_TOOLS, CALL_TOOL, ANSWER_TOOL.name],
+    handlesAsk: list.handlesAsk,
   };
 }
 
@@ -634,6 +636,126 @@ test("on Ask, a call waits for the owner, and runs once when they approve it", a
   expect(await app.approve(OWNER, next, seen)).toEqual({ status: "changed" });
   expect(await app.deny(OWNER, next)).toEqual({ status: "denied" });
   expect(notebookState.runs()).toBe(1);
+});
+
+/** For as long as a test takes, on something that the site has in its list. */
+async function withAskHandled(there: object, work: () => Promise<void>) {
+  Object.assign(there, { handlesAsk: addHandlesAsk });
+  try {
+    await work();
+  } finally {
+    Reflect.deleteProperty(there, "handlesAsk");
+  }
+}
+
+test("the one tool that handles Ask itself hears what it's on, and Off, a pause and `confirm` stay as they are", async () => {
+  const agent = await agentWith("allow", "ask");
+  const { tools } = notebook;
+  expect(tools.map((tool) => app.handlesAsk(notebook, tool))).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  await withAskHandled(notebook, async () => {
+    expect(await agent.call(ADD, note("One"))).toMatchObject({
+      output: { asked: "the owner" },
+    });
+    expect(notebookState.settings()).toEqual(["ask"]);
+    // No request of the usual kind, and nothing is changed yet.
+    expect(await app.listWaiting(OWNER)).toEqual([]);
+    expect(notebookState.notes()).toHaveLength(2);
+    // Only this one: every other tool of the same part still waits for a yes.
+    expect(codeOf(await agent.call(DELETE, { number: 1, confirm: true }))).toBe(
+      "approval_required",
+    );
+    expect(await app.listWaiting(OWNER)).toHaveLength(1);
+
+    expect(codeOf(await agent.call(ADD, { text: "Two" }))).toBe(
+      "confirmation_required",
+    );
+    await agent.set("allow", "allow");
+    expect(codeOf(await agent.call(ADD, { text: "Two" }))).toBe(
+      "confirmation_required",
+    );
+    expect(notebookState.settings()).toEqual(["ask"]);
+    expect(await agent.call(ADD, note("Two"))).toMatchObject({
+      output: { count: 3 },
+    });
+    expect(notebookState.settings()).toEqual(["ask", "allow"]);
+    // Its own setting counts more than its column, as for every tool.
+    await agent.set("allow", "allow", { tool: ADD, setting: "ask" });
+    expect(codeOf(await agent.call(ADD, note("Three")))).toBe("ok");
+    expect(notebookState.settings()).toEqual(["ask", "allow", "ask"]);
+
+    await app.pauseAgents(OWNER);
+    expect(codeOf(await agent.call(ADD, note("Four")))).toBe("not_allowed");
+    await app.resumeAgents(OWNER);
+    await agent.set("allow", "off");
+    expect(codeOf(await agent.call(ADD, note("Four")))).toBe("not_allowed");
+    await agent.set("allow", "allow", { tool: ADD, setting: "off" });
+    expect(codeOf(await agent.call(ADD, note("Four")))).toBe("not_allowed");
+    expect(notebookState.settings()).toHaveLength(3);
+
+    // Nobody's setting counts for a machine, so it isn't told any.
+    const { caller } = await machine();
+    expect(codeOf(await app.callTool(caller, "cli", ADD, note("Four")))).toBe(
+      "ok",
+    );
+    expect(notebookState.settings()).toHaveLength(3);
+  });
+});
+
+test("nothing but a part's entry can say that a tool handles Ask itself", async () => {
+  const agent = await agentWith("allow", "ask");
+  const [, add] = notebook.tools;
+  const discord = real.all.find(({ service }) => service === "discord");
+  if (!add || !discord) throw new Error("They're there.");
+  // The tool itself, whatever it says.
+  await withAskHandled(add, async () => {
+    const asked = await agent.call(ADD, note("One"));
+    expect(codeOf(asked)).toBe("approval_required");
+  });
+  // A connector, for a tool that it does have.
+  const send = "discord_send_message";
+  expect(discord.tools.map(({ name }) => name)).toContain(send);
+  await agent.set("allow", "ask", ...columnsOf("discord", "allow", "ask"));
+  await withAskHandled(discord, async () => {
+    Object.assign(discord, { handlesAsk: { ...addHandlesAsk, tool: send } });
+    expect(app.handlesAsk(discord, { name: send })).toBeUndefined();
+    const asked = await agent.call(send, {
+      ...{ channelId: "1", text: "Hello", confirm: true },
+    });
+    expect(codeOf(asked)).toBe("approval_required");
+  });
+  expect(notebookState.settings()).toEqual([]);
+  expect(notebookState.runs()).toBe(0);
+});
+
+test("the site's own tool that handles Ask has a tool for each setting, and is on Allow in no preset", () => {
+  const handling = real.own.filter(({ handlesAsk }) => handlesAsk);
+  expect(handling.map(({ service }) => service)).toEqual(["specs"]);
+  for (const { handlesAsk, tools } of handling) {
+    if (!handlesAsk) continue;
+    const { tool: name, on } = handlesAsk;
+    const listed = tools.find((tool) => tool.name === name);
+    const [ask, allow] = [on("ask"), on("allow")];
+    // What only knows the list, such as a call from the CLI, asks the owner.
+    expect(listed).toBe(ask);
+    expect(allow).not.toBe(ask);
+    for (const { name: its, effect } of [ask, allow]) {
+      expect([its, effect]).toEqual([name, "write"]);
+    }
+    // When nobody knows the setting, the owner is asked.
+    for (const unknown of [undefined, null, "", "off", "Allow", "always"]) {
+      expect(on(unknown as never)).toBe(ask);
+    }
+    for (const { permissions } of app.firstPresets()) {
+      expect(permissions.tools.get(name) ?? "off").not.toBe("allow");
+      expect(permissions.columns.get("specs")?.writes ?? "off").not.toBe(
+        "allow",
+      );
+    }
+  }
 });
 
 test("a request ends when the owner turns the tool off, and stays through a pause", async () => {

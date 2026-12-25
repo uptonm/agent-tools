@@ -169,9 +169,10 @@ const suggest = (
   before: string | undefined,
   after: string,
   { path = BACKUPS, agent = atlas } = {},
-) => app.specs.suggest(agent, placeOf(path), { before, after, why: WHY });
+) =>
+  app.specs.suggest(agent, placeOf(path), { before, after, why: WHY }, "ask");
 const statusOf = async ({ id }: { id: string }, agent = atlas) =>
-  (await app.specs.outcome(agent.agentId, id)).status;
+  (await app.specs.outcome(agent, id)).status;
 const open = (path: string) => app.open(SHELF, "owner", placeOf(path));
 
 /** What the owner has in Approvals, the oldest first. */
@@ -425,7 +426,7 @@ test("nothing can be suggested for an empty repo", async () => {
   await lookAgain();
   const change = { before: undefined, after: "# New\n", why: WHY };
   await expect(
-    app.specs.suggest(atlas, placeOf(BACKUPS, empty), change),
+    app.specs.suggest(atlas, placeOf(BACKUPS, empty), change, "ask"),
   ).rejects.toThrow("octo/empty is empty");
   expect(await requests()).toEqual([]);
 });
@@ -750,7 +751,7 @@ test("an agent's own pull request never takes the place of the approved one", as
   await sayYes();
   const own = repo.pulls.slice(known.length);
   expect(own).toMatchObject([{ title: "Change Backups", head: SIGNED }]);
-  const { link } = await app.specs.outcome(atlas.agentId, suggested.id);
+  const { link } = await app.specs.outcome(atlas, suggested.id);
   expect(link).toBe(own[0]?.html_url);
   const made = repo.branches.get(own[0]?.head ?? "")?.at(-1);
   expect(made?.files.get(BACKUPS)?.bytes.toString()).toBe(SECOND);
@@ -813,7 +814,7 @@ test("where no commit is allowed, it waits in one pull request", async () => {
   expect(made).toHaveLength(2);
   expect(made.at(-1)?.files.get(BACKUPS)?.bytes.toString()).toBe(SECOND);
   expect(commits()).toEqual([]);
-  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+  expect(await app.specs.outcome(atlas, suggested.id)).toMatchObject({
     ...{ status: "proposed", link: repo.pulls[0]?.html_url },
   });
   // GitHub's own address gets through to the page.
@@ -860,7 +861,7 @@ test("a pull request that an agent opens from the site's branch first is put rig
   };
   await sayYes();
   expectApproved();
-  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+  expect(await app.specs.outcome(atlas, suggested.id)).toMatchObject({
     ...{ status: "proposed", link: repo.pulls[0]?.html_url },
   });
 });
@@ -1001,7 +1002,7 @@ test("while somebody keeps changing it, nobody is sent there", async () => {
     return undefined;
   };
   await sayYes();
-  const outcome = await app.specs.outcome(atlas.agentId, suggested.id);
+  const outcome = await app.specs.outcome(atlas, suggested.id);
   expect(outcome.status).toBe("saving");
   expect(outcome.link).toBeUndefined();
   fake.repos.before = undefined;
@@ -1022,7 +1023,7 @@ test("what an agent adds to the pull request isn't what the owner approved", asy
   repo.merge();
   expect(repo.last?.message).toMatch(/^Approval: /m);
   await lookAgain();
-  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toEqual({
+  expect(await app.specs.outcome(atlas, suggested.id)).toEqual({
     ...{ id: suggested.id, status: "reworded" },
     link: repo.pulls[0]?.html_url,
     message: expect.stringContaining("merged with other words"),
@@ -1237,7 +1238,7 @@ test("a pull request that the owner closes ends it, and the daily look finds tha
   await app.lookAtSpecs(OWNER, { isThorough: true });
   // Until its agent has heard it, the same one again is no new question.
   expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "closed" });
-  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+  expect(await app.specs.outcome(atlas, suggested.id)).toMatchObject({
     ...{ status: "closed", link: repo.pulls[0]?.html_url },
     message: expect.stringContaining("closed and not merged"),
   });
@@ -1337,7 +1338,7 @@ test("a pull request that's opened again is looked for again, and counts once it
   // It waits again, for as long as it takes.
   repo.reopen(first);
   await tenMinutesLater();
-  expect(await app.specs.outcome(atlas.agentId, nightly.id)).toMatchObject({
+  expect(await app.specs.outcome(atlas, nightly.id)).toMatchObject({
     ...{ status: "proposed", link: first?.html_url },
   });
   repo.close(first);
@@ -1557,7 +1558,7 @@ test("only a pull request from the site's own branch into the main one says how 
   const head = own?.head ?? "";
   const expectOwn = async (status: "proposed" | "closed") => {
     await tenMinutesLater();
-    expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+    expect(await app.specs.outcome(atlas, suggested.id)).toMatchObject({
       ...{ status, link: own?.html_url },
     });
   };
@@ -1758,9 +1759,9 @@ test("GitHub's clock may be some minutes behind", async () => {
 test("suggestions end with the repo, and with the connection", async () => {
   const cellar = fake.repos.add("octo/cellar", { [BACKUPS]: FIRST });
   await lookAgain();
-  const inCellar = await app.specs.suggest(atlas, placeOf(BACKUPS, cellar), {
-    ...{ before: NIGHTLY, after: LONGER, why: WHY },
-  });
+  const change = { before: NIGHTLY, after: LONGER, why: WHY };
+  const at = placeOf(BACKUPS, cellar);
+  const inCellar = await app.specs.suggest(atlas, at, change, "ask");
   const isNew = await suggest(undefined, "New.\n", { path: "docs/specs/n.md" });
   repo.isArchived = true;
   await lookAgain();

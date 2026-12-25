@@ -7,6 +7,7 @@ import { tidyMachineRequests } from "./db/machine-requests";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
 import { lookAtAll } from "./repo-texts/daily";
+import { specs } from "./repo-texts/specs";
 import { endQuiet, nextQuiet, QUIET_TASKS } from "./work/quiet";
 
 /**
@@ -24,6 +25,8 @@ export const jobs: readonly Job[] = [
   daily("tidy-suggestions", tidySuggestions),
   daily("look-at-repos", lookAtAll),
   { name: "decisions", due: nextTime, run: runDue },
+  // Saves what agents on Allow have changed in specs, 30 in an hour.
+  specs.job,
   // Takes a task back from a holder that went quiet for 30 minutes.
   { name: QUIET_TASKS, due: nextQuiet, run: endQuiet },
 ];

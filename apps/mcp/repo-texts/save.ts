@@ -73,7 +73,8 @@ export async function openFile(shelf: Shelf, at: FilePlace) {
 export interface NewText {
   /** The commit that it's made from. */
   readonly onto: string;
-  readonly text: string;
+  /** Undefined takes the file away. */
+  readonly text: string | undefined;
   /** Whether the copy has no file there. */
   readonly isNew: boolean;
   /** What the owner said yes to. */
@@ -154,6 +155,7 @@ const noteOwn = (
 ): Promise<void> =>
   note("the copy of a text in a repo", () =>
     changeCopy(shelf, at, { onto, commit }, (copy, isNext) => {
+      if (text === undefined || blob === null) return isNext ? "none" : copy;
       // Otherwise a look has seen it already, and maybe more.
       const now = isNext
         ? {

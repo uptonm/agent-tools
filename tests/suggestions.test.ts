@@ -20,7 +20,7 @@ import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { reroutePush } from "./fake-push";
 import { makePushKeys, startFakePush } from "./fake-push-server";
-import { FakeHome } from "./fake-text-home";
+import { FakeHome, OPEN_RULES } from "./fake-text-home";
 
 // Suggested changes to texts, on a real Postgres. The texts live in an invented home.
 
@@ -127,7 +127,7 @@ beforeEach(async () => {
   }
   push.deliveries.length = 0;
   home = new Backups();
-  fake = app.suggestionsFor(home);
+  fake = app.suggestionsFor(home, OPEN_RULES);
   kinds.fake = fake.decision;
 });
 
@@ -149,14 +149,19 @@ const suggest = (
   agent: Agent,
   before: string | undefined,
   after: string,
-  more: { section?: string; why?: string; place?: string } = {},
+  more: {
+    section?: string;
+    why?: string;
+    place?: string;
+    setting?: "ask" | "allow";
+  } = {},
 ) =>
-  fake.suggest(agent, more.place ?? PLACE, {
-    before,
-    after,
-    section: more.section,
-    why: more.why ?? "It overlaps.",
-  });
+  fake.suggest(
+    agent,
+    more.place ?? PLACE,
+    { before, after, section: more.section, why: more.why ?? "It overlaps." },
+    more.setting ?? "ask",
+  );
 
 /** All decisions so far, the first one first. */
 async function requests(): Promise<Asked[]> {
@@ -205,7 +210,7 @@ async function press(said: Said = { answer: "yes" }, request?: Asked) {
 }
 
 const statusOf = async (agent: Agent, { id }: { id: string }) =>
-  (await fake.outcome(agent.agentId, id)).status;
+  (await fake.outcome(agent, id)).status;
 
 /** As the database has it, without a look at what's true by now. */
 async function rowOf({ id }: { id: string }) {
@@ -333,7 +338,7 @@ test("a yes that doesn't work is tried again, and can be dropped", async () => {
   const before = (await requests()).length;
   expect((await app.findDecision(OWNER, id))?.status).toBe("stuck");
   // Nobody tries it any more, so its agent doesn't hear that somebody does.
-  expect(await fake.outcome(atlas.agentId, third.id)).toEqual({
+  expect(await fake.outcome(atlas, third.id)).toEqual({
     id: third.id,
     status: "saving",
     message:
@@ -475,7 +480,7 @@ test("two for the same paragraph are one request, and the other agent hears of i
   expect(home.text).toBe(TEXT.replace(NIGHTLY, LONGER));
   expect(home.saved).toHaveLength(1);
   expect(await statusOf(atlas, first)).toBe("outdated");
-  expect((await fake.outcome(atlas.agentId, first.id)).message).toContain(
+  expect((await fake.outcome(atlas, first.id)).message).toContain(
     "The text has changed",
   );
   expect(await statusOf(muse, second)).toBe("saved");
@@ -512,7 +517,7 @@ test("no goes to all that the owner saw, with their sentence", async () => {
     [atlas, first],
     [muse, second],
   ] as const) {
-    expect(await fake.outcome(agent.agentId, suggestion.id)).toEqual({
+    expect(await fake.outcome(agent, suggestion.id)).toEqual({
       id: suggestion.id,
       status: "denied",
       message: "The owner said no.",
@@ -593,10 +598,11 @@ async function joinDuring(muse: Agent, ending: () => Promise<unknown>) {
   await app.db().transaction(async (transaction) => {
     const section = "section-nightly-copy";
     const change = { before: NIGHTLY, after: LONGER, section, why: "" };
+    const { userId, ...by } = muse;
     await app.addSuggestion(
       transaction,
-      { ...muse, kind: "fake", place: PLACE, change },
-      (waiting) => (waiting.length > 0 ? about : undefined),
+      { userId, by, kind: "fake", place: PLACE, change },
+      ({ request }) => request === about,
     );
     ended = ending().catch(String);
     await Bun.sleep(150);
@@ -772,7 +778,7 @@ test("one that no longer fits is gone, and its agent hears why", async () => {
 test("nothing empty stays in Approvals when the owner answers while a text is read", async () => {
   const looks = {
     home: () => fake.textsChanged(OWNER, (place) => place === PLACE),
-    agent: ({ agentId }: Agent, id: string) => fake.outcome(agentId, id),
+    agent: (agent: Agent, id: string) => fake.outcome(agent, id),
   };
   for (const look of Object.values(looks)) {
     const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
@@ -911,16 +917,15 @@ test("an agent hears only of its own, and can't fill the page", async () => {
   const text = Array.from({ length: 12 }, (_, i) => `Line ${i}.`).join("\n\n");
   home.text = text;
   const first = await suggest(atlas, "Line 0.", "x");
-  await expect(fake.outcome(muse.agentId, first.id)).rejects.toThrow("no such");
+  await expect(fake.outcome(muse, first.id)).rejects.toThrow("no such");
   const elsewhere = app.suggestionsFor(
     Object.assign(new Backups(), { kind: "other" }),
+    OPEN_RULES,
   );
-  await expect(elsewhere.outcome(atlas.agentId, first.id)).rejects.toThrow(
-    "no such",
-  );
+  await expect(elsewhere.outcome(atlas, first.id)).rejects.toThrow("no such");
   // Nor does it end when another one asks, though it no longer fits.
   home.text = "Something else.";
-  await expect(fake.outcome(muse.agentId, first.id)).rejects.toThrow("no such");
+  await expect(fake.outcome(muse, first.id)).rejects.toThrow("no such");
   expect((await rowOf(first)).status).toBe("waiting");
   home.text = text;
   for (let line = 1; line < 10; line++) {
@@ -1252,7 +1257,7 @@ test("one that nobody can read any more ends, and stops none of the others", asy
 test("a look never ends one that the owner said yes to", async () => {
   const quiet = spyOn(console, "error").mockImplementation(() => {});
   const looks = {
-    agent: (agent: Agent, id: string) => fake.outcome(agent.agentId, id),
+    agent: (agent: Agent, id: string) => fake.outcome(agent, id),
     owner: (_: Agent, __: string, request: Asked) =>
       fake.decision.show(request),
     home: () => fake.textsChanged(OWNER, (place) => place === PLACE),
@@ -1555,7 +1560,7 @@ test("a no leaves alone what came after the owner looked", async () => {
   });
   const no = { answer: "no", why: "Keep it at 2." } as const;
   expect(await app.answer(OWNER, id, seen, no)).toBe("done");
-  expect(await fake.outcome(atlas.agentId, first.id)).toMatchObject({
+  expect(await fake.outcome(atlas, first.id)).toMatchObject({
     ...{ status: "denied", answer: "Keep it at 2." },
   });
   // Both are in front of the owner, in one new decision.
@@ -1563,7 +1568,7 @@ test("a no leaves alone what came after the owner looked", async () => {
     [muse, second],
     [iris, third],
   ] as const) {
-    expect(await fake.outcome(agent.agentId, own.id)).toEqual({
+    expect(await fake.outcome(agent, own.id)).toEqual({
       ...{ id: own.id, status: "waiting", message: expect.any(String) },
     });
   }
@@ -1723,7 +1728,7 @@ test("a no that no agent heard isn't called done", async () => {
   const own = await look();
   expect(own.answered.id).not.toBe(answered.id);
   await no(own.answered, "Keep it at 2.");
-  expect(await fake.outcome(atlas.agentId, another.id)).toMatchObject({
+  expect(await fake.outcome(atlas, another.id)).toMatchObject({
     ...{ status: "denied", answer: "Keep it at 2." },
   });
   quiet.mockRestore();
@@ -1900,6 +1905,7 @@ test("an answer is only for its own user, its own decision and its own home", as
   const atlas = await addAgent("Atlas");
   const elsewhere = app.suggestionsFor(
     Object.assign(new Backups(), { kind: "other" }),
+    OPEN_RULES,
   );
   const others = (own: Asked) =>
     [
@@ -1983,7 +1989,7 @@ test("the same no twice at once asks about the rest only once", async () => {
 test("an agent hears what's known, also while the home can't be reached", async () => {
   const atlas = await addAgent("Atlas");
   for (const id of ["x", "", randomUUID(), `${randomUUID()}'`]) {
-    await expect(fake.outcome(atlas.agentId, id)).rejects.toThrow("no such");
+    await expect(fake.outcome(atlas, id)).rejects.toThrow("no such");
   }
   const suggested = await suggest(atlas, NIGHTLY, LATER);
   home.isDown = true;
@@ -2045,7 +2051,7 @@ test("dropping one while a try still runs never says that it surely wasn't saved
   let { suggested, answered } = await start();
   home.whileSaving.push(async () => {
     await fake.decision.dropped?.(answered);
-    const { status, message } = await fake.outcome(atlas.agentId, suggested.id);
+    const { status, message } = await fake.outcome(atlas, suggested.id);
     expect(status).toBe("dropped");
     expect(message).toContain("read the text to be sure");
   });
@@ -2146,7 +2152,7 @@ test("one that has to be taken over somewhere else says where, and the others go
     ...{ status: "done", ending },
   });
   expect(home.text).toBe(TEXT);
-  expect(await fake.outcome(atlas.agentId, first.id)).toMatchObject({
+  expect(await fake.outcome(atlas, first.id)).toMatchObject({
     ...{ status: "proposed", link: home.link },
   });
   expect(await requests()).toHaveLength(2);
@@ -2394,7 +2400,7 @@ test.each([
     await press();
     // Nobody has looked since, so the first that asks finds it.
     home.ended = ended;
-    expect(await fake.outcome(atlas.agentId, suggested.id)).toMatchObject({
+    expect(await fake.outcome(atlas, suggested.id)).toMatchObject({
       ...{ status: ended, link, message: expect.stringContaining(words) },
     });
     expect(home.approved).toEqual([]);
@@ -2465,9 +2471,7 @@ test("one text that can't be read doesn't stop the others", async () => {
   home.put(other, TEXT);
   const [first, second] = [
     await suggest(atlas, NIGHTLY, LATER),
-    await fake.suggest(atlas, other, {
-      ...{ before: NIGHTLY, after: LATER, why: "So." },
-    }),
+    await suggest(atlas, NIGHTLY, LATER, { place: other }),
   ];
   home.text = "Gone.\n";
   home.put(other, "Gone.\n");

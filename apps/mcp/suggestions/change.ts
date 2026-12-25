@@ -1,5 +1,5 @@
 import { ToolError } from "@agent-tools/internal";
-import type { SavedChange } from "../db/suggestions";
+import type { Passage, SavedChange } from "../db/suggestions";
 import { compare, type Difference, inBoth } from "../texts/compare";
 import {
   isTooLong,
@@ -140,6 +140,14 @@ export function placeOf(
   return others.length === 0 ? spot : undefined;
 }
 
+/** With the ends of lines that the text has. */
+function withLineEndOf(text: string, part: string): string {
+  // One line says nothing about how the others end.
+  if (!/[\r\n]/.test(text)) return part;
+  const lineEnd = text.includes("\r\n") ? "\r\n" : "\n";
+  return withPlainEnds(part).replaceAll("\n", lineEnd);
+}
+
 /** The whole text with the change in it. */
 export function applyChange(
   { text }: Reading,
@@ -148,13 +156,10 @@ export function applyChange(
 ): string {
   if (text === undefined) return `${after}\n`;
   const [head, tail] = [text.slice(0, start), text.slice(end)];
-  if (after !== "") {
-    const lineEnd = text.includes("\r\n") ? "\r\n" : "\n";
-    return head + after.replaceAll("\n", lineEnd) + tail;
-  }
+  if (after !== "") return head + withLineEndOf(text, after) + tail;
   // The line goes too, and only one of the gaps around it stays.
   const rest = tail.replace(/^[ \t]*(?:\r\n?|\n)/, "");
-  const isAfterGap = /(?:^|\r\n?|\n)[ \t]*(?:\r\n?|\n)$/.test(head) || !head;
+  const isAfterGap = !head || /(?:^|\n|\r(?!\n))[ \t]*(?:\r\n?|\n)$/.test(head);
   return (
     head + (isAfterGap ? rest.replace(/^(?:[ \t]*(?:\r\n?|\n))+/, "") : rest)
   );
@@ -270,6 +275,117 @@ export function addChange(
   const reading = readingOf(change.before === undefined ? undefined : text);
   const place = placeOf(reading, change);
   return place && applyChange(reading, place, change);
+}
+
+type Undo = NonNullable<SavedChange["undo"]>;
+
+/**
+ * What it takes to put a change back later, when more has changed around it:
+ * the whole paragraphs that it's in, up to the next one, as they were and as
+ * they are with it. A change that only takes something out has the one above it
+ * there, or else the one below. Otherwise nobody could tell where it was. For a
+ * new text, it's all of it, and there's nothing that it was before.
+ */
+export function undoOf(
+  reading: Reading,
+  { start, end }: Place,
+  change: Pick<SavedChange, "after">,
+): Undo | undefined {
+  const { text = "", paragraphs } = reading;
+  const next = readingOf(applyChange(reading, { start, end }, change));
+  if (next.text === undefined) return undefined;
+  if (reading.text === undefined) {
+    return { is: { text: next.text, section: "" } };
+  }
+  /** What comes after the change is the same in both, but not at the same place. */
+  const moved = text.length - next.text.length;
+  const newEnd = Math.max(start, end - moved);
+  // Also what was two paragraphs before, with the one between them that's gone.
+  const isIn = (one: Paragraph) => one.start < newEnd && one.end > start;
+  const last =
+    next.paragraphs.findLast(isIn) ??
+    next.paragraphs.findLast((one) => one.end <= start);
+  const first = next.paragraphs.find(isIn) ?? last;
+  // Without one, the change took away what was on top.
+  const from = first?.start ?? start;
+  const below = next.paragraphs.find(
+    (one) => one.start >= Math.max(newEnd, last?.end ?? 0),
+  );
+  const to = (first ? below?.start : below?.end) ?? next.text.length;
+  const sectionAt = (all: readonly Paragraph[]) =>
+    all.find((one) => one.start >= from)?.section ?? "";
+  return {
+    was: { text: text.slice(from, to + moved), section: sectionAt(paragraphs) },
+    is: {
+      text: next.text.slice(from, to),
+      section: sectionAt(next.paragraphs),
+    },
+  };
+}
+
+/** The empty lines below a paragraph, with the end of its own line. */
+const GAP = /(?:(?:\r\n?|\n)[ \t]*)+$/;
+
+const withoutGap = (text: string) => text.replace(GAP, "");
+
+/** Where a text has exactly these paragraphs, whatever is below them. Undefined when it doesn't, or when they're there more than once and nobody can tell which ones are meant. */
+function spotOf(
+  { text = "", paragraphs }: Reading,
+  passage: Passage,
+): Place | undefined {
+  const wanted = withLineEndOf(text, withoutGap(passage.text));
+  const ends = new Set(paragraphs.map(({ end }) => end));
+  const [spot, ...others] = paragraphs
+    .filter(
+      ({ start, section }) =>
+        section === passage.section &&
+        text.startsWith(wanted, start) &&
+        ends.has(start + wanted.length),
+    )
+    .map(({ start }) => ({ start, end: start + wanted.length }));
+  return others.length === 0 ? spot : undefined;
+}
+
+/** A text without a change that was saved in it, or no text at all for one that was new. `already` when it's out, and `changed` when something else is in its place by now. */
+export type PutBack =
+  { readonly text: string | undefined } | "already" | "changed";
+
+export function putBackIn(
+  text: string | undefined,
+  { was, is }: Undo,
+): PutBack {
+  const reading = readingOf(text);
+  const { text: now } = reading;
+  if (was === undefined) {
+    if (now === undefined) return "already";
+    return clean(now) === clean(is.text) ? { text: undefined } : "changed";
+  }
+  if (now === undefined) return "changed";
+  const out = () => spotOf(reading, was) && ("already" as const);
+  const back = () => {
+    const spot = spotOf(reading, is);
+    if (!spot) return undefined;
+    const { start } = spot;
+    const whole = withLineEndOf(now, is.text);
+    const hasGap = now.startsWith(whole, start);
+    // Something else can stand below it by now, and then it keeps its own gap.
+    const [end, old] = hasGap
+      ? [start + whole.length, was.text]
+      : [spot.end, withoutGap(was.text)];
+    return {
+      text: now.slice(0, start) + withLineEndOf(now, old) + now.slice(end),
+    };
+  };
+  // What was left out had something next to it that's still there, also once
+  // it's back. So that has to be looked for first.
+  const tries = was.text.includes(withoutGap(is.text))
+    ? [out, back]
+    : [back, out];
+  for (const look of tries) {
+    const found = look();
+    if (found) return found;
+  }
+  return "changed";
 }
 
 /**

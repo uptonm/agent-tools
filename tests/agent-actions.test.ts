@@ -16,7 +16,7 @@ import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
 import { EVERY_PART } from "./every-part";
 import { FAKE_KEY } from "./fake-linear";
-import { FakeHome } from "./fake-text-home";
+import { FakeHome, OPEN_RULES } from "./fake-text-home";
 import { callAs } from "./mcp-caller";
 
 // What the buttons on the Agents page do, whoever sends their forms. On a real Postgres.
@@ -383,10 +383,10 @@ test("a preset is made and changed on its page, and keeps what the page doesn't 
 test("a disconnected agent is out, also when its requests can't be taken away", async () => {
   const id = await signIn();
   const agent = { userId: me(), agentId: id };
-  const { suggest, outcome } = app.suggestionsFor(new FakeHome());
+  const { suggest, outcome } = app.suggestionsFor(new FakeHome(), OPEN_RULES);
   const made = await Promise.all(
     ["one", "two", "three"].map((place) =>
-      suggest(agent, place, { after: "New.", why: "It's missing." }),
+      suggest(agent, place, { after: "New.", why: "It's missing." }, "ask"),
     ),
   );
   const statuses = async () => {
@@ -413,7 +413,7 @@ test("a disconnected agent is out, also when its requests can't be taken away", 
   }
   expect(await statuses()).toEqual(["waiting", "waiting", "waiting"]);
   for (const one of made) {
-    expect(await outcome(id, one.id)).toMatchObject({ status: "cancelled" });
+    expect(await outcome(agent, one.id)).toMatchObject({ status: "cancelled" });
   }
   const { rows } = await database.query(
     "select disconnected_at from agents where id = $1",
@@ -423,9 +423,8 @@ test("a disconnected agent is out, also when its requests can't be taken away", 
 
   // Usually they go with it.
   const other = await signIn();
-  await suggest({ ...agent, agentId: other }, "four", {
-    ...{ after: "New.", why: "It's missing." },
-  });
+  const change = { after: "New.", why: "It's missing." };
+  await suggest({ ...agent, agentId: other }, "four", change, "ask");
   await app.actions.disconnect(formOf({ id: other }));
   expect((await statuses()).toSorted()).toEqual([
     ...["gone", "waiting", "waiting", "waiting"],

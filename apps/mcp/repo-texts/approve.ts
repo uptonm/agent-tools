@@ -48,6 +48,13 @@ const NOT_THERE: Omit<Copy, "path"> = {
   ...{ by: null, changedIn: null, changedAt: null },
 };
 
+/** The owner wants no file there. While the repo still has one, it's like one that they never approved. */
+export const noteNone = (shelf: Shelf, at: FilePlace): Promise<void> =>
+  changeApproved(shelf, at, (copy = { ...NOT_THERE, path: at.path }) => ({
+    ...copy,
+    ...{ approvedBlob: null, approvedHeading: null, approved: null },
+  }));
+
 /**
  * For a change that got into the repo by a pull request, or whose answer got
  * lost. The copy may not have a new file yet. It's kept like one that was

@@ -77,6 +77,7 @@
     "db/decisions",
     "decisions/carry-out",
     "repo-texts/daily",
+    "repo-texts/specs",
     "work/quiet"
   ],
   "next.config": [],
@@ -84,7 +85,9 @@
   "proxy": ["auth/clerk"],
   "public": [],
   "repo-texts": [
+    "calls/may-call-now",
     "calls/tool-context",
+    "db/pause",
     "db/repo-texts",
     "packages/github",
     "server",
@@ -94,9 +97,11 @@
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
   "suggestions": [
+    "clock/tell",
     "db/suggestions",
     "decisions",
     "server/note",
+    "server/trace",
     "texts/compare",
     "texts/paragraphs"
   ],

@@ -9,6 +9,7 @@ import { requestApproval, runUnlessAsked } from "../approvals/request";
 import type { AgentCaller, Caller, MachineCaller } from "../auth/caller";
 import type { Via } from "../db/schema/activity";
 import { attempt } from "../server/attempt";
+import { handlesAsk } from "../toolboxes";
 import { heardBy } from "./heard";
 import { knownName, logged } from "./log-call";
 import { type FoundTool, findTool, runTool } from "./run-tool";
@@ -77,7 +78,14 @@ export async function callTool(
         const refused = { ...Object(input), confirm: false };
         return runTool(agent, found, refused);
       }
-      if (mayCall(agent, toolbox, tool) === "ask") {
+      const mayRun = mayCall(agent, toolbox, tool) === "run";
+      const own = handlesAsk(toolbox, tool);
+      if (own) {
+        // It asks the owner itself, so it has to know when to.
+        const asIs = own.on(mayRun ? "allow" : "ask");
+        return runTool(agent, { toolbox, tool: asIs }, input);
+      }
+      if (!mayRun) {
         return waitFor(await requestApproval(agent, found, input));
       }
       if (tool.effect === "read") return runTool(agent, found, input);

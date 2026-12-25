@@ -21,7 +21,7 @@ const missing = (looked: ToolResult, otherwise: ToolError): ToolError =>
  * together. When that doesn't work there's still the copy, and `noteOn` says
  * that it may be old. No copy at all is never the same as no specs.
  */
-async function lookFor(userId: string, name?: InRepo) {
+export async function lookFor(userId: string, name?: InRepo) {
   const looked = await attempt(() => lookAtSpecs(userId), "A look at GitHub");
   const all = await listRepos(specsOf(userId), "agent");
   if (all.length === 0) {
@@ -123,13 +123,14 @@ const NOT_AS_APPROVED = {
 const NOT_SHOWN =
   "What the owner approved can't be read here: it's too long, it isn't text, or GitHub doesn't have it any more. Look for it in the history of the file in its repo.";
 
+export const NO_SUCH_SPEC =
+  "There's no such spec, or the owner hasn't approved it. specs_list_specs says what each one is called.";
+
 export async function getSpec(userId: string, place: string) {
   const { looked } = await lookFor(userId);
   const spec = await open(specsOf(userId), "agent", place);
   if (!spec) {
-    const unknown =
-      "There's no such spec, or the owner hasn't approved it. specs_list_specs says what each one is called.";
-    throw missing(looked, new ToolError("not_found", unknown));
+    throw missing(looked, new ToolError("not_found", NO_SUCH_SPEC));
   }
   const { mark, repo, text } = spec;
   return {

@@ -908,6 +908,7 @@ async function seeSuggestion(
       { userId: OWNER, agentId: rows[0].id },
       `${repo.id}/${path}`,
       { before, after: `${after}${"!".repeat(index)}`, why: `Reason ${name}.` },
+      "ask",
     );
   }
   const { rows } = await database.query("select id from decisions");

@@ -9,6 +9,13 @@ import type {
   NextText,
   Proposed,
 } from "../apps/mcp/suggestions/home";
+import type { Rules } from "../apps/mcp/suggestions/in-line";
+
+/** An owner whose agents may do everything, for the tests that aren't about that. */
+export const OPEN_RULES: Rules = {
+  mayChange: async () => "allowed",
+  isPaused: async () => false,
+};
 
 /** Texts in memory. It does what `home.ts` promises, and no more. */
 export class FakeHome implements Home {
@@ -29,6 +36,8 @@ export class FakeHome implements Home {
   ended: "reworded" | "closed" | undefined;
   /** What the owner has approved, by itself and by the calls of `noteApproved`. */
   readonly approved: Approved[] = [];
+  /** Where they want no text. */
+  readonly none: string[] = [];
   /** Nobody hears whether something was saved. */
   isSilent = false;
   /** Without a version, it doesn't know yet of what was saved. */
@@ -55,9 +64,13 @@ export class FakeHome implements Home {
     return this.#in(place).text;
   }
 
-  /** Undefined takes it away. */
-  put(place: string, text: string | undefined): CurrentText {
-    const current = { text, version: randomUUID() };
+  /** Undefined takes it away. That's what the owner approved, unless somebody else did it. */
+  put(
+    place: string,
+    text: string | undefined,
+    { isApproved = true } = {},
+  ): CurrentText {
+    const current = { text, version: randomUUID(), isApproved };
     this.#places.set(place, current);
     this.#savedUpTo.set(
       current.version,
@@ -103,6 +116,10 @@ export class FakeHome implements Home {
     this.approved.push(change);
   }
 
+  async noteNone(_userId: string, place: string) {
+    this.none.push(place);
+  }
+
   async save(
     _: string,
     place: string,
@@ -124,7 +141,9 @@ export class FakeHome implements Home {
       return { link: this.link };
     }
     this.saved.push(next);
-    this.put(place, next.text);
+    // What somebody else wrote there is still not what the owner approved.
+    const { isApproved } = this.#in(place);
+    this.put(place, next.text, { isApproved });
     await afterSaving?.();
     if (fails === "after") throw new Error("No way back.");
     return true;

@@ -103,7 +103,11 @@ export async function proposeText(
     client.get({ path: `${git}/commits/${sha}`, what, response: commitSchema });
 
   const { tree: around } = await readCommit(onto);
-  const file = { path, mode: "100644", type: "blob", content: text };
+  const file = {
+    ...{ path, mode: "100644", type: "blob" },
+    // Without an ID, the file isn't in the new tree.
+    ...(text === undefined ? { sha: null } : { content: text }),
+  };
   const { sha: tree } = await client.change({
     ...{ method: "POST", path: `${git}/trees`, what, response: shaSchema },
     body: { base_tree: around.sha, tree: [file] },

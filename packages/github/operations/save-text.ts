@@ -27,7 +27,8 @@ export interface Head {
 
 export interface TextToSave {
   readonly path: string;
-  readonly text: string;
+  /** Undefined takes the file away. */
+  readonly text: string | undefined;
   /** The first line of the commit. */
   readonly title: string;
   /** What comes after it. Empty for nothing. */
@@ -36,8 +37,8 @@ export interface TextToSave {
 
 export interface SavedText {
   readonly commit: string;
-  /** The ID of what's in the file with this. */
-  readonly blob: string;
+  /** The ID of what's in the file with this. Null when it's gone. */
+  readonly blob: string | null;
   /** What the commit says about who made it, and when. */
   readonly by: string | null;
   readonly at: Date;
@@ -107,7 +108,7 @@ const committedSchema = z.object({
             oid: z.string(),
             committedDate: z.coerce.date(),
             author: z.object({ name: z.string().nullable() }).nullable(),
-            file: z.object({ oid: z.string() }),
+            file: z.object({ oid: z.string() }).nullable(),
           }),
         })
         .nullish(),
@@ -130,12 +131,17 @@ export async function saveText(
   { repo, branch, commit: expectedHeadOid }: Head,
   { path, text, title, more }: TextToSave,
 ): Promise<SavedText | undefined> {
-  const contents = Buffer.from(text).toString("base64");
+  const fileChanges =
+    text === undefined
+      ? { deletions: [{ path }] }
+      : {
+          additions: [{ path, contents: Buffer.from(text).toString("base64") }],
+        };
   const input = {
     branch: { repositoryNameWithOwner: repo, branchName: branch },
     expectedHeadOid,
     message: { headline: title, ...(more && { body: more }) },
-    fileChanges: { additions: [{ path, contents }] },
+    fileChanges,
   };
   const answer = await client
     .change({
@@ -155,5 +161,5 @@ export async function saveText(
     return undefined;
   }
   const { oid, file, author, committedDate: at } = saved;
-  return { commit: oid, blob: file.oid, by: author?.name ?? null, at };
+  return { commit: oid, blob: file?.oid ?? null, by: author?.name ?? null, at };
 }

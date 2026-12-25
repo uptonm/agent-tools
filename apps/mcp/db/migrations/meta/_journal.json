@@ -169,6 +169,13 @@
       "when": 1798168863057,
       "tag": "0023_repo_texts_kept_until_the_merge",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798170189242,
+      "tag": "0024_on_allow_until_the_merge",
+      "breakpoints": true
     }
   ]
 }

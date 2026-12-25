@@ -15,9 +15,11 @@ export interface CurrentText {
    * was before. So it can't be made from the text, as a hash of it is.
    */
   readonly version: string;
+  /** Whether that's exactly what the owner approved last. False for anything else in it, whoever wrote that. Without a text, it's whether they've approved none there. */
+  readonly isApproved: boolean;
 }
 
-/** The change that the owner said yes to. */
+/** The change that the owner said yes to, or that they let its agent make. */
 export interface Approved {
   /** Whether a text has it, in the section where the owner saw it. */
   readonly isIn: (text: string) => boolean;
@@ -33,12 +35,15 @@ export interface NextText {
    * it anywhere, so it never counts alone.
    */
   readonly id: string;
-  readonly text: string;
+  /** Undefined takes the whole text away. That's only for one that an agent added on Allow, once the owner puts it back. */
+  readonly text: string | undefined;
   /** What `read` returned with the text that it's made from. */
   readonly version: string;
   readonly change: Approved;
   /** Whether `find` says that it's in a pull request. Then it doesn't get in any other way. */
   readonly isProposed: boolean;
+  /** Set when this takes the suggestion out again, because the owner puts back what was there. `find` never looks for it. */
+  readonly isUndo?: true;
 }
 
 /** A suggestion that may be saved already. */
@@ -119,6 +124,8 @@ export interface Home {
    * Called again, it does nothing more, so `save` may do it too.
    */
   noteApproved(userId: string, place: string, change: Approved): Promise<void>;
+  /** The owner wants no text there, whether it's gone already or not. Called again, it does nothing more. */
+  noteNone(userId: string, place: string): Promise<void>;
   /**
    * Saves it only if the place is still at that version, in one step with
    * looking at that. Otherwise it saves nothing and returns false. A try can
