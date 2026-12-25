@@ -2,8 +2,8 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
 import type { Level } from "../levels";
+import { short } from "../shown";
 import { formOf } from "./result";
-import { safeLink } from "./thread";
 
 /**
  * Starting a thread. It's sent once, and never again by itself.
@@ -20,7 +20,6 @@ import { safeLink } from "./thread";
 
 /** The most letters that T3 Code takes in one message. */
 const MOST_LETTERS = 120_000;
-const TITLE_LETTERS = 200;
 
 /** What a thread works with. All of it is what the owner picked. */
 export interface Choice {
@@ -55,7 +54,6 @@ export interface NewThread {
 
 export interface StartedThread {
   readonly id: string;
-  readonly link: string | undefined;
   /** Its first run, for reading the result. */
   readonly run: string | undefined;
   /** What it really started with. After sending a start again, that's what the first one said. */
@@ -84,7 +82,6 @@ export function checkText(text: string): string {
 
 const startedSchema = z.object({
   threadId: z.string(),
-  link: z.string().optional(),
   runId: z.string().nullable(),
   modelSelection: z.object({ instanceId: z.string(), model: z.string() }),
 });
@@ -100,7 +97,7 @@ export async function startThread(
   const started = await client.change(
     "t3_thread_launch",
     {
-      title: title.replace(/\s+/g, " ").trim().slice(0, TITLE_LETTERS),
+      title: short(title.replace(/\s+/g, " ").trim()),
       message: checkText(text),
       modelSelection: { instanceId: provider, model, options },
       runtimeMode: level,
@@ -116,7 +113,6 @@ export async function startThread(
   );
   return {
     id: started.threadId,
-    link: safeLink(started.link),
     run: started.runId ?? undefined,
     provider: started.modelSelection.instanceId,
     model: started.modelSelection.model,
@@ -124,9 +120,7 @@ export async function startThread(
 }
 
 const listSchema = z.object({
-  threads: z.array(
-    z.object({ threadId: z.string(), link: z.string().optional() }),
-  ),
+  threads: z.array(z.object({ threadId: z.string() })),
 });
 
 /**
@@ -137,12 +131,12 @@ const listSchema = z.object({
 export async function findStarted(
   client: T3CodeClient,
   requestId: string,
-): Promise<Pick<StartedThread, "id" | "link"> | undefined> {
+): Promise<Pick<StartedThread, "id"> | undefined> {
   const { threads } = await client.look(
     "t3_thread_list",
     { allProjects: true, clientRequestId: requestId },
     listSchema,
   );
   const [found] = threads;
-  return found && { id: found.threadId, link: safeLink(found.link) };
+  return found && { id: found.threadId };
 }

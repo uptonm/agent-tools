@@ -32,6 +32,8 @@ export interface FakeThread {
   helperLevel?: FakeThread["level"];
   /** What its last run handed back as data. */
   output?: unknown;
+  /** What its agent really gets: the last message, and what T3 Code adds to it. */
+  prompt?: string;
 }
 
 const thread = (
@@ -97,12 +99,7 @@ const CLAUDE = {
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
   ],
   omittedModels: 3,
-  runtimeModes: [
-    "approval-required",
-    "auto-accept-edits",
-    "auto",
-    "full-access",
-  ],
+  // No `runtimeModes`: T3 Code only sends them for one that can't do all four.
   canRunChildTask: true,
   canRunCrossProviderChildTask: true,
   constraints: [],
@@ -112,6 +109,8 @@ const CODEX = {
   driverKind: "codex",
   displayName: null,
   models: [{ id: "gpt-5.5" }],
+  // As when a company's rules for Codex forbid the rest. The last one isn't there yet.
+  runtimeModes: ["approval-required", "auto", "hibernating"],
   canRunChildTask: false,
   canRunCrossProviderChildTask: false,
   constraints: ["Provider is not authenticated."],

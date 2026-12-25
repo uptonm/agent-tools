@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
+import { nameSchema } from "../shown";
 
 const PAGE = 100;
 /** More than anyone has. It ends a list that never does. */
@@ -9,7 +10,7 @@ const pageSchema = z.object({
   projects: z.array(
     z.object({
       id: z.string(),
-      title: z.string(),
+      title: nameSchema,
       repositoryIdentity: z.object({ canonicalKey: z.string() }).nullish(),
       defaultModelSelection: z
         .object({ instanceId: z.string(), model: z.string() })

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
-import { type Level, levelSchema } from "../levels";
+import { type Level, levelSchema, levelsUpTo } from "../levels";
+import { nameSchema } from "../shown";
 
 const valueSchema = z.union([z.string(), z.boolean()]);
 
@@ -10,12 +11,12 @@ const capabilitiesSchema = z.object({
     z.object({
       providerInstanceId: z.string(),
       driverKind: z.string(),
-      displayName: z.string().nullable(),
+      displayName: nameSchema.nullable(),
       models: z.array(
         z.object({
           id: z.string(),
           // Left out when it would only say the ID again.
-          label: z.string().optional(),
+          label: nameSchema.optional(),
           options: z
             .array(
               z.object({
@@ -29,7 +30,8 @@ const capabilitiesSchema = z.object({
         }),
       ),
       omittedModels: z.number().default(0),
-      runtimeModes: z.array(levelSchema).optional(),
+      /** Only sent when it can't do all of them. A newer T3 Code may have one more. */
+      runtimeModes: z.array(z.string()).default([]),
       /** Why it can't be used right now, in sentences. */
       constraints: z.array(z.string()),
     }),
@@ -56,8 +58,8 @@ export interface Provider {
   readonly name: string;
   /** Whether a thread can start with it now. */
   readonly isReady: boolean;
-  /** Undefined when T3 Code doesn't say. */
-  readonly levels: readonly Level[] | undefined;
+  /** What a thread can start with here: all that it can do, up to `highestLevel`. */
+  readonly levels: readonly Level[];
   readonly models: readonly Model[];
   /** How many more it has, which only a search finds. */
   readonly moreModels: number;
@@ -86,7 +88,11 @@ export async function readChoices(
       kind: provider.driverKind,
       name: provider.displayName ?? provider.driverKind,
       isReady: provider.constraints.length === 0,
-      levels: provider.runtimeModes,
+      levels: levelsUpTo(runtimeMode).filter(
+        (level) =>
+          provider.runtimeModes.length === 0 ||
+          provider.runtimeModes.includes(level),
+      ),
       models: provider.models.map(({ id, label, options, favorite }) => ({
         id,
         name: label ?? id,

@@ -47,6 +47,16 @@ const idFor = ({ token }: Caller, operation: string, requestId: unknown) =>
 /** orchestration-v2/runOutput.ts, `isProviderCommand` */
 const isCommand = (text: string) =>
   /^\/(compact|logout|goal\b.*)$/is.test(text.trim());
+/** The same file, `outputInstructions`, and how ProviderTurnStartService.ts adds them. */
+const promptOf = (text: string, schema: unknown) =>
+  schema
+    ? `${text}\n\n${[
+        "A program reads the result of this turn, not a person.",
+        "When the work is done, call the `t3_submit_output` tool once with `json` set to JSON text matching this JSON Schema:",
+        JSON.stringify(schema),
+        "If you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again.",
+      ].join("\n")}`
+    : text;
 const COMMAND_RESULT =
   "A command cannot be asked for a result. Ask for it in a message.";
 
@@ -117,6 +127,13 @@ const launch = changes((input, caller) => {
       `Provider instance "${instanceId}" is disabled for project ${projectId}.`,
     );
   }
+  const { runtimeModes } = provider;
+  if (runtimeModes && !runtimeModes.includes(asked.runtimeMode)) {
+    return refuse(
+      "invalid_request",
+      `Provider ${instanceId} does not offer runtime mode ${asked.runtimeMode}, so it would run as approval-required. Use one of: ${runtimeModes.join(", ")}.`,
+    );
+  }
   if (!provider.models.some((known) => known.id === model)) {
     return refuse(
       "model_unavailable",
@@ -130,6 +147,7 @@ const launch = changes((input, caller) => {
     status: "running",
     pendingRequests: 0,
     items: [{ type: "user_message", text: asked.message }],
+    prompt: promptOf(asked.message, asked.outputSchema),
     runs: [`run:${id}:1`],
   };
   state.threads.push(thread);
@@ -174,6 +192,7 @@ const send = changes((input, caller) => {
     works && (input.mode === "queue" || Boolean(input.outputSchema));
   if (!works || waits) thread.runs.push(`run:${thread.id}:${messageId}`);
   thread.items.push({ type: "user_message", text });
+  thread.prompt = promptOf(text, input.outputSchema);
   thread.status = "running";
   const success = {
     threadId: thread.id,
