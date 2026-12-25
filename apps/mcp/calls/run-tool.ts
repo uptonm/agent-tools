@@ -49,12 +49,14 @@ export async function runTool(
     return markOutside(await tool.run(input, ownContext(caller)));
   }
   // Tasks hears of what an agent writes into an issue with Linear's own tools.
-  const output = await watched(caller, tool.name, input, () =>
+  const output = await watched(caller, tool.name, input, (made) =>
     toolbox.runsOn === "home-box"
       ? callOnHomeBox(userId, toolbox, tool, input)
       : tool.run(input, {
           ...toolContext(userId, toolbox),
           ...(answer && { answer }),
+          // A new issue's ID, which Tasks wrote down before Linear hears of it.
+          ...(made && { newId: made.id }),
         }),
   );
   return markOutside(output);

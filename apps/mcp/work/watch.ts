@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { ToolError } from "@agent-tools/internal";
 import { noteChange } from "../db/work";
-import { issueOrNone } from "./held";
+import { forgetUnlessThere, issueOrNone } from "./held";
 
 // What `calls` asks around every call of a connector's tool. An agent with
 // Linear's Writes can write a task's words with Linear's own tools, and
@@ -66,24 +68,52 @@ function issueIn(output: unknown): string | undefined {
  * have needed, and never the other way round. The second note is what counts
  * against a yes that the owner gave while the change was on its way. When
  * Linear can't say which issue is meant, the call fails before anything
- * changes.
+ * changes. When the second note fails, Linear has answered already, so that's
+ * logged and the call's answer goes out: the first note stands.
  *
- * A new issue has no ID before Linear made it, so it's noted right after.
+ * Left as it is: the owner says yes after the first note and before Linear
+ * has the change, and the site dies, or the second note fails. Then that yes
+ * stands for words that they didn't see. It takes both in the same moment.
+ *
+ * A new issue gets an ID of our own, which `run` hands to the tool, and its
+ * row is written before Linear hears of it. The usual way to lose an answer
+ * isn't a crash: Linear makes the issue and answers too late. When Linear
+ * refuses, the row goes only if Linear says that it has no such issue.
  */
 export async function watched<Output>(
   { kind, userId, agentId }: Caller,
   tool: string,
   input: unknown,
-  run: () => Promise<Output>,
+  run: (made?: { readonly id: string }) => Promise<Output>,
 ): Promise<Output> {
   const isAgents = kind === "agent" && agentId !== undefined;
   if (!isAgents || !isConfirmed(input)) return run();
   const note = (issueId: string) =>
     noteChange(userId, issueId, agentId, new Date());
+  /** For an issue that's noted already. Linear has answered, so the call did what it did. */
+  const noteAgain = async (issueId: string) => {
+    try {
+      await note(issueId);
+    } catch {
+      console.error("Tasks couldn't note an agent's change a second time.");
+    }
+  };
   if (tool === CREATE) {
-    const output = await run();
+    const id = randomUUID();
+    await note(id);
+    let output: Output;
+    try {
+      output = await run({ id });
+    } catch (error) {
+      if (error instanceof ToolError) await forgetUnlessThere(userId, id);
+      throw error;
+    }
+    // Should the issue ever come back under another ID, that one is noted, and ours was never one.
     const made = issueIn(output);
-    if (made !== undefined) await note(made);
+    if (made !== undefined && made !== id) {
+      await note(made);
+      await forgetUnlessThere(userId, id);
+    }
     return output;
   }
   if (tool !== UPDATE || !writesWords(input)) return run();
@@ -97,9 +127,8 @@ export async function watched<Output>(
     changed = issueIn(output);
     return output;
   } finally {
-    // Both, should Linear ever answer with another issue than it was asked for.
-    for (const id of new Set([issue?.id, changed])) {
-      if (id !== undefined) await note(id);
-    }
+    if (issue) await noteAgain(issue.id);
+    // Should Linear ever answer with another issue than it was asked for.
+    if (changed !== undefined && changed !== issue?.id) await note(changed);
   }
 }

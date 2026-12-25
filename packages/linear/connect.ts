@@ -30,6 +30,8 @@ const keyFields = {
 export interface LinearContext {
   readonly client: LinearClient;
   readonly defaultTeam: string | undefined;
+  /** The ID that a new issue has to get. Undefined when Linear picks it. */
+  readonly newId: string | undefined;
 }
 
 export async function connect(context: ToolContext): Promise<LinearContext> {
@@ -46,5 +48,9 @@ export async function connect(context: ToolContext): Promise<LinearContext> {
       "Linear isn't connected. Connect it on the Connectors page.",
     );
   }
-  return { client: createLinearClient(authorization), defaultTeam };
+  return {
+    client: createLinearClient(authorization),
+    defaultTeam,
+    newId: context.newId,
+  };
 }

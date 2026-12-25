@@ -2,6 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import {
   type Ending,
   endTry,
+  forgetNew,
   type Taker as Holder,
   heldBy,
   knownTasks,
@@ -37,6 +38,23 @@ export async function issueOrNone(userId: string, ref: string) {
   } catch (error) {
     if (error instanceof ToolError && error.code === "not_found") return;
     throw error;
+  }
+}
+
+/**
+ * Linear refused a new issue, so its row goes: but only when Linear says that
+ * it has none. If it can't say, the row stays. It does no harm, and the issue
+ * may be there: the usual way to lose an answer is that Linear makes the
+ * issue and answers too late.
+ */
+export async function forgetUnlessThere(
+  userId: string,
+  id: string,
+): Promise<void> {
+  try {
+    if (!(await issueOrNone(userId, id))) await forgetNew(userId, id);
+  } catch (error) {
+    if (!(error instanceof ToolError)) throw error;
   }
 }
 

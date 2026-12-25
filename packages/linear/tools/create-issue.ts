@@ -45,5 +45,9 @@ export const createIssueTool = defineLinearTool({
   }),
   privateInputs: ["description"],
   action: ({ title, team }) => `create issue "${title}" in team "${team}"`,
-  run: (issue, { client }) => createIssue(client, issue),
+  run: (issue, { client, newId }) =>
+    createIssue(client, {
+      ...issue,
+      ...(newId !== undefined && { id: newId }),
+    }),
 });

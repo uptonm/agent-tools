@@ -28,6 +28,8 @@ const createdSchema = z.object({
 });
 
 interface NewIssue {
+  /** Linear's ID for it, a UUID, when the caller has to know it beforehand. */
+  id?: string;
   title: string;
   team: string;
   description?: string;
@@ -64,6 +66,7 @@ export async function createIssue(client: LinearClient, issue: NewIssue) {
     field: "issueCreate",
     variables: {
       input: {
+        id: issue.id,
         title: issue.title,
         teamId: team.id,
         description: issue.description,

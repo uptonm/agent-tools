@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import {
-  forgetNew,
   heldBy,
   knownTasks,
   NO_NEEDS,
@@ -10,7 +9,7 @@ import {
   UNKNOWN_TASK,
 } from "../db/work";
 import { digestOf } from "./claims";
-import { holderOf, issueOrNone, type Who } from "./held";
+import { forgetUnlessThere, holderOf, issueOrNone, type Who } from "./held";
 import { addIssue, type Place, relate, type TaskIssue } from "./linear";
 import { readNeeds } from "./needs";
 import { noSuchTask, offering } from "./offered";
@@ -24,19 +23,6 @@ import { noSuchTask, offering } from "./offered";
  */
 const placeFor = (who: Who): Place =>
   "agentId" in who ? "backlog" : "unstarted";
-
-/**
- * Linear refused a new issue, so its row goes: but only when Linear says that
- * it has none. If it can't say, the row stays. It does no harm, and the issue
- * may be there.
- */
-async function forgetUnlessThere(userId: string, id: string): Promise<void> {
-  try {
-    if (!(await issueOrNone(userId, id))) await forgetNew(userId, id);
-  } catch (error) {
-    if (!(error instanceof ToolError)) throw error;
-  }
-}
 
 export interface NewTask {
   readonly title: string;

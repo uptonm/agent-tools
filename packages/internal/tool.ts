@@ -35,6 +35,13 @@ export interface ToolContext {
   readonly calledBy?:
     | { readonly agentId: string }
     | { readonly machineId: string };
+  /**
+   * The ID that the one thing this call makes has to get, where the service
+   * lets its caller choose: a UUID. Whoever runs the tool has written it down
+   * before the service hears of it, so it knows what was made even if the
+   * answer never arrives. Left out, the service picks one.
+   */
+  readonly newId?: string;
 }
 
 interface ToolBasics<Input extends z.ZodObject, Context> {

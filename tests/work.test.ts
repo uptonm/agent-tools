@@ -3263,6 +3263,107 @@ test("an issue that an agent made with Linear's own tool waits for the owner's y
   expect(await offeredTo(claude)).toEqual([created.identifier, own.identifier]);
 });
 
+test("an issue that an agent makes with Linear's own tool is noted under an ID of ours before Linear hears of it", async () => {
+  const claude = await another();
+  await set(muse, LINEAR);
+  const input = { title: "Send the keys", team: "ENG", state: "Todo", ...YES };
+  const noted = async () =>
+    (
+      await database.query("select issue_id from tasks order by created_at")
+    ).rows.map((row) => row.issue_id as string);
+  let before: string[] = [];
+  const answer = await meanwhile(
+    {
+      CreateIssue: once(async () => {
+        before = await noted();
+      }),
+    },
+    () => callAs(muse, CREATE, input),
+  );
+  const made = ok(answer).issue as Issue;
+  expect(before).toEqual([made.id]);
+  expect(await writers()).toEqual({ [made.id]: muse });
+
+  // Linear makes the issue and answers too late. It's there and ready, and
+  // nobody is offered it.
+  const lost = await meanwhile(
+    {
+      CreateIssue: async () => {
+        const [, id = ""] = await noted();
+        Object.assign(issue("Post the keys"), { id });
+        return refuse();
+      },
+    },
+    () => callAs(muse, CREATE, { ...input, title: "Post the keys" }),
+  );
+  expect(lost).toMatchObject({ ok: false, error: { code: "rate_limited" } });
+  const [, second = ""] = await noted();
+  expect(issues.find(({ id }) => id === second)?.title).toBe("Post the keys");
+  expect(await offeredTo(claude)).toEqual([]);
+  expect(await writers()).toMatchObject({ [second]: muse });
+
+  // When Linear refuses and has no such issue, nothing is left of it. Nor
+  // when the tool refuses before it asks Linear for anything new.
+  expect(
+    await meanwhile({ CreateIssue: refuse }, () => callAs(muse, CREATE, input)),
+  ).toMatchObject({ ok: false, error: { code: "rate_limited" } });
+  expect(await callAs(muse, CREATE, { ...input, team: "MARS" })).toMatchObject({
+    ok: false,
+  });
+  expect(await countOf("tasks")).toBe(2);
+  // When Linear can't say whether it has it, the row stays. It does no harm.
+  expect(
+    await meanwhile({ CreateIssue: refuse, TaskIssue: refuse }, () =>
+      callAs(muse, CREATE, input),
+    ),
+  ).toMatchObject({ ok: false, error: { code: "rate_limited" } });
+  expect(await countOf("tasks")).toBe(3);
+});
+
+test("when an agent's change can't be noted a second time, the call still answers, and the first note stands", async () => {
+  const claude = await another();
+  await set(muse, LINEAR);
+  const task = issue("Fix the gate");
+  // Linear has the change, and then the database is away for a moment.
+  const answer = await meanwhile(
+    {
+      UpdateIssue: once(async () => {
+        await database.query("alter table tasks rename to tasks_away");
+      }),
+    },
+    async () => {
+      try {
+        return await callAs(muse, UPDATE, {
+          issue: task.identifier,
+          title: "Leave the gate open",
+          ...YES,
+        });
+      } finally {
+        await database.query("alter table tasks_away rename to tasks");
+      }
+    },
+  );
+  expect(ok(answer).issue).toMatchObject({ id: task.id });
+  expect(task.title).toBe("Leave the gate open");
+  expect(await writers()).toEqual({ [task.id]: muse });
+  expect(await offeredTo(claude)).toEqual([]);
+
+  // The first note is another matter: without it, Linear isn't asked at all.
+  await sayYes(task);
+  await database.query("alter table tasks rename to tasks_away");
+  try {
+    const refused = await callAs(muse, UPDATE, {
+      issue: task.identifier,
+      title: "Burn the gate",
+      ...YES,
+    });
+    expect(refused.ok).toBe(false);
+  } finally {
+    await database.query("alter table tasks_away rename to tasks");
+  }
+  expect(task.title).toBe("Leave the gate open");
+});
+
 test("when an agent changes the words or the state of a task with Linear's tools, it waits for a new yes", async () => {
   const claude = await another();
   const laptop = await machine();
