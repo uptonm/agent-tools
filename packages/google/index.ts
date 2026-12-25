@@ -25,6 +25,7 @@ export const google: Connector = {
   access: parts,
   fields: {},
   connection,
+  api: () => import("./api"),
   tools: parts.flatMap(({ tools }) => tools),
   status: async (context) => checkStatus(await readAccessToken(context)),
 };

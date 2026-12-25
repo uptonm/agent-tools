@@ -22,7 +22,22 @@ if (address.protocol !== "https:" || address.username || address.password) {
 const response = await fetch(address, { signal: AbortSignal.timeout(30_000) });
 if (!response.ok)
   throw new Error(`The description returned ${response.status}.`);
-const source = await response.text();
+let source = await response.text();
+if (service === "google") {
+  const rest = [
+    "https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest",
+    "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
+    "https://www.googleapis.com/discovery/v1/apis/docs/v1/rest",
+    "https://www.googleapis.com/discovery/v1/apis/sheets/v4/rest",
+  ];
+  const documents = [JSON.parse(source)];
+  for (const url of rest) {
+    const next = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!next.ok) throw new Error(`The description returned ${next.status}.`);
+    documents.push(JSON.parse(await next.text()));
+  }
+  source = JSON.stringify({ documents });
+}
 
 const file = (name: string) => Bun.file(join(folder, `${name}.json`));
 const savedCalls = (await file("calls").exists())
