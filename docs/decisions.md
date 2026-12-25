@@ -8,7 +8,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ### The aim
 
-- **The queue builds the rest of the roadmap.** "I honestly want to get to a state where you aren't even picking up tasks. I want us to build this queue system so that all the pending work on the roadmap gets part of the queue, and we'll just use T3 to dispatch jobs. … our conversation will just be us talking, writing specs, fine tuning, grilling them, getting them ready, cutting linear issues, and having the orchestration queue automatically pick them up and building them." So only what the queue needs is built by hand. Linear's order is then the order of the work.
+- **The queue builds the rest of the roadmap.** "I honestly want to get to a state where you aren't even picking up tasks. I want us to build this queue system so that all the pending work on the roadmap gets part of the queue, and we'll just use T3 to dispatch jobs. … our conversation will just be us talking, writing specs, fine tuning, grilling them, getting them ready, cutting linear issues, and having the orchestration queue automatically pick them up and building them." So only what the queue needs is built by hand. Linear's order is then the order of the work. What has no design yet is an idea first: see below.
 - **What this is:** "a highly adaptable connector system and hub for agents, and more specifically a software factory". It's as much an assistant for his day: "The whole goal of this system is to make my life easier."
 - **Why specs, skills and artifacts are our own, though plain files could do it:** "The whole goal of building our own system around it is so that we can mold it to what I want over time. On day one, it's probably going to be at parallel or less powerful than what we get for free, but it'll be consistent across multiple agent interfaces, and we can shape it into exactly what I need." So these parts start thin, on top of files in a repo, with one page and one way in for every agent. What's more than that waits until he misses it.
 - **A queue of work that never stands still.** "I'd much rather have a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." Few workers that never stop, not many at once.
@@ -27,7 +27,9 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **The queue only takes tasks from the Linear projects that he picks.**
 - **Inside a plan that he approved, a task that a worker of the same plan adds may start.** Anything else that an agent adds waits for his yes. Claude's pick, so that there's no third exception to the rule below about getting more through another.
 - **When a model is out of usage, the next one in his order takes over.** When all are out, the queue goes on at the first reset. This replaced "Agent Tools never switches by itself". Never several accounts of one provider.
-- **He hears about it when the queue runs low,** as a Task, because he's the one who can fill it. Claude's pick.
+- **An idea is a task that isn't ready to be built.** "I would view that as a roadmap item that is not ready to be built yet. … maybe we should have a task type that is that. It's like an idea." It's a label in Linear, in Backlog. It becomes work when he has talked it through, the spec says it, and he said yes.
+- **The queue never starts an idea,** also when somebody marks it as ready by mistake. That's one check in `queue`, and the only code for it. Claude's pick.
+- **He hears about it when the queue runs low,** as a Task, because he's the one who can fill it. It may name the ideas, so he can pick one to talk through, but only if that costs nothing extra. Claude's picks.
 - **His yes to a plan is the only one.** Once agents on machines have their own sign-ins and T3 Code's machine is checked, its tasks start by themselves, in Linear's order. Until then, one press starts a plan.
 - **When T3 Code was off, a schedule's missed times become one run.** Claude's pick.
 
@@ -68,13 +70,14 @@ One line for each decision, the newest day first. His own words are in quotes. A
 ### Runners, Review Gate and Events
 
 - **All builds of private repos are meant to run on Boris,** each in a fresh machine. iOS builds stay on GitHub's Macs for now.
-- **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. GitHub's free minutes are enough for one or two updates a day. A queue that never stands still needs more, so this has to be decided before it runs around the clock.
+- **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. The queue doesn't have to wait for it, because updates can go live without GitHub's minutes: see [How we work](#how-we-work). Runners are the better answer once the queue runs a lot. Tests then get a machine of their own, and don't share memory with the workers.
 - **The code reviewer is built on GitHub, Linear and T3 Code together.** Its simplest piece comes with the first full loop: a second model reads each change before it's merged, and a merge that breaks the site gets taken back by itself. Moving that up is Claude's pick.
 - **Webhooks are the way for events in the long run.** Looking every 15 minutes comes first and stays as a safety net.
 
 ### How we work
 
 - **Merge and deploy without asking him,** when tests and reviews pass. "Just keep merging as you go."
+- **When GitHub's minutes are used up, updates go live from our own machine.** He wants to be sure that the minutes never block us. Until then, GitHub does it. The same tests run first, on exactly the commit that goes live, and the order is the same as in CI. One update at a time. The site and the CLI go out together: "rather than pushing out deploys to the Vercel app that don't actually have the associated CLI build, we are going to just manually build the CLI if we need to." So when an update changes the CLI, its release is built before the site is deployed, and published right after. If it can't be built, the site isn't deployed either. [The README](../README.md#when-githubs-minutes-are-used-up) has the steps. There's no script for it until it was done twice. The other rules are Claude's pick.
 - **Everything is tracked in Linear,** always, and written down here.
 - **These still wait for him:** money, new terms, new keys, DNS, deleting his data, and weakening a security check.
 - **Secrets of the site are set for all environments.** "all secrets should be for all environments tho". Clerk's keys are the exception, because the production ones only work there.

@@ -1,6 +1,6 @@
 # Memory
 
-**Not built yet.** This is the plan. It comes last, and starts thinner than this: see [the roadmap](../roadmap.md).
+**Not built yet, and an idea for now.** It starts thinner than this, and Mike hasn't agreed to what's left: see [the roadmap](../roadmap.md#ideas).
 
 What all your agents know, whichever app they come from. One page with two halves. On a phone, it's under More.
 

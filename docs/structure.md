@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 7 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Six steps by hand, each as small as it's useful. The queue builds the rest. Mike uses one before the next is settled.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Six steps by hand, each as small as it's useful. The queue builds the rest. Mike uses one before the next is settled.
 
 ## Rules
 
@@ -36,6 +36,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
 | `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
 | `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
+| `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
 | `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
 | `notes`      | Keeps facts: who may read one, and when it ends                                          | Memory            | nothing                                                      |
@@ -157,7 +158,7 @@ The settings of a new part need no migration: they have a name of their own in t
 
 ## Order
 
-What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them.**
+What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
 
 |     | Step                                       | What goes live                                                                                                         | Who builds it                  |
 | --- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -168,10 +169,11 @@ What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and 
 | 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities, the lead           |
 | 6   | The press goes away                        | A yes to a plan starts its tasks, in Linear's order                                                                    | Tasks                          |
 
-- **Each thread finishes what's in these six and starts nothing else.** Whatever it would do next is an issue in Linear, for the queue.
+- **Each thread finishes what's in these six and starts nothing else.** Whatever it would do next is an issue in Linear: for the queue when it's clear, and otherwise an idea.
 - **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
 - **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
 - **Until step 6, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5, which is why 5 comes first. The worker gets the text he saw, and not a link to look it up.
+- **The queue never starts an idea,** also when somebody marks it as ready by mistake. That's one check in `queue`, and the only code for it.
 - **What a worker adds inside its own plan may start,** when he has approved that plan. Anything else that an agent adds waits for his yes. So `queue` notes which run added a task.
 - **His answer reaches a worker through `write`.** It goes to the run that asked, and nowhere else. An agent that could name any thread could have his words sent to one that may do more than itself.
 - **When a worker's request ends after 24 hours,** the task waits for Mike, and that's no failed try.
@@ -200,13 +202,13 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 
 ## Going live
 
-- **GitHub's minutes are the limit.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
+- **GitHub's minutes are what runs short first.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
 - **Never test the same files twice.** When `main` gets exactly the files that the pull request was tested with, the second run adds nothing. It then only has to look that up, build and deploy. That brings a pull request down to about 25 minutes, which is 80 a month. When `main` has moved since, everything runs again, as today.
 - **Leaving out tests that a change doesn't touch isn't worth it.** Then `main` would have to run everything after the merge, so it saves no more, and a mistake shows up after the merge instead of before it.
 - **Several finished tasks go up in one pull request.** That's what saves the most. The queue collects them on one branch, with one commit for each. They stay apart on `main` too, so one can be taken back alone.
 - **A change that only touches a spec runs nothing** on `main`. The next pull request checks it with everything else.
 - **Everything else goes to a branch without a pull request.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here first, so GitHub's rarely find something new.
-- **In December, what's left is for steps 1 and 2,** in as few updates as make sense, with enough kept for one repair. A queue that never stands still needs more than 2,000 a month: see UPT-163.
+- **In December, what's left is for steps 1 and 2,** in as few updates as make sense, with enough kept for one repair. When they're used up, updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up).
 - **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
 - **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
