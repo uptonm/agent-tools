@@ -10,7 +10,8 @@ Go through the list from top to bottom. You can stop after any step: what you've
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
 8. [Connect agents](#agents), such as Muse, Claude and ChatGPT
-9. [Check and clean up](#check-and-clean-up)
+9. [Turn on notifications](#notifications)
+10. [Check and clean up](#check-and-clean-up)
 
 At the end is [Home Connection by hand](#home-connection-by-hand), for a machine that the command can't handle.
 
@@ -724,6 +725,17 @@ An agent that may use more than 50 tools gets two instead: one that finds the ri
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
 A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with a preset.
+
+## Notifications
+
+The site can tell your phone or computer when something waits for you. Open https://tools.uptonm.dev/notifications on each one and turn it on there. An iPhone or iPad needs the site on its Home Screen first, and the page says how.
+
+Two settings of the Vercel project make this work. Both are set already, for all environments:
+
+- `WEB_PUSH_PUBLIC_KEY` is what a device gets when you turn notifications on. From then on, it only takes the ones that belong to this key. It isn't secret.
+- `WEB_PUSH_PRIVATE_KEY` is the other half, and signs each notification. It's secret: whoever has it and knows a device's address could send one in the site's name. Vercel doesn't show it again, and there's no copy.
+
+Leave them as they are, unless the private one got out. **If you replace them, every device has to turn notifications off and on again,** and gets none until then. Always replace both together. With only one, or two that don't belong together, the deploy stops. [README.md](../README.md#set-up-the-real-thing) has the command that makes a pair.
 
 ## Check and clean up
 
