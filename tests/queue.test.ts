@@ -2635,6 +2635,58 @@ test("a run's agent can report with the same sign-in after its machine is guarde
   });
 });
 
+test("an approved report of Unnamed on a guarded machine arrives, and the run is Unnamed's", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const asked = await call(REPORT, fine(run));
+  expect(errorOf(asked)).toBe("approval_required");
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId: null,
+    state: "works",
+  });
+  expect(await approveIt(asked.error.request)).toBe("done");
+  expect(await app.findRun(OWNER, run)).toMatchObject({
+    agentId,
+    state: "done",
+  });
+});
+
+test("an approved task that Unnamed adds on a guarded machine arrives, and the run is Unnamed's", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(task);
+  const { call, agentId } = await unnamed("ask");
+  const more = {
+    run,
+    title: "Oil the hinge",
+    description: "It squeaks.",
+  };
+  const asked = await call(ADD, more);
+  expect(errorOf(asked)).toBe("approval_required");
+  if (asked.ok || !asked.error.request) throw new Error("It didn't ask.");
+  expect(issues.some(({ title }) => title === more.title)).toBe(false);
+  expect(await approveIt(asked.error.request)).toBe("done");
+  expect(issues.some(({ title }) => title === more.title)).toBe(true);
+  expect(await app.findRun(OWNER, run)).toMatchObject({ agentId });
+});
+
+test("an approved call of an agent that came in through a connector is still refused for a run", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const before = await runOf(task);
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "ask"));
+  const asked = await asMuse(REPORT, fine(before.id));
+  expect(errorOf(asked)).toBe("approval_required");
+  const message = asked.ok ? "" : asked.error.message;
+  const [, request = ""] = message.match(/request "([^"]+)"/) ?? [];
+  if (!request) throw new Error("It didn't ask.");
+  expect(await approveIt(request)).toBe("done");
+  expect(await app.findRun(OWNER, before.id)).toEqual(before);
+});
+
 test("a run's agent does not replace the owner's right to report", async () => {
   const task = issue("Fix the gate");
   expect(await startPlan()).toBe("done");

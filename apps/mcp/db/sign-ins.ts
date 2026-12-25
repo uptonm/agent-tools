@@ -36,7 +36,7 @@ const CLI_PLACE = "the CLI on ";
 /**
  * What a sign-in is called that was the owner's own, and its agent with it:
  * every call without a name, on a machine where no sign-in counts as the owner
- * any more. No agent can ask for this name, because it has a capital letter.
+ * any more. No agent can ask for this name: `agentNameSchema` refuses it.
  */
 export const UNNAMED = "Unnamed";
 
@@ -338,6 +338,17 @@ export async function findSignIn(token: string, which: Was) {
     .select()
     .from(agentSignIns)
     .where(and(eq(agentSignIns.tokenHash, hashOf(token)), was(which)));
+  return signIn;
+}
+
+/** One sign-in of this agent, if it signed in with the CLI. Undefined for an agent of Clerk's. */
+export async function findSignInOf(userId: string, agentId: string) {
+  const [signIn] = await db()
+    .select()
+    .from(agentSignIns)
+    .where(
+      and(eq(agentSignIns.userId, userId), eq(agentSignIns.agentId, agentId)),
+    );
   return signIn;
 }
 

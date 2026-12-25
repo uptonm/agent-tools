@@ -56,6 +56,7 @@ import { forgetSeparateOn } from "./separate";
 import {
   type AskedSignIn,
   findSignIn,
+  findSignInOf,
   findUnnamedWith,
   forgetAskedWith,
   forgetIfOut,
@@ -267,6 +268,30 @@ export async function findAgent(
     isPaused: pausedSince !== null,
     permissions: permissions ?? NOTHING,
     toolList: agent.toolList,
+  };
+}
+
+/**
+ * The same, with its machine when the database has a CLI sign-in for it.
+ * Nothing that a request claims goes in: only what was saved when it signed in.
+ */
+export async function findAgentToCarryOut(
+  userId: string,
+  agentId: string,
+): Promise<AgentCaller | undefined> {
+  const caller = await findAgent(userId, agentId);
+  if (!caller) return undefined;
+  const signIn = await findSignInOf(userId, agentId);
+  if (!signIn) return caller;
+  const { machineName: name, runsAs, name: agentName } = signIn;
+  return {
+    ...caller,
+    machine: {
+      name,
+      runsAs,
+      agentName,
+      isUnnamed: signIn.fromMachineId !== null,
+    },
   };
 }
 
