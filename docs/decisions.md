@@ -36,6 +36,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **Workers run on two entries of their own in his T3 Code,** one for Claude and one for Codex, without what's connected to his accounts there, such as Gmail. He said yes to adding them, and to two short threads that try them. No task of ours needs his mail or his files, and a worker that something misled shouldn't have them. His own entries and threads stay as they are. It's no wall: our CLI on that machine still counts as him. That workers go without them is Claude's pick.
 - **There will be a test account on tools.uptonm.dev,** with made-up data and nothing of his connected, so that workers can check an update on the real site themselves. He said yes to it, and that covers one user and no more. It must never reach anything of his. How it's done isn't decided yet.
 - **When something needs him and he isn't there, it waits, and the work goes on with something else.** "if you need me for either you should punt and keep working for now".
+- **He wants a connector for Clerk.** "Can we make a clerk connector btw". It's an idea until he has said yes to the text of its spec. Clerk's key can sign in as any user, and his sign-in there is what protects all approvals, so the spec comes before any code. That's Claude's pick.
 
 ## December 24, 2026
 

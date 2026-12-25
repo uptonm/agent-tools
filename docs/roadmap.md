@@ -82,6 +82,7 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
 - **Let an agent make a Cloudflare service token,** whose secret Cloudflare shows only once:
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
+- **A connector for Clerk.** Its spec is being written. Clerk's key can sign in as any user, and Mike's sign-in there is what protects all approvals. So the spec has to say how no agent gets near that.
 - **A design tool on Boris,** so that agents design with our own kit: [OpenDesign](research/open-design.md), as it is and without a fork.
 - **A computer of their own for workers,** for what has no API: [computer use](research/computer-use.md), after the security check of T3 Code's machine.
 
