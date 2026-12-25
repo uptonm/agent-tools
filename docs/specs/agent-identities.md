@@ -38,7 +38,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 **You pick the GitHub repos that Agent Tools gets to,** with a switch for each on GitHub's page under Connectors. That counts for everybody alike: every agent, your machines, Specs and Tasks. What one agent may do in them is still its two columns.
 
 - **A repo is off until you turn it on,** also one that's new on GitHub. With none on, nothing on GitHub can be read or changed. No list never means all of them.
-- **Some were on from the start,** when these switches came: the repos where you had approved a spec, and those of the projects in your queue. Those were in use already. All others started off.
+- **Some were on from the start,** when these switches came: the repos where you had approved a spec, and those of the projects in your queue. Those were in use already. All others started off, and so did one that GitHub didn't show any more.
 - **Each key that we ask GitHub for only opens the repos that are on,** and one for a change only the repo that it's about. So GitHub itself refuses the others. A public repo of yours is the exception, because GitHub shows it to everybody: Agent Tools refuses it by itself while it's off.
 - **Public repos of other people can be read,** as on GitHub without a sign-in. They can't be changed.
 - **What's off is refused with the name of that page.** It sounds the same for a repo that isn't there, so nobody finds out by asking what else you have.

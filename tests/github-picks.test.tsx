@@ -446,16 +446,22 @@ test("the repos with an approved spec or a project in the queue stay on, and all
             [5, "octo/twice"],
             [6, "octo/twice"],
             [7, "octo/queued.old"],
+            [9, "octo/gone-approved"],
+            [10, "octo/gone-queued"],
           ]) {
             await old.query(
               "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) values ($1, 'docs/specs', $2, $3, 'main', false)",
               [user, repo, name],
             );
           }
+          await old.query(
+            "update repo_folders set gone_since = now() where repo_id in (9, 10)",
+          );
           for (const [repo, path, approved] of [
             [1, "docs/specs/a.md", "a"],
             [1, "docs/specs/b.md", "b"],
             [2, "docs/specs/a.md", null],
+            [9, "docs/specs/a.md", "a"],
           ]) {
             await old.query(
               "insert into repo_texts (user_id, folder, repo_id, path, blob, approved_blob, encrypted_about) values ($1, 'docs/specs', $2, $3, 'x', $4, 'x')",
@@ -465,7 +471,7 @@ test("the repos with an approved spec or a project in the queue stay on, and all
           // Two projects in one repo, one in a repo with an approved spec, and three that nobody can be sure of.
           const picked = [
             ...["Octo/queued", "OCTO/queued", "octo/approved", "octo/twice"],
-            ...["octo/never-read", "octo/not-mine"],
+            ...["octo/never-read", "octo/not-mine", "octo/gone-queued"],
           ].map((repo) => ({
             id: repo,
             name: repo,
