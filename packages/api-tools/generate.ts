@@ -1,0 +1,232 @@
+import { createHash } from "node:crypto";
+import type { Tool } from "@agent-tools/internal";
+import type { ApiCall, ApiConfig, ApiRead } from "@agent-tools/internal/api";
+import { classify, routeKey, safeRead } from "./classify";
+import { type Operation, readOpenApi } from "./read/openapi";
+
+export interface Description {
+  readonly url: string;
+  readonly version: string;
+  readonly date: string;
+  readonly hash: string;
+  readonly update: number;
+}
+
+export interface Previous {
+  readonly calls: readonly ApiCall[];
+  readonly names: Readonly<Record<string, string>>;
+  readonly description: Description;
+}
+
+export const hashOf = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+function nameFor(service: string, op: Operation, taken: Set<string>) {
+  const base = `${service}_api_${op.id
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/_+$/, "")}`;
+  const name =
+    base.length > 100 || taken.has(base)
+      ? `${base.slice(0, 91)}_${hashOf(routeKey(op)).slice(0, 8)}`
+      : base;
+  if (taken.has(name)) throw new Error(`API name is already used: ${name}`);
+  taken.add(name);
+  return name;
+}
+
+/** Parts of a change that the owner has to approve again. */
+function matters(next: ApiCall, old: ApiCall): boolean {
+  const policy = ({
+    effect,
+    careful,
+    group,
+    needs,
+    alternatives,
+    inputs,
+  }: ApiCall) =>
+    JSON.stringify([
+      effect,
+      careful,
+      group,
+      needs,
+      alternatives,
+      inputs.map(({ name, at }) => `${at}:${name}`).sort(),
+    ]);
+  return (
+    policy(next) !== policy(old) ||
+    old.leavesOut.some((name) => !next.leavesOut.includes(name))
+  );
+}
+
+const suffix = (path: string) => path.split("/").filter(Boolean).join(" / ");
+const uniqueDescriptions = (calls: ApiCall[]) => {
+  const seen = new Map<string, number>();
+  for (const { title } of calls) seen.set(title, (seen.get(title) ?? 0) + 1);
+  return calls.map((call) =>
+    seen.get(call.title) === 1
+      ? call
+      : { ...call, title: `${call.title} (${suffix(call.path)})` },
+  );
+};
+
+function previewOf(op: Operation): ApiRead {
+  const { inputs, leavesOut, needs, alternatives } = op;
+  return { inputs, leavesOut, needs, ...(alternatives && { alternatives }) };
+}
+
+export function generate(
+  service: string,
+  config: ApiConfig,
+  source: string,
+  date: string,
+  {
+    previous,
+    update = false,
+    handmade = [],
+  }: {
+    previous?: Previous;
+    update?: boolean;
+    handmade?: readonly Tool[];
+  } = {},
+) {
+  const hash = hashOf(source);
+  if (previous && !update && previous.description.hash !== hash) {
+    throw new Error("The description changed. Run with --update.");
+  }
+  const revision = (previous?.description.update ?? 0) + 1;
+
+  const { version, operations } = readOpenApi(source);
+  const history = new Map(
+    previous?.calls.map((call) => [routeKey(call), call]),
+  );
+  const names = { ...previous?.names };
+  const taken = new Set(Object.values(names));
+  const groups = new Map(config.groups.map((group) => [group.name, group]));
+  const ours = new Map(
+    config.ours.map((entry) => [routeKey(entry), entry.tools]),
+  );
+  const ownTools = new Map(handmade.map((tool) => [tool.name, tool]));
+  const cases = operations.map((op) => {
+    const group = config.group(op, op.tags);
+    const words = groups.get(group);
+    if (!words || !group.startsWith(`${service}/`))
+      throw new Error(`No group for ${routeKey(op)}.`);
+    return {
+      op,
+      group,
+      ...classify(op, words.careful),
+      never: config.never(op),
+    };
+  });
+  const reads = new Map(
+    cases
+      .filter(
+        ({ op, effect, never }) =>
+          op.method === "GET" && effect === "read" && !never,
+      )
+      .map(({ op }) => [op.path, op]),
+  );
+  const omitted: string[] = [];
+  const calls = cases.flatMap(
+    ({ op, group, title, effect, careful, never }): ApiCall[] => {
+      const key = routeKey(op);
+      const covered = ours.get(key);
+      for (const name of covered ?? []) {
+        const hand = ownTools.get(name);
+        if (!hand) continue;
+        if (
+          (hand.effect !== "read" && effect === "read") ||
+          (hand.careful && (!careful || careful === "Not checked by hand"))
+        ) {
+          throw new Error(`${key} has weaker classification than ${name}.`);
+        }
+      }
+      if (never || covered) {
+        omitted.push(
+          `${key} — ${never ?? `already made by ${covered?.join(", ")}`}`,
+        );
+        return [];
+      }
+      names[key] ??= nameFor(service, op, taken);
+      const name = names[key];
+      const before = reads.get(op.path);
+      const {
+        method,
+        path,
+        inputs,
+        leavesOut,
+        old,
+        needs,
+        alternatives,
+        media,
+      } = op;
+      const call: ApiCall = {
+        name,
+        method,
+        path,
+        title,
+        description: op.description.slice(0, 300),
+        effect,
+        careful,
+        group,
+        since: revision,
+        inputs,
+        leavesOut,
+        needs,
+        showsNow: before !== undefined,
+        old,
+        ...(alternatives && { alternatives }),
+        ...(media && { media }),
+        ...(before && effect !== "read" && { before: previewOf(before) }),
+      };
+      const last = history.get(key);
+      return [
+        {
+          ...call,
+          since: last && !matters(call, last) ? last.since : revision,
+        },
+      ];
+    },
+  );
+  const sorted = uniqueDescriptions(calls).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const added = sorted.filter((call) => !history.has(routeKey(call)));
+  const changed = sorted.filter(
+    (call) =>
+      history.has(routeKey(call)) &&
+      history.get(routeKey(call))?.since !== call.since,
+  );
+  const current = new Set(sorted.map(routeKey));
+  const removed = [...history.keys()].filter((key) => !current.has(key));
+  const isSame =
+    previous?.description.hash === hash &&
+    !added.length &&
+    !changed.length &&
+    !removed.length;
+  if (previous && !isSame && !update)
+    throw new Error("The calls changed. Run with --update.");
+  const description = isSame
+    ? previous.description
+    : { url: config.url, version, date, hash, update: revision };
+  return {
+    calls: sorted,
+    names,
+    description,
+    added,
+    changed,
+    removed,
+    omitted,
+    readPosts: sorted
+      .filter((call) => call.method === "POST" && call.effect === "read")
+      .map(routeKey),
+    writeGets: sorted
+      .filter((call) => safeRead(call) && call.effect !== "read")
+      .map(routeKey),
+    makesKeys: sorted
+      .filter((call) => call.careful === "Makes a key")
+      .map(routeKey),
+  };
+}

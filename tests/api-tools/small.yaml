@@ -1,0 +1,94 @@
+openapi: 3.0.3
+info:
+  title: Test service
+  version: "1"
+paths:
+  /things/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getThing
+      summary: Gets a thing
+      responses:
+        "200":
+          description: A thing
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Thing" }
+    patch:
+      operationId: changeThing
+      summary: Change a thing
+      security: [{ oauth: [change] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                values:
+                  type: array
+                  items: { type: object }
+                backupCode: { type: string }
+              required: [values]
+      responses:
+        "200": { description: Done }
+  /events/query:
+    post:
+      operationId: queryEvents
+      summary: Query events
+      responses:
+        "200": { description: Found }
+  /invoices:
+    get:
+      operationId: runBilling
+      summary: Run billing
+      responses:
+        "200": { description: Done }
+  /sessions/token:
+    post:
+      operationId: makeSessionKey
+      summary: Make a session key
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { token: { type: string } } }
+  /login:
+    post:
+      operationId: login
+      summary: Sign in
+      responses:
+        "200": { description: Done }
+  /ours:
+    get:
+      operationId: getOurs
+      summary: Get ours
+      responses:
+        "200": { description: Ours }
+  /long:
+    get:
+      operationId: AReallyLongNameThatWouldOtherwiseExceedTheLengthLimitForAnApiToolAtOneHundredCharactersAndNeedsToBeShortened
+      summary: Look
+      deprecated: true
+      responses:
+        "200": { description: Fine }
+components:
+  schemas:
+    Thing:
+      type: object
+      properties:
+        foo:
+          type: object
+          properties:
+            privateValue: { type: string, x-sensitive: true }
+            anotherValue: { type: string, format: password }
+            thirdValue: { type: string, writeOnly: true }
+            pageToken: { type: string }
+        nested:
+          type: array
+          items: { $ref: "#/components/schemas/Thing" }

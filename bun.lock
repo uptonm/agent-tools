@@ -5,6 +5,7 @@
     "": {
       "name": "agent-tools",
       "devDependencies": {
+        "@agent-tools/api-tools": "workspace:*",
         "@agent-tools/catalog": "workspace:*",
         "@biomejs/biome": "2.6.12",
         "@types/bun": "1.5.0",
@@ -24,6 +25,7 @@
     "apps/mcp": {
       "name": "@agent-tools/mcp",
       "dependencies": {
+        "@agent-tools/api-tools": "workspace:*",
         "@agent-tools/catalog": "workspace:*",
         "@agent-tools/cloudflare": "workspace:*",
         "@agent-tools/design-kit": "workspace:*",
@@ -48,6 +50,13 @@
         "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "drizzle-kit": "0.31.11",
+      },
+    },
+    "packages/api-tools": {
+      "name": "@agent-tools/api-tools",
+      "dependencies": {
+        "@agent-tools/internal": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/assistant": {
@@ -249,6 +258,8 @@
     },
   },
   "packages": {
+    "@agent-tools/api-tools": ["@agent-tools/api-tools@workspace:packages/api-tools"],
+
     "@agent-tools/assistant": ["@agent-tools/assistant@workspace:packages/assistant"],
 
     "@agent-tools/beszel": ["@agent-tools/beszel@workspace:packages/beszel"],

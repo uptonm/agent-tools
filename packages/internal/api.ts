@@ -1,0 +1,88 @@
+import type { ToolContext, ToolEffect } from "./tool";
+
+export type ApiMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type ApiInputType =
+  "string" | "number" | "integer" | "boolean" | "array" | "object";
+export type ApiMedia =
+  | "application/json"
+  | "application/x-www-form-urlencoded"
+  | "image/jpeg"
+  | "text/plain";
+
+export interface ApiInput {
+  readonly name: string;
+  readonly at: "path" | "query" | "body";
+  readonly type: ApiInputType;
+  readonly required: boolean;
+  readonly description: string;
+  readonly secret: boolean;
+  readonly choices?: readonly string[];
+  readonly items?: ApiInputType;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly maximumLength?: number;
+  readonly whole?: true;
+}
+
+export interface ApiRoute {
+  readonly method: ApiMethod;
+  readonly path: string;
+}
+
+export interface ApiRead {
+  readonly inputs: readonly ApiInput[];
+  readonly leavesOut: readonly string[];
+  readonly needs: readonly string[];
+  readonly alternatives?: readonly (readonly string[])[];
+}
+
+export interface ApiCall extends ApiRoute, ApiRead {
+  readonly name: string;
+  readonly title: string;
+  readonly description: string;
+  readonly effect: ToolEffect;
+  readonly careful: string | false;
+  readonly group: string;
+  readonly since: number;
+  readonly showsNow: boolean;
+  readonly old: boolean;
+  readonly media?: ApiMedia;
+  readonly before?: ApiRead;
+}
+
+export interface ApiRequest extends ApiRoute {
+  readonly query: URLSearchParams;
+  readonly body?: string;
+  readonly media?: ApiMedia;
+}
+
+export interface ApiReply {
+  readonly response: Response;
+  /** Values from this connection that must never appear in anything we show. */
+  readonly secrets?: readonly string[];
+}
+
+export interface ApiGroup {
+  readonly name: string;
+  readonly label: string;
+  readonly careful?: string;
+  readonly note?: string;
+}
+
+export interface ApiConfig {
+  readonly url: string;
+  readonly groups: readonly ApiGroup[];
+  group(route: ApiRoute, tags: readonly string[]): string;
+  never(route: ApiRoute): string | undefined;
+  readonly ours: readonly (ApiRoute & { readonly tools: readonly string[] })[];
+}
+
+export interface ApiConnector {
+  readonly calls: readonly ApiCall[];
+  readonly config: ApiConfig;
+  readonly update: number;
+  readonly scopes?: readonly string[];
+  send(request: ApiRequest, context: ToolContext): Promise<ApiReply>;
+  own?(request: ApiRequest, context: ToolContext): Promise<boolean>;
+  secretField?(path: string, name: string): boolean;
+}

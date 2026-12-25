@@ -1,0 +1,70 @@
+import { expect, test } from "bun:test";
+import { generate } from "@agent-tools/api-tools/generate";
+import { config, source } from "./api-tools/fixture";
+
+const date = "2026-12-25";
+
+test("one line per call, with the documented inputs, classifications, rights and secret fields", () => {
+  const { calls, omitted, readPosts, writeGets, makesKeys } = generate(
+    "test",
+    config,
+    source,
+    date,
+  );
+  const withName = (name: string) =>
+    calls.find((call) => call.name === `test_api_${name}`);
+  expect(omitted).toEqual([
+    "POST /login — sign-in",
+    "GET /ours — already made by test_get_ours",
+  ]);
+  expect(readPosts).toEqual(["POST /events/query"]);
+  expect(writeGets).toEqual(["GET /invoices"]);
+  expect(makesKeys).toEqual(["POST /sessions/token"]);
+  expect(calls.find(({ old }) => old)?.name.length).toBe(100);
+  expect(withName("get_thing")).toMatchObject({
+    title: "Get a thing",
+    leavesOut: ["anotherValue", "privateValue", "thirdValue"],
+  });
+  expect(withName("change_thing")).toMatchObject({
+    effect: "destructive",
+    careful: "Changes test data",
+    showsNow: true,
+    needs: ["change"],
+    inputs: [
+      { name: "id", at: "path", required: true },
+      { name: "values", at: "body", required: true, type: "array" },
+      { name: "backupCode", at: "body", required: false, secret: true },
+    ],
+  });
+  expect(() =>
+    generate("test", { ...config, group: () => "" }, source, date),
+  ).toThrow("No group");
+});
+
+test("a rerun is stable and changing a call keeps its name but invalidates old permission", () => {
+  const first = generate("test", config, source, date);
+  const second = generate("test", config, source, "2026-12-26", {
+    previous: first,
+  });
+  expect(second.calls).toEqual(first.calls);
+  expect(second.names).toEqual(first.names);
+  expect(second.description).toEqual(first.description);
+  const next = source
+    .replace("getThing", "renamedThing")
+    .replace("Change a thing", "Delete a thing")
+    .replace("[change]", "[change, inspect]");
+  expect(() =>
+    generate("test", config, next, date, { previous: first }),
+  ).toThrow("--update");
+  const updated = generate("test", config, next, date, {
+    previous: first,
+    update: true,
+  });
+  expect(updated.names).toEqual(first.names);
+  expect(updated.changed.map(({ name, since }) => [name, since])).toEqual([
+    ["test_api_change_thing", 2],
+  ]);
+  expect(
+    updated.calls.find(({ name }) => name === "test_api_get_thing")?.since,
+  ).toBe(1);
+});
