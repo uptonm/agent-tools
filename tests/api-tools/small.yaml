@@ -93,6 +93,39 @@ paths:
       operationId: issueBatchCreate
       responses:
         "200": { description: Created }
+  /users/{user_id}:
+    parameters:
+      - in: path
+        name: user_id
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getUser
+      summary: Get a user
+      responses:
+        "200": { description: A user }
+  /users/@me:
+    get:
+      operationId: getMe
+      summary: Get the current user
+      responses:
+        "200": { description: The current user }
+  /users/me:
+    get:
+      operationId: getNamedMe
+      summary: Get the user named me
+      responses:
+        "200": { description: That user }
+  /token:
+    get:
+      operationId: getToken
+      summary: Get a token
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { result: { type: string } } }
 components:
   schemas:
     Thing:

@@ -5,7 +5,7 @@ import type {
   ApiRequest,
   ApiRoute,
 } from "@agent-tools/internal/api";
-import { postRead, safeRead } from "./classify";
+import { postRead, routeShape, safeRead } from "./classify";
 import { requestValue } from "./input";
 
 const variable = /^\{([a-zA-Z0-9_.-]+)\}$/;
@@ -18,20 +18,35 @@ function invalidPath(): never {
   );
 }
 
+const decoded = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const sameRoute = (left: ApiRoute, right: ApiRoute) =>
+  routeShape(left) === routeShape(right);
+
 function checkPath(
   template: string,
-  path: string,
+  given: string,
   api: ApiConnector,
   method: ApiRoute["method"],
 ) {
-  const target = segmentsOf(path);
+  const target = segmentsOf(given).map((part) => part.toLowerCase());
+  const current = segmentsOf(template);
   const alsoMatches = (route: ApiRoute) => {
-    if (route.method !== method || route.path === template) return false;
+    if (route.method !== method || sameRoute(route, { method, path: template }))
+      return false;
     const other = segmentsOf(route.path);
     if (other.length !== target.length) return false;
-    const current = segmentsOf(template);
     return (
-      other.every((part, i) => variable.test(part) || part === target[i]) &&
+      other.every(
+        (part, i) =>
+          variable.test(part) || decoded(part).toLowerCase() === target[i],
+      ) &&
       other.some(
         (part, i) => !variable.test(part) && variable.test(current[i] ?? ""),
       )
@@ -39,7 +54,7 @@ function checkPath(
   };
   if (
     api.config.never({ method, path: template }) ||
-    api.config.never({ method, path }) ||
+    api.config.never({ method, path: given }) ||
     api.calls.some(alsoMatches) ||
     api.config.ours.some(alsoMatches)
   )
@@ -66,34 +81,32 @@ export function requestOf(
   if (call.effect === "read" && !safeRead(call) && !postRead(call, call.title))
     invalidPath();
   if (!template.startsWith("/") || /[?#\\%]/.test(template)) invalidPath();
-  const path =
-    "/" +
-    segmentsOf(template)
-      .map((segment) => {
-        const match = variable.exec(segment);
-        if (!match) {
-          if (
-            !segment ||
-            segment === "." ||
-            segment === ".." ||
-            /[{}]/.test(segment)
-          )
-            invalidPath();
-          return segment;
-        }
-        const input = call.inputs.find(
-          ({ at, name, wireName }) =>
-            at === "path" && (wireName ?? name) === match[1],
-        );
-        const raw = input && values[input.name];
-        if (typeof raw !== "string" && typeof raw !== "number")
-          return invalidPath();
-        const value = String(raw);
-        if (/[\\/%?#\p{Cc}]/u.test(value)) return invalidPath();
-        return pathPart(value);
-      })
-      .join("/");
-  checkPath(template, path, api, method);
+  const filled = segmentsOf(template).map((segment) => {
+    const match = variable.exec(segment);
+    if (!match) {
+      if (
+        !segment ||
+        segment === "." ||
+        segment === ".." ||
+        /[{}]/.test(segment)
+      )
+        invalidPath();
+      return { given: segment, sent: segment };
+    }
+    const input = call.inputs.find(
+      ({ at, name, wireName }) =>
+        at === "path" && (wireName ?? name) === match[1],
+    );
+    const raw = input && values[input.name];
+    if (typeof raw !== "string" && typeof raw !== "number")
+      return invalidPath();
+    const value = decoded(String(raw));
+    if (/[\\/%?#\p{Cc}]/u.test(value)) return invalidPath();
+    return { given: value, sent: pathPart(value) };
+  });
+  const given = `/${filled.map(({ given }) => given).join("/")}`;
+  const path = `/${filled.map(({ sent }) => sent).join("/")}`;
+  checkPath(template, given, api, method);
   const query = new URLSearchParams();
   const fields = new Map<string, unknown>();
   let whole: unknown;

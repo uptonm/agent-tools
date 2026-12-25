@@ -13,7 +13,7 @@ const reads = set(
 const destructive = set(
   "reset revoke cancel delete remove replace purge disable stop",
 );
-const keys = set(
+export const keys = set(
   "token tokens key keys secret secrets credential credentials password passwords psk passphrase",
 );
 const money = set(
@@ -36,6 +36,20 @@ export const staticParts = (path: string) =>
   path.split("/").filter((part) => part && !part.includes("{"));
 
 export const routeKey = ({ method, path }: ApiRoute) => `${method} ${path}`;
+
+/** `{id}` and `{user_id}` in the same place are the same route. */
+export const routeShape = ({ method, path }: ApiRoute) =>
+  `${method} ${path
+    .split("/")
+    .map((part) =>
+      /^\{[a-zA-Z0-9_.-]+\}$/.test(part) ? "{}" : part.toLowerCase(),
+    )
+    .join("/")}`;
+
+export const namesKey = (title: string, path: string) =>
+  wordsOf([title, ...staticParts(path).slice(-2)].join(" ")).some((word) =>
+    keys.has(word),
+  );
 
 export const safeRead = ({ method }: ApiRoute) =>
   method === "GET" || method === "HEAD";

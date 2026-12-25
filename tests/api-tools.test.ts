@@ -217,3 +217,29 @@ test("a path input cannot move the request to another operation", async () => {
     });
   }
 });
+
+test("an encoded or differently cased value cannot reach another call", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "GET" && path === "/users/{user_id}",
+  );
+  if (!call) throw new Error("Missing user call.");
+  const tool = apiTool(
+    {
+      ...fixture,
+      config: {
+        ...config,
+        never: ({ path }) =>
+          ["/users/@me", "/users/me"].includes(path.toLowerCase())
+            ? "the current user"
+            : undefined,
+      },
+    },
+    "Test",
+    call,
+  );
+  for (const user_id of ["@me", "ME", "%40me", "@ME"]) {
+    await expect(tool.run({ user_id }, ctx)).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+  }
+});

@@ -5,18 +5,27 @@ import { config, source } from "./api-tools/fixture";
 const date = "2026-12-25";
 
 test("one line per call, with the documented inputs, classifications, rights and secret fields", () => {
-  const { calls, omitted, readPosts, writeGets, makesKeys } = generate(
-    "test",
-    config,
-    source,
-    date,
-  );
+  const { calls, omitted, keyReads, readPosts, writeGets, makesKeys } =
+    generate("test", config, source, date);
   const withName = (name: string) =>
     calls.find((call) => call.name === `test_api_${name}`);
   expect(omitted).toEqual([
     "POST /login — sign-in",
     "GET /ours — already made by test_get_ours",
+    "GET /token — gives out a key",
   ]);
+  expect(keyReads).toEqual(["GET /token — gives out a key"]);
+  expect(
+    generate(
+      "test",
+      {
+        ...config,
+        safe: [{ method: "GET", path: "/token", reason: "a page token" }],
+      },
+      source,
+      date,
+    ).calls.some(({ path }) => path === "/token"),
+  ).toBe(true);
   expect(readPosts).toEqual(["POST /events/query"]);
   expect(writeGets).toEqual(["GET /invoices"]);
   expect(makesKeys).toEqual(["POST /sessions/token"]);
@@ -71,4 +80,18 @@ test("a rerun is stable and changing a call keeps its name but invalidates old p
   expect(
     updated.calls.find(({ name }) => name === "test_api_get_thing")?.since,
   ).toBe(1);
+  const renamed = generate(
+    "test",
+    {
+      ...config,
+      ours: [
+        { method: "GET", path: "/things/{thing_id}", tools: ["test_get_ours"] },
+      ],
+    },
+    source,
+    date,
+  );
+  expect(renamed.omitted).toContain(
+    "GET /things/{id} — already made by test_get_ours",
+  );
 });

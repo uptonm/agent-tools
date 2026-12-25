@@ -69,6 +69,7 @@ report("GET or HEAD treated as Writes", result.writeGets);
 report("POST treated as Reads", result.readPosts);
 report("Makes a key", result.makesKeys);
 report("Calls left out", result.omitted);
+report("Reads that name a key", result.keyReads);
 report(
   "Careful words",
   [...careful].sort().map(([words, count]) => `${words} — ${count}`),

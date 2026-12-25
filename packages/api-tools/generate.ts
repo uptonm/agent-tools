@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Tool } from "@agent-tools/internal";
 import type { ApiCall, ApiConfig, ApiRead } from "@agent-tools/internal/api";
-import { classify, routeKey, safeRead } from "./classify";
+import { classify, namesKey, routeKey, routeShape, safeRead } from "./classify";
 import { type Operation, readOpenApi } from "./read/openapi";
 
 export interface Description {
@@ -99,14 +99,15 @@ export function generate(
 
   const { version, operations } = readOpenApi(source);
   const history = new Map(
-    previous?.calls.map((call) => [routeKey(call), call]),
+    previous?.calls.map((call) => [routeShape(call), call]),
   );
   const names = { ...previous?.names };
   const taken = new Set(Object.values(names));
   const groups = new Map(config.groups.map((group) => [group.name, group]));
   const ours = new Map(
-    config.ours.map((entry) => [routeKey(entry), entry.tools]),
+    config.ours.map((entry) => [routeShape(entry), entry.tools]),
   );
+  const safe = new Set((config.safe ?? []).map(routeShape));
   const ownTools = new Map(handmade.map((tool) => [tool.name, tool]));
   const cases = operations.map((op) => {
     const group = config.group(op, op.tags);
@@ -129,10 +130,12 @@ export function generate(
       .map(({ op }) => [op.path, op]),
   );
   const omitted: string[] = [];
+  const keyReads: string[] = [];
   const calls = cases.flatMap(
     ({ op, group, title, effect, careful, never }): ApiCall[] => {
       const key = routeKey(op);
-      const covered = ours.get(key);
+      const shape = routeShape(op);
+      const covered = ours.get(shape);
       for (const name of covered ?? []) {
         const hand = ownTools.get(name);
         if (!hand) continue;
@@ -149,7 +152,26 @@ export function generate(
         );
         return [];
       }
-      names[key] ??= nameFor(service, op, taken);
+      if (
+        op.method === "GET" &&
+        effect === "read" &&
+        namesKey(title, op.path) &&
+        !safe.has(shape)
+      ) {
+        const line = `${key} — gives out a key`;
+        omitted.push(line);
+        keyReads.push(line);
+        return [];
+      }
+      names[key] ??=
+        Object.entries(names).find(([saved]) => {
+          const [method, path] = saved.split(" ");
+          return (
+            method &&
+            path &&
+            routeShape({ method: method as typeof op.method, path }) === shape
+          );
+        })?.[1] ?? nameFor(service, op, taken);
       const name = names[key];
       const before = reads.get(op.path);
       const {
@@ -181,7 +203,7 @@ export function generate(
         ...(media && { media }),
         ...(before && effect !== "read" && { before: previewOf(before) }),
       };
-      const last = history.get(key);
+      const last = history.get(shape);
       return [
         {
           ...call,
@@ -193,13 +215,13 @@ export function generate(
   const sorted = uniqueDescriptions(calls).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
-  const added = sorted.filter((call) => !history.has(routeKey(call)));
+  const added = sorted.filter((call) => !history.has(routeShape(call)));
   const changed = sorted.filter(
     (call) =>
-      history.has(routeKey(call)) &&
-      history.get(routeKey(call))?.since !== call.since,
+      history.has(routeShape(call)) &&
+      history.get(routeShape(call))?.since !== call.since,
   );
-  const current = new Set(sorted.map(routeKey));
+  const current = new Set(sorted.map(routeShape));
   const removed = [...history.keys()].filter((key) => !current.has(key));
   const isSame =
     previous?.description.hash === hash &&
@@ -219,6 +241,7 @@ export function generate(
     changed,
     removed,
     omitted,
+    keyReads,
     readPosts: sorted
       .filter((call) => call.method === "POST" && call.effect === "read")
       .map(routeKey),

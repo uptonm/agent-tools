@@ -76,6 +76,8 @@ export interface ApiConfig {
   group(route: ApiRoute, tags: readonly string[]): string;
   never(route: ApiRoute): string | undefined;
   readonly ours: readonly (ApiRoute & { readonly tools: readonly string[] })[];
+  /** A GET that names a key, kept because it does not give one out. */
+  readonly safe?: readonly (ApiRoute & { readonly reason: string })[];
 }
 
 export interface ApiConnector {
