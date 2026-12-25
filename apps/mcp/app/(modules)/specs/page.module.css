@@ -40,8 +40,13 @@
   gap: var(--space-12);
 }
 
+/* A long name is cut off, and never pushes the mark out of the card. */
+.found h2 {
+  min-width: 0;
+}
+
 .title {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-8);
   min-width: 0;
@@ -51,6 +56,16 @@
 
 .title:hover {
   text-decoration: underline;
+}
+
+.about {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.from {
+  max-width: 320px;
 }
 
 .hit {
@@ -102,5 +117,15 @@
 
   .repo {
     flex-basis: 132px;
+  }
+
+  .about {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+
+  .from {
+    max-width: 160px;
   }
 }

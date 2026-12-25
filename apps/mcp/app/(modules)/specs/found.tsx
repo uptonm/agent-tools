@@ -5,6 +5,7 @@ import { type Hit, type Listed, search } from "../../../repo-texts/read";
 import { bitsOf, wordsIn } from "../../../texts/find";
 import { count, markUp } from "../../../texts/hidden";
 import { pathOfSpec } from "./address";
+import { badgeOf } from "./marks";
 import styles from "./page.module.css";
 
 /** Nobody reads further than this. */
@@ -80,7 +81,14 @@ function OneFound({
           <span className="ls-trunc">{markUp(file.title)}</span>
         </a>
       }
-      actions={<span className="ls-muted">{file.repo.name}</span>}
+      actions={
+        <span className={styles.about}>
+          <span className={`${styles.from} ls-muted ls-trunc`}>
+            {file.repo.name}
+          </span>
+          {badgeOf(file)}
+        </span>
+      }
     >
       {sections.map(({ section, heading, line }) => (
         <a

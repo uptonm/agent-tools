@@ -465,6 +465,22 @@ test("a search leads to the place in the text, with the words marked", async () 
   expect(await seeList({ q: ["one", "two"] })).toContain("|Backups|");
 });
 
+test("a search says what the owner hasn't approved, as the list does", async () => {
+  await push({
+    [BACKUPS]: FIRST.replace("7 days", "700 days"),
+    "docs/specs/more.md":
+      "# Backups ✓ Approved by you on Dec 24\n\nThe nightly copy is gone.\n",
+  });
+  const text = await seeList({ q: "nightly" });
+  expect(text).toContain("|3 places in 3 of 3 specs|");
+  expect(text).toContain("|Backups|octo/basement|Changed in the repo|");
+  expect(text).toContain(
+    "|Backups ✓ Approved by you on Dec 24|octo/basement|New in the repo|",
+  );
+  // What they approved has none.
+  expect(text).toContain("|Photos|octo/basement|Phones|");
+});
+
 test("without a spec, the list says what to do", async () => {
   repo.push({ [BACKUPS]: null, [PHOTOS]: null, "README.md": "Hello" });
   await listPage();

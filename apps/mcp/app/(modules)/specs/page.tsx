@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   EmptyState,
   InlineAlert,
@@ -27,7 +26,7 @@ import { AcceptAll } from "./accept-all";
 import { pathOfSpec } from "./address";
 import { Found } from "./found";
 import { LookAgain, lookNow } from "./look-again";
-import { MARKS } from "./marks";
+import { badgeOf } from "./marks";
 import styles from "./page.module.css";
 import { ChooseRepo } from "./repo";
 
@@ -169,41 +168,27 @@ function Search({
 }
 
 function Row({ spec }: { spec: Listed }) {
-  const { title, repo, mark, changedAt } = spec;
+  const { title, repo, changedAt } = spec;
   return (
     <ListRow
       href={pathOfSpec(spec)}
       title={<span dir="auto">{markUp(title)}</span>}
       subtitle={repo.name}
       trail={
-        <End isGone={repo.goneSince !== null}>
-          {mark ? (
-            <Badge tone="warning">{MARKS[mark]}</Badge>
-          ) : (
-            changedAt && (
-              <time
-                className="ls-time"
-                dateTime={changedAt.toISOString()}
-                title={changedAt.toUTCString()}
-              >
-                {ago(changedAt)}
-              </time>
-            )
-          )}
-        </End>
+        badgeOf(spec) ??
+        (changedAt && (
+          <time
+            className="ls-time"
+            dateTime={changedAt.toISOString()}
+            title={changedAt.toUTCString()}
+          >
+            {ago(changedAt)}
+          </time>
+        ))
       }
     />
   );
 }
-
-/** Nothing in a repo that's gone waits for the owner any more. */
-const End = ({
-  isGone,
-  children,
-}: {
-  isGone: boolean;
-  children: React.ReactNode;
-}) => (isGone ? <Badge>Repo is gone</Badge> : children);
 
 /** Which repos may have something newer than the copy. */
 function Problems({ repos }: { repos: readonly Folder[] }) {
