@@ -300,6 +300,12 @@ async function seeQueue(kind: string, details: object, can: "yes" | "no") {
   }
 }
 
+/** The owner's models as a plan's request names them. The second one offers no choice of effort. */
+const MODELS = [
+  { name: "Claude Opus 5.6", provider: "Claude", effort: "xhigh" },
+  { name: "gpt-6.3-astra", provider: "Codex" },
+];
+
 /** As long as a text may be to get a yes. */
 const LONGEST = `${"word ".repeat(MOST_TEXT / 5 - 3)}the very end...`;
 
@@ -309,6 +315,7 @@ test("a plan shows every task's exact text before it starts", async () => {
     "start-plan",
     {
       ...{ plan: "Launch", repo: "github.com/acme/web", workers: 2 },
+      ...{ adds: false, models: MODELS },
       tasks: [
         { task: "ENG-1", title: "Fix the gate", text: "Oil it.", after: [] },
         { task: "ENG-2", title: "Paint it", text: "", after: ["ENG-1"] },
@@ -319,6 +326,15 @@ test("a plan shows every task's exact text before it starts", async () => {
   );
   expect(text).toContain("|Plans|");
   expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
+  // What the press does, where, and what happens by itself after it.
+  expect(words).toContain(
+    "Start it starts these tasks. Workers write in this repo. The queue merges each pull request there by itself, once a second reader found it fine and its checks passed.",
+  );
+  expect(words).not.toContain("isn't in your queue yet");
+  // Which models write and read, each with whose it is and how hard it thinks.
+  expect(words).toContain(
+    "Your models, in their order: Claude Opus 5.6 from Claude on Extra high , then gpt-6.3-astra from Codex . The first one with usage left writes, and the next one reads its pull request.",
+  );
   expect(words).toContain(
     "Up to 2 workers run at once. Each one gets the text below. A second try of a task also gets what the first one left: its pull request, its report, and what it asked with your answer.",
   );
@@ -333,6 +349,37 @@ test("a plan shows every task's exact text before it starts", async () => {
   expect(text).toMatch(/\|Not yet\|Start it\|/);
   expect(text).toContain(
     `|${IN_A_BOX} An agent also wrote the project's name.|`,
+  );
+});
+
+test("a plan that isn't in the queue yet says that the press puts it there, with which repo, and whose words that is", async () => {
+  const task = { task: "ENG-1", title: "Fix the gate", text: "", after: [] };
+  const plan = { plan: "Launch", repo: "github.com/acme/web", workers: 1 };
+  const { html, words, text } = await seeQueue(
+    "start-plan",
+    { ...plan, adds: true, models: MODELS.slice(0, 1), tasks: [task] },
+    "yes",
+  );
+  expect(words).toContain("1 task of Launch , in github.com/acme/web");
+  expect(words).toContain(
+    "This project isn't in your queue yet. Start it puts it there with this repo, and starts this task. An agent named the two together: the project is in your Linear, and the repo is one that the GitHub App sees. Workers write in this repo.",
+  );
+  expect(words).toContain("1 worker runs at a time.");
+  expect(words).toContain(
+    "Your model: Claude Opus 5.6 from Claude on Extra high . It writes, and it reads each pull request once more.",
+  );
+  // The repo and the names of the project and the models are plain text that can't fool a reader.
+  expect(html).toMatch(/class="own-name"[^>]*>Launch</);
+  expect(html).toMatch(/class="own-name"[^>]*>Claude Opus 5\.6</);
+  expect(text).toMatch(/\|Not yet\|Start it\|/);
+  // Without a model, the press still picks and says yes, and the page says why nothing starts.
+  const none = await seeQueue(
+    "start-plan",
+    { ...plan, adds: true, models: [], tasks: [task] },
+    "yes",
+  );
+  expect(none.words).toContain(
+    "No model is set, so nothing starts yet. Add one on the Tasks page.",
   );
 });
 

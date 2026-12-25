@@ -107,6 +107,10 @@ const ALL_APPROVED: NotAsApproved = {
 let specsAre = ALL_APPROVED;
 /** For which repos the queue asked that. */
 let specsOf: string[] = [];
+/** The repos that our App sees, as GitHub spells them. */
+let seen = [REPO];
+const sameName = (one: string, other: string) =>
+  one.toLowerCase() === other.toLowerCase();
 /** What the site does after it answered. A test waits for it with `settle`. */
 const later: Promise<unknown>[] = [];
 /** The words of every notification so far. */
@@ -155,6 +159,15 @@ async function loadApp() {
       specsOf.push(name);
       return specsAre;
     },
+    // The real ones are in `specs-tools.test.ts`.
+    repoNamed: async (_: string, name: string) => {
+      const found = seen.find((repo) => sameName(repo, name));
+      if (found) return found;
+      const none = `Agent Tools' GitHub App sees no repo ${name} that isn't archived.`;
+      throw new ToolError("not_found", none);
+    },
+    knownRepo: async (_: string, name: string) =>
+      seen.find((repo) => sameName(repo, name)),
   }));
   const notifying = await import("../apps/mcp/notify/notify");
   type Write = () => Promise<{ text: string } | undefined>;
@@ -167,6 +180,7 @@ async function loadApp() {
   }));
   const agents = await import("../apps/mcp/db/agents");
   const queue = await import("../apps/mcp/db/queue");
+  const { startPlan: savePlan } = queue;
   const pause = await import("../apps/mcp/db/pause");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { saveConnection } = await import("../apps/mcp/db/connections");
@@ -181,7 +195,7 @@ async function loadApp() {
   return {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{ changeFields, saveConnection, callTool, answer, findDecision },
-    ...{ look, queueJob, dailyLook, askToStart, ownToolboxes },
+    ...{ look, queueJob, dailyLook, askToStart, ownToolboxes, savePlan },
   };
 }
 
@@ -228,6 +242,7 @@ beforeEach(async () => {
   githubSays = undefined;
   specsAre = ALL_APPROVED;
   specsOf = [];
+  seen = [REPO];
   Object.assign(revert, { makes: 7, made: 0 });
   builds.splice(steadyBuilds);
   workflows.splice(0, workflows.length, ...steadyWorkflows);
@@ -431,7 +446,8 @@ test("an agent asks to start a plan, twice makes one request, and it shows every
   const { shown } = await decisionOf(asked[0]?.id);
   expect(shown.title).toBe("Start this plan?");
   expect(shown.details as PlanToStart).toEqual({
-    ...{ plan: "Launch", repo: IN_REPO, workers: 2 },
+    ...{ plan: "Launch", repo: IN_REPO, adds: false, workers: 2 },
+    models: MODELS,
     tasks: [
       {
         ...{ task: gate.identifier, title: "Fix the gate" },
@@ -445,8 +461,250 @@ test("an agent asks to start a plan, twice makes one request, and it shows every
   });
   // Asking starts nothing.
   expect(await runs()).toEqual([]);
-  // A project that the owner didn't pick is nobody's plan.
-  expect(errorOf(await asMuse(ASK, { plan: twin.id }))).toBe("not_found");
+  // The notification says what the one press does.
+  await settle();
+  expect(notices).toEqual([
+    `2 tasks in ${REPO}. One press starts them, and each is merged by itself once a second reader and its checks pass.`,
+  ]);
+  // A project that isn't in the queue needs its repo, and one that Linear doesn't have is nobody's plan.
+  const bare = await asMuse(ASK, { plan: twin.id });
+  expect(bare.ok ? "" : bare.error.message).toContain("Say its repo too");
+  expect(errorOf(await asMuse(ASK, { plan: "Nowhere" }))).toBe("not_found");
+  expect(await waiting(START_PLAN)).toHaveLength(1);
+});
+
+/** The models of the queue in these tests, as the request names them. Only the first one offers a choice. */
+const MODELS = [
+  { name: "The big one", provider: "Acme", effort: "high" },
+  { name: "The small one", provider: "Acme" },
+];
+/** What an agent asks with: a project that isn't in the queue, and its repo. */
+const NEW = { plan: "Twin", repo: REPO };
+const ABOUT_NEW = `${twin.id} ${IN_REPO}`;
+const settings = () => app.readSettings(OWNER);
+
+test("one press puts a project that isn't in the queue into it, with the repo that the request showed, and starts its tasks", async () => {
+  const task = issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  // Asking twice makes one request, and until the press nothing is saved and nothing is looked at.
+  ok(await asMuse(ASK, { plan: twin.id, repo: `https://${IN_REPO}` }));
+  const [asked, ...more] = await waiting(START_PLAN);
+  expect([asked?.about, more]).toEqual([ABOUT_NEW, []]);
+  await look();
+  expect((await settings()).projects).toEqual([PICKED]);
+  expect([(await app.approvals(OWNER)).size, await runs()]).toEqual([0, []]);
+  await settle();
+  expect(notices).toEqual([
+    `1 task in ${REPO}. One press starts it, and it's merged by itself once a second reader and its checks pass.`,
+  ]);
+  // The page has the project as Linear names it, the repo as our App has it, and the rest as for any plan.
+  const { shown, can } = await decisionOf(asked?.id);
+  expect(shown.details as PlanToStart).toEqual({
+    ...{ plan: "Twin", repo: IN_REPO, adds: true, workers: 2 },
+    models: MODELS,
+    tasks: [
+      {
+        ...{ task: task.identifier, title: "Fix the gate" },
+        ...{ text: task.description ?? "", after: [] },
+      },
+    ],
+  });
+  expect(can).toMatchObject({ yes: true, no: true });
+  // One press: the project is in the queue, its task has the yes, and a worker starts on it in that repo.
+  expect(await say(asked?.id, "yes")).toBe("done");
+  expect((await settings()).projects).toEqual([
+    PICKED,
+    { id: twin.id, name: "Twin", repo: IN_REPO },
+  ]);
+  expect((await app.approvals(OWNER)).get(task.id)).toMatchObject({
+    ...{ plan: twin.id, addedByRunId: null },
+  });
+  await settle();
+  expect(jobs()).toEqual([task.identifier]);
+  const [{ job } = { job: undefined }] = [...pretend.state.runs.values()];
+  expect(job?.repo).toBe(IN_REPO);
+  // From then on it's a plan like any other: asked again without a repo, about the project alone.
+  issue("Paint the fence", { project: twin });
+  ok(await asMuse(ASK, { plan: "Twin" }));
+  expect(await waiting(START_PLAN)).toMatchObject([{ about: twin.id }]);
+});
+
+test("Not yet leaves nothing behind: no project in the queue, no yes, and nothing to look at", async () => {
+  issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  const [asked] = await waiting(START_PLAN);
+  expect(await say(asked?.id, "no")).toBe("done");
+  await look();
+  expect((await settings()).projects).toEqual([PICKED]);
+  expect([(await app.approvals(OWNER)).size, await runs()]).toEqual([0, []]);
+  expect(await waiting(START_PLAN)).toEqual([]);
+  // Anybody can ask again.
+  ok(await asMuse(ASK, NEW));
+  expect(await waiting(START_PLAN)).toHaveLength(1);
+});
+
+test("the owner is only asked for a project of their Linear and a repo that our App sees, each matched exactly", async () => {
+  issue("Fix the gate", { project: twin });
+  const refusal = async (input: object) => {
+    const result = await asMuse(ASK, input);
+    return result.ok ? "It asked." : result.error.message;
+  };
+  // A repo that our App doesn't see, and something that's no repo.
+  expect(await refusal({ plan: "Twin", repo: "octo/elsewhere" })).toBe(
+    "Agent Tools' GitHub App sees no repo octo/elsewhere that isn't archived.",
+  );
+  expect(await refusal({ plan: "Twin", repo: "not a repo" })).toContain(
+    "as owner/name",
+  );
+  // A project that Linear doesn't have, one that's closed there, and a name that's only close.
+  for (const plan of ["Nowhere", "Archive", "Twi"]) {
+    expect(await refusal({ plan, repo: REPO })).toBe(
+      "The owner's Linear has no open project with that name or ID.",
+    );
+  }
+  // Two with one name, and one of them can be in the queue: which one is for the agent to say.
+  const [, , , small] = projects;
+  Object.assign(small ?? {}, { name: "Twin" });
+  try {
+    expect(await refusal(NEW)).toContain("by its ID");
+    Object.assign(small ?? {}, { name: "Launch" });
+    issue("In the queue");
+    expect(await refusal({ plan: "Launch" })).toContain("by its ID");
+  } finally {
+    Object.assign(small ?? {}, { name: "twin" });
+  }
+  // No task that waits.
+  expect(await refusal({ plan: "twin", repo: REPO })).toBe(
+    "No task of that plan waits for the owner's yes.",
+  );
+  // None of these reached the owner, and nothing was saved.
+  await settle();
+  expect([await waiting(START_PLAN), notices]).toEqual([[], []]);
+  expect((await settings()).projects).toEqual([PICKED]);
+  // The repo in GitHub's own spelling, whatever the agent typed.
+  ok(await asMuse(ASK, { plan: "Twin", repo: REPO.toUpperCase() }));
+  expect(await waiting(START_PLAN)).toMatchObject([{ about: ABOUT_NEW }]);
+});
+
+test("no agent moves a plan to another repo: one that's in the queue is refused with the repo it has, and a request from before shows nothing", async () => {
+  issue("Fix the gate");
+  issue("Fix the door", { project: twin });
+  seen = [REPO, "octo/other"];
+  // In the queue already: the same repo is fine, another one is refused.
+  const moved = await asMuse(ASK, { plan: "Launch", repo: "octo/other" });
+  expect(moved.ok ? "" : moved.error.message).toBe(
+    `That plan is in the queue already, with the repo ${IN_REPO}. Only the owner moves a plan to another repo, on the Tasks page.`,
+  );
+  expect(await waiting(START_PLAN)).toEqual([]);
+  ok(await asMuse(ASK, { plan: "Launch", repo: REPO }));
+  expect(await waiting(START_PLAN)).toMatchObject([{ about: launch.id }]);
+  // Asked for with one repo, and the owner picks it with another one meanwhile: that request is over.
+  ok(await asMuse(ASK, { plan: "Twin", repo: "octo/other" }));
+  const asked = (await waiting(START_PLAN)).find(({ about }) =>
+    about.startsWith(twin.id),
+  );
+  const { seen: page = "" } = await decisionOf(asked?.id);
+  await app.set.pick(OWNER, twin.id, REPO);
+  expect(
+    await app.answer(OWNER, asked?.id ?? "", page, { answer: "yes" }),
+  ).not.toBe("done");
+  expect(await app.findDecision(OWNER, asked?.id ?? "")).toMatchObject({
+    ...{ status: "gone", shown: undefined },
+  });
+  expect((await settings()).projects).toEqual([
+    PICKED,
+    { id: twin.id, name: "Twin", repo: IN_REPO },
+  ]);
+  expect((await app.approvals(OWNER)).size).toBe(0);
+});
+
+test("the yes counts for the project, the repo and the texts that the owner saw: when one changes, it's another question", async () => {
+  const task = issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const press = async () => {
+    const { seen: page = "" } = await decisionOf(id);
+    return (after: () => unknown) =>
+      Promise.resolve(after()).then(() =>
+        app.answer(OWNER, id, page, { answer: "yes" }),
+      );
+  };
+  const nothing = async () => {
+    expect((await settings()).projects).toEqual([PICKED]);
+    expect((await app.approvals(OWNER)).size).toBe(0);
+  };
+  // Another name in Linear.
+  const [, , project] = projects;
+  expect(
+    await (await press())(() =>
+      Object.assign(project ?? {}, { name: "Twins" }),
+    ),
+  ).toBe("changed");
+  await nothing();
+  expect(((await decisionOf(id)).shown.details as PlanToStart).plan).toBe(
+    "Twins",
+  );
+  Object.assign(project ?? {}, { name: "Twin" });
+  // Another text.
+  expect(
+    await (await press())(() => {
+      task.description = "Take the gate away.";
+    }),
+  ).toBe("changed");
+  await nothing();
+  // What they set for the queue: a model's effort.
+  expect(
+    await (await press())(() => app.set.effort(OWNER, "big", "xhigh")),
+  ).toBe("changed");
+  await nothing();
+  // The repo isn't our App's any more: nothing is left to say yes to.
+  const stale = await press();
+  seen = [];
+  expect(await stale(() => undefined)).not.toBe("done");
+  await nothing();
+  expect(await app.findDecision(OWNER, id)).toMatchObject({ status: "gone" });
+  // The same after the press, before the yes is carried out: by the version that they saw.
+  seen = [REPO];
+  ok(await asMuse(ASK, NEW));
+  const [again] = await waiting(START_PLAN);
+  const { shown } = await decisionOf(again?.id);
+  const pressed = { userId: OWNER, id: again?.id ?? "", about: ABOUT_NEW };
+  task.description = "And the fence.";
+  await expect(
+    app.startPlan.yes?.({ ...pressed, version: shown.version }),
+  ).rejects.toThrow("has changed since");
+  await nothing();
+});
+
+test("two presses at once pick and start once, and the yes holds nothing that the queue isn't any more", async () => {
+  const task = issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  const [asked] = await waiting(START_PLAN);
+  const { shown } = await decisionOf(asked?.id);
+  const pressed = {
+    ...{ userId: OWNER, id: asked?.id ?? "", about: ABOUT_NEW },
+    version: shown.version,
+  };
+  await Promise.all([
+    app.startPlan.yes?.(pressed),
+    app.startPlan.yes?.(pressed),
+  ]);
+  const added = { id: twin.id, name: "Twin", repo: IN_REPO };
+  expect((await settings()).projects).toEqual([PICKED, added]);
+  expect([...(await app.approvals(OWNER)).keys()]).toEqual([task.id]);
+  await settle();
+  expect(jobs()).toEqual([task.identifier]);
+  // The step itself: it adds nothing when the project is in the queue with another repo, and nothing for one that the owner took out.
+  const text = { issueId: "one", version: "v", plan: twin.id };
+  const elsewhere = { ...added, repo: "github.com/octo/other" };
+  const save = (plan: typeof added, adds: boolean) =>
+    app.savePlan(OWNER, { ...plan, adds }, [text], new Date());
+  expect(await save(elsewhere, true)).toBe(false);
+  await app.set.unpick(OWNER, twin.id);
+  expect(await save(added, false)).toBe(false);
+  expect((await settings()).projects).toEqual([PICKED]);
+  expect((await app.approvals(OWNER)).size).toBe(0);
 });
 
 test("one yes starts the plan: two at once, in Linear's order, each with the very text", async () => {

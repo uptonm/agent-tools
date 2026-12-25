@@ -18,6 +18,7 @@ import {
   takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
+import { repoPath } from "./github";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
@@ -200,9 +201,6 @@ export async function stopRun(userId: string, id: string): Promise<void> {
   if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
 }
 
-const REPO =
-  /^(?:https:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/;
-
 /**
  * What the owner sets. Each changes what's saved at that moment, and only its
  * own project or model: a page can be older than that, and two presses can
@@ -218,7 +216,7 @@ export const set = {
     const name = (await listProjects(userId)).find(
       (one) => one.id === id,
     )?.name;
-    const [, path] = repo.trim().match(REPO) ?? [];
+    const path = repoPath(repo);
     if (name === undefined || !path) {
       throw new ToolError(
         "invalid_input",
