@@ -1,0 +1,105 @@
+[
+  {
+    "method": "GET",
+    "path": "/channels/{channel_id}",
+    "tools": [
+      "discord_get_messages",
+      "discord_list_pins",
+      "discord_list_threads"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/channels/{channel_id}",
+    "tools": ["discord_update_channel", "discord_update_thread"]
+  },
+  {
+    "method": "GET",
+    "path": "/channels/{channel_id}/messages",
+    "tools": ["discord_get_messages"]
+  },
+  {
+    "method": "POST",
+    "path": "/channels/{channel_id}/messages",
+    "tools": [
+      "discord_reply_to_message",
+      "discord_send_file",
+      "discord_send_message"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/channels/{channel_id}/messages/pins",
+    "tools": ["discord_list_pins"]
+  },
+  {
+    "method": "PUT",
+    "path": "/channels/{channel_id}/messages/pins/{message_id}",
+    "tools": ["discord_pin_message"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/channels/{channel_id}/messages/pins/{message_id}",
+    "tools": ["discord_unpin_message"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/channels/{channel_id}/messages/{message_id}",
+    "tools": ["discord_edit_message"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/channels/{channel_id}/messages/{message_id}",
+    "tools": ["discord_delete_message"]
+  },
+  {
+    "method": "PUT",
+    "path": "/channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me",
+    "tools": ["discord_add_reaction"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me",
+    "tools": ["discord_remove_reaction"]
+  },
+  {
+    "method": "POST",
+    "path": "/channels/{channel_id}/messages/{message_id}/threads",
+    "tools": ["discord_create_thread"]
+  },
+  {
+    "method": "POST",
+    "path": "/channels/{channel_id}/threads",
+    "tools": ["discord_create_thread"]
+  },
+  {
+    "method": "GET",
+    "path": "/channels/{channel_id}/threads/archived/public",
+    "tools": ["discord_list_threads"]
+  },
+  {
+    "method": "GET",
+    "path": "/guilds/{guild_id}",
+    "tools": ["discord_list_channels"]
+  },
+  {
+    "method": "GET",
+    "path": "/guilds/{guild_id}/channels",
+    "tools": ["discord_list_channels"]
+  },
+  {
+    "method": "POST",
+    "path": "/guilds/{guild_id}/channels",
+    "tools": ["discord_create_channel"]
+  },
+  {
+    "method": "GET",
+    "path": "/guilds/{guild_id}/emojis",
+    "tools": ["discord_list_emojis"]
+  },
+  {
+    "method": "GET",
+    "path": "/guilds/{guild_id}/threads/active",
+    "tools": ["discord_list_threads"]
+  }
+]

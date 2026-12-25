@@ -40,6 +40,7 @@ export const discord: Connector = {
   access: "ask",
   fields: {},
   connection,
+  api: () => import("./api"),
   tools: [
     listChannelsTool,
     listThreadsTool,

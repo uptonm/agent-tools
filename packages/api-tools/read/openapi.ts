@@ -122,13 +122,16 @@ function inputOf(
 function bodyOf(resolve: Resolve, op: Node) {
   const body = resolve(op.requestBody);
   const content = object(body.content);
-  const media = MEDIA.find((each) => each in content);
+  const media =
+    MEDIA.find((each) => each in content) ??
+    ("multipart/form-data" in content ? "application/json" : undefined);
   if (!media) {
     if (Object.keys(content).length > 0)
       throw new Error("Unsupported OpenAPI request body.");
     return { inputs: [] };
   }
-  const schema = resolve(object(content[media]).schema);
+  const payload = media in content ? media : "multipart/form-data";
+  const schema = resolve(object(content[payload]).schema);
   const props = Object.entries(object(schema.properties));
   return {
     media,
