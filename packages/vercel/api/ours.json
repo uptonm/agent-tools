@@ -1,0 +1,132 @@
+[
+  {
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/pause",
+    "tools": ["vercel_pause_project"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/rollback/{deploymentId}",
+    "tools": ["vercel_roll_back"]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/unpause",
+    "tools": ["vercel_unpause_project"]
+  },
+  {
+    "method": "GET",
+    "path": "/v10/projects",
+    "tools": ["vercel_get_domain", "vercel_list_projects"]
+  },
+  {
+    "method": "POST",
+    "path": "/v10/projects/{idOrName}/domains",
+    "tools": ["vercel_add_domain"]
+  },
+  {
+    "method": "GET",
+    "path": "/v10/projects/{idOrName}/env",
+    "tools": ["vercel_list_env_vars"]
+  },
+  {
+    "method": "POST",
+    "path": "/v10/projects/{idOrName}/env",
+    "tools": ["vercel_set_env_var"]
+  },
+  {
+    "method": "POST",
+    "path": "/v10/projects/{projectId}/promote/{deploymentId}",
+    "tools": ["vercel_promote_deployment"]
+  },
+  {
+    "method": "POST",
+    "path": "/v11/projects",
+    "tools": ["vercel_create_project"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v12/deployments/{id}/cancel",
+    "tools": ["vercel_cancel_deployment"]
+  },
+  {
+    "method": "POST",
+    "path": "/v13/deployments",
+    "tools": ["vercel_redeploy"]
+  },
+  {
+    "method": "GET",
+    "path": "/v13/deployments/{idOrUrl}",
+    "tools": ["vercel_get_deployment"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v13/deployments/{id}",
+    "tools": ["vercel_delete_deployment"]
+  },
+  {
+    "method": "GET",
+    "path": "/v3/deployments/{idOrUrl}/events",
+    "tools": ["vercel_list_deployment_events"]
+  },
+  {
+    "method": "GET",
+    "path": "/v5/domains",
+    "tools": ["vercel_list_domains"]
+  },
+  {
+    "method": "GET",
+    "path": "/v6/domains/{domain}/config",
+    "tools": ["vercel_get_domain"]
+  },
+  {
+    "method": "GET",
+    "path": "/v7/deployments",
+    "tools": ["vercel_list_deployments"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v9/projects/{idOrName}",
+    "tools": ["vercel_delete_project"]
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/{idOrName}",
+    "tools": ["vercel_get_project"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v9/projects/{idOrName}",
+    "tools": ["vercel_update_project"]
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/{idOrName}/domains",
+    "tools": ["vercel_get_project", "vercel_list_domains"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v9/projects/{idOrName}/domains/{domain}",
+    "tools": ["vercel_remove_domain"]
+  },
+  {
+    "method": "GET",
+    "path": "/v9/projects/{idOrName}/domains/{domain}",
+    "tools": ["vercel_get_domain"]
+  },
+  {
+    "method": "POST",
+    "path": "/v9/projects/{idOrName}/domains/{domain}/verify",
+    "tools": ["vercel_verify_domain"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/v9/projects/{idOrName}/env/{id}",
+    "tools": ["vercel_delete_env_var"]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v9/projects/{idOrName}/env/{id}",
+    "tools": ["vercel_set_env_var"]
+  }
+]

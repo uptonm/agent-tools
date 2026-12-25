@@ -1,0 +1,217 @@
+import { expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { connectors } from "@agent-tools/catalog";
+import type { ApiCall } from "@agent-tools/internal/api";
+import { Pool } from "pg";
+import { loadApi } from "../apps/mcp/access/api-catalog";
+import { change } from "../apps/mcp/access/permissions";
+import { standard } from "../apps/mcp/access/presets";
+import { OWNER } from "./fake-clerk";
+import {
+  FAKE_ENV_VALUE,
+  FAKE_INSTALLATION,
+  FAKE_VERCEL_APP,
+} from "./fake-vercel";
+import { callAs } from "./mcp-caller";
+import { startPostgres } from "./postgres";
+
+/** Like startInProcess, with a Clerk key that ownHosts can read. */
+async function startWithOwnHosts() {
+  const folder = await mkdtemp(join(tmpdir(), "agent-tools-vercel-api-"));
+  const postgres = await startPostgres(folder);
+  Object.assign(process.env, {
+    DATABASE_URL: postgres.url,
+    DATABASE_URL_UNPOOLED: postgres.url,
+    KEY_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    OWNER_USER_ID: OWNER,
+    VERCEL_PROJECT_PRODUCTION_URL: "tools.example.com",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: `pk_live_${Buffer.from("clerk.example.com$").toString("base64")}`,
+    LINEAR_CLIENT_ID: "client",
+    LINEAR_CLIENT_SECRET: "secret",
+  });
+  const hosted = join(import.meta.dir, "../apps/mcp");
+  const { exitCode, stderr } = Bun.spawnSync(
+    [process.execPath, "db/migrate.ts"],
+    { cwd: hosted, env: process.env },
+  );
+  if (exitCode !== 0) {
+    await postgres.stop();
+    await rm(folder, { recursive: true });
+    throw new Error(stderr.toString());
+  }
+  const { db } = await import("../apps/mcp/db/client");
+  const database = new Pool({ connectionString: postgres.url });
+  const pools = [database, db().$client];
+  for (const pool of pools) pool.on("error", () => {});
+  return {
+    database,
+    async stop() {
+      await Promise.all(pools.map((pool) => pool.end()));
+      await postgres.stop();
+      await rm(folder, { recursive: true });
+    },
+  };
+}
+
+const vercel = connectors.find(({ service }) => service === "vercel");
+if (!vercel) throw new Error("Vercel is missing.");
+const generated = await loadApi(vercel);
+if (!generated) throw new Error("Vercel API tools are missing.");
+
+function callFor(path: string, method: ApiCall["method"] = "GET") {
+  const call = generated?.api.calls.find(
+    (call) => call.path === path && call.method === method,
+  );
+  if (!call) throw new Error(`No API call for ${method} ${path}.`);
+  return call;
+}
+
+test("Vercel API access, the own project, secrets and a missing group through MCP", async () => {
+  const stack = await startWithOwnHosts();
+  const original = globalThis.fetch;
+  let sends = 0;
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.host !== "api.vercel.com") return original(input, init);
+      if (url.pathname === "/v2/oauth/access_token")
+        return original(input, init);
+      if (url.pathname === "/v1/domains/tools.example.com/project-domains")
+        return Response.json({
+          projectDomains: [
+            { name: "tools.example.com", projectId: "prj_agent-tools" },
+          ],
+        });
+      if (url.pathname === "/v1/domains/example.com/project-domains")
+        return Response.json({ projectDomains: [] });
+      if (url.pathname === "/v9/projects/prj_agent-tools")
+        return Response.json({ id: "prj_agent-tools", name: "agent-tools" });
+      expect(url.searchParams.get("teamId")).toBe("team_1");
+      expect(init?.redirect).toBe("manual");
+      sends++;
+      if (url.pathname === "/v2/user")
+        return Response.json({
+          user: {
+            username: "invented",
+            privateKey: "fixture-only-private",
+          },
+        });
+      if (url.pathname === "/v1/projects/shop/env/env_key")
+        return Response.json({
+          id: "env_key",
+          key: "API_KEY",
+          value: FAKE_ENV_VALUE,
+        });
+      return Response.json(
+        { error: { message: "Not authorized", credential: FAKE_ENV_VALUE } },
+        { status: 403 },
+      );
+    },
+    original,
+  );
+  process.env.VERCEL_SLUG = FAKE_VERCEL_APP.slug;
+  process.env.VERCEL_TEAM = FAKE_VERCEL_APP.team;
+  process.env.VERCEL_CLIENT_ID = FAKE_VERCEL_APP.clientId;
+  process.env.VERCEL_CLIENT_SECRET = FAKE_VERCEL_APP.clientSecret;
+  try {
+    const app = await import("../apps/mcp/db/agents");
+    const { saveConnection } = await import("../apps/mcp/db/connections");
+    const { callTool } = await import("../apps/mcp/calls/call-tool");
+    await saveConnection(OWNER, "vercel", {
+      installationId: FAKE_INSTALLATION,
+      teamId: "team_1",
+    });
+    const clientId = "vercel-api-test";
+    await app.addAgent(OWNER, {
+      clientId,
+      name: "Muse",
+      returnsTo: "https://agent.example",
+    });
+    const id = (
+      await stack.database.query("select id from agents where client_id = $1", [
+        clientId,
+      ])
+    ).rows[0].id as string;
+    await app.allowAgent(OWNER, id, standard());
+    await app.setToolList(OWNER, id, "all");
+    const caller = async () => {
+      const agent = await app.findAgent(OWNER, id);
+      if (!agent) throw new Error("Expected the test agent.");
+      return agent;
+    };
+    const user = callFor("/v2/user");
+    expect((await callAs(await caller(), user.name, {})).isError).toBe(true);
+    expect((await callTool(await caller(), "mcp", user.name, {})).ok).toBe(
+      false,
+    );
+    expect(sends).toBe(0);
+
+    const allowed = change(
+      standard(),
+      ...generated.api.config.groups.map(
+        ({ name }) =>
+          ({
+            group: name,
+            setting: {
+              reads: "allow",
+              writes: "allow",
+              upTo: generated.api.update,
+            },
+          }) as const,
+      ),
+    );
+    await app.resetPermissions(OWNER, id, allowed);
+
+    const success = await callAs(await caller(), "call_tool", {
+      name: user.name,
+      input: {},
+    });
+    expect(success.isError).not.toBe(true);
+    expect(success.text).toContain("invented");
+    expect(success.text).not.toContain("fixture-only-private");
+
+    const env = callFor("/v1/projects/{idOrName}/env/{id}");
+    const hidden = await callAs(await caller(), env.name, {
+      idOrName: "shop",
+      id: "env_key",
+    });
+    expect(hidden.isError).not.toBe(true);
+    expect(hidden.text).not.toContain(FAKE_ENV_VALUE);
+
+    const ownByName = await callAs(await caller(), env.name, {
+      idOrName: "agent-tools",
+      id: "env_key",
+    });
+    expect(ownByName.isError).toBe(true);
+    expect(ownByName.text).toContain("Agent Tools itself");
+    const ownById = await callAs(await caller(), env.name, {
+      idOrName: "prj_agent-tools",
+      id: "env_key",
+    });
+    expect(ownById.isError).toBe(true);
+    expect(ownById.text).toContain("Agent Tools itself");
+    const ownByQuery = await callAs(await caller(), env.name, {
+      idOrName: "shop",
+      id: "env_key",
+      slug: "agent-tools",
+    });
+    expect(ownByQuery.isError).toBe(true);
+
+    await app.changePermissions(OWNER, id, {
+      tool: user.name,
+      setting: "off",
+      since: user.since,
+    });
+    expect((await callAs(await caller(), user.name, {})).isError).toBe(true);
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.VERCEL_SLUG;
+    delete process.env.VERCEL_TEAM;
+    delete process.env.VERCEL_CLIENT_ID;
+    delete process.env.VERCEL_CLIENT_SECRET;
+    await stack.stop();
+  }
+}, 60_000);
