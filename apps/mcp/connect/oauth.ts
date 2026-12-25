@@ -26,7 +26,8 @@ export const oauth: Way = {
     const { state, verifier, redirectUri } = pending;
     const { settings, clientFor } = await stepsOf(userId, connector);
     const tied = tiedSettings(connector, settings);
-    const page = signInOf(connector).signInPage(
+    // First, so nothing is left behind when the service has to be asked and fails.
+    const page = await signInOf(connector).signInPage(
       clientFor({ redirectUri, tied }),
       {
         state,
