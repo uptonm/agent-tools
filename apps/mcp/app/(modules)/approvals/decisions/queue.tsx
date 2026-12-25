@@ -62,6 +62,17 @@ function Models({ models }: { models: PlanToStart["models"] }) {
   );
 }
 
+/** Which plan it is, for its row in the list: two that wait there are told apart by this. */
+export const PlanLine = ({
+  details: { plan, tasks },
+}: {
+  details: PlanToStart;
+}) => (
+  <>
+    {count(tasks.length, "task")} of <Name text={plan} />
+  </>
+);
+
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
   const { plan, repo, adds, workers, models, tasks } = details;

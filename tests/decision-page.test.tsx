@@ -325,6 +325,9 @@ test("a plan shows every task's exact text before it starts", async () => {
     "yes",
   );
   expect(text).toContain("|Plans|");
+  // Its row in the list says which plan it is, so two that wait are told apart.
+  expect(text).toContain("|Its title|3 tasks of|Launch|");
+  expect(text).not.toContain("|Its title|Task|");
   expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
   // What the press does, where, and what happens by itself after it.
   expect(words).toContain(
