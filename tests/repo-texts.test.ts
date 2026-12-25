@@ -285,6 +285,33 @@ test("what the owner approved is kept until their repo was really read again", a
   expect(await listed()).toEqual([`${PHOTOS} deleted`]);
 });
 
+test("each repo only gets what was approved in itself", async () => {
+  const BREAD = "docs/specs/bread.md";
+  const recipes = fake.repos.add("octo/recipes", {
+    [BACKUPS]: "# Backups of recipes\n",
+    [BREAD]: "It rises.\n",
+  });
+  await begin();
+  await app.removeConnection(OWNER, "github");
+  expect(await kept()).toHaveLength(4);
+  await connectGithub();
+  // One is read first, and the other keeps its own until it's read too.
+  fake.repos.before = (path) =>
+    path.startsWith(`/repos/${recipes.name}/`) ? down() : undefined;
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([BACKUPS, PHOTOS]);
+  expect(await kept()).toEqual([
+    keptAs(BACKUPS, recipes.blobOf(BACKUPS), recipes),
+    keptAs(BREAD, recipes.blobOf(BREAD), recipes),
+  ]);
+  fake.repos.before = undefined;
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual(
+    [BACKUPS, BACKUPS, BREAD, PHOTOS].toSorted(),
+  );
+  expect(await kept()).toEqual([]);
+});
+
 test("a changed spec stays marked when GitHub doesn't have the approved text any more", async () => {
   await begin();
   const old = `/git/blobs/${repo.blobOf(BACKUPS)}`;
