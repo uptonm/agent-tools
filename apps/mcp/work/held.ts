@@ -5,6 +5,7 @@ import {
   type Taker as Holder,
   heldBy,
   knownTasks,
+  type LastWords,
   settle,
   type Try,
   taskIdOf,
@@ -167,7 +168,7 @@ export async function endHeld(
   { identifier }: Pick<TaskText, "identifier">,
   ending: Exclude<Ending, "done">,
   now: Date,
-  words: { report?: string; ifLastHeardAt?: Date } = {},
+  words: LastWords = {},
 ): Promise<{ isAsked: boolean } | false> {
   const { userId, issueId, taskId } = tried;
   const task = (await knownTasks(userId, [issueId])).get(issueId);

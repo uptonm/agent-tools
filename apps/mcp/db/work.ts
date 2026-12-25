@@ -9,6 +9,7 @@ import {
   isNull,
   lt,
   lte,
+  notExists,
   or,
 } from "drizzle-orm";
 import { settings } from "../server/settings";
@@ -58,6 +59,14 @@ export interface TaskNow extends KnownTask {
   readonly tried: readonly (Taker & { readonly endedAt: Date })[];
   /** While a try has ended here and Linear doesn't say so yet. */
   readonly isSettling: boolean;
+  /**
+   * Set while an agent wrote its words or its state and the owner hasn't said
+   * yes to them. `isNew` for a task that an agent added and that never had
+   * their yes: then it's new to them, and otherwise it has changed since.
+   */
+  readonly unseen:
+    | { readonly agentId: string; readonly at: Date; readonly isNew: boolean }
+    | undefined;
 }
 
 export const UNKNOWN_TASK: TaskNow = {
@@ -66,6 +75,7 @@ export const UNKNOWN_TASK: TaskNow = {
   heldBy: undefined,
   tried: [],
   isSettling: false,
+  unseen: undefined,
 };
 
 const takerOf = ({
@@ -80,6 +90,20 @@ const isTaker = (taker: Taker) =>
   "agentId" in taker
     ? eq(tries.agentId, taker.agentId)
     : eq(tries.machineId, taker.machineId);
+
+function unseenOf({
+  addedByAgentId,
+  changedByAgentId,
+  changedAt,
+  allowedAt,
+}: typeof tasks.$inferSelect): TaskNow["unseen"] {
+  if (changedByAgentId === null || changedAt === null) return undefined;
+  return {
+    agentId: changedByAgentId,
+    at: changedAt,
+    isNew: addedByAgentId !== null && allowedAt === null,
+  };
+}
 
 /** What's known about these issues of this owner, by Linear's ID. One without a row isn't in it. */
 export async function knownTasks(
@@ -105,7 +129,8 @@ export async function knownTasks(
     )
     .orderBy(asc(tries.startedAt));
   return new Map(
-    rows.map(({ id, issueId, needs, forAgentId, triesFrom }) => {
+    rows.map((row) => {
+      const { id, issueId, needs, forAgentId, triesFrom } = row;
       const own = all.filter(({ taskId }) => taskId === id);
       const open = own.find(({ endedAt }) => endedAt === null);
       const counted = own.flatMap((each) => {
@@ -126,6 +151,7 @@ export async function knownTasks(
           isSettling: own.some(
             ({ endedAt, settledAt }) => endedAt !== null && settledAt === null,
           ),
+          unseen: unseenOf(row),
         },
       ];
     }),
@@ -155,18 +181,97 @@ export async function describeTask(
   userId: string,
   issueId: string,
   { needs, forAgentId }: KnownTask,
-  addedByAgentId?: string,
 ): Promise<void> {
   await db()
     .insert(tasks)
-    .values({
-      ...{ userId, issueId, needs, forAgentId },
-      addedByAgentId: addedByAgentId ?? null,
-    })
+    .values({ userId, issueId, needs, forAgentId })
     .onConflictDoUpdate({
       target: [tasks.userId, tasks.issueId],
       set: { needs, forAgentId },
     });
+}
+
+/**
+ * The row of a task that's about to be made in Linear, under an ID of our own.
+ * Saved first: if making it dies halfway, an agent's task is still known as an
+ * agent's. Theirs waits for the owner's yes from its first moment.
+ */
+export async function noteNew(
+  userId: string,
+  issueId: string,
+  needs: Needs,
+  agentId: string | undefined,
+  now: Date,
+): Promise<void> {
+  await db()
+    .insert(tasks)
+    .values({
+      ...{ userId, issueId, needs },
+      ...(agentId !== undefined && {
+        addedByAgentId: agentId,
+        changedByAgentId: agentId,
+        changedAt: now,
+      }),
+    });
+}
+
+/** Linear never made it, so there's no such task. Only for one that nobody has tried. */
+export async function forgetNew(
+  userId: string,
+  issueId: string,
+): Promise<void> {
+  await db()
+    .delete(tasks)
+    .where(
+      and(
+        eq(tasks.userId, userId),
+        eq(tasks.issueId, issueId),
+        notExists(db().select().from(tries).where(eq(tries.taskId, tasks.id))),
+      ),
+    );
+}
+
+/**
+ * An agent wrote a task's words or its state, so the owner's yes is asked for
+ * again. The last one counts: that's whose words are there now.
+ */
+export async function noteChange(
+  userId: string,
+  issueId: string,
+  agentId: string,
+  now: Date,
+): Promise<void> {
+  const change = { changedByAgentId: agentId, changedAt: now };
+  await db()
+    .insert(tasks)
+    .values({ userId, issueId, needs: NO_NEEDS, ...change })
+    .onConflictDoUpdate({
+      target: [tasks.userId, tasks.issueId],
+      set: change,
+    });
+}
+
+/**
+ * The owner's yes to what an agent wrote, from a page that was loaded at
+ * `seenAt`. It doesn't count for what an agent changed since then. Returns
+ * whether nothing waits for them any more.
+ */
+export async function allow(
+  userId: string,
+  issueId: string,
+  seenAt: Date,
+  now: Date,
+): Promise<boolean> {
+  const isIt = and(eq(tasks.userId, userId), eq(tasks.issueId, issueId));
+  await db()
+    .update(tasks)
+    .set({ changedByAgentId: null, changedAt: null, allowedAt: now })
+    .where(and(isIt, lt(tasks.changedAt, seenAt)));
+  const [row] = await db()
+    .select({ changedAt: tasks.changedAt })
+    .from(tasks)
+    .where(isIt);
+  return !row || row.changedAt === null;
 }
 
 /** From now on, the task needs this too. */
@@ -368,6 +473,14 @@ export async function hearAgents(userId: string, now: Date): Promise<void> {
     );
 }
 
+/** What a try ends with. */
+export interface LastWords {
+  readonly report?: string;
+  /** What its taker said that it lacked. */
+  readonly missing?: Needs;
+  readonly ifLastHeardAt?: Date;
+}
+
 /**
  * Ends a try. False when it had ended already, so that two who end it at once
  * don't both go on. Linear doesn't know yet: `settle` says when it does.
@@ -379,7 +492,7 @@ export async function endTry(
   held: Pick<Try, "userId" | "id">,
   ending: Ending,
   now: Date,
-  { report, ifLastHeardAt }: { report?: string; ifLastHeardAt?: Date } = {},
+  { report, missing, ifLastHeardAt }: LastWords = {},
   database: Pick<Transaction, "update"> = db(),
 ): Promise<boolean> {
   const ended = await database
@@ -387,6 +500,7 @@ export async function endTry(
     .set({
       endedAt: now,
       ending,
+      ...(missing !== undefined && { missing }),
       ...(report !== undefined && {
         encryptedReport: seal(key(), labelOf(held, "report"), report),
       }),
@@ -504,6 +618,8 @@ export async function countMade(tryId: string): Promise<number> {
 export interface TryWithWords extends Try {
   readonly where: string | undefined;
   readonly report: string | undefined;
+  /** What it said that it lacked, which the task needs since. */
+  readonly missing: Needs | null;
   readonly made: readonly MadeKind[];
 }
 
@@ -517,6 +633,7 @@ export async function triesOf(
       ...tryColumns,
       encryptedWhere: tries.encryptedWhere,
       encryptedReport: tries.encryptedReport,
+      missing: tries.missing,
     })
     .from(tries)
     .innerJoin(tasks, eq(tasks.id, tries.taskId))
@@ -533,13 +650,14 @@ export async function triesOf(
       ),
     )
     .orderBy(asc(made.createdAt));
-  return rows.map(({ encryptedWhere, encryptedReport, ...row }) => {
+  return rows.map(({ encryptedWhere, encryptedReport, missing, ...row }) => {
     const open = (what: "where" | "report", sealed: string | null) =>
       sealed === null ? undefined : unseal(key(), labelOf(row, what), sealed);
     return {
       ...toTry(row),
       where: open("where", encryptedWhere),
       report: open("report", encryptedReport),
+      missing,
       made: things
         .filter(({ tryId }) => tryId === row.id)
         .map(({ kind }) => kind),

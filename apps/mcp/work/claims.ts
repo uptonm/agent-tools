@@ -102,7 +102,7 @@ export async function take(who: Who, ref: string, now = new Date()) {
   }
   await tellClock(now);
   return {
-    task: await wholeTask(who.userId, issue, await known()),
+    task: await wholeTask(who, issue, await known()),
     youHoldIt: true,
     next: KEEP_IT,
   };
@@ -253,7 +253,9 @@ export async function giveBack(
   const { tried, issue } = await heldOne(who, taker, ref, now);
   if (needs) await addNeeds(who.userId, issue.id, needs);
   const ending = failed ? "failed" : "given back";
-  const ended = await endHeld(tried, issue, ending, now, { report });
+  // Saved on the try too: that's how anybody knows who added which need.
+  const words = { report, ...(needs && { missing: needs }) };
+  const ended = await endHeld(tried, issue, ending, now, words);
   await tellClock(now);
   if (!ended) {
     throw new ToolError("not_found", `You no longer hold ${issue.identifier}.`);

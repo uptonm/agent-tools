@@ -22,7 +22,8 @@
     "home-box/call",
     "packages/catalog",
     "server",
-    "toolboxes"
+    "toolboxes",
+    "work/watch"
   ],
   "clock": ["db/clock", "server"],
   "connect": [

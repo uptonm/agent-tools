@@ -44,7 +44,7 @@ const listTasksTool = defineTool({
 const getTaskTool = defineTool({
   name: "tasks_get_task",
   description:
-    "Read one task that you hold or could take: its text, what it needs, when it's done, and what those who tried it before said.",
+    "Read one task that you hold or could take: its text, what it needs, when it's done, and how earlier tries of it ended.",
   effect: "read",
   input: z.strictObject({
     task: taskRef.describe("The task, such as ENG-123, from tasks_list_tasks."),
@@ -120,7 +120,7 @@ const giveBackTaskTool = defineTool({
   input: z.strictObject({
     report: text()
       .max(4000)
-      .describe("Why, and how far you got. Whoever tries next reads it."),
+      .describe("Why, and how far you got. The owner reads it."),
     failed: z
       .boolean()
       .default(false)
@@ -145,7 +145,7 @@ const addTaskTool = defineTool({
   name: "tasks_add_task",
   title: "Add a task",
   description:
-    "Add a task to the owner's Linear. It waits in the backlog there until the owner moves it to what's ready, so no agent can take it before. Needs confirm: true.",
+    "Add a task to the owner's Linear. It waits in the backlog there until the owner has said yes to it, so no agent can take it before. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({

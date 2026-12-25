@@ -105,11 +105,14 @@ export const itemsFor = ({
 /** The parts of Agent Tools itself. They're always there, so none has to be connected. */
 const ownItems = (): PermissionItem[] =>
   ownToolboxes.flatMap((toolbox) => {
-    const { service, icon, readsShow } = toolbox;
+    const { service, icon, readsShow, writesChange } = toolbox;
     return partsOf(toolbox).map((part) => ({
       ...{ id: part.id, label: part.label, service, icon },
       group: "own" as const,
-      notes: readsShow ? [`Reads show ${readsShow}`] : [],
+      notes: [
+        ...(readsShow ? [`Reads show ${readsShow}`] : []),
+        ...(writesChange ? [`Writes change ${writesChange}`] : []),
+      ],
       tools: toolItems(service, part),
     }));
   });

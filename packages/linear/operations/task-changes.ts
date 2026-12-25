@@ -139,6 +139,8 @@ const createdSchema = z.object({
 });
 
 export interface NewTaskIssue {
+  /** The ID that the issue gets, as a UUID. Linear takes the caller's own. */
+  readonly id: string;
   readonly title: string;
   readonly description: string;
   /** The team's ID. */
@@ -155,7 +157,7 @@ export interface NewTaskIssue {
  */
 export async function createIssueIn(
   client: LinearClient,
-  { title, description, teamId, place, parentId }: NewTaskIssue,
+  { id, title, description, teamId, place, parentId }: NewTaskIssue,
 ) {
   const state = await firstState(client, teamId, place);
   if (!state) {
@@ -168,7 +170,7 @@ export async function createIssueIn(
     document: CREATE,
     field: "issueCreate",
     variables: {
-      input: { title, description, teamId, stateId: state.id, parentId },
+      input: { id, title, description, teamId, stateId: state.id, parentId },
     },
     result: createdSchema,
     toDo: "create the issue",

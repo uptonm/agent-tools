@@ -162,8 +162,12 @@ test("an agent has a row Tasks that starts off, and sees the tasks once the owne
   );
   const page = `/agents/${rows[0].id}`;
   await owner().submit(page, ">Allow<");
-  expect(visible(await (await owner().open(page)).text())).toContain(
+  const row = visible(await (await owner().open(page)).text());
+  expect(row).toContain(
     "Reads show what's ready in your Linear, also while Linear is off",
+  );
+  expect(row).toContain(
+    "Writes change these tasks in your Linear, also while Linear's Writes are off",
   );
 
   const names = async () =>

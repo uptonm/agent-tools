@@ -44,11 +44,28 @@ export const tasks = pgTable(
     forAgentId: uuid("for_agent_id").references(() => agents.id),
     /** The agent that added it. Null when it was no agent, so this is never emptied either. */
     addedByAgentId: uuid("added_by_agent_id").references(() => agents.id),
+    /**
+     * The agent that last wrote its title, its text or its state, by adding it
+     * or with Linear's own tools, and whose words the owner hasn't said yes to.
+     * Linear shows those changes as the owner's, so only this tells them
+     * apart. While it's set, nobody is offered the task. Their yes empties it.
+     */
+    changedByAgentId: uuid("changed_by_agent_id").references(() => agents.id),
+    /** When that was. A yes only counts from a page that was loaded after it. */
+    changedAt: time("changed_at"),
+    /** When the owner last said yes to what an agent wrote. Null when they never had to, or never did. */
+    allowedAt: time("allowed_at"),
     /** Tries that ended before this don't count toward its two: the owner said to try again. */
     triesFrom: time("tries_from"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
-  (table) => [uniqueIndex().on(table.userId, table.issueId)],
+  (table) => [
+    uniqueIndex().on(table.userId, table.issueId),
+    check(
+      "tasks_changed_whole",
+      sql`(${table.changedByAgentId} is null) = (${table.changedAt} is null)`,
+    ),
+  ],
 );
 
 /**
@@ -88,8 +105,14 @@ export const tries = pgTable(
     settledAt: time("settled_at"),
     /** The taker's last line about where it is. */
     encryptedWhere: text("encrypted_where"),
-    /** What it said at the end, for the owner and for whoever tries next. */
+    /**
+     * What it said at the end, for the owner. Whoever tries next only reads it
+     * if it wrote it itself, or if a machine did: until messages between
+     * agents have their protection, one agent's words don't reach another.
+     */
     encryptedReport: text("encrypted_report"),
+    /** What it said that it lacked. The task needs that from then on, and this says who added it. */
+    missing: json("missing").$type<Needs>(),
   },
   (table) => [
     check(

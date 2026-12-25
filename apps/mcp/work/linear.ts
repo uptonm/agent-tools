@@ -50,6 +50,8 @@ export const putBack = move("started", "unstarted");
 export const complete = move("started", "completed");
 /** The owner dropped it. */
 export const drop = move("unstarted", "canceled");
+/** The owner said yes to a task that an agent added. */
+export const makeReady = move("backlog", "unstarted");
 
 /** Puts a link on an issue. Twice is the same as once. */
 export const addLink = (userId: string, issueId: string, url: string) =>
@@ -58,10 +60,15 @@ export const addLink = (userId: string, issueId: string, url: string) =>
 /** Where a new issue goes: where no agent sees it, or to what's ready. */
 export type Place = "backlog" | "unstarted";
 
-/** Makes an issue. Without a team, it's the default team of the owner's Linear connection. */
+/**
+ * Makes an issue under an ID of our own, so that what Tasks knows about it can
+ * be saved before Linear has it. Without a team, it's the default team of the
+ * owner's Linear connection.
+ */
 export const addIssue = (
   userId: string,
   issue: {
+    id: string;
     title: string;
     description: string;
     team: string | undefined;

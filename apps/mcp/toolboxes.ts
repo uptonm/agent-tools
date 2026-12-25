@@ -27,6 +27,11 @@ export interface OwnToolbox {
    */
   readonly readsShow?: string;
   /**
+   * The same for its Writes, after "Writes change": what they change outside
+   * Agent Tools, whatever that service's own row says.
+   */
+  readonly writesChange?: string;
+  /**
    * Off in every preset that comes with Agent Tools, and for every agent
    * that's already in, until the owner decides what each preset gives for it.
    */
@@ -75,6 +80,8 @@ const entries: readonly OwnEntry[] = [
       "work that is ready for an agent to take, kept in the owner's Linear",
     icon: "checklist",
     readsShow: "what's ready in your Linear, also while Linear is off",
+    writesChange:
+      "these tasks in your Linear, also while Linear's Writes are off",
     tools: () => taskTools,
   },
 ];

@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import {
-  describeTask,
+  forgetNew,
   heldBy,
   knownTasks,
   NO_NEEDS,
   noteMade,
+  noteNew,
   UNKNOWN_TASK,
 } from "../db/work";
 import { digestOf } from "./claims";
@@ -15,11 +17,26 @@ import { noSuchTask, offering } from "./offered";
 
 /**
  * Where a new task goes, and the only place that says so. One from an agent
- * waits in Linear's backlog, where no agent sees it: moving it to what's ready
- * there is the owner's yes. A machine counts as the owner, so theirs is ready.
+ * waits in Linear's backlog, and for the owner's yes on the Tasks page, which
+ * also makes it ready. Moving it in Linear isn't that yes: an agent with
+ * Linear's Writes can do that too, and Linear shows it as the owner's doing.
+ * A machine counts as the owner, so theirs is ready.
  */
 const placeFor = (who: Who): Place =>
   "agentId" in who ? "backlog" : "unstarted";
+
+/**
+ * Linear refused a new issue, so its row goes: but only when Linear says that
+ * it has none. If it can't say, the row stays. It does no harm, and the issue
+ * may be there.
+ */
+async function forgetUnlessThere(userId: string, id: string): Promise<void> {
+  try {
+    if (!(await issueOrNone(userId, id))) await forgetNew(userId, id);
+  } catch (error) {
+    if (!(error instanceof ToolError)) throw error;
+  }
+}
 
 export interface NewTask {
   readonly title: string;
@@ -72,21 +89,29 @@ export async function addTask(who: Who, task: NewTask, now = new Date()) {
     );
   }
   const place = placeFor(who);
+  // First what only this knows, under an ID of our own: an issue that Linear
+  // has and that isn't known as an agent's would be offered as the owner's.
+  const id = randomUUID();
+  await noteNew(
+    userId,
+    id,
+    needs,
+    "agentId" in who ? who.agentId : undefined,
+    now,
+  );
   const issue = await addIssue(userId, {
+    id,
     title: task.title,
     description: textOf(task),
     team: parent?.team.key ?? task.team,
     place,
     ...(parent && { parentId: parent.id }),
+  }).catch(async (error) => {
+    if (error instanceof ToolError) await forgetUnlessThere(userId, id);
+    throw error;
   });
-  // First what only this knows. From here on the task is there, so nothing
-  // that fails may sound as if it weren't: a second one would be made.
-  await describeTask(
-    userId,
-    issue.id,
-    { needs, forAgentId: null },
-    "agentId" in who ? who.agentId : undefined,
-  );
+  // From here on the task is there, so nothing that fails may sound as if it
+  // weren't: a second one would be made.
   /** What Linear didn't take, in words for the caller. */
   const missing: string[] = [];
   const link = async (say: string, relating: () => Promise<unknown>) => {
@@ -114,7 +139,7 @@ export async function addTask(who: Who, task: NewTask, now = new Date()) {
   }
   const notes = [
     place === "backlog" &&
-      "It waits in the backlog of the owner's Linear. No agent can take it until the owner moves it to what's ready.",
+      "It waits in the backlog of the owner's Linear. No agent can take it until the owner has said yes to it on the Tasks page.",
     missing.length > 0 &&
       `${issue.identifier} is there, so don't add it again. Linear didn't take ${missing.join(", or ")}. Say so in your report.`,
   ].filter((each) => each !== false);
