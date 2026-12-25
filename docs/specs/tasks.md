@@ -8,6 +8,8 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What you open it for
 
+**This page gets redone** (UPT-337): a list of all your tasks, and not only of those in the queue. See [the decision](../decisions.md#december-25-2026). Below is how it is until then.
+
 - **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
