@@ -228,7 +228,7 @@ What Mike sees for an API tool, top to bottom. Nothing is cut: a request over th
 
 **Always allow** sets this one tool on Allow for this agent, as today.
 
-**What the agent hears:** a Write tells it nothing that it can't read. For an API tool, that means every Read of the same group is on Allow for it.
+**What the agent hears:** a Write tells it nothing that it can't read. For an API tool, that means every Read of the same group is on Allow for it, and so is every Read of that connector that's made by hand. The group alone isn't enough: it often has no Read of its own, because a tool of ours makes that call already. Changing a repo's settings answers with the whole repo, and the tool that reads a repo is one of ours.
 
 ## What must not exist
 
