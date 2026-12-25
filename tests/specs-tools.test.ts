@@ -774,11 +774,17 @@ test("whoever sends workers to a repo gets it as GitHub spells it, and a clear n
     "not_found: Agent Tools' GitHub App sees no repo octo/recipes.",
   );
   expect(await app.knownRepo(OWNER, "octo/recipes")).toBeUndefined();
-  // When GitHub doesn't answer, nobody can say that there's none. The copy still has what it had.
+  // When GitHub doesn't answer, nobody can say: not that there's none, and not that the one in the copy is still there.
   await later();
   fake.repos.before = down;
   expect(await refusal("octo/new")).toStartWith("upstream: ");
+  await later();
+  expect(await refusal("octo/basement")).toStartWith("upstream: ");
   expect(await app.knownRepo(OWNER, "octo/basement")).toBe("octo/basement");
+  // Once it answers again, it's a yes again.
+  fake.repos.before = undefined;
+  await later();
+  expect(await app.repoNamed(OWNER, "octo/basement")).toBe("octo/basement");
 });
 
 test("no copy at all is never the same as no specs", async () => {

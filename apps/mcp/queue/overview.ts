@@ -19,6 +19,7 @@ import {
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { repoPath } from "./github";
+import { endRequests } from "./kinds";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
@@ -227,19 +228,24 @@ export const set = {
     await changeSettings(userId, ({ projects }) => ({
       projects: [...projects.filter((other) => other.id !== id), picked],
     }));
+    // What an agent asked for it is no question any more: they set it up themselves.
+    await endRequests(userId, id);
   },
 
   /**
    * Picked again, nothing of it starts without a new yes. Its runs that have
    * no worker end here, also those that wait for a reader or a merge: the
    * queue merges nothing for a plan that's gone. Those that work go on, and
-   * after a merge the main branch is still watched.
+   * after a merge the main branch is still watched. What waits in Approvals
+   * about starting it ends, also a request with a repo, which would otherwise
+   * offer to put it back. A yes that's being carried out still goes on.
    */
   async unpick(userId: string, id: string) {
     await changeSettings(userId, ({ projects }) => ({
       projects: projects.filter((picked) => picked.id !== id),
     }));
     await takeBackPlan(userId, id);
+    await endRequests(userId, id);
     const now = new Date();
     // Its request in Approvals shows nothing after this, and ends.
     await endPauses(userId, id, now);

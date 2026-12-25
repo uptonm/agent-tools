@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Picked, Run, Stops } from "../db/queue";
+import { quoted } from "../notify/quoted";
 import type { PlanIssue } from "./linear";
 
 /** No agent's ideas start by themselves. Linear's label by its name: each team has its own ID for it. */
@@ -42,6 +43,17 @@ export const NEVER_MAIN = `${NEVER} Work on your own branch and open a pull requ
 /** Where what's ours begins in a worker's text, after a line of its own. Before it, it's the task as the owner approved it. */
 const ours = (task: string) => `This is the task ${task} of the plan "`;
 
+/** Longer than most names. */
+const NAME_CHARACTERS = 60;
+
+/**
+ * A project's name for a worker's text. It's Linear's, and an agent that
+ * writes there can have made it up, so it gets one line and no quote that
+ * could end it: what comes after it in that text is ours, and a worker reads
+ * it as an order.
+ */
+const planName = (name: string) => quoted(name, NAME_CHARACTERS).slice(1, -1);
+
 /** What an earlier try of the task left behind, for the next worker to go on from. */
 export interface Left {
   readonly pullRequest?: string | null;
@@ -76,7 +88,7 @@ export function textFor(
     `${identifier} ${title}`.trim(),
     description.trim(),
     "---",
-    `${ours(identifier)}${name}", in ${repo}. The queue of Agent Tools gave it to you.`,
+    `${ours(identifier)}${planName(name)}", in ${repo}. The queue of Agent Tools gave it to you.`,
     NEVER_MAIN,
     `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
     "Your copy of the repo is new, and nothing is installed in it. Before you run a test or a check there, install what the repo needs, the way its README or AGENTS.md says.",

@@ -68,6 +68,7 @@
   white-space: normal;
 }
 
+.own-name.whole,
 .own-address.whole {
   overflow-wrap: anywhere;
   white-space: normal;

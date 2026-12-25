@@ -65,20 +65,17 @@ function Models({ models }: { models: PlanToStart["models"] }) {
 /** A plan before it starts: what the one press does, and every task with its exact text, because the yes is for these words. */
 export function PlanDetails({ details }: { details: PlanToStart }) {
   const { plan, repo, adds, workers, models, tasks } = details;
-  const many = tasks.length === 1 ? "this task" : "these tasks";
   return (
     <>
       <div className={request.action}>
         <span>
-          {count(tasks.length, "task")} of <Name text={plan} />, in{" "}
-          <Address text={repo} />
+          {count(tasks.length, "task")} of <Name text={plan} isWhole />, in{" "}
+          <Address text={repo} isWhole />
         </span>
         <p className={request.note}>
           {adds
-            ? `This project isn't in your queue yet. Start it puts it there with this repo, and starts ${many}. An agent named the two together: the project is in your Linear, and the repo is one that the GitHub App sees.`
-            : `Start it starts ${many}.`}{" "}
-          Workers write in this repo. The queue merges each pull request there
-          by itself, once a second reader found it fine and its checks passed.
+            ? "This project isn't in your queue yet. “Start it” adds it with this repo, which an agent picked. Workers write there, and the queue merges each pull request by itself, once a second reader found it fine and its checks passed."
+            : "Workers write in this repo. The queue merges each pull request there by itself, once a second reader found it fine and its checks passed."}
         </p>
         <p className={request.note}>
           {workers === 1

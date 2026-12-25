@@ -47,10 +47,12 @@ async function lookFor(userId: string, name?: InRepo) {
  * The repo of this name that our App sees right now, as GitHub spells it, such
  * as `acme/web`. For whoever is about to send workers there, so one that's
  * archived is none. GitHub is asked first, and the answer is a clear no when
- * there's no such repo, or when nobody can say.
+ * there's no such repo. When GitHub couldn't be asked, nobody can say, and
+ * the copy isn't enough to send workers by: that's an error too.
  */
 export async function repoNamed(userId: string, name: string): Promise<string> {
   const { looked, repos } = await lookFor(userId, name);
+  if (!looked.ok) throw new ToolError(looked.error.code, looked.error.message);
   const [repo, ...more] = repos.filter(({ isArchived }) => !isArchived);
   if (!repo || more.length > 0) {
     const none = `Agent Tools' GitHub App sees no repo ${name} that isn't archived.`;
