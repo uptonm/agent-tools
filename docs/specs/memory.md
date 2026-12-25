@@ -14,7 +14,7 @@ What all your agents know, whichever app they come from. One page with two halve
 - **A rule is one sentence.** Together they have at most 1,500 characters, about 250 words, because some apps cut off longer text. The first ones count most.
 - **Every rule goes to every agent you allowed.** A rule for one repo belongs in that repo's `AGENTS.md`.
 - **Only you change them, and only on the site.** The CLI can't, because agents use it too.
-- **An agent can suggest one.** It looks and works like a suggestion for a [spec](specs-and-artifacts.md): it waits in Approvals without a clock, shows what goes and what comes, and Deny can take a sentence.
+- **An agent can suggest one.** It waits in Approvals without a clock, shows what goes and what comes, and Deny can take a sentence. That's so on Allow too, unlike a change to a [spec](specs-and-artifacts.md), because a rule reaches every agent at once. The tool is called "Suggest a rule", so Allow doesn't promise more.
 - **A rule is a request, not a lock.** An agent can forget it. What must never happen belongs in the agent's settings: turn that tool off, or set it to Ask.
 
 ### How they reach an agent
@@ -62,7 +62,7 @@ The closest one wins: first what you say in the chat, then the project's `AGENTS
 
 **Skills aren't memory, and have a better home:** files in a private repo of yours called `skills`, like specs. Agent Tools shows them and hands every skill to every agent. The CLI puts them in the skill folders of Claude Code and Codex, Claude can take them from Agent Tools directly, and ChatGPT and Muse look them up.
 
-An agent can suggest a change to a skill. That's a suggestion like one for a spec, and your yes saves it to the repo.
+An agent can suggest a change to a skill. It waits for you like a suggested rule, also on Allow, and your yes saves it to the repo.
 
 ## What it needs first
 
