@@ -1,3 +1,4 @@
+import { versionOf } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import {
   ASSISTANT,
@@ -8,13 +9,15 @@ import {
   type Place,
   seenAsBefore,
 } from "./data";
+import { addRuns, type Started } from "./runs";
 
 /**
  * What the Tasks page shows: a plan that the owner picked for the queue, with
  * tasks that wait for their yes, one that waits for another, and the request
  * to start it in Approvals. All of it is invented. The issues are made in the
  * fake Linear, through the site's own tools, because that's inside the site.
- * No worker runs: that would take a runner.
+ * No worker runs: that would take a runner. What the queue asks about runs is
+ * in `runs.ts`.
  */
 
 /** The fake Linear's first project, "Launch". */
@@ -37,6 +40,14 @@ const ISSUES = [
       "Add a check that looks at every site once a day. Done when a certificate with 6 days left shows up in the morning's report.",
   },
   { title: "Tag the release", description: "After the release notes." },
+];
+
+/** These have a run already, so they aren't in the plan that waits to start. */
+const STARTED = [
+  { title: "Load smaller pictures on phones", state: "In Progress" },
+  // Its merge was taken back, so it's in line again.
+  { title: "Give the search its own page", state: "Todo" },
+  { title: "Test pull requests on two versions of Node", state: "In Progress" },
 ];
 
 /** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
@@ -90,6 +101,19 @@ export async function addTasks(place: Place) {
   await call("linear_link_issues", {
     ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },
   });
+  const started: Started[] = [];
+  for (const { title, state } of STARTED) {
+    const description = "Done when it works on a phone too.";
+    const heard = await call("linear_create_issue", {
+      ...{ title, description, state, team: "ENG", project: "Launch" },
+    });
+    const [, issue] = heard.match(/"id": ?"([^"]+)"/) ?? [];
+    const [, name] = heard.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
+    if (!issue || !name) throw new Error(`${title} wasn't made: ${heard}`);
+    const version = versionOf({ id: issue, title, description, plan: LAUNCH });
+    started.push({ id: issue, name, version });
+  }
+  await addRuns(place, LAUNCH, started);
   // The agent asks the owner to start the plan. That waits in Approvals.
   await call("tasks_ask_to_start", { plan: "Launch" });
 

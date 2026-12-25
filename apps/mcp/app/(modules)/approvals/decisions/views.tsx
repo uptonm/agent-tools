@@ -1,8 +1,26 @@
 import type { ReactNode } from "react";
-import type { PlanToStart, RunWords } from "../../../../queue/kinds";
-import { FAILED_TWICE, RUN_ASKS, START_PLAN } from "../../../../queue/runs";
+import type {
+  PausedPlan,
+  PlanToStart,
+  RunWords,
+  ToMerge,
+} from "../../../../queue/kinds";
+import {
+  FAILED_TWICE,
+  MERGE_YOURSELF,
+  PLAN_PAUSED,
+  READ_TWICE,
+  RUN_ASKS,
+  START_PLAN,
+} from "../../../../queue/runs";
 import type { SuggestionDetails } from "../../../../suggestions/suggestions";
-import { PlanDetails, RunDetails } from "./queue";
+import {
+  MergeDetails,
+  PausedDetails,
+  PlanDetails,
+  ReadDetails,
+  RunDetails,
+} from "./queue";
 import { Suggested } from "./suggested";
 
 /** What a kind says instead of Approve and Deny. */
@@ -161,6 +179,42 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       },
     },
     Details: RunDetails,
+  }),
+  [READ_TWICE]: view<RunWords>({
+    group: "Read twice",
+    name: "Pull request that two readers didn't find right",
+    icon: "message",
+    words: {
+      no: "Answer",
+      saidNo: "You answered",
+      why: {
+        title: "Your answer",
+        about:
+          "The task's worker gets it and goes on. Then its pull request is read again.",
+      },
+    },
+    Details: ReadDetails,
+  }),
+  [PLAN_PAUSED]: view<PausedPlan>({
+    group: "Paused plans",
+    name: "Plan that's paused",
+    icon: "checklist",
+    words: { yes: "Go on", saidYes: "You said to go on" },
+    Details: PausedDetails,
+  }),
+  [MERGE_YOURSELF]: view<ToMerge>({
+    group: "Merges that are yours",
+    name: "Pull request that only you merge",
+    icon: "checklist",
+    words: {
+      no: "Don't merge it",
+      saidNo: "You said not to merge it",
+      why: {
+        title: "Leave it unmerged?",
+        about: "The task stops, and only starts again with your yes.",
+      },
+    },
+    Details: MergeDetails,
   }),
 };
 

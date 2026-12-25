@@ -192,6 +192,15 @@ This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need th
 - **A new key.** **Secret.** Open https://github.com/settings/apps and select **Edit** next to the App. Under **Credentials**, **Key pairs**, select **New key**. GitHub downloads a `.pem` file, once. Save all of its text as `GITHUB_PRIVATE_KEY` and redeploy. Then delete the old key on GitHub, and the file.
 - **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions: **Read and write** for Contents, Pull requests, Issues, Actions and Workflows, and **Read-only** for Metadata, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
 
+#### The rule for `main`
+
+This is done too, for `uptonm/agent-tools`. It's under [Rules, Rulesets](https://github.com/uptonm/agent-tools/settings/rules), as **main only through pull requests**, and needs GitHub Pro in a private repo. The default branch only changes through a pull request, and nobody can delete it or overwrite its history. That counts for you as the admin too. It asks for no approvals and no passed checks.
+
+**Only the App is on its bypass list,** because Specs saves on `main` after your yes. Two things follow:
+
+- **With a new App, put that one on the list** in place of the old one. Until then, Specs opens a pull request instead.
+- **The App could go around the rule with any commit.** So **Write file to the default branch** looks up the rules first and refuses, whoever calls it. Only Specs uses the way past.
+
 ### Register Vercel
 
 It's an integration that isn't listed in Vercel's marketplace. Vercel only makes them in the browser. It's free: Vercel's terms say that there are no fees today, and that they may come with notice.
@@ -268,6 +277,8 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
+**Tasks** use Contents, Pull requests and Actions too. The queue merges a pull request that a second reader found fine, once its checks passed. Failed checks run again once, on the pull request and on the main branch. When the checks on the main branch fail a second time after the merge, it takes the merge back with GitHub's own revert. It asks nobody for these. Only a pull request that touches `.github`, or one for a task that a worker added, is yours to merge, and one that touches `.github` is yours to take back: see [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
+
 **Specs** use Contents and Pull requests too. When you say yes to a change, the site makes one commit on the main branch of that repo. If GitHub doesn't take that, mostly because of a rule of the repo, it opens a pull request, and you merge it on GitHub. Look at its changes there before you do: an agent with Writes for GitHub can add to it, and to its text, after the site has looked. This way always needs your yes. The GitHub tools below have their own settings: an agent with Writes on **Allow** can change a file in `docs/specs` with them too, and then nothing asks you. A spec that changed like that gets a mark in the list, until you accept it or put it back. Other agents keep getting what you approved last, and never a word of the change. They only hear how many specs are new. Nothing counts as approved because it was there first: you accept what's in a repo when you connect it.
 
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
@@ -277,7 +288,7 @@ If one is missing, the tools that need it say which, and the others go on workin
 - starting or canceling a workflow
 - writing a file straight onto the default branch
 
-What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
+What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too, unless the rule lets it past. The one for `main` of Agent Tools does: see [The rule for `main`](#the-rule-for-main).
 
 **Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that the App couldn't see for more than 30 days. To change the repos or uninstall the App, use https://github.com/settings/installations.
 

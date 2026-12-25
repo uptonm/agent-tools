@@ -1,14 +1,16 @@
+import { readPull } from "@agent-tools/github";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import {
   approvals,
   approve,
   changeRun,
+  endedRuns,
   findRun,
   type Run,
   readSettings,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
-import { isIn } from "./github";
+import { hubOf, isIn } from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues } from "./linear";
 import { lookSoon } from "./look";
@@ -55,13 +57,36 @@ export interface Report {
   readonly pullRequest?: string | undefined;
 }
 
-/** What a worker says about its own run. Done with a pull request means done once that's merged. */
+const STOP =
+  "The owner was asked. Stop now: their answer is written to you where you run.";
+
+/**
+ * What a reader says about the pull request that it was started on: fine, or
+ * what's wrong. It only ends the reader's own run, which no other run can
+ * do. The next look carries it out, for the commit that the queue noted for
+ * this reader, and while its author's run still waits for it.
+ */
+async function verdict(reader: Run, said: Report) {
+  const { is, words } = said;
+  if (said.pullRequest !== undefined) {
+    throw new ToolError("invalid_input", "A reader names no pull request.");
+  }
+  if (is === "question") return needsOwner(reader, words).then(() => STOP);
+  const found = { report: words, toldAt: null };
+  await end(reader, is === "done" ? "done" : "failed", new Date(), found);
+  lookSoon(reader.userId);
+  return "Noted. You can stop now.";
+}
+
+/** What a worker says about its own run. Done with a pull request means done once that's read, and merged by the queue. */
 export async function report(
   context: ToolContext,
-  { run: id, is, words, pullRequest }: Report,
+  said: Report,
 ): Promise<string> {
+  const { run: id, is, words, pullRequest } = said;
   const run = await runOf(context, id);
-  const { userId } = run;
+  if (run.reads) return verdict(run, said);
+  const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
   if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
@@ -73,22 +98,42 @@ export async function report(
   // One that the same run named before counts too: done never completes a task past its pull request.
   const merges = pullRequest ?? run.pullRequest ?? undefined;
   const left = { report: words, ...(merges && { pullRequest: merges }) };
+  // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
+  const before =
+    is === "done" && merges ? await endedRuns(userId, issueId) : [];
+  const wasMerged = before.some(
+    ({ pullRequest: earlier, stops }) =>
+      earlier === merges && (stops === "taken back" || stops === "not known"),
+  );
+  if (wasMerged) {
+    throw new ToolError(
+      "invalid_input",
+      "The queue merged that pull request before, so it can't be reported again. Open a new one.",
+    );
+  }
+  // The queue only merges into the repo's main branch, so nothing else is taken.
+  const hub = is === "done" && merges && (await hubOf(userId, merges));
+  if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
+    throw new ToolError(
+      "invalid_input",
+      "The pull request has to go into the repo's main branch.",
+    );
+  }
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
   } else if (is === "done" && merges) {
-    await changeRun(run, HEARD, { ...left, state: "merging" });
+    // A second reader is next. This run says nothing more until that one did.
+    await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
   }
   // Its place is free, so the next task starts at once.
   lookSoon(userId);
-  if (is === "question") {
-    return "The owner was asked. Stop now: their answer is written to you where you run.";
-  }
+  if (is === "question") return STOP;
   if (is === "failed") return "Noted. You can stop now.";
   return merges
-    ? "Noted. The task is done once somebody else merged the pull request. Never merge it yourself. You can stop now."
+    ? "Noted. A second reader reads the pull request now, and the queue merges it once that's fine. Never merge it yourself. Stop now: what the reader finds is written to you where you run."
     : "Noted. The task is done.";
 }
 

@@ -452,62 +452,6 @@ export async function fetchAnswer(
   return { status, tool: row.tool, result: openResult(row) };
 }
 
-/** A request waits for a day at most, and then runs for minutes. Two days have every one that changed in the last day. */
-const RECENT_MS = 2 * HOURS_TO_DECIDE * 3_600_000;
-
-/**
- * Whether an agent waits for the owner's answer to a request at `now`, and
- * when one of its requests last changed: was answered, ran, was taken back or
- * ran out. For whoever has to know that an agent is silent because the owner
- * is. It says nothing about what any of them was.
- */
-export async function askedBy(
-  agentId: string,
-  now: Date,
-): Promise<{
-  /** One that ran out doesn't count, also before it's tidied. */
-  isWaiting: boolean;
-  /** Undefined when it never asked, or only waits. */
-  changedAt: Date | undefined;
-  /** When the last one that waits runs out. Undefined when none waits. */
-  waitsUntil: Date | undefined;
-}> {
-  const rows = await db()
-    .select({
-      status: approvals.status,
-      createdAt: approvals.createdAt,
-      changedAt: approvals.changedAt,
-    })
-    .from(approvals)
-    // An older one changed for the last time long before anybody asks.
-    .where(
-      and(
-        eq(approvals.agentId, agentId),
-        gt(approvals.createdAt, new Date(now.getTime() - RECENT_MS)),
-      ),
-    );
-  const waits: number[] = [];
-  const changed: number[] = [];
-  for (const { status, createdAt, changedAt } of rows) {
-    const runsOutAt = createdAt.getTime() + HOURS_TO_DECIDE * 3_600_000;
-    if (status === "waiting" && runsOutAt > now.getTime()) {
-      waits.push(runsOutAt);
-    } else if (status === "waiting" || status === "expired") {
-      // It ran out then, whenever somebody noted that.
-      changed.push(runsOutAt);
-    } else {
-      changed.push(changedAt.getTime());
-    }
-  }
-  const latest = (times: number[]) =>
-    times.length > 0 ? new Date(Math.max(...times)) : undefined;
-  return {
-    isWaiting: waits.length > 0,
-    changedAt: latest(changed),
-    waitsUntil: latest(waits),
-  };
-}
-
 /** Ends what an agent still asks for, with these tools or all of them. */
 export async function cancelRequests(
   database: Pick<ReturnType<typeof db>, "update">,

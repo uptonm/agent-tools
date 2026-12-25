@@ -54,6 +54,19 @@ export const checkSchema = z.discriminatedUnion("__typename", [
     })),
 ]);
 
+/** A commit's checks, a page of them. Null when it has none at all. */
+export const rollupSchema = z
+  .object({
+    contexts: z.object({
+      nodes: z.array(checkSchema),
+      pageInfo: z.object({
+        hasNextPage: z.boolean(),
+        endCursor: z.string().nullable(),
+      }),
+    }),
+  })
+  .nullable();
+
 type Check = z.output<typeof checkSchema>;
 type Outcome = "pass" | "fail" | "pending" | "skipped" | "cancelled";
 

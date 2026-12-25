@@ -1,18 +1,29 @@
+import { readPause } from "../db/pause";
 import {
+  approvals,
   changeRun,
   findRun,
   type Run,
   type RunChange,
   type RunState,
+  stopping,
   takeBack,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
 import { complete, putBack } from "./linear";
+import { stamp } from "./text";
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
 export const RUN_ASKS = "run-asks";
 export const FAILED_TWICE = "task-failed-twice";
+export const READ_TWICE = "read-twice";
+export const PLAN_PAUSED = "plan-paused";
+export const MERGE_YOURSELF = "merge-yourself";
+
+/** What a run that waits for the owner's own merge has in `lastWords`: for that commit, and for no other. */
+export const ownersMerge = (commit: string | null) =>
+  stamp(MERGE_YOURSELF, commit);
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -20,15 +31,47 @@ export const MOST_TRIES = 2;
 /** The page that a notification about the queue opens. */
 export const TASKS = "/tasks";
 
+/** With these, whatever a run was sent to said a clear no, and says the same next time. Anything else may pass. */
+export const CLEAR_NO = [
+  "invalid_input",
+  "not_found",
+  "ambiguous",
+  "not_allowed",
+];
+
+/** Longer than any look lasts. */
+export const LOOK_MS = 300_000;
+
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
-export const OPEN: readonly RunState[] = ["waits", "works", "asks", "merging"];
+export const OPEN: readonly RunState[] = [
+  ...(["waits", "works", "asks"] as const),
+  ...(["read", "merging", "landing", "merged", "reverting"] as const),
+];
+
+/**
+ * With these, a merge is noted or made, and the run is the queue's to finish:
+ * the main branch's checks say what becomes of it. Stop and taking its plan
+ * out leave it alone, or it would be on the main branch with nobody watching.
+ */
+export const SETTLING: readonly RunState[] = ["landing", "merged", "reverting"];
+
+/** The plans that a merge keeps paused, until the owner says to go on. */
+export const pausedPlans = async (userId: string) =>
+  new Set((await stopping(userId)).map(({ plan }) => plan));
+
+/** The owner's Pause, or the plan's own. Asked right before each start and each merge, and never earlier. */
+export const isHeld = async (userId: string, plan: string) =>
+  (await readPause(userId)) !== undefined ||
+  (await pausedPlans(userId)).has(plan);
 
 /**
  * Ends a run, and only from the state that it was read in: a report that came
  * in since then counts, and this doesn't. Only the owner's stop ends any run
  * that isn't over. Linear hears of it first: a look that breaks off after that
  * does it again, and an issue that's already where it goes stays there.
- * `stopped` is no failed try.
+ * `stopped` is no failed try. A reader's end changes nothing in Linear, and
+ * no yes: the task is its author's. A run never ends before its task's yes:
+ * a look that began before the yes ends it too, and that try has to count.
  */
 export async function end(
   run: Pick<Run, "userId" | "id" | "issueId" | "state">,
@@ -41,10 +84,14 @@ export async function end(
   const still = await findRun(userId, id);
   if (!still || !from.includes(still.state)) return;
   const move = state === "done" ? complete : putBack;
-  await move(userId, issueId);
-  const ended = await changeRun(run, from, { ...more, state, endedAt: now });
+  if (!still.reads) await move(userId, issueId);
+  const yes = (await approvals(userId)).get(issueId)?.approvedAt;
+  const endedAt = yes && yes > now ? yes : now;
+  const ended = await changeRun(run, from, { ...more, state, endedAt });
   // A task that's done needs no yes any more.
-  if (ended && state === "done") await takeBack(userId, issueId);
+  if (ended && state === "done" && !still.reads) {
+    await takeBack(userId, issueId);
+  }
 }
 
 /**

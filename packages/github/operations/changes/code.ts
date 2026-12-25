@@ -112,6 +112,34 @@ export async function planBranchRemoval(
   };
 }
 
+/** The rules that let a single commit onto a branch. Any other, also a new one, may want a pull request or passed checks first. */
+const LET_COMMITS_IN = [
+  "creation",
+  "deletion",
+  "non_fast_forward",
+  "required_linear_history",
+  "required_signatures",
+  "copilot_code_review",
+];
+
+/**
+ * A repo's rules can let the App past, as this one's do for Specs, and then
+ * GitHub takes any commit of it. So this asks for the rules and keeps to them.
+ */
+async function keepToRules(client: GithubClient, repo: Repo, branch: string) {
+  const rules = await client.get({
+    path: `${pathOf(repo)}/rules/branches/${pathPart(branch)}?per_page=100`,
+    what: `rules for ${branchName(repo, branch)}`,
+    response: z.array(z.object({ type: z.string() })),
+  });
+  const against = rules.find(({ type }) => !LET_COMMITS_IN.includes(type));
+  if (against) {
+    throw refuse(
+      `A rule of ${nameOf(repo)} keeps single commits off ${branch}: ${against.type}. Use github_write_file on another branch, and a pull request.`,
+    );
+  }
+}
+
 const WORKFLOWS = /^\.github\/(workflows|actions)\//i;
 
 export interface NewFile {
@@ -142,6 +170,7 @@ export async function planFile(
       `${branch} is the default branch of ${nameOf(repo)}. Use another one and a pull request, or github_write_file_to_default_branch.`,
     );
   }
+  if (branch === defaultBranch) await keepToRules(client, repo, branch);
   const what = `${path} on ${branch} in ${nameOf(repo)}`;
   const query = new URLSearchParams({ ref: `refs/heads/${branch}` });
   const found = await client.find({

@@ -57,13 +57,33 @@ export const tasks = pgTable(
 );
 
 /**
- * `waits` until its worker is known to run. `asks` waits for the owner's
- * answer, and `merging` for its pull request: both have no worker.
+ * `waits` until its worker is known to run. The others up to `reverting` have
+ * no worker: `asks` waits for the owner's answer, `read` for a second reader,
+ * `merging` for the checks of the commit that the reader found fine, and
+ * `merged` for the checks of the main branch after the queue's merge.
+ * `landing` is noted before GitHub is asked to merge, and `reverting` before
+ * it's asked to take that merge back: the one look that noted it asks, and no
+ * other ever does. From `landing` on, a run is the queue's to finish, and no
+ * Stop ends it.
  */
 export type RunState =
-  "waits" | "works" | "asks" | "merging" | "done" | "failed" | "stopped";
+  | ("waits" | "works" | "asks" | "read" | "merging")
+  | ("landing" | "merged" | "reverting")
+  | ("done" | "failed" | "stopped");
 
-/** One try of one worker at one task. */
+/**
+ * What became of a run's merge, which keeps its plan paused until the owner
+ * says to go on. The main branch's checks failed after it, and the queue took it back, or didn't:
+ * they hadn't passed before it, something was merged after it, they couldn't
+ * be run again, it touches `.github`, so only the owner takes it back, or
+ * GitHub couldn't make the revert. Or nobody knows, because the look that
+ * asked for the revert never noted its end.
+ */
+export type Stops =
+  | ("taken back" | "red before" | "merged after" | "not run again")
+  | ("only yours" | "no revert" | "not known");
+
+/** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
   "runs",
   {
@@ -90,12 +110,40 @@ export const runs = pgTable(
     /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),
     pullRequest: text("pull_request"),
+    /** With a second reader: the run whose pull request it reads. Null for the task's own worker. */
+    reads: uuid("reads"),
+    /**
+     * The run whose worker added this task, when the owner never said yes to
+     * its text themselves. Noted at the start: by the merge, that yes can be
+     * gone or replaced. The queue doesn't merge such a task by itself.
+     */
+    addedBy: uuid("added_by"),
+    /**
+     * The queue's own note, from GitHub and never from a worker. A reader's:
+     * the head that it was started on. Its "fine" counts for that one only.
+     * While `merging`: that same commit, and the merge names it. While
+     * `merged`: the commit that the merge made on the main branch.
+     */
+    commit: text("commit"),
+    /** What became of its merge, when the main branch's checks failed after it. It stays, for the next try of the task. */
+    stops: text("stops").$type<Stops>(),
+    /** When the owner said to go on after that. Until then, its plan is paused. */
+    wentOnAt: time("went_on_at"),
     /** With a model that ran out of usage: when it has some again. Until then, no run starts with that model. */
     modelBackAt: time("model_back_at"),
-    /** Stands for what the worker wrote last, and when that was first seen. An hour of the same is silence. */
+    /**
+     * Stands for what the worker wrote last, and when that was first seen. An
+     * hour of the same is silence. While `merging`: for GitHub's last no to
+     * the merge, and since when it waits. While `landing`, `merged` and
+     * `reverting`: when that began.
+     */
     lastWords: text("last_words"),
     heardAt: time("heard_at"),
-    /** When the owner was told that it's quiet, or that it asks where it runs. */
+    /**
+     * When the owner was told that it's quiet, that it asks where it runs, or
+     * that its pull request has no checks. With a reader that's over: when
+     * what it found was carried out, which happens once.
+     */
     toldAt: time("told_at"),
     createdAt: time("created_at").notNull().defaultNow(),
     /** When Linear heard that it's started. A run without a worker yet is sent again from then on. */
@@ -103,9 +151,9 @@ export const runs = pgTable(
     endedAt: time("ended_at"),
   },
   (table) => [
-    // A task has one run at a time.
+    // A task has one run at a time, and that run one reader.
     uniqueIndex("runs_open_task")
-      .on(table.userId, table.issueId)
+      .on(table.userId, table.issueId, sql`(${table.reads} is not null)`)
       .where(sql`${table.endedAt} is null`),
     index().on(table.userId, table.endedAt),
   ],

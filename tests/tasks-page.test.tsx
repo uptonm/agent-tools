@@ -41,17 +41,27 @@ const IN_USE: Overview = {
         line(6, "Came later too", "no yes"),
         line(7, "Clean the shed", "merging"),
         line(8, "Mend the roof", "failed twice"),
+        line(9, "Change the checks", "your merge"),
       ],
     },
   ],
   runs: [
     {
       ...{ id: "00000000-0000-4000-8000-000000000001", task: "ENG-1" },
-      ...{ state: "works", model: "big", since: new Date() },
+      ...{ state: "works", isReader: false, model: "big", since: new Date() },
     },
     {
       ...{ id: "00000000-0000-4000-8000-000000000007", task: "ENG-7" },
-      ...{ state: "merging", model: "big", since: new Date() },
+      ...{ state: "merging", isReader: false, model: "big", since: new Date() },
+    },
+    {
+      ...{ id: "00000000-0000-4000-8000-000000000003", task: "ENG-3" },
+      ...{ state: "merged", isReader: false, model: "big", since: new Date() },
+    },
+    {
+      ...{ id: "00000000-0000-4000-8000-000000000009", task: "ENG-9" },
+      ...{ state: "your merge", isReader: false, model: "big" },
+      since: new Date(),
     },
   ],
 };
@@ -84,14 +94,21 @@ test("an empty queue says what to do first", async () => {
 
 test("a queue in use: what runs, what waits for the owner, and one button for a plan's yes", async () => {
   const { text, html } = await see(IN_USE);
-  // A task that failed twice is the owner's too, and a run that waits for its merge takes no worker's place.
-  expect(text).toContain("4 tasks wait for you");
+  // A task that failed twice is the owner's too, and so is a merge that only they can make.
+  // A run that waits for its merge takes no worker's place.
+  expect(text).toContain("5 tasks wait for you");
+  expect(text).toContain("Only you can merge it. Its link is in Approvals");
+  // Its row leads there, and so does the button of the first line.
+  expect(html.split('href="/approvals"')).toHaveLength(3);
   expect(text).toContain(
     "1 of 2 workers busy, 2 in line, 1 waiting for a merge",
   );
   expect(text).toContain("Failed twice. Try again or leave it, in Approvals");
   // It can wait for good, with a wrong number for one. So it has a Stop too.
   expect(html).toContain('value="00000000-0000-4000-8000-000000000007"');
+  // Not once it's merged: it's on the main branch, and the queue watches it to its end.
+  expect(text).toContain("Merged. Waits for the checks on the main branch");
+  expect(html).not.toContain('value="00000000-0000-4000-8000-000000000003"');
   for (const words of [
     "A worker is on it",
     "Its worker waits for your answer",

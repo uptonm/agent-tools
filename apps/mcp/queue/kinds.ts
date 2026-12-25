@@ -8,7 +8,9 @@ import {
   findRun,
   type Picked,
   readSettings,
+  type Stops,
   takeBack,
+  wrongsOf,
 } from "../db/queue";
 import {
   type Asked,
@@ -19,8 +21,15 @@ import {
 import { workersOf } from "../workers";
 import { listIssues, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
-import { MOST_TRIES } from "./runs";
-import { couldStart, NEVER_MAIN, stamp, versionOf } from "./text";
+import { end, MOST_TRIES, ownersMerge } from "./runs";
+import {
+  couldStart,
+  NEVER,
+  NEVER_MAIN,
+  stamp,
+  taskOf,
+  versionOf,
+} from "./text";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -157,7 +166,8 @@ export const runAsks: DecisionKind<RunWords> = {
       ? `The owner answered:\n\n${answer}`
       : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
     try {
-      await workersOf(userId).write(run.workerRun, `${text}\n\n${NEVER_MAIN}`);
+      const never = run.reads ? NEVER : NEVER_MAIN;
+      await workersOf(userId).write(run.workerRun, `${text}\n\n${never}`);
     } catch (error) {
       // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
       if (!(error instanceof NotSure)) {
@@ -178,7 +188,7 @@ async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
   const tries = (await endedRuns(userId, about))
     .filter(
       ({ state, endedAt }) =>
-        state === "failed" && endedAt !== null && endedAt > yes.approvedAt,
+        state === "failed" && endedAt !== null && endedAt >= yes.approvedAt,
     )
     .toReversed();
   if (tries.length < MOST_TRIES) return undefined;
@@ -218,13 +228,123 @@ export const failedTwice: DecisionKind<RunWords> = {
     if (now.version !== asked.version) throw changedSince("The task");
     const { version, plan, addedByRunId } = now.yes;
     const text = { issueId: asked.about, version, plan };
-    await approve(asked.userId, [text], new Date(), addedByRunId);
+    // After every try so far, also in the same millisecond: none of them counts for the new ones.
+    const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
+    const at = new Date(Math.max(Date.now(), last + 1));
+    await approve(asked.userId, [text], at, addedByRunId);
     lookSoon(asked.userId);
     return undefined;
   },
 
   async no(asked) {
     if (await failedOf(asked)) await takeBack(asked.userId, asked.about);
+    return undefined;
+  },
+};
+
+/**
+ * Two readers found something wrong with a run's pull request, and these are
+ * their words. The owner's sentence goes to the author like an answer to its
+ * own question. After that, two more readers may find something.
+ */
+export const readTwice: DecisionKind<RunWords> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    if (run?.state !== "asks") return undefined;
+    const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
+    const tries = wrongs.map(({ model, report: words = "" }) => ({
+      ...{ model, words },
+    }));
+    return {
+      title: `${run.task} was read twice and isn't right`,
+      line: "Task",
+      version: stamp(run.id, run.question ?? ""),
+      details: { task: run.task, tries },
+    };
+  },
+
+  no: runAsks.no,
+};
+
+/** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */
+export type PausedPlan = { readonly why: Stops } & Readonly<
+  Record<"task" | "pullRequest", string>
+>;
+
+/**
+ * The main branch's checks failed after the queue's merge. Nothing of that
+ * plan starts or is merged until the owner says to go on, whether the merge
+ * was taken back or not.
+ */
+export const planPaused: DecisionKind<PausedPlan> = {
+  async show({ userId, about }) {
+    const {
+      task,
+      pullRequest,
+      stops: why,
+      wentOnAt,
+    } = (await findRun(userId, about)) ?? {};
+    if (!task || !pullRequest || !why || wentOnAt) return undefined;
+    return {
+      title: `${task}: the checks failed after its merge`,
+      line: "Plan",
+      version: stamp(about, why),
+      details: { task, pullRequest, why },
+    };
+  },
+
+  async yes({ userId, about }) {
+    const run = await findRun(userId, about);
+    // Only once its run is over: until then, the next look still needs the note, and asks again.
+    if (run?.stops && run.endedAt) {
+      await changeRun(run, [run.state], { wentOnAt: new Date() });
+    }
+    lookSoon(userId);
+    return undefined;
+  },
+};
+
+/** What the owner sees of a pull request that only they merge. */
+export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
+  /** With a task that a worker added: its text, which the owner reads here for the first time. A worker's words. */
+  readonly added?: string;
+};
+
+/**
+ * A pull request that changes what decides over the repo's checks and its
+ * deploy, or one for a task that a worker added. A reader found it fine and
+ * its checks passed, and the queue never merges it. The owner's yes is their
+ * own merge on GitHub, which the next look finds. No ends the run: the task
+ * only starts again with a new yes.
+ */
+export const mergeYourself: DecisionKind<ToMerge> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    const { task, pullRequest, commit = null } = run ?? {};
+    const waits =
+      run?.state === "merging" && run.lastWords === ownersMerge(commit);
+    if (!waits || !task || !pullRequest) return undefined;
+    return {
+      title: `${task}: only you can merge it`,
+      line: "Task",
+      version: stamp(about, commit),
+      details: {
+        ...{ task, pullRequest },
+        ...(run.addedBy && { added: taskOf(run) }),
+      },
+    };
+  },
+
+  async no({ userId, about, version }) {
+    const run = await findRun(userId, about);
+    // Merged or moved on meanwhile.
+    if (run?.state !== "merging") return undefined;
+    if (run.lastWords !== ownersMerge(run.commit)) return undefined;
+    if (version !== stamp(about, run.commit))
+      throw changedSince("The pull request");
+    await takeBack(userId, run.issueId);
+    await end(run, "stopped", new Date());
+    lookSoon(userId);
     return undefined;
   },
 };

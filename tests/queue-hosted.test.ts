@@ -6,6 +6,7 @@ import type { PlanIssue } from "../apps/mcp/queue/linear";
 import { textFor } from "../apps/mcp/queue/text";
 import { createClients } from "./clients";
 import { OWNER } from "./fake-clerk";
+import { PERMISSIONS } from "./fake-github-server";
 import { issues, projects } from "./fake-linear-data";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -34,10 +35,17 @@ let key: Buffer;
 let text: string;
 
 beforeAll(async () => {
-  stack = await startLocalStack({ linear: LINEAR_APP });
+  stack = await startLocalStack();
+  // A report with a pull request asks GitHub where that goes.
+  const { app, pem } = stack.github.register({ permissions: PERMISSIONS });
+  app.isInstalled = true;
+  const github = { appId: String(app.id), privateKey: pem };
+  await stack.deploy({ linear: LINEAR_APP, github });
   const clients = await createClients(stack);
   database = new Pool({ connectionString: stack.databaseUrl });
-  await clients.connectLinear(clients.createBrowser(OWNER));
+  const browser = clients.createBrowser(OWNER);
+  await clients.pressConnect(browser, "GitHub");
+  await clients.connectLinear(browser);
   machine = await clients.createSignedInMachine();
   key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
   // A run that works, as the queue would have saved it.
@@ -136,7 +144,7 @@ test("the commands in a worker's text are the CLI's own, with words on several l
 
   const done = await say("Done", "Oiled it.\n\nTwice.");
   expect(done).toMatchObject({
-    ...{ state: "merging", pull_request: `https://${PICKED.repo}/pull/4` },
+    ...{ state: "read", pull_request: `https://${PICKED.repo}/pull/4` },
   });
   expect(JSON.stringify(done.said)).toContain("Never merge it yourself");
 }, 60_000);

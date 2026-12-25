@@ -157,6 +157,21 @@ export const PAGES: readonly PagePlan[] = [
     state: "in use",
   },
   {
+    name: "A pull request that was read twice",
+    path: decision("read-twice"),
+    state: "in use",
+  },
+  {
+    name: "A plan that's paused after a merge",
+    path: decision("plan-paused"),
+    state: "in use",
+  },
+  {
+    name: "A merge that's yours",
+    path: decision("merge-yourself"),
+    state: "in use",
+  },
+  {
     name: "A task that waits",
     path: decision("message-task"),
     state: "in use",

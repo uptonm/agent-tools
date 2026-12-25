@@ -191,15 +191,21 @@ export async function planMerge(
   client: GithubClient,
   ref: ItemRef,
   method: (typeof MERGE_METHODS)[number],
+  /** From who merges with no person there: this commit and no other, only into the default branch, under a title of its own and with no text. */
+  alone?: { commit: string; title: string },
 ): Promise<Plan> {
   const { pr, label, path, what, defaultBranch } = await openPr(client, ref);
+  if (alone && pr.base.ref !== defaultBranch) {
+    throw refuse(`${what} doesn't go into ${defaultBranch}.`);
+  }
   if (pr.merged) throw refuse(`${what} is merged already.`);
   if (pr.state !== "open") throw refuse(`${what} is closed.`);
   if (pr.draft) throw refuse(`${what} is a draft.`);
   if (pr.mergeable === false) {
     throw refuse(`${what} has conflicts with ${pr.base.ref}.`);
   }
-  const { sha } = pr.head;
+  const sha = alone?.commit ?? pr.head.sha;
+  const words = alone && { commit_title: alone.title, commit_message: "" };
   return {
     description: [
       `This merges ${label}, with the method "${method}". It has ${sizeOf(pr)}, up to commit ${sha}.`,
@@ -212,12 +218,12 @@ export async function planMerge(
         : []),
     ].join("\n"),
     async apply() {
-      // GitHub refuses when there is a newer commit than the one that was looked at.
+      // GitHub refuses when the head is another commit than this one.
       const merged = await client.change({
         method: "PUT",
         path: `${path}/merge`,
         what,
-        body: { sha, merge_method: method },
+        body: { sha, merge_method: method, ...words },
         response: z.object({ merged: z.boolean(), sha: z.string() }),
       });
       return { ...merged, url: pr.html_url };
