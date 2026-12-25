@@ -178,7 +178,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 
 ## What isn't built
 
-- **A worker's own sign-in.** Until then, only a call from a machine may name a run. From an agent it's refused. After it, the queue saves which agent a run was given to, and takes a run's ID only from that agent. Two workers of the same agent could then mix up their plans. They have the same permissions, so nobody gets more than it has itself.
+- **A worker's own sign-in.** Until then, only a call from a machine may name a run. From an agent it's refused. After it, the queue saves which agent a run was given to, and takes a run's ID only from that agent. Two workers of the same agent could then mix up their plans. They have the same permissions, so nobody gets more than it has itself. What to build for it is in [A run's report only from the agent it was given to](../reports-from-a-runs-agent.md).
 - **Until then, a worker could name another worker's run,** and so add a task that starts though only your own yes should pass on. The same way it could say "fine" as the reader of its own pull request, if it finds that run's ID on the machine. GitHub's checks and the main branch's still stand after that. That takes a worker that wants to cheat, and one on that machine can do more than that anyway. The rule is there so that nothing goes on all night by itself.
 - **Known, and left so:**
   - A task that has its place and waits for T3 Code starts with the text that you said yes to, also when it has changed since. Stop prevents that.
