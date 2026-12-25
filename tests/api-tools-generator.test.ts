@@ -162,6 +162,73 @@ paths:
     method: "GET",
     path: "/keys/{id}:token",
   });
+  const listed = generate(
+    "test",
+    config,
+    `
+openapi: 3.0.3
+info: { title: List, version: "1" }
+paths:
+  /tokens:list:
+    get:
+      operationId: listTokens
+      summary: List
+      responses:
+        "200": { description: Tokens }
+`,
+    date,
+  );
+  expect(listed.leftOut).toContainEqual({
+    method: "GET",
+    path: "/tokens:list",
+  });
+  const mixed = generate(
+    "test",
+    { ...config, headers: ["X-Api-Version"] },
+    `
+openapi: 3.0.3
+info: { title: Mixed, version: "1" }
+paths:
+  /reports/mixed:
+    get:
+      operationId: getMixedReport
+      summary: Get a mixed report
+      parameters:
+        - in: header
+          name: X-Api-Version
+          required: true
+          schema: { enum: [1, "2"] }
+      responses:
+        "200": { description: A report }
+`,
+    date,
+  );
+  expect(mixed.leftOut).toContainEqual({
+    method: "GET",
+    path: "/reports/mixed",
+  });
+  const secretAnswer = `
+openapi: 3.0.3
+info: { title: Secret, version: "1" }
+paths:
+  /keys/one:
+    get:
+      operationId: getOne
+      summary: Get one
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { api_key: { type: string } } }
+`;
+  const plainAnswer = secretAnswer.replace(
+    "api_key: { type: string }",
+    "name: { type: string }",
+  );
+  const split = generate("test", config, [secretAnswer, plainAnswer], date);
+  expect(split.calls.some(({ path }) => path === "/keys/one")).toBe(false);
+  expect(split.leftOut).toContainEqual({ method: "GET", path: "/keys/one" });
   const auth = `
 openapi: 3.0.3
 info: { title: Auth, version: "1" }

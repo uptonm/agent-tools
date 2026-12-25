@@ -91,18 +91,8 @@ function previewOf(call: ApiCall): ApiRead {
   };
 }
 
-const savedOf = (op: Operation) =>
-  JSON.stringify({
-    method: op.method,
-    path: op.path,
-    inputs: op.inputs,
-    leavesOut: op.leavesOut,
-    needs: op.needs,
-    media: op.media,
-    headers: op.headers,
-    skip: op.skip,
-    summary: op.summary,
-  });
+const savedOf = ({ description: _description, ...op }: Operation) =>
+  JSON.stringify(op);
 
 export function generate(
   service: string,

@@ -73,7 +73,7 @@ function checkPath(
         if (left.variable)
           return left.suffix
             ? given.endsWith(`:${left.suffix}`)
-            : !given.includes(":");
+            : !piece(current[i] ?? "").suffix;
         const want = left.suffix ? `${left.text}:${left.suffix}` : left.text;
         return given === want;
       }) &&

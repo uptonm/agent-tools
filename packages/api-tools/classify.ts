@@ -38,7 +38,9 @@ export const staticParts = (path: string) =>
     const named = /^\{[a-zA-Z0-9_.-]+\}(?::([A-Za-z0-9._-]+))?$/.exec(part);
     if (named) return named[1] ? [named[1]] : [];
     const colon = part.indexOf(":");
-    return [colon > 0 ? part.slice(colon + 1) || part : part];
+    return colon > 0
+      ? [part.slice(0, colon), part.slice(colon + 1)].filter(Boolean)
+      : [part];
   });
 
 export const routeKey = ({ method, path }: ApiRoute) => `${method} ${path}`;

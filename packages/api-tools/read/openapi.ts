@@ -97,8 +97,12 @@ function pathType(schema: Node): ApiInputType {
 function fixedHeader(schema: Node): string | undefined {
   if (typeof schema.const === "string" || typeof schema.const === "number")
     return String(schema.const);
-  const choices = strings(schema.enum);
-  return choices.length === 1 ? choices[0] : undefined;
+  const choices = list(schema.enum);
+  if (choices.length !== 1) return undefined;
+  const [only] = choices;
+  return typeof only === "string" || typeof only === "number"
+    ? String(only)
+    : undefined;
 }
 
 const FORBIDDEN_HEADERS = new Set([

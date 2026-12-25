@@ -314,6 +314,108 @@ test("a colon verb cannot reach a left-out call", async () => {
   expect(sent?.path).toBe("/docs/one:read");
 });
 
+test("a colon in one value cannot hide a left-out word in the next", async () => {
+  const yaml = `
+openapi: 3.0.3
+info: { title: Colon value, version: "1" }
+paths:
+  /r/{name}/{user}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string }
+      - in: path
+        name: user
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getReactionUser
+      summary: Get a reaction user
+      responses:
+        "200": { description: A user }
+  /r/{name}/token:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getReactionToken
+      summary: Get a reaction token
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { result: { type: string } } }
+  /n/{name}/{user}:
+    parameters:
+      - in: path
+        name: name
+        required: true
+        schema: { type: string }
+      - in: path
+        name: user
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getNamedUser
+      summary: Get a named user
+      responses:
+        "200": { description: A user }
+`;
+  const made = generate("test", config, yaml, "2026-12-25");
+  const reaction = made.calls.find(({ path }) => path === "/r/{name}/{user}");
+  const named = made.calls.find(({ path }) => path === "/n/{name}/{user}");
+  if (!reaction || !named) throw new Error("Missing reaction calls.");
+  expect(made.leftOut).toContainEqual({
+    method: "GET",
+    path: "/r/{name}/token",
+  });
+  let sent = false;
+  const left = apiTool(
+    {
+      ...made,
+      config,
+      update: 1,
+      async send() {
+        sent = true;
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Test",
+    reaction,
+  );
+  await expect(
+    left.run({ name: "wave:12", user: "token" }, ctx),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  expect(sent).toBe(false);
+  const nevered = apiTool(
+    {
+      ...made,
+      config: {
+        ...config,
+        never: ({ path }) =>
+          path === "/n/{name}/token" || path.endsWith("/token")
+            ? "gives out a key"
+            : undefined,
+      },
+      update: 1,
+      async send() {
+        sent = true;
+        return { response: Response.json({ ok: true }) };
+      },
+    },
+    "Test",
+    named,
+  );
+  await expect(
+    nevered.run({ name: "wave:12", user: "token" }, ctx),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  expect(sent).toBe(false);
+});
+
 test("an encoded or differently cased value cannot reach another call", async () => {
   const call = fixture.calls.find(
     ({ method, path }) => method === "GET" && path === "/users/{user_id}",
