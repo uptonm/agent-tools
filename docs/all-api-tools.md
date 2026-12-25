@@ -147,7 +147,8 @@ Never one list of thousands. The most that a page shows is about 60 rows.
 - **Three filters:** On, New or changed, Needs a right.
 - **New or changed calls** in a group that's on: the row says "3 new, off" in the color of a warning, shows them, and has one button, **Turn on these 3**. That sets `up_to`.
 - **The closed connector row** says "API: 2 groups on", and "3 new, off" when that's so. When its two columns are off and a group isn't, it says "API: 2 groups still on", as it does for custom tools.
-- **Where Allow means more than it looks,** the group's row says so, as the rows for Specs and T3 Code do. "A repo's rules" on GitHub is one: "On Allow, this agent can turn off what protects `main`."
+- **Where Allow means more than it looks,** the group's row says so, as the rows for Specs and T3 Code do.
+- **A group can be without Allow:** `mostIs: "ask"` where the group is declared. "A repo's rules" on GitHub is the only one. `mayCall` reads an Allow there as Ask, for the group's setting, a tool's own setting and a preset alike, so what's saved never decides more than the row shows. **Always allow** isn't offered for its tools. Its row has Off and Ask, and says: "No Allow here. These calls can turn off what protects `main`."
 
 ### Groups
 

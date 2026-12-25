@@ -20,6 +20,7 @@ Agents still find a tool made by hand first.
 - **You never see a list of thousands.** An open connector on the Agents page says "From the API: 1,261 more in 36 groups".
 - **A group has Reads and Writes,** like a connector. You can set several at once, set a single tool, or search.
 - **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
+- **"A repo's rules" on GitHub only has Off and Ask.** That group can turn off what protects `main`, where the queue merges. Its row says that there's no Allow, and why, so nothing is hidden. Neither a single tool of it nor **Always allow** in Approvals gets around that. Claude's pick.
 
 ## Reads or Writes
 
@@ -83,4 +84,3 @@ Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,66
 ## Not decided yet
 
 1. **Should a key that a call makes be kept for you?** Saved encrypted, shown to you once on the request, and never to an agent. Later, another tool could use it unseen. Such a tool would never be on Allow. Claude's pick: yes, after the connectors.
-2. **May an agent get "A repo's rules" on Allow?** That group can turn off what protects `main`, where the queue merges. Claude's pick: yes, if you set it. It's off, no preset has it, and its row says what Allow means, as the row for Specs does. The other way is to leave it out for everybody.
