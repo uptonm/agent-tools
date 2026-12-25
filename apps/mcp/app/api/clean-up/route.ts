@@ -1,7 +1,15 @@
-import { dailyJobs } from "../../../jobs";
+import { look } from "../../../clock/look";
+import { jobs } from "../../../jobs";
 
-/** Vercel calls this once a day: see vercel.json. */
+export const maxDuration = 300;
+export const dynamic = "force-dynamic";
+
+/**
+ * Vercel called this once a day, until `/api/clock` came. It stays for as long
+ * as a version that still asks for it can be live, and does the same as that
+ * one: a look, with the same limits.
+ */
 export async function GET(): Promise<Response> {
-  for (const run of dailyJobs) await run();
+  await look(jobs);
   return new Response(null, { status: 204 });
 }

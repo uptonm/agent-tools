@@ -14,15 +14,17 @@ import styles from "./tab-bar.module.css";
 export function TabBar({
   open,
   count,
+  hasNotifications,
 }: {
   /** The module on the page. */
   open: Module | undefined;
   count: ReactNode;
+  hasNotifications: boolean;
 }) {
   const router = useRouter();
-  const accountItems = useAccountItems();
+  const accountItems = useAccountItems(hasNotifications);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const isMore = open !== undefined && MORE.includes(open);
+  const isMore = open !== undefined && !TABS.includes(open);
   return (
     <div className={styles.bar}>
       <nav aria-label="Main" className="ls-tabbar">

@@ -65,6 +65,11 @@
   padding-bottom: var(--space-32);
 }
 
+/* For a moment, when the page opened by itself. */
+.decision[inert] > * {
+  opacity: 0.4;
+}
+
 .decision > :not(:last-child) {
   margin-bottom: var(--space-16);
 }

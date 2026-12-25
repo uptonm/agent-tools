@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { change, NOTHING, onlyFor } from "../../../access/permissions";
 import { requireOwner } from "../../../auth/clerk";
-import { offeredConnectors } from "../../../calls/offered";
+import { offeredToolboxes } from "../../../calls/run-tool";
 import {
   allowAgent,
   changePermissions,
@@ -16,6 +16,7 @@ import {
 } from "../../../db/agents";
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
+import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
@@ -55,7 +56,7 @@ export async function startOver(form: FormData): Promise<boolean> {
   const preset = await findPreset(userId, z.uuid().parse(form.get("presetId")));
   if (preset) {
     // What the page doesn't show stays off, as when an agent is let in.
-    const shown = (await offeredConnectors(userId)).flatMap(partsOf);
+    const shown = (await offeredToolboxes(userId)).flatMap(partsOf);
     await resetPermissions(userId, agentId, onlyFor(shown, preset.permissions));
   }
   show();
@@ -89,6 +90,6 @@ export async function resume() {
 }
 
 export async function disconnect(form: FormData) {
-  await disconnectAgent(await requireOwner(), idIn(form));
+  await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
   show();
 }

@@ -12,10 +12,11 @@ import {
 } from "./fake-cloudflare-server";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { LINEAR_APP } from "./fake-linear-sign-in";
+import { startFakePush } from "./fake-push-server";
 import { freePort, startPostgres } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
-/** Every service the tools talk to. Each has a tests/fake-<name>.ts. */
+/** Every service the tools talk to, and the push services. Each has a tests/fake-<name>.ts. */
 const FAKES = [
   "linear",
   "vercel",
@@ -24,6 +25,7 @@ const FAKES = [
   "google",
   "github",
   "cloudflare-api",
+  "push",
 ];
 
 async function run(
@@ -91,6 +93,7 @@ export async function startLocalStack(
   let clerk = startFakeClerk(folder, options);
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
+  const push = startFakePush();
   const postgres = await startPostgres(folder);
   if (clock) {
     const database = new Client({ connectionString: postgres.url });
@@ -113,6 +116,7 @@ export async function startLocalStack(
   const fakes = {
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
+    FAKE_PUSH_URL: push.url,
     ...(clock && clockSettings(clock)),
   };
   const preloads = [join(REPO, "tests/fake-clock.ts"), ...FAKE_SERVICES];
@@ -125,7 +129,11 @@ export async function startLocalStack(
     }
   }
 
+  /** What the server in use was started with. */
+  let inUse: Record<string, string | undefined> = {};
+
   async function startServer(settings: Record<string, string | undefined>) {
+    inUse = settings;
     const child = Bun.spawn(
       ["node", "node_modules/next/dist/bin/next", "start", "-H", "localhost"],
       {
@@ -179,6 +187,7 @@ export async function startLocalStack(
     },
     github,
     cloudflare,
+    push,
     /** The hosted app's settings, for running its scripts. */
     env,
     databaseUrl: postgres.url,
@@ -214,6 +223,24 @@ export async function startLocalStack(
       await endServer();
       server = await startServer({ ...toSettings(apps), ...settings });
     },
+    /**
+     * What `clock` does on a day when the daily jobs haven't run yet, with the
+     * settings of the server in use. Its own look at `/api/clock` only runs
+     * them once a day.
+     */
+    async runDailyJobs() {
+      const preloads = FAKE_SERVICES.map((path) => `--preload=${path}`);
+      const script = join(REPO, "tests/run-daily-jobs.ts");
+      await runInApp(["bun", ...preloads, script], {
+        ...env,
+        ...fakes,
+        ...Object.fromEntries(
+          Object.entries(inUse).flatMap(([name, value]) =>
+            value === undefined ? [] : [[name, value]],
+          ),
+        ),
+      });
+    },
     /** The check that a deploy runs first, with these settings. */
     /** With an `answer`, that's what every service says to it. */
     async checkApps(
@@ -245,7 +272,7 @@ export async function startLocalStack(
       server.kill();
       await server.exited;
       await Promise.all(
-        [postgres, clerk, github, cloudflare].map((each) => each.stop()),
+        [postgres, clerk, github, cloudflare, push].map((each) => each.stop()),
       );
       rmSync(folder, { recursive: true });
     },

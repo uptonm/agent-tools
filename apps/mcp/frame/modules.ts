@@ -33,6 +33,13 @@ const machines: Module = {
   icon: "laptop",
 };
 
+/** Set once for each device, so it's next to the account and not in the navigation. */
+export const NOTIFICATIONS: Module = {
+  label: "Notifications",
+  path: "/notifications",
+  icon: "bell",
+};
+
 /** Add a new module here. The sidebar shows it, and phones do under More. */
 export const SECTIONS: readonly {
   title?: string;

@@ -1,0 +1,216 @@
+import { createHash } from "node:crypto";
+import {
+  countOpen,
+  type Decision,
+  endUndecided,
+  listDecisions,
+  readIfPossible,
+  type Unreadable,
+} from "../db/decisions";
+import type { DecisionStatus } from "../db/schema/decisions";
+import { inTime, problemOf, TO_SHOW } from "./failures";
+import type { Answered, Shown } from "./kind";
+import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
+
+/** What the pages show of decisions. Nothing here answers one. */
+
+export type { Decision, Unreadable };
+
+/** What one that can't be read is called, because nobody knows what it's about. */
+export const UNREADABLE = "One request can't be shown";
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Which buttons a decision has. */
+export interface Buttons {
+  readonly yes: boolean;
+  /** One for each of `Shown.choices`. */
+  readonly choose: boolean;
+  readonly no: boolean;
+  /**
+   * For one whose answer can't be carried out. Not when something else is there
+   * by now and the answer doesn't count for that. When nothing can be shown,
+   * nobody knows, so it's there: its kind compares before it does anything.
+   */
+  readonly tryAgain: boolean;
+  readonly drop: boolean;
+}
+
+/** A decision as things are now. */
+export interface LookedUp extends Decision {
+  /** Undefined when it can't be shown now, or not any more. Then nobody can answer it either. */
+  readonly shown: Shown | undefined;
+  /** It has another version now than the one that the owner answered. So it isn't shown: under "You approved", it would look like that. */
+  readonly hasChanged: boolean;
+  /** It has changed, and its kind can't say right now whether the answer still counts. */
+  readonly isUnsure: boolean;
+  /** Stands for all of what the owner is shown, with its version. Their answer has to bring it back. */
+  readonly seen: string | undefined;
+  readonly can: Buttons;
+}
+
+/** A form changes some characters on their way, such as new lines. So the version is encoded. */
+function seenOf({ id }: Decision, shown: Shown): string {
+  const all = createHash("sha256")
+    .update(JSON.stringify([id, shown]))
+    .digest("hex");
+  return `${all}.${Buffer.from(shown.version).toString("base64url")}`;
+}
+
+/** The version in what comes back with an answer, if there's one. It comes from a page, so it can be anything. */
+export function versionIn(seen: string): string | undefined {
+  const [, version] = seen.split(".");
+  return version ? Buffer.from(version, "base64url").toString() : undefined;
+}
+
+/** Where it is. `clock` may not have noted yet that its time is over. */
+export const statusOf = ({
+  status,
+  endsAt,
+}: Pick<Decision, "status" | "endsAt">): DecisionStatus =>
+  status === "waiting" && endsAt && endsAt <= new Date() ? "late" : status;
+
+/** Asks the kind whether an answer to an earlier version counts. Most kinds never say so. */
+export async function stillCounts(
+  decision: Decision,
+  version: string,
+  said: Answered,
+): Promise<boolean> {
+  const kind = kindOf(decision);
+  const does = { yes: kind?.yes, no: kind?.no, choice: kind?.choose };
+  if (!kind?.stillCounts || !does[said.answer]) return false;
+  const asked = { ...askedOf(decision), version };
+  return inTime(kind.stillCounts(asked, said), TO_SHOW);
+}
+
+/** The same for the answer of a stuck one. Undefined when nobody can tell right now. */
+async function canGoOn(decision: Decision): Promise<boolean | undefined> {
+  const version = decision.saved?.version;
+  const said = saidIn(decision);
+  if (version === undefined || !said) return false;
+  try {
+    return await stillCounts(decision, version, said);
+  } catch (error) {
+    problemOf(error, `Looking whether a ${decision.kind} still counts`);
+    return undefined;
+  }
+}
+
+/** Looks up what a decision is about, unless it's over. When there's nothing left to decide, that ends it. */
+export async function lookUp(decision: Decision): Promise<LookedUp> {
+  const kind = kindOf(decision);
+  let { problem } = decision;
+  let status = statusOf(decision);
+  const isWaiting = status === "waiting";
+  const isStuck = status === "stuck" && kind !== undefined;
+  const isOpen = isWaiting || isStuck || status === "answered";
+  let shown: Shown | undefined;
+  let seen: string | undefined;
+  try {
+    const show = async () =>
+      isOpen ? kind?.show(askedOf(decision)) : undefined;
+    const now = await inTime(show(), TO_SHOW);
+    // This fails for what isn't plain JSON. Then it can't be shown, and the
+    // rest of the page can: one kind's mistake is only its own.
+    if (now && isWaiting) seen = seenOf(decision, now);
+    shown = now;
+    const isGone = kind !== undefined && !shown && isWaiting;
+    // Unless the owner answered at this moment.
+    if (isGone && (await endUndecided(decision))) {
+      status = "gone";
+    }
+  } catch (error) {
+    // Why the answer didn't work says more.
+    problem ??= problemOf(error, `Showing a ${decision.kind}`);
+  }
+  const { saved } = decision;
+  // When nobody answered, there's nothing that it could look like.
+  const hasChanged =
+    shown !== undefined &&
+    saved !== undefined &&
+    saved.answer !== "late" &&
+    saved.version !== shown.version;
+  const open = isWaiting ? shown : undefined;
+  const goesOn = isStuck && (!hasChanged || (await canGoOn(decision)));
+  return {
+    ...decision,
+    status,
+    problem,
+    shown: hasChanged ? undefined : shown,
+    hasChanged,
+    isUnsure: goesOn === undefined,
+    seen,
+    can: {
+      yes: open !== undefined && !open.choices && kind?.yes !== undefined,
+      choose: open?.choices !== undefined && kind?.choose !== undefined,
+      no: open !== undefined && kind?.no !== undefined,
+      tryAgain: goesOn === true,
+      drop: isStuck,
+    },
+  };
+}
+
+/** With nothing to look up for one that can't be read. */
+async function lookUpIfPossible(
+  decision: Decision | Unreadable,
+): Promise<LookedUp | Unreadable> {
+  return decision.isUnreadable ? decision : lookUp(decision);
+}
+
+/**
+ * What needs the owner: it waits for an answer, or got stuck. By kind, as
+ * `decision-kinds.ts` has them, and newest first in each. It has as many as
+ * `countWaiting` says, so also those that can't be read.
+ */
+export async function listWaiting(
+  userId: string,
+): Promise<(LookedUp | Unreadable)[]> {
+  const kinds = kindNames();
+  const open = await listDecisions(userId, kinds, ["waiting", "stuck"]);
+  const lookedUp = await Promise.all(open.map(lookUpIfPossible));
+  return lookedUp
+    .filter((each) => ["waiting", "stuck"].includes(statusOf(each)))
+    .sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
+}
+
+/** What the owner answered and isn't carried out yet, newest first. */
+export async function listAnswered(
+  userId: string,
+): Promise<(LookedUp | Unreadable)[]> {
+  const answered = await listDecisions(userId, kindNames(), ["answered"]);
+  return Promise.all(answered.map(lookUpIfPossible));
+}
+
+/** What ended in the last day, newest first. Nobody can say how one ended that can't be read. */
+export async function listOver(userId: string): Promise<Decision[]> {
+  const over = await listDecisions(
+    userId,
+    kindNames(),
+    ["done", "dropped", "late", "gone"],
+    new Date(Date.now() - DAY_MS),
+  );
+  return over.filter((each) => !each.isUnreadable);
+}
+
+/** How many need the owner. An answer that's still tried again doesn't. */
+export const countWaiting = (userId: string): Promise<number> =>
+  countOpen(userId, kindNames(), new Date());
+
+/** One of a kind that this version knows, open or over. */
+export async function findDecision(
+  userId: string,
+  id: string,
+): Promise<LookedUp | Unreadable | undefined> {
+  const decision = await readIfPossible(userId, id);
+  return decision && kindOf(decision) ? lookUpIfPossible(decision) : undefined;
+}
+
+/** What its notification called it, for the page's own title. Looks nothing up, so nobody waits for that. */
+export async function findTitle(
+  userId: string,
+  id: string,
+): Promise<string | undefined> {
+  const decision = await readIfPossible(userId, id);
+  if (!decision || !kindOf(decision)) return undefined;
+  return decision.isUnreadable ? UNREADABLE : decision.title;
+}

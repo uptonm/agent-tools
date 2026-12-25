@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { github } from "@agent-tools/github";
 import { rerouteGithub } from "./fake-github";
-import { HIDDEN_REPO, REPO } from "./fake-github-data";
+import { HIDDEN_REPO, PUBLIC_REPO, REPO, repo } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 
 const fake = startFakeGithub();
@@ -193,13 +193,31 @@ test("list_issues and get_issue", async () => {
   expect(issue.comments[19].bodyTruncated).toBe(true);
 });
 
-test("list_releases", async () => {
-  const { releases } = await call("list_releases");
-  expect(releases).toMatchObject([
-    { tag: "v2.0.0-rc.1", prerelease: true },
-    { tag: "v1.0.0", prerelease: false },
+const PUBLISHED = [
+  { tag: "v2.0.0-rc.1", prerelease: true, draft: false },
+  { tag: "v1.0.0", prerelease: false, draft: false },
+];
+
+test("list_releases, with the drafts", async () => {
+  const all = await call("list_releases");
+  expect(all).toEqual({ releases: expect.anything() });
+  expect(all.releases).toMatchObject([
+    { tag: "v2.1.0", name: "Not yet", draft: true, publishedAt: null },
+    ...PUBLISHED,
   ]);
   expect((await call("list_releases", { limit: 1 })).releases).toHaveLength(1);
+});
+
+test("list_releases says so when it can't see the drafts", async () => {
+  const reads = createApp({ metadata: "read", contents: "read" }).saved;
+  const published = {
+    note: expect.stringContaining("Drafts aren't included."),
+    releases: PUBLISHED.map((each) => expect.objectContaining(each)),
+  };
+  expect(await call("list_releases", {}, reads)).toEqual(published);
+  // Somebody else's repo, whatever the App may do in its own.
+  const input = { repo: PUBLIC_REPO };
+  expect(await call("list_releases", input)).toEqual(published);
 });
 
 test("search_code searches everywhere unless told where", async () => {
@@ -261,6 +279,7 @@ test("a repo the App can't see looks like one that doesn't exist", async () => {
       errorOf(call("list_prs", { repo, author: "mona" })),
       errorOf(call("list_issues", { repo })),
       errorOf(call("list_runs", { repo })),
+      errorOf(call("list_releases", { repo })),
     ]);
   for (const repo of [HIDDEN_REPO, "octo/nope"]) {
     const expected = `not_found: GitHub has no repo ${repo}, or the App can't see it.`;
@@ -343,6 +362,51 @@ test("reading is enough for every tool that looks", async () => {
   for (const [name, input] of NEEDS) await call(name, input, saved);
   await call("get_repo", {}, saved);
   await call("list_repos", {}, saved);
+});
+
+test("a tool that only looks gets a token that can't change anything", async () => {
+  const { workflows, ...most } = PERMISSIONS;
+  const canRead = Object.fromEntries(
+    Object.keys(most).map((name) => [name, "read"]),
+  );
+  // One token for each call, and one request for it.
+  fake.given.length = 0;
+  fake.givenFor.length = 0;
+  fake.asked.length = 0;
+  await call("get_repo");
+  expect(fake.given).toEqual([canRead]);
+  expect(fake.asked).toHaveLength(2);
+
+  const others = NEEDS.filter(([name]) => name !== "list_releases");
+  for (const [name, input] of others) await call(name, input);
+  await call("list_repos");
+  await github.status({
+    userId: "user_owner",
+    keys: { read: async () => ({ ...working }) },
+  });
+  expect(new Set(fake.given.map((each) => JSON.stringify(each)))).toEqual(
+    new Set([JSON.stringify(canRead)]),
+  );
+  expect(fake.givenFor).toEqual([]);
+
+  // An App that wasn't given everything still gets one for what it has.
+  fake.given.length = 0;
+  const { saved } = createApp({ metadata: "read", contents: "write" });
+  await call("list_tags", {}, saved);
+  expect(fake.given).toEqual([{ metadata: "read", contents: "read" }]);
+});
+
+test("only the drafts take a token that may write, for that repo and one request", async () => {
+  fake.given.length = 0;
+  fake.givenFor.length = 0;
+  fake.asked.length = 0;
+  await call("list_releases");
+  expect(fake.given).toEqual([{ contents: "write" }]);
+  expect(fake.givenFor).toEqual([[repo.name]]);
+  expect(fake.asked).toEqual([
+    `/app/installations/${working.installationId}/access_tokens`,
+    `/repos/${REPO}/releases`,
+  ]);
 });
 
 test.each(NEEDS)(

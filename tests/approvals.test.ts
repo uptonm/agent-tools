@@ -414,6 +414,35 @@ test("a repeated call gets the request that exists, until the agent has its answ
   expect(sent).toEqual([COMMENT.body]);
 });
 
+test("a call whose preview fails is never saved, and a repeated one isn't looked up again", async () => {
+  const agent = await addAgent();
+  const archive = (issue: string) =>
+    app.callTool(agent, "mcp", "linear_archive_issue", {
+      issue,
+      confirm: true,
+    });
+  // The owner only gets what they could approve.
+  const missing = await archive("ENG-404");
+  expect(missing).toMatchObject({ ok: false, error: { code: "not_found" } });
+  expect(await countRequests()).toBe(0);
+
+  const id = idIn(await archive("ENG-18"));
+  const counted = globalThis.fetch;
+  let looks = 0;
+  globalThis.fetch = Object.assign((...sent: Parameters<typeof fetch>) => {
+    looks += 1;
+    return counted(...sent);
+  }, counted);
+  try {
+    // It's found by what was sent, before anything is asked of Linear again.
+    expect(idIn(await archive("ENG-18"))).toBe(id);
+  } finally {
+    globalThis.fetch = counted;
+  }
+  expect(looks).toBe(0);
+  expect(await countRequests()).toBe(1);
+});
+
 test("the same call sent many times at once is one request", async () => {
   const agent = await addAgent();
   const ids = await Promise.all(Array.from({ length: 10 }, () => ask(agent)));

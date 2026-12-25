@@ -6,8 +6,10 @@
     "calls",
     "db",
     "home-box/call",
-    "packages/catalog",
-    "server"
+    "notify",
+    "server",
+    "services/words",
+    "toolboxes"
   ],
   "auth": ["access", "db/agents", "db/machines", "server"],
   "calls": [
@@ -19,8 +21,10 @@
     "db",
     "home-box/call",
     "packages/catalog",
-    "server"
+    "server",
+    "toolboxes"
   ],
+  "clock": ["db/clock", "server"],
   "connect": [
     "calls/check-connector",
     "db",
@@ -37,13 +41,22 @@
     "server",
     "toolboxes"
   ],
+  "decision-kinds": ["decisions/kind"],
+  "decisions": [
+    "clock/tell",
+    "db/decisions",
+    "db/schema/decisions",
+    "decision-kinds",
+    "notify",
+    "server"
+  ],
   "design": ["packages/design-kit"],
   "drizzle.config": [],
   "frame": [
     "auth/clerk",
-    "db/approvals",
     "db/pause",
     "design",
+    "inbox/count",
     "packages/design-kit"
   ],
   "home-box": [
@@ -56,10 +69,27 @@
     "packages/cloudflare/home-box",
     "server"
   ],
-  "jobs": ["connect/renew", "db"],
+  "inbox": ["approvals", "decisions"],
+  "jobs": [
+    "clock",
+    "connect/renew",
+    "db",
+    "db/decisions",
+    "decisions/carry-out"
+  ],
   "next.config": [],
+  "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
+  "public": [],
   "server": [],
-  "services": ["packages/catalog", "packages/design-kit"],
+  "services": ["packages/design-kit", "toolboxes"],
+  "suggestions": [
+    "db/suggestions",
+    "decisions",
+    "server/note",
+    "texts/compare",
+    "texts/paragraphs"
+  ],
+  "texts": ["server"],
   "toolboxes": ["packages/catalog"]
 }

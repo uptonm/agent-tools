@@ -1,14 +1,24 @@
+import { daily } from "./clock/daily";
+import type { Job } from "./clock/job";
 import { renewSignIns } from "./connect/renew";
 import { tidyRequests } from "./db/approvals";
+import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
+import { tidySuggestions } from "./db/suggestions";
+import { nextTime, runDue } from "./decisions/carry-out";
 
 /**
- * What the site does by itself once a day, one after the other. Anybody can
- * start them, so each may only delete what is past its time, or renew what is due.
+ * What the site does by itself, each when it's due: `clock` runs them. Anybody
+ * can make it look, so each may only delete what is past its time, or do what
+ * is due. A part of the site that has something with a time adds its entry
+ * here, and `clock` never knows which part that is. No two have the same name.
  */
-export const dailyJobs: readonly (() => Promise<unknown>)[] = [
+export const jobs: readonly Job[] = [
   // Requests are also tidied whenever one is used. This is for when nobody does.
-  tidyRequests,
-  tidyMachineRequests,
-  renewSignIns,
+  daily("tidy-requests", tidyRequests),
+  daily("tidy-machine-requests", () => tidyMachineRequests()),
+  daily("renew-sign-ins", renewSignIns),
+  daily("tidy-decisions", tidyDecisions),
+  daily("tidy-suggestions", tidySuggestions),
+  { name: "decisions", due: nextTime, run: runDue },
 ];

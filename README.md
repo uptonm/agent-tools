@@ -7,8 +7,9 @@ apps/cli           commands for the hosted app's tools, compiled to one binary w
   home-connection/ sets up the machine at home that `serve` runs on, and looks after it
   serve/           runs local tools on the machine at home, for the hosted app, and keeps its tunnel open
 apps/mcp           the hosted app, on Next.js. may-import.json says which folder may use which, and a test holds it to that
-  toolboxes.ts     the one list of what has Reads and Writes for an agent: today, every connector
-  jobs.ts          the one list of what runs by itself once a day
+  toolboxes.ts     the one list of what has Reads and Writes for an agent: every connector, and each part of Agent Tools itself that has tools
+  decision-kinds.ts the one list of what else can wait for the owner, such as a suggestion
+  jobs.ts          the one list of what runs by itself, each when it's due
   access/          who may do what: permissions, presets, and which tools an agent sees
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
     permissions.ts   Off, Ask or Allow, for each column and for a tool by itself
@@ -19,15 +20,21 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   calls/           one call of a tool, from the CLI or over MCP
     call-tool.ts     the one way for a caller to use a tool, so every call is checked and logged
     tool-context.ts  the only values a connector's tools get: their own service's, to read
+  clock/           looks every 15 minutes, from vercel.json, and runs each job that's due, once. It leaves the database asleep while nothing is
   connect/         the Connect buttons, one way for each kind of service
   db/              the only code that talks to Neon: schema/ with one file for each part, migrations, the server's apps, connections, keys, machines, agents, approvals, activity
+  decisions/       what waits for the owner and isn't a call of a tool: saving the answer, and doing what it says once
   design/          what the design kit has nothing for: the frame's own sizes, and parts that haven't moved to it yet
   frame/           what stays around every page. modules.ts is the one list of the site's modules: a new one goes there
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
+  inbox/           everything that waits for the owner, in one order and as one number
+  notify/          notifications on the owner's devices
   public/logos/    one file for each service
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
   services/        how the site shows a service: its logo, and whether it's cloud or local
+  suggestions/     what agents want to change in a text, until the owner has answered
+  texts/           shows a text that an agent may have written, safely, and what changes in it
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
 packages/design-kit  Mike's design system, and what every page is made of
@@ -69,6 +76,16 @@ Both use the production build and a real Postgres. Clerk and the services behind
 | `KEY_ENCRYPTION_KEY`                | Output of `openssl rand -base64 32`. Without it, saved keys can't be read         |
 | `DATABASE_URL`                      | Neon's pooled address                                                             |
 | `DATABASE_URL_UNPOOLED`             | Neon's direct address, only used for migrations                                   |
+| `WEB_PUSH_PUBLIC_KEY`               | Only for notifications: the public half of a key pair                             |
+| `WEB_PUSH_PRIVATE_KEY`              | Only for notifications: the private half                                          |
+
+The last two make the site send notifications when something waits for you. Without them, no page mentions notifications. With only one of them, or two that don't fit, the build stops. This prints a pair that fits, each half as the setting takes it:
+
+```sh
+node -e 'const k = require("crypto").createECDH("prime256v1"); k.generateKeys(); console.log("WEB_PUSH_PUBLIC_KEY=" + k.getPublicKey("base64url")); console.log("WEB_PUSH_PRIVATE_KEY=" + k.getPrivateKey("base64url"))'
+```
+
+With another pair, every device has to be turned off and on again, because a browser only takes notifications from the pair it was turned on with.
 
 Leave **Enable access to System Environment Variables** on, and give the project only one domain of your own. The app reads its own address from `VERCEL_PROJECT_PRODUCTION_URL`, to keep the Cloudflare tools away from the DNS records it needs itself, and to accept only sign-ins that were made for it. Without it, they change no records, and no page opens. With a second domain, Vercel only names the shorter one, and the other isn't protected.
 

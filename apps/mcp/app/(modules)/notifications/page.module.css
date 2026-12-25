@@ -1,0 +1,61 @@
+.device {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--touch);
+  padding: var(--space-8) 0;
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.name {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* The kit's switch is smaller than a thumb. This takes a press around it. */
+.device :global(.ls-switch)::before {
+  content: "";
+  position: absolute;
+  inset: -15px -11px;
+}
+
+.test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.test > :global(.ls-btn) {
+  margin: var(--space-8) 0 var(--space-4);
+}
+
+.steps {
+  margin: var(--space-8) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.number {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--bg-hover);
+  font-size: 12px;
+}
+
+.when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}

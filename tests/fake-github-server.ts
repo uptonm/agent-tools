@@ -51,7 +51,7 @@ const OWNER = { id: 1, login: "octo" };
 const CLI_REPO = "/repos/uptonm/agent-tools";
 
 const limitsSchema = z.strictObject({
-  repositories: z.array(z.string()),
+  repositories: z.array(z.string()).optional(),
   permissions: z.record(z.string(), z.string()),
 });
 type TokenLimits = z.output<typeof limitsSchema>;
@@ -224,6 +224,9 @@ function answerRest(
   if (pathname.startsWith(`/repos/${EMPTY_REPO}/commits`)) {
     return json({ message: "SECRET-DETAIL" }, 409);
   }
+  if (pathname === `/repos/${data.PUBLIC_REPO}/releases`) {
+    return json(data.releases.slice(0, limit));
+  }
   const root = `/repos/${data.REPO}`;
   if (pathname === root) return json(data.repo);
   if (!pathname.startsWith(`${root}/`)) return notFound();
@@ -246,7 +249,10 @@ function answerRest(
     });
   }
   if (rest === "releases") {
-    return answers("contents", () => json(data.releases.slice(0, limit)));
+    const drafts = granted.contents === "write" ? [data.draftRelease] : [];
+    return answers("contents", () =>
+      json([...drafts, ...data.releases].slice(0, limit)),
+    );
   }
   const isDiff = request.headers.get("accept")?.endsWith(".diff");
   if (isDiff && (rest === "pulls/3" || rest === "pulls/4")) {
@@ -279,6 +285,10 @@ export function startFakeGithub() {
   let failures = 0;
   /** The path of every request. */
   const asked: string[] = [];
+  /** What each token may do. */
+  const given: Permissions[] = [];
+  /** The repos of each token that isn't for all of them. */
+  const givenFor: string[][] = [];
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -385,11 +395,22 @@ export function startFakeGithub() {
         const text = await request.text();
         const limits = text ? limitsSchema.parse(JSON.parse(text)) : undefined;
         const wanted = limits?.permissions ?? app.permissions;
-        if (Object.keys(wanted).some((name) => !app.permissions[name])) {
+        const isMore = Object.entries(wanted).some(([name, level]) => {
+          const has = app.permissions[name];
+          return !has || (level === "write" && has === "read");
+        });
+        const isElsewhere = limits?.repositories?.some(
+          (name) =>
+            !CLI_REPO.endsWith(`/${name}`) &&
+            !data.installedRepos.some((each) => each.name === name),
+        );
+        if (isMore || isElsewhere) {
           return json({ message: "SECRET-DETAIL" }, 422);
         }
         const token = `ghs_${randomBytes(20).toString("hex")}`;
         tokens.set(token, { app, ...(limits && { limits }) });
+        given.push(wanted);
+        if (limits?.repositories) givenFor.push(limits.repositories);
         return json({ token, permissions: wanted }, 201);
       }
 
@@ -405,7 +426,10 @@ export function startFakeGithub() {
         failsChange = false;
         return new Response("Unicorn!", { status: 502 });
       }
-      if (limits) {
+      if (
+        limits?.repositories &&
+        !limits.repositories.includes(data.repo.name)
+      ) {
         // The app never needs more than this to hand out the CLI.
         const isLeast =
           JSON.stringify(limits) ===
@@ -431,15 +455,18 @@ export function startFakeGithub() {
             })
           : notFound();
       }
+      const granted = limits?.permissions ?? app.permissions;
       return pathname === "/graphql"
-        ? answerQuery(await request.json(), app.permissions)
-        : answerRest(request, app.permissions, made);
+        ? answerQuery(await request.json(), granted)
+        : answerRest(request, granted, made);
     },
   });
 
   return {
     url: server.url.origin,
     asked,
+    given,
+    givenFor,
     made,
     goDown(requests: number) {
       failures = requests;

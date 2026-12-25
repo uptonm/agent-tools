@@ -1,0 +1,72 @@
+import type { InlineAlertProps } from "@agent-tools/design-kit";
+import type { Decision } from "../../../../decisions/look";
+import { lengthOf } from "../../../../server/time";
+import { wordsOf } from "./views";
+
+/** What the owner said, at the start of a sentence: "You approved". */
+export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
+  const { saidYes, saidNo } = wordsOf(kind);
+  if (saved?.answer === "late") return "Nobody answered";
+  if (saved?.answer === "drop") return "You dropped this";
+  return saved?.answer === "no" ? saidNo : saidYes;
+}
+
+interface Outcome {
+  text: string;
+  tone: InlineAlertProps["tone"];
+  /** The same in the list, before how long ago. */
+  short: string;
+}
+
+/** What became of one that's over. */
+export function outcomeOf(decision: Decision): Outcome {
+  const said = saidOf(decision);
+  switch (decision.status) {
+    case "done":
+      return decision.saved?.answer === "no"
+        ? { text: `${said}.`, tone: "neutral", short: said }
+        : { text: `${said}, and it's done.`, tone: "success", short: said };
+    case "dropped":
+      return {
+        text: "You dropped this. Your answer isn't tried again, and what a try has already done stays.",
+        tone: "neutral",
+        short: "You dropped it",
+      };
+    case "late":
+      return {
+        text: "Its time ran out before you answered.",
+        tone: "neutral",
+        short: "Ran out of time",
+      };
+    default:
+      return {
+        text: "There's nothing left to decide. It was taken back, or what it's about has changed.",
+        tone: "neutral",
+        short: "Nothing left to decide",
+      };
+  }
+}
+
+/** When an answer is tried again. The clock looks every 15 minutes, so nobody knows the minute. */
+export function nextTryOf({ nextTryAt }: Pick<Decision, "nextTryAt">): string {
+  const left = (nextTryAt?.getTime() ?? 0) - Date.now();
+  return left < 60_000
+    ? "It's tried again in a few minutes."
+    : `It's tried again in about ${lengthOf(left)}.`;
+}
+
+/**
+ * Why the owner's press saved nothing. It's in the page's address, and anybody
+ * can send them a link with that. So it's true too when they pressed nothing,
+ * and never tells them to press.
+ */
+export const NOT_SAVED = {
+  changed:
+    "If you just answered, nothing was saved, because it has changed since you saw it. Look at it again.",
+  refused:
+    "If you just answered, that didn't work, and nothing was saved. It still waits for you.",
+};
+export type NotSaved = keyof typeof NOT_SAVED;
+
+export const notSavedIn = (value: unknown): NotSaved | undefined =>
+  Object.keys(NOT_SAVED).find((why): why is NotSaved => why === value);

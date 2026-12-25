@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { rerouteCloudflare } from "./fake-cloudflare-api";
+import { reroutePush } from "./fake-push";
 import { type LocalStack, type ServiceApps, toSettings } from "./local-stack";
 
 /**
@@ -19,6 +20,7 @@ export async function createAgents(
 ) {
   Object.assign(process.env, stack.env, toSettings(apps));
   rerouteCloudflare(stack.cloudflare.url);
+  reroutePush(stack.push.url);
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { getAnswer } = await import("../apps/mcp/approvals/answer");
   const { changePermissions, findAgent } = await import(

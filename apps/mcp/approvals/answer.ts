@@ -1,4 +1,3 @@
-import { connectors } from "@agent-tools/catalog";
 import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { z } from "zod";
 import { isStopped, refusalFor } from "../access/may-call";
@@ -8,6 +7,7 @@ import { findToolIn } from "../calls/run-tool";
 import { fetchAnswer, HOURS_TO_DECIDE, tidyRequests } from "../db/approvals";
 import type { ApprovalStatus } from "../db/schema/approvals";
 import { attempt } from "../server/attempt";
+import { toolboxes } from "../toolboxes";
 
 const inputSchema = z.strictObject({
   request: z.uuid().describe("The request's ID, from the call that asked."),
@@ -55,7 +55,7 @@ export function getAnswer(caller: Caller, input: unknown): Promise<ToolResult> {
       throw new ToolError("not_found", "You have no request with this ID.");
     }
     const { status, tool } = answer;
-    const found = findToolIn(connectors, tool);
+    const found = findToolIn(toolboxes, tool);
     // What it may read can have changed since it asked.
     const result =
       found && answer.result && heardBy(caller, found, answer.result);

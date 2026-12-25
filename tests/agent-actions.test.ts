@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
@@ -8,6 +16,7 @@ import { change, NOTHING } from "../apps/mcp/access/permissions";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
 import { FAKE_KEY } from "./fake-linear";
+import { FakeHome } from "./fake-text-home";
 import { callAs } from "./mcp-caller";
 
 // What the buttons on the Agents page do, whoever sends their forms. On a real Postgres.
@@ -45,7 +54,11 @@ async function loadApp() {
   const { readPause } = await import("../apps/mcp/db/pause");
   const { listRequests } = await import("../apps/mcp/db/approvals");
   const { changeFields } = await import("../apps/mcp/db/key-store");
+  const { suggestionsFor } = await import(
+    "../apps/mcp/suggestions/suggestions"
+  );
   return {
+    suggestionsFor,
     ...agents,
     ...presets,
     readPause,
@@ -365,6 +378,58 @@ test("a preset is made and changed on its page, and keeps what the page doesn't 
   expect(await save({ id, name: "Usual", about: "" })).toStartWith(
     "This preset is gone.",
   );
+});
+
+test("a disconnected agent is out, also when its requests can't be taken away", async () => {
+  const id = await signIn();
+  const agent = { userId: me(), agentId: id };
+  const { suggest, outcome } = app.suggestionsFor(new FakeHome());
+  const made = await Promise.all(
+    ["one", "two", "three"].map((place) =>
+      suggest(agent, place, { after: "New.", why: "It's missing." }),
+    ),
+  );
+  const statuses = async () => {
+    const { rows } = await database.query(
+      "select status from decisions where user_id = $1",
+      [me()],
+    );
+    return rows.map(({ status }) => status);
+  };
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  await database.query(
+    "alter table decisions add constraint never_gone check (status <> 'gone') not valid",
+  );
+  try {
+    await app.actions.disconnect(formOf({ id }));
+    expect(quiet.mock.calls.flat()).toEqual(
+      made.map(() =>
+        expect.stringContaining("a request has nothing left in it"),
+      ),
+    );
+  } finally {
+    await database.query("alter table decisions drop constraint never_gone");
+    quiet.mockRestore();
+  }
+  expect(await statuses()).toEqual(["waiting", "waiting", "waiting"]);
+  for (const one of made) {
+    expect(await outcome(id, one.id)).toMatchObject({ status: "cancelled" });
+  }
+  const { rows } = await database.query(
+    "select disconnected_at from agents where id = $1",
+    [id],
+  );
+  expect(rows[0].disconnected_at).toBeInstanceOf(Date);
+
+  // Usually they go with it.
+  const other = await signIn();
+  await suggest({ ...agent, agentId: other }, "four", {
+    ...{ after: "New.", why: "It's missing." },
+  });
+  await app.actions.disconnect(formOf({ id: other }));
+  expect((await statuses()).toSorted()).toEqual([
+    ...["gone", "waiting", "waiting", "waiting"],
+  ]);
 });
 
 test("one press pauses, and one resumes", async () => {

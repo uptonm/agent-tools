@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import {
+  type OwnPart,
   type Question,
   type Service,
   type ServiceAsks,
@@ -46,7 +47,7 @@ const MOST_WAITING = 10;
 export interface AskedCall {
   readonly userId: string;
   readonly agentId: string;
-  readonly service: Service;
+  readonly service: Service | OwnPart;
   readonly tool: string;
   readonly input: unknown;
   readonly connection: string;
@@ -122,6 +123,8 @@ export const NOTHING_LEFT = { encryptedInput: null, encryptedQuestion: null };
 interface SameRequest {
   readonly id: string;
   readonly status: ApprovalStatus;
+  /** Whether it was saved just now, so the owner doesn't know about it yet. */
+  readonly isNew?: boolean;
 }
 
 /** A request for the same call that the agent has no final answer to yet. */
@@ -189,7 +192,7 @@ export async function saveRequest(
       encryptedInput,
       encryptedQuestion: asks && sealQuestion(row, asks, false),
     });
-    return { id: row.id, status: "waiting" as const };
+    return { id: row.id, status: "waiting" as const, isNew: true };
   });
 }
 

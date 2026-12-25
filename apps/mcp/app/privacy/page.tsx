@@ -1,4 +1,5 @@
 import { PublicPage } from "../../design/public-page";
+import { pushKeys } from "../../notify/keys";
 
 export const metadata = { title: "Privacy" };
 
@@ -30,6 +31,13 @@ export default function Privacy() {
         service answered. When an entry is 30 days old, the next call deletes
         it.
       </p>
+      {pushKeys() && (
+        <p>
+          When he turns on notifications in a browser, the address that they go
+          to is saved encrypted. They travel through the push service of Apple,
+          Google, Mozilla or Microsoft, which can't read them.
+        </p>
+      )}
       <p>
         Nothing is sold, and nothing is shared, apart from the services that run
         it: Vercel, Neon and Clerk, and Cloudflare for devices at his home.

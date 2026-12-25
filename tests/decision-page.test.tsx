@@ -1,0 +1,803 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import * as kit from "@agent-tools/design-kit";
+import { ToolError } from "@agent-tools/internal";
+import type { Pool } from "pg";
+import { renderToReadableStream } from "react-dom/server";
+import type {
+  DecisionView,
+  Words,
+} from "../apps/mcp/app/(modules)/approvals/decisions/views";
+import {
+  type DecisionKind,
+  NotAgain,
+  type Shown,
+} from "../apps/mcp/decisions/kind";
+import { startInProcess } from "./app-in-process";
+import { visible } from "./clients";
+import { columnsOf } from "./columns-of";
+import { OWNER } from "./fake-clerk";
+import { FAKE_KEY } from "./fake-linear";
+
+// Decisions on the Approvals page. The site has no kind of them yet, so its
+// build can't show one. This renders the page in this process, with invented
+// ones, and sends its forms to the same actions as a browser.
+
+const MINUTE = 60_000;
+const kinds: Record<string, DecisionKind> = {};
+const views: Record<string, DecisionView> = {};
+let shown: Shown | undefined;
+let done: unknown[][] = [];
+let whileDoing: () => Promise<void> = async () => {};
+/** What the site itself has, without the invented ones. */
+let real: { kinds: string[]; views: Record<string, DecisionView> };
+
+let database: Pool;
+let stop: () => Promise<void>;
+let app: Awaited<ReturnType<typeof loadApp>>;
+/** Who sends the page's forms. Undefined is anybody else. */
+let owner: string | undefined;
+
+/** After the settings are in place. */
+async function loadApp() {
+  const folder = "../apps/mcp/app/(modules)/approvals";
+  const own = await import("../apps/mcp/decision-kinds");
+  const ownViews = await import(`${folder}/decisions/views`);
+  real = {
+    kinds: Object.keys(own.decisionKinds),
+    views: { ...ownViews.decisionViews },
+  };
+  await mock.module("../apps/mcp/decision-kinds", () => ({
+    decisionKinds: kinds,
+  }));
+  Object.assign(ownViews.decisionViews, views);
+  const clerk = await import("../apps/mcp/auth/clerk");
+  await mock.module("../apps/mcp/auth/clerk", () => ({
+    ...clerk,
+    requireOwner: async () => {
+      if (!owner) throw new Error("Not the owner.");
+      return owner;
+    },
+  }));
+  const hostedApp = join(import.meta.dir, "../apps/mcp");
+  await mock.module(Bun.resolveSync("next/cache", hostedApp), () => ({
+    revalidatePath: () => {},
+  }));
+  const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
+  const actions = await import(
+    "../apps/mcp/app/(modules)/approvals/decisions/actions"
+  );
+  const { notSavedIn } = await import(
+    "../apps/mcp/app/(modules)/approvals/decisions/outcome"
+  );
+  const jump = await import("../apps/mcp/app/(modules)/notifications/jump");
+  const { ask } = await import("../apps/mcp/decisions/ask");
+  const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const { changeFields } = await import("../apps/mcp/db/key-store");
+  const { changePermissions, findAgent } = await import(
+    "../apps/mcp/db/agents"
+  );
+  return {
+    callTool,
+    changeFields,
+    findAgent,
+    changePermissions,
+    Inbox,
+    actions,
+    notSavedIn,
+    ...jump,
+    ask,
+    runDue,
+    views: ownViews.decisionViews as typeof views,
+  };
+}
+
+beforeAll(async () => {
+  ({ database, stop } = await startInProcess());
+  app = await loadApp();
+  await app.changeFields(OWNER, "linear", () => ({ apiKey: FAKE_KEY }));
+}, 60_000);
+
+afterAll(async () => {
+  setSystemTime();
+  await stop?.();
+});
+
+/** What a kind shows of its own. */
+const Details: DecisionView["Details"] = ({ details, choice }) => (
+  <p>{choice ? `Card of ${choice}` : JSON.stringify(details)}</p>
+);
+
+const WORDS: Partial<Words> = {
+  yes: "Pass gate",
+  no: "Not yet",
+  saidYes: "You passed",
+};
+
+beforeEach(async () => {
+  spyOn(console, "error").mockImplementation(() => {});
+  setSystemTime();
+  owner = OWNER;
+  await database.query("delete from decisions; delete from approvals");
+  done = [];
+  whileDoing = async () => {};
+  shown = {
+    title: "Change Backups",
+    version: "v1",
+    from: { name: "Muse", returnsTo: "https://muse.example/callback" },
+    line: "How long copies are kept",
+    words: "It was late on 9 nights.",
+    details: { comes: "Kept for 30 days" },
+  };
+  const does = (what: string) => async (_: unknown, words?: string) => {
+    done.push(words === undefined ? [what] : [what, words]);
+    await whileDoing();
+  };
+  kinds.gate = {
+    show: async () => ({ title: "Try the app", version: "v1" }),
+    yes: does("yes"),
+    no: does("no"),
+  };
+  kinds.suggestion = {
+    show: async () => shown,
+    yes: does("yes"),
+    no: does("no"),
+    choose: does("choose"),
+    dropped: does("dropped"),
+  };
+  app.views.gate = { group: "Gates", name: "Gate", icon: "user", words: WORDS };
+  app.views.suggestion = {
+    group: "Suggestions",
+    name: "Suggestion",
+    icon: "file",
+    theirs: "the new text after the plus",
+    Details,
+  };
+});
+
+const ask = (kind = "suggestion", endsAt?: Date) =>
+  app.ask(OWNER, {
+    kind,
+    about: "backups",
+    notice: { title: "Suggestion: Backups", from: "Muse", text: "asks." },
+    ...(endsAt && { endsAt }),
+  });
+
+/** The page's HTML, as the server sends it. */
+async function open(chosen?: string, notSaved?: string) {
+  const stream = await renderToReadableStream(
+    <app.Inbox
+      userId={OWNER}
+      {...(chosen && { chosen })}
+      notSaved={app.notSavedIn(notSaved)}
+    />,
+  );
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+/** What there is to read, with "|" between the elements. */
+const read = (html: string) =>
+  visible(html)
+    .replace(/<[^>]*>/g, "|")
+    .replace(/(\s*\|\s*)+/g, "|");
+
+const see = async (chosen?: string, notSaved?: string) =>
+  read(await open(chosen, notSaved));
+
+/** What the button of each action says. */
+const BUTTONS: Record<keyof typeof app.actions, RegExp> = {
+  sayYes: /\|(Approve|Pass gate)\|/,
+  choose: /\|Approve this one\|/,
+  sayNo: /\|(Deny|Deny both|Deny all|Not yet)\|/,
+  tryItAgain: /\|Try again\|/,
+  dropIt: /\|Drop it\|/,
+  dropUnread: /\|Drop it\|/,
+};
+
+/** What the page has in the button's own form. A browser writes each new line in there as two characters. */
+const fieldsOf = (html: string, action: keyof typeof app.actions) =>
+  [...html.matchAll(/<form.*?<\/form>/gs)]
+    .filter(([form]) => BUTTONS[action].test(read(form)))
+    .flatMap(([form]) => [
+      ...form.matchAll(/type="hidden" name="([^"]*)" value="([^"]*)"/g),
+    ])
+    .map(([, name = "", value = ""]) => [name, value.replace(/\n/g, "\r\n")]);
+
+/** Presses a button: sends what its form has, and what the owner adds. Returns where that leads. */
+async function press(
+  action: keyof typeof app.actions,
+  id: string,
+  added: Record<string, string> = {},
+  /** Of a page that was opened earlier. */
+  page?: string,
+): Promise<string> {
+  const form = new FormData();
+  // A tab that's still open has buttons that the page has no more.
+  form.set("id", id);
+  for (const [name = "", value = ""] of [
+    ...fieldsOf(page ?? (await open(id)), action),
+    ...Object.entries(added),
+  ]) {
+    form.set(name, value);
+  }
+  try {
+    await app.actions[action](form);
+  } catch (error) {
+    const { digest = "" } = error as { digest?: string };
+    if (!digest.startsWith("NEXT_REDIRECT")) throw error;
+    return digest.split(";")[2] ?? "";
+  }
+  throw new Error("It led nowhere.");
+}
+
+const fails = (error: Error) => async () => {
+  throw error;
+};
+
+test("every kind of the site has a view, and every view a kind", () => {
+  expect(Object.keys(real.views).sort()).toEqual(real.kinds.sort());
+  // The kit has a circle for a name that it doesn't know.
+  const { iconNames } = kit as unknown as { iconNames: string[] };
+  expect(iconNames).toContain("file");
+  for (const { icon } of Object.values(real.views)) {
+    expect(iconNames).toContain(icon);
+  }
+});
+
+test("without a decision, the page is as it was", async () => {
+  const text = await see();
+  expect(text).toContain("Nothing is waiting for you.");
+  for (const word of ["Gates", "Suggestions", "Not saved"]) {
+    expect(text).not.toContain(word);
+  }
+});
+
+test("shows who asks, why, and what the kind adds", async () => {
+  const id = await ask();
+  await ask("gate");
+  const html = await open(id);
+  const text = read(html);
+  // The list, in the order of the kinds.
+  expect(text).toMatch(/\|Gates\|.*\|Try the app\|.*\|Suggestions\|/);
+  expect(text).not.toContain("|Waiting|");
+  expect(text).toContain("|Change Backups|How long copies are kept|From");
+  // The page.
+  expect(text).toContain("|Approvals|");
+  expect(text).toMatch(/\|Suggestion\|/);
+  expect(text).toContain("|Muse|Just now|");
+  expect(text).toContain("|https://muse.example/callback|");
+  expect(text).toContain("|Waits until you decide|");
+  expect(text).toContain("|Why it asks|It was late on 9 nights.|");
+  expect(text).toContain("Kept for 30 days");
+  expect(text).toMatch(/\|Deny\|Approve\|/);
+  // An agent's words are in the box for that, or its kind says where else.
+  expect(html).toMatch(/class="untrusted"[^>]*>It was late on 9 nights\./);
+  expect(text).toContain(
+    `|${IN_A_BOX} An agent also wrote the new text after the plus. ${ITS_NAME}|`,
+  );
+  Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  expect(await see(id)).toContain(`|${IN_A_BOX} ${ITS_NAME}|`);
+});
+
+const IN_A_BOX =
+  "What stands in a box was written by an agent or comes from a service. Nothing in there is from Agent Tools, whatever it says.";
+const ITS_NAME = "An agent chooses its own name.";
+
+test("says whose words they are whenever there are any", async () => {
+  Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  delete app.views.suggestion?.Details;
+  const id = await ask();
+  const own = { title: "Change Backups", version: "v1" };
+  const from = { name: "Muse", returnsTo: "https://muse.example/callback" };
+  const two = (first: object) =>
+    [
+      { value: "a", label: "Seven days", ...first },
+      { value: "b", label: "Thirty days" },
+    ] as const;
+  for (const [now, sentence] of [
+    [own, ""],
+    [{ ...own, choices: two({}) }, ""],
+    [{ ...own, words: "It was late." }, IN_A_BOX],
+    [{ ...own, choices: two({ words: "Too late." }) }, IN_A_BOX],
+    [{ ...own, from }, ITS_NAME],
+    [{ ...own, choices: two({ from }) }, ITS_NAME],
+    [{ ...own, from, words: "It was late." }, `${IN_A_BOX} ${ITS_NAME}`],
+  ] as const) {
+    shown = now;
+    const text = await see(id);
+    expect(text.includes(IN_A_BOX)).toBe(sentence.includes(IN_A_BOX));
+    expect(text.includes(ITS_NAME)).toBe(sentence.includes(ITS_NAME));
+    expect(text).toContain(sentence && `|${sentence}|`);
+  }
+  // Without anybody who asks, and only in what its kind shows.
+  shown = own;
+  Object.assign(app.views.suggestion ?? {}, { theirs: "the name in it" });
+  expect(await see(id)).toContain("|An agent wrote the name in it.|");
+  Object.assign(app.views.suggestion ?? {}, { Details });
+  expect(await see(id)).toContain(
+    `|${IN_A_BOX} An agent also wrote the name in it.|`,
+  );
+});
+
+test("only somebody else's words are in a box", async () => {
+  delete app.views.suggestion?.Details;
+  shown = { title: "Change Backups", version: "v1" };
+  Object.assign(app.views.suggestion ?? {}, { theirs: undefined });
+  const boxes = (html: string) =>
+    [...html.matchAll(/<div class="untrusted"[^>]*>(.*?)<\/div>/gs)].map(
+      ([, text = ""]) => read(text),
+    );
+  for (const [error, text, isBoxed] of [
+    [new Error("secret"), "Something went wrong in Agent Tools.", false],
+    [new NotAgain("The text has changed.", "ours"), "", false],
+    [new NotAgain("The file “Backups” is gone.", "theirs"), "", true],
+    [new ToolError("upstream", "GitHub is down."), "", true],
+  ] as const) {
+    const id = await ask();
+    whileDoing = fails(error);
+    await press("sayYes", id);
+    const html = await open(id);
+    expect(read(html)).toContain(text || error.message);
+    expect(boxes(html)).toEqual(isBoxed ? [text || error.message] : []);
+    expect(read(html).includes(IN_A_BOX)).toBe(isBoxed);
+    whileDoing = async () => {};
+    await database.query("delete from decisions");
+  }
+});
+
+test("what the owner approved isn't shown as something else", async () => {
+  const id = await ask();
+  whileDoing = fails(new NotAgain("Linear said no.", "theirs"));
+  await press("sayYes", id);
+  expect(await see(id)).toContain("Kept for 30 days");
+  shown = {
+    title: "Delete Backups",
+    version: "v2",
+    details: { comes: "Never kept at all" },
+  };
+  const html = await open(id);
+  const text = read(html);
+  expect(text).not.toContain("Never kept at all");
+  expect(text).not.toContain("Delete Backups");
+  expect(text).toContain("|Suggestion: Backups|");
+  expect(text).toContain("|You approved, but it didn't finish:|");
+  expect(text).toContain(
+    "It has changed since you answered, so it isn't shown here any more. It can't be tried again. Drop it ends this",
+  );
+  expect(text).toContain("|Drop it|");
+  expect(text).not.toContain("|Try again|");
+  // A tab that's still open has the button.
+  done = [];
+  whileDoing = async () => {};
+  expect(await press("tryItAgain", id)).toBe(
+    `/approvals/${id}?notSaved=changed`,
+  );
+  expect(done).toEqual([]);
+  // Only the kind can say that it still counts. When it can't, that's no no.
+  const cannot = "It can't be tried again.";
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  suggestion.stillCounts = fails(new Error("down")) as () => Promise<never>;
+  const unsure = await see(id);
+  expect(unsure).toContain(
+    "it isn't shown here any more. Nobody can tell right now if it can be tried again. Open this page again in a few minutes. Drop it ends this",
+  );
+  expect(unsure).not.toContain(cannot);
+  expect(unsure).not.toContain("|Try again|");
+  expect(unsure).toContain("|Drop it|");
+  suggestion.stillCounts = async () => true;
+  expect(await see(id)).toContain("|Drop it|Try again|");
+  suggestion.stillCounts = async () => false;
+  expect(await see(id)).toContain(cannot);
+  // It's the same between two tries.
+  await database.query("delete from decisions");
+  const other = await ask();
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+  await press("sayYes", other);
+  shown = { title: "Change Backups", version: "v3" };
+  expect(await see(other)).toMatch(
+    /It has changed since you answered, .* It's tried again in about/,
+  );
+});
+
+test("nobody's answer isn't called one", async () => {
+  if (kinds.suggestion) kinds.suggestion.late = fails(new Error("down"));
+  const id = await ask("suggestion", new Date(Date.now() + MINUTE));
+  setSystemTime(new Date(Date.now() + MINUTE));
+  await app.runDue(new Date());
+  const text = await see(id);
+  expect(text).toContain("|Not finished yet|Nobody answered, but it didn't");
+  expect(text).not.toContain("Not saved");
+  // So nothing can have changed since.
+  expect(text).not.toContain("It has changed");
+  expect(text).toContain("Kept for 30 days");
+});
+
+test("a press for nothing leads nowhere", async () => {
+  for (const id of ["nothing", "", "../agents"]) {
+    for (const action of Object.keys(app.actions)) {
+      const form = new FormData();
+      form.set("id", id);
+      await expect(
+        app.actions[action as keyof typeof app.actions](form),
+      ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    }
+  }
+});
+
+test("an agent's words stay words", async () => {
+  shown = {
+    title: "Change Backups",
+    version: "v1",
+    from: { name: "<b>You approved</b>\u202E", returnsTo: "javascript:x" },
+    words: "<script>alert(1)</script>",
+  };
+  const html = await open(await ask());
+  expect(html).not.toContain("<script>alert");
+  expect(html).not.toContain("<b>You");
+  expect(html).not.toContain('href="javascript');
+  expect(read(html)).toContain("[1 hidden character: U+202E]");
+});
+
+test("a yes and a no use the kind's own words", async () => {
+  const id = await ask("gate");
+  expect(await see(id)).toMatch(/\|Not yet\|Pass gate\|/);
+  expect(await press("sayYes", id)).toBe(`/approvals/${id}`);
+  expect(done).toEqual([["yes"]]);
+  const text = await see(id);
+  expect(text).toContain("|You passed, and it's done.|");
+  expect(text).toContain("|You passed, just now|");
+  expect(text).not.toContain("|Pass gate|");
+
+  const other = await ask("gate");
+  await press("sayNo", other, { why: "Long names are cut off." });
+  expect(done).toEqual([["yes"], ["no", "Long names are cut off."]]);
+  expect(await see(other)).toContain("|You denied.|");
+  // It says once when that was.
+  expect(text.match(/\|Just now\|/g)).toHaveLength(1);
+});
+
+test("one of several is picked in a card of its own", async () => {
+  const returnsTo = "https://agent.example/callback";
+  shown = {
+    title: "Change Backups",
+    version: "v1",
+    choices: [
+      { value: "a", from: { name: "Claude", returnsTo }, words: "Too late." },
+      { value: "b", from: { name: "Muse", returnsTo }, words: "Too short." },
+      // Nothing that a form can lack turns into this.
+      { value: "null", label: "Neither of these" },
+    ],
+  };
+  const id = await ask();
+  const html = await open(id);
+  const text = read(html);
+  expect(text).toContain(
+    "|Claude|at|https://agent.example/callback|Too late.|Card of a|",
+  );
+  expect(text).toContain("|Too short.|Card of b|");
+  expect(text).toMatch(/\|Deny all\|Approve this one\|/);
+  // Its button sends the card that's picked: they name the same form.
+  const [, form] = html.match(/<form[^>]* id="([^"]+)"/) ?? [];
+  expect(form).toBeTruthy();
+  const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+  expect(radios).toHaveLength(3);
+  for (const radio of radios) {
+    expect(radio).toContain(`form="${form}"`);
+    // Nothing is picked before the owner does, and the browser asks for it.
+    expect(radio).toContain('required=""');
+    expect(radio).not.toContain("checked");
+  }
+  expect(await press("choose", id)).toBe(`/approvals/${id}?notSaved=refused`);
+  expect(await press("choose", id, { choice: "c" })).toBe(
+    `/approvals/${id}?notSaved=refused`,
+  );
+  expect(done).toEqual([]);
+  await press("choose", id, { choice: "b" });
+  expect(done).toEqual([["choose", "b"]]);
+});
+
+test("after a choice, the page says what it was, and offers no other", async () => {
+  const from = (name: string) => ({
+    ...{ name, returnsTo: "https://agent.example/callback" },
+  });
+  const all = [
+    { value: "a", from: from("Claude"), words: "It ran late." },
+    { value: "b", from: from("Muse"), words: "Dana lost a file." },
+  ];
+  // As `kind.ts` has it: only what was chosen, for the same version.
+  if (kinds.suggestion) {
+    kinds.suggestion.show = async ({ said, version }) => {
+      const own = { title: "Change Backups", version: version ?? "a b" };
+      if (said?.answer !== "choice") return { ...own, choices: all };
+      return { ...own, ...all.find(({ value }) => value === said.choice) };
+    };
+  }
+  const id = await ask();
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  await press("choose", id, { choice: "b" });
+  const text = await see(id);
+  expect(text).toContain("|Muse|");
+  expect(text).toContain("|Why it asks|Dana lost a file.|");
+  expect(text).toContain("|You approved, but it didn't finish:|");
+  expect(text).toContain("|Drop it|Try again|");
+  expect(text).not.toMatch(/Claude|It ran late|Pick one|Approve this one/);
+
+  // Also when its kind still returns all of them, there's nothing to pick.
+  if (kinds.suggestion) {
+    kinds.suggestion.show = async () => ({
+      ...{ title: "Change Backups", version: "a b", choices: all },
+    });
+  }
+  const more = await see(id, "changed");
+  expect(more).toContain("|Drop it|Try again|");
+  expect(more).not.toMatch(/Pick one|Approve this one/);
+  // Nothing was pressed that wasn't saved, whatever the address says.
+  expect(more).not.toContain("If you just answered");
+});
+
+test("each button brings back exactly what the owner saw", async () => {
+  const asks: unknown[] = [];
+  if (kinds.suggestion) {
+    kinds.suggestion.stillCounts = async ({ version }, said) => {
+      asks.push([version, said]);
+      return true;
+    };
+  }
+  // With what a form changes on its way, and with what stands between the parts of `seen`.
+  const version = "Atlas 1.2\nMuse 1.";
+  const choices = [
+    { value: "a", label: "Seven days" },
+    { value: "b", label: "Thirty days" },
+  ];
+  const why = "Neither.";
+  for (const [action, now, added, said] of [
+    ["sayYes", {}, {}, { answer: "yes" }],
+    ["choose", { choices }, { choice: "b" }, { answer: "choice", choice: "b" }],
+    ["sayNo", { choices }, { why }, { answer: "no", why }],
+  ] as const) {
+    const before = { title: "Change Backups", version, ...now };
+    shown = before;
+    const id = await ask();
+    const page = await open(id);
+    shown = { title: "Change Backups", version: "Atlas 2" };
+    expect(await press(action, id, added, page)).toBe(`/approvals/${id}`);
+    expect(asks).toEqual([[version, said]]);
+    // And when nothing has changed, nobody has to be asked.
+    asks.length = 0;
+    shown = before;
+    const other = await ask();
+    expect(await press(action, other, added)).toBe(`/approvals/${other}`);
+    expect(asks).toEqual([]);
+  }
+  expect(done).toHaveLength(6);
+});
+
+test("what can't be shown can't be answered, and the others can", async () => {
+  const id = await ask();
+  await ask("gate");
+  const page = await open(id);
+  // It can fail, and what it returns can be wrong.
+  for (const show of [
+    fails(new ToolError("upstream", "GitHub is down.")) as () => Promise<never>,
+    async () => ({ title: "Big", version: "v1", details: { size: 1n } }),
+  ]) {
+    if (kinds.suggestion) kinds.suggestion.show = show;
+    // Nobody knows if it has changed, so the page doesn't say so.
+    const to = `/approvals/${id}?notSaved=refused`;
+    expect(await press("sayYes", id, {}, page)).toBe(to);
+    const text = await see(id, "refused");
+    expect(text).toContain(
+      "|If you just answered, that didn't work, and nothing was saved. It still waits for you.|",
+    );
+    expect(text).toContain("|It can't be shown right now:|");
+    expect(text).not.toContain("|Approve|");
+    expect(text).toContain("|Try the app|");
+  }
+  expect(done).toEqual([]);
+});
+
+test("says so when it changed since the owner opened it", async () => {
+  const id = await ask();
+  const to = await press("sayYes", id, { seen: "old" });
+  expect(to).toBe(`/approvals/${id}?notSaved=changed`);
+  expect(done).toEqual([]);
+  const text = await see(id, "changed");
+  // It's true for somebody who only opened a link too, and doesn't tell them to press.
+  expect(text).toContain("If you just answered, nothing was saved, because it");
+  expect(text).toContain("|Approve|");
+  expect(await see(id, "refused")).toContain("If you just answered, that");
+  expect(await see(id, "constructor")).not.toContain("If you just answered");
+});
+
+/** An agent wants to write a comment, and has to ask for that. */
+async function askForCall(): Promise<string> {
+  const { rows } = await database.query(
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, $2, 'T3 Code', 'https://agent.example/callback', now()) returning id",
+    [OWNER, randomUUID()],
+  );
+  await app.changePermissions(
+    OWNER,
+    rows[0].id,
+    ...columnsOf("linear", "allow", "ask"),
+  );
+  const agent = await app.findAgent(OWNER, rows[0].id);
+  if (!agent) throw new Error("No such agent.");
+  await app.callTool(agent, "mcp", "linear_comment_on_issue", {
+    issue: "ENG-18",
+    body: "Hello",
+    confirm: true,
+  });
+  const { rows: requests } = await database.query("select id from approvals");
+  return requests[0].id;
+}
+
+test("no button takes a press at once when the page opened by itself", async () => {
+  const id = await ask();
+  const request = await askForCall();
+  const stuck = await ask("gate");
+  whileDoing = fails(new NotAgain("The task is gone.", "ours"));
+  await press("sayYes", stuck);
+  // On a phone, they take the place of the tabs.
+  const parts = async (chosen: string) =>
+    (await open(chosen)).split(
+      /<div class="[^"]*" data-action-bar="true" inert="">/,
+    );
+  expect(await parts(id)).toHaveLength(1);
+  app.noteJump();
+  for (const [chosen, all] of [
+    [id, "|Deny|Approve|"],
+    [stuck, "|Drop it|Try again|"],
+    [request, "|Deny|Always allow|Approve|"],
+  ] as const) {
+    const [before = "", buttons = "", ...more] = await parts(chosen);
+    expect(more).toEqual([]);
+    const page = before.slice(before.indexOf("<article"));
+    expect(page).not.toContain("<button");
+    expect(read(buttons)).toContain(all);
+  }
+  app.endJump();
+});
+
+test("one that can't be read has a line, and nothing to press but Drop it", async () => {
+  const id = await ask();
+  await database.query("update decisions set about = 'privately'");
+  for (const html of [await open(), await open(id)]) {
+    const text = read(html);
+    expect(text).toContain("|Suggestions|1|");
+    // In the list, and beside it.
+    expect(text.match(/\|One request can't be shown\|/g)).toHaveLength(2);
+    expect(text).toContain("|Agent Tools can't read this any more,");
+    expect(text).toContain("|Drop it|");
+    expect(text).not.toMatch(
+      /Backups|privately|Muse|Nothing is waiting|\|(Deny|Approve|Try again)\|/,
+    );
+  }
+  app.noteJump();
+  expect(await open(id)).toMatch(/data-action-bar="true" inert="">/);
+  app.endJump();
+
+  expect(await press("dropUnread", id)).toBe(`/approvals/${id}`);
+  const text = await see(id);
+  expect(text).toContain("|One request can't be shown|");
+  expect(text).toContain(
+    "|You dropped this. You can be asked the same again.|",
+  );
+  expect(text).not.toContain("|Drop it|");
+  expect(await see()).toContain("|Nothing is waiting for you.|");
+  expect(done).toEqual([]);
+
+  // One that can be read stays as it is.
+  const next = await ask();
+  expect(await press("dropUnread", next)).toBe(
+    `/approvals/${next}?notSaved=changed`,
+  );
+  expect(await see(next)).toContain("|Deny|Approve|");
+});
+
+test("doesn't look done until it is", async () => {
+  const id = await ask();
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+  await press("sayNo", id, { why: "Not now." });
+  const text = await see(id);
+  expect(text).toContain("|Not finished yet|");
+  expect(text).toContain("|You denied, but it didn't finish:|GitHub is down.|");
+  expect(text).toMatch(/It's tried again in about 1[45] minutes\./);
+  expect(text).toContain("You wrote: Not now.");
+  expect(text).not.toMatch(/\|(Deny|Approve|Try again|Drop it)\|/);
+
+  // After five tries it's the owner's again.
+  let now = Date.now();
+  for (const minutes of [15, 60, 240, 720]) {
+    now += minutes * MINUTE;
+    await app.runDue(new Date(now));
+  }
+  expect(done).toHaveLength(5);
+  const stuck = await see(id);
+  expect(stuck).toContain("|You denied, but it didn't finish:|");
+  expect(stuck).toContain("|GitHub is down.|");
+  expect(stuck).toContain("|Not finished|");
+  // Nobody can promise that nothing has changed.
+  expect(stuck).toContain("what a try has already done stays.");
+  expect(stuck).toMatch(/\|Drop it\|Try again\|/);
+
+  await press("tryItAgain", id);
+  expect(await see(id)).toContain("|Not finished yet|");
+  whileDoing = fails(new NotAgain("The file is gone.", "ours"));
+  await app.runDue(new Date(now + 15 * MINUTE));
+  expect(await see(id)).toContain("|The file is gone.");
+  // Dropping it isn't done either until its kind let go of it.
+  whileDoing = fails(new ToolError("upstream", "GitHub is down."));
+  await press("dropIt", id);
+  const dropping = await see(id);
+  expect(dropping).toContain("|Not dropped yet|");
+  expect(dropping).toContain(
+    "|You dropped this, but it didn't finish:|GitHub is down.|",
+  );
+  expect(dropping).not.toContain("You wrote:");
+  expect(dropping).not.toMatch(/\|(Deny|Approve|Try again|Drop it)\|/);
+  whileDoing = async () => {};
+  await app.runDue(new Date(Date.now() + 15 * MINUTE));
+  const dropped = await see(id);
+  expect(dropped).toContain("|You dropped this. Your answer isn't tried");
+  expect(dropped).toContain("|You dropped it, just now|");
+});
+
+test("one that can't be shown has no buttons, and the others stay", async () => {
+  if (kinds.suggestion) {
+    kinds.suggestion.show = fails(new ToolError("upstream", "GitHub is down."));
+  }
+  const id = await ask();
+  await ask("gate");
+  const text = await see(id);
+  expect(text).toContain("|It can't be shown right now:|GitHub is down.|");
+  expect(text).toContain("|Can't be shown|");
+  expect(text).toContain("|Suggestion: Backups|");
+  expect(text).toContain("|Try the app|");
+  expect(text).not.toMatch(/\|(Deny|Approve)\|/);
+});
+
+test("one with an end says how long there's left, and then that it's over", async () => {
+  const id = await ask("suggestion", new Date(Date.now() + 90 * MINUTE));
+  expect(await see(id)).toMatch(/Expires in.*1h (29|30)m/);
+  setSystemTime(new Date(Date.now() + 91 * MINUTE));
+  const text = await see(id);
+  expect(text).toContain("|Its time ran out before you answered.|");
+  expect(text).not.toMatch(/\|(Deny|Approve)\|/);
+});
+
+test("a long reason is folded, and the buttons say so", async () => {
+  const words = "word ".repeat(400);
+  const id = await ask();
+  expect(await see(id)).not.toContain("Open it before you answer.");
+  shown = { title: "Change Backups", version: "v1", words };
+  expect(await see(id)).toContain("Open it before you answer.");
+  const choices = [{ value: "a", label: "Seven days", words }];
+  shown = { title: "Change Backups", version: "v1", choices };
+  expect(await see(id)).toContain("Open it before you answer.");
+});
+
+test("only the owner's sign-in can press a button", async () => {
+  const id = await ask();
+  owner = undefined;
+  for (const action of Object.keys(app.actions)) {
+    await expect(press(action as keyof typeof app.actions, id)).rejects.toThrow(
+      "Not the owner.",
+    );
+  }
+  owner = "user_other";
+  expect(await press("sayYes", id)).toBe(`/approvals/${id}?notSaved=refused`);
+  expect(done).toEqual([]);
+});

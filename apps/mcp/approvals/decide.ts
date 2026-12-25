@@ -64,7 +64,7 @@ async function findAllowed(
   const caller = await findAgent(userId, agentId);
   if (!found || !caller) return undefined;
   if (!isAsShown(found.tool, request.input)) return undefined;
-  if (mayCall(caller, found.connector, found.tool) === "refuse") {
+  if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
     return undefined;
   }
   const isSame = connection === (await connectionVersion(userId, service));
@@ -72,10 +72,10 @@ async function findAllowed(
 }
 
 async function describe(
-  { userId, input, question }: SavedRequest,
+  { input, question }: SavedRequest,
   found: Allowed,
 ): Promise<Description> {
-  const summary = await describeCall(userId, found, input);
+  const summary = await describeCall(found.caller, found, input);
   const seen = createHash("sha256")
     .update(JSON.stringify([found.tool.name, input, summary, question]))
     .digest("hex");
@@ -145,7 +145,7 @@ async function run(
   const result = await logged(allowed.caller, "mcp", tool, input, async () => {
     const result = await attempt(async () => {
       try {
-        return await runTool(userId, allowed, input, answer);
+        return await runTool(allowed.caller, allowed, input, answer);
       } catch (error) {
         if (error instanceof ServiceAsks || error instanceof AnswerOutdated) {
           undone = error;

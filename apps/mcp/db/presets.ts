@@ -21,7 +21,20 @@ const entriesOf = <Key extends string, Value>(
   named: Partial<Record<Key, Value>>,
 ) => Object.entries(named) as [Key, Value][];
 
-/** An older version saves only levels. Where it saved another one since, the lowest counts. */
+/** Which part each tool of this version belongs to. */
+const partOfEachTool = () =>
+  new Map(
+    toolboxes
+      .flatMap(partsOf)
+      .flatMap(({ id, tools }) => tools.map(({ name }) => [name, id] as const)),
+  );
+
+/**
+ * An older version saves only levels. Where it saved another one since, the
+ * lowest counts. One that knows tools, but not a part that came later, saves
+ * the preset without that part's columns and leaves its custom tools in: those
+ * are off like their part.
+ */
 function readPermissions({
   permissions,
   levels,
@@ -31,9 +44,16 @@ function readPermissions({
     const level = levels[part] ?? "off";
     return level === before[part] ? [] : [[part, level] as const];
   });
+  const parts = partOfEachTool();
+  // A name that this version doesn't know stays: a newer one has the tool, and
+  // without its own setting it would follow its column there, which can be more.
+  const isOfNewerPart = (tool: string) => {
+    const part = parts.get(tool);
+    return part !== undefined && !(part in columns);
+  };
   return lowerTo(new Map(changed), {
     columns: new Map(entriesOf(columns)),
-    tools: new Map(entriesOf(tools)),
+    tools: new Map(entriesOf(tools).filter(([tool]) => !isOfNewerPart(tool))),
   });
 }
 

@@ -830,8 +830,10 @@ test.each(["jwt", "opaque"] as const)(
     ]);
     // These are for everybody. One answers nothing, and the others tell a CLI
     // up to v29 that it's too old.
-    const cleanUp = await ask("/api/clean-up", token, get);
-    expect([cleanUp.status, await cleanUp.text()]).toEqual([204, ""]);
+    for (const path of ["/api/clean-up", "/api/clock"]) {
+      const byItself = await ask(path, token, get);
+      expect([byItself.status, await byItself.text()]).toEqual([204, ""]);
+    }
     expect(await (await ask("/api/cli/sign-in", token, get)).json()).toEqual({
       issuer: "https://tools.example.com/api/cli/sign-in",
       clientId: "agent-tools",
@@ -850,6 +852,7 @@ test.each(["jwt", "opaque"] as const)(
         ".well-known/oauth-authorization-server/api/cli/sign-in",
         ".well-known/oauth-protected-resource/api/mcp",
         "api/clean-up",
+        "api/clock",
         "api/cli/install",
         "api/cli/sign-in",
         "api/mcp",

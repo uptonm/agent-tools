@@ -1,4 +1,4 @@
-import type { Service } from "@agent-tools/internal";
+import type { OwnPart, Service } from "@agent-tools/internal";
 import { index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { time } from "./time";
@@ -25,7 +25,7 @@ export const approvals = pgTable(
     agentId: uuid("agent_id")
       .notNull()
       .references(() => agents.id),
-    service: text("service").$type<Service>().notNull(),
+    service: text("service").$type<Service | OwnPart>().notNull(),
     tool: text("tool").notNull(),
     /** Tells the same call from another one, and says nothing about what it was. */
     digest: text("digest").notNull(),

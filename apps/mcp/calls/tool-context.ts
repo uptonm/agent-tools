@@ -82,3 +82,35 @@ export function toolContext(userId: string, connector: Connector): ToolContext {
     },
   };
 }
+
+/** Whose call it is, and which agent or machine makes it. */
+export type CalledBy =
+  | {
+      readonly kind: "agent";
+      readonly userId: string;
+      readonly agentId: string;
+    }
+  | {
+      readonly kind: "machine";
+      readonly userId: string;
+      readonly machineId: string;
+    };
+
+/**
+ * What the tools of a part of Agent Tools itself get to work with: who calls
+ * them, and no keys of any service.
+ */
+export function ownContext(caller: CalledBy): ToolContext {
+  return {
+    userId: caller.userId,
+    calledBy:
+      caller.kind === "agent"
+        ? { agentId: caller.agentId }
+        : { machineId: caller.machineId },
+    keys: {
+      async read() {
+        throw new Error("A part of Agent Tools itself has no keys.");
+      },
+    },
+  };
+}

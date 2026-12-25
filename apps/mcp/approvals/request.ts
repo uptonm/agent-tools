@@ -14,11 +14,13 @@ import {
   saveRequest,
   tidyRequests,
 } from "../db/approvals";
+import { type AnyToolbox, isOwn } from "../toolboxes";
 import { ANSWER_TOOL } from "./answer";
 import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
 import { isFileInput } from "./file-input";
 import { refuseUnreadable } from "./readable";
+import { tellOwner } from "./tell-owner";
 
 /** Files don't count: the page offers those as a download. */
 function checkLength({ inputSchema }: Tool, input: unknown): void {
@@ -47,13 +49,22 @@ function toAnswer({ id, status }: SavedCall): SavedAnswer {
   };
 }
 
-const orTooMany = (saved: SavedCall | undefined): SavedCall => {
-  if (saved) return saved;
-  throw new ToolError(
-    "rate_limited",
-    "The owner still has too many of your requests to decide about, so this one wasn't saved and didn't run. Wait until they have decided.",
-  );
-};
+/** The owner hears about it once it's saved, and the agent doesn't wait for that. */
+async function save(
+  call: AskedCall,
+  toolbox: AnyToolbox,
+  asks?: ServiceAsks,
+): Promise<SavedAnswer> {
+  const saved = await saveRequest(call, asks);
+  if (!saved) {
+    throw new ToolError(
+      "rate_limited",
+      "The owner still has too many of your requests to decide about, so this one wasn't saved and didn't run. Wait until they have decided.",
+    );
+  }
+  if (saved.isNew) tellOwner(call.userId, saved.id, toolbox);
+  return toAnswer(saved);
+}
 
 /** From here on, there's only what the tool makes of the input: that's saved, shown, compared and run. */
 function cleanInput(tool: Tool, rawInput: unknown) {
@@ -66,14 +77,15 @@ function cleanInput(tool: Tool, rawInput: unknown) {
  * when the call can't work anyway, so the owner only sees what they can approve.
  */
 export async function requestApproval(
-  { userId, agentId }: AgentCaller,
-  { connector, tool }: FoundTool,
+  agent: AgentCaller,
+  { toolbox, tool }: FoundTool,
   rawInput: unknown,
 ): Promise<SavedAnswer> {
+  const { userId, agentId } = agent;
   const input = cleanInput(tool, rawInput);
   checkLength(tool, input);
   await tidyRequests();
-  const { service, fields } = connector;
+  const { service } = toolbox;
   const connection = await connectionVersion(userId, service);
   const call: AskedCall = {
     userId,
@@ -85,9 +97,13 @@ export async function requestApproval(
   };
   const same = await findRequestFor(call);
   if (same) return toAnswer(same);
-  await readFields(service, fields, toolContext(userId, connector));
-  await describeCall(userId, { connector, tool }, input);
-  return toAnswer(orTooMany(await saveRequest(call)));
+  // A part of Agent Tools itself has no keys that could be missing.
+  if (!isOwn(toolbox)) {
+    const { service, fields } = toolbox;
+    await readFields(service, fields, toolContext(userId, toolbox));
+  }
+  await describeCall(agent, { toolbox, tool }, input);
+  return save(call, toolbox);
 }
 
 /**
@@ -98,23 +114,25 @@ export async function requestApproval(
  * Allow. And their no still counts.
  */
 export async function runUnlessAsked(
-  { userId, agentId }: AgentCaller,
+  agent: AgentCaller,
   found: FoundTool,
   rawInput: unknown,
 ): Promise<{ output: unknown } | { request: SavedAnswer }> {
-  const { connector, tool } = found;
-  const { service, runsOn } = connector;
+  const { userId, agentId } = agent;
+  const { toolbox, tool } = found;
+  const { service } = toolbox;
+  const isAtHome = !isOwn(toolbox) && toolbox.runsOn === "home-box";
   const input = cleanInput(tool, rawInput);
   const [same, connection] = await Promise.all([
     findRequestFor({ agentId, tool: tool.name, input }),
     // Before it runs, so that a question about one account is never answered for another.
     // None comes from a device at home, and a light shouldn't wait for this.
-    runsOn === "home-box" ? undefined : connectionVersion(userId, service),
+    isAtHome ? undefined : connectionVersion(userId, service),
   ]);
   if (same) return { request: toAnswer(same) };
   try {
     return {
-      output: await runTool(userId, found, rawInput),
+      output: await runTool(agent, found, rawInput),
     };
   } catch (error) {
     if (!(error instanceof ServiceAsks) || !connection) throw error;
@@ -128,6 +146,6 @@ export async function runUnlessAsked(
       input,
       connection,
     };
-    return { request: toAnswer(orTooMany(await saveRequest(call, error))) };
+    return { request: await save(call, toolbox, error) };
   }
 }

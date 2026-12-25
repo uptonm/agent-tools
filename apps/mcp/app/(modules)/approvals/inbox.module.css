@@ -30,6 +30,11 @@
   grid-row: 1 / span 3;
 }
 
+/* Not everything comes from an agent. */
+.list :global(.ls-lrow):not(:has(.from)) > :first-child {
+  grid-row: 1 / span 2;
+}
+
 .list :global(.ls-lrow > .main > .t) {
   grid-area: 1 / 2;
 }
@@ -64,6 +69,14 @@
 .none {
   padding: var(--space-8);
   color: var(--text-muted);
+}
+
+.notice {
+  margin-bottom: var(--space-16);
+}
+
+.nothing > .notice {
+  margin: 0 var(--space-16) var(--space-32);
 }
 
 .nothing {
@@ -106,6 +119,10 @@
 }
 
 @media (width <= 768px) {
+  .list > .notice {
+    margin: var(--space-8) var(--space-8) var(--space-16);
+  }
+
   .split.split > .one {
     padding: var(--space-24) var(--space-16) 0;
   }

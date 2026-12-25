@@ -18,7 +18,7 @@ import { approvals } from "./schema/approvals";
  */
 export async function sendBack(
   request: SavedRequest,
-  { connector, tool }: { connector: Toolbox; tool: Tool },
+  { toolbox, tool }: { toolbox: Toolbox; tool: Tool },
   startedAt: string,
   asks: ServiceAsks | undefined,
 ): Promise<void> {
@@ -31,7 +31,7 @@ export async function sendBack(
       isWaiting: false,
       permissions,
     };
-    const isAllowed = access && mayCall(access, connector, tool) !== "refuse";
+    const isAllowed = access && mayCall(access, toolbox, tool) !== "refuse";
     await transaction
       .update(approvals)
       .set({

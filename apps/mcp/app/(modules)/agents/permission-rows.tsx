@@ -1,7 +1,14 @@
 "use client";
 
 import { Badge, Card, Icon, SearchField } from "@agent-tools/design-kit";
-import type { Column, Connector, Part, Setting } from "@agent-tools/internal";
+import type {
+  Column,
+  Connector,
+  OwnPart,
+  Part,
+  Service,
+  Setting,
+} from "@agent-tools/internal";
 import { type ReactNode, useId, useState } from "react";
 import {
   OFF,
@@ -25,10 +32,15 @@ export interface ToolItem {
   readonly careful: string | undefined;
 }
 
+/** The parts of Agent Tools itself, such as its tasks. They come before the connectors. */
+const OWN_GROUP = "own";
+
 /** What has two columns of its own, as the page shows it. */
-export interface PermissionItem
-  extends Pick<Part, "id" | "label">,
-    Pick<Connector, "service" | "group"> {
+export interface PermissionItem extends Pick<Part, "id" | "label"> {
+  readonly service: Service | OwnPart;
+  readonly group: Connector["group"] | typeof OWN_GROUP;
+  /** One of the kit's icons, for a part of Agent Tools itself. A service has its logo. */
+  readonly icon?: string | undefined;
   /** What to know about it before choosing. */
   readonly notes: readonly string[];
   readonly tools: readonly ToolItem[];
@@ -97,7 +109,7 @@ export const PermissionGroup = ({
   </section>
 );
 
-/** Every connector, one row each, below the kind of thing it is. */
+/** Everything with tools, one row each, below the kind of thing it is. */
 export const PermissionRows = ({
   items,
   children: rowFor,
@@ -107,7 +119,7 @@ export const PermissionRows = ({
 }) => (
   <Card flush>
     <PermissionList>
-      {Object.entries(GROUPS)
+      {[[OWN_GROUP, "Agent Tools"], ...Object.entries(GROUPS)]
         .map(([group, title]) => ({
           title,
           members: items.filter((item) => item.group === group),
@@ -150,7 +162,7 @@ export function PermissionRow({
   /** Where the row is open from the start, for a browser without scripts. */
   hrefToOpen?: string;
 }) {
-  const { id, service, label, notes, tools } = item;
+  const { id, service, icon, label, notes, tools } = item;
   const listId = useId();
   const [isOpen, setIsOpen] = useState(startsOpen);
   const columns = permissions.columns.get(id) ?? OFF;
@@ -169,7 +181,7 @@ export function PermissionRow({
       className={`${isOff(item, permissions) ? styles.off : ""} ${isOpen ? styles.open : ""}`}
     >
       <div className={styles.line}>
-        {lead ?? <ServiceTile service={service} size={24} />}
+        {lead ?? <ServiceTile service={service} icon={icon} size={24} />}
         <div className={styles.about}>
           <div className={styles.name}>
             {title ?? label}

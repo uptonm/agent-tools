@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { catalog } from "@agent-tools/catalog";
 import type { ToolResult } from "@agent-tools/internal";
 import type { Caller } from "../auth/caller";
 import { recordCall, recordStart } from "../db/activity";
 import type { Via } from "../db/schema/activity";
 import { note } from "../server/note";
+import { toolboxes } from "../toolboxes";
+
+/** Every tool that this version has, of a connector or of Agent Tools itself. */
+const catalog = () => toolboxes.flatMap(({ tools }) => tools);
 
 const isPlain = (value: unknown) => Object(value) !== value;
 
@@ -22,7 +25,7 @@ const hide = (value: unknown) =>
 function forLog(name: string, input: unknown): unknown {
   if (input === undefined || input === null) return null;
   if (isPlain(input) || Array.isArray(input)) return hide(input);
-  const tool = catalog.find((candidate) => candidate.name === name);
+  const tool = catalog().find((candidate) => candidate.name === name);
   const known = Object.keys(tool?.inputSchema.properties ?? {});
   const entries = Object.entries(input).map(([key, value]) => {
     const isPrivate =
@@ -45,14 +48,14 @@ const storable = (text: string) => text.replaceAll("\0", "\uFFFD");
 
 /** For the server's log. A name that isn't a tool's could be anything. */
 export const knownName = (name: string): string =>
-  catalog.some((tool) => tool.name === name) ? name : "an unknown tool";
+  catalog().some((tool) => tool.name === name) ? name : "an unknown tool";
 
 /** How long a change waits for its start to be logged, before it runs anyway. */
 const PATIENCE_AT_START_MS = 2_000;
 
 /** Whether a call may change something. An agent's may still have to wait for its owner. */
 const isChange = (name: string, input: unknown): boolean =>
-  catalog.some((tool) => tool.name === name && tool.effect !== "read") &&
+  catalog().some((tool) => tool.name === name && tool.effect !== "read") &&
   (Object(input) as { confirm?: unknown }).confirm === true;
 
 /**

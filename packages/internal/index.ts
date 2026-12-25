@@ -1,6 +1,7 @@
 export {
   type Column,
   columnOf,
+  type OwnPart,
   type Part,
   type PartId,
   partsOf,

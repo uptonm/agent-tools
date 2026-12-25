@@ -134,6 +134,13 @@
       "when": 1798139928159,
       "tag": "0018_permissions_per_tool",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798149919092,
+      "tag": "0019_decisions_devices_suggestions",
+      "breakpoints": true
     }
   ]
 }
