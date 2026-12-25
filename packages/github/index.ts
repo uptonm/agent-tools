@@ -5,6 +5,7 @@ import { checkStatus } from "./operations/status";
 import { tools } from "./tools";
 
 export type { GithubClient } from "./client";
+export * from "./operations/changes/unattended";
 export { blobIdOf } from "./operations/file";
 export * from "./operations/find-saved";
 export * from "./operations/folder";

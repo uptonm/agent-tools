@@ -57,13 +57,26 @@ export const tasks = pgTable(
 );
 
 /**
- * `waits` until its worker is known to run. `asks` waits for the owner's
- * answer, and `merging` for its pull request: both have no worker.
+ * `waits` until its worker is known to run. The others up to `merged` have no
+ * worker: `asks` waits for the owner's answer, `read` for a second reader,
+ * `merging` for the checks of the commit that the reader found fine, and
+ * `merged` for the checks of the main branch after the queue's merge.
  */
 export type RunState =
-  "waits" | "works" | "asks" | "merging" | "done" | "failed" | "stopped";
+  | ("waits" | "works" | "asks" | "read" | "merging" | "merged")
+  | ("done" | "failed" | "stopped");
 
-/** One try of one worker at one task. */
+/**
+ * Why a run's merge keeps its plan paused until the owner says to go on. The
+ * main branch's checks failed after it, and the queue took it back, or didn't:
+ * they hadn't passed before it, something was merged after it, they couldn't
+ * be run again, or GitHub couldn't make the revert.
+ */
+export type Stops =
+  | ("taken back" | "red before" | "merged after")
+  | ("not run again" | "no revert");
+
+/** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
   "runs",
   {
@@ -90,6 +103,16 @@ export const runs = pgTable(
     /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),
     pullRequest: text("pull_request"),
+    /** With a second reader: the run whose pull request it reads. Null for the task's own worker. */
+    reads: uuid("reads"),
+    /**
+     * The queue's own note, from GitHub and never from a worker. A reader's:
+     * the head that it was started on. Its "fine" counts for that one only.
+     * While `merging`: that same commit, and the merge names it. While
+     * `merged`: the commit that the merge made on the main branch.
+     */
+    commit: text("commit"),
+    stops: text("stops").$type<Stops>(),
     /** With a model that ran out of usage: when it has some again. Until then, no run starts with that model. */
     modelBackAt: time("model_back_at"),
     /** Stands for what the worker wrote last, and when that was first seen. An hour of the same is silence. */
@@ -103,9 +126,9 @@ export const runs = pgTable(
     endedAt: time("ended_at"),
   },
   (table) => [
-    // A task has one run at a time.
+    // A task has one run at a time, and that run one reader.
     uniqueIndex("runs_open_task")
-      .on(table.userId, table.issueId)
+      .on(table.userId, table.issueId, sql`(${table.reads} is not null)`)
       .where(sql`${table.endedAt} is null`),
     index().on(table.userId, table.endedAt),
   ],

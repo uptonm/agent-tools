@@ -90,8 +90,22 @@ const pr = (number: number, author: object | null, fields = {}) => ({
   labels: { nodes: [] },
   reviewRequests: [] as string[],
   statusCheckRollup: null as { contexts: unknown } | null,
+  id: `PR_${number}`,
+  headRefOid: String(number).repeat(40),
+  mergeCommit: null as { oid: string } | null,
   ...fields,
 });
+
+/**
+ * For what merges by itself, and tests change all of it. The head of the main
+ * branch, and each commit's parent and checks: a check is how it ended, such
+ * as SUCCESS, or IN_PROGRESS. A commit that isn't here has neither.
+ */
+export const main = { head: "a".repeat(40) };
+export const commits: Record<string, { parent?: string; checks?: string[] }> =
+  {};
+/** The pull request that a revert makes, or undefined when GitHub can't make one. */
+export const revert = { makes: 7 as number | undefined, made: 0 };
 
 const link = (number: number) => `https://github.com/${REPO}/pull/${number}`;
 

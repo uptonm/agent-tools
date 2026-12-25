@@ -47,11 +47,11 @@ const IN_USE: Overview = {
   runs: [
     {
       ...{ id: "00000000-0000-4000-8000-000000000001", task: "ENG-1" },
-      ...{ state: "works", model: "big", since: new Date() },
+      ...{ state: "works", isReader: false, model: "big", since: new Date() },
     },
     {
       ...{ id: "00000000-0000-4000-8000-000000000007", task: "ENG-7" },
-      ...{ state: "merging", model: "big", since: new Date() },
+      ...{ state: "merging", isReader: false, model: "big", since: new Date() },
     },
   ],
 };

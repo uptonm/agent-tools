@@ -1,4 +1,8 @@
-import type { PlanToStart, RunWords } from "../../../../queue/kinds";
+import type {
+  PausedPlan,
+  PlanToStart,
+  RunWords,
+} from "../../../../queue/kinds";
 import { Address, Name, Untrusted } from "../../../untrusted";
 import request from "../request.module.css";
 
@@ -42,23 +46,71 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
   );
 }
 
-const WHICH = ["First try", "Second try"];
+const TRIES = ["First try", "Second try"];
+const READERS = ["First reader", "Second reader"];
 
-/** A run that needs the owner: which task it is, and what each worker said. */
-export function RunDetails({ details }: { details: RunWords }) {
+/** What each of them said about one task, in their order: a task's workers, or a pull request's readers. */
+function Said({
+  details,
+  who,
+}: {
+  details: RunWords;
+  who: "worker" | "reader";
+}) {
   const { task, tries } = details;
+  const which = who === "worker" ? TRIES : READERS;
   return tries.map(({ model, words }, index) => (
     // They stay in this order.
-    <div key={WHICH[index] ?? index} className={request.action}>
+    <div key={which[index] ?? index} className={request.action}>
       <span>
         {tries.length === 1
           ? task
-          : `${task}, ${WHICH[index] ?? "another try"}`}
-        : what its worker said, on {model}
+          : `${task}, ${which[index] ?? `another ${who}`}`}
+        : what its {who} said, on {model}
       </span>
       <div className={request.text}>
         {words ? <Untrusted text={words} /> : <p>It said nothing.</p>}
       </div>
     </div>
   ));
+}
+
+/** A run that needs the owner: which task it is, and what each worker said. */
+export const RunDetails = ({ details }: { details: RunWords }) => (
+  <Said details={details} who="worker" />
+);
+
+/** A pull request that two readers didn't find right: what each of them said. */
+export const ReadDetails = ({ details }: { details: RunWords }) => (
+  <Said details={details} who="reader" />
+);
+
+const WHY: Record<PausedPlan["why"], string> = {
+  "taken back":
+    "They failed twice, so the queue took the merge back with a revert. The task is tried again once you go on.",
+  "red before":
+    "They hadn't passed on the commit before it either, so nothing was taken back.",
+  "merged after":
+    "They failed twice, and something else was merged after it, so nothing was taken back.",
+  "not run again":
+    "The queue couldn't run them again, so nothing was taken back.",
+  "no revert":
+    "They failed twice, and GitHub couldn't make the revert, mostly because of a conflict. Nothing was taken back.",
+};
+
+/** A merge of the queue's after which the main branch's checks failed, and what became of it. */
+export function PausedDetails({ details }: { details: PausedPlan }) {
+  const { task, pullRequest, why } = details;
+  return (
+    <div className={request.action}>
+      <span>
+        {task}: <Address text={pullRequest} />
+      </span>
+      <p className={request.note}>
+        The checks on the main branch failed after the queue merged this pull
+        request. {WHY[why]} Nothing of this plan starts or is merged until you
+        say to go on.
+      </p>
+    </div>
+  );
 }

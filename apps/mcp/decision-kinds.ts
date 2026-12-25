@@ -1,7 +1,19 @@
 import type { DecisionKind } from "./decisions/kind";
 import { QUESTION, questionKind, TASK, taskKind } from "./messages/kinds";
-import { failedTwice, runAsks, startPlan } from "./queue/kinds";
-import { FAILED_TWICE, RUN_ASKS, START_PLAN } from "./queue/runs";
+import {
+  failedTwice,
+  planPaused,
+  readTwice,
+  runAsks,
+  startPlan,
+} from "./queue/kinds";
+import {
+  FAILED_TWICE,
+  PLAN_PAUSED,
+  READ_TWICE,
+  RUN_ASKS,
+  START_PLAN,
+} from "./queue/runs";
 import { specs } from "./repo-texts/specs";
 
 /**
@@ -18,4 +30,6 @@ export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   [TASK]: taskKind,
   [RUN_ASKS]: runAsks as DecisionKind,
   [FAILED_TWICE]: failedTwice as DecisionKind,
+  [READ_TWICE]: readTwice as DecisionKind,
+  [PLAN_PAUSED]: planPaused as DecisionKind,
 };

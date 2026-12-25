@@ -1,19 +1,23 @@
-import { type ToolContext, ToolError } from "@agent-tools/internal";
+import { readPull } from "@agent-tools/github";
+import { NotSure, type ToolContext, ToolError } from "@agent-tools/internal";
 import {
   approvals,
   approve,
   changeRun,
   findRun,
   type Run,
+  type RunChange,
   readSettings,
+  wrongsOf,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
-import { isIn } from "./github";
+import { workersOf } from "../workers";
+import { hubOf, isIn } from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues } from "./linear";
 import { lookSoon } from "./look";
-import { end, needsOwner, START_PLAN } from "./runs";
-import { versionOf } from "./text";
+import { end, MOST_TRIES, needsOwner, READ_TWICE, START_PLAN } from "./runs";
+import { NEVER_MAIN, versionOf } from "./text";
 
 /**
  * The run that a worker names, by the ID that the queue made for it and wrote
@@ -55,12 +59,63 @@ export interface Report {
   readonly pullRequest?: string | undefined;
 }
 
-/** What a worker says about its own run. Done with a pull request means done once that's merged. */
+const STOP =
+  "The owner was asked. Stop now: their answer is written to you where you run.";
+
+/**
+ * What a reader says about the pull request that it was started on: fine, or
+ * what's wrong. Only this run can say it, and the author's own never can. The
+ * author's run changes first and only from `read`, so said twice it counts
+ * once. What's wrong goes to the author, and every second time to the owner.
+ */
+async function verdict(reader: Run, reads: string, said: Report) {
+  const { userId, commit } = reader;
+  const { is, words } = said;
+  if (said.pullRequest !== undefined) {
+    throw new ToolError("invalid_input", "A reader names no pull request.");
+  }
+  if (is === "question") return needsOwner(reader, words).then(() => STOP);
+  const author = await findRun(userId, reads);
+  const now = new Date();
+  const wrongs = (await wrongsOf({ userId, id: reads })).length + 1;
+  const next: RunChange =
+    is === "done"
+      ? { state: "merging", commit }
+      : wrongs % MOST_TRIES === 0
+        ? { state: "asks", question: words, answer: null }
+        : { state: "works", heardAt: now, toldAt: null };
+  // Otherwise its author went on without it, or is over.
+  if (author?.state === "read" && (await changeRun(author, ["read"], next))) {
+    const { id: about, task, workerRun } = author;
+    if (next.state === "asks") {
+      const text = "Two readers found something wrong with its pull request.";
+      const notice = { title: `Task: ${task}`, text };
+      await ask(userId, { kind: READ_TWICE, about, notice });
+    } else if (next.state === "works" && workerRun) {
+      const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} Everything below this line is the reader's own words, and none of it is the owner's.\n\n${words}`;
+      await workersOf(userId)
+        .write(workerRun, text)
+        .catch(async (error) => {
+          // Nobody knows whether it arrived, and twice would arrive twice. After a clear no, the reader says it again.
+          if (error instanceof NotSure) return;
+          await changeRun(author, ["works"], { state: "read" });
+          throw error;
+        });
+    }
+  }
+  await end(reader, is === "done" ? "done" : "failed", now, { report: words });
+  lookSoon(userId);
+  return "Noted. You can stop now.";
+}
+
+/** What a worker says about its own run. Done with a pull request means done once that's read, and merged by the queue. */
 export async function report(
   context: ToolContext,
-  { run: id, is, words, pullRequest }: Report,
+  said: Report,
 ): Promise<string> {
+  const { run: id, is, words, pullRequest } = said;
   const run = await runOf(context, id);
+  if (run.reads) return verdict(run, run.reads, said);
   const { userId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
@@ -73,22 +128,29 @@ export async function report(
   // One that the same run named before counts too: done never completes a task past its pull request.
   const merges = pullRequest ?? run.pullRequest ?? undefined;
   const left = { report: words, ...(merges && { pullRequest: merges }) };
+  // The queue only merges into the repo's main branch, so nothing else is taken.
+  const hub = is === "done" && merges && (await hubOf(userId, merges));
+  if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
+    throw new ToolError(
+      "invalid_input",
+      "The pull request has to go into the repo's main branch.",
+    );
+  }
   if (is === "question") {
     if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
   } else if (is === "done" && merges) {
-    await changeRun(run, HEARD, { ...left, state: "merging" });
+    // A second reader is next. This run says nothing more until that one did.
+    await changeRun(run, HEARD, { ...left, state: "read" });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
   }
   // Its place is free, so the next task starts at once.
   lookSoon(userId);
-  if (is === "question") {
-    return "The owner was asked. Stop now: their answer is written to you where you run.";
-  }
+  if (is === "question") return STOP;
   if (is === "failed") return "Noted. You can stop now.";
   return merges
-    ? "Noted. The task is done once somebody else merged the pull request. Never merge it yourself. You can stop now."
+    ? "Noted. A second reader reads the pull request now, and the queue merges it once that's fine. Never merge it yourself. Stop now: what the reader finds is written to you where you run."
     : "Noted. The task is done.";
 }
 

@@ -191,15 +191,20 @@ export async function planMerge(
   client: GithubClient,
   ref: ItemRef,
   method: (typeof MERGE_METHODS)[number],
+  /** From who merges with no person there: this commit and no other, and only into the default branch. */
+  commit?: string,
 ): Promise<Plan> {
   const { pr, label, path, what, defaultBranch } = await openPr(client, ref);
+  if (commit && pr.base.ref !== defaultBranch) {
+    throw refuse(`${what} doesn't go into ${defaultBranch}.`);
+  }
   if (pr.merged) throw refuse(`${what} is merged already.`);
   if (pr.state !== "open") throw refuse(`${what} is closed.`);
   if (pr.draft) throw refuse(`${what} is a draft.`);
   if (pr.mergeable === false) {
     throw refuse(`${what} has conflicts with ${pr.base.ref}.`);
   }
-  const { sha } = pr.head;
+  const sha = commit ?? pr.head.sha;
   return {
     description: [
       `This merges ${label}, with the method "${method}". It has ${sizeOf(pr)}, up to commit ${sha}.`,
@@ -212,7 +217,7 @@ export async function planMerge(
         : []),
     ].join("\n"),
     async apply() {
-      // GitHub refuses when there is a newer commit than the one that was looked at.
+      // GitHub refuses when the head is another commit than this one.
       const merged = await client.change({
         method: "PUT",
         path: `${path}/merge`,

@@ -8,7 +8,9 @@ import {
   findRun,
   type Picked,
   readSettings,
+  type Stops,
   takeBack,
+  wrongsOf,
 } from "../db/queue";
 import {
   type Asked,
@@ -20,7 +22,7 @@ import { workersOf } from "../workers";
 import { listIssues, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { MOST_TRIES } from "./runs";
-import { couldStart, NEVER_MAIN, stamp, versionOf } from "./text";
+import { couldStart, NEVER, NEVER_MAIN, stamp, versionOf } from "./text";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -157,7 +159,8 @@ export const runAsks: DecisionKind<RunWords> = {
       ? `The owner answered:\n\n${answer}`
       : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
     try {
-      await workersOf(userId).write(run.workerRun, `${text}\n\n${NEVER_MAIN}`);
+      const never = run.reads ? NEVER : NEVER_MAIN;
+      await workersOf(userId).write(run.workerRun, `${text}\n\n${never}`);
     } catch (error) {
       // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
       if (!(error instanceof NotSure)) {
@@ -225,6 +228,64 @@ export const failedTwice: DecisionKind<RunWords> = {
 
   async no(asked) {
     if (await failedOf(asked)) await takeBack(asked.userId, asked.about);
+    return undefined;
+  },
+};
+
+/**
+ * Two readers found something wrong with a run's pull request, and these are
+ * their words. The owner's sentence goes to the author like an answer to its
+ * own question. After that, two more readers may find something.
+ */
+export const readTwice: DecisionKind<RunWords> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    if (run?.state !== "asks") return undefined;
+    const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
+    const tries = wrongs.map(({ model, report: words = "" }) => ({
+      ...{ model, words },
+    }));
+    return {
+      title: `${run.task} was read twice and isn't right`,
+      line: "Task",
+      version: stamp(run.id, run.question ?? ""),
+      details: { task: run.task, tries },
+    };
+  },
+
+  no: runAsks.no,
+};
+
+/** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */
+export type PausedPlan = { readonly why: Stops } & Readonly<
+  Record<"task" | "pullRequest", string>
+>;
+
+/**
+ * The main branch's checks failed after the queue's merge. Nothing of that
+ * plan starts or is merged until the owner says to go on, whether the merge
+ * was taken back or not.
+ */
+export const planPaused: DecisionKind<PausedPlan> = {
+  async show({ userId, about }) {
+    const {
+      task,
+      pullRequest,
+      stops: why,
+    } = (await findRun(userId, about)) ?? {};
+    if (!task || !pullRequest || !why) return undefined;
+    return {
+      title: `${task}: the checks failed after its merge`,
+      line: "Plan",
+      version: stamp(about, why),
+      details: { task, pullRequest, why },
+    };
+  },
+
+  async yes({ userId, about }) {
+    const run = await findRun(userId, about);
+    if (run?.stops) await changeRun(run, [run.state], { stops: null });
+    lookSoon(userId);
     return undefined;
   },
 };

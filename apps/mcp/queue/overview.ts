@@ -18,9 +18,10 @@ import { end, MOST_TRIES, OPEN } from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
- * Where a task stands. The first four are of its run: `starts` has its place
- * and no worker yet, `asks` waits for the owner's answer, and `merging` for
- * its pull request. `no yes` could start, and waits for the owner's yes to the
+ * Where a task stands. The first six are of its run: `starts` has its place
+ * and no worker yet, `asks` waits for the owner's answer, `read` for a second
+ * reader, `merging` for its pull request's checks, and `merged` for the main
+ * branch's. `no yes` could start, and waits for the owner's yes to the
  * text that it has now. `failed twice` waits for them too: try again, or
  * leave it. `too long` can't get a yes: its text is longer than the owner's
  * page shows. `not ready` isn't the queue's: it's an idea, somebody has it,
@@ -30,7 +31,7 @@ export type Standing =
   | "starts"
   | "works"
   | "asks"
-  | "merging"
+  | ("read" | "merging" | "merged")
   | "in line"
   | "blocked"
   | "no yes"
@@ -65,11 +66,18 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     listRuns(userId, new Date()),
     failedTries(userId),
   ]);
-  const running = new Map(runs.map(({ issueId, state }) => [issueId, state]));
+  // A task stands where its own run does, and never where that run's reader does.
+  const own = runs.filter(({ reads }) => !reads);
+  const running = new Map(own.map(({ issueId, state }) => [issueId, state]));
   const standingOf = (issue: (typeof issues)[number]): Standing => {
     const state = running.get(issue.id);
     if (state === "waits") return "starts";
-    if (state === "works" || state === "asks" || state === "merging") {
+    if (
+      state &&
+      state !== "done" &&
+      state !== "failed" &&
+      state !== "stopped"
+    ) {
       return state;
     }
     if (isTooLong(issue)) return "too long";
@@ -111,7 +119,9 @@ export const plansForAgents = async (userId: string) =>
 export interface RunLine {
   readonly id: string;
   readonly task: string;
-  readonly state: "starts" | "works" | "asks" | "merging";
+  readonly state: "starts" | "works" | "asks" | "read" | "merging" | "merged";
+  /** Whether it reads another run's pull request. */
+  readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
 }
@@ -133,7 +143,7 @@ export async function overview(userId: string) {
     const state = run.state === "waits" ? "starts" : run.state;
     return state === "done" || state === "failed" || state === "stopped"
       ? []
-      : [{ id, task, state, model, since }];
+      : [{ id, task, state, isReader: run.reads !== null, model, since }];
   });
   return { settings, isPaused, plans, models, projects, runs: stoppable };
 }
@@ -142,7 +152,8 @@ export type Overview = Awaited<ReturnType<typeof overview>>;
 
 /**
  * The owner stops a run. Which worker that is, comes from our own row, and
- * never from the page. The task then only starts again with a new yes.
+ * never from the page. The task then only starts again with a new yes. A
+ * reader's stop is the task's: its author's run ends too.
  */
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
@@ -151,6 +162,8 @@ export async function stopRun(userId: string, id: string): Promise<void> {
   if (run.workerRun) await workersOf(userId).stop(run.workerRun);
   await takeBack(userId, run.issueId);
   await end(run, "stopped", new Date(), {}, OPEN);
+  const author = run.reads && (await findRun(userId, run.reads));
+  if (author) await end(author, "stopped", new Date(), {}, OPEN);
 }
 
 const REPO =

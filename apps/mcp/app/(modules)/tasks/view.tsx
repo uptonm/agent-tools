@@ -52,7 +52,9 @@ const STANDS: Record<Standing, string> = {
   starts: "Its worker starts",
   works: "A worker is on it",
   asks: "Its worker waits for your answer",
-  merging: "Waits for its pull request to be merged",
+  read: "A second reader reads its pull request",
+  merging: "Waits for its checks. Then the queue merges it",
+  merged: "Merged. Waits for the checks on the main branch",
   "in line": "In line",
   blocked: "Waits for",
   "no yes": "Waits for your yes",
@@ -65,7 +67,9 @@ const ICONS: Record<Standing, ReactNode> = {
   starts: <StatusIcon status="progress" label="Starts" />,
   works: <StatusIcon status="progress" label="Works" />,
   asks: <Icon name="user" size={16} color="var(--accent)" />,
+  read: <StatusIcon status="review" label="In review" />,
   merging: <StatusIcon status="review" label="In review" />,
+  merged: <StatusIcon status="review" label="In review" />,
   "in line": <StatusIcon status="todo" label="In line" />,
   blocked: <StatusIcon status="todo" label="Waits" />,
   "no yes": <Icon name="user" size={16} color="var(--accent)" />,
@@ -91,13 +95,13 @@ function TaskRow({ line }: { line: TaskLine }) {
 
 /** A run that has a worker, or waits for the owner. Stop ends it, and its task waits for a new yes. */
 function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
-  const { id, task, state, model, since } = run;
+  const { id, task, state, isReader, model, since } = run;
   return (
     <ListRow
       href={state === "asks" ? "/approvals" : undefined}
       lead={ICONS[state]}
       id={task}
-      title={STANDS[state]}
+      title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
       subtitle={
         <>
           On <Name text={model} />, since {ago(since).toLowerCase()}
@@ -148,8 +152,8 @@ function FirstLine({ overview }: { overview: Overview }) {
         <h2>{title}</h2>
         <p>
           {working} of {count(settings.workers, "worker")} busy,{" "}
-          {of("in line") + of("blocked")} in line, {of("merging")} waiting for a
-          merge
+          {of("in line") + of("blocked")} in line,{" "}
+          {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
       {of("asks") + of("failed twice") > 0 && (

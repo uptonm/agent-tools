@@ -13,6 +13,8 @@ import { complete, putBack } from "./linear";
 export const START_PLAN = "start-plan";
 export const RUN_ASKS = "run-asks";
 export const FAILED_TWICE = "task-failed-twice";
+export const READ_TWICE = "read-twice";
+export const PLAN_PAUSED = "plan-paused";
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -20,15 +22,27 @@ export const MOST_TRIES = 2;
 /** The page that a notification about the queue opens. */
 export const TASKS = "/tasks";
 
+/** With these, whatever a run was sent to said a clear no, and says the same next time. Anything else may pass. */
+export const CLEAR_NO = [
+  "invalid_input",
+  "not_found",
+  "ambiguous",
+  "not_allowed",
+];
+
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
-export const OPEN: readonly RunState[] = ["waits", "works", "asks", "merging"];
+export const OPEN: readonly RunState[] = [
+  ...(["waits", "works", "asks"] as const),
+  ...(["read", "merging", "merged"] as const),
+];
 
 /**
  * Ends a run, and only from the state that it was read in: a report that came
  * in since then counts, and this doesn't. Only the owner's stop ends any run
  * that isn't over. Linear hears of it first: a look that breaks off after that
  * does it again, and an issue that's already where it goes stays there.
- * `stopped` is no failed try.
+ * `stopped` is no failed try. A reader's end changes nothing in Linear, and
+ * no yes: the task is its author's.
  */
 export async function end(
   run: Pick<Run, "userId" | "id" | "issueId" | "state">,
@@ -41,10 +55,12 @@ export async function end(
   const still = await findRun(userId, id);
   if (!still || !from.includes(still.state)) return;
   const move = state === "done" ? complete : putBack;
-  await move(userId, issueId);
+  if (!still.reads) await move(userId, issueId);
   const ended = await changeRun(run, from, { ...more, state, endedAt: now });
   // A task that's done needs no yes any more.
-  if (ended && state === "done") await takeBack(userId, issueId);
+  if (ended && state === "done" && !still.reads) {
+    await takeBack(userId, issueId);
+  }
 }
 
 /**

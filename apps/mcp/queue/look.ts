@@ -23,31 +23,47 @@ import {
   readSettings,
   removeRun,
   saveSettings,
+  stopping,
   takeBack,
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
-import { pullRequestNow } from "./github";
 import { listIssues, type PlanIssue, putBack, start } from "./linear";
-import { end, FAILED_TWICE, MOST_TRIES, needsOwner, TASKS } from "./runs";
+import { askToGoOn, lookAtMain, lookAtMerge, lookAtRead } from "./merge";
+import {
+  CLEAR_NO,
+  end,
+  FAILED_TWICE,
+  MOST_TRIES,
+  needsOwner,
+  OPEN,
+  TASKS,
+} from "./runs";
 import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
 
 const HOUR_MS = 3_600_000;
 /** Longer than any look lasts. */
 const LOOK_MS = 300_000;
-/** With these, whatever runs the workers said a clear no, and says the same next time. Anything else may pass. */
-const CLEAR_NO = ["invalid_input", "not_found", "ambiguous", "not_allowed"];
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
 // reports or the owner answers, and every 15 minutes as the net, for as long
 // as something could happen by itself.
 
+/** The plans that a merge keeps paused, until the owner says to go on. */
+const pausedPlans = async (userId: string) =>
+  new Set((await stopping(userId)).map(({ plan }) => plan));
+
+/** The owner's Pause, or the plan's own. Asked right before each start and each merge, and never earlier. */
+const isHeld = async (userId: string, plan: string) =>
+  (await readPause(userId)) !== undefined ||
+  (await pausedPlans(userId)).has(plan);
+
 /** Pause and the number of workers, asked right before each start: whatever runs the workers knows neither. */
-async function mayStart(run: Pick<Run, "userId" | "id">): Promise<boolean> {
-  if (await readPause(run.userId)) return false;
+async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
+  if (await isHeld(run.userId, run.plan)) return false;
   return (await placeOf(run)) <= (await readSettings(run.userId)).workers;
 }
 
@@ -58,7 +74,8 @@ async function mayStart(run: Pick<Run, "userId" | "id">): Promise<boolean> {
  */
 async function send(
   run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
-    Pick<Run, "state" | "startedAt" | "toldAt">,
+    Pick<Run, "plan" | "state" | "startedAt" | "toldAt"> &
+    Partial<Pick<Run, "reads">>,
   repo: string | undefined,
   now: Date,
 ): Promise<void> {
@@ -68,7 +85,9 @@ async function send(
   const job = { requestId, text, model, repo };
   const workerRun = await workers.start(job).catch(async (error) => {
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
-    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+    // A reader has no tries: it waits, and the owner hears of it.
+    const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
+    if (isClear && !run.reads) {
       await end(run, "failed", now, { report: error.message });
       return undefined;
     }
@@ -130,7 +149,8 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
     // It ended by itself and reported nothing, or what it asked there ran out.
     await needsOwner(run, lastMessage ?? "");
   } else if (state === "failed") {
-    await end(run, "failed", now, {
+    // Only a reader's own report says what it found. One that broke off found nothing, and the next one reads.
+    await end(run, run.reads ? "stopped" : "failed", now, {
       ...(lastMessage && { report: lastMessage }),
     });
   } else if (state === "out-of-usage") {
@@ -138,20 +158,9 @@ async function lookAtWorker(run: Run, now: Date): Promise<void> {
     const modelBackAt = backAt ?? new Date(now.getTime() + HOUR_MS);
     await end(run, "stopped", now, { modelBackAt });
   } else {
-    // Somebody stopped it, and only the owner starts it again.
-    await takeBack(userId, issueId);
+    // Somebody stopped it, and only the owner starts it again. After a reader, the next one reads.
+    if (!run.reads) await takeBack(userId, issueId);
     await end(run, "stopped", now);
-  }
-}
-
-/** Done means merged. Closed without a merge is a failed try. While GitHub can't say, it waits. */
-async function lookAtMerge(run: Run, now: Date): Promise<void> {
-  if (!run.pullRequest) return;
-  const state = await pullRequestNow(run.userId, run.pullRequest);
-  if (state === "merged") {
-    await end(run, "done", now);
-  } else if (state === "closed") {
-    await end(run, "failed", now);
   }
 }
 
@@ -216,6 +225,7 @@ async function begin(
 
 /** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
+  const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
   const { workers, models, projects, toldLowAt, restsSince } = settings;
   const day = new Date(now.getTime() - 24 * HOUR_MS);
@@ -230,6 +240,7 @@ async function fill(userId: string, now: Date): Promise<void> {
     (issue) =>
       couldStart(issue) &&
       !busy.has(issue.id) &&
+      !paused.has(issue.plan ?? "") &&
       yeses.get(issue.id)?.version === versionOf(issue),
   );
   const out = await modelsOut(userId, now);
@@ -272,13 +283,30 @@ async function fill(userId: string, now: Date): Promise<void> {
 /** One look for one owner. What goes wrong with one run doesn't stop the others. */
 export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
+  // Asked again here when the request got lost: a plan is never paused in silence.
+  for (const run of await stopping(userId)) await askToGoOn(run);
   for (const run of await listRuns(userId, now)) {
     try {
+      const repo = projects.find(({ id }) => id === run.plan)?.repo;
+      const author = run.reads && (await findRun(userId, run.reads));
+      if (author && author.state !== "read") {
+        // Its author doesn't wait for it any more, so it has nothing to say.
+        if (run.workerRun) await workersOf(userId).stop(run.workerRun);
+        await end(run, "stopped", now, {}, OPEN);
+        continue;
+      }
       if (run.state === "works") await lookAtWorker(run, now);
-      if (run.state === "merging") await lookAtMerge(run, now);
+      if (run.state === "merged") await lookAtMain(run, now);
+      if (run.state === "merging" && !(await isHeld(userId, run.plan))) {
+        await lookAtMerge(run, now);
+      }
+      const reader = run.state === "read" && (await lookAtRead(run, now));
+      if (reader) {
+        const waits = { state: "waits", startedAt: now, toldAt: null } as const;
+        await send({ ...reader, ...waits, userId }, repo, now);
+      }
       if (run.state !== "waits") continue;
       if (run.startedAt) {
-        const repo = projects.find(({ id }) => id === run.plan)?.repo;
         await send(run, repo, now);
       } else if (now.getTime() - run.createdAt.getTime() > LOOK_MS) {
         // Linear never said that it started, and no look is at it any more.
@@ -312,7 +340,7 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
 }
 
 /**
- * The net, every 15 minutes while a run has or waits for a worker or a merge,
+ * The net, every 15 minutes while a run has or waits for a worker, a reader, a merge or the main branch's checks,
  * or a yes is left that could start something. Two starts can take longer
  * than a job has, so the look goes on after the job is done.
  */

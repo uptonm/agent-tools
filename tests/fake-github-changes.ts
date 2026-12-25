@@ -78,7 +78,7 @@ export const workflows = [
   { id: 2, name: "CI", path: "ci.yml", state: "disabled_manually" },
 ].map((each) => ({ ...each, path: `.github/workflows/${each.path}` }));
 
-/** What only the REST API says about a pull request, by number. The last two aren't in lists. */
+/** What only the REST API says about a pull request, by number. The last three aren't in lists. */
 const REST_PRS: Record<number, object> = {
   1: {},
   2: { merged: true },
@@ -86,6 +86,7 @@ const REST_PRS: Record<number, object> = {
   4: { mergeable_state: "clean", base: "release" },
   5: { draft: true },
   6: { mergeable: false, mergeable_state: "dirty" },
+  7: {},
 };
 
 function prOf(number: number) {

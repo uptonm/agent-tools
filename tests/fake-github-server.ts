@@ -127,6 +127,46 @@ const QUERIES: Record<
       return pr && { repository: { pullRequest: { statusCheckRollup } } };
     },
   },
+  PullToMerge: {
+    needs: ["pull_requests"],
+    answer({ number }) {
+      const pullRequest = data.prs.find((pr) => pr.number === number);
+      const defaultBranchRef = {
+        name: "main",
+        target: { oid: data.main.head },
+      };
+      return pullRequest && { repository: { defaultBranchRef, pullRequest } };
+    },
+  },
+  CommitChecks: {
+    needs: CHECKS,
+    answer({ oid }) {
+      const { parent, checks } = data.commits[String(oid)] ?? {};
+      const nodes = checks?.map((ended, index) => ({
+        ...{ __typename: "CheckRun", name: `check ${index}` },
+        status: ended === "IN_PROGRESS" ? ended : "COMPLETED",
+        conclusion: ended === "IN_PROGRESS" ? null : ended,
+        ...{ startedAt: null, detailsUrl: null },
+        checkSuite: { workflowRun: null },
+      }));
+      const pageInfo = { hasNextPage: false, endCursor: null };
+      const object = {
+        parents: { nodes: parent ? [{ oid: parent }] : [] },
+        statusCheckRollup: nodes ? { contexts: { nodes, pageInfo } } : null,
+      };
+      return { repository: { object } };
+    },
+  },
+  RevertPull: {
+    needs: ["pull_requests", "contents"],
+    answer() {
+      const number = data.revert.makes;
+      if (number === undefined) return undefined;
+      data.revert.made++;
+      const made = { number, headRefOid: String(number).repeat(40) };
+      return { revertPullRequest: { revertPullRequest: made } };
+    },
+  },
   ListIssues: {
     needs: ["issues"],
     answer({ states, labels, limit }) {
@@ -166,11 +206,11 @@ function answerQuery(body: unknown, granted: Permissions): Response {
   const { query, variables } = querySchema.parse(body);
   const fail = (type: string) =>
     json({ data: null, errors: [{ type, message: "SECRET-DETAIL" }] });
-  const found = QUERIES[query.match(/query (\w+)/)?.[1] ?? ""];
+  const found = QUERIES[query.match(/(?:query|mutation) (\w+)/)?.[1] ?? ""];
   if (!found) throw new Error("The fake doesn't know that query.");
-  if (`${variables.owner}/${variables.name}` !== data.REPO) {
-    return fail("NOT_FOUND");
-  }
+  // A revert names its pull request by GitHub's own ID, and no repo.
+  const isElsewhere = `${variables.owner}/${variables.name}` !== data.REPO;
+  if ("owner" in variables && isElsewhere) return fail("NOT_FOUND");
   if (found.needs.some((name) => !granted[name])) return fail("FORBIDDEN");
   const answer = found.answer(variables);
   return answer ? json({ data: answer }) : fail("NOT_FOUND");
@@ -241,9 +281,11 @@ function answerRest(
     return answers("actions", () => {
       const branch = searchParams.get("branch");
       const status = searchParams.get("status");
+      const commit = searchParams.get("head_sha");
       const found = data.runs.filter(
         (run) =>
           (!branch || run.head_branch === branch) &&
+          (!commit || run.head_sha === commit) &&
           (!status || run.status === status || run.conclusion === status),
       );
       const workflow_runs = found.slice(0, limit);

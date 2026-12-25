@@ -18,10 +18,11 @@ import {
   queueSettings,
   type RunState,
   runs,
+  type Stops,
   tasks,
 } from "./schema/queue";
 
-export type { Picked, RunState };
+export type { Picked, RunState, Stops };
 
 export interface Settings {
   readonly workers: number;
@@ -110,6 +111,7 @@ export async function failedTries(
       and(
         eq(runs.userId, userId),
         eq(runs.state, "failed"),
+        isNull(runs.reads),
         gt(runs.endedAt, tasks.approvedAt),
       ),
     )
@@ -161,13 +163,14 @@ function toRun(row: Row) {
 
 export type Run = ReturnType<typeof toRun>;
 
-/** What a new run starts with. Its ID is made first, because its text names it. */
+/** What a new run starts with. Its ID is made first, because its text names it. The rest is a reader's. */
 export type NewRun = Pick<
   Run,
   "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
->;
+> &
+  Partial<Pick<Run, "reads" | "commit" | "pullRequest" | "startedAt">>;
 
-/** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over. */
+/** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
 export async function addRun(
   userId: string,
   { text, ...run }: NewRun,
@@ -224,7 +227,7 @@ export async function listRuns(userId: string, since: Date): Promise<Run[]> {
   return rows.map(toRun);
 }
 
-/** The runs of a task that are over, the last one first. */
+/** The runs of a task that are over, the last one first, without their readers. */
 export async function endedRuns(
   userId: string,
   issueId: string,
@@ -236,11 +239,40 @@ export async function endedRuns(
       and(
         eq(runs.userId, userId),
         eq(runs.issueId, issueId),
+        isNull(runs.reads),
         isNotNull(runs.endedAt),
       ),
     )
     .orderBy(desc(runs.endedAt))
     .limit(20);
+  return rows.map(toRun);
+}
+
+/** The readers of a run, the first one first. */
+export async function readersOf({
+  userId,
+  id,
+}: Pick<Run, "userId" | "id">): Promise<Run[]> {
+  const rows = await db()
+    .select()
+    .from(runs)
+    .where(and(eq(runs.userId, userId), eq(runs.reads, id)))
+    .orderBy(asc(runs.createdAt), asc(runs.id));
+  return rows.map(toRun);
+}
+
+/** Those of them that found something wrong, and said what. One that broke off, or never started, found nothing. */
+export const wrongsOf = async (run: Pick<Run, "userId" | "id">) =>
+  (await readersOf(run)).filter(
+    ({ state, report }) => state === "failed" && report !== undefined,
+  );
+
+/** The runs whose merge keeps their plan paused, until the owner says to go on. */
+export async function stopping(userId: string): Promise<Run[]> {
+  const rows = await db()
+    .select()
+    .from(runs)
+    .where(and(eq(runs.userId, userId), isNotNull(runs.stops)));
   return rows.map(toRun);
 }
 
@@ -319,12 +351,14 @@ export async function changeRun(
   return changed.length > 0;
 }
 
-/** The owners with a run that has a worker, waits for one, or waits for its merge. */
+/** The owners with a run that has a worker, or waits for one, for a reader, for its merge or for the main branch. */
 export async function ownersWithRuns(): Promise<string[]> {
   const rows = await db()
     .selectDistinct({ userId: runs.userId })
     .from(runs)
-    .where(inArray(runs.state, ["waits", "works", "merging"]));
+    .where(
+      inArray(runs.state, ["waits", "works", "read", "merging", "merged"]),
+    );
   return rows.map(({ userId }) => userId);
 }
 
