@@ -31,7 +31,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 - **Each tool can have its own.** An arrow opens the connector and shows every tool it has, each with its own Off, Ask and Allow.
 - **A tool you set there is custom, and stays that way** when you change its column. The closed row says how many are, such as "2 custom", so nothing is hidden behind the arrow. **Reset** lets a tool follow its column again, and **Reset all** does that for all of them.
 - **Off has to feel like off.** Custom tools can still be on while their column is off, because "all off except this one" is useful. The row then isn't gray, and says "2 still on" in the color of a warning, also while it's closed. In the open row, one press turns them off too. They stay off if you turn the column on again.
-- **A new tool of a connector follows its column.**
+- **A new tool of a connector follows its column.** An API tool never does: it stays Off until you turn it on.
 
 ### Tools to be careful with
 

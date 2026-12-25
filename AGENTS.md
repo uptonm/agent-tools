@@ -45,7 +45,7 @@ The work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose na
    - `startOnAsk` names the tools that are custom in a preset, on Ask, when it has Writes on Allow, such as one that opens a lock. It decides nothing after that: the owner can change it like any other.
    - `readsShow` says the most private thing that its Reads show, such as "the cameras". It stands on the row where the owner sets them.
    - **There are no exceptions for a repo or a project:** [the spec](docs/specs/agent-identities.md) says why. Google alone has three rows, Gmail, Calendar and Drive, in `packages/google/parts.ts`.
-   - **A new tool of a connector follows its column,** also for agents that are already in. With Writes on Allow, it runs without asking from its first day, whatever it does. So name every new tool that has careful words in the pull request. A test has the list of what a new agent changes without asking.
+   - **A new tool of a connector follows its column,** also for agents that are already in. With Writes on Allow, it runs without asking from its first day, whatever it does. So name every new tool that has careful words in the pull request. A test has the list of what a new agent changes without asking. An API tool never follows a column: it stays Off until the owner turns it on.
    - `apps/mcp/access/presets.ts` has the presets that an owner starts with. Standard follows `access`. Name the connector in one of the others only if that one is for it. In presets that are saved already, it's off.
    - A new connector is off for every agent that's already in. If you rename a service, it's off for them too, and that's the safe way around.
 7. **List it** in `packages/catalog/index.ts`. The CLI and MCP pick the tools up from there.
@@ -97,6 +97,10 @@ For the first two kinds:
 5. **Test the whole way:** Connect, a forged way back, every tool, Disconnect. Give the service's entry in `tests/connector-cases.ts` a `connect`, and that runs for it. `tests/service-apps.test.ts` covers a missing and a wrong app for every service. Test the service's own refusals next to its tools, as `tests/discord.test.ts` does.
 
 A connector that asks for keys today has values saved. A key can't become an OAuth sign-in, so name the old field in `connection.oldFields`. Tools get it until the user has pressed Connect. Take it out once the new connection is proven live.
+
+## Add API tools to a connector
+
+A connector can also offer one tool for each call of its API that none of its hand-made tools makes yet. Those tools live in `packages/<service>/api/`, made by `bun run api-tools <service>`. An API tool never follows a column: it is Off for every agent, every new one and every preset, until the owner turns on its group or the tool itself. An update never turns one on. Agents find it with `find_tools`, not in their list. The CLI and a machine's sign-in refuse it. No secret comes back in its answer or its error.
 
 ## Add a local connector
 
