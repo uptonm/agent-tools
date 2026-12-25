@@ -22,8 +22,8 @@ flowchart LR
   T3 -- "ended or stuck" --> Events
   Events -- "a time or an alert starts a run, which can open tasks" --> Queue
   Identity -- "signs in as itself" --> T3
-  Memory -- "what to know" --> T3
-  Skills -- "how to do it" --> T3
+  Memory -- "what to recall" --> T3
+  Skills["Rules and skills"] -- "added to each run" --> T3
   T3 -- "hands over files" --> Artifacts
   T3 -- "pull request" --> Review[Review Gate]
   Review -- "problems" --> T3
@@ -72,7 +72,9 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
 - **Messages between agents, with advisors.** See [messages](specs/messages.md).
 - **Tools for agents to start a worker and write to it.**
 - **Events:** a time, an alert or a webhook starts a run, which can open tasks. Security triage is the first one, once the queue runs by itself. See [the decision](decisions.md#december-25-2026).
-- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
+- **Rules and skills,** which are added to the text of every run. See [the decision](decisions.md#december-25-2026).
+- **Memory,** which agents store and recall. It comes after rules and skills, and [its spec](specs/memory.md) still has both in one.
+- **Artifacts,** thin. See [their spec](specs/specs-and-artifacts.md).
 - **iOS App,** to answer from the lock screen.
 - **Monorepo:** all of Mike's repos in one.
 - **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
