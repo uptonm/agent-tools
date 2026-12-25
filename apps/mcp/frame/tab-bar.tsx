@@ -4,7 +4,7 @@ import { BottomSheet, Icon } from "@agent-tools/design-kit";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { useAccountItems } from "./account-actions";
-import { COUNTED, MORE, type Module, TABS } from "./modules";
+import { MORE, type Module, TABS } from "./modules";
 import styles from "./tab-bar.module.css";
 
 /**
@@ -13,12 +13,13 @@ import styles from "./tab-bar.module.css";
  */
 export function TabBar({
   open,
-  count,
+  countOn,
   hasNotifications,
 }: {
   /** The module on the page. */
   open: Module | undefined;
-  count: ReactNode;
+  /** The number on a module, if it has one. */
+  countOn: (module: Module) => ReactNode;
   hasNotifications: boolean;
 }) {
   const router = useRouter();
@@ -37,7 +38,7 @@ export function TabBar({
           >
             <Icon name={module.icon} size={20} />
             {module.label}
-            {module === COUNTED && count}
+            {countOn(module)}
           </a>
         ))}
         <button

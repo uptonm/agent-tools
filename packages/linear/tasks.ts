@@ -1,5 +1,6 @@
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import { connect } from "./connect";
+import { listEpicIssues } from "./operations/epic-issues";
 import { findTeam } from "./operations/find/team";
 import { getTaskIssue, listReadyIssues } from "./operations/ready-issues";
 import {
@@ -15,6 +16,7 @@ import {
 // It's no tool: whether an agent may use Linear doesn't count here, because
 // Tasks decides for itself what it shows to whom, and what it changes.
 
+export type { Epic } from "./operations/epic-issues";
 export { isReady, type TaskIssue } from "./operations/ready-issues";
 export type { StateType } from "./operations/task-changes";
 
@@ -23,6 +25,10 @@ const clientOf = async (context: ToolContext) =>
 
 export const readyIssues = async (context: ToolContext) =>
   listReadyIssues(await clientOf(context));
+
+/** The projects that are still open, each with its issues. */
+export const epicIssues = async (context: ToolContext) =>
+  listEpicIssues(await clientOf(context));
 
 export const taskIssue = async (context: ToolContext, id: string) =>
   getTaskIssue(await clientOf(context), id);

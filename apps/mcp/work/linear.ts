@@ -1,5 +1,7 @@
 import { linear } from "@agent-tools/linear";
 import {
+  type Epic,
+  epicIssues,
   isReady,
   linkToTask,
   moveTask,
@@ -17,7 +19,7 @@ import { toolContext } from "../calls/tool-context";
 // never a client, a context or a key. It doesn't ask what the calling agent may
 // do in Linear: Tasks is a row of its own, and decides itself what it shows.
 
-export type { TaskIssue };
+export type { Epic, TaskIssue };
 export { isReady };
 
 /** An issue with its text. */
@@ -31,6 +33,9 @@ const connection = (userId: string) => toolContext(userId, linear);
  * same as no tasks.
  */
 export const listReady = (userId: string) => readyIssues(connection(userId));
+
+/** The projects that are still open, each with its issues. Throws like `listReady`. */
+export const listEpics = (userId: string) => epicIssues(connection(userId));
 
 /** One issue by its identifier or Linear's ID, with its text. Throws `not_found` when Linear has none. */
 export const readIssue = (userId: string, ref: string) =>

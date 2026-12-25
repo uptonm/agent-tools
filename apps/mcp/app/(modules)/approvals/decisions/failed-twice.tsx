@@ -14,7 +14,7 @@ const ENDED: Record<string, string> = {
 };
 
 /** Linear's own page for the task, or undefined: an address from a service could lead anywhere. */
-function linkToLinear(link: string): string | undefined {
+export function linkToLinear(link: string): string | undefined {
   const url = URL.parse(link);
   if (!url) return undefined;
   const { protocol, host, username, password, href } = url;

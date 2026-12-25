@@ -146,6 +146,9 @@ test("a machine takes a task, says where it is and finishes it, and Linear follo
   ).toBe("it's green");
 });
 
+/** The page of the agent that the next test connects. */
+let agentPage = "";
+
 test("an agent has a row Tasks that starts off, and sees the tasks once the owner turns Reads on", async () => {
   // As Clerk is set for agents on the live site.
   Object.assign(stack.clerk.agents.settings, {
@@ -161,6 +164,7 @@ test("an agent has a row Tasks that starts off, and sees the tasks once the owne
     [agent.clientId],
   );
   const page = `/agents/${rows[0].id}`;
+  agentPage = page;
   await owner().submit(page, ">Allow<");
   const row = visible(await (await owner().open(page)).text());
   expect(row).toContain(
@@ -242,4 +246,97 @@ test("an agent has a row Tasks that starts off, and sees the tasks once the owne
       )[0].text,
     ).tasks,
   ).toHaveLength(1);
+});
+
+/** What the owner's browser gets for a page, as it arrives, before any script runs. */
+async function see(path: string) {
+  const response = await owner().open(path);
+  expect([path, response.status]).toEqual([path, 200]);
+  return visible(await response.text());
+}
+
+/** The numbers on Tasks in the navigation: one in the sidebar, one in the phone's bar. */
+const numbersOn = (page: string) =>
+  [...page.matchAll(/aria-label="(\d+) can't move"/g)].map(
+    ([, count]) => count,
+  );
+
+const savedNumber = async () =>
+  (await database.query("select cant_move from task_counts")).rows.map(
+    (row) => row.cant_move,
+  );
+
+test("the Tasks page opens, and the number on Tasks in the navigation is what that same view found", async () => {
+  // The agent of the test before may take tasks, and one is ready for it.
+  const before = await see("/tasks");
+  expect(before).toContain("Nothing waits for you");
+  expect(before).toContain("Paint the fence");
+  expect(before).toContain("1 agent can take it");
+  expect(before).toContain("1 done today");
+  expect(numbersOn(before)).toEqual([]);
+  expect(await savedNumber()).toEqual([0]);
+
+  // A task that needs what the agent may not do. Nobody has looked since, so
+  // no other page knows of it.
+  const stuck = await run(
+    "tasks",
+    "add-task",
+    ...["--title", "Open a pull request", "--team", "ENG"],
+    ...["--needs", "writes:github", "--confirm"],
+  );
+  expect(numbersOn(await see("/activity"))).toEqual([]);
+  // The page that looks has the new number next to it, in the same view.
+  const after = await see("/tasks");
+  expect(after).toContain("1 task can't move on its own");
+  expect(after).toContain("No agent may take it. It needs writes in GitHub.");
+  expect(numbersOn(after)).toEqual(["1", "1"]);
+  // And every other page has it from then on.
+  expect(numbersOn(await see("/activity"))).toEqual(["1", "1"]);
+  expect(numbersOn(await see("/approvals"))).toEqual(["1", "1"]);
+
+  // No agent may take tasks: that's one thing to set up, and no number. The
+  // view that finds it out has none already.
+  await owner().submit(agentPage, 'name="writes:tasks"', {
+    "writes:tasks": "off",
+  });
+  expect(numbersOn(await see("/agents"))).toEqual(["1", "1"]);
+  const idle = await see("/tasks");
+  expect(idle).toContain("No agent may take tasks yet");
+  expect(idle).not.toContain("can't move on its own");
+  expect(numbersOn(idle)).toEqual([]);
+  expect(await savedNumber()).toEqual([]);
+  expect(numbersOn(await see("/activity"))).toEqual([]);
+  await owner().submit(agentPage, 'name="writes:tasks"', {
+    "writes:tasks": "allow",
+  });
+  // An agent that asks what's ready says the number as well.
+  await run("tasks", "list-tasks");
+  expect(numbersOn(await see("/activity"))).toEqual(["1", "1"]);
+
+  // When the number can't be read, there's none, and every page still opens.
+  await database.query("alter table task_counts rename to task_counts_away");
+  try {
+    expect(numbersOn(await see("/activity"))).toEqual([]);
+    expect(await see("/tasks")).toContain("1 task can't move on its own");
+  } finally {
+    await database.query("alter table task_counts_away rename to task_counts");
+  }
+
+  // The owner starts it in Linear. The number is gone in the view that sees that.
+  await run(
+    "linear",
+    "update-issue",
+    ...["--issue", stuck.task, "--state", "In Progress", "--confirm"],
+  );
+  expect(numbersOn(await see("/agents"))).toEqual(["1", "1"]);
+  const moved = await see("/tasks");
+  expect(moved).toContain("Nothing waits for you");
+  expect(numbersOn(moved)).toEqual([]);
+  expect(await savedNumber()).toEqual([0]);
+
+  // Without Linear the page opens, and says what's the matter.
+  await owner().submit("/connectors/linear", ">Disconnect Linear");
+  const gone = await see("/tasks");
+  expect(gone).toContain("Linear isn't connected");
+  expect(await savedNumber()).toEqual([]);
 });

@@ -3,6 +3,7 @@ import { isNull, sql } from "drizzle-orm";
 import {
   check,
   index,
+  integer,
   json,
   pgTable,
   text,
@@ -161,3 +162,14 @@ export const made = pgTable(
   // The same thing twice is one thing.
   (table) => [uniqueIndex().on(table.taskId, table.digest)],
 );
+
+/**
+ * How many of an owner's tasks can't move on their own, as whoever last looked
+ * at all of them found it. It's for the number in the navigation, which is on
+ * every page and can't ask Linear each time. There's no row before the first
+ * look, and none while there's nothing to count from.
+ */
+export const taskCounts = pgTable("task_counts", {
+  userId: text("user_id").primaryKey(),
+  cantMove: integer("cant_move").notNull(),
+});

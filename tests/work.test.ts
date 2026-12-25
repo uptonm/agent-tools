@@ -115,12 +115,15 @@ async function loadApp() {
   const { goOnAfterPause } = await import("../apps/mcp/work/silence");
   const { runtimeCache } = await import("../apps/mcp/clock/note");
   const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  const { lookAtWork } = await import("../apps/mcp/work/overview");
+  const { countCantMove } = await import("../apps/mcp/work/count");
   const yes = await import("../apps/mcp/work/yes");
   const requests = await import("../apps/mcp/db/approvals");
   const { approve, describeRequest } = await import(
     "../apps/mcp/approvals/decide"
   );
   return {
+    ...{ lookAtWork, countCantMove },
     ...{ ...agents, ...work, ...list, ...quiet, ...pause, ...yes },
     ...{ ...requests, approve, describeRequest },
     ...{ changeFields, callTool, couldTake, failedTwice, answer },
@@ -145,7 +148,14 @@ beforeEach(async () => {
   issues.splice(0, issues.length, ...issues.filter((each) => steady.has(each)));
   attachments.clear();
   during = {};
-  for (const table of ["made", "tries", "tasks", "decisions", "approvals"]) {
+  for (const table of [
+    "made",
+    "tries",
+    "tasks",
+    "task_counts",
+    "decisions",
+    "approvals",
+  ]) {
     await database.query(`delete from ${table}`);
   }
   await database.query("delete from activity");
@@ -3766,4 +3776,393 @@ test("the links that a try put on the issue aren't handed to the next one, and n
   expect(
     ok(await callAs(claude, GET, { task: moved.identifier })).task,
   ).not.toHaveProperty("triedBefore");
+});
+
+// The owner's page, and the number in the navigation.
+
+/** What the page gets when Linear answers, and the number for the navigation with it. */
+async function workNow(now?: Date) {
+  const overview = await app.lookAtWork(OWNER, now);
+  if (overview.linear !== "there") {
+    throw new Error(`Linear is ${overview.linear}.`);
+  }
+  return { ...overview.work, number: overview.cantMove };
+}
+
+/** The number as the navigation reads it. */
+const numberNow = () => app.countCantMove(OWNER);
+
+/** Which version of its row the database has. Another one after each write. */
+const rowOfNumber = async () =>
+  (await database.query("select xmin::text as version from task_counts"))
+    .rows[0]?.version;
+
+/** The first has to be done before the one that gets this. */
+const comesAfter = ({ identifier, title }: Issue) => ({
+  type: "blocks",
+  issue: { identifier, title, state: { type: "unstarted" } },
+});
+
+const disconnect = (agentId: string) =>
+  database.query("update agents set disconnected_at = now() where id = $1", [
+    agentId,
+  ]);
+
+const lineOf = ({ identifier, title, url }: Issue) => ({
+  task: identifier,
+  title,
+  url,
+});
+
+test("the page says which ready tasks can't move on their own, each with its reason, and that's the number", async () => {
+  const claude = await another();
+  const gone = await another("Gone");
+  const idle = await addAgent(database, "Idle");
+  // A machine is the owner. It's no agent that could take anything.
+  await machine();
+  const free = issue("Paint the fence", { priority: 1 });
+  const needy = issue("Open a pull request");
+  await describe(needy, GITHUB_WRITES);
+  const forGone = issue("Feed the cat");
+  await describe(forGone, {}, gone);
+  await disconnect(gone);
+  const forIdle = issue("Water the plants");
+  await describe(forIdle, {}, idle);
+  const forClaude = issue("Merge it");
+  await describe(forClaude, GITHUB_WRITES, claude);
+  const forMuse = issue("Sweep the yard");
+  await describe(forMuse, {}, muse);
+  const after = issue("Hang the gate", { blockers: [comesAfter(free)] });
+  const [egg, hen, alone] = [issue("Egg"), issue("Hen"), issue("Alone")];
+  egg.inverseRelations.nodes.push(comesAfter(hen));
+  hen.inverseRelations.nodes.push(comesAfter(egg));
+  alone.inverseRelations.nodes.push(comesAfter(alone));
+  expect(await numberNow()).toBeUndefined();
+
+  const work = await workNow();
+  expect(work.takers).toBe(2);
+  expect(work.cantMove).toEqual([
+    {
+      ...lineOf(needy),
+      stuck: { why: "no agent", needs: "writes in GitHub" },
+    },
+    {
+      ...lineOf(forGone),
+      stuck: {
+        why: "for one agent",
+        agent: "Gone",
+        problem: "disconnected",
+        needs: undefined,
+      },
+    },
+    {
+      ...lineOf(forIdle),
+      stuck: {
+        why: "for one agent",
+        agent: "Idle",
+        problem: "no tasks",
+        needs: undefined,
+      },
+    },
+    {
+      ...lineOf(forClaude),
+      stuck: {
+        why: "for one agent",
+        agent: "Claude",
+        problem: "needs",
+        needs: "writes in GitHub",
+      },
+    },
+    { ...lineOf(egg), stuck: { why: "circle", others: [hen.identifier] } },
+    { ...lineOf(hen), stuck: { why: "circle", others: [egg.identifier] } },
+    { ...lineOf(alone), stuck: { why: "circle", others: [] } },
+  ]);
+  // What moves, or will once something else is done, isn't one of them.
+  expect(work.ready).toEqual([
+    { ...lineOf(free), takers: 2 },
+    { ...lineOf(forMuse), forAgent: "Muse" },
+    { ...lineOf(after), waitsFor: [free.identifier] },
+  ]);
+  expect(work.waitForYou).toEqual([]);
+  expect(work.number).toBe(7);
+  expect(await numberNow()).toBe(7);
+
+  // An agent that asks what's ready sees them all too, and says the same.
+  await database.query("delete from task_counts");
+  await offeredTo(muse);
+  expect(await numberNow()).toBe(7);
+  // Only another number is written: an agent may ask every minute.
+  const row = await rowOfNumber();
+  await offeredTo(claude);
+  await workNow();
+  expect(await rowOfNumber()).toBe(row);
+  hen.inverseRelations.nodes.length = 0;
+  await offeredTo(claude);
+  expect(await numberNow()).toBe(5);
+  expect(await rowOfNumber()).not.toBe(row);
+  // Once Claude may do what its task needs, that one moves.
+  await set(claude, { part: "github", column: "writes", setting: "ask" });
+  expect((await workNow()).number).toBe(3);
+});
+
+test("while no agent may take tasks, that's one thing to set up: no task is counted for it", async () => {
+  const [, , twin] = projects;
+  const free = issue("Paint the fence", { project: twin });
+  const needy = issue("Open a pull request");
+  await describe(needy, GITHUB_WRITES);
+  expect(await workNow()).toMatchObject({ takers: 1, number: 1 });
+  expect(await numberNow()).toBe(1);
+
+  // Muse may still read tasks, and a machine is there. Neither takes one by itself.
+  await set(muse, tasks("allow"));
+  await machine();
+  const work = await workNow();
+  expect(work).toMatchObject({ takers: 0, cantMove: [], waitForYou: [] });
+  expect(work.number).toBeUndefined();
+  expect(work.ready).toEqual([
+    { ...lineOf(free), takers: 0 },
+    { ...lineOf(needy), takers: 0 },
+  ]);
+  // Nothing in the epic moves, and that's its word.
+  expect(work.epics.find(({ name }) => name === "Twin")?.word).toBe(
+    "Can't move",
+  );
+  expect(await numberNow()).toBeUndefined();
+  expect(await countOf("task_counts")).toBe(0);
+  // What an agent's own look finds is the same nothing.
+  await offeredTo(muse);
+  expect(await numberNow()).toBeUndefined();
+
+  // The same when no agent is connected.
+  await set(muse, tasks("allow", "allow"));
+  expect((await workNow()).number).toBe(1);
+  await disconnect(muse);
+  expect(await workNow()).toMatchObject({ takers: 0, cantMove: [] });
+  expect(await numberNow()).toBeUndefined();
+  await database.query(
+    "update agents set disconnected_at = null where id = $1",
+    [muse],
+  );
+});
+
+test("a task with no try left waits for the owner: the page says so, and the number leaves it to Approvals", async () => {
+  const [launch] = projects;
+  const task = issue("Fix the gate", { project: launch });
+  const claude = await failTwice(task);
+  ok(await giveBack(claude, "Still rusted in.", { failed: true }));
+  const work = await workNow();
+  expect(work.waitForYou).toEqual([lineOf(task)]);
+  expect(work).toMatchObject({ cantMove: [], ready: [], number: 0 });
+  // Something in Launch is in progress. What waits for the owner comes first.
+  expect(work.epics).toMatchObject([{ name: "Launch", word: "Waits for you" }]);
+  expect(await decisionAbout(task)).toMatchObject({ status: "waiting" });
+
+  // No agent could take it either. It still waits for the owner, and isn't
+  // counted a second time as one that can't move.
+  await describe(task, GITHUB_WRITES);
+  expect(await workNow()).toMatchObject({
+    waitForYou: [lineOf(task)],
+    cantMove: [],
+    number: 0,
+  });
+  expect(await numberNow()).toBe(0);
+
+  // Whatever became of the question: the page's look puts it there again.
+  await database.query("delete from decisions");
+  expect((await workNow()).waitForYou).toEqual([lineOf(task)]);
+  expect(await decisionAbout(task)).toMatchObject({
+    status: "waiting",
+    title: `${task.identifier} failed twice`,
+  });
+  expect(await countOf("decisions")).toBe(1);
+});
+
+test("an epic is a project in Linear that's still open, and one word says how it stands", async () => {
+  const [launch, archive, twin, small] = projects;
+  if (!launch || !twin) throw new Error("The fake has projects.");
+  const project = (name: string, n: number) => ({
+    ...launch,
+    id: randomUUID(),
+    name,
+    url: `https://linear.app/example/project/${n}`,
+  });
+  const [cellar, orchard] = [project("Cellar", 90), project("Orchard", 91)];
+  const [, , , , duplicate] = states;
+  // Twin: one done, one ready that anybody takes. A duplicate isn't counted.
+  issue("Lay the path", { project: twin, state: done });
+  const ready = issue("Plant the hedge", { project: twin });
+  issue("Plant a hedge", { project: twin, state: duplicate });
+  issue("Sell the house", { project: small, state: done });
+  issue("Prune the trees", { project: orchard, state: backlog });
+  const needy = issue("Open a pull request", { project: cellar });
+  await describe(needy, GITHUB_WRITES);
+  // A project that's completed is no epic. What's ready in it still is.
+  const old = issue("Sweep up", { project: archive });
+
+  const lines = async () =>
+    (await workNow()).epics.map(({ name, done, all, working, word }) => [
+      name,
+      `${done} of ${all}, ${working} working`,
+      word,
+    ]);
+  expect(await lines()).toEqual([
+    ["Cellar", "0 of 1, 0 working", "Can't move"],
+    ["Launch", "0 of 1, 1 working", "Moving"],
+    ["Twin", "1 of 2, 0 working", "Moving"],
+    ["Orchard", "0 of 1, 0 working", "Nothing ready"],
+    ["twin", "1 of 1, 0 working", "Done"],
+  ]);
+  const work = await workNow();
+  expect(work.ready.map(({ task }) => task)).toEqual([
+    ready.identifier,
+    old.identifier,
+  ]);
+  expect(work.epics[0]).toMatchObject({ url: cellar.url });
+  expect(work.hasMore).toBe(false);
+
+  // What's ready in Twin waits for something that isn't done: nothing moves there now.
+  ready.inverseRelations.nodes.push(comesAfter(needy));
+  expect((await lines())[3]).toEqual([
+    "Twin",
+    "1 of 2, 0 working",
+    "Nothing ready",
+  ]);
+  // Somebody starts it in Linear, with their own hands.
+  ready.state = inProgress;
+  expect((await lines())[2]).toEqual(["Twin", "1 of 2, 1 working", "Moving"]);
+});
+
+test("the page shows who holds what and what they last said, after it took back what a quiet holder had", async () => {
+  const [task, other] = [issue("Fix the gate"), issue("Paint the fence")];
+  ok(await take(muse, task));
+  ok(await callAs(muse, SAY, { where: "The hinge is off.", ...YES }));
+  const laptop = await machine();
+  ok(
+    await app.callTool(laptop, "cli", TAKE, {
+      task: other.identifier,
+      ...YES,
+    }),
+  );
+  const work = await workNow();
+  expect(work.working).toMatchObject([
+    { line: lineOf(task), by: { agentId: muse }, where: "The hinge is off." },
+    { line: lineOf(other), by: { machineId: laptop.machineId } },
+  ]);
+  expect(work.working[1]?.where).toBeUndefined();
+  expect(work).toMatchObject({ ready: [], cantMove: [], doneAt: [] });
+
+  // Half an hour without a word: whoever opens the page gets both back, and
+  // the page asks about each quiet try once.
+  await silentFor(31);
+  const quiet = await meanwhile({}, async () => {
+    const found = await workNow();
+    return { found, asked: { ...asked } };
+  });
+  expect(quiet.found.working).toEqual([]);
+  expect(quiet.found.ready.map(({ task }) => task)).toEqual([
+    task.identifier,
+    other.identifier,
+  ]);
+  expect(await endingsOf(task)).toEqual(["gone quiet"]);
+  // Each of the two was ended once, and Linear was asked once what's ready.
+  expect(quiet.asked).toEqual({
+    ...{ ReadyIssues: 1, EpicIssues: 1 },
+    ...{ TaskIssue: 4, TaskState: 2, TaskStates: 2, UpdateIssue: 2 },
+  });
+});
+
+test("what was done today is on the page for a day", async () => {
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  ok(
+    await callAs(muse, FINISH, {
+      report: "It closes.",
+      links: PULL_REQUEST,
+      ...YES,
+    }),
+  );
+  const now = new Date();
+  expect((await workNow(now)).doneAt).toHaveLength(1);
+  expect((await workNow(later(now, 24 * HOUR))).doneAt).toHaveLength(1);
+  expect((await workNow(later(now, 26 * HOUR))).doneAt).toEqual([]);
+});
+
+test("without Linear the page still opens: the number stays while Linear can't be reached, and goes when it isn't connected or signed the owner out", async () => {
+  const needy = issue("Open a pull request");
+  await describe(needy, GITHUB_WRITES);
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  expect((await workNow()).number).toBe(1);
+  const held = [{ line: undefined, by: { agentId: muse } }];
+
+  for (const operation of ["ReadyIssues", "EpicIssues", "TaskIssue"]) {
+    const found = await meanwhile({ [operation]: refuse }, () =>
+      app.lookAtWork(OWNER),
+    );
+    expect([operation, found]).toMatchObject([
+      operation,
+      { linear: "not reachable", cantMove: 1, working: held },
+    ]);
+    expect(found).not.toHaveProperty("work");
+  }
+  expect(await numberNow()).toBe(1);
+
+  for (const [apiKey, linear] of [
+    ["not-a-key", "signed out"],
+    ["", "not connected"],
+  ] as const) {
+    await app.changeFields(OWNER, "linear", () => ({ apiKey }));
+    const found = await app.lookAtWork(OWNER);
+    expect(found).toMatchObject({ linear, working: held });
+    expect(found.cantMove).toBeUndefined();
+    expect(await numberNow()).toBeUndefined();
+    await database.query(
+      "insert into task_counts (user_id, cant_move) values ($1, 1)",
+      [OWNER],
+    );
+  }
+});
+
+test("only a look that saw every ready task says how many can't move", async () => {
+  const needy = issue("Open a pull request");
+  await describe(needy, GITHUB_WRITES);
+  expect((await workNow()).number).toBe(1);
+  const more = issue("Merge it");
+  await describe(more, GITHUB_WRITES);
+  // Linear gives 250 at once. With one more, nobody knows about the rest.
+  const leaves = Array.from({ length: 249 }, (_, n) => issue(`Rake leaf ${n}`));
+  // More of what's in sight can't move now. That still says nothing about all.
+  for (const leaf of leaves.slice(0, 3)) await describe(leaf, GITHUB_WRITES);
+  const work = await workNow();
+  expect(work.hasMore).toBe(true);
+  expect(work.cantMove.length + work.ready.length).toBe(250);
+  expect(work.cantMove.length).toBeGreaterThan(1);
+  // Neither the page's look nor an agent's saves a number then.
+  expect(work.number).toBe(1);
+  expect(await numberNow()).toBe(1);
+  await offeredTo(muse);
+  expect(await numberNow()).toBe(1);
+  // With all of them in sight, it's said again.
+  issues.pop();
+  expect(await workNow()).toMatchObject({ hasMore: false, number: 5 });
+  expect(await numberNow()).toBe(5);
+});
+
+test("when the number can't be read or saved, there's none, and the look still answers", async () => {
+  const needy = issue("Open a pull request");
+  await describe(needy, GITHUB_WRITES);
+  const said = console.error;
+  const errors: unknown[] = [];
+  console.error = (...words) => errors.push(words.join(" "));
+  await database.query("alter table task_counts rename to task_counts_away");
+  try {
+    expect(await numberNow()).toBeUndefined();
+    expect((await workNow()).cantMove).toHaveLength(1);
+    expect(outputOf(await callAs(muse, LIST)).tasks).toEqual([]);
+  } finally {
+    await database.query("alter table task_counts_away rename to task_counts");
+    console.error = said;
+  }
+  expect(errors).toContain("The number on Tasks couldn't be read.");
+  expect(errors).toContain("The number on Tasks couldn't be saved.");
 });

@@ -4,6 +4,7 @@ import {
   and,
   asc,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -21,6 +22,7 @@ import {
   type MadeKind,
   made,
   type Needs,
+  taskCounts,
   tasks,
   tries,
 } from "./schema/work";
@@ -438,6 +440,25 @@ const labelOf = (
   what: "where" | "report",
 ) => `${userId}/try/${id}/${what}`;
 
+/** The same, each with the last line that its holder said about where it is. */
+export async function heldWithWords(
+  userId: string,
+): Promise<(Try & { where: string | undefined })[]> {
+  const rows = await db()
+    .select({ ...tryColumns, encryptedWhere: tries.encryptedWhere })
+    .from(tries)
+    .innerJoin(tasks, eq(tasks.id, tries.taskId))
+    .where(and(eq(tries.userId, userId), isNull(tries.endedAt)))
+    .orderBy(asc(tries.startedAt));
+  return rows.map(({ encryptedWhere, ...row }) => ({
+    ...toTry(row),
+    where:
+      encryptedWhere === null
+        ? undefined
+        : unseal(key(), labelOf(row, "where"), encryptedWhere),
+  }));
+}
+
 /** The taker said how it goes. False when it no longer holds the task. */
 export async function hear(
   held: Pick<Try, "userId" | "id">,
@@ -708,4 +729,51 @@ export async function forgetTries(
         or(isNull(tasks.triesFrom), lte(tasks.triesFrom, asOf)),
       ),
     );
+}
+
+/** When tries of this owner ended as done since then, the first one first. */
+export async function doneSince(userId: string, since: Date): Promise<Date[]> {
+  const rows = await db()
+    .select({ endedAt: tries.endedAt })
+    .from(tries)
+    .where(
+      and(
+        eq(tries.userId, userId),
+        eq(tries.ending, "done"),
+        gte(tries.endedAt, since),
+      ),
+    )
+    .orderBy(asc(tries.endedAt));
+  return rows.flatMap(({ endedAt }) => (endedAt ? [endedAt] : []));
+}
+
+/** How many tasks couldn't move when somebody last looked at all of them. Undefined when nobody did, or there was nothing to count from. */
+export async function savedCantMove(
+  userId: string,
+): Promise<number | undefined> {
+  const [row] = await db()
+    .select({ cantMove: taskCounts.cantMove })
+    .from(taskCounts)
+    .where(eq(taskCounts.userId, userId));
+  return row?.cantMove;
+}
+
+/**
+ * Saves what a look found, or with `undefined` that there's nothing to count
+ * from. It writes only when that's another number than before: an agent may
+ * look every minute.
+ */
+export async function saveCantMove(
+  userId: string,
+  cantMove: number | undefined,
+): Promise<void> {
+  if ((await savedCantMove(userId)) === cantMove) return;
+  if (cantMove === undefined) {
+    await db().delete(taskCounts).where(eq(taskCounts.userId, userId));
+    return;
+  }
+  await db()
+    .insert(taskCounts)
+    .values({ userId, cantMove })
+    .onConflictDoUpdate({ target: taskCounts.userId, set: { cantMove } });
 }

@@ -21,6 +21,7 @@ import { isReady, listReady, type TaskIssue, type TaskText } from "./linear";
 import { needsInWords } from "./needs";
 import { endQuietOf } from "./quiet";
 import { tellClock } from "./silence";
+import { noteStuck } from "./stuck";
 
 /**
  * How long a task's second try waits for a different agent than the one that
@@ -103,7 +104,7 @@ export async function offering(who: Who, now: Date) {
 }
 
 /** It's nobody's, Linear knows how its last try ended, and both tries are used up. */
-const hasNoTryLeft = ({ heldBy, isSettling, tried }: TaskNow) =>
+export const hasNoTryLeft = ({ heldBy, isSettling, tried }: TaskNow) =>
   !heldBy && !isSettling && tried.length >= MOST_TRIES;
 
 /** What a caller gets to know about a task in a list. Everything but `needs` is Linear's. */
@@ -190,6 +191,9 @@ export async function listOffered(who: Who, limit: number, now = new Date()) {
     ...issues.map(({ id }) => id),
     ...held.map(({ issue }) => issue.id),
   ]);
+  // This look has every ready issue in front of it, so it says how many are stuck.
+  const agents = await listAgents(who.userId);
+  await noteStuck(who.userId, { issues, known, agents }, hasMore);
   const offered = [];
   for (const issue of issues) {
     const task = known.get(issue.id) ?? UNKNOWN_TASK;

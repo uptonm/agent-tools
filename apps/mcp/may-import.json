@@ -58,7 +58,8 @@
     "db/pause",
     "design",
     "inbox/count",
-    "packages/design-kit"
+    "packages/design-kit",
+    "work/count"
   ],
   "home-box": [
     "calls/check-connector",

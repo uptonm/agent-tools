@@ -4,12 +4,22 @@ export interface Module {
   path: string;
   /** The name of one of the kit's icons. */
   icon: string;
+  /** What the number on it in the navigation counts, if it has one. */
+  counts?: "waiting" | "can't move";
 }
 
 const approvals: Module = {
   label: "Approvals",
   path: "/approvals",
   icon: "inbox",
+  counts: "waiting",
+};
+/** Its number is the work that can't move on its own. */
+export const TASKS: Module = {
+  label: "Tasks",
+  path: "/tasks",
+  icon: "checklist",
+  counts: "can't move",
 };
 const activity: Module = {
   label: "Activity",
@@ -46,17 +56,12 @@ export const SECTIONS: readonly {
   modules: readonly Module[];
 }[] = [
   { modules: [approvals, activity] },
-  { title: "Workspace", modules: [connectors, AGENTS] },
+  { title: "Workspace", modules: [TASKS, connectors, AGENTS] },
   { title: "Infrastructure", modules: [homeConnection, machines] },
 ];
 
 /** The ones a phone keeps in reach. With More, five is the most that fits. */
-export const TABS: readonly Module[] = [
-  approvals,
-  connectors,
-  AGENTS,
-  activity,
-];
+export const TABS: readonly Module[] = [approvals, TASKS, AGENTS, activity];
 
 export const MODULES: readonly Module[] = SECTIONS.flatMap(
   ({ modules }) => modules,
@@ -65,6 +70,3 @@ export const MODULES: readonly Module[] = SECTIONS.flatMap(
 export const MORE: readonly Module[] = MODULES.filter(
   (module) => !TABS.includes(module),
 );
-
-/** The module whose waiting requests the navigation counts. */
-export const COUNTED = approvals;

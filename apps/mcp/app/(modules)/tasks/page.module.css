@@ -1,0 +1,111 @@
+/* The first line: whether anything needs the owner. */
+.first {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: var(--space-16);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-10);
+  background: var(--bg-panel);
+  border: var(--hairline) solid var(--border-panel);
+  box-shadow: var(--shadow-control);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.mark :global(.ls-icon) {
+  color: inherit;
+}
+
+.success {
+  background: var(--success-tint);
+  color: var(--success);
+}
+
+.warning {
+  background: var(--warning-tint);
+  color: var(--warning);
+}
+
+.accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.words h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.words p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* How far an epic is, in front of its second line. */
+.bar {
+  display: inline-block;
+  width: 44px;
+  height: 4px;
+  margin-right: var(--space-8);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-control-active);
+  vertical-align: middle;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.bar.done i {
+  background: var(--success);
+}
+
+.alert {
+  margin-bottom: var(--space-16);
+}
+
+/* The kit cuts long text off in a row. Why a task can't move, and what its
+   holder last said, have to be readable in full, also on a phone. */
+.rows :global(.ls-lrow .ls-trunc) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* A row leads to Linear, which doesn't have this line. So it's not cut either. */
+.rows :global(.ls-lrow .untrusted.line) {
+  white-space: normal;
+}
+
+.note {
+  margin: var(--space-12) 0 0;
+}
+
+/* A phone has no room for the button next to the words. */
+@media (max-width: 768px) {
+  .first {
+    flex-wrap: wrap;
+  }
+}

@@ -62,6 +62,7 @@ const TO_CONNECT = {
 export const PAGES: readonly PagePlan[] = [
   ...[
     { name: "Approvals", path: "/approvals" },
+    { name: "Tasks", path: "/tasks" },
     { name: "Activity", path: "/activity" },
     { name: "Connectors", path: "/connectors" },
     { name: "Add a connector", path: "/connectors/add" },
@@ -130,6 +131,7 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Approvals", path: "/approvals", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   { name: "A request that's done", path: request("done"), state: "in use" },
+  { name: "Tasks", path: "/tasks", state: "in use" },
   { name: "Activity", path: "/activity", state: "in use" },
   {
     name: "Activity, only agents",

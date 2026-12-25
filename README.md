@@ -36,6 +36,8 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   suggestions/     what agents want to change in a text, until the owner has answered
   texts/           shows a text that an agent may have written, safely, and what changes in it
   work/            Tasks: which of the owner's Linear issues are ready, which agent could take which, who holds one, its tries and what they made. linear.ts is the only file that gets to their Linear. watch.ts is what calls asks around a connector's tool, to note what an agent wrote into an issue with Linear's own tools, and yes.ts is the owner's yes to that
+    overview.ts      everything the Tasks page shows, from one look
+    count.ts         the number on Tasks in the navigation: how many tasks can't move on their own, as the last look found it
 packages/internal  defineTool, connector fields and connections, KeyStore, the CLI's contract with the hosted app, HTTP, errors
 packages/catalog   the one list of connectors and their tools
 packages/design-kit  Mike's design system, and what every page is made of
