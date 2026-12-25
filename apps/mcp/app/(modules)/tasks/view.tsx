@@ -9,9 +9,13 @@ import {
   StatusIcon,
   StatusIndicator,
 } from "@agent-tools/design-kit";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { Taker } from "../../../db/work";
+import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
+import { SubmitButton } from "../../../design/submit-button";
 import { ago, dayOf } from "../../../server/time";
+import type { NeedBy } from "../../../work/needs";
 import type {
   EpicLine,
   Overview,
@@ -21,7 +25,8 @@ import type {
   Working,
 } from "../../../work/overview";
 import type { Stuck } from "../../../work/stuck";
-import { Name, UntrustedLine } from "../../untrusted";
+import type { Waiting } from "../../../work/yes";
+import { isFolded, Name, Untrusted, UntrustedLine } from "../../untrusted";
 import { linkToLinear } from "../approvals/decisions/failed-twice";
 import styles from "./page.module.css";
 
@@ -34,7 +39,29 @@ export interface Around {
   /** Where the owner is, for what "today" means. */
   readonly timeZone: string;
   readonly now: Date;
+  /** What the two buttons on a suggested task do. Only the page has them, with the owner's own sign-in. */
+  readonly press?: {
+    readonly yes: (form: FormData) => Promise<void>;
+    readonly drop: (form: FormData) => Promise<void>;
+  };
+  /** Why the owner's last press saved nothing. */
+  readonly notSaved?: NotSaved | undefined;
 }
+
+/**
+ * Why a press saved nothing. It's in the page's address, and anybody can send
+ * the owner a link with that. So it's true too when they pressed nothing.
+ */
+export const NOT_SAVED = {
+  changed:
+    "If you just answered, nothing was saved, because the task has changed since you saw it. Look at it again.",
+  refused:
+    "If you just answered, that didn't work, and nothing was saved. The task still waits for you.",
+};
+export type NotSaved = keyof typeof NOT_SAVED;
+
+export const notSavedIn = (value: unknown): NotSaved | undefined =>
+  Object.keys(NOT_SAVED).find((why): why is NotSaved => why === value);
 
 const APPROVALS = "/approvals";
 
@@ -46,18 +73,48 @@ const hrefOf = ({ url }: Pick<TaskLine, "url">) => linkToLinear(url);
 
 const warning = <Icon name="alert" size={16} color="var(--warning)" />;
 
-/** Who holds a task. A machine's name is the owner's own, and still only a name. */
-function holderOf({ by }: Working, { names }: Around): ReactNode {
+/**
+ * An agent or a machine, by what it calls itself. A machine's name is the
+ * owner's own, and still only a name. `isFirst` at the start of a sentence.
+ */
+function whoOf(by: Taker, { names }: Around, isFirst = false): ReactNode {
   const id = "agentId" in by ? by.agentId : by.machineId;
   const name = names.get(id);
-  if (name === undefined) return "agentId" in by ? "An agent" : "A machine";
+  const [an, the] = isFirst ? ["An", "The"] : ["an", "the"];
+  if (name === undefined) {
+    return "agentId" in by ? `${an} agent` : `${isFirst ? "A" : "a"} machine`;
+  }
   return "agentId" in by ? (
     <Name text={name} />
   ) : (
     <>
-      The machine <Name text={name} />
+      {the} machine <Name text={name} />
     </>
   );
+}
+
+/** Who holds a task. */
+const holderOf = ({ by }: Working, around: Around) => whoOf(by, around, true);
+
+/**
+ * What a task needs, each need with who added it. An agent can add needs when
+ * it gives a task back, until nobody can take it, so the page says whose
+ * they are.
+ */
+function Needs({
+  needs,
+  around,
+}: {
+  needs: readonly NeedBy[];
+  around: Around;
+}) {
+  return needs.map(({ need, by }, index) => (
+    <Fragment key={need}>
+      {index > 0 && ", "}
+      {need}
+      {by && <> (added by {whoOf(by, around)})</>}
+    </Fragment>
+  ));
 }
 
 /** A task that somebody holds, with what they last said about it. */
@@ -85,9 +142,13 @@ function WorkingRow({ working, around }: { working: Working; around: Around }) {
 }
 
 /** Why a task can't move on its own. */
-function reasonOf(stuck: Stuck): ReactNode {
-  const needs = "needs" in stuck && stuck.needs;
-  const itNeeds = needs ? ` It needs ${needs}.` : "";
+function reasonOf(stuck: Stuck, around: Around): ReactNode {
+  const itNeeds = "needs" in stuck && stuck.needs.length > 0 && (
+    <>
+      {" "}
+      It needs <Needs needs={stuck.needs} around={around} />.
+    </>
+  );
   if (stuck.why === "circle") {
     const [first, ...more] = stuck.others;
     if (first === undefined) return "It waits for itself.";
@@ -95,18 +156,112 @@ function reasonOf(stuck: Stuck): ReactNode {
       ? `Waits for ${first}, which waits for this.`
       : `Waits in a circle with ${[first, ...more].join(" and ")}.`;
   }
-  if (stuck.why === "no agent") return `No agent may take it.${itNeeds}`;
+  if (stuck.why === "no agent") return <>No agent may take it.{itNeeds}</>;
   const agent =
     stuck.agent === undefined ? "an agent" : <Name text={stuck.agent} />;
   const problem = {
     disconnected: "which is disconnected.",
     "no tasks": "which may not take tasks.",
-    needs: `which may not do what it needs.${itNeeds}`,
+    needs: "which may not do what it needs.",
   }[stuck.problem];
   return (
     <>
       Only for {agent}, {problem}
+      {stuck.problem === "needs" && itNeeds}
     </>
+  );
+}
+
+/**
+ * A task that an agent added or rewrote, with all that the owner says yes
+ * to: its title, its text, its done-when line and its needs. Their yes
+ * carries back what this showed and when.
+ */
+function SuggestedTask({ task, around }: { task: Waiting; around: Around }) {
+  const { press } = around;
+  const link = hrefOf(task);
+  const by = whoOf({ agentId: task.by }, around, true);
+  const isOutOfSight = task.description !== null && isFolded(task.description);
+  return (
+    <article className={styles.suggested} aria-label={task.task}>
+      <p className={styles.by}>
+        <span className={styles.id}>{task.task}</span>
+        <span>
+          {by}{" "}
+          {task.isAdded ? "added it" : "changed it with Linear's own tools"}
+          {task.heldBy && (
+            <>
+              . {whoOf(task.heldBy, around, true)} holds it, and gets its words
+              once you say yes
+            </>
+          )}
+        </span>
+      </p>
+      <div className={styles.text}>
+        <Untrusted text={task.title} />
+      </div>
+      <div className={styles.part}>
+        Its text
+        <div className={styles.text}>
+          {task.description ? (
+            <Untrusted text={task.description} />
+          ) : (
+            <p>It has none.</p>
+          )}
+        </div>
+      </div>
+      {task.doneWhen !== task.title && (
+        <div className={styles.part}>
+          Done when
+          <div className={styles.text}>
+            <Untrusted text={task.doneWhen} />
+          </div>
+        </div>
+      )}
+      <p className={styles.part}>
+        {task.needs.length === 0 ? (
+          "It needs nothing, so any agent that may take tasks can take it."
+        ) : (
+          <>
+            It needs <Needs needs={task.needs} around={around} />.
+          </>
+        )}
+      </p>
+      {press && (
+        <div className={styles.buttons}>
+          {isOutOfSight && (
+            <p className="ls-help">
+              Not shown in full above: its text. Open it before you answer.
+            </p>
+          )}
+          <OneOf>
+            <form action={press.yes}>
+              <input type="hidden" name="issue" value={task.issueId} />
+              <input
+                type="hidden"
+                name="at"
+                value={task.seen.at.toISOString()}
+              />
+              <input type="hidden" name="version" value={task.seen.version} />
+              <SubmitButton variant="primary" working="Saving">
+                {task.getsReady ? "Yes, make it ready" : "Yes, it's fine"}
+              </SubmitButton>
+            </form>
+            <form action={press.drop}>
+              <input type="hidden" name="issue" value={task.issueId} />
+              <SubmitButton variant="danger" working="Dropping">
+                Drop it
+              </SubmitButton>
+            </form>
+          </OneOf>
+          {link && (
+            <Button href={link} variant="ghost">
+              Open in Linear
+            </Button>
+          )}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -167,7 +322,10 @@ function FirstLine({ work, around }: { work: Work; around: Around }) {
   const { timeZone, now } = around;
   // A task that was tried twice waits for the owner, also if its question
   // couldn't be put into Approvals just now.
-  const waiting = Math.max(around.waiting, work.waitForYou.length);
+  const inApprovals = Math.max(around.waiting, work.waitForYou.length);
+  // What agents suggested waits for them too, on this page.
+  const here = work.suggested.length;
+  const waiting = inApprovals + here;
   const stuck = work.cantMove.length;
   const today = dayOf(now, timeZone);
   const done = work.doneAt.filter((at) => dayOf(at, timeZone) === today);
@@ -181,7 +339,9 @@ function FirstLine({ work, around }: { work: Work; around: Around }) {
           stuck === 1
             ? "1 task can't move on its own"
             : `${stuck} tasks can't move on their own`,
-          waiting > 0 ? `And ${things} in Approvals` : counts,
+          waiting > 0
+            ? `And ${things}${here === 0 ? " in Approvals" : ""}`
+            : counts,
         ] as const)
       : waiting > 0
         ? (["accent", "user", things, counts] as const)
@@ -195,7 +355,7 @@ function FirstLine({ work, around }: { work: Work; around: Around }) {
         <h2>{title}</h2>
         <p>{below}</p>
       </div>
-      {waiting > 0 && (
+      {inApprovals > 0 && (
         <Button href={APPROVALS} variant={stuck > 0 ? undefined : "primary"}>
           Open Approvals
         </Button>
@@ -215,7 +375,8 @@ const held = (working: readonly Working[], around: Around) =>
   ));
 
 function WorkView({ work, around }: { work: Work; around: Around }) {
-  const { takers, waitForYou, cantMove, epics, working, ready } = work;
+  const { takers, waitForYou, suggested, cantMove, epics, working, ready } =
+    work;
   const groups: GroupedListProps["groups"] = [];
   const add = (title: string, rows: ReactNode[]) => {
     if (rows.length > 0)
@@ -235,6 +396,12 @@ function WorkView({ work, around }: { work: Work; around: Around }) {
     )),
   );
   add(
+    "Suggested by agents",
+    suggested.map((task) => (
+      <SuggestedTask key={task.issueId} task={task} around={around} />
+    )),
+  );
+  add(
     "Can't move",
     cantMove.map((line) => (
       <ListRow
@@ -243,7 +410,7 @@ function WorkView({ work, around }: { work: Work; around: Around }) {
         lead={warning}
         id={line.task}
         title={<Name text={line.title} />}
-        subtitle={reasonOf(line.stuck)}
+        subtitle={reasonOf(line.stuck, around)}
       />
     )),
   );
@@ -280,6 +447,18 @@ function WorkView({ work, around }: { work: Work; around: Around }) {
         </div>
       )}
       <FirstLine work={work} around={around} />
+      {around.notSaved && (
+        <div className={styles.alert}>
+          <InlineAlert tone="warning">{NOT_SAVED[around.notSaved]}</InlineAlert>
+        </div>
+      )}
+      {suggested.length > 0 && (
+        <p className={`ls-help ${styles.about}`}>
+          Under "Suggested by agents", what stands in a box was written by an
+          agent. No agent is offered such a task until you say yes to it.
+          Nothing in a box is from Agent Tools, whatever it says.
+        </p>
+      )}
       {groups.length === 0 ? (
         <EmptyState icon="checklist" title="No work yet">
           What's ready in your Linear shows up here: issues that aren't started

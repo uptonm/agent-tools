@@ -15,8 +15,8 @@ import {
 
 /**
  * The work that the Tasks page shows: tasks that can't move, each for another
- * reason, two epics, a task that an agent works on, and one that's ready. All
- * of it is invented. The issues are made in the fake Linear, through the
+ * reason, two epics, a task that an agent works on, one that's ready, and two
+ * that an agent suggested. All of it is invented. The issues are made in the fake Linear, through the
  * site's own tools, because that's inside the site.
  */
 
@@ -117,6 +117,9 @@ export async function addTasks(place: Place) {
     if (!issue || !name) throw new Error(`${title} wasn't made: ${heard}`);
     const task = id(200 + at);
     made.set(title, { name, task });
+    // These are the owner's own issues. An agent's tool made them here, and
+    // the site noted that, so the note goes again.
+    await database.query("delete from tasks where issue_id = $1", [issue]);
     // Only what has needs, is for one agent or was tried has a row.
     if (!is && title !== DONE) continue;
     await insert(place, "tasks", [
@@ -165,6 +168,27 @@ export async function addTasks(place: Place) {
       settled_at: ago("2 hours 5 minutes"),
     },
   ]);
+
+  // An agent suggests a task, and rewrites one of the owner's. Both wait for
+  // the owner's yes, in a version that asks for it.
+  await call(ASSISTANT, "tasks_add_task", {
+    title: "Warn a week before a certificate runs out",
+    description:
+      "The certificate of the test server ran out last month, and nobody saw it coming. Add a check that looks at every site once a day.",
+    doneWhen: "a certificate with 6 days left shows up in the morning's report",
+    needs: "writes:github",
+    team: "ENG",
+  });
+  const rewritten = await call(ASSISTANT, "linear_create_issue", {
+    ...{ title: "Tidy up the old branches", team: "ENG", state: "Todo" },
+  });
+  const [, tidy] = rewritten.match(/"id": ?"([0-9a-f-]{36})"/) ?? [];
+  await database.query("delete from tasks where issue_id = $1", [tidy]);
+  await call(ASSISTANT, "linear_update_issue", {
+    issue: tidy,
+    description:
+      "Delete every branch that was merged more than a month ago. Keep the ones that start with release.",
+  });
 
   // Somebody asks what's ready, so the number on Tasks is there on every page.
   await ask(ASSISTANT, "tasks_list_tasks", {});

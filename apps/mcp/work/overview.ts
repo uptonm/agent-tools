@@ -28,6 +28,7 @@ import {
   waitsForOwner,
   whyStuck,
 } from "./stuck";
+import { listWaiting, type Waiting } from "./yes";
 
 // What the owner sees of all their work at once: the Tasks page. It only
 // looks. What it finds about tasks that can't move is saved for the
@@ -88,6 +89,8 @@ export interface Work {
   readonly takers: number;
   /** No try left. Each one waits in Approvals. */
   readonly waitForYou: readonly TaskLine[];
+  /** What an agent added or rewrote, until the owner says yes to it here. Nobody is offered these. */
+  readonly suggested: readonly Waiting[];
   readonly cantMove: readonly (TaskLine & { readonly stuck: Stuck })[];
   readonly epics: readonly EpicLine[];
   readonly working: readonly Working[];
@@ -176,7 +179,7 @@ export async function lookAtWork(
     }));
   let read: Awaited<ReturnType<typeof readLinear>>;
   try {
-    read = await readLinear(userId, held);
+    read = await readLinear(userId, held, now);
   } catch (error) {
     if (!(error instanceof ToolError)) throw error;
     const linear = goneBy(error);
@@ -193,7 +196,7 @@ export async function lookAtWork(
       cantMove,
     };
   }
-  const { ready, epics, heldLines, hasMore } = read;
+  const { ready, epics, heldLines, suggested, hasMore } = read;
   const agents = await listAgents(userId);
   const known = await knownTasks(
     userId,
@@ -207,6 +210,8 @@ export async function lookAtWork(
   const free: TaskIssue[] = [];
   const stuckIds = new Set<string>();
   for (const issue of ready) {
+    // It waits for the owner's yes, and is among what agents suggested.
+    if (known.get(issue.id)?.unseen) continue;
     // No try left: it waits for the owner, whatever became of their last answer.
     if (waitsForOwner(looked, issue)) {
       const task = known.get(issue.id);
@@ -229,7 +234,10 @@ export async function lookAtWork(
   const ids = (issues: readonly { id: string }[]) =>
     new Set(issues.map(({ id }) => id));
   const sets = {
-    waits: ids(waitForYou),
+    waits: new Set([
+      ...ids(waitForYou),
+      ...suggested.map(({ issueId }) => issueId),
+    ]),
     stuck: new Set([...stuckIds, ...ids(idle)]),
     moves: ids(moves),
   };
@@ -242,6 +250,7 @@ export async function lookAtWork(
     work: {
       takers,
       waitForYou: waitForYou.map(lineOf),
+      suggested,
       cantMove,
       epics: epics
         .map((epic) => ({
@@ -269,6 +278,7 @@ export async function lookAtWork(
 async function readLinear(
   userId: string,
   held: readonly { issueId: string }[],
+  now: Date,
 ) {
   const { issues: ready, hasMore } = await listReady(userId);
   const { epics, hasMore: hasMoreEpics } = await listEpics(userId);
@@ -281,6 +291,7 @@ async function readLinear(
     ready,
     epics,
     heldLines,
+    suggested: await listWaiting(userId, now),
     hasMore: { ready: hasMore, epics: hasMoreEpics },
   };
 }

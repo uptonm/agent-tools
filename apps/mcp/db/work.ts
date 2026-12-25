@@ -69,6 +69,10 @@ export interface TaskNow extends KnownTask {
   readonly unseen:
     | { readonly agentId: string; readonly at: Date; readonly isNew: boolean }
     | undefined;
+  /** The agent that added it, if one did. What it needed from the start is that agent's. */
+  readonly addedByAgentId: string | null;
+  /** What those who gave it back said that they lacked, the first one first. The task needs that since. */
+  readonly lacked: readonly (Taker & { readonly missing: Needs })[];
 }
 
 export const UNKNOWN_TASK: TaskNow = {
@@ -78,6 +82,8 @@ export const UNKNOWN_TASK: TaskNow = {
   tried: [],
   isSettling: false,
   unseen: undefined,
+  addedByAgentId: null,
+  lacked: [],
 };
 
 const takerOf = ({
@@ -154,6 +160,10 @@ export async function knownTasks(
             ({ endedAt, settledAt }) => endedAt !== null && settledAt === null,
           ),
           unseen: unseenOf(row),
+          addedByAgentId: row.addedByAgentId,
+          lacked: own.flatMap((each) =>
+            each.missing ? [{ ...takerOf(each), missing: each.missing }] : [],
+          ),
         },
       ];
     }),
@@ -251,6 +261,16 @@ export async function noteChange(
       target: [tasks.userId, tasks.issueId],
       set: change,
     });
+}
+
+/** Linear's IDs of the issues that wait for the owner's yes, the one that waits longest first. */
+export async function waitingForYes(userId: string): Promise<string[]> {
+  const rows = await db()
+    .select({ issueId: tasks.issueId })
+    .from(tasks)
+    .where(and(eq(tasks.userId, userId), isNotNull(tasks.changedAt)))
+    .orderBy(asc(tasks.changedAt));
+  return rows.map(({ issueId }) => issueId);
 }
 
 /**

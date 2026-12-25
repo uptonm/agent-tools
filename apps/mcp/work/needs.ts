@@ -1,5 +1,5 @@
 import { type PartId, partsOf, ToolError } from "@agent-tools/internal";
-import type { Needs } from "../db/work";
+import type { Needs, Taker, TaskNow } from "../db/work";
 import { toolboxes } from "../toolboxes";
 import { HOW_TO_WRITE_NEEDS } from "./needs-format";
 
@@ -18,6 +18,47 @@ export function needsInWords({ columns, tools }: Needs): string | undefined {
     ...tools.map((name) => `the tool ${name}`),
   ];
   return words.length > 0 ? words.join(", ") : undefined;
+}
+
+/** One need of a task, in words, and who added it. Undefined when that was nobody that Tasks knows of. */
+export interface NeedBy {
+  readonly need: string;
+  readonly by: Taker | undefined;
+}
+
+/** Each need by itself. */
+const singles = ({ columns, tools }: Needs): Needs[] => [
+  ...columns.map((column) => ({ columns: [column], tools: [] })),
+  ...tools.map((tool) => ({ columns: [], tools: [tool] })),
+];
+
+const has = (all: Needs, { columns, tools }: Needs) =>
+  columns.every(({ part, column }) =>
+    all.columns.some((each) => each.part === part && each.column === column),
+  ) && tools.every((tool) => all.tools.includes(tool));
+
+/**
+ * What a task needs, each need with who added it: the first one that gave the
+ * task back and said that it lacked this. A need that nobody named that way
+ * came with the task, from the agent that added it if one did. An agent can
+ * add needs until nobody can take a task, so the owner sees whose they are.
+ */
+export function needsBy({
+  needs,
+  lacked,
+  addedByAgentId,
+}: Pick<TaskNow, "needs" | "lacked" | "addedByAgentId">): NeedBy[] {
+  return singles(needs).map((single) => {
+    const first = lacked.find(({ missing }) => has(missing, single));
+    const adder =
+      addedByAgentId === null ? undefined : { agentId: addedByAgentId };
+    const by: Taker | undefined = first
+      ? "agentId" in first
+        ? { agentId: first.agentId }
+        : { machineId: first.machineId }
+      : adder;
+    return { need: needsInWords(single) ?? "", by };
+  });
 }
 
 /**

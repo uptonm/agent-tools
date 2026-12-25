@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { allow, knownTasks, type TaskNow } from "../db/work";
-import { issueOrNone } from "./held";
-import { makeReady, type TaskText } from "./linear";
-import { needsInWords } from "./needs";
+import { allow, knownTasks, type TaskNow, waitingForYes } from "../db/work";
+import { isStillHeld, issueOrNone } from "./held";
+import { cancel, isReady, makeReady, type TaskText } from "./linear";
+import { needsBy } from "./needs";
 import { doneWhenOf } from "./offered";
 
 // The owner's yes to what an agent wrote into a task: one that it added, or
@@ -68,15 +68,25 @@ export async function lookAt(
   now = new Date(),
 ) {
   const found = await waiting(userId, issueId);
-  if (!found) return undefined;
+  return found && shown(found, now);
+}
+
+type Found = NonNullable<Awaited<ReturnType<typeof waiting>>>;
+
+function shown(found: Found, now: Date) {
   const { issue, task, unseen } = found;
   return {
+    /** Linear's ID of the issue, which a press names it by. */
+    issueId: issue.id,
     task: issue.identifier,
     title: issue.title,
     description: issue.description,
     doneWhen: doneWhenOf(issue),
-    needs: needsInWords(task.needs),
+    /** Each need with who added it. */
+    needs: needsBy(task),
     url: issue.url,
+    /** Who holds it meanwhile, without its new words. */
+    heldBy: task.heldBy,
     /** The agent that wrote it last. */
     by: unseen.agentId,
     /** Whether an agent added it and the owner never said yes to it. Otherwise it changed since. */
@@ -87,11 +97,51 @@ export async function lookAt(
   };
 }
 
-const getsReady = ({
-  issue,
-  unseen,
-}: NonNullable<Awaited<ReturnType<typeof waiting>>>) =>
+const getsReady = ({ issue, unseen }: Found) =>
   unseen.isNew && issue.state.type === "backlog";
+
+/** A task that waits for the owner's yes, as their page shows it. */
+export type Waiting = ReturnType<typeof shown>;
+
+/**
+ * Every task that waits for the owner's yes and that they have to know of
+ * now: one that's ready, one that somebody holds, and a new one from an agent
+ * in the backlog. What an agent wrote into an issue that's closed, or in the
+ * backlog for another reason, waits until the owner makes it ready
+ * themselves. The one that waits longest comes first. Throws when Linear
+ * can't be reached.
+ */
+export async function listWaiting(
+  userId: string,
+  now = new Date(),
+): Promise<Waiting[]> {
+  const all: Waiting[] = [];
+  for (const issueId of await waitingForYes(userId)) {
+    const found = await waiting(userId, issueId);
+    if (!found) continue;
+    const { issue, task } = found;
+    const isHeld = task.heldBy !== undefined && isStillHeld(issue);
+    if (isReady(issue) || isHeld || getsReady(found)) {
+      all.push(shown(found, now));
+    }
+  }
+  return all;
+}
+
+/**
+ * The owner drops a task that waits for their yes: it's canceled in Linear,
+ * wherever it was. Who holds it loses it with their next call, as for any
+ * change of the owner's there. Nothing happens to one that doesn't wait, or
+ * that's closed already.
+ */
+export async function dropIt(userId: string, issueId: string): Promise<void> {
+  const found = await waiting(userId, issueId);
+  if (!found) return;
+  const { type } = found.issue.state;
+  if (type === "backlog" || type === "unstarted" || type === "started") {
+    await cancel(userId, issueId, type);
+  }
+}
 
 /**
  * The owner says yes to a task as they saw it. Throws `ChangedSince` when its

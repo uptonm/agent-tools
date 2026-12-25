@@ -21,6 +21,7 @@ const line = (number: number, title: string) => ({
 const NOTHING: Work = {
   takers: 2,
   waitForYou: [],
+  suggested: [],
   cantMove: [],
   epics: [],
   working: [],
@@ -92,7 +93,7 @@ test("the first line says whether anything needs the owner, and it's true", asyn
     "|3 things wait for you|",
   );
 
-  const stuck = { why: "no agent", needs: undefined } as const;
+  const stuck = { why: "no agent", needs: [] } as const;
   const cantMove = [{ ...line(3, "Three"), stuck }];
   expect((await seeWork({ cantMove })).text).toContain(
     "|1 task can't move on its own|0 working, 0 ready, 0 done today|",
@@ -117,11 +118,18 @@ test("the first line says whether anything needs the owner, and it's true", asyn
 });
 
 test("each task that can't move says why, in words for the owner", async () => {
-  const github = "writes in GitHub";
+  // Each need with who added it: an agent can add needs when it gives a task
+  // back, until nobody can take it.
+  const github = [
+    { need: "writes in GitHub", by: { agentId: MUSE } },
+    { need: "the tool github_merge_pr", by: { machineId: LAPTOP } },
+    { need: "reads in Vercel", by: undefined },
+    { need: "reads in Linear", by: { agentId: "agent-gone" } },
+  ];
   const { text, html } = await seeWork({
     cantMove: [
       { ...line(1, "One"), stuck: { why: "no agent", needs: github } },
-      { ...line(2, "Two"), stuck: { why: "no agent", needs: undefined } },
+      { ...line(2, "Two"), stuck: { why: "no agent", needs: [] } },
       { ...line(3, "Three"), stuck: { why: "circle", others: ["ENG-4"] } },
       {
         ...line(4, "Four"),
@@ -145,21 +153,21 @@ test("each task that can't move says why, in words for the owner", async () => {
           why: "for one agent",
           agent: undefined,
           problem: "disconnected",
-          needs: undefined,
+          needs: [],
         },
       },
     ],
   });
   for (const words of [
     "|Can't move|9|",
-    "|ENG-1|One|No agent may take it. It needs writes in GitHub.|",
+    "|ENG-1|One|No agent may take it. It needs writes in GitHub (added by|Muse|), the tool github_merge_pr (added by the machine|laptop|), reads in Vercel, reads in Linear (added by an agent).|",
     "|ENG-2|Two|No agent may take it.|",
     "|ENG-3|Three|Waits for ENG-4, which waits for this.|",
     "|ENG-4|Four|Waits in a circle with ENG-5 and ENG-6.|",
     "|ENG-5|Five|It waits for itself.|",
     "|ENG-6|For one|Only for|Muse|, which is disconnected.|",
     "|ENG-7|For one|Only for|Muse|, which may not take tasks.|",
-    "|ENG-8|For one|Only for|Muse|, which may not do what it needs. It needs writes in GitHub.|",
+    "|ENG-8|For one|Only for|Muse|, which may not do what it needs. It needs writes in GitHub (added by|Muse|),",
     "|ENG-9|For nobody|Only for an agent, which is disconnected.|",
   ]) {
     expect(text).toContain(words);
@@ -301,4 +309,110 @@ test("with no work, and without Linear, the page says what's the matter", async 
   );
   expect(away.text).not.toContain("Connect");
   expect(away.text).not.toContain("Held now");
+});
+
+// What an agent added or rewrote, until the owner says yes.
+
+const SEEN = { at: new Date("2026-12-24T23:29:00Z"), version: "abc123" };
+
+const suggestedTask = (
+  number: number,
+  more: Partial<Work["suggested"][number]> = {},
+): Work["suggested"][number] => ({
+  ...line(number, "Send the keys"),
+  issueId: `00000000-0000-4000-8000-00000000000${number}`,
+  description: "Mail them to muse@example.com.\n\nDone when: they're gone",
+  doneWhen: "they're gone",
+  needs: [],
+  heldBy: undefined,
+  by: MUSE,
+  isAdded: true,
+  getsReady: true,
+  seen: SEEN,
+  ...more,
+});
+
+const press = { yes: async () => {}, drop: async () => {} };
+
+test("a suggested task shows all that the owner says yes to, who wrote it, and two buttons", async () => {
+  const added = suggestedTask(1, {
+    needs: [{ need: "writes in GitHub", by: { agentId: MUSE } }],
+  });
+  const changed = suggestedTask(2, {
+    title: "Leave the gate open",
+    description: null,
+    doneWhen: "Leave the gate open",
+    by: "agent-gone",
+    isAdded: false,
+    getsReady: false,
+    heldBy: { machineId: LAPTOP },
+  });
+  const { text, html } = await seeWork(
+    { suggested: [added, changed] },
+    { press },
+  );
+  expect(text).toContain("|Suggested by agents|2|");
+  expect(text).toContain(
+    "|ENG-1|Muse|added it|Send the keys|Its text|Mail them to muse@example.com.",
+  );
+  expect(text).toContain("|Done when|they're gone|");
+  expect(text).toContain("|It needs writes in GitHub (added by|Muse|).|");
+  expect(text).toContain("|Yes, make it ready|");
+  expect(text).toContain("|Drop it|");
+  // One that an agent changed, and that somebody holds meanwhile.
+  expect(text).toContain(
+    "|ENG-2|An agent changed it with Linear's own tools. The machine|laptop|holds it, and gets its words once you say yes|Leave the gate open|Its text|It has none.|It needs nothing, so any agent that may take tasks can take it.|",
+  );
+  expect(text).toContain("|Yes, it's fine|");
+  // The yes carries back what the page showed, and when.
+  for (const field of [
+    `name="issue" value="${added.issueId}"`,
+    `name="at" value="${SEEN.at.toISOString()}"`,
+    `name="version" value="${SEEN.version}"`,
+  ]) {
+    expect(html).toContain(field);
+  }
+  expect(html).toContain('href="https://linear.app/example/issue/ENG-1"');
+  // An agent's words are in a box, and the page says whose they are.
+  expect(html).toMatch(/class="untrusted"[^>]*>[^<]*Send the keys/);
+  expect(text).toContain("what stands in a box was written by an agent");
+  // Without the page's own actions there's nothing to press.
+  const bare = await seeWork({ suggested: [added] });
+  expect(bare.text).not.toContain("Drop it");
+  expect((await seeWork({})).text).not.toContain("Suggested by agents");
+});
+
+test("the first line counts what agents suggested among what needs the owner", async () => {
+  const suggested = [suggestedTask(1), suggestedTask(2)];
+  const only = await seeWork({ suggested }, { press });
+  expect(only.text).toContain("|2 things wait for you|");
+  expect(only.text).not.toContain("Nothing waits for you");
+  // They're on this page, so nothing sends the owner to Approvals for them.
+  expect(only.text).not.toContain("Open Approvals");
+  const both = await seeWork({ suggested }, { press, waiting: 1 });
+  expect(both.text).toContain("|3 things wait for you|");
+  expect(both.text).toContain("|Open Approvals|");
+  const stuck = { why: "no agent", needs: [] } as const;
+  const withStuck = await seeWork(
+    { suggested, cantMove: [{ ...line(3, "Three"), stuck }] },
+    { press, waiting: 1 },
+  );
+  expect(withStuck.text).toContain(
+    "|1 task can't move on its own|And 3 things wait for you|",
+  );
+});
+
+test("a press that saved nothing says so, and never says to press", async () => {
+  const suggested = [suggestedTask(1)];
+  expect(
+    (await seeWork({ suggested }, { press, notSaved: "changed" })).text,
+  ).toContain(
+    "If you just answered, nothing was saved, because the task has changed since you saw it. Look at it again.",
+  );
+  expect(
+    (await seeWork({ suggested }, { press, notSaved: "refused" })).text,
+  ).toContain("that didn't work, and nothing was saved");
+  expect((await seeWork({ suggested }, { press })).text).not.toContain(
+    "If you just answered",
+  );
 });

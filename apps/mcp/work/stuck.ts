@@ -3,7 +3,7 @@ import { saveCantMove, type TaskNow, UNKNOWN_TASK } from "../db/work";
 import { couldTake, mayClaim } from "./could-take";
 import { MOST_TRIES } from "./held";
 import type { TaskIssue } from "./linear";
-import { needsInWords } from "./needs";
+import { type NeedBy, needsBy } from "./needs";
 
 // Which ready tasks can't move on their own, and why, in words for the owner.
 // It's what the number on Tasks counts. A task that failed twice isn't one of
@@ -61,6 +61,14 @@ export const countTakers = (looked: Looked, issue: TaskIssue): number =>
 export const waitsForOwner = (looked: Looked, issue: TaskIssue) =>
   knownOf(looked, issue).tried.length >= MOST_TRIES;
 
+/**
+ * Whether an agent wrote it and the owner hasn't said yes to that. Then it
+ * waits for them on the Tasks page, and it's not one that can't move: the
+ * number is for work that nobody is asked about.
+ */
+export const waitsForYes = (looked: Looked, issue: TaskIssue) =>
+  knownOf(looked, issue).unseen !== undefined;
+
 /** Why a task can't move on its own. The page puts it into words. */
 export type Stuck =
   /** The other tasks of the circle, by Linear's names. Empty when it waits for itself. */
@@ -70,9 +78,9 @@ export type Stuck =
       /** What that agent calls itself. Undefined when it's gone. */
       readonly agent: string | undefined;
       readonly problem: "disconnected" | "no tasks" | "needs";
-      readonly needs: string | undefined;
+      readonly needs: readonly NeedBy[];
     }
-  | { readonly why: "no agent"; readonly needs: string | undefined };
+  | { readonly why: "no agent"; readonly needs: readonly NeedBy[] };
 
 /**
  * Why a ready task can't move on its own, or undefined when it can, or will
@@ -80,11 +88,13 @@ export type Stuck =
  * while none may, that's one thing to set up, and not a problem of each task.
  */
 export function whyStuck(looked: Looked, issue: TaskIssue): Stuck | undefined {
-  if (waitsForOwner(looked, issue)) return undefined;
+  if (waitsForOwner(looked, issue) || waitsForYes(looked, issue)) {
+    return undefined;
+  }
   const circle = circleOf(looked, issue);
   if (circle) return { why: "circle", others: circle.slice(0, -1) };
   const task = knownOf(looked, issue);
-  const needs = needsInWords(task.needs);
+  const needs = needsBy(task);
   if (task.forAgentId !== null) {
     const agent = looked.agents.find(({ id }) => id === task.forAgentId);
     const problem =

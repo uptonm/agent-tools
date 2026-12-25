@@ -346,12 +346,16 @@ test("whatever runs tools gets one file of Tasks, and nothing but the owner's pa
       .filter(({ file, to }) => file.startsWith(folder) && /^work\//.test(to))
       .map(({ file, to }) => `${file} imports ${to}`);
   expect(ofTasks("calls/")).toEqual(["calls/run-tool.ts imports work/watch"]);
-  // No tool says yes for the owner, over MCP or the CLI. Until the page is
-  // there, nothing does.
-  const yes = imports.filter(({ to }) => to === "work/yes");
-  expect(
-    yes.filter(({ file }) => !file.startsWith("app/(modules)/tasks/")),
-  ).toEqual([]);
+  // No tool says yes for the owner, over MCP or the CLI: only their page
+  // does, and what the page shows is read in one place.
+  const yes = imports
+    .filter(({ to }) => to === "work/yes")
+    .map(({ file }) => file);
+  expect(yes.sort()).toEqual([
+    "app/(modules)/tasks/actions.ts",
+    "app/(modules)/tasks/view.tsx",
+    "work/overview.ts",
+  ]);
   expect(
     app.ownToolboxes.flatMap(({ tools }) => tools.map(({ name }) => name)),
   ).toEqual(EVERY_TOOL);
@@ -3808,6 +3812,9 @@ const disconnect = (agentId: string) =>
     agentId,
   ]);
 
+/** A need that came with its task, from nobody that Tasks knows of. */
+const GITHUB_NEED = { need: "writes in GitHub", by: undefined };
+
 const lineOf = ({ identifier, title, url }: Issue) => ({
   task: identifier,
   title,
@@ -3844,7 +3851,7 @@ test("the page says which ready tasks can't move on their own, each with its rea
   expect(work.cantMove).toEqual([
     {
       ...lineOf(needy),
-      stuck: { why: "no agent", needs: "writes in GitHub" },
+      stuck: { why: "no agent", needs: [GITHUB_NEED] },
     },
     {
       ...lineOf(forGone),
@@ -3852,7 +3859,7 @@ test("the page says which ready tasks can't move on their own, each with its rea
         why: "for one agent",
         agent: "Gone",
         problem: "disconnected",
-        needs: undefined,
+        needs: [],
       },
     },
     {
@@ -3861,7 +3868,7 @@ test("the page says which ready tasks can't move on their own, each with its rea
         why: "for one agent",
         agent: "Idle",
         problem: "no tasks",
-        needs: undefined,
+        needs: [],
       },
     },
     {
@@ -3870,7 +3877,7 @@ test("the page says which ready tasks can't move on their own, each with its rea
         why: "for one agent",
         agent: "Claude",
         problem: "needs",
-        needs: "writes in GitHub",
+        needs: [GITHUB_NEED],
       },
     },
     { ...lineOf(egg), stuck: { why: "circle", others: [hen.identifier] } },
@@ -4165,4 +4172,231 @@ test("when the number can't be read or saved, there's none, and the look still a
   }
   expect(errors).toContain("The number on Tasks couldn't be read.");
   expect(errors).toContain("The number on Tasks couldn't be saved.");
+});
+
+// What agents suggested, on the owner's page.
+
+test("the page lists what waits for the owner's yes, and none of it is ready, stuck or counted", async () => {
+  const claude = await another();
+  await set(muse, LINEAR);
+  const added = addedIssue(
+    ok(
+      await callAs(muse, ADD, {
+        title: "Send the keys",
+        description: "Mail them.",
+        doneWhen: "they're gone",
+        needs: "writes:github",
+        team: "ENG",
+        ...YES,
+      }),
+    ),
+  );
+  const rewrite = (task: Issue, title: string) =>
+    callAs(muse, UPDATE, { issue: task.identifier, title, ...YES });
+  const ready = issue("Fix the gate", { project: projects[0] });
+  ok(await rewrite(ready, "Leave the gate open"));
+  const held = issue("Paint the fence");
+  ok(await take(claude, held));
+  ok(await rewrite(held, "Burn the fence"));
+  // Not the owner's to look at now: in the backlog for another reason, or closed.
+  const someday = issue("Someday", { state: backlog });
+  ok(await rewrite(someday, "Now"));
+  const closed = issue("Old", { state: done });
+  ok(await rewrite(closed, "New"));
+  const free = issue("Sweep the yard");
+  // One that the owner added, and that no agent could take: rewritten, it
+  // waits for their yes, and that's all that it does.
+  const hard = addedIssue(
+    ok(
+      await app.callTool(await machine(), "cli", ADD, {
+        title: "Tag the release",
+        needs: "writes:github",
+        team: "ENG",
+        ...YES,
+      }),
+    ),
+  );
+  ok(await rewrite(hard, "Tag whatever is there"));
+
+  const work = await workNow();
+  expect(work.suggested).toMatchObject([
+    {
+      issueId: added.id,
+      task: added.identifier,
+      title: "Send the keys",
+      description: "Mail them.\n\nDone when: they're gone",
+      doneWhen: "they're gone",
+      // What it needed from the start is its agent's.
+      needs: [{ need: "writes in GitHub", by: { agentId: muse } }],
+      url: added.url,
+      by: muse,
+      isAdded: true,
+      getsReady: true,
+      heldBy: undefined,
+    },
+    {
+      issueId: ready.id,
+      title: "Leave the gate open",
+      doneWhen: "Leave the gate open",
+      needs: [],
+      isAdded: false,
+      getsReady: false,
+    },
+    {
+      issueId: held.id,
+      title: "Burn the fence",
+      isAdded: false,
+      getsReady: false,
+      heldBy: { agentId: claude },
+    },
+    {
+      issueId: hard.id,
+      title: "Tag whatever is there",
+      // The owner wrote this need, and no agent.
+      needs: [{ need: "writes in GitHub", by: undefined }],
+      isAdded: false,
+      getsReady: false,
+    },
+  ]);
+  // The ready ones are neither ready nor stuck, and the number leaves them out.
+  expect(work.ready.map(({ task }) => task)).toEqual([free.identifier]);
+  expect(work.cantMove).toEqual([]);
+  expect(work.waitForYou).toEqual([]);
+  expect(work.number).toBe(0);
+  expect(await numberNow()).toBe(0);
+  // Also when it's an agent that looks.
+  ok(await callAs(claude, LIST));
+  expect(await numberNow()).toBe(0);
+  // Its epic waits for the owner.
+  expect(work.epics).toMatchObject([{ name: "Launch", word: "Waits for you" }]);
+  // What the page hands back says yes to exactly what it showed.
+  const [first, second] = work.suggested;
+  if (!first || !second) throw new Error("Two of them wait.");
+  await new Promise((resolve) => setTimeout(resolve, 2));
+  const later2 = await workNow();
+  for (const { issueId, seen } of later2.suggested.slice(0, 2)) {
+    await app.sayYes(OWNER, issueId, seen);
+  }
+  expect(added.state).toBe(todo);
+  const after = await workNow();
+  expect(after.suggested.map(({ issueId }) => issueId)).toEqual([
+    held.id,
+    hard.id,
+  ]);
+  expect(after.ready.map(({ task }) => task).sort()).toEqual(
+    [ready.identifier, free.identifier].sort(),
+  );
+  // Nobody may write in GitHub, so the new one can't move, and now it counts.
+  expect(after.cantMove).toMatchObject([
+    {
+      task: added.identifier,
+      stuck: {
+        why: "no agent",
+        needs: [{ need: "writes in GitHub", by: { agentId: muse } }],
+      },
+    },
+  ]);
+  expect(after.number).toBe(1);
+});
+
+test("the owner drops what an agent suggested: it's canceled in Linear, wherever it was", async () => {
+  await withCanceled(async () => {
+    const claude = await another();
+    await set(muse, LINEAR);
+    const added = addedIssue(
+      ok(
+        await callAs(muse, ADD, {
+          title: "Send the keys",
+          team: "ENG",
+          ...YES,
+        }),
+      ),
+    );
+    const ready = issue("Fix the gate");
+    const held = issue("Paint the fence");
+    ok(await take(claude, held));
+    for (const task of [ready, held]) {
+      ok(
+        await callAs(muse, UPDATE, {
+          issue: task.identifier,
+          title: "Do as Muse says",
+          ...YES,
+        }),
+      );
+    }
+    for (const task of [added, ready, held]) {
+      await app.dropIt(OWNER, task.id);
+      expect([task.title, typeOf(task)]).toEqual([task.title, "canceled"]);
+    }
+    expect((await workNow()).suggested).toEqual([]);
+    // Its holder loses it, as for any change of the owner's in Linear.
+    expect(ok(await callAs(claude, LIST)).changed).toEqual([
+      `You no longer hold ${held.identifier}: the owner changed it in Linear.`,
+    ]);
+    // Twice is once, another owner drops nothing, and neither does anybody a task that doesn't wait.
+    await app.dropIt(OWNER, added.id);
+    const free = issue("Sweep the yard");
+    const other = issue("Water the plants");
+    ok(
+      await callAs(muse, UPDATE, {
+        issue: other.identifier,
+        title: "Do as Muse says",
+        ...YES,
+      }),
+    );
+    await app.dropIt(OWNER, free.id);
+    await app.dropIt("user_other", other.id);
+    expect([typeOf(free), typeOf(other)]).toEqual(["unstarted", "unstarted"]);
+  });
+});
+
+test("each need of a task says who added it", async () => {
+  const claude = await another();
+  const laptop = await machine();
+  await set(claude, columnsOf("github", "off", "ask"));
+  const task = issue("Open a pull request");
+  await describe(task, { columns: [{ part: "vercel", column: "reads" }] });
+  await set(muse, tasks("allow", "allow"), columnsOf("vercel", "allow", "off"));
+  await set(claude, columnsOf("vercel", "allow", "off"));
+  ok(await take(muse, task));
+  ok(
+    await giveBack(muse, "No GitHub.", {
+      missing: "writes:github, reads:vercel",
+    }),
+  );
+  ok(
+    await app.callTool(laptop, "cli", TAKE, { task: task.identifier, ...YES }),
+  );
+  ok(
+    await app.callTool(laptop, "cli", GIVE_BACK, {
+      task: task.identifier,
+      report: "It needs a merge.",
+      missing: "github_merge_pr, writes:github",
+      ...YES,
+    }),
+  );
+  await database.query(
+    "update tasks set tries_from = now() + interval '1 hour'",
+  );
+  // Claude may take tasks, and no longer write in GitHub.
+  await set(muse, tasks("allow", "off"));
+  await set(claude, columnsOf("github", "off", "off"));
+  const { cantMove } = await workNow();
+  expect(cantMove).toMatchObject([
+    {
+      task: task.identifier,
+      stuck: {
+        why: "no agent",
+        needs: [
+          // The first one that said it, and what the owner gave it from the start is nobody's.
+          { need: "reads in Vercel", by: { agentId: muse } },
+          { need: "writes in GitHub", by: { agentId: muse } },
+          {
+            need: "the tool github_merge_pr",
+            by: { machineId: laptop.machineId },
+          },
+        ],
+      },
+    },
+  ]);
 });

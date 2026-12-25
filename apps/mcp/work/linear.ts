@@ -55,6 +55,10 @@ export const putBack = move("started", "unstarted");
 export const complete = move("started", "completed");
 /** The owner dropped it. */
 export const drop = move("unstarted", "canceled");
+/** The owner dropped a task that waited for their yes, wherever it was. False when it isn't in that kind of state any more. */
+export const cancel = (userId: string, id: string, from: StateType) =>
+  moveTask(connection(userId), id, { from, to: "canceled" });
+
 /** The owner said yes to a task that an agent added. */
 export const makeReady = move("backlog", "unstarted");
 

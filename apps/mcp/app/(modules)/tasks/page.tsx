@@ -8,12 +8,17 @@ import { TASKS } from "../../../frame/modules";
 import { countWaiting } from "../../../inbox/count";
 import { showInNavigation } from "../../../work/count";
 import { lookAtWork } from "../../../work/overview";
-import { TasksView } from "./view";
+import { dropTask, sayYesTo } from "./actions";
+import { notSavedIn, TasksView } from "./view";
 
 export const metadata = { title: "Tasks" };
 
+interface Props {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
 /** The whole of the work: whether anything needs the owner, and whether it moves. */
-export default async function Tasks() {
+export default async function Tasks({ searchParams }: Props) {
   const now = new Date();
   // Said before anything is waited for, so the navigation next to this page
   // shows the number that this look finds.
@@ -38,7 +43,11 @@ export default async function Tasks() {
       <PageHeader title="Tasks" />
       <TasksView
         overview={overview}
-        around={{ waiting, names, timeZone, now }}
+        around={{
+          ...{ waiting, names, timeZone, now },
+          press: { yes: sayYesTo, drop: dropTask },
+          notSaved: notSavedIn((await searchParams).notSaved),
+        }}
       />
     </>
   );
