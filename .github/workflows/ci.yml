@@ -4,7 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
-    # The site saves a spec with a commit of its own, and nothing here needs one.
+    # The site itself commits a spec when the owner says yes to a change, or
+    # when an agent may. That needs no tests and no deploy, and each run costs
+    # minutes. The next pull request checks it with everything else.
     paths-ignore: ["docs/specs/**"]
 
 # One run at a time on main, so deploys and release numbers stay in order.
