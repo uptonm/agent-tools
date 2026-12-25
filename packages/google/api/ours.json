@@ -209,7 +209,7 @@
   },
   {
     "method": "POST",
-    "path": "/v1/documents/{documentId}:batchUpdate",
+    "path": "/v1/documents/{documentId}/batchUpdate",
     "tools": ["google_drive_append_to_doc", "google_drive_replace_in_doc"]
   },
   {
@@ -219,7 +219,7 @@
   },
   {
     "method": "POST",
-    "path": "/v4/spreadsheets/{spreadsheetId}/values/{range}:append",
+    "path": "/v4/spreadsheets/{spreadsheetId}/values/{range}/append",
     "tools": ["google_drive_append_rows"]
   },
   {

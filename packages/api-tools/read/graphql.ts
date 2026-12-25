@@ -376,7 +376,7 @@ function inputOf(
     required: arg.required,
     description: arg.description,
     secret: isSecretName(arg.name),
-    ...(choices?.length && { choices }),
+    ...(type === "string" && choices?.length && { choices }),
     ...(type === "array" && { items: inputType(types, inner) }),
   };
 }
