@@ -19,14 +19,14 @@ All in `apps/mcp`, except where it says `packages`.
 
 ### Shared, built once and first
 
-| Module        | Its one job                                                                     | Used by                                                                       | May import                     |
-| ------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
-| `clock`       | Looks every 15 minutes, and runs each job that's due, once                      | Schedules, triggers, claims, files, notes, today's daily clean-up             | nothing                        |
-| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since | Approvals, decisions                                                          | nothing                        |
-| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed    | Specs, skills, rules, artifacts                                               | nothing                        |
-| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once      | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`, `clock`              |
-| `inbox`       | Puts everything that waits for Mike in one order, and counts it                 | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
-| `suggestions` | Holds a suggested change to a text, and knows whether it still fits             | Specs, skills, rules                                                          | `decisions`, `texts`           |
+| Module        | Its one job                                                                              | Used by                                                                       | May import                     |
+| ------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------ |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                               | Schedules, triggers, claims, files, notes, today's daily clean-up             | nothing                        |
+| `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since          | Approvals, decisions                                                          | nothing                        |
+| `texts`       | Splits a text at its headings, shows it safely, marks the words that changed             | Specs, skills, rules, artifacts                                               | nothing                        |
+| `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once               | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`, `clock`              |
+| `inbox`       | Puts everything that waits for Mike in one order, and counts it                          | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
+| `suggestions` | Holds a suggested change to a text, and knows whether it still fits                      | Specs, skills, rules                                                          | `decisions`, `texts`           |
 | `wake`        | Starts an agent, writes to it or stops it. As many at once as Mike set, the rest in line | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
 
 ### For the parts
