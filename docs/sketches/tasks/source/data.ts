@@ -15,7 +15,7 @@ export const STEPS = [
 export const MODELS = [
   { name: "Claude Opus 5.6", by: "Claude" },
   { name: "Claude Sonnet 5.6", by: "Claude" },
-  { name: "GPT-5.3 Codex", by: "Codex" },
+  { name: "GPT-6.2 Sol", by: "Codex" },
 ] as const;
 
 export const DEFAULT_MODEL = MODELS[0].name;

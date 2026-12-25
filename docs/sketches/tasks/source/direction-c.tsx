@@ -1,186 +1,200 @@
-import { Button, Icon, ListRow } from "@agent-tools/design-kit";
-import { Fragment, useState } from "react";
+import { Icon, SearchField } from "@agent-tools/design-kit";
+import { useState } from "react";
+import { isEpic, needsYou, type Project, type Task, tasksOf } from "./data";
+import { doneOf, Name } from "./parts";
+import { blockedBy, board, jump, kindOf, stateOf } from "./queue";
 import {
-  delegate,
-  type Epic,
-  findTask,
-  isEpic,
-  needsYou,
-  type Project,
-  projects,
-  type Task,
-} from "./data";
-import { AutomaticPopover } from "./direction-b";
-import { NeedsYou } from "./live";
-import { TaskBelow } from "./open-task";
-import {
-  count,
-  doneOf,
-  EpicRow,
-  Folded,
-  MiniProgress,
-  Name,
-  openOf,
-  TaskRow,
-} from "./parts";
-import { QueueSettings } from "./settings";
-import { Shell } from "./shell";
+  Below,
+  Checks,
+  Chip,
+  IdLink,
+  Mark,
+  Needs,
+  NextUp,
+  Now,
+  Page,
+  Places,
+  type Press,
+  Ring,
+} from "./ui";
 
-/** The stages that an epic's tasks go through, in the order of the list. */
-const STAGES: { name: string; has: (task: Task) => boolean }[] = [
-  { name: "Waits for you", has: ({ standing }) => standing.is === "you" },
-  { name: "Under way", has: ({ standing }) => standing.is === "works" },
-  { name: "In line", has: ({ standing }) => standing.is === "line" },
-  { name: "After others", has: ({ standing }) => standing.is === "waits" },
-  { name: "Not delegated", has: ({ standing }) => standing.is === "open" },
-  { name: "Ideas", has: ({ standing }) => standing.is === "idea" },
-];
-
-/** The same, from left to right: where this epic's tasks are now. */
-function Flow({ epic }: { epic: Epic }) {
-  const of = (...kinds: string[]) =>
-    epic.tasks.filter(({ standing }) => kinds.includes(standing.is)).length;
-  const stages = [
-    { name: "not delegated", n: of("open") },
-    { name: "wait", n: of("line", "waits") },
-    { name: "under way", n: of("works") },
-    { name: "for you", n: of("you"), you: true },
-    { name: "done", n: of("done") },
-  ].filter(({ n }) => n > 0);
+/** Something only the owner can move on: its text one press away, and the press. */
+function Decision({
+  all,
+  task,
+  picked,
+  onPick,
+  onNow,
+}: Press & { all: Project[]; task: Task }) {
   return (
-    <div className="sk-flow">
-      {stages.map(({ name, n, you }, index) => (
-        <Fragment key={name}>
-          {index > 0 && <Icon name="arrow-right" size={12} />}
-          <span className={you ? "stage you" : "stage"}>
-            <b>{n}</b> {name}
-          </span>
-        </Fragment>
+    // biome-ignore lint/a11y/noStaticElementInteractions: a sketch.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the same.
+    <article
+      className="q-decide"
+      onClick={(event) => {
+        if (!(event.target as Element).closest("button, a, .ls-pop, .q-below")) {
+          onPick(task.id);
+        }
+      }}
+    >
+      <div className="what">
+        <Chip kind={kindOf(task)} isSmall />
+        <IdLink id={task.id} />
+        <Name text={task.title} />
+      </div>
+      <div className="why">
+        <span>{stateOf(all, task)}</span>
+        <Now all={all} task={task} onPress={() => onNow(task.id)} />
+      </div>
+      {picked === task.id && (
+        <Below all={all} task={task} onNow={() => onNow(task.id)} />
+      )}
+    </article>
+  );
+}
+
+/** One small line of the map: a ring, and as little else as tells it apart. */
+const Leaf = ({ all, task }: { all: Project[]; task: Task }) => (
+  <div className="q-short leaf">
+    <Mark task={task} />
+    <Chip kind={kindOf(task)} isSmall />
+    <IdLink id={task.id} />
+    <span className="t" title={`${task.title}. ${stateOf(all, task)}`}>
+      <Name text={task.title} />
+    </span>
+  </div>
+);
+
+/** Every project and epic as a ring, opening to what's left in it. */
+function Map_({ all }: { all: Project[] }) {
+  const [open, setOpen] = useState<string[]>(["Agent Tools: Security"]);
+  const toggle = (key: string) =>
+    setOpen((before) =>
+      before.includes(key)
+        ? before.filter((one) => one !== key)
+        : [...before, key],
+    );
+  const left = (task: Task) => task.standing.is !== "done";
+  return (
+    <div className="q-map">
+      {all.map(({ name, done, total, items }) => (
+        <section key={name}>
+          <button type="button" onClick={() => toggle(name)}>
+            <Ring done={done} total={total} />
+            <Chip kind="Project" isSmall />
+            <span className="t">
+              <Name text={name.replace("Agent Tools: ", "")} />
+            </span>
+            <small>
+              {done}/{total}
+            </small>
+            <Icon
+              name={open.includes(name) ? "chevron-down" : "chevron-right"}
+              size={14}
+            />
+          </button>
+          {open.includes(name) &&
+            items.map((item) =>
+              isEpic(item) ? (
+                <div key={item.id} className="epic">
+                  <div className="head">
+                    <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
+                    <Chip kind="Epic" isSmall />
+                    <IdLink id={item.id} />
+                    <button type="button" onClick={() => toggle(item.id)}>
+                    <span className="t" title={item.title}>
+                      <Name text={item.title} />
+                    </span>
+                    <small>
+                      {doneOf(item.tasks)}/{item.tasks.length}
+                    </small>
+                    <Icon
+                      name={
+                        open.includes(item.id)
+                          ? "chevron-down"
+                          : "chevron-right"
+                      }
+                      size={14}
+                    />
+                    </button>
+                  </div>
+                  {open.includes(item.id) &&
+                    item.tasks
+                      .filter(left)
+                      .map((task) => (
+                        <Leaf key={task.id} all={all} task={task} />
+                      ))}
+                </div>
+              ) : (
+                left(item) && <Leaf key={item.id} all={all} task={item} />
+              ),
+            )}
+        </section>
       ))}
     </div>
   );
 }
 
-const openCount = ({ total, done, ideas = 0 }: Project) => total - done - ideas;
-
 /**
- * Direction C: one project at a time. Its epics are lists in the order in which
- * their tasks move, with the workers in the rows.
+ * Direction C: three cards side by side, by who has the ball. Yours to decide,
+ * the machines' to do, and the map of everything.
  */
 export function DirectionC() {
-  const [all, setAll] = useState(() => projects("running"));
-  const [at, setAt] = useState("Agent Tools: Connectors");
-  const [picked, setPicked] = useState<string | undefined>();
-  const [hasSettings, setSettings] = useState(false);
-  const project = all.find(({ name }) => name === at) ?? all[0];
-  if (!project) return null;
-  const press = (ids: string[]) => setAll((before) => delegate(before, ids));
-  const row = (task: Task) => (
-    <div key={task.id}>
-      <TaskRow
-        task={task}
-        level={0}
-        isWide
-        isPicked={picked === task.id}
-        onPick={() => setPicked(picked === task.id ? undefined : task.id)}
-        onDelegate={() => press([task.id])}
-      />
-      {picked === task.id && findTask(all, task.id) && (
-        <TaskBelow
-          task={task}
-          level={0}
-          projects={all}
-          onDelegate={() => press([task.id])}
-        />
-      )}
-    </div>
+  const [all, setAll] = useState(() => board("running"));
+  const [picked, setPicked] = useState<string>();
+  const press: Press = {
+    picked,
+    onPick: (id) => setPicked(picked === id ? undefined : id),
+    onNow: (id) => {
+      setAll((before) => jump(before, id));
+      setPicked(undefined);
+    },
+  };
+  const tasks = tasksOf(all);
+  const approve = tasks.filter(
+    (task) => task.standing.is === "open" && !blockedBy(all, task),
+  );
+  const ideas = tasks.filter((task) => kindOf(task) === "Idea");
+  const list = (title: string, found: Task[]) => (
+    <section className="q-block">
+      <h2>
+        {title} <small>{found.length}</small>
+      </h2>
+      {found.map((task) => (
+        <Decision key={task.id} all={all} task={task} {...press} />
+      ))}
+    </section>
   );
   return (
-    <Shell
-      waiting={needsYou(all).length}
-      actions={
-        <Button size="sm" icon="sliders" onClick={() => setSettings(true)}>
-          Queue settings
-        </Button>
-      }
-    >
-      <div className="sk-c">
-        <nav className="sk-projects" aria-label="Projects">
-          {all.map((each) => {
-            const yours = needsYou([each]).length;
-            return (
-              <ListRow
-                key={each.name}
-                selected={each.name === at}
-                onClick={() => setAt(each.name)}
-                title={<Name text={each.name.replace("Agent Tools: ", "")} />}
-                trail={
-                  <>
-                    {(each.automatic ||
-                      each.items.some(
-                        (item) => isEpic(item) && item.automatic,
-                      )) && <Icon name="zap" size={12} label="Automatic" />}
-                    {yours > 0 && (
-                      <span className="sk-you">{yours} for you</span>
-                    )}
-                    <span className="sk-quiet">{openCount(each)}</span>
-                  </>
-                }
-              />
-            );
-          })}
-        </nav>
-        <div className="sk-epics">
-          <NeedsYou projects={all} />
-          <div className="sk-epics-head">
-            <h2>{project.name}</h2>
-            <span className="sk-quiet">{project.repo}</span>
-            <span className="ls-grow" />
-            <MiniProgress done={project.done} total={project.total} />
-          </div>
-          {project.items.filter(isEpic).map((epic) =>
-            epic.standing.is === "idea" ? null : (
-              <section key={epic.id} className="sk-block ls-card flush">
-                <EpicRow
-                  epic={epic}
-                  level={0}
-                  isOpen
-                  hasSum={false}
-                  mark={epic.automatic ? <AutomaticPopover /> : undefined}
-                  onDelegate={() => press(openOf(epic.tasks).map((t) => t.id))}
-                />
-                <Flow epic={epic} />
-                {STAGES.map(({ name, has }) => {
-                  const tasks = epic.tasks.filter(has);
-                  return tasks.length === 0 ? null : (
-                    <div key={name}>
-                      <div className="sk-stage-name">{name}</div>
-                      {tasks.map(row)}
-                    </div>
-                  );
-                })}
-                {doneOf(epic.tasks) > 0 && (
-                  <Folded level={0}>{doneOf(epic.tasks)} done</Folded>
-                )}
-              </section>
-            ),
-          )}
-          {project.items.some(
-            (item) => !isEpic(item) || item.standing.is === "idea",
-          ) && (
-            <section className="sk-block ls-card flush">
-              <div className="sk-stage-name">Not in an epic</div>
-              {project.items
-                .filter((item) => !isEpic(item) || item.standing.is === "idea")
-                .map(row)}
-              <Folded level={0}>
-                {count(project.done, "task", "tasks")} done in this project
-              </Folded>
-            </section>
-          )}
+    <Page all={all}>
+      <div className="q-c">
+        <div className="q-card yours">
+          <header>
+            <h1>Your move</h1>
+            <small>
+              {needsYou(all).length + approve.length + ideas.length}
+            </small>
+          </header>
+          <Needs all={all} />
+          {list("Waiting for your yes", approve)}
+          {list("Ideas you could spike", ideas)}
+        </div>
+        <div className="q-card machines">
+          <header>
+            <h1>In motion</h1>
+          </header>
+          <Places all={all} />
+          <Checks all={all} />
+          <NextUp all={all} />
+        </div>
+        <div className="q-card map">
+          <header>
+            <h1>Everything</h1>
+          </header>
+          <SearchField placeholder="Find a task" kbd="/" />
+          <Map_ all={all} />
         </div>
       </div>
-      {hasSettings && <QueueSettings onClose={() => setSettings(false)} />}
-    </Shell>
+    </Page>
   );
 }

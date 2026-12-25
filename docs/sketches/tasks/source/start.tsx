@@ -7,18 +7,18 @@ export const PAGES = [
     pages: [
       {
         path: "/a",
-        name: "A. The list, with a live strip on top",
-        says: "One list over the whole width. A task's text opens in a panel at the side.",
+        name: "A. The river",
+        says: "One column, top to bottom, by where work is in its life.",
       },
       {
         path: "/b",
-        name: "B. The list and what happens now, side by side",
-        says: "Both stay. A task's text opens right below its row.",
+        name: "B. The tree and what happens now, side by side",
+        says: "Projects, epics and tasks, one line each.",
       },
       {
         path: "/c",
-        name: "C. The list, one project at a time, epic by epic",
-        says: "Each epic shows its tasks in the order they start, with the workers in it.",
+        name: "C. Three cards: your move, in motion, everything",
+        says: "Sorted by who has the ball.",
       },
     ],
   },
@@ -28,22 +28,12 @@ export const PAGES = [
       {
         path: "/b/task",
         name: "A task, open",
-        says: "Its text, and the press to delegate it.",
+        says: "Its text, and what the press on it means.",
       },
       {
         path: "/b/menu",
         name: "Another model, this once",
         says: "The small menu beside the press.",
-      },
-      {
-        path: "/b/before",
-        name: "An epic, before its swarm",
-        says: "What one press would start, and in which order.",
-      },
-      {
-        path: "/b/running",
-        name: "An epic, while its swarm runs",
-        says: "Which work, which wait and for what, which are done.",
       },
       {
         path: "/b/automatic",

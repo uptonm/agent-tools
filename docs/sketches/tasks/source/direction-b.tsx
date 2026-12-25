@@ -1,135 +1,193 @@
 import {
   Button,
   EmptyState,
-  Popover,
+  Icon,
   SearchField,
-  Switch,
   Tabs,
 } from "@agent-tools/design-kit";
 import { useState } from "react";
+import { COUNTS, type Epic, isEpic, type Project, type Task } from "./data";
+import { doneOf, Name } from "./parts";
+import { board, jump, kindOf } from "./queue";
 import {
-  COUNTS,
-  delegate,
-  isEpic,
-  needsYou,
-  type Project,
-  projects,
-} from "./data";
-import { NeedsYou, Next, UnderWay } from "./live";
-import { TaskBelow } from "./open-task";
-import { SettingsBody } from "./settings";
-import { Shell } from "./shell";
-import { Tree } from "./tree";
+  AutomaticPopover,
+  Checks,
+  Chip,
+  IdLink,
+  Line,
+  Needs,
+  NextUp,
+  Page,
+  Places,
+  type Press,
+  Ring,
+} from "./ui";
 
 export type Scene =
   | "live"
   | "task"
   | "menu"
-  | "before"
-  | "running"
   | "automatic"
   | "settings"
   | "empty";
 
-const SECURITY = "Agent Tools: Security";
-const CONNECTORS = "Agent Tools: Connectors";
+type Which = "open" | "ideas" | "done" | "all";
 
-/** Which projects and epics a picture has open. */
-function shown(scene: Scene): Project[] {
-  const all = projects(scene === "before" ? "before" : "running");
-  const shut = (name: string, isShut: boolean) => {
-    for (const project of all) {
-      if (project.name === name) project.isShut = isShut;
-      for (const item of project.items) {
-        if (isEpic(item) && item.id === name) item.isShut = isShut;
-      }
-    }
+const shows = (which: Which, task: Task) =>
+  which === "all" ||
+  (which === "done"
+    ? task.standing.is === "done"
+    : which === "ideas"
+      ? kindOf(task) === "Idea"
+      : task.standing.is !== "done");
+
+/** A project as a panel of its own, with its epics and tasks in it. */
+function Group({
+  all,
+  project,
+  which,
+  scene,
+  ...press
+}: Press & {
+  all: Project[];
+  project: Project;
+  which: Which;
+  scene: Scene;
+}) {
+  const { name, repo, total, done, ideas = 0, items } = project;
+  const [isShut, setShut] = useState(Boolean(project.isShut));
+  const [shutEpics, setShutEpics] = useState<string[]>([]);
+  const listedDone = items
+    .flatMap((item) => (isEpic(item) ? item.tasks : [item]))
+    .filter(({ standing }) => standing.is === "done").length;
+  const moreDone = done - listedDone;
+  const open = total - done - ideas;
+
+  const epic = (item: Epic) => {
+    const tasks = item.tasks.filter((task) => shows(which, task));
+    if (tasks.length === 0) return null;
+    const isOpen = !shutEpics.includes(item.id);
+    return (
+      <div key={item.id}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
+        <div
+          className="q-line epic"
+          style={{ paddingLeft: 12 }}
+          onClick={(event) => {
+            if ((event.target as Element).closest("button, a, .ls-pop")) return;
+            setShutEpics((before) =>
+              isOpen
+                ? [...before, item.id]
+                : before.filter((id) => id !== item.id),
+            );
+          }}
+        >
+          <span className="q-caret">
+            <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} />
+          </span>
+          <Ring done={doneOf(item.tasks)} total={item.tasks.length} />
+          <Chip kind="Epic" />
+          <IdLink id={item.id} />
+          <span className="q-title">
+            <Name text={item.title} />
+            {item.automatic && (
+              <AutomaticPopover isOpen={scene === "automatic"} />
+            )}
+          </span>
+          <span className="q-state">
+            {doneOf(item.tasks)} of {item.tasks.length} done
+          </span>
+        </div>
+        {isOpen &&
+          tasks.map((task) => (
+            <Line key={task.id} all={all} task={task} level={1} {...press} />
+          ))}
+      </div>
+    );
   };
-  if (scene === "before" || scene === "running") shut(SECURITY, true);
-  if (scene === "task" || scene === "menu" || scene === "automatic")
-    shut("UPT-300", true);
-  if (scene === "empty") return [];
-  return all;
+
+  const rows = items.map((item) =>
+    isEpic(item) ? (
+      epic(item)
+    ) : shows(which, item) ? (
+      <Line key={item.id} all={all} task={item} {...press} />
+    ) : null,
+  );
+  if (which === "ideas" && ideas === 0) return null;
+
+  return (
+    <section className="q-group">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a sketch. */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the same. */}
+      <header
+        onClick={(event) => {
+          if (!(event.target as Element).closest("button")) setShut(!isShut);
+        }}
+      >
+        <span className="q-caret">
+          <Icon name={isShut ? "chevron-right" : "chevron-down"} size={14} />
+        </span>
+        <Ring done={done} total={total} />
+        <Chip kind="Project" />
+        <Name text={name} />
+        <span className="count">
+          {done} of {total} done
+          {open > 0 && ` · ${open} open`}
+          {ideas > 0 && ` · ${ideas} ${ideas === 1 ? "idea" : "ideas"}`}
+        </span>
+        {!repo && (
+          <Button size="sm" icon="branch">
+            Pick its repo
+          </Button>
+        )}
+      </header>
+      {!isShut && items.length > 0 && (
+        <div className="rows">
+          {rows}
+          {(which === "done" || which === "all") && moreDone > 0 && (
+            <p className="q-more">{moreDone} more done</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
-/** What "Automatic" means, where it's switched. */
-export const AutomaticPopover = ({ isOpen }: { isOpen?: boolean }) => (
-  <span className="sk-auto">
-    <Popover
-      defaultOpen={isOpen}
-      width={328}
-      label="Automatic"
-      trigger={
-        <Button size="sm" icon="zap">
-          Automatic
-        </Button>
-      }
-    >
-      <Switch
-        end
-        defaultChecked
-        label="Pick up new tasks by itself"
-        help="Every new task in this epic starts without your press, whoever wrote it. Nothing of it is merged before you've read it."
-      />
-      <p className="ls-help sk-since">
-        On since Dec 12. 14 tasks started by themselves, and 12 of them are
-        merged.
-      </p>
-    </Popover>
-  </span>
-);
-
 /**
- * Direction B: two columns that both stay. All tasks on the left, and what
- * needs you, what's under way and what's next on the right. A task's text
- * opens right below its row.
+ * Direction B: all tasks as a tree on the left, one line each, and what needs
+ * you, who works and what's next on the right.
  */
 export function DirectionB({ scene }: { scene: Scene }) {
-  const [all, setAll] = useState(() => shown(scene));
+  const [all, setAll] = useState(() =>
+    scene === "empty" ? [] : board("running"),
+  );
   const [picked, setPicked] = useState<string | undefined>(
     { task: "UPT-344", menu: "UPT-344" }[scene as string],
   );
-  const [hasSettings, setSettings] = useState(scene === "settings");
-  const press = (ids: string[]) => {
-    setAll((before) => delegate(before, ids));
-    setPicked(undefined);
+  const [which, setWhich] = useState<Which>("open");
+  const press: Press = {
+    picked,
+    onPick: (id) => setPicked(picked === id ? undefined : id),
+    onNow: (id) => {
+      setAll((before) => jump(before, id));
+      setPicked(undefined);
+    },
   };
   return (
-    <Shell
-      waiting={needsYou(all).length}
-      corner={
-        <Button
-          size="sm"
-          icon="sliders"
-          aria-expanded={hasSettings}
-          onClick={() => setSettings((isOpen) => !isOpen)}
-        >
-          Queue settings
-        </Button>
-      }
-      isUncovered={hasSettings}
-      under={
-        <>
-          <div className="top">
-            <h2>Queue settings</h2>
-          </div>
-          <div className="scroll">
-            <SettingsBody />
-          </div>
-        </>
-      }
-    >
-      <div className="sk-b">
-        <div className="sk-list">
-          <div className="sk-bar">
+    <Page all={all} isOpen={scene === "settings"}>
+      <div className="q-b">
+        <div className="q-list">
+          <div className="q-bar">
             <Tabs
               label="Which tasks"
-              items={[
-                { id: "open", label: "Open", count: COUNTS.open },
-                { id: "ideas", label: "Ideas", count: COUNTS.ideas },
-                { id: "done", label: "Done", count: COUNTS.done },
-                { id: "all", label: "All", count: COUNTS.all },
-              ].map((tab) => (scene === "empty" ? { ...tab, count: 0 } : tab))}
+              value={which}
+              onChange={(id: string) => setWhich(id as Which)}
+              items={(["open", "ideas", "done", "all"] as const).map((id) => ({
+                id,
+                label: `${id[0]?.toUpperCase()}${id.slice(1)}`,
+                count: scene === "empty" ? 0 : COUNTS[id],
+              }))}
             />
             <span className="ls-grow" />
             <SearchField placeholder="Find a task" kbd="/" />
@@ -145,36 +203,28 @@ export function DirectionB({ scene }: { scene: Scene }) {
               }
             >
               Every project in your Linear shows up here, with its epics and
-              tasks. You delegate one with a press, and watch it on the right.
+              tasks.
             </EmptyState>
           ) : (
-            <Tree
-              projects={all}
-              picked={picked}
-              onPick={(id) => setPicked(picked === id ? undefined : id)}
-              mainEpic={scene === "before" ? "UPT-300" : undefined}
-              marks={{
-                "UPT-341": <AutomaticPopover isOpen={scene === "automatic"} />,
-              }}
-              onDelegate={press}
-              below={(task) => (
-                <TaskBelow
-                  task={task}
-                  level={2}
-                  projects={all}
-                  hasMenuOpen={scene === "menu"}
-                  onDelegate={() => press([task.id])}
-                />
-              )}
-            />
+            all.map((project) => (
+              <Group
+                key={project.name}
+                all={all}
+                project={project}
+                which={which}
+                scene={scene}
+                {...press}
+              />
+            ))
           )}
         </div>
-        <aside className="sk-now" aria-label="Now">
-          <NeedsYou projects={all} />
-          <UnderWay projects={all} />
-          <Next projects={all} />
+        <aside className="q-now" aria-label="Now">
+          <Needs all={all} />
+          <Places all={all} />
+          <Checks all={all} />
+          <NextUp all={all} />
         </aside>
       </div>
-    </Shell>
+    </Page>
   );
 }

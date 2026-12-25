@@ -808,52 +808,7 @@
   padding: var(--space-4) var(--space-8) var(--space-24);
 }
 
-/* The card's own content reflows when it gets narrow. */
-.sk-b {
-  container-type: inline-size;
-}
-
-@container (width < 900px) {
-  .sk-list {
-    grid-column: 1;
-  }
-
-  .sk-bar {
-    flex-wrap: wrap;
-    padding-block: var(--space-8);
-  }
-
-  .sk-row .ls-lrow,
-  .sk-project {
-    flex-wrap: wrap;
-    padding-block: var(--space-4);
-  }
-
-  /* The title keeps the first line, and what stands after it takes the next. */
-  .sk-row .ls-lrow > .main {
-    flex-basis: calc(100% - 120px);
-  }
-
-  .sk-row .ls-lrow .t,
-  .sk-row .ls-lrow .t .own-name {
-    white-space: normal;
-  }
-
-  .sk-row .ls-lrow > .trail {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    margin-left: auto;
-  }
-
-  .sk-open {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/*
- * Over the card's header while it's closed, and over the settings while it's
- * open. The same place both times.
- */
+/* Over the card's header while it's closed, over the settings while it's open. */
 .sk-corner {
   position: absolute;
   top: var(--space-8);
@@ -864,34 +819,783 @@
   height: var(--bar);
 }
 
-/* Nothing in a narrower card is cut off. */
-.sk-step {
+/* Under the button's row, which the settings share. */
+.sk-under > .scroll {
+  margin-top: 52px;
+}
+
+.q-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border-radius: var(--radius-12);
+  background: var(--bg-panel);
+}
+
+.q-pick .head {
+  display: flex;
+  align-items: center;
+}
+
+.q-pick .head span {
+  flex: 1;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-pick .selects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: var(--space-4);
+}
+
+.q-pick .selects > :last-child {
+  grid-column: 1 / -1;
+}
+
+/* Scrollbars in the kit's colors, everywhere. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* What a thing is: a chip tinted whole, in its own color. */
+.q-chip {
+  --c: var(--info);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: 74px;
+  height: 20px;
+  border: var(--hairline) solid color-mix(in srgb, var(--c) 55%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--c) 20%, var(--bg-base));
+  color: var(--c);
+  font: var(--text-micro);
+}
+
+.q-chip .ls-icon {
+  color: inherit;
+}
+
+.q-chip.idea {
+  --c: var(--violet);
+}
+
+.q-chip.spike {
+  --c: var(--teal);
+}
+
+.q-chip.epic {
+  --c: var(--orange);
+}
+
+.q-chip.project {
+  --c: var(--warning);
+}
+
+/* The most common one is the quietest. */
+.q-chip.task {
+  border-color: color-mix(in srgb, var(--info) 25%, transparent);
+  background: color-mix(in srgb, var(--info) 8%, var(--bg-base));
+  color: color-mix(in srgb, var(--info) 55%, var(--text-muted));
+}
+
+.q-chip.small {
+  width: 22px;
+}
+
+.q-chip.small .word {
+  display: none;
+}
+
+.q-ring {
+  flex: none;
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.q-ring .track {
+  stroke: color-mix(in srgb, var(--success) 25%, transparent);
+}
+
+.q-ring .arc {
+  stroke: var(--success);
+}
+
+.q-mark {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+}
+
+.q-id {
+  flex: none;
+  color: var(--text-muted);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.q-id:hover {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+/* One line a task. A long title wraps, and nothing is cut. */
+.q-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 36px;
+  padding: var(--space-4) var(--space-8);
+  border-top: var(--hairline) solid var(--border);
+  font: var(--text-ui);
+  cursor: default;
+}
+
+.q-line:hover {
+  background: var(--bg-hover);
+}
+
+.q-line.picked {
+  background: var(--bg-selected);
+}
+
+.q-line.you {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.q-line.epic {
+  font: var(--text-ui-strong);
+}
+
+.q-caret {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  color: var(--text-muted);
+}
+
+.q-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.q-title .own-name {
+  margin-right: var(--space-8);
+  white-space: normal;
+}
+
+.q-title .sk-auto {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.q-sub {
+  display: block;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-state,
+.q-crumb {
+  flex: none;
+  color: var(--text-muted);
+  font: var(--text-caption);
+  white-space: nowrap;
+}
+
+.q-state.you {
+  color: var(--accent);
+}
+
+.q-crumb {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.q-act {
+  display: inline-flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 132px;
+}
+
+.q-act:empty {
+  min-width: 132px;
+}
+
+.q-narrow {
+  display: none;
+}
+
+.q-group {
+  overflow: visible;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--bg-panel);
+}
+
+.q-group > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  min-height: 40px;
+  padding: var(--space-4) var(--space-12);
+  font: var(--text-ui-strong);
+}
+
+.q-group .count {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-more {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  border-top: var(--hairline) solid var(--border);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-below {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12) var(--space-12) 56px;
+}
+
+.q-below .yes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.q-below .yes p {
+  flex: 1;
+  margin: 0;
+}
+
+/* What waits for the owner. */
+.q-needs {
+  padding: var(--space-8);
+  border: var(--hairline) solid var(--accent);
+  border-radius: var(--radius-12);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-base));
+}
+
+.q-needs h2 {
+  margin: 0 var(--space-4) var(--space-8);
+  font: var(--text-ui-strong);
+}
+
+.q-needs .cards {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.q-needs article,
+.q-places article,
+.q-decide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-8);
+  background: var(--bg-panel);
+  font: var(--text-ui);
+}
+
+.q-needs .what,
+.q-places .what,
+.q-decide .what {
+  line-height: 20px;
+}
+
+.q-needs .what > *,
+.q-places .what > *,
+.q-decide .what > * {
+  margin-right: var(--space-4);
+  vertical-align: middle;
+}
+
+.q-needs .what .own-name,
+.q-places .what .own-name,
+.q-decide .what .own-name {
+  white-space: normal;
+  vertical-align: baseline;
+}
+
+.q-needs .why,
+.q-decide .why {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-needs .why p {
+  margin: 0;
+}
+
+.q-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.q-block h2,
+.q-stage h2 {
+  margin: 0;
+  font: var(--text-ui-strong);
+}
+
+.q-block h2 small,
+.q-stage h2 small,
+.q-card header small {
+  margin-left: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-places {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.q-places article {
+  border: var(--hairline) solid var(--border);
+}
+
+.q-places article.free {
+  border-style: dashed;
+  background: none;
+  color: var(--text-muted);
+}
+
+.q-places .who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-places .who .model {
+  color: var(--text);
+}
+
+.q-places .who button {
+  margin-left: auto;
+}
+
+/* A line that's only a pointer: cut with dots, and whole on hover. */
+.q-short {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 28px;
+  font: var(--text-ui);
+}
+
+.q-short .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-short .end {
+  flex: none;
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+/* Direction B: the tree, and the column that keeps its width. */
+.q-b {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  height: 100%;
+}
+
+.q-list,
+.q-now {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  overflow: auto;
+  padding: var(--space-12);
+}
+
+.q-list {
+  container-type: inline-size;
+}
+
+.q-list > *,
+.q-now > *,
+.river > *,
+.q-card > * {
+  flex: none;
+}
+
+.q-now {
+  border-left: var(--hairline) solid var(--border);
+}
+
+.q-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+/* Direction A: the river. */
+.q-a {
+  height: 100%;
+  overflow: auto;
+  container-type: inline-size;
+}
+
+.q-projects {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  padding: var(--space-8) var(--space-12);
+  border-bottom: var(--hairline) solid var(--border);
+  background: var(--bg-base);
+}
+
+.q-projects button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  height: 28px;
+  padding: 0 var(--space-12);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--bg-panel);
+  color: var(--text);
+  font: var(--text-caption);
+}
+
+.q-projects button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.q-projects small {
+  color: var(--text-muted);
+}
+
+.river {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  max-width: 940px;
+  margin: 0 auto;
+  padding: var(--space-20);
+}
+
+.river .q-needs .cards,
+.river .q-places {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.river .q-needs .why,
+.river .q-places article {
+  flex: 1;
+  justify-content: space-between;
+}
+
+/* The stages hang from one line, each with a dot in its color. */
+.q-stage {
+  position: relative;
+  padding-left: var(--space-24);
+  --c: var(--info);
+}
+
+.q-stage::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: -20px;
+  left: 6px;
+  width: 2px;
+  background: var(--border-strong);
+}
+
+.q-stage::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--c);
+}
+
+.q-stage.ideas {
+  --c: var(--violet);
+}
+
+.q-stage.spikes {
+  --c: var(--teal);
+}
+
+.q-stage.yes {
+  --c: var(--accent);
+}
+
+.q-stage.blocked {
+  --c: var(--warning);
+}
+
+.q-stage > p {
+  margin: 0 0 var(--space-8);
+}
+
+.q-stage .rows > .q-line:first-child {
+  border-top: 0;
+}
+
+/* Direction C: three cards, by who has the ball. */
+.q-c {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px minmax(0, 1fr);
+  gap: var(--space-12);
+  height: 100%;
+  padding: var(--space-12);
+}
+
+.q-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-12);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-12);
+  background: var(--bg-sidebar);
+}
+
+.q-card > header {
+  display: flex;
+  align-items: baseline;
+}
+
+.q-card h1 {
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.q-card.yours {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.q-decide .why {
+  min-height: 24px;
+}
+
+.q-decide .q-below {
+  padding: var(--space-4) 0 0;
+}
+
+.q-decide .q-below .yes {
   flex-wrap: wrap;
 }
 
-.sk-under .ls-trunc {
+.q-map,
+.q-map section,
+.q-map .epic {
+  display: flex;
+  flex-direction: column;
+}
+
+.q-map section {
+  padding: var(--space-4) 0;
+  border-top: var(--hairline) solid var(--border);
+}
+
+.q-map button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: var(--text-ui);
+  text-align: left;
+}
+
+.q-map button .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-map small {
+  color: var(--text-muted);
+  font: var(--text-caption);
+}
+
+.q-map .epic,
+.q-map section > .leaf {
+  margin-left: var(--space-16);
+}
+
+.q-map .epic > .leaf {
+  margin-left: var(--space-16);
+}
+
+/* With the settings open, C's two outer cards share one side. */
+.sk-shell.uncovered .q-c {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.sk-shell.uncovered .q-c > * {
+  grid-column: 1;
+}
+
+.sk-shell.uncovered .q-c > .machines {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+/* In a narrow list, a chip is its icon and the press is one too. */
+@container (width < 620px) {
+  .q-line .q-chip {
+    width: 22px;
+  }
+
+  .q-line .q-chip .word,
+  .q-line:not(.you, .idea, .epic) .q-state,
+  .q-crumb,
+  .q-wide {
+    display: none;
+  }
+
+  .q-narrow {
+    display: contents;
+  }
+
+  .q-act,
+  .q-act:empty {
+    min-width: 28px;
+  }
+
+  .q-line.you .q-act {
+    min-width: 0;
+  }
+}
+
+.sk-under .sk-settings section {
+  align-items: stretch;
+}
+
+.sk-under .sk-settings section > .ls-btn {
+  align-self: flex-start;
+}
+
+.q-bar > .ls-grow + * {
+  width: 220px;
+}
+
+/* A title stands right after its chip and number, and wraps under them. */
+.q-needs .what .own-name,
+.q-places .what .own-name,
+.q-decide .what .own-name {
+  display: inline;
+}
+
+.q-places .who .model {
+  white-space: nowrap;
+}
+
+.q-short.whole .t,
+.q-short.whole .own-name {
+  overflow: visible;
   white-space: normal;
 }
 
-/* As high as the page's own title, beside it. */
-.sk-under > .top {
-  height: var(--bar);
-  margin-top: var(--space-8);
+.q-projects {
+  flex-wrap: wrap;
 }
 
-/* A project's counts take a line of their own, under its name. */
-@container (width < 900px) {
-  .sk-project > .ls-grow {
+.q-crumb {
+  max-width: 220px;
+  white-space: normal;
+}
+
+.q-map .epic > .head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.q-map .epic > .head > button {
+  flex: 1;
+  min-width: 0;
+}
+
+@container (width < 620px) {
+  .q-line:not(.epic) .q-state {
+    display: none;
+  }
+
+  .q-line .q-act {
+    min-width: 28px;
+  }
+}
+
+/* A's rows answer to the river's own width, not the card's. */
+.river {
+  width: 100%;
+  container-type: inline-size;
+}
+
+.q-bar > * {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+/* On a small laptop with the settings open, the title takes its own line. */
+@container (width < 400px) {
+  .q-line {
+    flex-wrap: wrap;
+  }
+
+  .q-line .q-title {
+    order: 1;
     flex-basis: 100%;
   }
 
-  .sk-project > .ls-grow + * {
-    margin-left: calc(14px + var(--space-8));
+  .q-line .q-act {
+    margin-left: auto;
   }
-}
 
-.sk-under .sk-settings .line > .own-name {
-  min-width: 0;
-  overflow: visible;
-  white-space: normal;
+  .q-line.epic .q-state {
+    margin-left: auto;
+  }
 }
