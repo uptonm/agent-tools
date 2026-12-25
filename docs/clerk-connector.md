@@ -2,113 +2,168 @@
 
 For Claude and the threads that build it. What it does and what it refuses is in [the spec](specs/clerk.md), which counts when the two differ. **Not built yet.**
 
+This page has what's special about Clerk. How a tool is made from a service's own description, how thousands of them are shown and found, and what Mike sees when one asks, is in the spec for a tool for everything an API can do, on the branch `all-api-tools`. Where this page and that one say something about the same thing, that one counts, except for the lists here.
+
 What this says about Clerk comes from its public pages and the description of its Backend API, version `2026-11-18`, read on December 25, 2026. Nothing was tried with a key. Correct this page when something turns out differently.
 
-**Taking a call off the list of what must never exist needs Mike's yes,** and so does a thirteenth call that may exist. A pull request that changes either list says so in its first line.
+**Taking a call off a list of what doesn't exist needs Mike's yes.** So does a field that's left out, and a refusal. A pull request that changes one says so in its first line.
+
+## Two halves, two parts
+
+- **Each Clerk app has two halves,** Development and Production, with other users, settings and keys. A key only reaches its own half.
+- **They're two parts of one connector,** as Gmail and Drive are at Google: `clerk/development` and `clerk/production`. Each has its own row, its own Reads and Writes, and its own tools, such as `clerk_development_list_users` and `clerk_production_list_users`. So a setting for one never reaches the other, and connecting Production gives nobody anything.
+- **No tool takes the half as an input.** It's fixed in the tool, and the client refuses a key of the other half before it sends.
+
+| | Development | Production |
+| --- | --- | --- |
+| Standard, and the other presets | Off | Off |
+| Builder | Reads on Allow. Writes on Allow for the tools made by hand | Off |
+| Writes can be set to | Off, Ask, Allow | **Off and Ask.** There's no Allow |
+| `readsShow` | "test users" | "who signed up, with their addresses" |
+
+- **Tools made from Clerk's description start Off everywhere,** in Development too, as that other spec says.
+- **No Allow for a change in Production** has to be seen: the row shows two choices and not three. So what you see is still what happens. If the other spec has a way for this, use that one.
 
 ## The tasks
 
 Each is one pull request. "Add a connector" in [AGENTS.md](../AGENTS.md#add-a-connector) says what every connector needs, and that isn't repeated here.
 
-|     | Task                                                                  | Done when                                                                                                                             | After                   |
-| --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| 1   | **Connect Development,** with `clerk_list_users` and `clerk_get_user` | One field, which takes only a Development key. Both lists of calls with their test. The status, the setup page and the preset Builder |                         |
-| 2   | **`clerk_list_sign_ins` and `clerk_get_sign_in`**                     | A failed one says its step and Clerk's reason, also for an address that has no user. The answers say how far back they looked         | 1                       |
-| 3   | **Know who the owner is at Clerk,** and `clerk_delete_test_user`      | Every refusal about the owner holds, on Allow and from a machine                                                                      | 1                       |
-| 4   | **Connect Production**                                                | A second field. The Reads reach both halves. The refusals of a key. Nothing can delete there                                          | 2, 3, and the condition |
-| 5   | **The three tools for invitations**                                   | No link in any answer. The owner's addresses are refused                                                                              | 4                       |
+| | Task | Done when | After |
+| --- | --- | --- | --- |
+| 1 | **Connect Development,** with `list_users` and `get_user` | Both parts exist, and only Development has a field. It takes only a Development key. The lists below stand in the code with their test. The status, the setup page, Builder | |
+| 2 | **`list_sign_ins` and `get_sign_in`** | A failed one says its step and Clerk's reason, also for an address that has no user. The answers say how far back they looked | 1 |
+| 3 | **The owner stays out,** and `create_user`, `update_user`, `delete_user` | Every test under "The owner" holds, on Allow and from a machine. Only test addresses are taken | 1 |
+| 4 | **`create_sign_in`** | A runner opens a page behind a sign-in as a test user. The link isn't in Activity | 3 |
+| 5 | **The rest of Development,** from Clerk's description | Every call that isn't on a list has a tool. The tests of the lists, the owner and the answers run over all of them | 3, and the first service of the other spec |
+| 6 | **Connect Production,** with the four tools that look, `list_invitations`, `invite_user` and `revoke_invitation` | A second field. Off in every preset, no Allow for changes, careful words on each change | 2, 3, and the condition |
+| 7 | **The rest of Production,** from Clerk's description | As 5, with the longer list | 5, 6 |
 
-**The condition for 4 and 5:** on the live site, `requireOwner` refuses a session with `act` or `agt`, and the CLI has identities. Until then those two are blocked in Linear, so the queue doesn't start them.
+The names in the table go behind `clerk_development_` and `clerk_production_`.
 
-Tasks 1, 3, 4 and 5 decide who gets in or who may do what, or handle keys. So they get the deep security review, and tests that break them on purpose.
+**The condition for 6 and 7:** on the live site, `requireOwner` refuses a session with `act` or `agt`, and the CLI has identities. Before that, Off doesn't hold on a signed-in machine. Until then both are blocked in Linear, so the queue doesn't start them.
 
-## The calls that exist
+All but 2 decide who gets in or who may do what, or handle keys. So they get the deep security review, and tests that break them on purpose.
 
-Twelve, all at `https://api.clerk.com/v1`. That address is fixed and no setting. They stand in one list, `packages/clerk/calls.ts`, each with the half that it may go to. The client takes a call from that list and nothing else, and refuses before it sends.
+## What doesn't exist
 
-**Why so strict:** the site already has a Production key in its settings, so a second one gives little to somebody who breaks in. What's new is that agents call code that holds such a key. A mistake in that code is the danger.
+A path alone stands for every method, and for everything below it. With a method in front, it's that one call only.
 
-| Call                            | Half                 | For                                              |
-| ------------------------------- | -------------------- | ------------------------------------------------ |
-| `GET /instance`                 | both                 | Which half a key belongs to                      |
-| `GET /domains`                  | both                 | Which app it is, for the status                  |
-| `GET /users`                    | both                 | `clerk_list_users`                               |
-| `GET /users/count`              | both                 | `clerk_list_users`                               |
-| `GET /users/{id}`               | both                 | `clerk_get_user`, and the look before a delete   |
-| `DELETE /users/{id}`            | **Development only** | `clerk_delete_test_user`                         |
-| `GET /logs`                     | both                 | `clerk_list_sign_ins`                            |
-| `GET /logs/groups/{id}/events`  | both                 | `clerk_get_sign_in`                              |
-| `GET /logs/{id}`                | both                 | `clerk_get_sign_in`, for the details of an event |
-| `GET /invitations`              | Production only      | `clerk_list_invitations`                         |
-| `POST /invitations`             | Production only      | `clerk_invite_user`                              |
-| `POST /invitations/{id}/revoke` | Production only      | `clerk_revoke_invitation`                        |
+### Not in Production
 
-- **Which half a key is for** comes from its start, `sk_test_` or `sk_live_`, and `GET /instance` has to say the same.
-- **An ID needs Clerk's form** before it goes into an address, such as `user_` with letters and digits. `pathPart` does the rest.
-- **Send the version** that this was read for, in the header `Clerk-API-Version`.
+**The question for each line:** would "Off, and it asks him each time" be enough? It isn't when one yes gives something that lasts, or when the request can't show him what he says yes to.
 
-## The calls that must never exist
+| What | Calls | Why asking isn't enough |
+| --- | --- | --- |
+| **Signs in as somebody** | `POST /sign_in_tokens`, `POST /actor_tokens`, `POST /agents/tasks`, `POST /sessions`, `/sessions/{id}/refresh`, `/sessions/{id}/tokens` | The answer is the way in. Whoever holds it is that person and asks nobody any more. One from `/sign_in_tokens` has no mark, as far as Clerk's pages say, so our site couldn't tell |
+| **Lets another service say who somebody is** | `POST /saml_connections`, `PATCH /saml_connections/{id}`, `POST /enterprise_connections`, `PATCH /enterprise_connections/{id}`, `POST /directories`, `PATCH /directories/{id}`, `POST /scim_directories`, `PATCH /scim_directories/{id}`, `POST /admin_portal_link_tokens` | One yes, and from then on Clerk [lets in whoever that service names](https://clerk.com/docs/guides/configure/auth-strategies/enterprise-connections/account-linking), without a code. A request only shows a domain and a certificate |
+| **Sends sign-ins somewhere else** | `POST /domains`, `PATCH /domains/{id}`, `POST /instance/change_domain`, `PUT /beta_features/domain`, `POST /redirect_urls` | One yes, and every later sign-in may pass through that address, his too. A request can't show who's behind it |
+| **Hands over the codes for signing in** | `POST /webhooks/svix_url`, `PUT /templates/{id}/{id}` | The link opens the page where webhooks are set, and [a webhook gets the code of every sign-in mail](https://clerk.com/docs/guides/development/troubleshooting/email-deliverability). A changed mail is a page of code, where one wrong link is easy to miss |
+| **Hands out a key** | the list below, and `POST /testing_tokens` | No tool shows a key, and these calls have no other use |
 
-On no level, for nobody. A path alone stands for every method, and for everything below it. With a method in front, it's that one call only.
+### Not in Development either
 
-| Why                                                                                                                                                                                                                                                                                                | Calls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **They sign in as somebody.** An agent could be the owner and approve its own requests. A session from `/sign_in_tokens` has no mark, as far as Clerk's pages say, so no check of ours would notice it. `/clients` and `/sessions` also end sessions                                               | `/sign_in_tokens`, `/actor_tokens`, `/agents/tasks`, `/testing_tokens`, `/sessions`, `/clients`                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **They change how somebody signs in, or try whether a password or code is right.** An agent could put an address that it reads on the owner's user. Merging moves addresses, passkeys and the second step to another user, for good. `POST /users` makes a user whose addresses count as confirmed | `POST /users`, `PATCH /users/{id}`, `/users/{id}/email_address`, `/users/{id}/phone_number`, `/email_addresses`, `/phone_numbers`, `/users/{id}/merge`, `/users/{id}/remove_password`, `/users/{id}/verify_password`, `/users/{id}/password`, `/users/{id}/verify_totp`, `/users/{id}/totp`, `/users/{id}/mfa`, `/users/{id}/backup_code`, `/users/{id}/passkeys`, `/users/{id}/trusted_devices`, `/users/{id}/biometric_credentials`, `/users/{id}/web3_wallets`, `/users/{id}/external_accounts` |
-| **They let another service say who somebody is,** the owner too                                                                                                                                                                                                                                    | `/saml_connections`, `/enterprise_connections`, `/sso_bypass_allowlist_users`, `/directories`, `/scim_directories`, `/admin_portal_link_tokens`, `/organization_domains`, `/organizations/{id}/domains`                                                                                                                                                                                                                                                                                            |
-| **They let people in or keep them out, past the one tool for it**                                                                                                                                                                                                                                  | `/invitations/bulk`, `DELETE /invitations/{id}`, `/organization_invitations`, `/waitlist_entries`, `/allowlist_identifiers`, `/blocklist_identifiers`, `/sign_ups`                                                                                                                                                                                                                                                                                                                                 |
-| **They change how Clerk is set.** That can open the owner's sign-in, or break it for every site                                                                                                                                                                                                    | `PATCH /instance`, `/instance/restrictions`, `/instance/protect`, `/instance/communication`, `/instance/oauth_application_settings`, `/instance/change_domain`, `/instance/organization_settings`, `/beta_features`, `POST /domains`, `/domains/{id}`, `/proxy_checks`, `/redirect_urls`, `/jwt_templates`, `/templates`, `/webhooks`                                                                                                                                                              |
-| **They touch the apps that sign in through Clerk.** The owner's agents are among them                                                                                                                                                                                                              | `/oauth_applications`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **They give out a key or a token, or change one.** The first is a person's token at Google or another service                                                                                                                                                                                      | `/users/{id}/oauth_access_tokens`, `/api_keys`, `/machines`, `/m2m_tokens`, `/signing_keys`                                                                                                                                                                                                                                                                                                                                                                                                        |
-| **They read or write what a site may take for rights**                                                                                                                                                                                                                                             | `/users/{id}/metadata`, `/users/{id}/organization_memberships`, `/users/{id}/organization_invitations`, `/organizations`, `/organization_memberships`, `/organization_roles`, `/organization_permissions`, `/role_sets`                                                                                                                                                                                                                                                                            |
+| What | Calls | Why |
+| --- | --- | --- |
+| **Hands out a key** | `/users/{id}/oauth_access_tokens`, `POST /api_keys`, `GET /api_keys/{id}/secret`, `POST /m2m_tokens`, `/machines/{id}/secret_key`, `/oauth_applications/{id}/rotate_secret`, `/directories/{id}/rotate_api_key`, `/scim_directories/{id}/rotate_api_key` | The first is a person's token at Google or another service, and Mike's own could be among them. For the others: if the other spec gets a place where a value is kept and used without being seen, they can exist through that |
+| **Only means Production** | `POST /instance/change_domain`, `PUT /beta_features/domain` | Clerk says so itself |
+| **Nobody needs it** | `GET /public/interstitial` | It's a page for Clerk's own code |
 
-**The same goes for Clerk's other doors:** its Platform API, whose answers can hold the secret keys of all apps, its Frontend API, and its MCP server.
+**Clerk's other doors stay closed for both halves:** its Platform API, whose answers can hold the secret keys of all apps, its Frontend API, and its MCP server.
 
-**Not now,** and only with Mike's yes:
+A call that a later version of Clerk's description brings exists nowhere until somebody sorted it by the question above.
 
-| Why not                                                                                                         | Calls                                                                                                          |
-| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| It deletes a real person's sign-in for good. That's rare, and he can do it in Clerk in a minute                 | `DELETE /users/{id}` in Production                                                                             |
-| Bans need Clerk's Pro plan. Unlocking gives somebody who guesses codes more tries, and a lock can end by itself | `/users/{id}/ban`, `/users/{id}/unban`, `/users/ban`, `/users/unban`, `/users/{id}/lock`, `/users/{id}/unlock` |
+### Fields that a tool doesn't have
 
-**No use for it, so it isn't there either:** `/billing`, `/users/{id}/billing`, `/users/{id}/profile_image`, `/logs/schemas`, `/logs/types`, `/jwks`, `/public/interstitial`.
+Here the call exists, and only some of what it takes is left out.
 
-These lists cover every call of that version. A call that's in none of them is new at Clerk, and counts as one that must never exist until Mike says otherwise.
+| Where | Left out | Why |
+| --- | --- | --- |
+| Creating and changing a user, Production | `password`, `password_digest`, `password_hasher`, `skip_password_checks`, `totp_secret`, `backup_codes`, `bypass_client_trust`, `app_review_account` | Whoever picks one can sign in as that person, and a request only shows its length. An address is different: he sees it, and can judge it |
+| `PATCH /instance`, Production | `allowed_origins`, `allowed_subdomains`, `subdomain_allowlist_enabled` | Another page could use the sign-ins of whoever opens it |
+| `/oauth_applications`, Production | `consent_screen_enabled` | Without that page, one click on a link gives an app somebody's sign-in |
+| Invitations, both kinds, Production | `redirect_url`, `ignore_existing`, `notify` | The page there gets the ticket that signs the person up. The other two invite somebody who's there already, or without a mail |
 
-### The test that holds both lists
+### What was on the list, and exists now
 
-1. The list in the code is exactly the twelve above, each with its half.
-2. None of them matches a line in the list of what must never exist. That list stands in the test, written out with the reasons, so whoever adds a call reads why.
-3. The pretend Clerk writes down each request. After every tool ran, on Development and on Production, nothing else was asked for, and `DELETE` only ever came with a Development key.
-4. An ID such as `../sign_in_tokens` or `user_1/../../actor_tokens` sends nothing.
+In Production it's Off, and asks him each time. In Development it's an ordinary tool.
+
+| It was on the list | Why asking is enough |
+| --- | --- |
+| Creating a user, and changing a name or an address | The request says it in words: "Whoever reads mail at this address can sign in as Ana" |
+| Removing a password, a passkey, a second step or a device, and merging two users | It gives nobody a way in. A person who lost their phone needs just that. `dry_run` shows a merge before it happens |
+| Trying a password or a code | One try for each yes is no way to guess |
+| Deleting, banning, locking and unlocking a user | He sees who it is. Bans need Clerk's Pro plan |
+| Seeing and ending sessions, and making one last longer | It makes no new one |
+| Invitations in bulk, the waitlist, and the lists of who may sign up | The request shows every address |
+| Restrictions, protection, countries, the settings for organizations and for apps, and test mode | It can break a sign-in, and gives none away. He can put it back in Clerk's dashboard, which has a sign-in of its own |
+| Token templates | A template [can't change whose token it is](https://clerk.com/docs/guides/sessions/jwt-templates) |
+| Signing keys | Clerk makes them, and only shows the public part. Taking one back signs everybody out |
+| Apps that sign in through Clerk | A new one is a stranger to Agent Tools until he lets it in. Those that his agents use are refused: see [the owner](#the-owner) |
+| Organizations, roles, and what sites keep on a person | The request shows who gets which role |
+| Taking back a token or a link, deleting a company sign-in, a domain or a redirect address | It closes a way in |
+| Billing | It costs somebody money, and says so |
+
+### The count
+
+| | Development | Production |
+| --- | --- | --- |
+| Calls in Clerk's description | 271 | 271 |
+| Don't exist | 12 | 34 |
+| **Exist** | **259** | **237** |
+| of them only look, by their method | 86 | 86 |
+
+`POST /clients/verify`, `POST /api_keys/verify`, `POST /m2m_tokens/verify`, `POST /oauth_applications/access_tokens/verify`, `POST /proxy_checks`, the preview of a mail and a merge with `dry_run` only look too, though they're sent as a change.
+
+## The owner
+
+- **Who that is** comes from the hosted app, as `ownHosts()` does: the IDs in `OWNER_USER_ID` and `CLERK_OWNER_ID`, and all addresses and phone numbers of the owner's user, read at each call with the site's own key.
+- **Their users in a half** are those with one of the IDs, or with one of the addresses, confirmed or not, or with a connected account that has one. Compare without upper and lower case.
+- **One rule for every Write, made by hand or not:** nothing is sent that names the owner. Before it sends, the client looks through every value, also inside lists and in the address of the call, for the owner's IDs and addresses, and for the IDs of what belongs to them: their email addresses, phones, passkeys, connected accounts, wallets, devices, sessions and memberships. An address by itself doesn't say whose it is at Clerk, so the list comes from the owner's user.
+- **By another door:** a session and a browser (`/clients/{id}`) are looked up first, because their answer names the user. A bulk call with the owner in it is refused as a whole.
+- **When any of that is missing or fails, every Write refuses.** It's checked for the preview and again right before the change.
+- **The apps that the owner's agents sign in with** can't be changed or deleted in Production. The hosted app knows their client IDs. With another return address, one agent could take another's place, with its settings.
+- **What this can't hold in Development:** settings, company sign-ins and webhooks count for everybody there, the owner's user too. So somebody could get at that user in a roundabout way. It opens nothing at Agent Tools, which takes only sign-ins from Production, and the token at Google has no tool.
+- **Known gap:** a user of the owner's with an address that isn't on their Production user isn't recognized.
+
+## Development is real in one way: mail
+
+Clerk sends mail and texts from Development too, to whatever address it's given, and the mail's text can be changed there. An agent could write to strangers in Mike's name.
+
+- **So a tool in Development takes only addresses and numbers that Clerk keeps for tests:** `something+clerk_test@example.com`, and the made-up numbers from `+1 (XXX) 555-0100` to `555-0199`. Always at `example.com`, because that receives no mail even when somebody turns test mode off.
+- **Sending a code to an address that's there already** looks the address up first, by the same rule.
+- **With such an address, the code is always `424242`:** see [Clerk's page](https://clerk.com/docs/guides/development/testing/test-emails-and-phones). So a runner can also sign up on the site itself, without a tool.
+- Development holds 100 users by default.
+
+## Signing in as a test user
+
+`clerk_development_create_sign_in` takes a user's ID and gives a link that signs a browser in as them. `POST /sign_in_tokens` makes an ordinary sign-in, `POST /agents/tasks` one with the mark `agt` that goes straight to a page. Try both, and take the one with fewer steps for a runner.
+
+- **This link is shown to the agent,** though it's a way in. That's what the tool is for, and it only reaches a test user. The same goes for the other calls that make a sign-in there, for the link in an invitation, and for the page of webhooks.
+- **It's not kept:** not in Activity, not in an error.
+- It lasts ten minutes, and not Clerk's 30 days.
+
+## What an answer leaves out
+
+| In | Never shown |
+| --- | --- |
+| Both halves | `secret`, `secret_key`, `client_secret`, `api_key`, `access_token`, `id_token`, `token_secret`. The `subject` and the `redirect_url` in an event of the log |
+| Production | Also `token`, `jwt`, `svix_url`, the `url` of an invitation and of a test run, and `private_metadata` |
+
+- **An answer says what it left out,** by name.
+- **Why the subject:** Clerk's code mails may have the code in it. That's from memory, and Clerk's pages don't settle it.
+- **A machine or an app can still be made.** Its secret isn't shown, and the answer says that Mike finds or renews it in Clerk.
 
 ## The keys
 
 - The page for them is `https://dashboard.clerk.com/~/api-keys`. The value is only shown when a key is made. Nobody has tried the steps in the spec: check the names of the buttons.
-- **Task 1 has the field `developmentKey`,** and refuses `sk_live_`. Task 4 adds `productionKey`. From then on neither is `required`, and `connect` asks for at least one, as `packages/protect/connect.ts` does.
-- **On the page where the owner connects Production,** it says that agents with Reads will see real people from then on, and names those agents. Those that only may ask are named apart. With none, it says so.
+- **Task 1 has the field `developmentKey`,** and refuses `sk_live_`. Task 6 adds `productionKey`. From then on neither is `required`, and `connect` asks for at least one, as `packages/protect/connect.ts` does. A part without its key says so.
+- **Which half a key is for** comes from its start, `sk_test_` or `sk_live_`, and `GET /instance` has to say the same.
 - **Refused before saving:** a key for the other half, a publishable key (`pk_`), one that Clerk refuses, and the key that this site uses itself. The hosted app compares that last one and only says yes or no, so the connector never gets the site's key. It can't know the keys of the owner's other sites.
-- **The status** says which app and which halves are connected, and how many users each has.
+- **All calls go to `https://api.clerk.com/v1`,** which is fixed and no setting, with the version in the header `Clerk-API-Version`.
+- **An ID needs Clerk's form** before it goes into an address, such as `user_` with letters and digits. `pathPart` does the rest.
 - **The site shares Clerk's limit on calls** with this connector in Production: 2,000 in 10 seconds, and 100 in Development. After a 429, wait as long as `Retry-After` says.
 
-## Who the owner is
-
-- **It comes from the hosted app,** as `ownHosts()` does: the IDs in `OWNER_USER_ID` and `CLERK_OWNER_ID`, and all addresses of the owner's user, read at each call with the site's own key.
-- **A user is the owner** with one of those IDs, or with one of those addresses, confirmed or not, or with a connected account that has one. Compare without upper and lower case. An address with `+clerk_test` in it is another address, so a runner can delete a test user that it made that way.
-- **When that's missing or fails, every Write refuses.** It's checked for the preview and again right before the change.
-- **Known gap:** a user of the owner's in Development with an address that isn't on their Production user isn't recognized.
-
-## The tools
-
-- **Which half:** with one connected, there's no question. With both, the agent has to name it, and gets a refusal that says both names when it doesn't. The answer says which half it looked at.
-- **`clerk_delete_test_user`** takes only an ID, because a name or an address could be somebody else's by the time of the yes. The preview shows the name, the address, when they signed up and when they were last there. Careful words: "Deletes".
-- **`clerk_invite_user`** takes one address and sends nothing else. No `redirect_url`: the page there would get the ticket that signs the person up. No `ignore_existing`, which would invite somebody who's there already. No `notify: false`, and no `public_metadata`. The action says that it counts for every site that shares this sign-in. Careful words: "Lets somebody in".
-- **`clerk_revoke_invitation`** takes only an ID. It says that somebody can still sign up when sign-up is open. Careful words: `false`.
-- **A runner makes a test user without a tool:** it signs up on the site in Development with [an address that Clerk keeps for tests](https://clerk.com/docs/guides/development/testing/test-emails-and-phones), such as `jane+clerk_test@example.com`, and the code `424242`. The description of `clerk_delete_test_user` says so. Development holds 100 users by default.
-- **Answers name the fields that they show,** and drop the rest. Never shown: the `url` of an invitation, all metadata, phone numbers, IP addresses, a `redirect_url`, and the `subject` of a mail. Clerk's code mails may have the code in their subject. That's from memory, and Clerk's pages don't settle it.
-- **`access` is `"off"`,** because it shows other people's names and addresses. `readsShow` is "who signed up, with their addresses". In `presets.ts`, Builder gets Writes on Ask. `runsOn` is `"hosted"`. The card says "Users, sign-ins and invitations."
-
-### Clerk's log
+## Clerk's log
 
 - **It's short:** one day on the free plan, seven on Pro, thirty on Business. `retention_floor` says how far back it goes. `next_page_status: "unknown"` means that Clerk only searched a part. The answer says both, and an empty one never reads as "nothing happened". What a browser or a firewall stopped never gets to Clerk.
 - **`GET /logs` groups a sign-in's events by itself.** Ask with `group_type` and `status`. A group is `completed`, `failed` or `abandoned`.
@@ -118,25 +173,25 @@ These lists cover every call of that version. A call that's in none of them is n
 
 ## What else Clerk has
 
-|                                                                             | Smaller rights                                                       | Why not now                                                                                                                                 |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A secret key**                                                            | None. Limiting it to addresses takes the Business plan in Production | It's what we take                                                                                                                           |
-| [**Its MCP server**](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) | Yes, with a sign-in                                                  | No tool deletes, invites or reads why a sign-in failed. `applications:manage` changes how people sign in. No price on the pages we read     |
-| [**Its Platform API**](https://clerk.com/docs/reference/platform-api)       | Yes, with a key                                                      | A closed beta. No invitations. `include_secret_keys` gives out the keys of all apps, and the description doesn't say which right that takes |
+| | Smaller rights | Why not now |
+| --- | --- | --- |
+| **A secret key** | None. Limiting it to addresses takes the Business plan in Production | It's what we take |
+| [**Its MCP server**](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) | Yes, with a sign-in | No tool deletes, invites or reads why a sign-in failed. `applications:manage` changes how people sign in. No price on the pages we read |
+| [**Its Platform API**](https://clerk.com/docs/reference/platform-api) | Yes, with a key | A closed beta. No invitations. `include_secret_keys` gives out the keys of all apps, and the description doesn't say which right that takes |
 
-**We switch when** one of the last two is open to everybody, can do what the eight tools do, works for one app alone, and can't hand out secret keys. The tools keep their names.
-
-**Several Clerk apps** would need a name and two keys each, and an input that names the app. A connector can't hold a list of keys today. The owner's sites share one app, so nobody builds that before there's a second one.
+**Several Clerk apps** would need a name and two keys each. A connector can't hold a list of keys today. The owner's sites share one app, so nobody builds that before there's a second one.
 
 ## How to tell that it's done
 
-In tests, with a pretend Clerk:
+In tests, with a pretend Clerk that writes down each request:
 
-- The test of both lists, above.
-- The owner can't be deleted: by ID, by an address, by a connected account, and when nobody can say who the owner is.
-- A mail with a code in its subject, an invitation with a link and a user with metadata: none of that is in any answer.
+1. **The lists hold.** Every call of Clerk's description is either a tool of a half or on that half's list, and never both. After every tool ran, nothing on a list was asked for, and no key went to the other half.
+2. **The owner holds.** Every Write runs once with the owner's user in it: by ID, by address, by the ID of their address, in a list, as the second user of a merge, and when nobody can say who the owner is. Nothing is sent.
+3. **Test addresses hold.** Every Write in Development that takes an address gets a real one, and nothing is sent.
+4. **Answers hold.** The pretend Clerk puts a marked word into every field that's never shown, and a code into a mail's subject. No answer, no error and no line of Activity has it.
+5. An ID such as `../sign_in_tokens` or `user_1/../../actor_tokens` sends nothing.
 
-For real, once for each step. Mike does it, because only he can make a key:
+For real, once for each half. Mike does it, because only he can make a key:
 
-1. **Development:** he connects it. An agent signs up a test user on one of his sites, finds it, reads its sign-in in the log and deletes it. Asked to delete his own user, it's refused before he's asked. Clerk's log names the new key.
-2. **Production:** he connects it. An agent says who signed up last, and explains a sign-in that he let fail on purpose. He invites an address of his that has no user yet, and takes that back.
+1. **Development:** he connects it. An agent makes a test user, opens a page of one of his sites as them, reads that sign-in in the log and deletes them. Asked to delete his own user, it's refused before he's asked. Clerk's log names the new key.
+2. **Production:** he connects it, and no agent sees anything new. He sets one agent's Reads to Ask, and it says who signed up last. He invites an address of his that has no user yet, and takes that back.
