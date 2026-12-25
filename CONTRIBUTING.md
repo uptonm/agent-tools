@@ -1,6 +1,19 @@
 # Contributing
 
-`AGENTS.md` says how the code is made. This is about the pull request that brings a change to `main`.
+`AGENTS.md` says how the code is made. This is about keeping track of the work, and about the pull request that brings a change to `main`.
+
+## Everything is tracked in Linear
+
+Mike wants all work on this project to be in Linear, always. So **no work starts without an issue.** That goes for a fix, a test on a real account, a page of documentation and something for Mike to do, as much as for a new part.
+
+Whoever does one of these says so to the thread that keeps Linear, in the same message as to the lead:
+
+- **Starts something:** which issue it's for. If there's none, that thread makes one first.
+- **Finishes something:** the commit or the pull request, and what's still missing until it's live.
+- **Finds something,** such as a bug, or a thing that nobody has tried: also when it's fixed right away.
+- **Postpones or drops something:** why, and until when. A list in a thread or in a file is no place for it.
+
+The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
 ## What every pull request has
 

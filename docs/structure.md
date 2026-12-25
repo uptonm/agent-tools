@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January. Three threads build at once.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January, and Start with a press between them. Three threads build at once, next to the adapter for T3 Code, which is light work.
 
 ## Rules
 
@@ -27,7 +27,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once      | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`, `clock`              |
 | `inbox`       | Puts everything that waits for Mike in one order, and counts it                 | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
 | `suggestions` | Holds a suggested change to a text, and knows whether it still fits             | Specs, skills, rules                                                          | `decisions`, `texts`           |
-| `wake`        | Starts an agent, writes to it or stops it, and counts what Mike didn't press    | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
+| `wake`        | Starts an agent, writes to it or stops it. As many at once as Mike set, the rest in line | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
 
 ### For the parts
 
@@ -98,24 +98,29 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 - **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a claim or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
 - **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most, and then `clock` asks the database and writes a new one. Without a note, only a look in the first 2 minutes of an hour asks. From Vercel that's one, so a cache that keeps nothing costs 24 wake-ups a day. Somebody else who calls all the time can then keep the database awake for 7 minutes of each hour, because nothing can count without a note. A job can be late by 6 hours, and never forgotten.
 - **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
-- **`clock` wakes the database at most 40 times a day.** Then nothing runs by itself until midnight UTC, and the page for schedules says so. The count is in the note, so it starts over when the note is lost.
-- **Anybody can call the address, and it does nothing but what's due.** Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
+- **Nothing that Mike asked for is ever held back by a number of ours.** That's a schedule, a trigger, a start that waits for a free slot, the end of a run that frees one, a task that's taken back, and a yes of his that still has to be carried out. A look runs them whenever they're due, however often the database woke up that day. After one failed, it waits an hour or longer before it tries again, as today.
+- **Only our own work has a limit:** 40 wake-ups a day for the clean-up and for a note that's missing or too old. They have a count of their own, so neither can use up what the other needs. When it's reached, our work waits for a look that something else brings, or for midnight UTC. A job is Mike's unless it says that it's ours, so forgetting to say it holds nothing back.
+- **Today it's one count for everything,** and at 40 nothing runs by itself until midnight. That's fine for go-live 1, which has nothing of his that repeats. It has to be changed before Start goes live, because starts already wait in line there, and not only before schedules do.
+- **Anybody can call the address, and it does nothing but what's due.** With a note, a look only wakes the database when something is due, and a job that has just run isn't due again for 15 minutes. So a stranger can only bring forward what would have run anyway. Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
+- **How a run goes is looked up without the database.** The last state of each open run is kept next to the note, and so is what's needed to ask T3 Code: its address, and its sign-in, encrypted as in the database, for 6 hours at most. The database only hears of it when the state has changed. Disconnect removes the sign-in there first, and says so if that fails.
+- **When the month's hours get tight, the page for schedules says so early,** with about how many of the 100 are used and the day they'd run out at this pace. Nothing is skipped because of it. The number is worked out from the calls in Activity and the looks of `clock`, so it's an estimate. Neon knows the exact one, but asking it takes a key, and a new key waits for Mike.
 
 |                                                | A day                                        | Compute hours a month |
 | ---------------------------------------------- | -------------------------------------------- | --------------------- |
 | Nothing is due                                 | 4 looks, because the note ends after 6 hours | 2.5                   |
 | 10 schedules, and 5 times something happened   | 15 more                                      | 9                     |
 | **Together, on a usual day**                   | 19                                           | **about 12**          |
-| The worst that `clock` can do                  | 40                                           | 25                    |
-| Left for Mike and his agents, on the worst day | awake for 10 hours                           | 75                    |
+| 5 more schedules, each 6 times a day           | 30 more                                      | 19                    |
+| The worst that `clock` can do                  | 96, so every look wakes it                   | 61                    |
+| Left for Mike and his agents, on the worst day | awake for 5 hours                            | 39                    |
 
 Claims don't add to this. One only runs out while an agent works, and then the database is awake already.
 
-**What this doesn't solve:** agents that call tools for more than 10 hours a day, every day, use up the free plan without any clock. Neon's page shows how much is used, and I look there one week after go-live 2.
+**What this doesn't solve:** agents that call tools for more than 13 hours a day, every day, use up the free plan without any clock. When all 100 hours are gone, Neon stops the database until the next month, and with it the site. Neon's page shows how much is used, and I look there one week after go-live 2.
 
 ## Migrations
 
-All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number.
+All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number. From 0021 on, the number is whatever comes next on the day: Start may go live before the sign-ins, or with Tasks.
 
 | Number       | Adds                                                                             | After a rollback                                                         |
 | ------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -123,27 +128,32 @@ All of them only add. One for each go-live, made by the lead after the branches 
 | 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools       | No agent may do more than before the update                              |
 | 0019         | `decisions`, `suggestions`, `devices`, `jobs`                                    | What waits stays saved. Nobody can answer it until we're back            |
 | 0020         | `repo_texts`, `tasks`, `tries`, `made`                                           | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| 0021         | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
-| 0022         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
-| 0023         | `schedules`, `starts`, `who_does_what`                                           | Nothing starts by itself                                                 |
+| With Start   | `starts`, `who_does_what`                                                        | What runs in T3 Code goes on there. Nobody can start more                |
+| Sign-ins     | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
+| Go-live 4    | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
+| Go-live 5    | `schedules`                                                                      | Nothing starts by itself                                                 |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
-**One thing a rollback of 0021 does undo:** on a Guarded machine, a call without a name counts as Mike again, as it does today. Starting work comes later, so nothing starts by itself in such a version.
+**A rollback of the sign-ins signs a Guarded machine out.** The version before doesn't know that its sign-in stopped being Mike, so that sign-in is marked as signed out as well. It never becomes Mike again.
 
 ## Order
 
-| Go-live                        | What                                                                    | Who builds, at the same time                                                                                     |
-| ------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1. Shared                      | First the folders and lists, by the lead alone. Then the shared modules | Messages: `notify`, `decisions`, `inbox`. Specs and Artifacts: `texts`, `suggestions`. Tasks: toolboxes, `clock` |
-| 2. Specs and Tasks             | `repo-texts` with its page, `work` with its page                        | Specs and Artifacts. Tasks                                                                                       |
-| 3. Identities for the CLI      | `sign-ins`, by itself, so a rollback takes nothing else along           | Identities, at the same time as 2                                                                                |
-| 4. Messages, Memory, Artifacts | `talks`, `rules`, `notes`, `files`. Skills                              | One thread each                                                                                                  |
-| 5. Starting work               | `starts`, `schedules`, and Claude on Boris last                         | Starting work                                                                                                    |
+| Go-live                        | What                                                                                                                                           | Who builds, at the same time                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1. Shared                      | First the folders and lists, by the lead alone. Then the shared modules                                                                        | Messages: `notify`, `decisions`, `inbox`. Specs and Artifacts: `texts`, `suggestions`. Tasks: toolboxes, `clock` |
+| 2. Specs and Tasks             | `repo-texts` with its page, `work` with its page                                                                                               | Specs and Artifacts. Tasks                                                                                       |
+| Start with a press             | `packages/t3-code`, the part of `wake` that starts one, and `starts` with its button on a task. With 2 if it's ready, otherwise right after it | Starting work                                                                                                    |
+| 3. Identities for the CLI      | `sign-ins`, by itself, so a rollback takes nothing else along                                                                                  | Identities, at the same time as 2                                                                                |
+| 4. Messages, Memory, Artifacts | `talks`, `rules`, `notes`, `files`. Skills                                                                                                     | One thread each                                                                                                  |
+| 5. What starts by itself       | `schedules` with triggers, and Claude on Boris last                                                                                            | Starting work                                                                                                    |
 
 - **What Mike notices first is go-live 1:** notifications on his phone for the approvals he has today.
-- **`wake` is built next to 2 and 3,** by the thread for Starting work, and goes live with 4.
-- **`wake` itself refuses to start what Mike didn't press** on a machine where the CLI still counts as him. That's one check in one place, for Messages and Starting work alike.
+- **Start comes earlier than planned.** Mike decided on December 24 that T3 Code does the work, started from here. The adapter is written now, on `next-t3-code`: first what only reads, against a fake. When memory gets tight, go-live 1, the fixes for Tasks and Specs, and the runners on Boris go first.
+- **`wake` goes live in two parts,** both by the thread for Starting work: starting and stopping what Mike pressed with Start, and writing to an agent with 4.
+- **A press on Start counts for the text that Mike saw,** like every yes. What T3 Code does there counts as him until the identities are live, so words that an agent wrote or changed since may never start with it. The new thread gets the text that he saw, and not a link to look it up.
+- **What an agent added or changed can't be started before his yes** under "Suggested by agents".
+- **`wake` itself refuses to start what Mike didn't press** on a machine where the CLI still counts as him. So whatever starts by itself waits for 3. That's one check in one place, for Messages and Starting work alike.
 - **Home Connection's narrow sign-in,** the first step in the spec for the CLI, is live already.
 
 ## How many can work at once
@@ -170,5 +180,5 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 ## To find out before anyone builds on it
 
 1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. That's part of go-live 1.
-2. **Starting a thread in T3 Code from outside.** Nobody has tried it. One try with a real sign-in, before `packages/t3-code` is written.
+2. **Starting a thread in T3 Code from outside.** Nobody has tried it. The adapter is written against a fake first. One try with a real sign-in comes before anything is built on what it answers, and before it goes live. That sign-in is Mike's to give.
 3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
