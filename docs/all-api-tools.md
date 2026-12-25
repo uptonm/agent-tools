@@ -6,13 +6,13 @@ For whoever builds it. What Mike gets is in [the spec](specs/all-api-tools.md). 
 
 **In short:** today's 511 tools stay as they are. Next to them, each connector gets one tool for each call of its API that no tool of ours makes yet. Those are made by a generator from the service's own description. They're called **API tools** here.
 
-| | A tool made by hand | An API tool |
-| --- | --- | --- |
-| Made from | Our code, one file each | One line of data, made by the generator |
-| For a new or a present agent | Those of today follow their column. [A new one is Off](#tools-made-by-hand-that-start-off) | **Off. It never follows a column** |
-| Who gets it | Agents and the CLI | **Agents through MCP only,** until [UPT-118](specs/cli-identities.md) |
-| Agents find it | In their list, or with `find_tools` | Only with `find_tools`, after the ones made by hand |
-| Its answer | Checked field by field | Passed on, with every secret taken out |
+|                              | A tool made by hand                                                                        | An API tool                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Made from                    | Our code, one file each                                                                    | One line of data, made by the generator                               |
+| For a new or a present agent | Those of today follow their column. [A new one is Off](#tools-made-by-hand-that-start-off) | **Off. It never follows a column**                                    |
+| Who gets it                  | Agents and the CLI                                                                         | **Agents through MCP only,** until [UPT-118](specs/cli-identities.md) |
+| Agents find it               | In their list, or with `find_tools`                                                        | Only with `find_tools`, after the ones made by hand                   |
+| Its answer                   | Checked field by field                                                                     | Passed on, with every secret taken out                                |
 
 ## The five rules that make it safe
 
@@ -33,19 +33,19 @@ For whoever builds it. What Mike gets is in [the spec](specs/all-api-tools.md). 
 
 Counted by script on December 25, 2026, from the descriptions as they were that day. No call went to a real account, and no key was used.
 
-| Service | Calls | Clearly only look | GET that may change | POST that may only look | Answer has a field named like a secret | Made to hand out a key | Take a secret |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| GitHub | 1,307 | 667 | 8 | 6 | 163 | 9 | 16 |
-| Vercel | 554 | 234 | 1 | 12 | 42 | 11 | 23 |
-| Cloudflare | 4,159 | 2,006 | 23 | 104 | 179 | 26 | 109 |
-| Discord | 250 | 107 | 0 | 0 | 10 | 3 | 5 |
-| Google, five documents | 201 | 72 | 2 | 5 | 23 | 0 | 0 |
-| Linear | 517 | 166 | 0 | 0 | 15 | 12 | 0 |
-| UniFi | 79 | 43 | 0 | 0 | 3 | 1 | 0 |
-| UniFi Protect | 83 | 41 | 0 | 0 | 0 | 0 | 0 |
-| Spotify | 55 | 37 | 0 | 0 | 0 | 0 | 0 |
-| Clerk | 271 | 89 | 1 | 2 | 48 | 15 | 13 |
-| **All ten** | **7,476** | **3,462** | **35** | **129** | **483** | **77** | **166** |
+| Service                | Calls     | Clearly only look | GET that may change | POST that may only look | Answer has a field named like a secret | Made to hand out a key | Take a secret |
+| ---------------------- | --------- | ----------------- | ------------------- | ----------------------- | -------------------------------------- | ---------------------- | ------------- |
+| GitHub                 | 1,307     | 667               | 8                   | 6                       | 163                                    | 9                      | 16            |
+| Vercel                 | 554       | 234               | 1                   | 12                      | 42                                     | 11                     | 23            |
+| Cloudflare             | 4,159     | 2,006             | 23                  | 104                     | 179                                    | 26                     | 109           |
+| Discord                | 250       | 107               | 0                   | 0                       | 10                                     | 3                      | 5             |
+| Google, five documents | 201       | 72                | 2                   | 5                       | 23                                     | 0                      | 0             |
+| Linear                 | 517       | 166               | 0                   | 0                       | 15                                     | 12                     | 0             |
+| UniFi                  | 79        | 43                | 0                   | 0                       | 3                                      | 1                      | 0             |
+| UniFi Protect          | 83        | 41                | 0                   | 0                       | 0                                      | 0                      | 0             |
+| Spotify                | 55        | 37                | 0                   | 0                       | 0                                      | 0                      | 0             |
+| Clerk                  | 271       | 89                | 1                   | 2                       | 48                                     | 15                     | 13            |
+| **All ten**            | **7,476** | **3,462**         | **35**              | **129**                 | **483**                                | **77**                 | **166**       |
 
 - **3,979 calls change something:** 1,877 POST, 653 PUT, 518 PATCH and 931 DELETE. 458 calls are marked as old.
 - **679 calls don't say what their answer holds.** So a filter that only trusts the description would miss them: see [secrets](#secrets).
@@ -55,29 +55,29 @@ Counted by script on December 25, 2026, from the descriptions as they were that 
 
 **Size and speed.** The descriptions themselves are 66.7 MB, and 3.5 MB zipped. We don't save those. What the generator keeps of them, one line for each call, is far smaller:
 
-| | Size | Zipped | Read into memory |
-| --- | --- | --- | --- |
-| All 7,476 calls, with their inputs | 6.4 MB | 0.7 MB | 12 ms, and 12 MB |
-| Cloudflare alone, 4,159 | 3.7 MB | 0.4 MB | 4.9 ms |
-| GitHub alone, 1,307 | 1.3 MB | 0.13 MB | 1.6 ms |
-| Spotify alone, 55 | 32 KB | 4 KB | 0.1 ms |
-| Today's 500 connector tools, for comparison | 0.3 MB | | |
+|                                             | Size   | Zipped  | Read into memory |
+| ------------------------------------------- | ------ | ------- | ---------------- |
+| All 7,476 calls, with their inputs          | 6.4 MB | 0.7 MB  | 12 ms, and 12 MB |
+| Cloudflare alone, 4,159                     | 3.7 MB | 0.4 MB  | 4.9 ms           |
+| GitHub alone, 1,307                         | 1.3 MB | 0.13 MB | 1.6 ms           |
+| Spotify alone, 55                           | 32 KB  | 4 KB    | 0.1 ms           |
+| Today's 500 connector tools, for comparison | 0.3 MB |         |                  |
 
 A real line also says where each input goes, what's left out of the answer, the right and the group. Count on 10 MB for all. Vercel's limit for a function is 250 MB.
 
 **The search,** with all 7,976 tools on for one agent, which is the worst there can be:
 
-| | Today's code | With each tool's words worked out once |
-| --- | --- | --- |
-| One search over 500 tools | 2.9 ms | |
-| One search over 7,976 | 62 ms | 2.3 ms, after 27 ms once |
+|                           | Today's code | With each tool's words worked out once |
+| ------------------------- | ------------ | -------------------------------------- |
+| One search over 500 tools | 2.9 ms       |                                        |
+| One search over 7,976     | 62 ms        | 2.3 ms, after 27 ms once               |
 
 | A generated tool's fit counts | 25 plain phrases: a hand-made tool comes first | Same first answer as without API tools | 360 API tools asked for by their title: among the first 8 |
-| --- | --- | --- | --- |
-| Full | 19 | 18 | 345 |
-| Three quarters | 22 | 20 | 337 |
-| **Half** | **25** | **23** | **322** |
-| A third | 25 | 23 | 302 |
+| ----------------------------- | ---------------------------------------------- | -------------------------------------- | --------------------------------------------------------- |
+| Full                          | 19                                             | 18                                     | 345                                                       |
+| Three quarters                | 22                                             | 20                                     | 337                                                       |
+| **Half**                      | **25**                                         | **23**                                 | **322**                                                   |
+| A third                       | 25                                             | 23                                     | 302                                                       |
 
 So half it is. The plain phrases are such as "list open issues", "create a dns record" and "why did the build fail". With today's code and no change, a hand-made tool came first for 14 of the 25, because a tie went to whatever stood earlier in the list.
 
@@ -85,21 +85,21 @@ So half it is. The plain phrases are such as "list open issues", "create a dns r
 
 `packages/<service>/api/calls.json` is made by the generator and checked in, one call on each line, sorted by name. Nobody edits it by hand.
 
-| Field | What it is |
-| --- | --- |
-| `name` | `<service>_api_<the operation's name in small letters>`, such as `spotify_api_get_users_top_artists`. At most 100 characters: a longer one is cut at 91, and gets 8 characters worked out from its method and path |
-| `method`, `path` | What it sends. Together they say which call it is, whatever its name |
-| `title` | The service's own summary, up to its first full stop and never cut at a comma: Gmail's "Sends the specified, existing draft to the recipients …" stays whole. "Gets …" becomes "Get …", and "Sends …" becomes "Send …". Where the service has none, it's made of the operation's name: `issueBatchCreate` is "Create issue batch". Two with the same title get the part of the path that tells them apart |
-| `description` | The first 300 characters of the service's text. Agents find the tool by it |
-| `effect` | `read`, `write` or `destructive`: see [the rules](#reads-writes-and-careful-words) |
-| `careful` | The careful words, or nothing |
-| `group` | Its group's name, such as `spotify/playlists` |
-| `since` | The number of the update that brought this call, or last changed it in a way that counts |
-| `inputs` | For each: its name, where it goes (path, query or body), its type, whether it's needed, the service's line about it, and whether it's a secret |
-| `leavesOut` | Names of fields that the description itself marks as secret |
-| `needs` | The rights that the service asks for it, by the service's names, where the description says so |
-| `showsNow` | True when the description has a GET on the same path |
-| `old` | True when the service marks it as old |
+| Field            | What it is                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | `<service>_api_<the operation's name in small letters>`, such as `spotify_api_get_users_top_artists`. At most 100 characters: a longer one is cut at 91, and gets 8 characters worked out from its method and path                                                                                                                                                                                        |
+| `method`, `path` | What it sends. Together they say which call it is, whatever its name                                                                                                                                                                                                                                                                                                                                      |
+| `title`          | The service's own summary, up to its first full stop and never cut at a comma: Gmail's "Sends the specified, existing draft to the recipients …" stays whole. "Gets …" becomes "Get …", and "Sends …" becomes "Send …". Where the service has none, it's made of the operation's name: `issueBatchCreate` is "Create issue batch". Two with the same title get the part of the path that tells them apart |
+| `description`    | The first 300 characters of the service's text. Agents find the tool by it                                                                                                                                                                                                                                                                                                                                |
+| `effect`         | `read`, `write` or `destructive`: see [the rules](#reads-writes-and-careful-words)                                                                                                                                                                                                                                                                                                                        |
+| `careful`        | The careful words, or nothing                                                                                                                                                                                                                                                                                                                                                                             |
+| `group`          | Its group's name, such as `spotify/playlists`                                                                                                                                                                                                                                                                                                                                                             |
+| `since`          | The number of the update that brought this call, or last changed it in a way that counts                                                                                                                                                                                                                                                                                                                  |
+| `inputs`         | For each: its name, where it goes (path, query or body), its type, whether it's needed, the service's line about it, and whether it's a secret                                                                                                                                                                                                                                                            |
+| `leavesOut`      | Names of fields that the description itself marks as secret                                                                                                                                                                                                                                                                                                                                               |
+| `needs`          | The rights that the service asks for it, by the service's names, where the description says so                                                                                                                                                                                                                                                                                                            |
+| `showsNow`       | True when the description has a GET on the same path                                                                                                                                                                                                                                                                                                                                                      |
+| `old`            | True when the service marks it as old                                                                                                                                                                                                                                                                                                                                                                     |
 
 - **A name never changes.** `api/names.json` keeps the name that each method and path got the first time, and only grows. When a service renames an operation, the tool keeps its name. So there's no migration for a rename.
 - **A change that counts** is one of the method, the path, the effect, the careful words, the group, the rights, the names of the inputs and where they go, or a shorter `leavesOut`. Then `since` becomes the number of that update. A new text or title doesn't count.
@@ -168,12 +168,12 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 
 **The column:**
 
-| The call | Is |
-| --- | --- |
-| GET or HEAD, or a GraphQL query | **Reads** |
+| The call                                                                                                           | Is                                      |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| GET or HEAD, or a GraphQL query                                                                                    | **Reads**                               |
 | The same, when the first word of its title is a verb that changes something: "Activate", "Generate", "Run", "Send" | **Writes,** with "May change something" |
-| POST, when its title starts with a reading verb **and** its path ends in one: "Query metrics" at `/query` | **Reads** |
-| Everything else | **Writes** |
+| POST, when its title starts with a reading verb **and** its path ends in one: "Query metrics" at `/query`          | **Reads**                               |
+| Everything else                                                                                                    | **Writes**                              |
 
 - **The verb counts only as the first word of the title.** The last part of a path also holds nouns: "List issue fields" and "Get a domain's transfer status" are Reads.
 - **`effect`:** DELETE, PUT and PATCH are `destructive`. POST is `write`, unless its title starts with a verb that replaces or removes, such as "Reset", "Revoke" or "Cancel". For GraphQL, the verb in the field's name decides.
@@ -253,11 +253,11 @@ What Mike sees for an API tool, top to bottom. Nothing is cut: a request over th
 
 Not Off: not generated. Each connector has the calls that fit in `api/never.ts`, the commit's text lists them, and the runner of API tools refuses their paths as well. A tool made by hand has its own client, and nothing here touches it.
 
-| What | Why | Would "Off, and never on Allow" do? |
-| --- | --- | --- |
-| **Signing in as somebody, or changing how somebody signs in** | An agent could be Mike, and approve its own requests | No. One yes by habit hands over every later one |
-| **A key to his whole account at a service** | It can do more than the settings of the agent that made it | Not while a made key can leave. Look again once [keys are kept](#after-the-connectors) |
-| **What Agent Tools itself signs in with or runs on:** its own app at each service, and its own project, hosts and keys | Every other key and every setting is behind it | No. Nobody needs an agent for it |
+| What                                                                                                                   | Why                                                        | Would "Off, and never on Allow" do?                                                    |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Signing in as somebody, or changing how somebody signs in**                                                          | An agent could be Mike, and approve its own requests       | No. One yes by habit hands over every later one                                        |
+| **A key to his whole account at a service**                                                                            | It can do more than the settings of the agent that made it | Not while a made key can leave. Look again once [keys are kept](#after-the-connectors) |
+| **What Agent Tools itself signs in with or runs on:** its own app at each service, and its own project, hosts and keys | Every other key and every setting is behind it             | No. Nobody needs an agent for it                                                       |
 
 - **Approving, and changing who may do what,** is no call of any service. No tool has it, as today.
 - **What protects `main` is in,** in a group of its own, Off. Mike's point about tiers: something strong can belong to one narrow identity in place of nobody. Its row says what Allow means there. Whether it may be on Allow at all is one of [the two questions for him](specs/all-api-tools.md#not-decided-yet). Until he answers, build it as it's written here.
@@ -269,12 +269,12 @@ Not Off: not generated. Each connector has the calls that fit in `api/never.ts`,
 
 By first patterns, which each connector's commit makes exact:
 
-| Service | Fit one of the three lines | Left out | Of those, change something |
-| --- | --- | --- | --- |
-| GitHub | 40 | 32 | 24 |
-| Cloudflare | 28 | 21 | 13 |
-| Vercel | 7 | 6 | 4 |
-| Discord | 8 | 3 | 2 |
+| Service    | Fit one of the three lines | Left out | Of those, change something |
+| ---------- | -------------------------- | -------- | -------------------------- |
+| GitHub     | 40                         | 32       | 24                         |
+| Cloudflare | 28                         | 21       | 13                         |
+| Vercel     | 7                          | 6        | 4                          |
+| Discord    | 8                          | 3        | 2                          |
 
 Cloudflare's are its two kinds of `/tokens` and every path with `/oauth`. His own `/user` and the identity providers of Access are in, with "Changes who gets in". Clerk has [a list of its own](#all-17).
 
@@ -282,14 +282,14 @@ Cloudflare's are its two kinds of `/tokens` and every path with `/oauth`. His ow
 
 **A tool whose right Mike hasn't given is in.** When the service refuses the call, the tool says which right is missing, by the service's name for it. Nobody asks him for a right now.
 
-| Service | What the description says | Usable today |
-| --- | --- | --- |
-| GitHub | The right for each call, in the list behind GitHub's docs. 348 calls aren't in that list, so no App can use them | 271 of 959. With every right for repos, 560 |
-| Cloudflare | 3,662 calls name 369 rights. We ask for 83 | 1,292 of the 3,662. 219 rights are missing |
-| Spotify | Every call names its scopes. We ask for 10 | 51 of 55. Missing: `user-top-read`, `user-read-recently-played`, `user-read-currently-playing`, `ugc-image-upload` |
-| Google | Every call names its scopes | Gmail 68 of 79, Calendar 22 of 38, Drive 63 of 64, Docs 3 of 3, Sheets 17 of 17 |
-| Discord | 245 calls take the bot's key. What a server allows the bot isn't in it | Not known from the description |
-| Vercel, Linear, Clerk, UniFi, Protect | Nothing | Not known from the description |
+| Service                               | What the description says                                                                                        | Usable today                                                                                                       |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| GitHub                                | The right for each call, in the list behind GitHub's docs. 348 calls aren't in that list, so no App can use them | 271 of 959. With every right for repos, 560                                                                        |
+| Cloudflare                            | 3,662 calls name 369 rights. We ask for 83                                                                       | 1,292 of the 3,662. 219 rights are missing                                                                         |
+| Spotify                               | Every call names its scopes. We ask for 10                                                                       | 51 of 55. Missing: `user-top-read`, `user-read-recently-played`, `user-read-currently-playing`, `ugc-image-upload` |
+| Google                                | Every call names its scopes                                                                                      | Gmail 68 of 79, Calendar 22 of 38, Drive 63 of 64, Docs 3 of 3, Sheets 17 of 17                                    |
+| Discord                               | 245 calls take the bot's key. What a server allows the bot isn't in it                                           | Not known from the description                                                                                     |
+| Vercel, Linear, Clerk, UniFi, Protect | Nothing                                                                                                          | Not known from the description                                                                                     |
 
 - **GitHub's biggest missing right is Administration:** 153 calls. Then Code scanning alerts 14, Pages 12, Security advisories 12 and Webhooks 12.
 - **On GitHub, each call gets a key with only its own rights,** and only for the repos that are switched on. `createToken` in `packages/github/client.ts` does that already. So a right that Mike adds later makes no other tool stronger.
@@ -340,18 +340,18 @@ No test for each tool. One loop over all of them, and one whole way for each con
 
 **Spotify, because** it's the smallest with a full description (55 calls), it's hosted, so the CLI gets no release, every call names its scopes, and in Standard its Writes are on Allow. That last one is the hardest test of the rule: a column on Allow, and the new tools still Off. Nothing in it can hurt.
 
-| | What | Done when |
-| --- | --- | --- |
-| a | **A tool can be one that starts Off.** `fromApi` on `Tool`, `settingOf`, `mayCall`, the migration, presets | A test with an invented API tool: Off for an agent that's there, a new one and each of the four presets, with its column on Allow. On after Mike sets its group. Off again when its `since` is higher than the group's `upTo`. A machine is refused |
-| a2 | **A tool made by hand can start Off:** `startsOff`, as [above](#tools-made-by-hand-that-start-off) | A test with an invented Read and an invented Write: both Off everywhere, the Read runs for a machine, the Write doesn't. What an agent may hear stays the same with a new Read next to it |
-| b | **The generator,** `packages/api-tools`: reads OpenAPI, makes `calls.json` and `names.json`, by the rules above. `bun run api-tools <service>` | Its tests pass on `small.yaml`, one call for each rule. Run twice, it changes nothing |
-| c | **The runner and the answer filter** | The loop passes for Spotify and for `small.yaml`, in under 2 seconds |
-| d | **The Agents page:** the line in a connector, the page with groups, a group's tools, the search, the filters, "Turn on these 3" | Pictures on a desktop and on a phone, with invented data: 36 groups, and a group with 200 tools. No page has more than 60 rows |
-| e | **Approvals** for an API tool | A picture of a request with a long JSON input, a secret input and what's there now. Nothing is cut |
-| f | **`find_tools`:** half the fit, ties to hand-made, words worked out once, API tools never in a list | The 25 phrases above are a test: a hand-made tool is first for all of them, with every Spotify API tool on. `tests/few-tools.test.ts` still passes |
-| g | **Not on the CLI** | `tests/api-tools-not-on-cli.test.ts` and the new lines in `cli-files.test.ts` pass, and fail when `packages/spotify/api/` is imported from `apps/cli` |
-| h | **Spotify:** `packages/spotify/api/`, and `tests/spotify-api.test.ts` | The commit's text has its short lists. Its four calls with a missing scope say which one |
-| i | **The docs:** "Add API tools to a connector" in `AGENTS.md`, and the sentence about a new tool in [agent identities](specs/agent-identities.md) | Both say that an API tool never follows a column |
+|     | What                                                                                                                                            | Done when                                                                                                                                                                                                                                           |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a   | **A tool can be one that starts Off.** `fromApi` on `Tool`, `settingOf`, `mayCall`, the migration, presets                                      | A test with an invented API tool: Off for an agent that's there, a new one and each of the four presets, with its column on Allow. On after Mike sets its group. Off again when its `since` is higher than the group's `upTo`. A machine is refused |
+| a2  | **A tool made by hand can start Off:** `startsOff`, as [above](#tools-made-by-hand-that-start-off)                                              | A test with an invented Read and an invented Write: both Off everywhere, the Read runs for a machine, the Write doesn't. What an agent may hear stays the same with a new Read next to it                                                           |
+| b   | **The generator,** `packages/api-tools`: reads OpenAPI, makes `calls.json` and `names.json`, by the rules above. `bun run api-tools <service>`  | Its tests pass on `small.yaml`, one call for each rule. Run twice, it changes nothing                                                                                                                                                               |
+| c   | **The runner and the answer filter**                                                                                                            | The loop passes for Spotify and for `small.yaml`, in under 2 seconds                                                                                                                                                                                |
+| d   | **The Agents page:** the line in a connector, the page with groups, a group's tools, the search, the filters, "Turn on these 3"                 | Pictures on a desktop and on a phone, with invented data: 36 groups, and a group with 200 tools. No page has more than 60 rows                                                                                                                      |
+| e   | **Approvals** for an API tool                                                                                                                   | A picture of a request with a long JSON input, a secret input and what's there now. Nothing is cut                                                                                                                                                  |
+| f   | **`find_tools`:** half the fit, ties to hand-made, words worked out once, API tools never in a list                                             | The 25 phrases above are a test: a hand-made tool is first for all of them, with every Spotify API tool on. `tests/few-tools.test.ts` still passes                                                                                                  |
+| g   | **Not on the CLI**                                                                                                                              | `tests/api-tools-not-on-cli.test.ts` and the new lines in `cli-files.test.ts` pass, and fail when `packages/spotify/api/` is imported from `apps/cli`                                                                                               |
+| h   | **Spotify:** `packages/spotify/api/`, and `tests/spotify-api.test.ts`                                                                           | The commit's text has its short lists. Its four calls with a missing scope say which one                                                                                                                                                            |
+| i   | **The docs:** "Add API tools to a connector" in `AGENTS.md`, and the sentence about a new tool in [agent identities](specs/agent-identities.md) | Both say that an API tool never follows a column                                                                                                                                                                                                    |
 
 It's one pull request, because b to h prove a. If it gets too big to read, a, a2 and g go first: they're what decides who may do what, so they get the review by a fresh Claude Fable 5.2.
 
@@ -373,25 +373,25 @@ What every one of them has:
 
 ### All 17
 
-| | Connector | Calls | Its description | What's special |
-| --- | --- | --- | --- | --- |
-| 1 | **Spotify** | 55 | OpenAPI 1.0.0, from its developer site | With the ground |
-| 2 | **Discord** | 250 | OpenAPI 10, `discord/discord-api-spec` | It has no summaries, so every title comes from the operation's name. The bot's key reaches every server that it's in, so `api/send.ts` checks each server and channel ID against the connection, as `check-channel.ts` does. Never: changes to the bot's own application and user, 3 calls |
-| 3 | **UniFi** | 79 | OpenAPI 11.1.65, from developer.ui.com | Local, so it needs the small runner in `serve`, and the CLI's one release. Its console may run an older version with fewer calls. `api/own.ts` refuses what cuts off the machine at home, with `ownAddresses` |
-| 4 | **UniFi Protect** | 83 | OpenAPI 7.4.119, from developer.ui.com | Local. No call has a name of its own, so names come from method and path. Its Reads show the cameras, and its groups say so |
-| 5 | **Linear** | 517 | GraphQL schema, from its SDK's public repo | The generator's second reader. A query is a Read, a mutation a Write. The tool asks for the fields of the first level, and for two levels where the first is only a wrapper. 12 mutations make a key. Never: keys for his whole workspace, and the app that Agent Tools signs in with |
-| 6 | **Google** | 201 | Five discovery documents: Gmail 79, Calendar 38, Drive 64, Docs 3, Sheets 17 | The generator's third reader. Three rows, so the groups hang under Gmail, Calendar and Drive, and Docs and Sheets go under Drive. Gmail and Drive are off as a whole in Standard, which changes nothing: API tools are Off anyway. Google's own servers for agents have no such document, so nothing comes from there |
-| 7 | **Vercel** | 554 | OpenAPI, from `openapi.vercel.sh`. It has no real version, so the day and the hash say which | `api/own.ts` refuses the project that Agent Tools runs in. Never: his own keys and the sign-in exchange, 6 calls. 42 answers have a secret, 11 calls make a key, and the value of a variable is hidden by `api/secrets.ts`. The description names no rights |
-| 8 | **GitHub** | 1,307 | OpenAPI 1.1.4, `github/rest-api-description`, and the list of rights behind GitHub's docs | Each call's key has only its own right and the repos that are on. 348 calls aren't open to an App: they're in, and GitHub's refusal says so. "A repo's rules" is a group of its own. Never: changes to the App itself, its keys, and the keys and mail addresses of his own account, 32 calls. GraphQL's 286 changes aren't in this description, and stay by hand |
-| 9 | **Cloudflare** | 4,159 | OpenAPI 4.0.0, `cloudflare/api-schemas` | See below |
-| 10 | **Clerk** | 271 | OpenAPI 2026-11-18, `clerk/openapi-specs` | **Waits.** It has no connector yet, and [its own spec](https://github.com/uptonm/agent-tools/blob/clerk-connector/docs/specs/clerk.md) isn't agreed. Its list of what never becomes a tool fits 174 of the 271 by first patterns |
-| 11 | **Sonos** | 207 | None from Sonos. But every speaker serves a description of itself, and `svrooij/sonos-api-docs` has those of 18 | We write one file in OpenAPI's form from those, with the script that counted them, and the same generator does the rest. An action whose name starts with "Get" is a Read. No single model takes all 207 |
-| 12 | **Beszel** | 64 | None. Counted in the source of 0.21.2: 21 calls of its own, and 43 on its 17 tables | Its tables all work the same way, so the file we write is short |
-| 13 | **Home Assistant** | 20 documented | Its page for the REST API. Each install lists its own services at `/api/services` | Our own file for the 20. The hundreds of unofficial commands stay out: 34 of them make keys or end sign-ins. What an install can do is reached by the tool that calls any service, which is there |
-| 14 | **Uptime Kuma** | 100 | None. 87 commands over a socket and 13 addresses, counted in the source of 2.5.13 | The 13 addresses through our own file. The 87 commands need an open socket and change with each version, so they stay by hand, and the commit lists them |
-| 15 | **T3 Code** | 104 | None to download. Its own list of tools | **Comes with its own work,** on the branch `platform-agent`: T3 Code becomes a connector like any other, by Mike's word, and the queue goes through `mayCall` like every agent. Until then only `queue` reaches it, through `workers`. On Allow there, an agent can do what Mike can on that machine, and its row says so |
-| 16 | **Graphite** | 54 commands | The reference of its program | **After UPT-118.** It runs inside the CLI, where Off doesn't hold |
-| 17 | **Text to speech** | 39 options | The program's own help | **After UPT-118,** for the same reason |
+|     | Connector          | Calls         | Its description                                                                                                 | What's special                                                                                                                                                                                                                                                                                                                                                    |
+| --- | ------------------ | ------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Spotify**        | 55            | OpenAPI 1.0.0, from its developer site                                                                          | With the ground                                                                                                                                                                                                                                                                                                                                                   |
+| 2   | **Discord**        | 250           | OpenAPI 10, `discord/discord-api-spec`                                                                          | It has no summaries, so every title comes from the operation's name. The bot's key reaches every server that it's in, so `api/send.ts` checks each server and channel ID against the connection, as `check-channel.ts` does. Never: changes to the bot's own application and user, 3 calls                                                                        |
+| 3   | **UniFi**          | 79            | OpenAPI 11.1.65, from developer.ui.com                                                                          | Local, so it needs the small runner in `serve`, and the CLI's one release. Its console may run an older version with fewer calls. `api/own.ts` refuses what cuts off the machine at home, with `ownAddresses`                                                                                                                                                     |
+| 4   | **UniFi Protect**  | 83            | OpenAPI 7.4.119, from developer.ui.com                                                                          | Local. No call has a name of its own, so names come from method and path. Its Reads show the cameras, and its groups say so                                                                                                                                                                                                                                       |
+| 5   | **Linear**         | 517           | GraphQL schema, from its SDK's public repo                                                                      | The generator's second reader. A query is a Read, a mutation a Write. The tool asks for the fields of the first level, and for two levels where the first is only a wrapper. 12 mutations make a key. Never: keys for his whole workspace, and the app that Agent Tools signs in with                                                                             |
+| 6   | **Google**         | 201           | Five discovery documents: Gmail 79, Calendar 38, Drive 64, Docs 3, Sheets 17                                    | The generator's third reader. Three rows, so the groups hang under Gmail, Calendar and Drive, and Docs and Sheets go under Drive. Gmail and Drive are off as a whole in Standard, which changes nothing: API tools are Off anyway. Google's own servers for agents have no such document, so nothing comes from there                                             |
+| 7   | **Vercel**         | 554           | OpenAPI, from `openapi.vercel.sh`. It has no real version, so the day and the hash say which                    | `api/own.ts` refuses the project that Agent Tools runs in. Never: his own keys and the sign-in exchange, 6 calls. 42 answers have a secret, 11 calls make a key, and the value of a variable is hidden by `api/secrets.ts`. The description names no rights                                                                                                       |
+| 8   | **GitHub**         | 1,307         | OpenAPI 1.1.4, `github/rest-api-description`, and the list of rights behind GitHub's docs                       | Each call's key has only its own right and the repos that are on. 348 calls aren't open to an App: they're in, and GitHub's refusal says so. "A repo's rules" is a group of its own. Never: changes to the App itself, its keys, and the keys and mail addresses of his own account, 32 calls. GraphQL's 286 changes aren't in this description, and stay by hand |
+| 9   | **Cloudflare**     | 4,159         | OpenAPI 4.0.0, `cloudflare/api-schemas`                                                                         | See below                                                                                                                                                                                                                                                                                                                                                         |
+| 10  | **Clerk**          | 271           | OpenAPI 2026-11-18, `clerk/openapi-specs`                                                                       | **Waits.** It has no connector yet, and [its own spec](https://github.com/uptonm/agent-tools/blob/clerk-connector/docs/specs/clerk.md) isn't agreed. Its list of what never becomes a tool fits 174 of the 271 by first patterns                                                                                                                                  |
+| 11  | **Sonos**          | 207           | None from Sonos. But every speaker serves a description of itself, and `svrooij/sonos-api-docs` has those of 18 | We write one file in OpenAPI's form from those, with the script that counted them, and the same generator does the rest. An action whose name starts with "Get" is a Read. No single model takes all 207                                                                                                                                                          |
+| 12  | **Beszel**         | 64            | None. Counted in the source of 0.21.2: 21 calls of its own, and 43 on its 17 tables                             | Its tables all work the same way, so the file we write is short                                                                                                                                                                                                                                                                                                   |
+| 13  | **Home Assistant** | 20 documented | Its page for the REST API. Each install lists its own services at `/api/services`                               | Our own file for the 20. The hundreds of unofficial commands stay out: 34 of them make keys or end sign-ins. What an install can do is reached by the tool that calls any service, which is there                                                                                                                                                                 |
+| 14  | **Uptime Kuma**    | 100           | None. 87 commands over a socket and 13 addresses, counted in the source of 2.5.13                               | The 13 addresses through our own file. The 87 commands need an open socket and change with each version, so they stay by hand, and the commit lists them                                                                                                                                                                                                          |
+| 15  | **T3 Code**        | 104           | None to download. Its own list of tools                                                                         | **Comes with its own work,** on the branch `platform-agent`: T3 Code becomes a connector like any other, by Mike's word, and the queue goes through `mayCall` like every agent. Until then only `queue` reaches it, through `workers`. On Allow there, an agent can do what Mike can on that machine, and its row says so                                         |
+| 16  | **Graphite**       | 54 commands   | The reference of its program                                                                                    | **After UPT-118.** It runs inside the CLI, where Off doesn't hold                                                                                                                                                                                                                                                                                                 |
+| 17  | **Text to speech** | 39 options    | The program's own help                                                                                          | **After UPT-118,** for the same reason                                                                                                                                                                                                                                                                                                                            |
 
 **UniFi's and Protect's unofficial calls.** Most of our 81 UniFi tools use the console's older API, which UniFi doesn't describe. Others have written it down: `Art-of-WiFi/UniFi-API-client` and `uilibs/uiprotect`. They come as a second commit for each of the two, from a file that we write with a script from those lists. Every tool from it says "Not described by UniFi", and all of them are Writes, unless their path starts with `/stat/` or `/list/`. What a backup holds, and the fields that UniFi marks with `x_`, are hidden already.
 
