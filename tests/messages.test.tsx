@@ -277,6 +277,13 @@ test("a task reaches the phone and Approvals, and the agent reads that it's done
   expect(await see()).toContain(
     "|Task: “Claude: Plug in the cable”|You marked it as done, ",
   );
+  // A long name leaves room for the text.
+  const long = await agentWith("Claude".repeat(10));
+  const other = outputOf(await long.ask());
+  await press(other.id, "Done");
+  expect(await see()).toContain(
+    "|Task: “ClaudeClaudeClaudeCl…: Plug in the cable”|",
+  );
 });
 
 test("only the owner's own press ends it, and only once", async () => {
@@ -399,6 +406,11 @@ test("refuses what nobody could read or tell apart", async () => {
     [{ text: "a", steps: "a".repeat(2_001) }, "2000"],
     [{ text: "" }, "text"],
     [{ text: " \u200B\u2060 " }, "nothing to read in the text"],
+    // Signs without anything to see, and marks alone.
+    [{ text: "\u{1D159}" }, "nothing to read in the text"],
+    [{ text: "\uFFFC" }, "nothing to read in the text"],
+    [{ text: "\u0301\u0301" }, "nothing to read in the text"],
+    [{ ...QUESTION, answers: "Now\n?!" }, "one of the answers"],
     [{ ...QUESTION, answers: "" }, "2 to 4 answers"],
     [{ ...QUESTION, answers: "Now\n\n" }, "2 to 4 answers"],
     [{ ...QUESTION, answers: "1\n2\n3\n4\n5" }, "this has 5"],
@@ -425,6 +437,7 @@ test("refuses what nobody could read or tell apart", async () => {
   const [sent] = await agent.sent();
   expect(sent?.text).toBe("Look here \uFFFD");
   expect(sent).not.toHaveProperty("steps");
+  outputOf(await agent.ask({ text: "はい？", answers: "👍\n👎" }));
 });
 
 // How many there can be.
@@ -625,6 +638,44 @@ test("what an agent asked ends with its access, and is still over when it's back
   expect(outputOf(await agent.ask()).id).not.toBe(id);
 });
 
+test("turning Messages off ends what waits, and turning it on doesn't bring it back", async () => {
+  const agent = await agentWith();
+  const other = await agentWith("Muse");
+  const { id } = outputOf(await agent.ask());
+  await other.ask();
+  async function turnOff(column: string) {
+    const form = new FormData();
+    form.set("id", agent.id);
+    form.set(`${column}:messages`, "off");
+    await app.agentActions.choose(form);
+  }
+  // Without Reads, it can still ask.
+  await turnOff("reads");
+  expect(await app.countWaiting(OWNER)).toBe(2);
+  await turnOff("writes");
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await see(id)).toContain("There's nothing left to decide.");
+  await app.resetPermissions(OWNER, agent.id, settings("allow", "allow"));
+  expect(await agent.sent()).toMatchObject([{ id, state: "ended" }]);
+  expect(await other.sent()).toMatchObject([{ state: "waiting" }]);
+  expect(outputOf(await agent.ask()).id).not.toBe(id);
+  expect(await app.countWaiting(OWNER)).toBe(2);
+});
+
+test("a message of an agent that the version before disconnected is gone too", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask());
+  const page = await open(id);
+  // All that it knows to do.
+  await database.query("update agents set disconnected_at = now()");
+  expect(await see(id)).toContain("There's nothing left to decide.");
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  await press(id, "Done", {}, page);
+  await app.allowAgent(OWNER, agent.id, settings("allow", "allow"));
+  expect(await agent.sent()).toMatchObject([{ id, state: "ended" }]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+});
+
 test("one that has ended can't be answered, also while it's still in Approvals", async () => {
   const agent = await agentWith();
   const { id } = outputOf(await agent.ask());
@@ -678,7 +729,9 @@ test("one that's over goes after a month, and one that waits stays", async () =>
   expect(await agent.sent()).toMatchObject([{ text: "Old and waiting" }]);
 });
 
-test("the version before opens all its pages on the same database, and answers nothing", async () => {
+// This is today's code without the three places that know messages. The real
+// version before was tried by hand, because it isn't in this checkout.
+test("a site that doesn't know messages opens all its pages on the same database, and answers nothing", async () => {
   const agent = await agentWith();
   const { id } = outputOf(await agent.ask());
   const done = outputOf(await agent.ask(QUESTION));

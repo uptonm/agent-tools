@@ -1,12 +1,15 @@
 import { createHmac } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
-import { and, desc, eq, gt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, ne, or, sql } from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { agents } from "./schema/agents";
 import { type MessageStatus, messagesToOwner } from "./schema/messages";
 import { openValues, sealValues } from "./sealed-values";
 import type { OneRequest } from "./suggestions";
+
+/** What an agent sends one with. Without it, nothing of its own waits any more. */
+export const ASK_TOOL = "messages_ask_owner";
 
 /** For each agent, as with approvals. */
 const MOST_WAITING = 10;
@@ -150,6 +153,7 @@ export interface SavedMessage extends Names, MessageWords {
   readonly status: MessageStatus;
   readonly agentName: string;
   readonly agentReturnsTo: string;
+  readonly isDisconnected: boolean;
 }
 
 const one = ({ userId, id }: Pick<Row, "userId" | "id">) =>
@@ -164,6 +168,7 @@ export async function readMessage(
       row: messagesToOwner,
       agentName: agents.name,
       agentReturnsTo: agents.returnsTo,
+      isDisconnected: isNotNull(agents.disconnectedAt).mapWith(Boolean),
     })
     .from(messagesToOwner)
     .innerJoin(agents, eq(agents.id, messagesToOwner.agentId))
@@ -199,7 +204,7 @@ export async function endMessage(
 
 /**
  * Ends what an agent still asks. The caller has locked the agent, so it can't
- * ask more meanwhile. Returns what leaves Approvals with it.
+ * ask more meanwhile. Returns what leaves Approvals with it, for `withdrawEmpty`.
  */
 export function cancelMessages(
   transaction: Transaction,

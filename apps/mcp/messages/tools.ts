@@ -5,7 +5,7 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { z } from "zod";
-import type { Sender } from "../db/messages";
+import { ASK_TOOL, type Sender } from "../db/messages";
 import { askOwner, sentBy } from "./send";
 import { LONGEST_ANSWER, LONGEST_STEPS, LONGEST_TEXT } from "./words";
 
@@ -21,7 +21,7 @@ function senderOf({ userId, calledBy }: ToolContext): Sender {
 }
 
 const askTool = defineTool({
-  name: "messages_ask_owner",
+  name: ASK_TOOL,
   title: "Send you a task or a question",
   description:
     "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they press Done or answer. Only they read it. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it. Needs confirm: true.",

@@ -11,6 +11,16 @@ import { quoted } from "../notify/quoted";
 import { QUESTION, TASK, TITLES } from "./kinds";
 import { type GivenWords, LONGEST_TEXT, wordsIn } from "./words";
 
+/** Longer than most names. It leaves room for the text next to it. */
+const SHORT_NAME = 20;
+
+function shortOf(name: string): string {
+  const characters = Array.from(name);
+  return characters.length > SHORT_NAME
+    ? `${characters.slice(0, SHORT_NAME).join("").trimEnd()}…`
+    : name;
+}
+
 /**
  * Puts what an agent needs in front of the owner, and tells their devices. The
  * same words again, while they still wait, are the same message.
@@ -22,7 +32,7 @@ export async function askOwner(sender: Sender, given: GivenWords) {
   const digest = digestOf(sender, words);
   const from = await readSender(sender);
   // Once it's over, the page only has this. So it also says whose words they are.
-  const named = `${from}: ${words.text}`;
+  const named = `${shortOf(from)}: ${words.text}`;
   const notice = {
     title: TITLES[kind],
     from,
@@ -46,7 +56,7 @@ export async function askOwner(sender: Sender, given: GivenWords) {
     id,
     state: "waiting",
     note: isNew
-      ? "It waits for the owner now, for as long as they need. messages_list_sent says what came of it."
+      ? "It waits for the owner now, for as long as they need. That can take hours, so go on with something else. Later, messages_list_sent says what came of it."
       : "The same message still waits for the owner, so nothing was sent again.",
   };
 }

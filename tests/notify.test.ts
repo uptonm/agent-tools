@@ -260,10 +260,24 @@ test("puts an agent's words in quotes that it can't end", () => {
   expect(quoted("T3 Code", 40)).toBe("“T3 Code”");
   expect(quoted("a” Approved. “b", 40)).toBe("“a' Approved. 'b”");
   expect(quoted("two\nlines\u202E\u200B  apart", 40)).toBe("“two lines apart”");
-  for (const end of '"“”„‟«»″‴⁗‶‷ʺ˝ˮ˶״〃〝〞〟❝❞⹂＂🙶🙷🙸') {
+  for (const end of '"“”„‟«»″‴⁗‶‷ʺ˝ˮ˶״〃〝〞〟❝❞⹂＂゛ﾞ🙶🙷🙸') {
     expect(quoted(`x${end} y`, 40), end).toBe("“x' y”");
   }
-  for (const end of ["''", "’’", "′′", "``", "´´", "‘’", "ʹʹ", "＇＇", "'″"]) {
+  for (const end of [
+    "''",
+    "’’",
+    "′′",
+    "``",
+    "´´",
+    "‘’",
+    "ʹʹ",
+    "＇＇",
+    "'″",
+    "ꞌꞌ",
+    "΄΄",
+    "῾῾",
+    "᾿᾿",
+  ]) {
     expect(quoted(`x${end} y`, 40), end).toBe("“x' y”");
   }
   expect(quoted("Mike's Mac", 40)).toBe("“Mike's Mac”");

@@ -21,7 +21,9 @@ const oneLine = (text: string) => plain(text).replaceAll(/\s+/gu, " ").trim();
 
 /** What's left for an eye, however it's written. */
 const seenAs = (text: string) => quoted(text, LONGEST_STEPS);
-const isBlank = (text: string) => seenAs(text) === seenAs("");
+/** Without a letter, a number or a picture, there's nothing that says something. */
+const isBlank = (text: string) =>
+  !/[\p{L}\p{N}\p{Extended_Pictographic}]/v.test(seenAs(text));
 
 /** As they come from the agent. */
 export interface GivenWords {

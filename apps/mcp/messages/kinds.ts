@@ -38,12 +38,12 @@ function shownOf(message: SavedMessage, title: string, { said }: Asked): Shown {
   };
 }
 
-/** Undefined once the agent can't hear of it any more. */
+/** Undefined once the agent can't hear of it any more. A version from before messages only disconnects the agent. */
 const showAs =
   (kind: keyof typeof TITLES) =>
   async (asked: Asked): Promise<Shown | undefined> => {
     const message = await readMessage(asked);
-    return message && message.status !== "ended"
+    return message && message.status !== "ended" && !message.isDisconnected
       ? shownOf(message, TITLES[kind], asked)
       : undefined;
   };
