@@ -25,6 +25,7 @@ import {
   NotNow,
   type Shown,
 } from "../apps/mcp/decisions/kind";
+import { MOST_TEXT } from "../apps/mcp/queue/text";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
 import { columnsOf } from "./columns-of";
@@ -299,7 +300,11 @@ async function seeQueue(kind: string, details: object, can: "yes" | "no") {
   }
 }
 
+/** As long as a text may be to get a yes. */
+const LONGEST = `${"word ".repeat(MOST_TEXT / 5 - 3)}the very end...`;
+
 test("a plan shows every task's exact text before it starts", async () => {
+  expect(LONGEST).toHaveLength(MOST_TEXT);
   const { html, text, words } = await seeQueue(
     "start-plan",
     {
@@ -307,13 +312,19 @@ test("a plan shows every task's exact text before it starts", async () => {
       tasks: [
         { task: "ENG-1", title: "Fix the gate", text: "Oil it.", after: [] },
         { task: "ENG-2", title: "Paint it", text: "", after: ["ENG-1"] },
+        { task: "ENG-3", title: "A lot", text: LONGEST, after: [] },
       ],
     },
     "yes",
   );
   expect(text).toContain("|Plans|");
-  expect(words).toContain("2 tasks of Launch , in github.com/acme/web");
-  expect(words).toContain("Up to 2 workers run at once.");
+  expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
+  expect(words).toContain(
+    "Up to 2 workers run at once. Each one gets the text below. A second try of a task also gets what the first one left: its pull request, its report, and what it asked with your answer.",
+  );
+  // The longest text that can get a yes is all there, down to its last word.
+  expect(text).toContain("the very end");
+  expect(text).not.toContain("too long to show");
   expect(html).toMatch(/class="own-name"[^>]*>Launch</);
   expect(html).toMatch(/class="untrusted"[^>]*>Fix the gate/);
   expect(html).toMatch(/class="untrusted"[^>]*>Oil it\./);

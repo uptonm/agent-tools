@@ -1169,7 +1169,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
   expect(names.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name))).toBe(true);
 });
 
-test("the site's own jobs are the daily ones, the decisions and the queue", async () => {
+test("the site's own jobs are the daily ones, the decisions and the queue's two", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "tidy-requests",
     "tidy-machine-requests",
@@ -1180,6 +1180,7 @@ test("the site's own jobs are the daily ones, the decisions and the queue", asyn
     "look-at-repos",
     "decisions",
     "queue",
+    "queue-daily",
   ]);
   // Whatever is in this list can wait until tomorrow. A sign-in that ends can't.
   expect(
@@ -1202,6 +1203,7 @@ test("the site's own jobs are the daily ones, the decisions and the queue", asyn
   );
   expect(rows.map(({ name }) => name)).toEqual([
     "look-at-repos",
+    "queue-daily",
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-machine-requests",

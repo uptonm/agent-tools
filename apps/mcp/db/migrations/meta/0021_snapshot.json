@@ -1,5 +1,5 @@
 {
-  "id": "b1376673-1638-45da-8b9b-892f4cd663fe",
+  "id": "0e550bfd-6a36-45f1-b778-cd24bfe1f73d",
   "prevId": "ae059f5d-3af8-4f5a-b92e-5bfa0eed771f",
   "version": "7",
   "dialect": "postgresql",
@@ -1728,6 +1728,12 @@
         },
         "told_low_at": {
           "name": "told_low_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rests_since": {
+          "name": "rests_since",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

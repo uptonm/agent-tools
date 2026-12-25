@@ -47,7 +47,7 @@ export async function end(
 export async function needsOwner(run: Run, words: string): Promise<void> {
   const { userId, id, task } = run;
   const asks = { state: "asks", question: words } as const;
-  if (!(await changeRun(run, ["works"], asks))) return;
+  if (!(await changeRun(run, ["works", "asks"], asks))) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },
     notice: { title: `Question: ${task}`, text: "Its worker waits for you." },

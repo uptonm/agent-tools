@@ -3,7 +3,8 @@ CREATE TABLE "queue_settings" (
 	"workers" integer NOT NULL,
 	"models" json NOT NULL,
 	"projects" json NOT NULL,
-	"told_low_at" timestamp with time zone
+	"told_low_at" timestamp with time zone,
+	"rests_since" timestamp with time zone
 );
 --> statement-breakpoint
 CREATE TABLE "runs" (

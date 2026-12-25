@@ -23,6 +23,8 @@ The queue may take an issue when all of this is true:
 
 Priority first, then the number, smallest first. No other label counts.
 
+A text that's longer than your page shows, 20,000 characters, can't get a yes: you can't have seen all of it. It isn't ready, and the page says why.
+
 ## Your yes
 
 - **A plan is a project that you picked.** An agent asks you to start it, or you press the button under it. It reaches you in Approvals as "Start this plan?", with a notification.
@@ -32,6 +34,7 @@ Priority first, then the number, smallest first. No other label counts.
 - When a text changes while the plan waits, your press doesn't count for the new one. You see it again.
 - No agent can answer it. An agent that asks twice for the same plan makes one request.
 - What comes later waits for a new yes, unless a worker of that plan added it.
+- **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
 
@@ -39,19 +42,26 @@ What this costs: each of your own edits in Linear needs a new yes, and the page 
 
 A run is one try of one worker at one task. It works, waits for you, waits for its merge, is done, has failed or was stopped.
 
-- **Done means merged.** A report with a pull request doesn't complete the issue: the queue looks whether it's merged. The pull request has to be in the plan's repo, or the report is refused. Closed without a merge is a failed try. While GitHub can't say, it waits. A task without a pull request is done with its report.
+- **Done means merged.** A report with a pull request doesn't complete the issue: the queue looks whether it's merged. The pull request has to be in the plan's repo, or the report is refused. Closed without a merge is a failed try. While GitHub can't say, it waits. A task without a pull request is done with its report. A pull request that the run named before counts too, also when "done" leaves it out.
+- **A worker never merges, and never pushes to the main branch.** Its text says so, and each answer you write to it says it again.
+- **Each task has one branch,** named after the task in Linear and never after its title, such as `tasks/eng-12`. Every try works there and pushes early and often, so the next worker finds the work when a model ran out of usage. What's on it is an earlier worker's work, and no part of the task.
+- **A run only gets a worker once Linear has its issue as started.** A run that Linear never answered for is undone after 5 minutes, and the task is compared anew.
 - **A worker that waits for you or for its merge frees its place.** What it blocks stays blocked.
 - **One more try by itself, then it's yours.** "Try again" gives it two new tries. "Leave it" takes your yes away.
-- **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text, and is marked as not part of the task.
+- **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text. Your answer comes first, as ours. Then one line says that everything below it is the earlier worker's own words, and that none of it is yours or part of the task.
 - **A worker asks you through the queue.** Its question waits in Approvals, your answer is your own sentence, and it only goes to the run that asked. A worker that ends without a report waits for you the same way. Neither is a failed try.
-- **Stopped is no failed try,** by you here or where it runs. A worker that's gone there counts as stopped. The task then only starts again with a new yes.
+- **A run that asks is still heard.** You may have answered where it runs, or it went on by itself. When it reports, its question goes away.
+- **Stopped is no failed try,** by you here or where it runs. A worker that's gone there counts as stopped. The task then only starts again with a new yes. A worker that comes up while you stop its run is stopped too.
+- **A worker that can't be started waits,** and after an hour you're told once.
 - **When a model is out of usage, the next one in your order takes over.** When all are out, the queue goes on at the first reset, or in an hour when nobody says when that is.
 - **Silence only sends you a notification:** once, after an hour of the same last message. A worker that asks where it runs sends one too. Nothing gets stopped.
 - **"The queue runs low" is a plain notification** that opens Tasks: once, when a worker's place stays free and nothing can start, until the queue has been filled again.
 - No notification says that something is finished.
 - **While your agents are paused, nothing starts,** and no answer is written to a worker. Pause and the number of workers are checked right before each start.
 - A worker that you answered goes on at once, also when that's one more than your number for a while.
-- The queue looks when a worker reports and when you answer, and every 15 minutes.
+- **The queue looks when something happens:** a worker reports or adds a task, you answer, you set a model, or your agents go on. Nobody waits for that look.
+- **The net looks every 15 minutes, and only while something can happen by itself:** a run has a worker, waits for one or waits for its merge, or a yes is left that could start something. It doesn't look while the queue is low or has no model, or while your agents are paused. So the database sleeps when nothing runs.
+- Once a day it looks at every plan that has a yes, for what somebody changed in Linear by hand.
 
 ## What an agent can do
 
@@ -59,8 +69,12 @@ A run is one try of one worker at one task. It works, waits for you, waits for i
 | --- | --- | --- |
 | `tasks_list_tasks` | Any agent with Reads | The plans with their tasks and where each stands |
 | `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you |
-| `tasks_report` | Only a worker | Done, failed, or a question |
-| `tasks_add_task` | Only a worker | A task in the plan of its own run |
+| `tasks_report` | Only a worker, with the CLI | Done, failed, or a question |
+| `tasks_add_task` | Only a worker, with the CLI | A task in the plan of its own run |
+
+- **An agent gets a task's title and link only where your own yes stands for that text.** Any other title can be any agent's words, also one that a worker added. For those it gets the task's name, where it stands and what it waits for. Your page shows everything.
+- **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for done, failed, a question and a new task, each with its run in it. Claude Code there has Agent Tools as a connector too, signed in as an agent, and that's refused with the same advice.
+- When two of your plans have the same name, an agent has to name the one it means by its ID.
 
 - **A worker adds a task only to the plan of its own run.** It starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes.
 - **A run's ID is the queue's own.** It's in the worker's text, and no tool shows one. What T3 Code calls a run never leaves the queue: not to an agent, a page or an address.
@@ -82,6 +96,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for i
 ## What isn't built
 
 - **A worker's own sign-in.** Until then, only a call from a machine may name a run. From an agent it's refused. After it, the queue saves which agent a run was given to, and takes a run's ID only from that agent. Two workers of the same agent could then mix up their plans. They have the same permissions, so nobody gets more than it has itself.
+- **Until then, a worker could name another worker's run,** and so add a task that starts though only your own yes should pass on. That takes a worker that wants to cheat, and one on that machine can do more than that anyway. The rule is there so that nothing goes on all night by itself.
 - **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.
 - Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.

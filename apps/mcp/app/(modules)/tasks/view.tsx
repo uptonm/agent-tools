@@ -56,6 +56,7 @@ const STANDS: Record<Standing, string> = {
   "in line": "In line",
   blocked: "Waits for",
   "no yes": "Waits for your yes",
+  "too long": "Too long to show you, so it can't start. Shorten it in Linear",
   "not ready": "Not ready in Linear",
 };
 
@@ -67,6 +68,7 @@ const ICONS: Record<Standing, ReactNode> = {
   "in line": <StatusIcon status="todo" label="In line" />,
   blocked: <StatusIcon status="todo" label="Waits" />,
   "no yes": <Icon name="user" size={16} color="var(--accent)" />,
+  "too long": <StatusIcon status="backlog" label="Too long" />,
   "not ready": <StatusIcon status="backlog" label="Not ready" />,
 };
 

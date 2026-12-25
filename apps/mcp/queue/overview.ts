@@ -11,14 +11,16 @@ import {
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { listIssues, listProjects } from "./linear";
+import { lookSoon } from "./look";
 import { end } from "./runs";
-import { couldStart, isBlocked, versionOf } from "./text";
+import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
  * Where a task stands. The first four are of its run: `starts` has its place
  * and no worker yet, `asks` waits for the owner's answer, and `merging` for
  * its pull request. `no yes` could start, and waits for the owner's yes to the
- * text that it has now. `not ready` isn't the queue's: it's an idea, somebody
+ * text that it has now. `too long` can't get one: its text is longer than the
+ * owner's page shows. `not ready` isn't the queue's: it's an idea, somebody
  * has it, or Linear doesn't have it as ready.
  */
 export type Standing =
@@ -29,6 +31,7 @@ export type Standing =
   | "in line"
   | "blocked"
   | "no yes"
+  | "too long"
   | "not ready";
 
 export interface TaskLine {
@@ -37,6 +40,8 @@ export interface TaskLine {
   /** Its title in Linear, which anybody there may have written. */
   readonly title: string;
   readonly url: string;
+  /** Whether the owner's own yes stands for the text that it has now. Without it, the title can be any agent's words. */
+  readonly isApproved: boolean;
   readonly is: Standing;
   /** The tasks that have to be done first. */
   readonly after: readonly string[];
@@ -62,6 +67,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     if (state === "works" || state === "asks" || state === "merging") {
       return state;
     }
+    if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
     if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
     return isBlocked(issue) ? "blocked" : "in line";
@@ -70,12 +76,30 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     ...picked,
     tasks: issues
       .filter(({ plan }) => plan === picked.id)
-      .map((issue) => ({
-        ...{ task: issue.identifier, title: issue.title, url: issue.url },
-        ...{ is: standingOf(issue), after: issue.waitsFor },
-      })),
+      .map((issue) => {
+        const yes = yeses.get(issue.id);
+        const isApproved =
+          yes?.addedByRunId === null && yes.version === versionOf(issue);
+        return {
+          ...{ task: issue.identifier, title: issue.title, url: issue.url },
+          ...{ isApproved, is: standingOf(issue), after: issue.waitsFor },
+        };
+      }),
   }));
 }
+
+/**
+ * The same for an agent. It gets a title and its link, which has the title in
+ * it, only where the owner's own yes stands for that text. Any other title is
+ * somebody's words that nobody approved, also one that a worker added.
+ */
+export const plansForAgents = async (userId: string) =>
+  (await plansOf(userId)).map((plan) => ({
+    ...plan,
+    tasks: plan.tasks.map(({ isApproved, title, url, ...rest }) =>
+      isApproved ? { ...rest, title, url } : rest,
+    ),
+  }));
 
 /** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
 export interface RunLine {
@@ -166,5 +190,7 @@ export const set = {
     const { models } = await readSettings(userId);
     const others = models.filter((model) => model !== id);
     await saveSettings(userId, { models: isIn ? [...others, id] : others });
+    // Without a model the queue rested, and the net didn't look.
+    if (isIn) lookSoon(userId);
   },
 };

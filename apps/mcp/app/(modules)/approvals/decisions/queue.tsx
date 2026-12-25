@@ -19,7 +19,9 @@ export function PlanDetails({ details }: { details: PlanToStart }) {
           {workers === 1
             ? "1 worker runs at a time."
             : `Up to ${workers} workers run at once.`}{" "}
-          Each one gets the text below, and nothing else that anybody wrote.
+          Each one gets the text below. A second try of a task also gets what
+          the first one left: its pull request, its report, and what it asked
+          with your answer.
         </p>
       </div>
       {tasks.map(({ task, title, text, after }) => (

@@ -8,14 +8,17 @@ import { visible } from "./clients";
 // overview finds in Linear and the database is in `queue.test.ts`.
 
 const line = (number: number, title: string, is: TaskLine["is"]): TaskLine => ({
-  ...{ task: `ENG-${number}`, title, is, after: [] },
+  ...{ task: `ENG-${number}`, title, is, after: [], isApproved: true },
   url: `https://linear.app/example/issue/ENG-${number}`,
 });
 
 const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
 
 const EMPTY: Overview = {
-  settings: { workers: 2, models: [], projects: [], toldLowAt: null },
+  settings: {
+    ...{ workers: 2, models: [], projects: [] },
+    ...{ toldLowAt: null, restsSince: null },
+  },
   isPaused: false,
   plans: [],
   models: [{ id: "big", name: "The big one" }],

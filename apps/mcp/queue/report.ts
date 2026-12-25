@@ -1,5 +1,6 @@
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import {
+  approvals,
   approve,
   changeRun,
   findRun,
@@ -26,7 +27,7 @@ async function runOf(
   if (!calledBy || !("machineId" in calledBy)) {
     throw new ToolError(
       "not_allowed",
-      "Only a worker that the queue started can say something about a run.",
+      "Only a worker that the queue started can say something about a run, and only with the CLI on the machine where it runs: agent-tools tasks report.",
     );
   }
   const run = await findRun(userId, id);
@@ -36,11 +37,15 @@ async function runOf(
       "The queue doesn't know yet that you started. Say it again in a few minutes.",
     );
   }
-  if (run?.state !== "works") {
+  // One that asked may have gone on by itself, or with an answer where it runs.
+  if (run?.state !== "works" && run?.state !== "asks") {
     throw new ToolError("not_found", "The queue has no worker on that run.");
   }
   return run;
 }
+
+/** A worker is heard while its run works, or waits for the owner's answer. */
+const HEARD = ["works", "asks"] as const;
 
 export interface Report {
   readonly run: string;
@@ -65,29 +70,33 @@ export async function report(
       `The pull request has to be one in the plan's repo: https://${repo ?? "github.com/owner/name"}/pull/ and its number.`,
     );
   }
-  const left = { report: words, ...(pullRequest && { pullRequest }) };
+  // One that the same run named before counts too: done never completes a task past its pull request.
+  const merges = pullRequest ?? run.pullRequest ?? undefined;
+  const left = { report: words, ...(merges && { pullRequest: merges }) };
   if (is === "question") {
-    if (pullRequest) await changeRun(run, ["works"], { pullRequest });
+    if (pullRequest) await changeRun(run, HEARD, { pullRequest });
     await needsOwner(run, words);
-    return "The owner was asked. Stop now: their answer is written to you where you run.";
-  }
-  if (is === "done" && pullRequest) {
-    await changeRun(run, ["works"], { ...left, state: "merging" });
+  } else if (is === "done" && merges) {
+    await changeRun(run, HEARD, { ...left, state: "merging" });
   } else {
     await end(run, is === "done" ? "done" : "failed", new Date(), left);
   }
-  // The next task starts at once.
-  await lookSoon(userId);
+  // Its place is free, so the next task starts at once.
+  lookSoon(userId);
+  if (is === "question") {
+    return "The owner was asked. Stop now: their answer is written to you where you run.";
+  }
   if (is === "failed") return "Noted. You can stop now.";
-  return pullRequest
-    ? "Noted. The task is done once the pull request is merged. You can stop now."
+  return merges
+    ? "Noted. The task is done once somebody else merged the pull request. Never merge it yourself. You can stop now."
     : "Noted. The task is done.";
 }
 
 /**
  * A worker adds a task to the plan of its own run, and to no other. It starts
  * by itself with the text that Linear says it has. Without that answer
- * there's no yes, and the task waits for the owner's.
+ * there's no yes, and the task waits for the owner's. So does what a worker
+ * adds whose own task a worker added: only the owner's own yes passes on.
  */
 export async function addTask(
   context: ToolContext,
@@ -112,11 +121,18 @@ export async function addTask(
     teamId,
     projectId: plan,
   });
-  if (issue.plan === plan) {
+  const yes = (await approvals(userId)).get(run.issueId);
+  const starts = yes?.addedByRunId === null && issue.plan === plan;
+  if (starts) {
     const text = { issueId: issue.id, version: versionOf(issue), plan };
     await approve(userId, [text], new Date(), run.id);
+    // A place may be free, and a queue that rested has work again.
+    lookSoon(userId);
   }
-  return { task: issue.identifier, url: issue.url };
+  const next = starts
+    ? "It starts by itself when its turn comes."
+    : "It waits for the owner's yes.";
+  return { task: issue.identifier, url: issue.url, next };
 }
 
 /**
@@ -128,7 +144,14 @@ export async function askToStart(
   plan: string,
 ): Promise<string> {
   const { projects } = await readSettings(userId);
-  const picked = projects.find(({ id, name }) => id === plan || name === plan);
+  const named = projects.filter(({ name }) => name === plan);
+  if (named.length > 1) {
+    throw new ToolError(
+      "invalid_input",
+      "Two of the owner's plans have that name. Say which one by its ID, from tasks_list_tasks.",
+    );
+  }
+  const picked = projects.find(({ id }) => id === plan) ?? named[0];
   if (!picked) {
     throw new ToolError(
       "not_found",

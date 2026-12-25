@@ -30,6 +30,8 @@ export const queueSettings = pgTable("queue_settings", {
   projects: json("projects").$type<readonly Picked[]>().notNull(),
   /** When they were told that the queue runs low. Emptied once there's work again. */
   toldLowAt: time("told_low_at"),
+  /** Since when nothing more can start by itself: the queue is low, or has no model. The net doesn't look then. */
+  restsSince: time("rests_since"),
 });
 
 /**

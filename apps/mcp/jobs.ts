@@ -7,7 +7,7 @@ import { tidyMachineRequests } from "./db/machine-requests";
 import { tidyMessages } from "./db/messages";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
-import { queueJob } from "./queue/look";
+import { dailyLook, queueJob } from "./queue/look";
 import { lookAtAll } from "./repo-texts/daily";
 
 /** Our own clean-up, once a day. Nobody asked for it, so it can wait. */
@@ -35,4 +35,5 @@ export const jobs: readonly Job[] = [
   { name: "decisions", due: nextTime, run: runDue },
   // Looks how each worker is doing, and starts the next task.
   queueJob,
+  dailyLook,
 ];

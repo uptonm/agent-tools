@@ -28,12 +28,13 @@ export interface Settings {
   readonly models: readonly string[];
   readonly projects: readonly Picked[];
   readonly toldLowAt: Date | null;
+  readonly restsSince: Date | null;
 }
 
 /** Until the owner sets something: two workers, and nothing to work on. */
 const START: Settings = {
   ...{ workers: 2, models: [] },
-  ...{ projects: [], toldLowAt: null },
+  ...{ projects: [], toldLowAt: null, restsSince: null },
 };
 
 export async function readSettings(userId: string): Promise<Settings> {
@@ -287,13 +288,21 @@ export async function changeRun(
   return changed.length > 0;
 }
 
-/** Every owner that the queue has something to look at for: a yes to a task that isn't done, or a run that isn't over. */
-export async function ownersToLookAt(): Promise<string[]> {
-  const waiting = db().select({ userId: tasks.userId }).from(tasks);
-  const running = db()
-    .select({ userId: runs.userId })
+/** The owners with a run that has a worker, waits for one, or waits for its merge. */
+export async function ownersWithRuns(): Promise<string[]> {
+  const rows = await db()
+    .selectDistinct({ userId: runs.userId })
     .from(runs)
-    .where(isNull(runs.endedAt));
-  const rows = await waiting.union(running);
+    .where(inArray(runs.state, ["waits", "works", "merging"]));
+  return rows.map(({ userId }) => userId);
+}
+
+/** The owners with a yes to a task that isn't done: all of them, or only those whose queue doesn't rest. */
+export async function ownersWithAYes(alsoLow: boolean): Promise<string[]> {
+  const rows = await db()
+    .selectDistinct({ userId: tasks.userId })
+    .from(tasks)
+    .leftJoin(queueSettings, eq(queueSettings.userId, tasks.userId))
+    .where(alsoLow ? undefined : isNull(queueSettings.restsSince));
   return rows.map(({ userId }) => userId);
 }

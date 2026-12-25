@@ -1,7 +1,8 @@
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
-import { plansOf } from "./overview";
+import { plansForAgents } from "./overview";
 import { addTask, askToStart, report } from "./report";
+import { MOST_TEXT } from "./text";
 
 const text = () => z.string().trim().min(1);
 
@@ -14,10 +15,10 @@ const run = z
 const listTasksTool = defineTool({
   name: "tasks_list_tasks",
   description:
-    "List the plans that the owner picked for the queue, each with its open tasks in the order in which the queue starts them, and where each stands. They're issues of projects in the owner's Linear. The queue gives the work out itself: nobody takes a task.",
+    "List the plans that the owner picked for the queue, each with its open tasks in the order in which the queue starts them, and where each stands. They're issues of projects in the owner's Linear. A task has its title and link here once the owner said yes to its text. The queue gives the work out itself: nobody takes a task.",
   effect: "read",
   input: z.strictObject({}),
-  run: (_, { userId }) => plansOf(userId),
+  run: (_, { userId }) => plansForAgents(userId),
 });
 
 const askToStartTool = defineTool({
@@ -41,7 +42,7 @@ const reportTool = defineTool({
   name: "tasks_report",
   title: "Report on your run",
   description:
-    "Only for a worker that the queue started. Say that your task is done, that it can't be done, or ask the owner a question. A task with a pull request counts as done once that's merged. After a question, stop: the answer is written to you where you run. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Say that your task is done, that it can't be done, or ask the owner a question. A task with a pull request counts as done once somebody else merged it: never merge it yourself. After a question, stop: the answer is written to you where you run. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
@@ -65,15 +66,17 @@ const addTaskTool = defineTool({
   name: "tasks_add_task",
   title: "Add a task to your plan",
   description:
-    "Only for a worker that the queue started. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. It starts by itself when its turn comes. Needs confirm: true.",
+    "Only for a worker that the queue started, with the CLI on the machine where it runs. Add a task to the plan of your own run, for work that you found and that isn't yours to do now. The answer says whether it starts by itself or waits for the owner's yes. Needs confirm: true.",
   effect: "write",
   careful: false,
   input: z.strictObject({
     run,
     title: text().max(200).describe("What is to do, in a few words."),
-    description: text().describe(
-      "All that its worker has to know, in Markdown: what to do, and how anybody can tell that it's done.",
-    ),
+    description: text()
+      .max(MOST_TEXT)
+      .describe(
+        "All that its worker has to know, in Markdown: what to do, and how anybody can tell that it's done.",
+      ),
   }),
   privateInputs: ["description"],
   action: ({ title }) => `add the task "${title}"`,

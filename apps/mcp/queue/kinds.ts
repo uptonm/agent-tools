@@ -20,7 +20,7 @@ import { workersOf } from "../workers";
 import { listIssues, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { MOST_TRIES } from "./runs";
-import { couldStart, stamp, versionOf } from "./text";
+import { couldStart, NEVER_MAIN, stamp, versionOf } from "./text";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -101,7 +101,7 @@ export const startPlan: DecisionKind<PlanToStart> = {
       plan: now.picked.id,
     }));
     await approve(asked.userId, texts, new Date());
-    await lookSoon(asked.userId);
+    lookSoon(asked.userId);
     return undefined;
   },
 
@@ -157,13 +157,16 @@ export const runAsks: DecisionKind<RunWords> = {
       ? `The owner answered:\n\n${answer}`
       : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
     try {
-      await workersOf(userId).write(run.workerRun, text);
+      await workersOf(userId).write(run.workerRun, `${text}\n\n${NEVER_MAIN}`);
     } catch (error) {
       // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
-      if (error instanceof NotSure) return undefined;
-      await changeRun(run, ["works"], { state: "asks" });
-      throw error;
+      if (!(error instanceof NotSure)) {
+        await changeRun(run, ["works"], { state: "asks" });
+        throw error;
+      }
     }
+    // It has a worker again, so the net looks at it.
+    lookSoon(userId);
     return undefined;
   },
 };
@@ -216,7 +219,7 @@ export const failedTwice: DecisionKind<RunWords> = {
     const { version, plan, addedByRunId } = now.yes;
     const text = { issueId: asked.about, version, plan };
     await approve(asked.userId, [text], new Date(), addedByRunId);
-    await lookSoon(asked.userId);
+    lookSoon(asked.userId);
     return undefined;
   },
 
