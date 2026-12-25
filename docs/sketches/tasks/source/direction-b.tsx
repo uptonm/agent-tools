@@ -1,6 +1,7 @@
 import {
   Button,
   EmptyState,
+  IconButton,
   Popover,
   SearchField,
   Switch,
@@ -17,7 +18,7 @@ import {
 } from "./data";
 import { NeedsYou, Next, UnderWay } from "./live";
 import { TaskBelow } from "./open-task";
-import { QueueSettings } from "./settings";
+import { SettingsBody } from "./settings";
 import { Shell } from "./shell";
 import { Tree } from "./tree";
 
@@ -98,9 +99,30 @@ export function DirectionB({ scene }: { scene: Scene }) {
     <Shell
       waiting={needsYou(all).length}
       actions={
-        <Button size="sm" icon="sliders" onClick={() => setSettings(true)}>
+        <Button
+          size="sm"
+          icon="sliders"
+          aria-expanded={hasSettings}
+          onClick={() => setSettings((isOpen) => !isOpen)}
+        >
           Queue settings
         </Button>
+      }
+      isUncovered={hasSettings}
+      under={
+        <>
+          <div className="top">
+            <h2>Queue settings</h2>
+            <IconButton
+              icon="x"
+              label="Close"
+              onClick={() => setSettings(false)}
+            />
+          </div>
+          <div className="scroll">
+            <SettingsBody />
+          </div>
+        </>
       }
     >
       <div className="sk-b">
@@ -159,7 +181,6 @@ export function DirectionB({ scene }: { scene: Scene }) {
           <Next projects={all} />
         </aside>
       </div>
-      {hasSettings && <QueueSettings onClose={() => setSettings(false)} />}
     </Shell>
   );
 }

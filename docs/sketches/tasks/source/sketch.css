@@ -739,3 +739,153 @@
 .sk-live .ls-lrow .t .own-name {
   display: inline;
 }
+
+/*
+ * A right sidebar under the main card, as the left one is: on the base layer,
+ * with nothing of its own around it. It stays where it is, and the card moves.
+ */
+.sk-shell {
+  position: relative;
+  background: var(--bg-sidebar);
+}
+
+/* The shell lies over the sidebar, and lets through what's beside its parts. */
+.sk-shell .ls-shell {
+  position: relative;
+  z-index: 1;
+  background: none;
+  pointer-events: none;
+}
+
+.sk-shell .ls-shell > * {
+  pointer-events: auto;
+}
+
+.sk-shell .ls-shell > .frame {
+  transition: margin-right 0.3s var(--ease-sheet);
+}
+
+.sk-shell.uncovered .ls-shell > .frame {
+  margin-right: var(--panel-width);
+}
+
+.sk-under {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  visibility: hidden;
+  flex-direction: column;
+  width: var(--panel-width);
+  padding: 0 var(--space-12) var(--space-12);
+  transition: visibility 0s 0.3s;
+}
+
+.sk-shell.uncovered .sk-under {
+  visibility: visible;
+  transition: none;
+}
+
+/* As high as the sidebar's row with the account. */
+.sk-under > .top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  padding-left: var(--space-8);
+}
+
+.sk-under h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font: var(--text-ui-strong);
+}
+
+.sk-under > .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4) var(--space-8) var(--space-24);
+}
+
+/* The card's own content reflows when it gets narrow. */
+.sk-b {
+  container-type: inline-size;
+}
+
+@container (width < 900px) {
+  .sk-list {
+    grid-column: 1;
+  }
+
+  .sk-bar {
+    flex-wrap: wrap;
+    padding-block: var(--space-8);
+  }
+
+  .sk-row .ls-lrow,
+  .sk-project {
+    flex-wrap: wrap;
+    padding-block: var(--space-4);
+  }
+
+  /* The title keeps the first line, and what stands after it takes the next. */
+  .sk-row .ls-lrow > .main {
+    flex-basis: calc(100% - 120px);
+  }
+
+  .sk-row .ls-lrow .t,
+  .sk-row .ls-lrow .t .own-name {
+    white-space: normal;
+  }
+
+  .sk-row .ls-lrow > .trail {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+
+  .sk-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sk-b {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 388px);
+}
+
+.sk-shell.uncovered .sk-b {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+/* Nothing in a narrower card is cut off. */
+.sk-step {
+  flex-wrap: wrap;
+}
+
+.sk-under .ls-trunc {
+  white-space: normal;
+}
+
+/* As high as the page's own title, beside it. */
+.sk-under > .top {
+  height: var(--bar);
+  margin-top: var(--space-8);
+}
+
+/* A project's counts take a line of their own, under its name. */
+@container (width < 900px) {
+  .sk-project > .ls-grow {
+    flex-basis: 100%;
+  }
+
+  .sk-project > .ls-grow + * {
+    margin-left: calc(14px + var(--space-8));
+  }
+}
+
+.sk-under .sk-settings .line > .own-name {
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+}

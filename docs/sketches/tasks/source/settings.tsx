@@ -20,9 +20,17 @@ const options = MODELS.map(({ name, by }) => ({
  * project's repo. Every change saves itself.
  */
 export function QueueSettings({ onClose }: { onClose?: () => void }) {
-  const others = MODELS.filter(({ name }) => name !== DEFAULT_MODEL);
   return (
     <SidePanel title="Queue settings" width={480} onClose={onClose}>
+      <SettingsBody />
+    </SidePanel>
+  );
+}
+
+/** The same content, for wherever it's shown. */
+export function SettingsBody() {
+  const others = MODELS.filter(({ name }) => name !== DEFAULT_MODEL);
+  return (
       <div className="sk-settings">
         <section>
           <h3>At once</h3>
@@ -101,6 +109,5 @@ export function QueueSettings({ onClose }: { onClose?: () => void }) {
           ))}
         </section>
       </div>
-    </SidePanel>
   );
 }

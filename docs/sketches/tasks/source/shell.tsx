@@ -33,6 +33,8 @@ export function Shell({
   waiting,
   actions,
   toolbar,
+  under,
+  isUncovered,
   children,
 }: {
   /** How many requests wait in Approvals. */
@@ -40,10 +42,23 @@ export function Shell({
   /** At the end of the bar on top. */
   actions?: ReactNode;
   toolbar?: ReactNode;
+  /** A right sidebar that lies under the main card. */
+  under?: ReactNode;
+  /** Whether the card has moved left off it. */
+  isUncovered?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="sk-shell">
+    <div className={isUncovered ? "sk-shell uncovered" : "sk-shell"}>
+      {under && (
+        <aside
+          className="sk-under"
+          aria-label="Queue settings"
+          inert={!isUncovered}
+        >
+          {under}
+        </aside>
+      )}
       <AppShell
         height="100%"
         sidebar={
