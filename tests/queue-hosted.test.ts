@@ -50,7 +50,7 @@ beforeAll(async () => {
   key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
   // A run that works, as the queue would have saved it.
   const issue = { ...task, description: "Oil it." } as unknown as PlanIssue;
-  text = textFor(issue, PICKED, RUN, undefined);
+  text = textFor(issue, PICKED, RUN, undefined, undefined);
   await database.query(
     "insert into queue_settings (user_id, workers, models, projects) values ($1, 2, '[]', $2)",
     [OWNER, JSON.stringify([PICKED])],

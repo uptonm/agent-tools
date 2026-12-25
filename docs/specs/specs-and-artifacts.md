@@ -60,6 +60,8 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 
 Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
 
+Until you accept it, the old text counts for whoever builds: the queue says so to each worker and each reader at its start. See [runs](tasks.md#runs).
+
 ## Artifacts
 
 **Not built yet:** all of this part.
