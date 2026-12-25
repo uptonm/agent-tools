@@ -13,6 +13,7 @@ export const release = typeof RELEASE === "number" ? RELEASE : undefined;
  */
 export async function version(): Promise<void> {
   console.log(release ? `v${release}` : "Built by hand, not a release.");
+  // An agent without a sign-in of its own hears how it gets one.
   const login = await readLogin();
   if (!login) {
     console.log("Sign in to see if there's a newer one: agent-tools login");

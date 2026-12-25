@@ -3,14 +3,39 @@ import { rmSync } from "node:fs";
 import { mkdir, open, readFile, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { ToolError } from "@agent-tools/internal";
+import { agentNameSchema, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { namedAgent } from "./named-agent";
 
-const FILE = join(homedir(), ".config", "agent-tools", "login.json");
+/** Where a user's sign-in is saved, given their home folder. */
+export const loginFileIn = (home: string) =>
+  join(home, ".config", "agent-tools", "login.json");
 
-export const SIGNED_OUT = "This machine is signed out. Run: agent-tools login";
+/** This user's own. */
+export const FILE = loginFileIn(homedir());
 
-const savedLoginSchema = z.object({ app: z.url(), token: z.string() });
+const SIGNED_OUT = "This machine is signed out. Run: agent-tools login";
+
+/**
+ * What to say when there's no sign-in that works. An agent that's told to run
+ * `login` would ask its owner for a sign-in that gives everything, so it's told
+ * how an agent gets its own.
+ */
+export const signedOut = (agent: string | undefined = namedAgent()): string =>
+  agent
+    ? `${agent} has no sign-in that works on this machine. Run: agent-tools agent add ${agent}. Its owner then has to allow it.`
+    : SIGNED_OUT;
+
+const savedLoginSchema = z.object({
+  app: z.url(),
+  token: z.string(),
+  /**
+   * Whose the token is, when it's an agent's and not the owner's. Only for what
+   * this CLI says and for which sign-in a named call may use. The hosted app
+   * decides by the token alone.
+   */
+  agent: agentNameSchema.optional(),
+});
 
 /** All a machine keeps: which hosted app it uses, and its own token. */
 export type SavedLogin = z.output<typeof savedLoginSchema>;
@@ -19,11 +44,25 @@ export type SavedLogin = z.output<typeof savedLoginSchema>;
 const codeOf = (error: unknown) =>
   error instanceof Error && "code" in error ? String(error.code) : "unknown";
 
-/** Undefined when there is none, or when what's in the file isn't one. */
+/**
+ * The sign-in for this call. A call that names an agent gets that agent's own,
+ * or ends here. It never gets another one that's saved on this machine, such as
+ * the owner's: a missing or broken sign-in must not turn into a stronger one.
+ */
 export async function readLogin(): Promise<SavedLogin | undefined> {
-  const text = await readFile(FILE, "utf8").catch((cause) => {
+  const named = namedAgent();
+  if (!named) return readSaved();
+  // One that can't be read is as good as none.
+  const saved = await readSaved().catch(() => undefined);
+  if (saved?.agent === named) return saved;
+  throw new ToolError("signed_out", signedOut(named));
+}
+
+/** What's saved, whoever's it is. Undefined when there is none, or when what's in the file isn't one. */
+export async function readSaved(file = FILE): Promise<SavedLogin | undefined> {
+  const text = await readFile(file, "utf8").catch((cause) => {
     if (codeOf(cause) === "ENOENT") return "";
-    throw new ToolError("internal", `Can't open ${FILE} (${codeOf(cause)}).`, {
+    throw new ToolError("internal", `Can't open ${file} (${codeOf(cause)}).`, {
       cause,
     });
   });

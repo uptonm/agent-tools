@@ -6,6 +6,7 @@ import {
   InlineAlert,
   TextLink,
 } from "@agent-tools/design-kit";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../auth/clerk";
 import { readMachineRequest } from "../../db/machine-requests";
@@ -17,7 +18,7 @@ import { Name } from "../untrusted";
 import { answerRequest } from "./actions";
 import { AnswerButton, ConnectButton } from "./answer-button";
 import { CodeStep } from "./code-step";
-import { type Next, NextField, readNext } from "./next-step";
+import { agentPathOf, type Next, NextField, readNext } from "./next-step";
 
 export const metadata = { title: "Connect a machine" };
 
@@ -25,6 +26,11 @@ type Asked = NonNullable<Awaited<ReturnType<typeof readMachineRequest>>>;
 
 /** What it gets, and what it never does. */
 const GETS = [
+  {
+    icon: "user",
+    title: "This gives everything, as you",
+    detail: "An agent gets in with agent-tools agent add, and what you pick",
+  },
   {
     icon: "layers",
     title: "Use every tool you connected",
@@ -156,6 +162,8 @@ export default async function Device({
   const { data: requestId } = z.uuid().safeParse(id);
   if (requestId) {
     const request = await readMachineRequest(requestId);
+    // An agent's request has a page of its own. This one only ever connects a machine.
+    if (request?.agentName) redirect(agentPathOf(requestId));
     if (request && request.status !== "waiting") {
       return <Outcome request={request} next={next} />;
     }

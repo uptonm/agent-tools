@@ -5,10 +5,11 @@ import { z } from "zod";
 import { requireOwner } from "../../auth/clerk";
 import {
   answerMachineRequest,
+  denyAgentRequest,
   findMachineRequest,
 } from "../../db/machine-requests";
 import { readCode } from "../../server/machine-code";
-import { pathOf, readNext } from "./next-step";
+import { agentPathOf, pathOf, readNext } from "./next-step";
 import type { Tried } from "./problems";
 
 /** Looks up what asks with the code that the owner typed, or says that they see on their machine. */
@@ -21,7 +22,10 @@ export async function findRequest(_: Tried, form: FormData): Promise<Tried> {
   if (typeof request === "string") return { code, problem: request };
   if (form.get("matches") === "no") {
     await answerMachineRequest(userId, request.id, "denied");
+    await denyAgentRequest(request.id);
   }
+  // An agent is let in on a page of its own, with what the owner picks for it.
+  if (request.isAgent) redirect(agentPathOf(request.id));
   redirect(pathOf(request.id, readNext(form.get("for"))));
 }
 

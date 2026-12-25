@@ -295,6 +295,29 @@ const DEVICES = [
   { name: "iPad", added_at: ago("6 days"), is_on: false },
 ].map((each) => ({ ...each, user_id: OWNER, id: each.name }));
 
+/** An agent on a machine that ran `agent-tools agent add` two minutes ago, and waits for the owner. */
+const ASKING = {
+  code: "MNPQ-RSTV",
+  token_hash: "of-a-token-that-nobody-has",
+  name: "little-server",
+  system: "linux",
+  status: "agent_waiting",
+  network: "a-network",
+  created_at: ago("2 minutes"),
+  agent_name: "claude-code",
+  runs_as: "claude",
+  in_container: false,
+};
+
+/** A version from before agents could ask this way has nowhere to show one, and would take the row for a machine's. */
+async function askFromMachine(place: Place) {
+  const { rows } = await place.database.query(
+    "select 1 from information_schema.columns where table_name = 'machine_requests' and column_name = 'agent_name'",
+  );
+  if (rows.length > 0) await insert(place, "machine_requests", [ASKING]);
+  else place.unfit.add("machine_requests.agent_name");
+}
+
 /** The agents really ask, so that each version saves a request in its own way. */
 async function askForChanges({ database, clients, stack }: Place) {
   for (const { agent, tool, input, is, asked, changed } of REQUESTS) {
@@ -334,6 +357,7 @@ export async function fillWithData(place: Place) {
   await insert(place, "agent_tools", CUSTOM_TOOLS);
   await insert(place, "activity", CALLS);
   await insert(place, "devices", DEVICES);
+  await askFromMachine(place);
   await askForChanges(place);
   // An agent was only now seen because it asked.
   for (const { id: agent, last_seen_at } of AGENTS) {

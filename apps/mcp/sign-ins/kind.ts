@@ -1,4 +1,4 @@
-import type { RootBy } from "../db/schema/sign-ins";
+import type { RootBy } from "@agent-tools/internal";
 
 /**
  * What kind of machine it is: how far its agents are apart from the owner and

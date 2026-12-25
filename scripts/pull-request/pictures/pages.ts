@@ -30,6 +30,14 @@ async function preset(database: Pool) {
   return rows[0] && `/agents/presets/${rows[0].id}`;
 }
 
+/** Where the owner lets in an agent that asked from a machine. A version from before that has no such column. */
+async function agentThatAsks(database: Pool) {
+  const { rows } = await database.query(
+    "select id from machine_requests where agent_name is not null order by created_at desc limit 1",
+  );
+  return rows[0] && `/agents/add/${rows[0].id}`;
+}
+
 /** What the setup would do on Cloudflare, for the machine at home. */
 async function setup(database: Pool) {
   const { rows } = await database.query(
@@ -123,6 +131,11 @@ export const PAGES: readonly PagePlan[] = [
   {
     name: "A disconnected agent",
     path: `/agents/${FORMER}`,
+    state: "in use",
+  },
+  {
+    name: "Letting in an agent that asks from a machine",
+    path: agentThatAsks,
     state: "in use",
   },
   { name: "A preset", path: preset, state: "in use" },

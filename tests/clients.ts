@@ -128,9 +128,15 @@ export async function createClients(stack: LocalStack, repo?: string) {
 
   /** A machine of its own: a home folder and the real CLI, in its own process. */
   async function createMachine(
-    options: { cli?: string; env?: Record<string, string> } = {},
+    options: {
+      cli?: string;
+      env?: Record<string, string>;
+      /** A folder that's there, for a user among others on one machine. */
+      home?: string;
+    } = {},
   ) {
-    const home = await mkdtemp(join(stack.folder, "machine-"));
+    const home =
+      options.home ?? (await mkdtemp(join(stack.folder, "machine-")));
     const start = (argv: string[], piped = "") =>
       Bun.spawn([options.cli ?? cli, ...argv], {
         stdin: Buffer.from(piped),

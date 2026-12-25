@@ -1,19 +1,27 @@
 import { hostname } from "node:os";
 import { ToolError } from "@agent-tools/internal";
 import { readFlags } from "./args";
-import { readLogin } from "./saved-login";
+import { namedAgent } from "./named-agent";
+import { readSaved } from "./saved-login";
 import { signIn } from "./sign-in";
 import { installSkill } from "./skill";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Which hosted app to use: the one given, or the one this machine used last. */
-async function chooseApp(given: string | undefined): Promise<string> {
-  const app = given ?? (await readLogin())?.app;
+/**
+ * Which hosted app to use: the one given, or the one this machine used last.
+ * `command` is what to run with `--app` when there's neither.
+ */
+export function chooseApp(
+  given: string | undefined,
+  last: string | undefined,
+  command: string,
+): string {
+  const app = given ?? last;
   if (!app) {
     throw new ToolError(
       "invalid_input",
-      "Say which app to use: agent-tools login --app https://...",
+      `Say which app to use: agent-tools ${command} --app https://...`,
     );
   }
   const url = URL.parse(app);
@@ -27,8 +35,23 @@ async function chooseApp(given: string | undefined): Promise<string> {
 
 export async function login(argv: string[]): Promise<void> {
   const flags = readFlags(argv, { app: { type: "string" } });
-  const app = await chooseApp(flags.app);
+  const named = namedAgent();
+  if (named) {
+    // An agent that runs this would ask its owner for everything.
+    throw new ToolError(
+      "invalid_input",
+      `login signs this machine in as its owner, and this call is from ${named}. Nothing was done. For ${named}: agent-tools agent add ${named}`,
+    );
+  }
+  // Only for the address. One that can't be read is as good as none.
+  const saved = await readSaved().catch(() => undefined);
+  const app = chooseApp(flags.app, saved?.app, "login");
   const name = hostname();
+  if (saved?.agent) {
+    console.log(
+      `${saved.agent}'s sign-in is saved here. This asks for the owner's own in its place, which gives everything.`,
+    );
+  }
   await signIn(app, name, (link, code) => {
     console.log(`Open ${link}`);
     console.log(`Check that the page shows this code: ${code}`);

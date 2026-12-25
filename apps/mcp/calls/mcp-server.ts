@@ -1,13 +1,11 @@
-import { type Tool, ToolError, type ToolResult } from "@agent-tools/internal";
+import { ToolError, type ToolResult } from "@agent-tools/internal";
 import { Server } from "@modelcontextprotocol/server";
-import { isStopped, mayCall, refusalFor } from "../access/may-call";
+import { isStopped, refusalFor } from "../access/may-call";
 import { MANY_TOOLS } from "../access/tool-list";
 import { ANSWER_TOOL, getAnswer } from "../approvals/answer";
 import type { Caller } from "../auth/caller";
 import { attempt } from "../server/attempt";
-import { type AnyToolbox, ownToolboxes } from "../toolboxes";
 import { callTool } from "./call-tool";
-import { connectedConnectors } from "./connected";
 import {
   CALL_TOOL,
   callInput,
@@ -18,37 +16,7 @@ import {
 } from "./few-tools";
 import { toMcp } from "./mcp-result";
 import { toMcpTool } from "./mcp-tool";
-import { offeredToolboxes } from "./run-tool";
-
-const ASKS_FIRST = "The owner has to approve each call before it runs.";
-
-/** The tool as this caller sees it, or nothing when it may not call it. */
-function show(caller: Caller, toolbox: AnyToolbox, tool: Tool): Tool[] {
-  const verdict = mayCall(caller, toolbox, tool);
-  if (verdict === "refuse") return [];
-  if (verdict === "run") return [tool];
-  return [{ ...tool, description: `${tool.description} ${ASKS_FIRST}` }];
-}
-
-/** The parts of Agent Tools itself are always there. Nothing has to be connected for them. */
-const connectedToolboxes = async (
-  userId: string,
-): Promise<readonly AnyToolbox[]> => [
-  ...(await connectedConnectors(userId)),
-  ...ownToolboxes,
-];
-
-/** A machine gets every tool. An agent only gets what it may call, of services that are connected. Services without any are left out. */
-export async function toolboxesFor(caller: Caller): Promise<AnyToolbox[]> {
-  const isMachine = caller.kind === "machine";
-  const list = isMachine ? offeredToolboxes : connectedToolboxes;
-  return (await list(caller.userId))
-    .map((toolbox) => ({
-      ...toolbox,
-      tools: toolbox.tools.flatMap((tool) => show(caller, toolbox, tool)),
-    }))
-    .filter(({ tools }) => tools.length > 0);
-}
+import { toolboxesFor } from "./toolboxes-for";
 
 async function listTools(caller: Caller) {
   const toolboxes = await toolboxesFor(caller);

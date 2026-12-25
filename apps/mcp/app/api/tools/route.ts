@@ -1,5 +1,5 @@
 import { signedInAt } from "../../../auth/caller";
-import { toolboxesFor } from "../../../calls/mcp-server";
+import { toolboxesFor } from "../../../calls/toolboxes-for";
 
 export async function GET(request: Request): Promise<Response> {
   const caller = await signedInAt("GET /api/tools", request);

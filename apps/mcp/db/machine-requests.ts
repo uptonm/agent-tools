@@ -1,7 +1,24 @@
 import { randomInt } from "node:crypto";
-import type { MachineAnswer, NewMachine } from "@agent-tools/internal";
-import { and, DrizzleQueryError, eq, gt, lt, sql } from "drizzle-orm";
+import type {
+  AgentAnswer,
+  MachineAnswer,
+  NewAgent,
+  NewMachine,
+} from "@agent-tools/internal";
+import {
+  and,
+  DrizzleQueryError,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  sql,
+  TransactionRollbackError,
+} from "drizzle-orm";
+import type { Permissions } from "../access/permissions";
 import { inTwoHalves, LENGTH, LETTERS } from "../server/machine-code";
+import { allowSignIn } from "./agents";
 import { db } from "./client";
 import { hashOf } from "./hash";
 import { findMachine } from "./machines";
@@ -10,6 +27,8 @@ import {
   machines,
   wrongMachineCodes,
 } from "./schema/machines";
+import { isSignIn } from "./sign-ins";
+import type { OneRequest } from "./suggestions";
 
 export const MINUTES_TO_CONNECT = 10;
 /** Longer, so the page can say that a code expired, and the machine that it was denied. */
@@ -56,29 +75,42 @@ export async function tidyMachineRequests(network?: string): Promise<void> {
     );
 }
 
-/**
- * Saves that a machine asks to be connected. Returns the code for the owner, or
- * undefined for a token that has asked before.
- */
-export async function askForMachine(
-  { tokenHash, name, system }: NewMachine,
-  network: string,
+/** Returns the code for the owner, or undefined for a token that has asked before. */
+async function ask(
+  asks: Omit<typeof machineRequests.$inferInsert, "code">,
 ): Promise<string | undefined> {
   const [request] = await db()
     .insert(machineRequests)
-    .values({
-      code: inTwoHalves(newCode()),
-      tokenHash,
-      name,
-      system,
-      network,
-    })
+    .values({ code: inTwoHalves(newCode()), ...asks })
     .onConflictDoNothing()
     .returning({ code: machineRequests.code })
     .catch(withoutValues);
-  await tidyMachineRequests(network);
+  await tidyMachineRequests(asks.network);
   return request?.code;
 }
+
+/** Saves that a machine asks to be connected. */
+export const askForMachine = (
+  { tokenHash, name, system }: NewMachine,
+  network: string,
+): Promise<string | undefined> => ask({ tokenHash, name, system, network });
+
+/**
+ * Saves that an agent on a machine asks to be let in. It's a request like a
+ * machine's, with the same code and the same limits, and it makes no agent:
+ * only the owner's Allow does.
+ */
+export const askForAgent = (
+  { machine, name, ...agent }: NewAgent,
+  network: string,
+): Promise<string | undefined> =>
+  ask({
+    ...agent,
+    name: machine,
+    agentName: name,
+    status: "agent_waiting",
+    network,
+  });
 
 const isInTime = gt(machineRequests.createdAt, ago(MINUTES_TO_CONNECT));
 
@@ -88,6 +120,10 @@ const columns = {
   name: machineRequests.name,
   system: machineRequests.system,
   status: machineRequests.status,
+  agentName: machineRequests.agentName,
+  runsAs: machineRequests.runsAs,
+  inContainer: machineRequests.inContainer,
+  rootBy: machineRequests.rootBy,
   isInTime: sql<boolean>`${isInTime}`,
   minutesAgo: sql<number>`floor(extract(epoch from now() - ${machineRequests.createdAt}) / 60)::int`,
 };
@@ -105,6 +141,19 @@ export async function answerFor(token: string): Promise<MachineAnswer> {
     : "expired";
 }
 
+/** The same for an agent, which asks with its own token at its own address. */
+export async function agentAnswerFor(token: string): Promise<AgentAnswer> {
+  if (await isSignIn(token)) return "allowed";
+  const [request] = await db()
+    .select(columns)
+    .from(machineRequests)
+    .where(eq(machineRequests.tokenHash, hashOf(token)));
+  if (request?.status === "agent_denied") return "denied";
+  return request?.status === "agent_waiting" && request.isInTime
+    ? "waiting"
+    : "expired";
+}
+
 /** For the owner, by the ID that they got for a code. With the machine, once it's connected. */
 export async function readMachineRequest(id: string) {
   const [request] = await db()
@@ -115,11 +164,42 @@ export async function readMachineRequest(id: string) {
   return request;
 }
 
+/**
+ * The same for an agent that asks, with all that it says of itself. Undefined
+ * for a machine's request. `reads` is the owner's own sign-in that it could
+ * read there, while that one works.
+ */
+export async function readAgentRequest(userId: string, id: string) {
+  const [request] = await db()
+    .select({
+      ...columns,
+      tokenHash: machineRequests.tokenHash,
+      reads: { id: machines.id, name: machines.name },
+    })
+    .from(machineRequests)
+    .leftJoin(
+      machines,
+      and(
+        eq(machines.tokenHash, machineRequests.readsTokenHash),
+        eq(machines.userId, userId),
+        isNull(machines.revokedAt),
+      ),
+    )
+    .where(
+      and(eq(machineRequests.id, id), isNotNull(machineRequests.agentName)),
+    );
+  const { agentName, runsAs, inContainer } = request ?? {};
+  if (!request || !agentName || !runsAs || inContainer == null) {
+    return undefined;
+  }
+  return { ...request, agentName, runsAs, inContainer };
+}
+
 /** The request with this code, for the owner who says that their machine shows it. */
 export async function findMachineRequest(
   userId: string,
   code: string,
-): Promise<{ id: string } | "unknown" | "too_many"> {
+): Promise<{ id: string; isAgent: boolean } | "unknown" | "too_many"> {
   const isRecent = and(
     eq(wrongMachineCodes.userId, userId),
     gt(wrongMachineCodes.triedAt, ago(MINUTES_TO_CONNECT)),
@@ -128,7 +208,10 @@ export async function findMachineRequest(
     return "too_many";
   }
   const [request] = await db()
-    .select({ id: machineRequests.id })
+    .select({
+      id: machineRequests.id,
+      isAgent: sql<boolean>`${isNotNull(machineRequests.agentName)}`,
+    })
     .from(machineRequests)
     .where(eq(machineRequests.code, code))
     .catch(withoutValues);
@@ -168,4 +251,82 @@ export async function answerMachineRequest(
     if (!request || answer === "denied") return;
     await transaction.insert(machines).values({ userId, ...request });
   });
+}
+
+/** The owner's no to an agent that asks. Changes nothing for one that was answered, or for a machine's request. */
+export async function denyAgentRequest(id: string): Promise<void> {
+  await db()
+    .update(machineRequests)
+    .set({ status: "agent_denied" })
+    .where(
+      and(
+        eq(machineRequests.id, id),
+        eq(machineRequests.status, "agent_waiting"),
+        isInTime,
+      ),
+    );
+}
+
+/**
+ * The owner's Allow for an agent that asks, with what they picked. Answers the
+ * request once, and makes the agent and its sign-in with it, or nothing at all.
+ * `replaces` is the agent that the page showed them under this name on this
+ * machine, or null. "gone" when the request was answered before or its time is
+ * up, and "changed" when another agent is there by now than the one they saw:
+ * see `allowSignIn`. Then the request waits on, for when they have looked again.
+ */
+export async function allowAgentRequest(
+  userId: string,
+  id: string,
+  replaces: string | null,
+  permissions: Permissions,
+): Promise<{ agentId: string; emptied: OneRequest[] } | "gone" | "changed"> {
+  return db()
+    .transaction(async (transaction) => {
+      const [request] = await transaction
+        .update(machineRequests)
+        .set({ status: "agent_allowed" })
+        .where(
+          and(
+            eq(machineRequests.id, id),
+            eq(machineRequests.status, "agent_waiting"),
+            isInTime,
+          ),
+        )
+        .returning({
+          ...columns,
+          tokenHash: machineRequests.tokenHash,
+          readsTokenHash: machineRequests.readsTokenHash,
+          createdAt: machineRequests.createdAt,
+        });
+      const { agentName, runsAs, inContainer } = request ?? {};
+      if (!request || !agentName || !runsAs || inContainer == null)
+        return "gone";
+      const asked = {
+        tokenHash: request.tokenHash,
+        name: agentName,
+        machineName: request.name,
+        system: request.system,
+        runsAs,
+        inContainer,
+        rootBy: request.rootBy,
+        readsTokenHash: request.readsTokenHash,
+        // Its CLI looked when it asked.
+        checkedAt: request.createdAt,
+      };
+      const allowed = await allowSignIn(
+        transaction,
+        userId,
+        asked,
+        replaces,
+        permissions,
+      );
+      // The request stays as it was, for another try.
+      if (allowed === "changed") transaction.rollback();
+      return allowed;
+    })
+    .catch((error) => {
+      if (error instanceof TransactionRollbackError) return "changed" as const;
+      throw error;
+    });
 }

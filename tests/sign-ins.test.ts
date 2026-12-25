@@ -58,6 +58,7 @@ const CELLS = `
   GET /api/home-box/status       same  same  no    no    no    out
   GET /api/mcp                   all   no    own   own   own   out
   POST /api/mcp                  all   no    own   own   own   out
+  GET /api/who                   same  same  same  same  same  out
 `;
 
 const written = Object.fromEntries(
@@ -102,6 +103,9 @@ async function loadApp() {
   const token = await import("../apps/mcp/app/api/home-box/token/route");
   const status = await import("../apps/mcp/app/api/home-box/status/route");
   const mcp = await import("../apps/mcp/app/api/mcp/route");
+  const who = await import("../apps/mcp/app/api/who/route");
+  const ask = await import("../apps/mcp/app/api/sign-ins/route");
+  const asMachine = await import("../apps/mcp/app/api/machines/route");
   const handlers: Record<Address, Handler> = {
     "GET /api/tools": tools.GET,
     "POST /api/tools/[name]": call.POST,
@@ -113,14 +117,29 @@ async function loadApp() {
     "GET /api/home-box/status": status.GET,
     "GET /api/mcp": mcp.GET,
     "POST /api/mcp": mcp.POST,
+    "GET /api/who": who.GET,
   };
   const { db } = await import("../apps/mcp/db/client");
   const agents = await import("../apps/mcp/db/agents");
   const machines = await import("../apps/mcp/db/machines");
   const signIns = await import("../apps/mcp/db/sign-ins");
+  const requests = await import("../apps/mcp/db/machine-requests");
   const pause = await import("../apps/mcp/db/pause");
+  const schema = await import("../apps/mcp/db/schema/machines");
   const { PAUSED } = await import("../apps/mcp/access/may-call");
-  return { handlers, db, ...agents, ...machines, ...signIns, ...pause, PAUSED };
+  return {
+    handlers,
+    ask,
+    asMachine,
+    db,
+    schema,
+    ...agents,
+    ...machines,
+    ...signIns,
+    ...requests,
+    ...pause,
+    PAUSED,
+  };
 }
 
 beforeAll(async () => {
@@ -134,7 +153,7 @@ beforeEach(async () => {
   clerkSays = undefined;
   await app.resumeAgents(OWNER);
   await database.query(
-    "truncate activity, approvals, agents, machines cascade",
+    "truncate activity, approvals, suggestions, agents, machines, machine_requests cascade",
   );
   notebookState.reset("Buy bread", "Call the plumber");
 });
@@ -172,7 +191,7 @@ const asked = (
   runsAs: "claude",
   inContainer: false,
   rootBy: null,
-  readMachineId: null,
+  readsTokenHash: null,
   checkedAt: new Date(),
   ...more,
 });
@@ -185,17 +204,39 @@ const PICKED: Permissions = change(
   { tool: DELETE, setting: "off" },
 );
 
+/** Somebody else's account. The site has one owner, and every query still names whose a row is. */
+const OTHER = "user_somebody_else";
+
+interface Allowing {
+  picked?: Permissions;
+  /** The agent that the owner saw under this name on this machine. Without it, the one that's there now. */
+  replaces?: string | null;
+  userId?: string;
+}
+
 /** The owner's Allow for an agent that asked with this token. */
-const allow = (token: string, more?: Partial<AskedSignIn>, picked = PICKED) =>
-  app
+async function allow(
+  token: string,
+  more?: Partial<AskedSignIn>,
+  { picked = PICKED, replaces, userId = OWNER }: Allowing = {},
+) {
+  const claims = asked(token, more);
+  const saw =
+    replaces === undefined
+      ? ((await app.findNamed(userId, claims))?.agentId ?? null)
+      : replaces;
+  return app
     .db()
     .transaction((transaction) =>
-      app.allowSignIn(transaction, OWNER, asked(token, more), picked),
+      app.allowSignIn(transaction, userId, claims, saw, picked),
     );
+}
 
-async function agent(more?: Partial<AskedSignIn>, picked?: Permissions) {
+async function agent(more?: Partial<AskedSignIn>, allowing?: Allowing) {
   const token = newToken("ata_");
-  return { token, ...(await allow(token, more, picked)) };
+  const allowed = await allow(token, more, allowing);
+  if (allowed === "changed") throw new Error("Another one was there.");
+  return { token, ...allowed };
 }
 
 /** A token of each kind of sign-in. */
@@ -385,6 +426,26 @@ const LET_IN: Record<
     expect(response.status).toBe(405);
   },
 
+  async "GET /api/who"(signIn, token) {
+    const response = await send("GET /api/who", token);
+    expect(response.status).toBe(200);
+    const said = await response.json();
+    if (signIn === "owner" || signIn === "homeConnection") {
+      const is = signIn === "owner" ? "owner" : "home-connection";
+      expect(said).toEqual({ is, machine: "boris" });
+      return;
+    }
+    expect(said).toEqual({
+      is: "agent",
+      name: "claude-code",
+      machine: "boris",
+      runsAs: "claude",
+      state: signIn,
+    });
+    // Asking who it is isn't a call.
+    expect(await count("activity")).toBe(0);
+  },
+
   async "POST /api/mcp"(signIn, token) {
     const names = await listOverMcp(token);
     if (signIn === "waiting") {
@@ -540,7 +601,7 @@ test("an agent on a machine comes out as an ordinary agent, with its machine nex
     isPaused: false,
     permissions: expect.anything(),
     toolList: "auto",
-    machine: { name: "boris", runsAs: "claude" },
+    machine: { name: "boris", runsAs: "claude", agentName: "claude-code" },
   });
   // Clerk's agents have no machine, and are told apart by nothing else.
   expect(await app.findAgent(OWNER, agentId)).toEqual({
@@ -563,45 +624,169 @@ test("nothing but the owner's Allow makes a sign-in, and it's in from then on wi
   expect(codeOf(await callWith(token, LIST))).toBe("ok");
 });
 
-test("allowing the same name on the same machine again is one entry: a new token, and it starts over", async () => {
+const onlyReads = change(NOTHING, {
+  part: NOTEBOOK,
+  column: "reads",
+  setting: "allow",
+});
+
+/** Something that an agent asked the owner about, which still waits. */
+const suggestBy = (agentId: string, userId = OWNER) =>
+  database.query(
+    "insert into suggestions (id, user_id, agent_id, kind, text_digest, request, digest) values (gen_random_uuid(), $1, $2, 'spec', 'a text', gen_random_uuid(), 'a change')",
+    [userId, agentId],
+  );
+
+test("the same name on the same machine again is a new agent, and the old one is out with all that was its own", async () => {
   const first = await agent();
-  // It asked for something that still waits.
-  const add = await callWith(first.token, ADD, { text: "Milk", confirm: true });
-  expect(codeOf(add)).toBe("approval_required");
+  // It asked for two things. The owner said no to one, and the other still waits.
+  const milk = { text: "Milk", confirm: true };
+  expect(codeOf(await callWith(first.token, ADD, milk))).toBe(
+    "approval_required",
+  );
+  await database.query("update approvals set status = 'denied'");
+  const eggs = { text: "Eggs", confirm: true };
+  expect(codeOf(await callWith(first.token, ADD, eggs))).toBe(
+    "approval_required",
+  );
+  await suggestBy(first.agentId);
 
-  const onlyReads = change(NOTHING, {
-    part: NOTEBOOK,
-    column: "reads",
-    setting: "allow",
+  const everything = change(
+    NOTHING,
+    { part: NOTEBOOK, column: "reads", setting: "allow" },
+    { part: NOTEBOOK, column: "writes", setting: "ask" },
+  );
+  const second = await agent(
+    { runsAs: "codex", inContainer: true },
+    { picked: everything },
+  );
+
+  expect(second.agentId).not.toBe(first.agentId);
+  const { rows } = await database.query(
+    "select id, disconnected_at is null as is_in, returns_to from agents order by approved_at, allowed_at",
+  );
+  expect(rows).toContainEqual({
+    id: first.agentId,
+    is_in: false,
+    returns_to: "the CLI on boris, as claude",
   });
-  const second = await agent({ runsAs: "codex", inContainer: true }, onlyReads);
+  expect(rows).toContainEqual({
+    id: second.agentId,
+    is_in: true,
+    returns_to: "the CLI on boris, as codex",
+  });
+  // One entry for the name: the old sign-in is gone, and its token leads to nothing.
+  const signIns = await database.query(
+    "select agent_id, runs_as, in_container from agent_sign_ins",
+  );
+  expect(signIns.rows).toEqual([
+    { agent_id: second.agentId, runs_as: "codex", in_container: true },
+  ]);
+  expect((await send("GET /api/tools", first.token)).status).toBe(401);
+  expect((await send("GET /api/who", first.token)).status).toBe(401);
+  // What the old one still asked for ends, as when an agent is disconnected.
+  const old = await database.query(
+    "select status from approvals where agent_id = $1 order by created_at",
+    [first.agentId],
+  );
+  expect(old.rows).toEqual([{ status: "denied" }, { status: "cancelled" }]);
+  const suggested = await database.query("select status from suggestions");
+  expect(suggested.rows).toEqual([{ status: "cancelled" }]);
+  expect(second.emptied).toHaveLength(1);
 
-  expect(second.agentId).toBe(first.agentId);
+  // The new one sends the same call that the owner answered for the old one. It gets a request of its own.
+  const again = await callWith(second.token, ADD, milk);
+  expect(codeOf(again)).toBe("approval_required");
+  const mine = await database.query(
+    "select status from approvals where agent_id = $1",
+    [second.agentId],
+  );
+  expect(mine.rows).toEqual([{ status: "waiting" }]);
+  expect(await count("activity where agent_id is not null")).toBe(3);
+  const theirs = await database.query(
+    "select count(*)::int as n from activity where agent_id = $1",
+    [second.agentId],
+  );
+  expect(theirs.rows).toEqual([{ n: 1 }]);
+});
+
+test("an Allow only replaces the agent that the owner saw, and does nothing when another one is there by now", async () => {
+  const first = await agent();
+  const late = newToken("ata_");
+  // The page showed "nobody has this name there", or an agent that isn't the one any more.
+  for (const replaces of [null, crypto.randomUUID()]) {
+    expect(await allow(late, {}, { replaces, picked: onlyReads })).toBe(
+      "changed",
+    );
+  }
+  // And the other way round: it showed one, and that one is gone.
+  const gone = newToken("ata_");
+  const elsewhere = { machineName: "laptop" };
+  expect(await allow(gone, elsewhere, { replaces: first.agentId })).toBe(
+    "changed",
+  );
+
   expect(await count("agents")).toBe(1);
   expect(await count("agent_sign_ins")).toBe(1);
-  // The old token never works again, though its agent lives on.
-  expect((await send("GET /api/tools", first.token)).status).toBe(401);
-  const again = await callWith(first.token, LIST).catch(() => "signed out");
-  expect(again).toBe("signed out");
-  // The new one has what was picked now, and nothing of before.
-  expect(codeOf(await callWith(second.token, LIST))).toBe("ok");
-  const refused = await callWith(second.token, ADD, {
-    text: "Milk",
-    confirm: true,
+  for (const token of [late, gone]) {
+    expect((await send("GET /api/who", token)).status).toBe(401);
+  }
+  // The one that's there is as it was, with what it may do.
+  expect(codeOf(await callWith(first.token, LIST))).toBe("ok");
+  const add = await callWith(first.token, ADD, { text: "Milk", confirm: true });
+  expect(codeOf(add)).toBe("approval_required");
+  expect(await count("approvals where status = 'waiting'")).toBe(1);
+});
+
+test("a call with the old token never gets what the new one may do, also while the Allow runs", async () => {
+  // The old one may do nothing. The new one may add notes without asking.
+  const old = await agent({}, { picked: NOTHING });
+  const writes = change(NOTHING, {
+    part: NOTEBOOK,
+    column: "writes",
+    setting: "allow",
   });
-  expect(codeOf(refused)).toBe("not_allowed");
-  const { rows } = await database.query("select status from approvals");
-  expect(rows).toEqual([{ status: "cancelled" }]);
-  const saved = await database.query(
-    "select runs_as, in_container, returns_to from agent_sign_ins join agents on id = agent_id",
+  const milk = { text: "Milk", confirm: true };
+  const next = newToken("ata_");
+  /** Calls with the old token that arrive while the Allow is open, and one after it. */
+  const during: Promise<ToolResult | number>[] = [];
+  async function callOld(): Promise<ToolResult | number> {
+    const response = await send("POST /api/tools/[name]", old.token, milk, ADD);
+    return response.status === 200 ? await response.json() : response.status;
+  }
+  await app.db().transaction(async (transaction) => {
+    const allowed = await app.allowSignIn(
+      transaction,
+      OWNER,
+      asked(next),
+      old.agentId,
+      writes,
+    );
+    expect(allowed).not.toBe("changed");
+    for (let sent = 0; sent < 5; sent++) {
+      during.push(callOld());
+      await Bun.sleep(40);
+    }
+  });
+  during.push(callOld());
+  const answers = await Promise.all(during);
+  for (const answer of answers) {
+    // Signed out, or refused as the old one was. Never the new one's yes.
+    expect(typeof answer === "number" ? answer : codeOf(answer)).toBeOneOf([
+      401,
+      "not_allowed",
+    ]);
+  }
+  expect(answers.at(-1)).toBe(401);
+  expect(notebookState.runs()).toBe(0);
+  expect(notebookState.notes()).toHaveLength(2);
+  // Nothing that the old token did is under the new agent.
+  const { rows } = await database.query(
+    "select distinct agent_id from activity",
   );
-  expect(saved.rows).toEqual([
-    {
-      runs_as: "codex",
-      in_container: true,
-      returns_to: "the CLI on boris, as codex",
-    },
-  ]);
+  expect(rows.length).toBeLessThanOrEqual(1);
+  for (const { agent_id } of rows) expect(agent_id).toBe(old.agentId);
+  expect(codeOf(await callWith(next, ADD, milk))).toBe("ok");
 });
 
 test("another name, or the same name on another machine, is an agent of its own", async () => {
@@ -648,13 +833,580 @@ test("signing out one of the owner's own sign-ins ends no agent, whatever they'r
   expect(codeOf(await callWith(token, LIST))).toBe("ok");
 });
 
-test("only the owner lets a removed agent back in, and then with what they pick anew", async () => {
+test("removing an agent deletes its sign-in, and nothing lets that token back in", async () => {
   const { token, agentId } = await agent();
-  await app.disconnectAgent(OWNER, agentId);
+  await suggestBy(agentId);
+  const emptied = await app.disconnectAgent(OWNER, agentId);
+  expect(emptied).toHaveLength(1);
+  expect(await count("agent_sign_ins")).toBe(0);
   expect((await send("GET /api/tools", token)).status).toBe(401);
-  // The button on its page, as for every agent. The version before this one has it too.
-  await app.allowAgent(OWNER, agentId, NOTHING);
+  expect(await count("suggestions where status = 'cancelled'")).toBe(1);
+
+  // The button that lets an agent of Clerk's back in does nothing for this one.
+  await app.allowAgent(OWNER, agentId, PICKED);
+  const { rows } = await database.query(
+    "select disconnected_at is null as is_in from agents",
+  );
+  expect(rows).toEqual([{ is_in: false }]);
+  expect((await send("GET /api/who", token)).status).toBe(401);
+
+  // It comes back by asking again: a new agent, with a new sign-in. The old token stays out.
+  const back = await agent({}, { replaces: null });
+  expect(back.agentId).not.toBe(agentId);
+  expect(codeOf(await callWith(back.token, LIST))).toBe("ok");
+  expect((await send("GET /api/tools", token)).status).toBe(401);
+  expect(await count("agents")).toBe(2);
+});
+
+test("an agent that the version before this one disconnected is out here, and its sign-in goes at its next call", async () => {
+  const { token, agentId } = await agent();
+  // That version knows nothing of sign-ins: it marks the agent, and leaves the row.
+  await database.query("update agents set disconnected_at = now()");
+  expect(await count("agent_sign_ins")).toBe(1);
+  expect((await send("GET /api/tools", token)).status).toBe(401);
+  expect(await count("agent_sign_ins")).toBe(0);
+  // So its "Let it back in" brings back an agent that no token leads to.
+  await database.query(
+    "update agents set disconnected_at = null, allowed_at = now()",
+  );
+  expect((await send("GET /api/tools", token)).status).toBe(401);
+  // And one that it left behind is replaced like any other, by the owner who sees it.
+  const left = await agent({ name: "codex" });
+  await database.query(
+    "update agents set disconnected_at = now() where id = $1",
+    [left.agentId],
+  );
+  const there = await app.findNamed(OWNER, asked("", { name: "codex" }));
+  expect(there).toMatchObject({ agentId: left.agentId, isIn: false });
+  const next = await agent({ name: "codex" });
+  expect(next.agentId).not.toBe(left.agentId);
+  expect((await send("GET /api/tools", left.token)).status).toBe(401);
+  expect(agentId).not.toBe(next.agentId);
+});
+
+test("a sign-in that still works never deletes itself because another agent is out", async () => {
+  const stays = await agent();
+  const goes = await agent({ name: "codex" });
+  await database.query(
+    "update agents set disconnected_at = now() where id = $1",
+    [goes.agentId],
+  );
+  expect((await send("GET /api/tools", goes.token)).status).toBe(401);
+  expect(codeOf(await callWith(stays.token, LIST))).toBe("ok");
+  expect(await count("agent_sign_ins")).toBe(1);
+});
+
+test("every query names whose a row is: another account's agents and machines are never this one's", async () => {
+  const mine = await agent();
+  const theirMachine = await machine({ user_id: OTHER });
+  // The same name on a machine with the same name, and it says it can read their sign-in and mine.
+  const theirs = await agent(
+    { readsTokenHash: hashOf(theirMachine.token) },
+    { userId: OTHER },
+  );
+  expect(theirs.agentId).not.toBe(mine.agentId);
+  expect(await count("agent_sign_ins")).toBe(2);
+  expect((await app.findNamed(OWNER, asked("")))?.agentId).toBe(mine.agentId);
+  expect((await app.findNamed(OTHER, asked("")))?.agentId).toBe(theirs.agentId);
+
+  // Nothing of mine ends theirs, lets it in, or sees it.
+  expect(await app.disconnectAgent(OWNER, theirs.agentId)).toEqual([]);
+  await app.allowAgent(OWNER, theirs.agentId, NOTHING);
+  expect(await app.findAgent(OWNER, theirs.agentId)).toBeUndefined();
+  const late = newToken("ata_");
+  expect(await allow(late, {}, { replaces: theirs.agentId })).toBe("changed");
+  expect(await count("agent_sign_ins")).toBe(2);
+  const caller = await app.seeSignIn(theirs.token);
+  expect(caller).toMatchObject({ userId: OTHER, agentId: theirs.agentId });
+  expect(await app.seeSignIn(mine.token)).toMatchObject({ userId: OWNER });
+
+  // A sign-in that it says it can read only counts when it's this owner's own.
+  const reads = async (agentId: string) =>
+    (
+      await database.query(
+        "select read_machine_id from agent_sign_ins where agent_id = $1",
+        [agentId],
+      )
+    ).rows[0].read_machine_id;
+  expect(await reads(theirs.agentId)).toBe(theirMachine.id);
+  const nosy = await agent({
+    name: "nosy",
+    readsTokenHash: hashOf(theirMachine.token),
+  });
+  expect(await reads(nosy.agentId)).toBeNull();
+  const signedOutOne = await machine({ revoked_at: new Date() });
+  const stale = await agent({
+    name: "stale",
+    readsTokenHash: hashOf(signedOutOne.token),
+  });
+  expect(await reads(stale.agentId)).toBeNull();
+  const ownMachine = await machine();
+  const honest = await agent({
+    name: "honest",
+    readsTokenHash: hashOf(ownMachine.token),
+  });
+  expect(await reads(honest.agentId)).toBe(ownMachine.id);
+});
+
+test("only an agent that signed in with the CLI is found by a sign-in, whatever row it names", async () => {
+  // A row that names an agent of Clerk's. Nothing in the site makes one.
+  const { rows } = await database.query(
+    "insert into agents (user_id, client_id, name, returns_to, allowed_at) values ($1, 'client_of_clerk', 'Muse', 'https://muse.example/callback', now()) returning id",
+    [OWNER],
+  );
+  const token = newToken("ata_");
+  await database.query(
+    "insert into agent_sign_ins (agent_id, user_id, token_hash, name, machine_name, system, runs_as, in_container, checked_at) values ($1, $2, $3, 'muse', 'boris', 'linux', 'muse', false, now())",
+    [rows[0].id, OWNER, hashOf(token)],
+  );
+  expect((await send("GET /api/tools", token)).status).toBe(401);
+  expect(await app.seeSignIn(token)).toBeUndefined();
+  // Nothing is tidied away for it either: only the sign-in of an agent that's out goes.
+  expect(await count("agent_sign_ins")).toBe(1);
+});
+
+test("an agent that waits while all are paused still only waits", async () => {
+  const token = await signInAs.waiting();
+  await app.pauseAgents(OWNER);
+  // A paused one may download the CLI. One that the owner never allowed may not.
+  const download = await send("GET /api/cli/release", token);
+  expect(download.status).toBe(403);
+  expect(await download.text()).toStartWith(
+    "The owner hasn't allowed this agent yet.",
+  );
+  const who = await (await send("GET /api/who", token)).json();
+  expect(who.state).toBe("waiting");
   expect(codeOf(await callWith(token, LIST))).toBe("not_allowed");
+});
+
+test("only a header that is one token and nothing else signs anybody in", async () => {
+  const mine = await machine();
+  const { token } = await agent();
+  const other = newToken("ata_");
+  const headers = (one: string) => [
+    one,
+    `Bearer ${one} ${other}`,
+    `Bearer ${one}, Bearer ${other}`,
+    `Bearer ${other}, Bearer ${one}`,
+    `Bearer ${one},`,
+    `Bearer  ${one}`,
+    `Basic ${one}`,
+    `Token ${one}`,
+    `Bearer${one}`,
+    `Bearer "${one}"`,
+    `Bearer ${one.toUpperCase()}`,
+    `Bearer ${one.slice(0, -1)}`,
+    `Bearer ${one}x`,
+  ];
+  const ask = async (authorization: string) =>
+    app.handlers["GET /api/who"](
+      new Request("https://tools.example.com/api/who", {
+        headers: { authorization },
+      }),
+      { params: Promise.resolve({ name: "" }) },
+    );
+  for (const one of [mine.token, token]) {
+    for (const header of headers(one)) {
+      const response = await ask(header).catch(() => undefined);
+      // A header that can't be sent at all never arrives.
+      expect([header, response?.status ?? 401]).toEqual([header, 401]);
+    }
+    // The header twice arrives as one, with a comma.
+    const twice = new Headers();
+    twice.append("authorization", `Bearer ${one}`);
+    twice.append("authorization", `Bearer ${one}`);
+    const response = await app.handlers["GET /api/who"](
+      new Request("https://tools.example.com/api/who", { headers: twice }),
+      { params: Promise.resolve({ name: "" }) },
+    );
+    expect(response.status).toBe(401);
+    for (const header of [`Bearer ${one}`, `bearer ${one}`]) {
+      expect([header, (await ask(header)).status]).toEqual([header, 200]);
+    }
+  }
+});
+
+test("a machine's token with an agent's beginning inside it is still a machine's", async () => {
+  const mine = await machine(
+    {},
+    `atm_ata_${randomBytes(24).toString("base64url")}`,
+  );
+  expect(isAgentToken(mine.token)).toBe(false);
+  expect(await (await send("GET /api/who", mine.token)).json()).toEqual({
+    is: "owner",
+    machine: "boris",
+  });
+});
+
+// Asking: `agent-tools agent add` at POST /api/sign-ins, and the owner's answer.
+
+/** What an agent's CLI sends when it asks. */
+const claims = (token: string, more: Record<string, unknown> = {}) => ({
+  tokenHash: hashOf(token),
+  name: "claude-code",
+  machine: "boris",
+  system: "linux",
+  runsAs: "claude",
+  inContainer: false,
+  rootBy: null,
+  readsTokenHash: null,
+  ...more,
+});
+
+const postTo = (
+  handler: (request: Request) => Promise<Response>,
+  path: string,
+  body: unknown,
+) =>
+  handler(
+    new Request(`https://tools.example.com${path}`, {
+      method: "POST",
+      headers: { "x-real-ip": "203.0.113.1" },
+      body: JSON.stringify(body),
+    }),
+  );
+
+const getFrom = (
+  handler: (request: Request) => Promise<Response>,
+  path: string,
+  token?: string,
+) =>
+  handler(
+    new Request(`https://tools.example.com${path}`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    }),
+  );
+
+/** Asks as an agent's CLI does. Returns its token, and the request as the owner's page gets it from the code. */
+async function askAsAgent(more?: Record<string, unknown>) {
+  const token = newToken("ata_");
+  const response = await postTo(
+    app.ask.POST,
+    "/api/sign-ins",
+    claims(token, more),
+  );
+  expect(response.status).toBe(200);
+  const { code } = await response.json();
+  const found = await app.findMachineRequest(OWNER, code);
+  if (typeof found === "string") throw new Error(found);
+  return { token, code, ...found };
+}
+
+const agentAnswer = async (token: string) =>
+  (await (await getFrom(app.ask.GET, "/api/sign-ins", token)).json()).answer;
+
+const statusOf = async (id: string) =>
+  (
+    await database.query("select status from machine_requests where id = $1", [
+      id,
+    ])
+  ).rows[0]?.status;
+
+test("asking makes no agent and no sign-in: only the owner's Allow does, and it counts once", async () => {
+  const { token, id, isAgent, code } = await askAsAgent();
+  expect(isAgent).toBe(true);
+  expect(code).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
+  expect(await count("agents")).toBe(0);
+  expect(await count("agent_sign_ins")).toBe(0);
+  expect(await count("machines")).toBe(0);
+  expect(await agentAnswer(token)).toBe("waiting");
+  // The token opens nothing while it waits.
+  for (const address of Object.keys(REACH) as Address[]) {
+    expect((await send(address, token)).status).toBe(401);
+  }
+
+  const allowed = await app.allowAgentRequest(OWNER, id, null, PICKED);
+  expect(allowed).toMatchObject({ emptied: [] });
+  expect(await agentAnswer(token)).toBe("allowed");
+  expect(codeOf(await callWith(token, LIST))).toBe("ok");
+  const { rows } = await database.query(
+    "select name, machine_name, runs_as, in_container, root_by, read_machine_id, checked_at = (select date_trunc('milliseconds', created_at) from machine_requests) as checked_when_asked from agent_sign_ins",
+  );
+  expect(rows).toEqual([
+    {
+      name: "claude-code",
+      machine_name: "boris",
+      runs_as: "claude",
+      in_container: false,
+      root_by: null,
+      read_machine_id: null,
+      checked_when_asked: true,
+    },
+  ]);
+
+  // A second press, and a "Don't allow" after it, change nothing.
+  expect(await app.allowAgentRequest(OWNER, id, null, NOTHING)).toBe("gone");
+  await app.denyAgentRequest(id);
+  expect(await statusOf(id)).toBe("agent_allowed");
+  expect(await count("agents")).toBe(1);
+  expect(codeOf(await callWith(token, LIST))).toBe("ok");
+});
+
+test("the owner's no, and time, end an ask: an Allow after either does nothing", async () => {
+  const denied = await askAsAgent();
+  await app.denyAgentRequest(denied.id);
+  expect(await agentAnswer(denied.token)).toBe("denied");
+  expect(await app.allowAgentRequest(OWNER, denied.id, null, PICKED)).toBe(
+    "gone",
+  );
+
+  const late = await askAsAgent({ name: "codex" });
+  await database.query(
+    "update machine_requests set created_at = created_at - interval '11 minutes' where id = $1",
+    [late.id],
+  );
+  expect(await agentAnswer(late.token)).toBe("expired");
+  expect(await app.allowAgentRequest(OWNER, late.id, null, PICKED)).toBe(
+    "gone",
+  );
+  await app.denyAgentRequest(late.id);
+  expect(await statusOf(late.id)).toBe("agent_waiting");
+
+  expect(await count("agents")).toBe(0);
+  expect(await count("agent_sign_ins")).toBe(0);
+  for (const { token } of [denied, late]) {
+    expect((await send("GET /api/who", token)).status).toBe(401);
+  }
+});
+
+test("asking again with a name that's there shows the owner the one that's there, and they decide", async () => {
+  const first = await agent();
+  const again = await askAsAgent();
+  // Asking changed nothing for the one that's in.
+  expect(codeOf(await callWith(first.token, LIST))).toBe("ok");
+  expect(await agentAnswer(again.token)).toBe("waiting");
+  const page = await app.readAgentRequest(OWNER, again.id);
+  expect(page).toMatchObject({ agentName: "claude-code", name: "boris" });
+  const there = await app.findNamed(OWNER, {
+    machineName: "boris",
+    name: "claude-code",
+  });
+  expect(there).toMatchObject({ agentId: first.agentId, isIn: true });
+
+  // An Allow from a page that showed nobody there does nothing, and the ask waits on.
+  expect(await app.allowAgentRequest(OWNER, again.id, null, PICKED)).toBe(
+    "changed",
+  );
+  expect(await statusOf(again.id)).toBe("agent_waiting");
+  expect(await agentAnswer(again.token)).toBe("waiting");
+  expect(codeOf(await callWith(first.token, LIST))).toBe("ok");
+
+  // With the one that they saw, it replaces that one, with what they pick now.
+  const allowed = await app.allowAgentRequest(
+    OWNER,
+    again.id,
+    first.agentId,
+    onlyReads,
+  );
+  expect(allowed).not.toBe("changed");
+  expect((await send("GET /api/tools", first.token)).status).toBe(401);
+  expect(codeOf(await callWith(again.token, LIST))).toBe("ok");
+  const add = await callWith(again.token, ADD, { text: "Milk", confirm: true });
+  expect(codeOf(add)).toBe("not_allowed");
+});
+
+test("two that ask with one new name: the second Allow does nothing, and says that something changed", async () => {
+  const one = await askAsAgent();
+  const two = await askAsAgent();
+  // Both pages showed that nobody has this name there.
+  const answers = await Promise.all([
+    app.allowAgentRequest(OWNER, one.id, null, PICKED),
+    app.allowAgentRequest(OWNER, two.id, null, PICKED),
+  ]);
+  expect(answers.filter((answer) => answer === "changed")).toHaveLength(1);
+  expect(await count("agents")).toBe(1);
+  expect(await count("agent_sign_ins")).toBe(1);
+  const [winner, loser] = answers[0] === "changed" ? [two, one] : [one, two];
+  expect(await agentAnswer(winner.token)).toBe("allowed");
+  expect(await agentAnswer(loser.token)).toBe("waiting");
+  expect((await send("GET /api/who", loser.token)).status).toBe(401);
+});
+
+test("an ask is refused when it isn't one, and nobody learns anything from the answer", async () => {
+  const token = newToken("ata_");
+  const wrong = [
+    { name: "Claude Code" },
+    { name: "" },
+    { name: "-claude" },
+    { name: "claude_code" },
+    { name: `a${"b".repeat(40)}` },
+    { name: "cl\u0430ude" },
+    { machine: "" },
+    { machine: "bo\u202eris" },
+    { runsAs: "" },
+    { runsAs: "x".repeat(101) },
+    { inContainer: "no" },
+    { rootBy: "magic" },
+    { rootBy: undefined },
+    { readsTokenHash: "abc" },
+    { readsTokenHash: undefined },
+    { tokenHash: token },
+  ];
+  for (const more of wrong) {
+    const response = await postTo(
+      app.ask.POST,
+      "/api/sign-ins",
+      claims(token, more),
+    );
+    expect([more, response.status, await response.text()]).toEqual([
+      more,
+      400,
+      "Bad request",
+    ]);
+  }
+  expect(await count("machine_requests")).toBe(0);
+  // Names at their limits are fine.
+  for (const name of ["a", "0", `a${"b".repeat(39)}`, "claude-code-2"]) {
+    const response = await postTo(
+      app.ask.POST,
+      "/api/sign-ins",
+      claims(newToken("ata_"), { name }),
+    );
+    expect([name, response.status]).toEqual([name, 200]);
+  }
+  // A token can ask once.
+  const once = claims(newToken("ata_"));
+  expect((await postTo(app.ask.POST, "/api/sign-ins", once)).status).toBe(200);
+  expect((await postTo(app.ask.POST, "/api/sign-ins", once)).status).toBe(400);
+
+  // The answer is only for the token that asked, and only for an agent's.
+  const asking = await askAsAgent({ name: "codex" });
+  const mine = await machine();
+  for (const guess of [
+    undefined,
+    asking.code,
+    hashOf(asking.token),
+    mine.token,
+  ]) {
+    const response = await getFrom(app.ask.GET, "/api/sign-ins", guess);
+    expect([guess, response.status]).toEqual([guess, 401]);
+  }
+  expect(await agentAnswer(newToken("ata_"))).toBe("expired");
+});
+
+test("an agent's ask is never a machine's: not at the machines' address, and not for the owner's connect", async () => {
+  const asking = await askAsAgent();
+  // The machines' address doesn't answer an agent's token, before or after.
+  const before = await getFrom(
+    app.asMachine.GET,
+    "/api/machines",
+    asking.token,
+  );
+  expect(before.status).toBe(401);
+  // "Connect" and "Don't connect" on /device are for machines, and leave it alone.
+  await app.answerMachineRequest(OWNER, asking.id, "connected");
+  await app.answerMachineRequest(OWNER, asking.id, "denied");
+  expect(await statusOf(asking.id)).toBe("agent_waiting");
+  expect(await count("machines")).toBe(0);
+  expect(await app.answerFor(asking.token)).toBe("expired");
+
+  // And the other way round: a machine's ask isn't an agent's.
+  const machineToken = newToken("atm_");
+  const response = await postTo(app.asMachine.POST, "/api/machines", {
+    tokenHash: hashOf(machineToken),
+    name: "laptop",
+    system: "linux",
+  });
+  const found = await app.findMachineRequest(
+    OWNER,
+    (await response.json()).code,
+  );
+  if (typeof found === "string") throw new Error(found);
+  expect(found.isAgent).toBe(false);
+  expect(await app.readAgentRequest(OWNER, found.id)).toBeUndefined();
+  expect(await app.allowAgentRequest(OWNER, found.id, null, PICKED)).toBe(
+    "gone",
+  );
+  await app.denyAgentRequest(found.id);
+  expect(await statusOf(found.id)).toBe("waiting");
+  expect(await count("agents")).toBe(0);
+
+  // Even with a row in `machines` under its hash, an agent's token is no machine at that address.
+  await app.allowAgentRequest(OWNER, asking.id, null, PICKED);
+  await machine({ name: "a trap" }, asking.token);
+  const after = await getFrom(app.asMachine.GET, "/api/machines", asking.token);
+  expect(after.status).toBe(401);
+});
+
+/**
+ * The version before this one, `9ace8b2`, reads the same table. This is its
+ * `answerMachineRequest` from `db/machine-requests.ts`, copied as it was, with
+ * only the names of what it imports changed. There, whatever it connects is a
+ * machine, and a machine is the owner.
+ */
+async function answerMachineRequestBefore(
+  userId: string,
+  id: string,
+  answer: "connected" | "denied",
+): Promise<void> {
+  // The tests have no Drizzle of their own, so it's the app's.
+  const { and, eq, gt, sql } = await import(
+    "../apps/mcp/node_modules/drizzle-orm"
+  );
+  const { machineRequests, machines } = app.schema;
+  const MINUTES_TO_CONNECT = 10;
+  const ago = (minutes: number) =>
+    sql`now() - ${`${minutes} minutes`}::interval`;
+  const isInTime = gt(machineRequests.createdAt, ago(MINUTES_TO_CONNECT));
+  const db = app.db;
+  await db().transaction(async (transaction) => {
+    const [request] = await transaction
+      .update(machineRequests)
+      .set({ status: answer })
+      .where(
+        and(
+          eq(machineRequests.id, id),
+          eq(machineRequests.status, "waiting"),
+          isInTime,
+        ),
+      )
+      .returning({
+        tokenHash: machineRequests.tokenHash,
+        name: machineRequests.name,
+        system: machineRequests.system,
+      });
+    if (!request || answer === "denied") return;
+    await transaction.insert(machines).values({ userId, ...request });
+  });
+}
+
+test("the version before this one can't connect an agent that asks: its own statement finds nothing to answer", async () => {
+  const asking = await askAsAgent();
+  // A machine's ask, to show that the copied statement does connect what it's for.
+  const machineToken = newToken("atm_");
+  const response = await postTo(app.asMachine.POST, "/api/machines", {
+    tokenHash: hashOf(machineToken),
+    name: "laptop",
+    system: "linux",
+  });
+  const asMachine = await app.findMachineRequest(
+    OWNER,
+    (await response.json()).code,
+  );
+  if (typeof asMachine === "string") throw new Error(asMachine);
+
+  // The owner opens the agent's link there, and presses Connect.
+  await answerMachineRequestBefore(OWNER, asking.id, "connected");
+  await answerMachineRequestBefore(OWNER, asMachine.id, "connected");
+
+  const { rows } = await database.query(
+    "select name, token_hash from machines",
+  );
+  expect(rows).toEqual([{ name: "laptop", token_hash: hashOf(machineToken) }]);
+  expect(await statusOf(asking.id)).toBe("agent_waiting");
+  // Its page shows the question only for `status = 'waiting'`, and "Nothing was connected" otherwise.
+  const shown = await app.readMachineRequest(asking.id);
+  expect(shown?.status).not.toBe("waiting");
+  expect(shown?.machineId).toBeNull();
+  // And its every address looks the token up among the machines, where it isn't.
+  expect(await before.machineOf(asking.token)).toBe("signed out");
+  expect(before.isMachineToken(asking.token)).toBe(false);
+  // Its "Don't connect" changes nothing either, so the ask is still good here.
+  await answerMachineRequestBefore(OWNER, asking.id, "denied");
+  expect(await app.allowAgentRequest(OWNER, asking.id, null, PICKED)).not.toBe(
+    "gone",
+  );
+  expect(await count("machines")).toBe(1);
 });
 
 const looked = (more: Partial<Looked> = {}): Looked => ({
@@ -705,6 +1457,10 @@ const WITHOUT_SIGN_IN: Record<string, string> = {
     "Anyone may ask to be connected, and gets nothing but a code.",
   "GET /api/machines":
     "The answer to that, for the token that asked. It's no sign-in until the owner says yes.",
+  "POST /api/sign-ins":
+    "Anyone may ask to be let in as an agent, and gets nothing but a code.",
+  "GET /api/sign-ins":
+    "The answer to that, for the token that asked. It's no sign-in until the owner allows it.",
   "GET /api/clock":
     "Vercel calls it, and anybody may: it does what's due and answers nothing.",
   "GET /api/clean-up": "The same, for a version that still asks for it.",
@@ -758,7 +1514,7 @@ test("every route below app/api asks the table, or is on the short list of those
 });
 
 test("nothing outside auth/caller.ts looks up whose a token is", async () => {
-  const lookUps = /\b(findMachine|seeSignIn)\(/;
+  const lookUps = /\b(findMachine|seeSignIn|findSignIn)\(/;
   const users = [];
   for (const file of filesIn("apps/mcp")) {
     if (!/\.tsx?$/.test(file)) continue;
@@ -768,7 +1524,32 @@ test("nothing outside auth/caller.ts looks up whose a token is", async () => {
     }
   }
   // `answerFor` only tells a machine that asked whether it's connected by now.
-  expect(users.sort()).toEqual(["auth/caller.ts", "db/machine-requests.ts"]);
+  // And `db/agents.ts` makes an agent of a sign-in, for `caller.ts` alone.
+  expect(users.sort()).toEqual([
+    "auth/caller.ts",
+    "db/agents.ts",
+    "db/machine-requests.ts",
+  ]);
+  // One file has the table of sign-ins, whoever needs one.
+  const table = [];
+  for (const file of filesIn("apps/mcp")) {
+    if (!/\.tsx?$/.test(file) || file.startsWith("db/schema/")) continue;
+    const code = await readFile(join(HOSTED_APP, file), "utf8");
+    if (/\bagentSignIns\b/.test(code)) table.push(file);
+  }
+  expect(table).toEqual(["db/sign-ins.ts"]);
+  // And only these say whose a token's hash is.
+  const byHash = [];
+  for (const file of filesIn("apps/mcp")) {
+    if (!/\.tsx?$/.test(file) || file.startsWith("db/schema/")) continue;
+    const code = await readFile(join(HOSTED_APP, file), "utf8");
+    if (/\.tokenHash\b/.test(code)) byHash.push(file);
+  }
+  expect(byHash.sort()).toEqual([
+    "db/machine-requests.ts",
+    "db/machines.ts",
+    "db/sign-ins.ts",
+  ]);
 });
 
 /** Never called: the compiler reads it. A route only gets a caller that its row lets in. */

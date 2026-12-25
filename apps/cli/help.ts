@@ -20,6 +20,17 @@ export const COMMANDS: {
   text: string;
 }[] = [
   {
+    name: "agent",
+    usage: "add <name> [--machine <name>] [--app <address>]",
+    flag: "machine",
+    text: "Ask the owner to let in an agent that runs here, with a sign-in of its own.",
+  },
+  {
+    name: "answer",
+    usage: "<request>",
+    text: "Get the answer of a call that the owner had to approve first.",
+  },
+  {
     name: "login",
     usage: "[--app <address>]",
     flag: "app",
@@ -51,6 +62,7 @@ export const COMMANDS: {
     name: "version",
     text: "Say which release this is, and whether there is a newer one.",
   },
+  { name: "who", text: "Say who a call from here is from." },
 ];
 
 const rows = (entries: [string, string][]) =>
@@ -79,6 +91,7 @@ export function overview(tools: CatalogTool[]): string {
     ),
     "\nFor a service's tools: agent-tools <service> --help",
     "For a tool's flags: agent-tools <service> <tool> --help",
+    "An agent says its name before the command: agent-tools --as <name> ...",
   ].join("\n");
 }
 

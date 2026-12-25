@@ -1,97 +1,153 @@
-import { and, eq } from "drizzle-orm";
-import type { Permissions } from "../access/permissions";
-import type { AgentCaller } from "../auth/caller";
-import {
-  letInFromCli,
-  seeAgentHere,
-  startOverFromCli,
-  type Transaction,
-} from "./agents";
+import type { RootBy } from "@agent-tools/internal";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import type { Transaction } from "./agents";
 import { db } from "./client";
 import { hashOf } from "./hash";
+import { agents } from "./schema/agents";
 import { agentSignIns } from "./schema/sign-ins";
-import type { OneRequest } from "./suggestions";
 
-/** What an agent's CLI said when it asked. All of it is a claim, and the owner saw it before they allowed it. */
-export type AskedSignIn = Omit<
-  typeof agentSignIns.$inferInsert,
-  "agentId" | "userId" | "createdAt"
->;
+/**
+ * The one file that reads and writes `agent_sign_ins`. What a sign-in does for
+ * its agent is in `db/agents.ts`: who it lets in, and when it goes.
+ */
 
-/** What `agents.returns_to` holds for these. The version before this one shows it after "Returns to". */
-const placeOf = ({ machineName, runsAs }: AskedSignIn) =>
-  `the CLI on ${machineName}, as ${runsAs}`;
+/**
+ * What an agent's CLI said when it asked. All of it is a claim, and the owner
+ * saw it before they allowed it.
+ */
+export interface AskedSignIn {
+  tokenHash: string;
+  name: string;
+  machineName: string;
+  system: string;
+  runsAs: string;
+  inContainer: boolean;
+  /** Null when it found no way. */
+  rootBy: RootBy | null;
+  /** Of a sign-in that it could read there. It only counts when it's one of this owner's that works. */
+  readsTokenHash: string | null;
+  /** When the hosted app heard this. Not the agent's clock. */
+  checkedAt: Date;
+}
 
-const named = (userId: string, { machineName, name }: AskedSignIn) =>
+/** How `agents.returns_to` begins for these. */
+const CLI_PLACE = "the CLI on ";
+
+/**
+ * What `agents.returns_to` holds for these: what the agent says about where it
+ * runs. Nobody vouches for it, unlike the address of an agent of Clerk's.
+ */
+export const placeOf = ({
+  machineName,
+  runsAs,
+}: Pick<AskedSignIn, "machineName" | "runsAs">) =>
+  `${CLI_PLACE}${machineName}, as ${runsAs}`;
+
+/** Whether what a page shows for an agent is such a place, and no address that an approval went to. */
+export const isCliPlace = (returnsTo: string) =>
+  returnsTo.startsWith(CLI_PLACE);
+
+type Named = Pick<AskedSignIn, "machineName" | "name">;
+
+const named = (userId: string, { machineName, name }: Named) =>
   and(
     eq(agentSignIns.userId, userId),
     eq(agentSignIns.machineName, machineName),
     eq(agentSignIns.name, name),
   );
 
-/**
- * The owner's Allow for an agent on a machine, with what they picked. Nothing
- * but this makes a sign-in. Where an agent has this name on this machine
- * already, it stays one entry: the row gets the new token, so the old one never
- * works again, and it starts over with what was picked now. `emptied` is for
- * `withdrawEmpty`.
- */
-export async function allowSignIn(
-  transaction: Transaction,
-  userId: string,
-  asked: AskedSignIn,
-  permissions: Permissions,
-): Promise<{ agentId: string; emptied: OneRequest[] }> {
-  const identity = { name: asked.name, returnsTo: placeOf(asked) };
-  const [there] = await transaction
-    .select({ agentId: agentSignIns.agentId })
+/** The agent that has this name on this machine, for the page where the owner allows one that asks. Undefined when there's none. */
+export async function findNamed(userId: string, which: Named) {
+  const [there] = await db()
+    .select({
+      agentId: agentSignIns.agentId,
+      since: agentSignIns.createdAt,
+      isIn: sql<boolean>`${and(isNotNull(agents.allowedAt), isNull(agents.disconnectedAt))}`,
+    })
     .from(agentSignIns)
-    .where(named(userId, asked))
-    .for("update");
-  if (!there) {
-    const agentId = await letInFromCli(
-      transaction,
-      userId,
-      identity,
-      permissions,
-    );
-    await transaction
-      .insert(agentSignIns)
-      .values({ agentId, userId, ...asked });
-    return { agentId, emptied: [] };
-  }
-  const { agentId } = there;
-  const emptied = await startOverFromCli(
-    transaction,
-    userId,
-    agentId,
-    identity,
-    permissions,
-  );
-  await transaction
-    .update(agentSignIns)
-    .set(asked)
-    .where(eq(agentSignIns.agentId, agentId));
-  return { agentId, emptied };
+    .innerJoin(agents, eq(agents.id, agentSignIns.agentId))
+    .where(named(userId, which));
+  return there;
 }
 
 /**
- * The agent that a token belongs to, as it is now, with its machine next to it.
- * Marks it as seen. Undefined for a token that nobody has, and once the agent
- * is disconnected: that's the one thing that ends it, as for every agent.
+ * The same inside an Allow, which nobody else can do for this name until the
+ * transaction ends. So two at once can't both be the first with a name.
  */
-export async function seeSignIn(
-  token: string,
-): Promise<AgentCaller | undefined> {
+export async function holdNamed(
+  transaction: Transaction,
+  userId: string,
+  which: Named,
+): Promise<string | undefined> {
+  const lock = JSON.stringify([
+    "sign-in",
+    userId,
+    which.machineName,
+    which.name,
+  ]);
+  await transaction.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`,
+  );
+  const [there] = await transaction
+    .select({ agentId: agentSignIns.agentId })
+    .from(agentSignIns)
+    .where(named(userId, which))
+    .for("update");
+  return there?.agentId;
+}
+
+/** A new agent's sign-in. Only `allowSignIn` in `db/agents.ts` makes one. */
+export async function saveSignIn(
+  transaction: Transaction,
+  signIn: typeof agentSignIns.$inferInsert,
+): Promise<void> {
+  await transaction.insert(agentSignIns).values(signIn);
+}
+
+/** Deletes an agent's sign-in, so that its token never works again. Nothing happens for an agent that has none. */
+export async function forgetSignIn(
+  transaction: Transaction,
+  agentId: string,
+): Promise<void> {
+  await transaction
+    .delete(agentSignIns)
+    .where(eq(agentSignIns.agentId, agentId));
+}
+
+/** Whether a token is an agent's sign-in by now. Not a call: nothing is marked as seen. */
+export async function isSignIn(token: string): Promise<boolean> {
+  const found = await db().$count(
+    agentSignIns,
+    eq(agentSignIns.tokenHash, hashOf(token)),
+  );
+  return found > 0;
+}
+
+/** The sign-in that a token is, whatever became of its agent. */
+export async function findSignIn(token: string) {
   const [signIn] = await db()
     .select()
     .from(agentSignIns)
     .where(eq(agentSignIns.tokenHash, hashOf(token)));
-  const agent = signIn && (await seeAgentHere(signIn.userId, signIn.agentId));
-  return (
-    agent && {
-      ...agent,
-      machine: { name: signIn.machineName, runsAs: signIn.runsAs },
-    }
-  );
+  return signIn;
+}
+
+/**
+ * Deletes the sign-in of a token whose agent is disconnected. The version
+ * before this one disconnects an agent and leaves its sign-in, and could let
+ * the agent back in with it later.
+ */
+export async function forgetIfOut(token: string): Promise<void> {
+  const isOut = db()
+    .select({ id: agents.id })
+    .from(agents)
+    .where(isNotNull(agents.disconnectedAt));
+  await db()
+    .delete(agentSignIns)
+    .where(
+      and(
+        eq(agentSignIns.tokenHash, hashOf(token)),
+        inArray(agentSignIns.agentId, isOut),
+      ),
+    );
 }

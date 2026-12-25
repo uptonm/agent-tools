@@ -57,7 +57,7 @@ const row = <
 export const REACH = {
   /** The tools that the CLI makes its commands of. An agent gets the ones that it may call. */
   "GET /api/tools": row("all", "no", "own", "own", "own", "out"),
-  /** One call. An agent's goes the way of an agent's over MCP: refused, asked or run, and logged as its own. */
+  /** One call. An agent's goes the way of an agent's over MCP: refused, asked or run, and logged as its own. Also how it gets the answer to a call that its owner had to approve, as `get_approval_result` over MCP. */
   "POST /api/tools/[name]": row("all", "no", "own", "own", "own", "out"),
   /** The answer to a service's own question, typed at the terminal. Only the owner sits there. For an agent's call, that question goes to Approvals. */
   "POST /api/tools/[name]/answer": row("all", "no", "no", "no", "no", "out"),
@@ -70,6 +70,8 @@ export const REACH = {
   "POST /api/home-box/token": row("same", "same", "no", "no", "no", "out"),
   /** Whether Home Connection works. */
   "GET /api/home-box/status": row("same", "same", "no", "no", "no", "out"),
+  /** Whose the sign-in is, for `agent-tools who` and for what the CLI says when something is refused. It opens nothing. */
+  "GET /api/who": row("same", "same", "same", "same", "same", "out"),
   /** MCP with a token of ours instead of Clerk's. An agent is the same agent there. */
   "GET /api/mcp": row("all", "no", "own", "own", "own", "out"),
   "POST /api/mcp": row("all", "no", "own", "own", "own", "out"),

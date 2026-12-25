@@ -1,5 +1,5 @@
 {
-  "id": "f59c3fe6-bec3-4052-9ef2-4e9bb14276ba",
+  "id": "dbc94058-f3bf-4cbd-98dd-f4541ac3e54e",
   "prevId": "0d032595-aae6-4c3d-a6c0-24d3ddbd6d38",
   "version": "7",
   "dialect": "postgresql",
@@ -1291,6 +1291,36 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "agent_name": {
+          "name": "agent_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "runs_as": {
+          "name": "runs_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "in_container": {
+          "name": "in_container",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "root_by": {
+          "name": "root_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reads_token_hash": {
+          "name": "reads_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {

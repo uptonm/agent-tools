@@ -5,9 +5,14 @@ import {
 } from "@modelcontextprotocol/server";
 import type { Permissions } from "../access/permissions";
 import type { ToolList } from "../access/tool-list";
-import { addAgent, isCliClient, recordRefusal, seeAgent } from "../db/agents";
+import {
+  addAgent,
+  isCliClient,
+  recordRefusal,
+  seeAgent,
+  seeSignIn,
+} from "../db/agents";
 import { findMachine, isMachineToken } from "../db/machines";
-import { seeSignIn } from "../db/sign-ins";
 import { settings } from "../server/settings";
 import { type Address, getsAt, type LetInAt } from "../sign-ins/reach";
 import { isAgentToken } from "../sign-ins/token";
@@ -46,6 +51,8 @@ export interface AgentsMachine {
   readonly name: string;
   /** The user that it says it runs as there. */
   readonly runsAs: string;
+  /** What the agent calls itself there. */
+  readonly agentName: string;
 }
 
 export type Caller = MachineCaller | AgentCaller;

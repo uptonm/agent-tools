@@ -1,16 +1,8 @@
+import type { RootBy } from "@agent-tools/internal";
 import { boolean, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { machines } from "./machines";
 import { time } from "./time";
-
-/** A way to become root that the CLI found. Root reads every sign-in on its machine. */
-export type RootBy =
-  /** It runs as root, and not in a container. */
-  | "root"
-  /** `sudo` asked it for no password. */
-  | "sudo"
-  /** It may use Docker, which can start a container as root over the whole machine. */
-  | "docker";
 
 /**
  * The sign-in of an agent on a machine, made with `agent-tools agent add`. The

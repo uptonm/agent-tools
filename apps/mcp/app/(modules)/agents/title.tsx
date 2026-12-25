@@ -11,7 +11,7 @@ export const Title = ({
   status,
   children,
 }: {
-  agent: Agent;
+  agent: Pick<Agent, "name" | "returnsTo">;
   status: ReactNode;
   /** What can be done with it. */
   children?: ReactNode;

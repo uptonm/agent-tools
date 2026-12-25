@@ -1,3 +1,4 @@
+import type { RootBy } from "@agent-tools/internal";
 import { boolean, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { time } from "./time";
 
@@ -17,8 +18,21 @@ export const machines = pgTable("machines", {
   isHomeConnection: boolean("is_home_connection").notNull().default(false),
 });
 
-/** Until the owner answers, once. After ten minutes, nobody can any more. */
-export type MachineRequestStatus = "waiting" | "connected" | "denied";
+/**
+ * Until the owner answers, once. After ten minutes, nobody can any more.
+ *
+ * An agent's request has words of its own, on purpose. A version from before
+ * there were any reads this table too, and would connect a row that waits as a
+ * machine, which is its owner. It only ever answers "waiting", and shows
+ * anything but that and "connected" as "Nothing was connected".
+ */
+export type MachineRequestStatus =
+  | "waiting"
+  | "connected"
+  | "denied"
+  | "agent_waiting"
+  | "agent_allowed"
+  | "agent_denied";
 
 /**
  * Machines that ask to be connected. Anyone can ask, so a row opens nothing by
@@ -42,6 +56,17 @@ export const machineRequests = pgTable(
     /** Tells one network from another, and doesn't say which it is. */
     network: text("network").notNull(),
     createdAt: time("created_at").notNull().defaultNow(),
+    /**
+     * Only for an agent that asks, with `agent-tools agent add`: what it calls
+     * itself, and what its own CLI found where it runs. `name` is then the
+     * machine that it says it's on. All of it is a claim.
+     */
+    agentName: text("agent_name"),
+    runsAs: text("runs_as"),
+    inContainer: boolean("in_container"),
+    rootBy: text("root_by").$type<RootBy>(),
+    /** Of a sign-in of the owner's that it could read there. */
+    readsTokenHash: text("reads_token_hash"),
   },
   (table) => [
     index().on(table.network, table.createdAt),

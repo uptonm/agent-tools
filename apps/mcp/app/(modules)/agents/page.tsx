@@ -194,7 +194,8 @@ const Connect = ({ isFirst = false }: { isFirst?: boolean }) => (
       <p>
         Muse, Claude, ChatGPT, or anything else that can use an MCP server. An
         agent chooses its own name, so go by the address next to it: that's
-        where your approval went.
+        where your approval went. One that signed in from a machine has no
+        address. What's next to it is what it says about itself.
       </p>
       <ol>
         <li>

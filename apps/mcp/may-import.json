@@ -11,14 +11,7 @@
     "services/words",
     "toolboxes"
   ],
-  "auth": [
-    "access",
-    "db/agents",
-    "db/machines",
-    "db/sign-ins",
-    "server",
-    "sign-ins"
-  ],
+  "auth": ["access", "db/agents", "db/machines", "server", "sign-ins"],
   "calls": [
     "access",
     "approvals",
@@ -90,7 +83,7 @@
   "public": [],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
-  "sign-ins": ["db/schema/sign-ins"],
+  "sign-ins": [],
   "suggestions": [
     "db/suggestions",
     "decisions",
