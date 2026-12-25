@@ -1,4 +1,5 @@
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { connectors } from "@agent-tools/catalog";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -8,6 +9,13 @@ import { OWNER } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
 import { approve } from "./fake-linear-sign-in";
 import type { LocalStack } from "./local-stack";
+
+/**
+ * The page of one machine, where each of its sign-ins has a button. The name
+ * is in the query. A machine that a test signs in has this one's name.
+ */
+export const machinePage = (name = hostname()) =>
+  `/machines/one?${new URLSearchParams({ name })}`;
 
 /** The name and value of `name=value; Path=/`. */
 function splitCookie(cookie: string): [string, string] {

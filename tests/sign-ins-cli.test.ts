@@ -13,7 +13,13 @@ import { hostname, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { Pool } from "pg";
 import { look, type Places } from "../apps/cli/look";
-import { codeIn, createClients, findForm, visible } from "./clients";
+import {
+  codeIn,
+  createClients,
+  findForm,
+  machinePage,
+  visible,
+} from "./clients";
 import { OWNER } from "./fake-clerk";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { type LocalStack, startLocalStack } from "./local-stack";
@@ -627,7 +633,7 @@ test("a call on Ask waits for the owner, says how to get the answer later, and r
   expect(approvals).toContain("Hello Ada");
   // Where they decide, what the agent says about itself is marked as that: in
   // the list and on the request. An agent of Clerk's has a proven address there.
-  const SAYS = `claude-code Says it's the CLI on boris, as ${ME}`;
+  const SAYS = `claude-code says it's the CLI on boris, as ${ME}`;
   expect(approvals.split(SAYS).length - 1).toBe(2);
   expect(wordsOf(await see(`/approvals/${request}`))).toContain(SAYS);
   await press("Approve", request);
@@ -646,19 +652,18 @@ test("a call on Ask waits for the owner, says how to get the answer later, and r
   });
   expect(await commentsOn(machine, "ENG-18")).toBe(1);
   expect(await statuses()).toEqual(["done"]);
-  // The same in Activity, and where a connector says who may use it.
-  for (const path of ["/activity", "/connectors/linear"]) {
+  // The same in Activity, where it starts a line, and where a connector says who may use it.
+  for (const [path, said] of [
+    ["/activity", `Says it's the CLI on boris, as ${ME}`],
+    ["/connectors/linear", SAYS],
+  ] as const) {
     const words = wordsOf(await see(path));
-    // In Activity the name is in the line above it.
-    expect([path, words.includes(SAYS.replace("claude-code ", ""))]).toEqual([
-      path,
-      true,
-    ]);
+    expect([path, words.includes(said)]).toEqual([path, true]);
     // Never bare.
-    const times = (text: string) => words.split(text).length - 1;
-    expect([path, times("the CLI on boris")]).toEqual([
+    const times = (text: string) => words.toLowerCase().split(text).length - 1;
+    expect([path, times("the cli on boris")]).toEqual([
       path,
-      times("Says it's the CLI on boris"),
+      times("says it's the cli on boris"),
     ]);
   }
 }, 60_000);
@@ -936,3 +941,219 @@ test("an Allow from a page that no longer shows what's there does nothing, and t
   expect((await second.run("who")).exitCode).toBe(0);
   expect(await count("agent_sign_ins")).toBe(1);
 }, 60_000);
+
+// The machine's page.
+
+/** Lets in an agent that says it's on a machine with this name. */
+async function addOn(
+  machine: Machine,
+  name: string,
+  machineName: string,
+  fields: Record<string, string> = {},
+) {
+  const flags = ["--machine", machineName, "--app", stack.app];
+  const added = await add(machine, name, (code) => allow(code, fields), flags);
+  if (added.exitCode !== 0) throw new Error(added.stderr + added.stdout);
+  const { rows } = await database.query(
+    "select agent_id from agent_sign_ins where name = $1 and machine_name = $2",
+    [name, machineName],
+  );
+  return String(rows[0].agent_id);
+}
+
+const isOut = async (machine: Machine) => {
+  const { exitCode, stderr } = await machine.run("who");
+  return exitCode === 1 && stderr.startsWith("signed_out: ");
+};
+
+test("a machine has a page whatever it's called, and an agent there ends with its own button", async () => {
+  for (const name of ["..", "a/b", "100% ü", "m".repeat(100)]) {
+    const machine = await user();
+    await addOn(machine, "claude-code", name);
+    const path = machinePage(name);
+    // The list leads there, with the name as a query.
+    expect([name, (await see("/machines")).includes(`href="${path}"`)]).toEqual(
+      [name, true],
+    );
+    const page = await owner().open(path);
+    expect([name, page.status]).toEqual([name, 200]);
+    const words = wordsOf(visible(await page.text()));
+    expect(words).toContain(`Says it's the CLI on ${name}, as ${ME}`);
+    expect(words).toContain("Its CLI looked just now.");
+    expect(await isOut(machine)).toBe(false);
+
+    await owner().submit(path, ">Disconnect<");
+    expect([name, await isOut(machine)]).toEqual([name, true]);
+    // Nobody names that machine any more.
+    expect([name, (await owner().open(path)).status]).toEqual([name, 404]);
+  }
+  // A page without a name, or with one that nobody has, is no page.
+  for (const path of ["/machines/one", machinePage("nobody-has-this")]) {
+    expect([path, (await owner().open(path)).status]).toEqual([path, 404]);
+  }
+  expect(await count("agent_sign_ins")).toBe(0);
+}, 120_000);
+
+test("a machine's kind is the worst that its agents' CLIs found, and revoking your own sign-in leaves the agents in", async () => {
+  const here = machinePage();
+  const badge = async () =>
+    (await see(here)).match(/>(Open|Separate)</)?.[1] ?? "none";
+  /** The word next to the machine in the list. */
+  const listed = async () =>
+    (await see("/machines")).match(
+      /class="trail">.*?ls-badge \w+">(\w+)</s,
+    )?.[1] ?? "none";
+  const mike = await user("mike");
+  expect((await mike.login()).exitCode).toBe(0);
+  let words = wordsOf(await see(here));
+  expect(await listed()).toBe("Open");
+  for (const said of [
+    "Never checked",
+    `Everything on ${hostname()} counts as you.`,
+    "Everything, without asking.",
+  ]) {
+    expect(words).toContain(said);
+  }
+  expect(await badge()).toBe("Open");
+  // One sign-in has its own button, and needs no second one.
+  expect(words).not.toContain("Sign out everything");
+
+  // An agent on a machine of its own that says it's this one. It found nothing.
+  const claude = await user("claude");
+  await addOn(claude, "claude-code", hostname());
+  words = wordsOf(await see(here));
+  expect(await badge()).toBe("Separate");
+  for (const said of [
+    "Each agent here says it has a user or a container of its own.",
+    "Each agent's own CLI looked when it asked to get in, and nobody else checked.",
+    "If you revoke your own, the 1 agent here stays in, with what you picked.",
+    "An agent says itself which machine it's on.",
+  ]) {
+    expect(words).toContain(said);
+  }
+  // The list says the same word.
+  expect(await listed()).toBe("Separate");
+
+  // One next to the owner's user finds their sign-in. That makes the machine open again.
+  const codex = await user("codex", { on: mike.machineFolder });
+  const codexId = await addOn(codex, "codex", hostname());
+  words = wordsOf(await see(here));
+  expect(await badge()).toBe("Open");
+  expect(words).toContain("The CLI of codex could read a sign-in of yours,");
+  expect(words).toContain("the 2 agents here stay in");
+  expect(await listed()).toBe("Open");
+
+  // Their own button ends their own sign-in, and nothing else.
+  await owner().submit(here, ">Revoke<");
+  expect((await mike.run("linear", "list-my-issues")).stderr).toBe(
+    "signed_out: This machine is signed out. Run: agent-tools login\n",
+  );
+  expect([await isOut(claude), await isOut(codex)]).toEqual([false, false]);
+  words = wordsOf(await see(here));
+  expect(words).not.toContain("Everything, without asking.");
+  expect(words).not.toContain("could read a sign-in of yours");
+  // Both agents run as this test's user. What that means depends on where the test runs.
+  const { inContainer } = await look(await standInPlaces());
+  expect(words).toContain(
+    inContainer
+      ? "Nobody can tell from here whether that's one container."
+      : `both say they run as the user ${ME} .`,
+  );
+  expect(await badge()).toBe(inContainer ? "Separate" : "Open");
+
+  await owner().submit(here, [`value="${codexId}"`, ">Disconnect<"]);
+  expect([await isOut(claude), await isOut(codex)]).toEqual([false, true]);
+  expect(await badge()).toBe("Separate");
+}, 120_000);
+
+test("'Sign out everything' ends what the page listed and nothing else, and says what came in since", async () => {
+  const here = machinePage();
+  const everything = ">Sign out everything on ";
+  const mike = await user("mike");
+  expect((await mike.login()).exitCode).toBe(0);
+  const service = await user("agent-tools", { on: mike.machineFolder });
+  expect((await service.login()).exitCode).toBe(0);
+  await database.query(
+    "update machines set is_home_connection = true where token_hash = $1",
+    [hashOf(await service.token())],
+  );
+  // An agent that says it's here, with a request that waits for the owner.
+  const claude = await user("claude");
+  const asks = { "reads:linear": "allow", "writes:linear": "ask" };
+  await addOn(claude, "claude-code", hostname(), asks);
+  const waiting = claude.start(COMMENT("ENG-18"));
+  await untilSaid(waiting, WAITS);
+  waiting.kill("SIGINT");
+  await waiting.exited;
+  expect(await statuses()).toEqual(["waiting"]);
+  // The same agent's name on a machine with another name.
+  const elsewhere = await user("claude");
+  await addOn(elsewhere, "claude-code", `${hostname()}-2`);
+
+  // The page lists what the button ends, in words.
+  const page = await see(here);
+  const words = wordsOf(page);
+  for (const said of [
+    "This ends all of these at once, each from its next call:",
+    "Your sign-in from ",
+    "claude-code . It's disconnected, and what it asked for is cancelled.",
+    "Home Connection stops, and the connectors that run at home stop working until you set it up again.",
+    "Nothing else ends, also not on a machine with the same name.",
+  ]) {
+    expect(words).toContain(said);
+  }
+  const body = new FormData();
+  for (const [name, value] of findForm(page, everything).hidden) {
+    body.append(name, value);
+  }
+  expect(body.getAll("machine")).toHaveLength(2);
+  expect(body.getAll("agent")).toHaveLength(1);
+
+  // Two sign in after the owner opened the page: one of their own, and an agent.
+  const late = await user("mike");
+  expect((await late.login()).exitCode).toBe(0);
+  const codex = await user("codex");
+  await addOn(codex, "codex", hostname());
+
+  const answer = await owner().open(here, { method: "POST", body });
+  const after = answer.headers.get("location") ?? "";
+  expect(after).toBe(`${here}&after=everything`);
+  expect([
+    await isOut(mike),
+    await isOut(service),
+    await isOut(claude),
+  ]).toEqual([true, true, true]);
+  // What the agent asked for ended with it.
+  expect(await statuses()).toEqual(["cancelled"]);
+  // What the page didn't show stays, and so does a machine with another name.
+  expect([
+    await isOut(late),
+    await isOut(codex),
+    await isOut(elsewhere),
+  ]).toEqual([false, false, false]);
+  const left = wordsOf(await see(after));
+  for (const said of [
+    "Not everything here is signed out",
+    "What's below signed in after you opened it, and is still in.",
+    "Everything, without asking.",
+    `Says it's the CLI on ${hostname()}, as ${ME}`,
+  ]) {
+    expect(left).toContain(said);
+  }
+  expect(left).not.toContain("Only for Home Connection.");
+
+  // Now with those two on the list.
+  const { response } = await owner().submit(here, everything);
+  expect(response.headers.get("location")).toBe(after);
+  expect([await isOut(late), await isOut(codex)]).toEqual([true, true]);
+  expect(await isOut(elsewhere)).toBe(false);
+  const over = await owner().open(after);
+  expect(over.status).toBe(200);
+  expect(wordsOf(visible(await over.text()))).toContain(
+    "Nobody is signed in there",
+  );
+  // Nothing was deleted that the owner may want to look up: the sign-ins are revoked, the agents disconnected.
+  expect(await count("machines where revoked_at is not null")).toBe(3);
+  expect(await count("agents where disconnected_at is not null")).toBe(2);
+  expect(await count("agent_sign_ins")).toBe(1);
+}, 120_000);

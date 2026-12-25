@@ -15,6 +15,7 @@ import {
   kindOf,
   type Looked,
   mayShareContainer,
+  waysOutOf,
 } from "../apps/mcp/sign-ins/kind";
 import {
   type Address,
@@ -1433,6 +1434,167 @@ test("a machine is only separate while every agent there found no way out", () =
   expect(kindOf([looked(), looked()])).toBe("open");
 });
 
+test("the reasons for a machine's kind come from the same place as the kind", () => {
+  const claude = looked();
+  const codex = looked({ runsAs: "codex", rootBy: "docker" });
+  const twin = looked();
+  const all = [claude, codex, twin];
+  expect(waysOutOf(claude, all)).toEqual({
+    rootBy: null,
+    readsOwners: false,
+    sharesUserWith: [twin],
+  });
+  expect(waysOutOf(codex, all)).toMatchObject({
+    rootBy: "docker",
+    sharesUserWith: [],
+  });
+  // Alone, with nothing found, there's no reason, and the machine is separate.
+  expect(waysOutOf(claude, [claude])).toEqual({
+    rootBy: null,
+    readsOwners: false,
+    sharesUserWith: [],
+  });
+});
+
+test("a machine is everyone who names it, and one more agent only makes its kind worse", async () => {
+  const { listOnMachines, pageOf, pairsInContainers, pairsUnderOneUser } =
+    await import("../apps/mcp/app/(modules)/machines/on-machines");
+  const on = async (userId = OWNER) => (await listOnMachines(userId)).machines;
+  const boris = async () => {
+    const found = (await on()).find(({ name }) => name === "boris");
+    if (!found) throw new Error("Nobody is on boris.");
+    return found;
+  };
+  const idsOf = async () => (await boris()).agents.map(({ id }) => id);
+
+  // Only the owner and Home Connection: nobody has looked, and it's open.
+  const mine = await machine();
+  const service = await machine({ is_home_connection: true });
+  expect(await on()).toMatchObject([
+    {
+      name: "boris",
+      system: "linux",
+      kind: "open",
+      agents: [],
+      yours: [{ id: mine.id }],
+      homeConnection: [{ id: service.id }],
+    },
+  ]);
+
+  // An agent that says it has a user of its own there, and found nothing.
+  const claude = await agent();
+  expect(await boris()).toMatchObject({
+    kind: "separate",
+    agents: [
+      {
+        id: claude.agentId,
+        name: "claude-code",
+        returnsTo: "the CLI on boris, as claude",
+        runsAs: "claude",
+        reads: undefined,
+      },
+    ],
+  });
+
+  // One that could read the owner's sign-in makes it open, and no other one makes it better.
+  const codex = await agent({
+    name: "codex",
+    runsAs: "codex",
+    readsTokenHash: hashOf(mine.token),
+  });
+  expect(await boris()).toMatchObject({
+    kind: "open",
+    agents: [{ id: claude.agentId }, { reads: { id: mine.id } }],
+  });
+  const aider = await agent({ name: "aider", runsAs: "aider" });
+  expect((await boris()).kind).toBe("open");
+  // Only while that sign-in works. Then nothing is left to read.
+  await app.revokeMachine(OWNER, mine.id);
+  expect(await boris()).toMatchObject({ kind: "separate", yours: [] });
+  expect((await listOnMachines(OWNER)).revoked.map(({ id }) => id)).toEqual([
+    mine.id,
+  ]);
+
+  // A way to root, and two under one user: each makes it open, and goes with its agent.
+  const root = await agent({ name: "root", runsAs: "r", rootBy: "sudo" });
+  expect((await boris()).kind).toBe("open");
+  await app.disconnectAgent(OWNER, root.agentId);
+  expect((await boris()).kind).toBe("separate");
+  const twin = await agent({ name: "twin", runsAs: "aider" });
+  expect((await boris()).kind).toBe("open");
+  expect(
+    pairsUnderOneUser((await boris()).agents).map((pair) =>
+      pair.map(({ id }) => id),
+    ),
+  ).toEqual([[aider.agentId, twin.agentId]]);
+  // In containers, nobody can tell. That's said, and doesn't change the word.
+  await app.disconnectAgent(OWNER, twin.agentId);
+  const inOne = { runsAs: "root", inContainer: true };
+  const first = await agent({ name: "first", ...inOne });
+  const second = await agent({ name: "second", ...inOne });
+  const now = await boris();
+  expect(now.kind).toBe("separate");
+  expect(
+    pairsInContainers(now.agents).map((pair) => pair.map(({ id }) => id)),
+  ).toEqual([[first.agentId, second.agentId]]);
+  expect(pairsUnderOneUser(now.agents)).toEqual([]);
+
+  // One that's out isn't on it. Nor is one that the version before disconnected and left its row.
+  const left = await agent({ name: "left", runsAs: "left", rootBy: "root" });
+  expect((await boris()).kind).toBe("open");
+  await database.query(
+    "update agents set disconnected_at = now() where id = $1",
+    [left.agentId],
+  );
+  expect(await count("agent_sign_ins where name = 'left'")).toBe(1);
+  expect((await boris()).kind).toBe("separate");
+  expect(await idsOf()).toEqual([
+    claude.agentId,
+    codex.agentId,
+    aider.agentId,
+    first.agentId,
+    second.agentId,
+  ]);
+
+  // Names are the same only if they're exactly the same.
+  for (const machineName of ["Boris", "boris/", "bor is"]) {
+    await agent({ machineName });
+  }
+  expect((await on()).map(({ name }) => name).sort()).toEqual(
+    ["Boris", "bor is", "boris", "boris/"].sort(),
+  );
+  expect(await idsOf()).toHaveLength(5);
+
+  // Another account's machine with the same name is another machine.
+  const theirMachine = await machine({ user_id: OTHER });
+  const theirs = await agent({ rootBy: "root" }, { userId: OTHER });
+  expect(await on(OTHER)).toMatchObject([
+    {
+      name: "boris",
+      kind: "open",
+      yours: [{ id: theirMachine.id }],
+      agents: [{ id: theirs.agentId }],
+    },
+  ]);
+  expect((await boris()).kind).toBe("separate");
+  expect(await idsOf()).not.toContain(theirs.agentId);
+  // The list of sign-ins itself names whose they are, whatever is made of it after.
+  const listed = async (userId: string) =>
+    (await app.listSignIns(userId)).map(({ agentId }) => agentId);
+  expect(await listed(OTHER)).toEqual([theirs.agentId]);
+  expect(await listed(OWNER)).not.toContain(theirs.agentId);
+  expect(await listed(OWNER)).toHaveLength(9);
+
+  // Its address has the name as a query, so any name leads to its page.
+  expect(pageOf("boris")).toBe("/machines/one?name=boris");
+  expect(pageOf("..")).toBe("/machines/one?name=..");
+  expect(pageOf("a/b")).toBe("/machines/one?name=a%2Fb");
+  expect(pageOf("100% ü")).toBe("/machines/one?name=100%25+%C3%BC");
+  expect(pageOf("a&after=everything")).toBe(
+    "/machines/one?name=a%26after%3Deverything",
+  );
+});
+
 test("nobody guesses whether two containers are the same one", () => {
   const one = looked({ inContainer: true, runsAs: "root" });
   const other = looked({ inContainer: true, runsAs: "root" });
@@ -1555,7 +1717,9 @@ test("nothing outside auth/caller.ts looks up whose a token is", async () => {
 test("what an agent says about itself never stands where a proven address does, on any page", async () => {
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { AgentPlace, placeRow } = await import("../apps/mcp/app/agent-place");
+  const { AgentPlace, FromAgent, placeRow } = await import(
+    "../apps/mcp/app/agent-place"
+  );
   const { placeOf, isCliPlace } = await import("../apps/mcp/db/sign-ins");
   const show = (props: Parameters<typeof AgentPlace>[0]) =>
     renderToStaticMarkup(createElement(AgentPlace, props));
@@ -1586,6 +1750,22 @@ test("what an agent says about itself never stands where a proven address does, 
   expect(show({ text: proven, isLabelled: true })).toBe(
     `<span>Returns to</span> <span class="own-address" dir="ltr">${proven}</span>`,
   );
+  // Right after the agent's name, the words go on as a sentence, in the same box.
+  expect(show({ text: claim, isAfterName: true })).toBe(
+    '<span class="own-address" dir="ltr"><span class="own-says">says it&#x27;s </span>the CLI on boris, as mike</span>',
+  );
+  expect(show({ text: proven, isAfterName: true })).toBe(
+    show({ text: proven }),
+  );
+  // In a list, "From" is only for an address.
+  const from = (place: string) =>
+    renderToStaticMarkup(createElement(FromAgent, { name: "codex", place }));
+  expect(from(claim)).toBe(
+    `<span class="own-name" dir="auto">codex</span> ${show({ text: claim, isAfterName: true })}`,
+  );
+  expect(from(proven)).toBe(
+    `From <span class="own-name" dir="auto">codex</span> ${show({ text: proven })}`,
+  );
   expect(placeRow(claim).label).toBe("Says it's");
   expect(placeRow(proven).label).toBe("Returns to");
 
@@ -1596,10 +1776,11 @@ test("what an agent says about itself never stands where a proven address does, 
     if (!file.endsWith(".tsx")) continue;
     const code = await readFile(join(HOSTED_APP, "app", file), "utf8");
     if (/<Address\b[^>]*returnsTo/is.test(code)) bare.push(file);
-    if (/<AgentPlace\b|\bplaceRow\(/.test(code)) users.push(file);
+    if (file === "agent-place.tsx") continue;
+    if (/<(AgentPlace|FromAgent)\b|\bplaceRow\(/.test(code)) users.push(file);
   }
   expect(bare).toEqual([]);
-  // Approvals, a request, a decision, Activity, who may use a connector, and the agents' own pages.
+  // Approvals, a request, a decision, Activity, who may use a connector, a machine, and the agents' own pages.
   expect(users.sort()).toEqual([
     "(modules)/activity/call-row.tsx",
     "(modules)/agents/[id]/page.tsx",
@@ -1611,6 +1792,7 @@ test("what an agent says about itself never stands where a proven address does, 
     "(modules)/approvals/inbox.tsx",
     "(modules)/approvals/request.tsx",
     "(modules)/connectors/[service]/who-may-use-it.tsx",
+    "(modules)/machines/one/page.tsx",
   ]);
 });
 

@@ -21,3 +21,82 @@
 .made > p {
   margin: 0 0 var(--space-6);
 }
+
+/* A machine's own page starts with its name, as an agent's does. */
+.title {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-16);
+  align-items: center;
+}
+
+.title > :first-child {
+  grid-row: span 2;
+}
+
+.title > * {
+  margin: 0;
+}
+
+.title h1 {
+  overflow-wrap: anywhere;
+}
+
+/* The word for its kind, and when that was found out. */
+.kind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+
+.text > :is(p, ul) {
+  margin: 0 0 var(--space-12);
+}
+
+.text > :last-child {
+  margin-bottom: 0;
+}
+
+.text ul {
+  padding-left: var(--space-20);
+}
+
+.text li + li {
+  margin-top: var(--space-6);
+}
+
+/* Under what an agent says about itself, which is a box of its own. */
+.looked {
+  display: block;
+}
+
+.note {
+  margin: var(--space-8) var(--space-4) 0;
+}
+
+.words {
+  display: grid;
+  gap: var(--space-12);
+  margin: 0;
+}
+
+.words > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: baseline;
+}
+
+.words dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+@media (width <= 768px) {
+  .words > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}

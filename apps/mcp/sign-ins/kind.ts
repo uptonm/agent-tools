@@ -35,15 +35,30 @@ const shareUser = (one: Looked, other: Looked) =>
   !other.inContainer;
 
 /**
+ * What keeps one agent from being apart, among the agents of its machine that
+ * are still in. Empty when its CLI found nothing. The page says each of these
+ * in words, so the word and its reasons come from the same place.
+ */
+export const waysOutOf = <Agent extends Looked>(
+  agent: Agent,
+  agents: readonly Agent[],
+) => ({
+  rootBy: agent.rootBy,
+  readsOwners: agent.readsOwners,
+  sharesUserWith: agents.filter((other) => shareUser(agent, other)),
+});
+
+/**
  * The agents of one machine that are still in. One that found a way out makes
  * the whole machine open. So does a machine with no agent of its own: whatever
- * runs there is the owner.
+ * runs there is the owner. What an agent says can so only make its machine's
+ * kind worse: one more agent never turns an open machine into a separate one.
  */
 export function kindOf(agents: readonly Looked[]): MachineKind {
-  const isApart = (agent: Looked) =>
-    agent.rootBy === null &&
-    !agent.readsOwners &&
-    !agents.some((other) => shareUser(agent, other));
+  const isApart = (agent: Looked) => {
+    const { rootBy, readsOwners, sharesUserWith } = waysOutOf(agent, agents);
+    return rootBy === null && !readsOwners && sharesUserWith.length === 0;
+  };
   return agents.length > 0 && agents.every(isApart) ? "separate" : "open";
 }
 

@@ -31,7 +31,18 @@ This works on Linux and on a Mac with Apple silicon, without sudo and without a 
 - Changing something needs `--confirm`. That stops a slip, and nobody who means it.
 - https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
 - **Home Connection's own sign-in is different.** It belongs to a service that's always on, so it can't use any tool. All it can do is get its own keys, ask whether Home Connection works, and get a newer CLI. The Machines page says which one it is. If you run `agent-tools serve` as your own user, that sign-in is limited in the same way, until you run `agent-tools login` again.
-- So sign in only machines where you trust everything that runs as your user. To take a machine's access away, press **Revoke** at https://tools.uptonm.dev/machines. It counts right away.
+- So sign in only machines where you trust everything that runs as your user. To take a machine's access away, open it at https://tools.uptonm.dev/machines and press **Revoke** next to the sign-in. It counts right away.
+
+**Each machine has a page of its own.** It lists who's signed in there: you, Home Connection, and the agents that say they're on it. Each has its own button, which ends that one sign-in and nothing else. If you revoke your own, the agents there stay in, and the page says how many. **Sign out everything** ends all that the page lists at once, and lists it first: your sign-ins, each agent with what it asked for, and Home Connection, which then stops until you set it up again. What signs in after you opened the page stays in, and the page says so afterwards.
+
+A machine is known by the name its sign-ins gave. Two with the same name share a page, and nothing ever ends because of a name.
+
+The page also has a word for how far apart the machine keeps its agents:
+
+- **Open:** everything there counts as you, or an agent's CLI found a way around what you picked: it could become root, it could read a sign-in of yours, or two agents share a user. Every machine starts like this.
+- **Separate:** each agent there says it has a user or a container of its own, and its CLI found none of those ways.
+
+The word changes nothing about what anybody may do. It comes from what each agent's own CLI found when it asked to get in, and nobody else checked. So the page says when that was, and one more agent can only make a machine Open, never Separate.
 
 ### An agent on a machine
 
@@ -56,9 +67,9 @@ After that the command saves the agent's sign-in, and the agent is on the [Agent
 - **`agent-tools who`** says who a call from there is from: you, an agent with its name, or Home Connection. The hosted app says it, by the sign-in alone.
 - **A call can name its agent,** with `agent-tools --as codex ...` or with `AGENT_TOOLS_AGENT=codex` in the settings of the agent's app. Such a call only ever uses that agent's own sign-in. If that's missing or broken, the call ends and says how to get one. It never uses yours instead. The flag wins over the setting. A name that's set but empty, or not a valid name, is an error.
 - **A call on Ask waits,** as it does for other agents. The CLI prints the request, waits up to ten minutes, and gives the answer once you approve. Ctrl-C loses nothing: `agent-tools answer <request>` gets the answer later, and the call still runs at most once.
-- **There's one saved sign-in for each user of a machine.** The agent's takes the place of what was saved there, once you allow it and not before. If that was your own, it's gone from the file but still works for whoever kept a copy. Only **Revoke** on the [Machines page](https://tools.uptonm.dev/machines) ends it, and the command says so. So an agent that runs as your own user is only kept apart once you've done that.
+- **There's one saved sign-in for each user of a machine.** The agent's takes the place of what was saved there, once you allow it and not before. If that was your own, it's gone from the file but still works for whoever kept a copy. Only **Revoke** on that machine's page, under [Machines](https://tools.uptonm.dev/machines), ends it, and the command says so. Until then the machine's page says Open, with that as the reason. So an agent that runs as your own user is only kept apart once you've done that.
 - **The same name on the same machine again is a new agent.** The page says that there is one already. When you allow the new one, the old one is disconnected and you pick again what it may do. Until then, the old one works as before.
-- **To end it,** open the agent on the Agents page and select **Disconnect**. Its sign-in is deleted, it counts from its next call, and what it asked for is cancelled. It can't be let back in: to come back, it runs `agent-tools agent add` again. **Pause all agents** stops these agents too.
+- **To end it,** select **Disconnect** on the agent's page or on its machine's page. Its sign-in is deleted, it counts from its next call, and what it asked for is cancelled. It can't be let back in: to come back, it runs `agent-tools agent add` again. **Pause all agents** stops these agents too.
 
 ## Get the values `home` already has
 
@@ -722,7 +733,7 @@ On an agent's page you can change a setting at any time, or disconnect it. All o
 
 **Presets** are settings to start an agent with. Where this page says how a new agent starts, that's the preset Standard. Four come with Agent Tools: Standard, Look only, Assistant and Builder. You can change, add and delete them on the Agents page. An agent gets a copy, so changing a preset changes no agent. On an agent's page, **Save as preset** keeps the settings it has now, and **Start over** replaces them with those of a preset.
 
-**Pause all agents** stops every agent at once, until you select **Resume all agents**. No setting changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI with your own sign-in isn't paused. To stop a machine, revoke it on [Machines](https://tools.uptonm.dev/machines).
+**Pause all agents** stops every agent at once, until you select **Resume all agents**. No setting changes, and what waits for your approval stays there: you can deny it meanwhile, and approve it afterwards. A change that had started already goes on to its end. The CLI with your own sign-in isn't paused. To stop a machine, open it under [Machines](https://tools.uptonm.dev/machines) and revoke its sign-in there.
 
 None of this is about your own sign-in on a machine: with it, the CLI may use every tool without asking, also to send, merge and delete. See [Machines](#machines). An agent that got a sign-in of its own there, with `agent-tools agent add`, is an agent like the others: see [An agent on a machine](#an-agent-on-a-machine).
 

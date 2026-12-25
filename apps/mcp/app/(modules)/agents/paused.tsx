@@ -80,7 +80,8 @@ export async function Paused({
                   {running.map(({ id, tool, agent, agentReturnsTo }) => (
                     <li key={id}>
                       <span>{describeTool(tool)}, by</span>{" "}
-                      <Name text={agent} /> <AgentPlace text={agentReturnsTo} />
+                      <Name text={agent} />{" "}
+                      <AgentPlace text={agentReturnsTo} isAfterName />
                     </li>
                   ))}
                 </ul>

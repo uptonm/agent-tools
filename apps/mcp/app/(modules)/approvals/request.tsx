@@ -228,7 +228,7 @@ function Frame({
         <Avatar name="Agent" bot size={24} />
         <div className={styles.agent}>
           <Name text={agentName} />
-          <AgentPlace text={agentReturnsTo} isWhole />
+          <AgentPlace text={agentReturnsTo} isWhole isAfterName />
         </div>
         <div className={styles.end}>{end}</div>
       </div>

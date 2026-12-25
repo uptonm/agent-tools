@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
@@ -27,6 +28,11 @@ export const CODER = id(12);
 const INSPECTOR = id(13);
 export const NEWCOMER = id(14);
 export const FORMER = id(15);
+/** Agents that signed in from a machine, with `agent-tools agent add`. */
+export const ON_SERVER = id(16);
+const IN_CONTAINER = id(17);
+const ON_LAPTOP = id(18);
+export const OUT_OF_MACHINE = id(19);
 
 /** How long ago, in the app's own time. */
 const ago = (words: string) => ({ ago: words });
@@ -169,6 +175,87 @@ const AGENTS = [
   },
 ].map((each) => ({ ...each, user_id: OWNER, client_id: `client-${each.id}` }));
 
+/**
+ * Agents on machines. Two on the server are apart from the owner and from each
+ * other. The one on the laptop found the owner's sign-in there. And one that
+ * the owner disconnected, whose sign-in went with it.
+ */
+const ON_MACHINES = [
+  {
+    id: ON_SERVER,
+    name: "claude-code",
+    machine: "little-server",
+    runs_as: "claude",
+    allowed_at: ago("6 days"),
+    last_seen_at: ago("12 minutes 20 seconds"),
+  },
+  {
+    id: IN_CONTAINER,
+    name: "t3-code",
+    machine: "little-server",
+    runs_as: "t3code",
+    in_container: true,
+    allowed_at: ago("5 days"),
+    last_seen_at: ago("3 hours"),
+  },
+  {
+    id: ON_LAPTOP,
+    name: "codex",
+    machine: "laptop",
+    runs_as: "mike",
+    read_machine_id: LAPTOP,
+    allowed_at: ago("2 days"),
+  },
+  {
+    id: OUT_OF_MACHINE,
+    name: "gemini-cli",
+    machine: "desktop",
+    runs_as: "mike",
+    allowed_at: ago("8 days"),
+    last_seen_at: ago("7 days"),
+    disconnected_at: ago("2 days 3 hours"),
+  },
+];
+
+/** The token of an agent on a machine. Only the sample has it, and it opens nothing anywhere else. */
+const tokenOf = (agent: string) => `ata_sample-${agent}`;
+
+/** A version from before agents could sign in from a machine has no table for them, and would show them as agents of Clerk's. */
+async function signInFromMachines(place: Place) {
+  const { rows } = await place.database.query(
+    "select 1 from information_schema.tables where table_name = 'agent_sign_ins'",
+  );
+  if (rows.length === 0) {
+    place.unfit.add("agent_sign_ins");
+    return false;
+  }
+  for (const agent of ON_MACHINES) {
+    const { id: agentId, name, machine, runs_as, allowed_at } = agent;
+    const { last_seen_at, disconnected_at, in_container = false } = agent;
+    await insert(place, "agents", [
+      {
+        ...{ id: agentId, user_id: OWNER, name, client_id: `cli/${agentId}` },
+        returns_to: `the CLI on ${machine}, as ${runs_as}`,
+        ...{ approved_at: allowed_at, allowed_at, disconnected_at },
+        last_seen_at,
+      },
+    ]);
+    // Disconnecting one deletes its sign-in.
+    if (disconnected_at) continue;
+    await insert(place, "agent_sign_ins", [
+      {
+        ...{ agent_id: agentId, user_id: OWNER, name, runs_as, in_container },
+        token_hash: createHash("sha256").update(tokenOf(agentId)).digest("hex"),
+        ...{ machine_name: machine, system: "linux" },
+        read_machine_id:
+          "read_machine_id" in agent ? agent.read_machine_id : null,
+        ...{ checked_at: allowed_at, created_at: allowed_at },
+      },
+    ]);
+  }
+  return true;
+}
+
 const REFUSED = [
   {
     user_id: OWNER,
@@ -196,6 +283,9 @@ const LEVELS: Record<string, Levels> = {
   },
   [CODER]: { linear: "ask", github: "ask", vercel: "ask", cloudflare: "read" },
   [INSPECTOR]: { linear: "read" },
+  [ON_SERVER]: { linear: "ask", github: "ask" },
+  [IN_CONTAINER]: { linear: "read", github: "read" },
+  [ON_LAPTOP]: { linear: "ask" },
 };
 
 /** Tools with a setting of their own, whatever their column says. */
@@ -268,6 +358,13 @@ const REQUESTS = [
     asked: "1 hour 5 minutes",
   },
   {
+    agent: ON_SERVER,
+    tool: "linear_comment_on_issue",
+    input: { issue: "ENG-12", body: "The tests pass on the server now." },
+    is: "waiting",
+    asked: "12 minutes 20 seconds",
+  },
+  {
     agent: ASSISTANT,
     tool: "cloudflare_update_dns_record",
     input: {
@@ -318,12 +415,19 @@ async function askFromMachine(place: Place) {
   else place.unfit.add("machine_requests.agent_name");
 }
 
-/** The agents really ask, so that each version saves a request in its own way. */
-async function askForChanges({ database, clients, stack }: Place) {
+/** The agents really ask, so that each version saves a request in its own way. One on a machine has a token of its own. */
+async function askForChanges(
+  { database, clients, stack }: Place,
+  hasMachines: boolean,
+) {
+  const onMachines = new Set(ON_MACHINES.map(({ id: agent }) => agent));
   for (const { agent, tool, input, is, asked, changed } of REQUESTS) {
-    const token = stack.clerk.issueToken(`client-${agent}`, OWNER, {
-      audience: "https://tools.example.com/api/mcp",
-    });
+    if (onMachines.has(agent) && !hasMachines) continue;
+    const token = onMachines.has(agent)
+      ? tokenOf(agent)
+      : stack.clerk.issueToken(`client-${agent}`, OWNER, {
+          audience: "https://tools.example.com/api/mcp",
+        });
     const { text } = await clients.callMcp(token, tool, {
       ...input,
       confirm: true,
@@ -351,16 +455,19 @@ export async function fillWithData(place: Place) {
   await insert(place, "machines", MACHINES);
   await insert(place, "agents", AGENTS);
   await insert(place, "refused_agents", REFUSED);
+  const hasMachines = await signInFromMachines(place);
+  const onMachines = new Set(ON_MACHINES.map(({ id: agent }) => agent));
   for (const [agent, levels] of Object.entries(LEVELS)) {
+    if (onMachines.has(agent) && !hasMachines) continue;
     await savePermissions(place, agent, levels);
   }
   await insert(place, "agent_tools", CUSTOM_TOOLS);
   await insert(place, "activity", CALLS);
   await insert(place, "devices", DEVICES);
   await askFromMachine(place);
-  await askForChanges(place);
+  await askForChanges(place, hasMachines);
   // An agent was only now seen because it asked.
-  for (const { id: agent, last_seen_at } of AGENTS) {
+  for (const { id: agent, last_seen_at } of [...AGENTS, ...ON_MACHINES]) {
     if (last_seen_at) {
       await database.query(
         "update agents set last_seen_at = now() - $2::interval where id = $1",

@@ -24,8 +24,8 @@ import { agoAfter } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
 import { titleOf } from "../../../services/words";
 import { toolboxes } from "../../../toolboxes";
-import { AgentPlace } from "../../agent-place";
-import { Name, UntrustedLine } from "../../untrusted";
+import { FromAgent } from "../../agent-place";
+import { UntrustedLine } from "../../untrusted";
 import { OneDecision } from "./decisions/one";
 import type { NotSaved } from "./decisions/outcome";
 import { answeredGroups, OverRow, waitingGroups } from "./decisions/rows";
@@ -107,8 +107,7 @@ export async function Inbox({
         <>
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
           <span className={styles.from}>
-            From <Name text={each.agentName} />{" "}
-            <AgentPlace text={each.agentReturnsTo} />
+            <FromAgent name={each.agentName} place={each.agentReturnsTo} />
           </span>
         </>
       }

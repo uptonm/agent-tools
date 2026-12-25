@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { createAgents } from "./agent";
 import { createAgent } from "./agent-client";
 import { startServe } from "./cli-binary";
-import { createClients, stateOn, visible } from "./clients";
+import { createClients, machinePage, stateOn, visible } from "./clients";
 import { APP_HOST, CLERK_OWNER, OWNER, startFakeClerk } from "./fake-clerk";
 import { startFakeCloudflare } from "./fake-cloudflare";
 import { startFakeHomeAssistant } from "./fake-home-assistant";
@@ -175,7 +175,7 @@ async function checkEverythingWorks() {
       service === "linear",
     );
   }
-  expect(await see("/machines")).toContain(">Revoke<");
+  expect(await see(machinePage())).toContain(">Revoke<");
   expect(stateOn(await see("/home-connection"))).toStartWith("Online");
   expect(await see("/agents")).toContain("Muse");
 
@@ -361,7 +361,7 @@ test("a machine that's signed in needs nothing, and one that isn't says what to 
   const { rows } = await database.query(
     "select id from machines order by created_at limit 1",
   );
-  await owner().submit("/machines", [`value="${rows[0].id}"`, ">Revoke<"]);
+  await owner().submit(machinePage(), [`value="${rows[0].id}"`, ">Revoke<"]);
   expect(await list()).toEqual({
     exitCode: 1,
     stdout: "",

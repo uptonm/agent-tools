@@ -1,5 +1,12 @@
 import type { Pool } from "pg";
-import { ASSISTANT, CODER, FORMER, NEWCOMER } from "../sample/data";
+import {
+  ASSISTANT,
+  CODER,
+  FORMER,
+  NEWCOMER,
+  ON_SERVER,
+  OUT_OF_MACHINE,
+} from "../sample/data";
 import type { State } from "../sample/start";
 
 /** Every page that's compared. A new page of the app gets a line here, and a test says so if it doesn't. */
@@ -37,6 +44,16 @@ async function agentThatAsks(database: Pool) {
   );
   return rows[0] && `/agents/add/${rows[0].id}`;
 }
+
+/** A machine's own page, and the page of an agent on one. A version from before agents could sign in from a machine has neither. */
+const withMachines = (path: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select 1 from information_schema.tables where table_name = 'agent_sign_ins'",
+  );
+  return rows[0] && path;
+};
+const machine = (name: string) =>
+  withMachines(`/machines/one?${new URLSearchParams({ name })}`);
 
 /** What the setup would do on Cloudflare, for the machine at home. */
 async function setup(database: Pool) {
@@ -138,6 +155,16 @@ export const PAGES: readonly PagePlan[] = [
     path: agentThatAsks,
     state: "in use",
   },
+  {
+    name: "An agent on a machine",
+    path: withMachines(`/agents/${ON_SERVER}`),
+    state: "in use",
+  },
+  {
+    name: "An agent on a machine that's out",
+    path: withMachines(`/agents/${OUT_OF_MACHINE}`),
+    state: "in use",
+  },
   { name: "A preset", path: preset, state: "in use" },
   { name: "A new preset", path: "/agents/presets/new", state: "in use" },
   { name: "Approvals", path: "/approvals", state: "in use" },
@@ -158,6 +185,21 @@ export const PAGES: readonly PagePlan[] = [
   })),
   { name: "Home Connection", path: "/home-connection", state: "in use" },
   { name: "Machines", path: "/machines", state: "in use" },
+  {
+    name: "A machine whose agents are apart",
+    path: machine("little-server"),
+    state: "in use",
+  },
+  {
+    name: "A machine where an agent can read the owner's sign-in",
+    path: machine("laptop"),
+    state: "in use",
+  },
+  {
+    name: "A machine with only the owner on it",
+    path: machine("desktop"),
+    state: "in use",
+  },
   { name: "Notifications", path: "/notifications", state: "in use" },
 
   {

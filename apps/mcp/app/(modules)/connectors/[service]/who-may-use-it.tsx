@@ -29,7 +29,7 @@ export async function WhoMayUseIt({
           title: (
             <span className={styles.who}>
               <Name text={name} />
-              <AgentPlace text={returnsTo} />
+              <AgentPlace text={returnsTo} isAfterName />
             </span>
           ),
         }))}

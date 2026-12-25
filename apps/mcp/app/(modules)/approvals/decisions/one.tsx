@@ -66,6 +66,7 @@ export function OneDecision({
               <Name text={from.name} />
               {asked}
             </span>
+            {/* The time is in between, so it starts anew. */}
             <AgentPlace text={from.returnsTo} isWhole />
           </div>
         ) : (
@@ -331,7 +332,7 @@ function Choices({
                   required
                 />
                 {label ?? (from && <Name text={from.name} />)}
-                {from && <AgentPlace text={from.returnsTo} />}
+                {from && <AgentPlace text={from.returnsTo} isAfterName />}
               </label>
             }
           >

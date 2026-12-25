@@ -96,6 +96,28 @@ export async function holdNamed(
   return there?.agentId;
 }
 
+/**
+ * Every sign-in of an owner's agents, without its token. For the machines'
+ * pages, which show them by the machine that each says it's on. Whether its
+ * agent is still in is for `db/agents.ts` to say.
+ */
+export function listSignIns(userId: string) {
+  return db()
+    .select({
+      agentId: agentSignIns.agentId,
+      machineName: agentSignIns.machineName,
+      system: agentSignIns.system,
+      runsAs: agentSignIns.runsAs,
+      inContainer: agentSignIns.inContainer,
+      rootBy: agentSignIns.rootBy,
+      readMachineId: agentSignIns.readMachineId,
+      checkedAt: agentSignIns.checkedAt,
+    })
+    .from(agentSignIns)
+    .where(eq(agentSignIns.userId, userId))
+    .orderBy(agentSignIns.createdAt);
+}
+
 /** A new agent's sign-in. Only `allowSignIn` in `db/agents.ts` makes one. */
 export async function saveSignIn(
   transaction: Transaction,
