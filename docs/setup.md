@@ -487,10 +487,10 @@ Workers don't run on your own entry for Claude or Codex, because that one brings
 
 In T3 Code, under **Settings**, **Providers**, add:
 
-| Provider | Instance ID           | What to set                                                                                                    |
-| -------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Claude   | `claudeAgent-workers` | Two environment variables: `ENABLE_CLAUDEAI_MCP_SERVERS` is `false`, and `CLAUDE_CODE_DISABLE_ARTIFACT` is `1` |
-| Codex    | `codex-workers`       | Launch arguments: `--disable apps`                                                                             |
+| Provider | Instance ID           | What to set                                                                                                                                                                                                                                                          |
+| -------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude   | `claudeAgent-workers` | Two environment variables: `ENABLE_CLAUDEAI_MCP_SERVERS` is `false`, and `CLAUDE_CODE_DISABLE_ARTIFACT` is `1`. Launch arguments: `--settings '{"deniedMcpServers":[{"serverName":"claude-code-remote"}]}'`, because that one can read what your cloud sessions said |
+| Codex    | `codex-workers`       | Launch arguments: `--disable apps`                                                                                                                                                                                                                                   |
 
 Leave the rest empty, so they use the sign-ins that are there. The ID has to be exactly that: your own entry's, with `-workers` after it. Your order of models on Tasks stays as it is.
 
