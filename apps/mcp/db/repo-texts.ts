@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import { db } from "./client";
 import { isOn } from "./repos-on";
+import { connectionPicks } from "./schema/connections";
 import {
   keptApprovals,
   repoFolders,
@@ -822,7 +823,16 @@ export async function forgetRepoTexts(
 /** Deletes the copy of repos that are gone or off for long enough. */
 export async function tidyRepoTexts(): Promise<void> {
   const isLongGone = sql`${repoFolders.goneSince} < now() - make_interval(days => ${DAYS_GONE})`;
-  await db().transaction((transaction) =>
-    deleteCopies(transaction, isLongGone),
-  );
+  await db().transaction(async (transaction) => {
+    // The pick goes with the copy. Without the copy, its old name would count as on again.
+    await transaction
+      .delete(connectionPicks)
+      .where(
+        and(
+          eq(connectionPicks.service, "github"),
+          sql`(${connectionPicks.userId}, ${connectionPicks.itemId}) in (select ${repoFolders.userId}, ${repoFolders.repoId}::text from ${repoFolders} where ${isLongGone})`,
+        ),
+      );
+    await deleteCopies(transaction, isLongGone);
+  });
 }

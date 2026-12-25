@@ -47,6 +47,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 - **GitHub's own list is the outer wall.** A repo that you didn't give the App isn't on the page, and a link there leads to where you add it.
 - **Specs of a repo that you turn off are gone from the list at once,** the approved ones too. Turn it on again, and they're back with what you had approved.
 - **In Tasks, nothing starts and nothing is merged in a repo that's off.** The page says so. It's no failed try, and it goes on by itself once the repo is on. A worker that's on a task there goes on to its end and can still report. Its pull request waits.
+- **A repo that GitHub doesn't show any more isn't on for Tasks,** even while its switch is still on. A new repo with the same name starts off. When the App sees the old one again, it's on as before. After 30 days the switch goes too. On Connectors it stays, so you can switch it off.
 - **A worker isn't held by this list yet.** It runs on T3 Code's machine and uses your own GitHub sign-in there, which gets to all of your repos. That ends when workers get [a sign-in of their own](tasks.md#what-isnt-built).
 - **Disconnecting GitHub, or connecting another account, empties the list.**
 

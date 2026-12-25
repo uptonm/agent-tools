@@ -16,7 +16,7 @@ const reposOf = (userId: string) =>
   listReposOn(userId).then(
     (repos) =>
       repos
-        ?.filter(({ isArchived }) => !isArchived)
+        ?.filter(({ isArchived, isGone }) => !isArchived && !isGone)
         .map(({ name }) => name)
         .toSorted((one, other) => one.localeCompare(other)),
     () => undefined,

@@ -18,7 +18,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 - **A model that you add goes last.** One that's in the order already keeps its place.
 - **A project says how far it is,** such as "1 of 3 done": the tasks that the queue finished, of those and the ones that are still open in Linear.
 - **A finished plan stays below your plans for seven days,** in one quiet line with how many tasks the queue did, and a link to its project in Linear. See [your yes](#your-yes).
-- **A project's repo is picked from the repos that are on,** on GitHub's page under Connectors. One that's off is refused. The one whose name fits the project's is picked already. When none fits, none is, so no wrong one is picked for you. While nobody knows that list, you type the repo as owner/name.
+- **A project's repo is picked from the repos that are on,** on GitHub's page under Connectors. One that's off is refused, and so is one that GitHub doesn't show any more. The one whose name fits the project's is picked already. When none fits, none is, so no wrong one is picked for you. While nobody knows that list, you type the repo as owner/name.
 - **Taking a project out asks first,** because your yes to its tasks goes with it: see [Your yes](#your-yes).
 - **A model thinks on high until you pick something else,** also one that was in the order before you could. By itself, T3 Code starts Claude's models on medium and Codex' on low. It counts from the next start on, for workers and for readers. The list has what the model offers. One that offers no choice has no list and starts with its own default.
 - There's no number on Tasks in the menu, and no columns.

@@ -47,7 +47,9 @@ export async function reposOff(
   const repos = await listReposOn(userId);
   if (!repos) return () => false;
   const on = new Set(
-    repos.map(({ name }) => `github.com/${name}`.toLowerCase()),
+    repos
+      .filter(({ isGone }) => !isGone)
+      .map(({ name }) => `github.com/${name}`.toLowerCase()),
   );
   return (repo) => !on.has(repo.toLowerCase());
 }

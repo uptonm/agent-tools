@@ -301,6 +301,22 @@ test("one that GitHub doesn't show any more can still be switched off", async ()
   expect((await see()).text).toContain("|1 of 35 on|");
 });
 
+test("a repo that's gone stays on Connectors, and a pick with no copy yet still counts", async () => {
+  expect(await flip(String(widgets.id), true)).toEqual({});
+  expect(await app.listReposOn(OWNER)).toMatchObject([
+    { name: REPO, isGone: false },
+  ]);
+  await database.query(
+    "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived, gone_since) values ($1, 'docs/specs', $2, $3, 'main', false, now())",
+    [OWNER, widgets.id, REPO],
+  );
+  expect(await app.listReposOn(OWNER)).toMatchObject([
+    { name: REPO, isGone: true },
+  ]);
+  expect((await see()).text).toContain(`|${REPO}|`);
+  expect(await flip(String(widgets.id), false)).toEqual({});
+});
+
 test("when GitHub's list can't be read, what's on is still there to switch off", async () => {
   const quiet = spyOn(console, "error").mockImplementation(() => {});
   await flip(String(widgets.id), true);

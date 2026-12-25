@@ -29,6 +29,8 @@ export interface RepoOn {
   /** As owner/name, as GitHub called it at the last look. */
   readonly name: string;
   readonly isArchived: boolean;
+  /** GitHub doesn't list it any more. The pick stays, so it can be switched off. */
+  readonly isGone: boolean;
 }
 
 /** The repos that are on. Undefined when GitHub isn't connected, which is something else than none. */
@@ -41,6 +43,7 @@ export async function listReposOn(
       picked: connectionPicks.name,
       name: repoFolders.name,
       isArchived: repoFolders.isArchived,
+      goneSince: repoFolders.goneSince,
     })
     .from(connections)
     .leftJoin(
@@ -62,11 +65,15 @@ export async function listReposOn(
     );
   if (rows.length === 0) return undefined;
   const on = new Map<number, RepoOn>();
-  for (const { id, picked, name, isArchived } of rows) {
+  for (const { id, picked, name, isArchived, goneSince } of rows) {
     if (id === null || picked === null) continue;
-    on.set(Number(id), {
-      ...{ id: Number(id), name: name ?? picked },
+    const repoId = Number(id);
+    const before = on.get(repoId);
+    on.set(repoId, {
+      ...{ id: repoId, name: name ?? picked },
       isArchived: isArchived ?? false,
+      // No copy yet means it was switched on a moment ago, and that counts.
+      isGone: (before?.isGone ?? false) || goneSince !== null,
     });
   }
   return [...on.values()];
