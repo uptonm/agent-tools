@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 7 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Six steps by hand, each as small as it's useful. The queue builds the rest. Mike uses one before the next is settled.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Six steps by hand, each as small as it's useful. The queue builds the rest. Mike uses one before the next is settled.
 
 ## Rules
 
@@ -36,6 +36,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
 | `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
 | `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
+| `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
 | `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
 | `notes`      | Keeps facts: who may read one, and when it ends                                          | Memory            | nothing                                                      |
