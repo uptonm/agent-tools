@@ -1,27 +1,14 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { type ToolContext, ToolError } from "@agent-tools/internal";
 import { t3Code } from "@agent-tools/t3-code";
-import {
-  type Level,
-  NotSure,
-  t3CodeChoices,
-  t3CodeFindStarted,
-  t3CodeLink,
-  t3CodeMachine,
-  t3CodeResult,
-  t3CodeSend,
-  t3CodeSignInId,
-  t3CodeStart,
-  t3CodeStop,
-  t3CodeThread,
-} from "@agent-tools/t3-code/threads";
-import { z } from "zod";
+import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
+import { type Job, NotSure, type Workers } from "../apps/mcp/workers/workers";
 
 /**
  * Tries the adapter for T3 Code once with a real one. The user approves a
- * sign-in for it, and then it does everything that the adapter can, in one
- * thread and with harmless texts. No test runs this with a real T3 Code, and
- * nobody does without the user.
+ * sign-in for it, and then it starts two workers with harmless texts, writes to
+ * one and stops it. No test runs this with a real T3 Code, and nobody does
+ * without the user.
  *
  *   bun tests/try-t3-code.ts
  *
@@ -29,22 +16,24 @@ import { z } from "zod";
  * was sent to once the user had approved. The sign-in is only in this
  * process's memory. It's ended at T3 Code whatever goes wrong before, and
  * also when this is told to stop. What this says never has the sign-in in it,
- * or anything out of T3 Code but the new thread's link.
+ * or anything out of T3 Code but the new threads' links.
  */
 
 export const TITLE = "Agent Tools test, you can delete it";
 /** The smallest one that T3 Code has for Claude. */
-const MODEL = "claude-haiku-5-5";
+const MODEL = "claudeAgent/claude-haiku-5-5";
 /** What the user is asked to pick: the least that can start a thread. */
-const LEVEL: Level = "approval-required";
+const PICK = "Supervised";
+const REPO = "github.com/uptonm/agent-tools";
 
-export const FIRST_TEXT =
-  "This is a test of how Agent Tools starts a thread. Don't use any tools, and don't read, change or run anything. Answer with this one word: ready";
-export const DATA_TEXT =
-  'That worked. Now the same with data. Don\'t read, change or run anything. Hand back the word "ready" and the number 7.';
+/** The first line is the thread's name. */
+export const FIRST_TEXT = `${TITLE}
+
+This is a test of how Agent Tools starts a thread. Don't use any tools, and don't read, change or run anything. Answer with this one word: ready`;
+export const SECOND_TEXT =
+  "That worked. Answer once more, with this one word: again";
 export const LONG_TEXT =
   "This is the last part. Don't use any tools, and don't read, change or run anything. Write the numbers from 1 to 500 in words, one on each line, and leave none out. You'll be stopped in the middle, and that's part of the test.";
-export const DATA = z.strictObject({ word: z.string(), number: z.number() });
 
 /** The version that the fake in the tests copies. */
 const COPIED = "0.1.17";
@@ -145,186 +134,121 @@ async function signIn({ say, hear, signal }: Surroundings) {
 
 /** What was started, to stop it at the end. */
 interface Started {
-  readonly threads: Set<string>;
-  /** Request IDs of starts that nobody knows the end of. */
-  readonly unsure: Set<string>;
+  readonly runs: Set<string>;
+  /** Starts that nobody knows the end of. */
+  readonly unsure: Set<Job>;
 }
 
 async function tryEverything(
   context: ToolContext,
-  { threads, unsure }: Started,
+  { runs, unsure }: Started,
   { say, wait, signal }: Surroundings,
 ) {
-  const signInId = await t3CodeSignInId(context);
+  const workers: Workers = t3CodeWorkers(context);
   const works = (what: string) => {
     say(`Works: ${what}`);
     signal.throwIfAborted();
   };
-  async function until<Found>(
-    look: () => Promise<Found | undefined>,
-    what: string,
-  ): Promise<Found> {
-    for (let looks = 0; looks < MOST_LOOKS; looks++) {
-      const found = await look();
-      if (found !== undefined) return found;
-      await wait(LOOK_EVERY_MS);
-      signal.throwIfAborted();
-    }
-    throw new Failed(`${what} took too long.`);
-  }
 
-  const machine = await t3CodeMachine(context);
-  if (machine.version !== COPIED) {
+  const status = await t3Code.status(context);
+  if (status.version !== COPIED) {
     say("Look out: this T3 Code has another version than the tests copy.");
   }
-  const { highestLevel, providers } = await t3CodeChoices(context, MODEL);
-  if (highestLevel !== LEVEL) {
+  if (status["highest access"] !== PICK) {
     throw new Failed(
-      "More than Supervised was picked in T3 Code. Nothing was started.",
+      `Something else than ${PICK} was picked in T3 Code. Nothing was started.`,
     );
   }
-  const provider = providers.find(
-    ({ isReady, models }) => isReady && models.some(({ id }) => id === MODEL),
-  );
-  if (!provider) {
+  if (!(await workers.models()).some(({ id }) => id === MODEL)) {
     throw new Failed(`T3 Code can't use ${MODEL} now. Nothing was started.`);
   }
   works("signing in, and reading the machine and its models");
 
-  async function start(requestId: string, level: Level) {
-    unsure.add(requestId);
+  async function start(job: Job) {
+    unsure.add(job);
     try {
-      const started = await t3CodeStart(context, {
-        ...{ signInId, requestId, title: TITLE, text: FIRST_TEXT },
-        choice: {
-          provider: provider?.id ?? "",
-          model: MODEL,
-          options: [],
-          level,
-        },
-      });
-      threads.add(started.id);
-      unsure.delete(requestId);
-      return started;
+      const run = await workers.start(job);
+      runs.add(run);
+      unsure.delete(job);
+      return run;
     } catch (error) {
-      if (!(error instanceof NotSure)) unsure.delete(requestId);
+      if (!(error instanceof NotSure)) unsure.delete(job);
       throw error;
     }
   }
-
-  const refusal = await start(randomUUID(), "full-access").then(
-    () => new Failed("T3 Code gave a thread more than this sign-in may do."),
-    (error: unknown) => error,
-  );
-  if (!(refusal instanceof ToolError && refusal.code === "not_allowed")) {
-    throw refusal;
+  /** Looks until it doesn't work any more. */
+  async function end(run: string) {
+    for (let looks = 0; looks < MOST_LOOKS; looks++) {
+      const now = await workers.look(run);
+      if (now.state !== "works") return now;
+      await wait(LOOK_EVERY_MS);
+      signal.throwIfAborted();
+    }
+    throw new Failed("The answer took too long.");
   }
-  works("T3 Code refuses a thread with Full access");
+  async function says(run: string, word: string) {
+    const { state, lastMessage = "" } = await end(run);
+    if (state !== "done") {
+      throw new Failed(`The thread should be done, and it's "${state}".`);
+    }
+    if (lastMessage.replace(/\W/g, "").toLowerCase() !== word) {
+      throw new Failed(`Its last message isn't the word "${word}".`);
+    }
+  }
 
-  const requestId = randomUUID();
-  const { id } = await start(requestId, LEVEL);
-  say(`The thread: ${t3CodeLink(machine.id, id)}`);
-  const again = await start(requestId, LEVEL);
-  const found = await t3CodeFindStarted(context, { signInId, requestId });
-  if (again.id !== id || found?.id !== id) {
+  const job = { requestId: randomUUID(), text: FIRST_TEXT, model: MODEL };
+  const run = await start(job);
+  say(`The thread: ${(await workers.look(run)).link}`);
+  if ((await start(job)) !== run) {
     throw new Failed("The same start, sent twice, isn't one thread.");
   }
   works("one thread, though the start was sent twice");
+  await says(run, "ready");
+  works("seeing that it's done, and its last message");
 
-  const read = () => t3CodeThread(context, id);
-  /** Reads it once nothing runs in it any more. */
-  const settled = () =>
-    until(async () => {
-      const thread = await read();
-      const isBusy = thread.state === "works" || thread.state === "new";
-      return isBusy ? undefined : thread;
-    }, "The answer");
-  async function done() {
-    const thread = await settled();
-    if (thread.state === "done") return thread;
-    throw new Failed(`The thread should be done, and it's "${thread.state}".`);
-  }
+  await workers.write(run, SECOND_TEXT);
+  await says(run, "again");
+  works("writing to it");
 
-  const first = await done();
-  const isAsAsked =
-    first.level === LEVEL &&
-    first.model === MODEL &&
-    first.content.title === TITLE;
-  if (!isAsAsked) {
-    throw new Failed("The thread has another title, model or access.");
-  }
-  const words = first.content.lastWords?.text ?? "";
-  if (!/^\W*ready\W*$/i.test(words)) {
-    throw new Failed("The last words aren't the word that was asked for.");
-  }
-  works("reading how it's doing, and its last words");
-
-  const message = {
-    ...{ signInId, requestId: randomUUID(), threadId: id, level: LEVEL },
-    ...({ text: DATA_TEXT, when: "next", result: DATA } as const),
-  };
-  const { run } = await t3CodeSend(context, message);
-  if ((await t3CodeSend(context, message)).run !== run) {
-    throw new Failed("The same message, sent twice, isn't one message.");
-  }
-  await done();
-  const data = await t3CodeResult(context, { threadId: id, run }, DATA);
-  if (data?.word !== "ready" || data.number !== 7) {
-    throw new Failed("The data didn't come back as it was asked for.");
-  }
-  works("writing to it once, and getting data back");
-
-  await t3CodeSend(context, {
-    ...{ signInId, requestId: randomUUID(), threadId: id, level: LEVEL },
-    ...{ text: LONG_TEXT, when: "now" },
-  });
-  await until(
-    async () => (await read()).state === "works" || undefined,
-    "The long answer",
-  );
+  await workers.write(run, LONG_TEXT);
   await wait(BEFORE_STOP_MS);
-  const stop = { requestId: randomUUID(), threadId: id };
-  const { wasWorking } = await t3CodeStop(context, stop);
-  if (!wasWorking) {
-    throw new Failed("The long answer was done before it could be stopped.");
-  }
-  const { state } = await settled();
+  await workers.stop(run);
+  const { state } = await end(run);
   if (state !== "stopped") {
     throw new Failed(`The thread should be stopped, and it's "${state}".`);
   }
   works("stopping it in the middle of an answer");
+
+  const requestId = randomUUID();
+  const inRepo = await start({ ...job, requestId, repo: REPO });
+  say(`The thread in a repo: ${(await workers.look(inRepo)).link}`);
+  await says(inRepo, "ready");
+  works("starting one in a repo");
 }
 
 /** Stops what may still run. Says whether it's sure. */
 async function stopAll(
   context: ToolContext,
-  { threads, unsure }: Started,
+  { runs, unsure }: Started,
 ): Promise<boolean> {
+  const workers: Workers = t3CodeWorkers(context);
   let isSure = true;
-  for (const requestId of unsure) {
-    try {
-      const signInId = await t3CodeSignInId(context);
-      const start = { signInId, requestId };
-      const found = await t3CodeFindStarted(context, start);
-      if (found) threads.add(found.id);
-      else isSure = false;
-    } catch {
+  const sure = async (step: Promise<unknown>) => {
+    await step.catch(() => {
       isSure = false;
-    }
+    });
+  };
+  for (const job of unsure) {
+    // The same start again gives the thread that it made, or makes it now.
+    await sure(workers.start(job).then((run) => runs.add(run)));
   }
-  for (const threadId of threads) {
-    try {
-      await t3CodeStop(context, { requestId: randomUUID(), threadId });
-    } catch {
-      isSure = false;
-    }
-  }
+  for (const run of runs) await sure(workers.stop(run));
   return isSure;
 }
 
 /** T3 Code says yes to ending any sign-in, so this asks for something with it. */
 const hasEnded = (context: ToolContext) =>
-  t3CodeMachine(context).then(
+  t3Code.status(context).then(
     () => false,
     (error) => error instanceof ToolError && error.code === "unauthorized",
   );
@@ -334,10 +258,10 @@ const within = (surroundings: Surroundings, ms: number): Surroundings => ({
   signal: AbortSignal.any([surroundings.signal, AbortSignal.timeout(ms)]),
 });
 
-/** Returns whether all of it worked, and nothing is left but the thread. */
+/** Returns whether all of it worked, and nothing is left but the threads. */
 export async function tryT3Code(surroundings: Surroundings): Promise<boolean> {
   const { say, wait } = surroundings;
-  const started: Started = { threads: new Set(), unsure: new Set() };
+  const started: Started = { runs: new Set(), unsure: new Set() };
   let signedIn: Awaited<ReturnType<typeof signIn>>;
   try {
     signedIn = await signIn(within(surroundings, MOST_MS_TO_APPROVE));

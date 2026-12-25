@@ -119,7 +119,7 @@ test("only one without tools says what it's for instead", () => {
       tools.length === 0,
     ]);
   }
-  expect(t3Code.onlyFor).toBe("Start");
+  expect(t3Code.onlyFor).toBe("the queue");
 });
 
 test("no agent can be allowed to use it, whatever is set", async () => {
@@ -154,7 +154,7 @@ test("its pages say that no agent can use it, before and after it's connected", 
   ).toContain("|T3 Code|Starts agents on your machine.|");
   const before = await showOne("t3-code");
   expect(before).toContain(
-    "|Who may use it|Only for Start. No agent can use it.|",
+    "|Who may use it|Only for the queue. No agent can use it.|",
   );
   expect(before).not.toContain("What agents can do");
   expect(before).toContain("Pick Auto.");
@@ -162,7 +162,7 @@ test("its pages say that no agent can use it, before and after it's connected", 
   await app.connectT3Code(fake.signIn());
   const after = await showOne("t3-code");
   expect(after).toContain(
-    "|Who may use it|Only for Start. No agent can use it.|",
+    "|Who may use it|Only for the queue. No agent can use it.|",
   );
   expect(after).toContain("|boris|");
   expect(after).not.toContain("Last used");
@@ -174,7 +174,7 @@ test("the list says who uses it, and nothing about calls that Activity doesn't h
   await app.connectT3Code(fake.signIn());
   const text = await render(app.Connectors({ searchParams }));
   expect(text).toContain("|T3 Code|");
-  expect(text).toContain("|Only Start|");
+  expect(text).toContain("|Only the queue|");
   // Only Discord's row still says it. On a phone, that one has a warning
   // there, because nothing answers for Discord here.
   expect(text.match(/Not lately/g)).toHaveLength(1);

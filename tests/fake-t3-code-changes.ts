@@ -12,7 +12,7 @@ import type {
  * part names: https://github.com/pingdotgg/t3code/tree/v0.1.17/apps/server/src
  */
 
-export const LEVELS = [
+const LEVELS = [
   "approval-required",
   "auto-accept-edits",
   "auto",
@@ -44,58 +44,18 @@ const idFor = ({ token }: Caller, operation: string, requestId: unknown) =>
     .digest("hex")
     .slice(0, 32)}`;
 
-/** orchestration-v2/runOutput.ts, `isProviderCommand` */
-const isCommand = (text: string) =>
-  /^\/(compact|logout|goal\b.*)$/is.test(text.trim());
-/** The same file, `outputInstructions`, and how ProviderTurnStartService.ts adds them. */
-const promptOf = (text: string, schema: unknown) =>
-  schema
-    ? `${text}\n\n${[
-        "A program reads the result of this turn, not a person.",
-        "When the work is done, call the `t3_submit_output` tool once with `json` set to JSON text matching this JSON Schema:",
-        JSON.stringify(schema),
-        "If you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again.",
-      ].join("\n")}`
-    : text;
-const COMMAND_RESULT =
-  "A command cannot be asked for a result. Ask for it in a message.";
-
 interface Launch {
   title: string;
   message: string;
   clientRequestId: string;
-  modelSelection: { instanceId: string; model: string; options?: unknown };
+  modelSelection: { instanceId: string; model: string };
   runtimeMode: Level;
   projectId?: string;
   scratch?: boolean;
   workspaceStrategy?: { type: string; startFromOrigin?: boolean };
-  outputSchema?: object;
 }
 
 const SCRATCH = "scratch-project";
-
-interface KnownModel {
-  id: string;
-  options?: { id: string; values: (string | boolean)[] }[];
-}
-
-/**
- * mcp/OrchestratorMcpService.ts, `validateModelOptions`. The real one also takes
- * a list. This one doesn't, because T3 Code only announces an object.
- */
-function wrongOptions({ options = [] }: KnownModel, asked: unknown): string[] {
-  if (Array.isArray(asked)) return ["That's a list, and not an object."];
-  return Object.entries(asked ?? {}).flatMap(([id, value]) => {
-    const known = options.find((option) => option.id === id);
-    if (!known) {
-      const names = options.map((option) => option.id).join(", ");
-      return `Unknown option ${id}; supported options: ${names || "none"}.`;
-    }
-    return known.values.includes(value)
-      ? []
-      : `Option ${id} must be one of: ${known.values.join(", ")}.`;
-  });
-}
 
 /** mcp/toolkits/project/handlers.ts, `launchesThread`, in the order that it checks. */
 const launch = changes((input, caller) => {
@@ -107,9 +67,6 @@ const launch = changes((input, caller) => {
       "runtime_mode_escalation_denied",
       `Child runtime mode ${asked.runtimeMode} is broader than parent mode ${limit}.`,
     );
-  }
-  if (asked.outputSchema && isCommand(asked.message)) {
-    return refuse("invalid_request", COMMAND_RESULT);
   }
   if (asked.scratch && (asked.projectId || asked.workspaceStrategy)) {
     return refuse(
@@ -157,18 +114,10 @@ const launch = changes((input, caller) => {
       `Provider ${instanceId} does not offer runtime mode ${asked.runtimeMode}, so it would run as approval-required. Use one of: ${runtimeModes.join(", ")}.`,
     );
   }
-  const known = provider.models.find(({ id }) => id === model);
-  if (!known) {
+  if (!provider.models.some(({ id }) => id === model)) {
     return refuse(
       "model_unavailable",
       `Model ${model} is not advertised by provider ${instanceId}. Advertised: ${provider.models.map(({ id }) => id).join(", ")}.`,
-    );
-  }
-  const wrong = wrongOptions(known, asked.modelSelection.options);
-  if (wrong.length > 0) {
-    return refuse(
-      "invalid_request",
-      `Model ${model} on provider ${instanceId} rejected options: ${wrong.join(" ")}`,
     );
   }
   const thread: FakeThread = {
@@ -178,7 +127,6 @@ const launch = changes((input, caller) => {
     status: "running",
     pendingRequests: 0,
     items: [{ type: "user_message", text: asked.message }],
-    prompt: promptOf(asked.message, asked.outputSchema),
     runs: [`run:${id}:1`],
   };
   state.threads.push(thread);
@@ -212,18 +160,13 @@ const send = changes((input, caller) => {
       `Thread ${thread.id} is archived and cannot receive messages.`,
     );
   }
-  if (input.outputSchema && isCommand(text)) {
-    return refuse("invalid_request", COMMAND_RESULT);
-  }
   const messageId = idFor(caller, "thread-send", input.clientRequestId);
   const known = state.sent.get(messageId);
   if (known) return { success: known };
   const works = thread.status === "running";
-  const waits =
-    works && (input.mode === "queue" || Boolean(input.outputSchema));
+  const waits = works && input.mode === "queue";
   if (!works || waits) thread.runs.push(`run:${thread.id}:${messageId}`);
   thread.items.push({ type: "user_message", text });
-  thread.prompt = promptOf(text, input.outputSchema);
   thread.status = "running";
   const success = {
     threadId: thread.id,
@@ -263,33 +206,12 @@ const interrupt = changes((input, caller) => {
   return { success };
 });
 
-/** mcp/OrchestratorMcpService.ts, `waitForThread`. This one never waits. */
-const wait: FakeTool["answer"] = ({ threadId, runId }, { state }) => {
-  const thread = state.threads.find(({ id }) => id === threadId);
-  if (!thread) {
-    return refuse("thread_not_found", `Thread ${threadId} was not found.`);
-  }
-  if (!thread.runs.includes(String(runId))) {
-    return refuse(
-      "run_not_found",
-      `Run ${runId} was not found on thread ${threadId}.`,
-    );
-  }
-  return {
-    success: {
-      ...{ threadId, runId, status: thread.status },
-      timedOut: thread.status === "running",
-      ...("output" in thread && { output: thread.output }),
-    },
-  };
-};
-
-/** mcp/OrchestratorMcpService.ts, `listThreads`: only those that nobody has archived. */
-const list: FakeTool["answer"] = (input, caller) => {
-  const { state } = caller;
-  const id = idFor(caller, "launch", input.clientRequestId);
+/** mcp/OrchestratorMcpService.ts, `listThreads`: only those that nobody has archived, whoever started them. */
+const list: FakeTool["answer"] = (input, { state }) => {
+  const part = String(input.titleContains ?? "").toLowerCase();
   const threads = state.threads
-    .filter((thread) => thread.id === id && !thread.isArchived)
+    .filter(({ title }) => title.toLowerCase().includes(part))
+    .filter(({ isArchived }) => !isArchived)
     .map((thread) => ({
       threadId: thread.id,
       projectId: thread.project,
@@ -335,13 +257,6 @@ export const CHANGE_TOOLS: Record<string, FakeTool> = {
       "clientRequestId",
     ],
     answer: interrupt,
-  },
-  t3_thread_wait: {
-    takes: [
-      ...["environmentId", "threadId", "runId", "timeoutMs"],
-      ...["untilDelegatedWorkSettled", "untilOutput"],
-    ],
-    answer: wait,
   },
   t3_thread_list: {
     takes: [

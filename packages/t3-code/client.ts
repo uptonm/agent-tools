@@ -1,15 +1,9 @@
+import { NotSure } from "@agent-tools/internal";
 import { z } from "zod";
 import { tokenAddress } from "./address";
 import { ask, NoAnswer, unexpected } from "./ask";
-import type { Level } from "./levels";
 import { makeSureItsT3Code } from "./recognise";
-import {
-  NotSure,
-  notUnderstood,
-  Refused,
-  refusalFrom,
-  signInEnded,
-} from "./refusals";
+import { notUnderstood, Refused, refusalFrom, signInEnded } from "./refusals";
 
 /**
  * Talks to T3 Code's own server for agents, at `/mcp`: the only place that
@@ -44,8 +38,7 @@ type Look =
   | "t3_environment_read"
   | "t3_project_list"
   | "t3_thread_list"
-  | "t3_thread_read"
-  | "t3_thread_wait";
+  | "t3_thread_read";
 
 /** And those that change something. */
 type Change = "t3_thread_interrupt" | "t3_thread_launch" | "t3_thread_send";
@@ -74,14 +67,12 @@ export interface T3CodeClient {
   /**
    * Uses one that changes something. It's sent once. Throws `NotSure` when it
    * may have been done, and with any other error it wasn't, but for what
-   * `stopThread` says. With `level`, T3 Code refuses whatever goes beyond that,
-   * also when the sign-in may do more.
+   * `stopThread` says.
    */
   change<Schema extends z.ZodType>(
     tool: Change,
     input: Input,
     schema: Schema,
-    level?: Level,
   ): Promise<z.output<Schema>>;
 }
 
@@ -100,12 +91,7 @@ export function createT3CodeClient({
     isSure = true;
   }
 
-  async function call(
-    tool: Look | Change,
-    input: Input,
-    signal: AbortSignal,
-    level?: Level,
-  ) {
+  async function call(tool: Look | Change, input: Input, signal: AbortSignal) {
     const { status, body } = await ask(tokenAddress(address, "/mcp"), {
       headers: {
         authorization: `Bearer ${accessToken}`,
@@ -113,7 +99,6 @@ export function createT3CodeClient({
         "mcp-protocol-version": PROTOCOL,
         "mcp-method": "tools/call",
         "mcp-name": tool,
-        ...(level && { "t3-mode-limit": `${level}/default` }),
       },
       body: {
         jsonrpc: "2.0",
@@ -149,11 +134,11 @@ export function createT3CodeClient({
       }
     },
 
-    async change(tool, input, schema, level) {
+    async change(tool, input, schema) {
       await check(AbortSignal.timeout(CHECK_TIMEOUT_MS));
       const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
       try {
-        return schema.parse(await call(tool, input, signal, level));
+        return schema.parse(await call(tool, input, signal));
       } catch (error) {
         // Whatever isn't a clear no from T3 Code may have come too late.
         throw error instanceof Refused ? error : new NotSure();

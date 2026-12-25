@@ -106,5 +106,5 @@
     "packages/linear",
     "toolboxes"
   ],
-  "workers": []
+  "workers": ["calls/tool-context", "packages/t3-code"]
 }

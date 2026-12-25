@@ -38,10 +38,6 @@ export interface FakeThread {
   isArchived?: boolean;
   /** What an agent that it started runs with. */
   helperLevel?: FakeThread["level"];
-  /** What its last run handed back as data. */
-  output?: unknown;
-  /** What its agent really gets: the last message, and what T3 Code adds to it. */
-  prompt?: string;
 }
 
 const thread = (

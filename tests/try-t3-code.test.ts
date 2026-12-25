@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { addedText } from "@agent-tools/t3-code/threads";
 import { type Access, startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
-import { ENVIRONMENT, THREADS } from "./fake-t3-code-data";
+import { ENVIRONMENT, PROJECT, THREADS } from "./fake-t3-code-data";
 import {
-  DATA,
-  DATA_TEXT,
   FIRST_TEXT,
   LONG_TEXT,
+  SECOND_TEXT,
   TITLE,
   tryT3Code,
 } from "./try-t3-code";
@@ -37,8 +35,8 @@ function answerThreads() {
     const { text } =
       thread.items.findLast(({ type }) => type === "user_message") ?? {};
     if (thread.status !== "running" || text === LONG_TEXT) continue;
-    if (text === DATA_TEXT) thread.output = { word: "ready", number: 7 };
-    thread.items.push({ type: "assistant_message", text: "Ready." });
+    const word = text === SECOND_TEXT ? "again" : "Ready.";
+    thread.items.push({ type: "assistant_message", text: word });
     thread.status = "completed";
   }
 }
@@ -83,79 +81,76 @@ async function run({ access, first, whileWaiting = answerThreads }: Way = {}) {
   return { isFine, said: said.slice(3), stop };
 }
 
-test("does everything once, in one thread, and ends the sign-in", async () => {
+test("does everything once, in two threads, and ends the sign-in", async () => {
   const { isFine, said } = await run();
-  const [thread, ...others] = newThreads();
+  const [thread, inRepo, ...others] = newThreads();
   expect(others).toEqual([]);
+  const linkTo = (id = "") =>
+    `https://app.t3.codes/threads/${ENVIRONMENT}/${encodeURIComponent(id)}`;
   expect(said).toEqual([
     "Works: signing in, and reading the machine and its models",
-    "Works: T3 Code refuses a thread with Full access",
-    `The thread: https://app.t3.codes/threads/${ENVIRONMENT}/${encodeURIComponent(thread?.id ?? "")}`,
+    `The thread: ${linkTo(thread?.id)}`,
     "Works: one thread, though the start was sent twice",
-    "Works: reading how it's doing, and its last words",
-    "Works: writing to it once, and getting data back",
+    "Works: seeing that it's done, and its last message",
+    "Works: writing to it",
     "Works: stopping it in the middle of an answer",
+    `The thread in a repo: ${linkTo(inRepo?.id)}`,
+    "Works: starting one in a repo",
     ENDED,
   ]);
   expect(isFine).toBe(true);
   expect(fake.state.sessions.size).toBe(0);
-  expect(thread).toMatchObject({
-    ...{ title: TITLE, level: "approval-required", status: "interrupted" },
-    model: "claude-haiku-5-5",
-  });
-  const asked = thread?.items.filter(({ type }) => type === "user_message");
-  expect(asked?.map(({ text }) => text)).toEqual([
-    ...[FIRST_TEXT, DATA_TEXT, LONG_TEXT],
-  ]);
+  const same = {
+    ...{ level: "approval-required", model: "claude-haiku-5-5" },
+    title: expect.stringMatching(
+      /^Agent Tools test, you can delete it \(\w+\)$/,
+    ),
+  };
+  expect(thread).toMatchObject({ ...same, status: "interrupted" });
+  expect(inRepo).toMatchObject({ ...same, project: PROJECT });
+  const sentTo = (to = thread) =>
+    to?.items
+      .filter(({ type }) => type === "user_message")
+      .map(({ text }) => text);
+  expect(sentTo()).toEqual([FIRST_TEXT, SECOND_TEXT, LONG_TEXT]);
+  expect(sentTo(inRepo)).toEqual([FIRST_TEXT]);
 });
 
 test("its texts are the ones that the user was shown", () => {
-  expect({ TITLE, FIRST_TEXT, DATA_TEXT, LONG_TEXT }).toMatchInlineSnapshot(`
-    {
-      "DATA_TEXT": "That worked. Now the same with data. Don't read, change or run anything. Hand back the word "ready" and the number 7.",
-      "FIRST_TEXT": "This is a test of how Agent Tools starts a thread. Don't use any tools, and don't read, change or run anything. Answer with this one word: ready",
-      "LONG_TEXT": "This is the last part. Don't use any tools, and don't read, change or run anything. Write the numbers from 1 to 500 in words, one on each line, and leave none out. You'll be stopped in the middle, and that's part of the test.",
-      "TITLE": "Agent Tools test, you can delete it",
-    }
+  expect([FIRST_TEXT, SECOND_TEXT, LONG_TEXT]).toMatchInlineSnapshot(`
+    [
+      
+    "Agent Tools test, you can delete it
+
+    This is a test of how Agent Tools starts a thread. Don't use any tools, and don't read, change or run anything. Answer with this one word: ready"
+    ,
+      "That worked. Answer once more, with this one word: again",
+      "This is the last part. Don't use any tools, and don't read, change or run anything. Write the numbers from 1 to 500 in words, one on each line, and leave none out. You'll be stopped in the middle, and that's part of the test.",
+    ]
   `);
-  expect(addedText(DATA)).toMatchInlineSnapshot(`
-    "A program reads the result of this turn, not a person.
-    When the work is done, call the \`t3_submit_output\` tool once with \`json\` set to JSON text matching this JSON Schema:
-    {"type":"object","properties":{"word":{"type":"string"},"number":{"type":"number"}},"required":["word","number"],"additionalProperties":false}
-    If you could not finish, still submit, with the fields that say so. A rejected submission names what did not fit: correct it and submit again."
-  `);
+});
+
+test("says what wasn't tried when T3 Code has no project for the repo", async () => {
+  fake.state.instead = (_, { headers }) =>
+    headers.get("mcp-name") === "t3_project_list"
+      ? Response.json({
+          result: { structuredContent: { projects: [], nextCursor: null } },
+        })
+      : undefined;
+  const { isFine, said } = await run();
+  expect(isFine).toBe(false);
+  expect(said.at(-2)).toStartWith("Failed: T3 Code has no project for ");
+  expect(newThreads()).toHaveLength(1);
 });
 
 test("starts nothing when more or less than Supervised was picked", async () => {
   for (const access of ["read-only", "auto", "full-access"] as const) {
     const { isFine, said } = await run({ access });
     expect(isFine).toBe(false);
-    expect(said.join("\n")).toMatch(/Read only was picked|More than Superv/);
+    expect(said.join("\n")).toMatch(/Read only was picked|else than Superv/);
     expect(usedFor("t3_thread_launch")).toEqual([]);
     expect(fake.state.sessions.size).toBe(0);
   }
-});
-
-test("notices when T3 Code gives a thread Full access, and stops that one", async () => {
-  fake.state.instead = (_, { headers }) => {
-    if (headers.get("t3-mode-limit") === "full-access/default") {
-      for (const session of fake.state.sessions.values()) {
-        session.access = "full-access";
-      }
-    }
-    return undefined;
-  };
-  const { isFine, said } = await run();
-  expect(isFine).toBe(false);
-  expect(said.slice(-2)).toEqual([
-    "Failed: T3 Code gave a thread more than this sign-in may do.",
-    ENDED,
-  ]);
-  expect(newThreads()).toHaveLength(1);
-  expect(newThreads()[0]).toMatchObject({
-    ...{ level: "full-access", status: "interrupted" },
-  });
-  expect(fake.state.sessions.size).toBe(0);
 });
 
 test("waits for the right address, and never repeats a wrong one", async () => {
@@ -222,10 +217,13 @@ test("stops the thread and ends the sign-in when a step fails", async () => {
     // It never gets anywhere.
     ["The answer took too long.", () => {}],
     [
-      "The data didn't come back as it was asked for.",
+      'Its last message isn\'t the word "ready".',
       () => {
+        for (const { items } of newThreads()) {
+          items.push({ type: "assistant_message", text: "I'm not ready." });
+        }
         answerThreads();
-        for (const thread of newThreads()) thread.output = { word: "ready" };
+        for (const { items } of newThreads()) items.pop();
       },
     ],
   ];
@@ -253,30 +251,25 @@ test("stops the thread and ends the sign-in when it's told to stop", async () =>
 });
 
 test("finds and stops a thread whose start got lost, and starts no other", async () => {
-  let starts = 0;
-  fake.state.instead = (path, request) => {
-    const isStart = request.headers.get("mcp-name") === "t3_thread_launch";
-    // The first one is refused, for its Full access.
-    fake.state.losesAnswers = path === "/mcp" && isStart && ++starts === 2;
+  fake.state.instead = (_, { headers }) => {
+    fake.state.losesAnswers = headers.get("mcp-name") === "t3_thread_launch";
     return undefined;
   };
   const { isFine, said } = await run();
   expect(isFine).toBe(false);
   expect(said.slice(-2)).toEqual([
-    "Failed: T3 Code's answer got lost, so nobody knows whether this was done. Look in T3 Code before you try again.",
+    "Failed: The answer got lost, so nobody knows whether this was done.",
     ENDED,
   ]);
-  expect(starts).toBe(2);
+  expect(usedFor("t3_thread_launch")).toHaveLength(1);
   expect(newThreads().map(({ status }) => status)).toEqual(["interrupted"]);
 });
 
 test("says so when it can't find out what was started", async () => {
-  let starts = 0;
-  fake.state.instead = (_, request) => {
-    const isStart = request.headers.get("mcp-name") === "t3_thread_launch";
-    if (!isStart || ++starts < 2) return undefined;
-    return new Response("", { status: 502 });
-  };
+  fake.state.instead = (_, { headers }) =>
+    headers.get("mcp-name") === "t3_thread_launch"
+      ? new Response("", { status: 502 })
+      : undefined;
   const { isFine, said } = await run();
   expect(isFine).toBe(false);
   expect(said.slice(-2)).toEqual([

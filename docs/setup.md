@@ -450,7 +450,7 @@ For the first two, the server has to know its own address. In the Vercel project
 
 ## T3 Code
 
-T3 Code runs your coding agents on a machine of yours. With this, Agent Tools can start one there when you press **Start** on a task. It isn't on the Connectors page yet: it comes together with Start.
+T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there. It isn't on the Connectors page yet: it comes together with the queue.
 
 **Where its address is:**
 
@@ -459,7 +459,7 @@ T3 Code runs your coding agents on a machine of yours. With this, Agent Tools ca
 
 Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
 
-**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker gets as much as you pick there. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
 
 **Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
 

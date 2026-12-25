@@ -20,7 +20,7 @@ const notFromThere = () =>
 export const connection: OAuthSignIn = {
   kind: "oauth",
   pageNote:
-    "T3 Code asks how much Agent Tools may do there. Pick Auto. Whoever has this sign-in can start agents on that machine, and read every thread there. It ends after 30 days, and then you connect again.",
+    "T3 Code asks how much Agent Tools may do there. Pick Auto. Every worker gets as much as you pick. Whoever has this sign-in can start agents on that machine, and read every thread there. It ends after 30 days, and then you connect again.",
 
   async signInPage({ settings, redirectUri }, { state, challenge }) {
     const signal = signInDeadline();

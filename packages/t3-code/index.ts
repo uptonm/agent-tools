@@ -3,11 +3,12 @@ import { connect, fields } from "./connect";
 import { connection } from "./connection";
 import { LEVEL_NAMES } from "./levels";
 import { readMachine } from "./operations/machine";
-import { readChoices } from "./operations/models";
+import { readModels } from "./operations/models";
 
 /**
- * It has no tools, and never gets any: see threads.ts. It isn't in the catalog
- * yet, because its page would be empty.
+ * It has no tools. What runs workers is behind `workers.ts`, and tools for that
+ * are named for what they do, so another one can take its place. It isn't in
+ * the catalog until something uses it.
  */
 export const t3Code: Connector = {
   service: "t3-code",
@@ -16,7 +17,7 @@ export const t3Code: Connector = {
   cardText: "Starts agents on your machine.",
   group: "work",
   abilities: { look: [], change: [] },
-  onlyFor: "Start",
+  onlyFor: "the queue",
   runsOn: "hosted",
   access: "off",
   fields,
@@ -25,7 +26,7 @@ export const t3Code: Connector = {
   async status(context) {
     const client = await connect(context);
     const { name, version } = await readMachine(client);
-    const { highestLevel } = await readChoices(client);
+    const { highestLevel } = await readModels(client);
     return {
       machine: name,
       "highest access": LEVEL_NAMES[highestLevel],

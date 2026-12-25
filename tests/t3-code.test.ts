@@ -7,20 +7,14 @@ import {
   ToolError,
 } from "@agent-tools/internal";
 import { t3Code } from "@agent-tools/t3-code";
-import {
-  t3CodeChoices,
-  t3CodeLink,
-  t3CodeMachine,
-  t3CodeProjects,
-  t3CodeThread,
-} from "@agent-tools/t3-code/threads";
+import { t3CodeWorkers } from "@agent-tools/t3-code/workers";
 import {
   authorizationServer,
   startFakeT3Code,
   T3_CODE,
   T3_CODE_ADDRESS,
 } from "./fake-t3-code";
-import { ENVIRONMENT, LONG, linkTo } from "./fake-t3-code-data";
+import { ENVIRONMENT } from "./fake-t3-code-data";
 
 const BACK = "https://tools.example.com/connectors/t3-code/callback";
 const SILENT =
@@ -54,6 +48,10 @@ const contextOf = (values: Record<string, string>): ToolContext => ({
 });
 const signedIn = (address = T3_CODE_ADDRESS) =>
   contextOf({ address, accessToken: fake.signIn() });
+
+/** One request that needs the sign-in, and changes nothing. */
+const look = (context: ToolContext) =>
+  t3CodeWorkers(context).look(`${ENVIRONMENT}/done-1`);
 
 async function errorOf(promise: Promise<unknown>) {
   const error = await promise.then(
@@ -90,31 +88,6 @@ const signIn = async (access?: Parameters<typeof fake.approve>[1]) => {
   return comeBack(fake.approve(page, access), verifier);
 };
 
-/** What T3 Code's answers have in them, as far as a test changes it. */
-interface Content {
-  thread: { title: string };
-  projects: { title: string }[];
-  providers: { displayName: string; models: { label: string }[] }[];
-}
-
-/** Answers the next call as T3 Code does, with this changed in it. */
-function changeNext(change: (content: Content) => void) {
-  fake.state.instead = (path, request) => {
-    if (path !== "/mcp") return undefined;
-    fake.state.instead = undefined;
-    return (async () => {
-      const answer = await fetch(T3_CODE_ADDRESS, {
-        method: "POST",
-        headers: request.headers,
-        body: await request.text(),
-      });
-      const body = await answer.json();
-      change(body.result.structuredContent);
-      return Response.json(body);
-    })();
-  };
-}
-
 // The address.
 
 test.each([
@@ -125,11 +98,7 @@ test.each([
   `${T3_CODE}:443/mcp`,
   T3_CODE.toUpperCase(),
 ])("takes %s as the address", async (address) => {
-  expect(await t3CodeMachine(signedIn(address))).toEqual({
-    id: ENVIRONMENT,
-    name: "boris",
-    version: "0.1.17",
-  });
+  expect(await look(signedIn(address))).toHaveProperty("state", "done");
 });
 
 test.each([
@@ -166,7 +135,7 @@ test.each([
 ])("sends nothing at all to %s", async (address) => {
   const context = signedIn(address);
   const REFUSED = /^(invalid_input: This isn't an address|missing_key: No)/;
-  expect(await errorOf(t3CodeMachine(context))).toMatch(REFUSED);
+  expect(await errorOf(look(context))).toMatch(REFUSED);
   expect(await errorOf(press(address))).toStartWith("invalid_input:");
   const { page, verifier } = await press();
   const back = fake.approve(page);
@@ -210,7 +179,7 @@ test("makes sure that it's T3 Code before anything secret is sent", async () => 
   fake.state.asked = [];
   for (const answer of other) {
     fake.state.instead = answer;
-    expect(await errorOf(t3CodeMachine(context))).toBe(WRONG);
+    expect(await errorOf(look(context))).toBe(WRONG);
     expect(await errorOf(press())).toBe(WRONG);
     expect(await errorOf(comeBack(back, verifier))).toBe(WRONG);
     expect(
@@ -247,7 +216,7 @@ test("signs in, and the token goes to two places only", async () => {
   // One that ended already counts as done.
   await connection.revoke(clientAt(T3_CODE), { accessToken });
   expect(
-    await errorOf(t3CodeMachine(contextOf({ address: T3_CODE, accessToken }))),
+    await errorOf(look(contextOf({ address: T3_CODE, accessToken }))),
   ).toBe(ENDED);
 
   const withToken = fake.state.asked.filter((_, index) =>
@@ -392,7 +361,7 @@ test("never follows a redirect, and always checks the certificate", async () => 
       : undefined;
   const ODD =
     "upstream: T3 Code sent an answer that Agent Tools doesn't understand (307).";
-  expect(await errorOf(t3CodeMachine(signedIn()))).toBe(ODD);
+  expect(await errorOf(look(signedIn()))).toBe(ODD);
   expect(await errorOf(signIn())).toBe(ODD);
   // Bun would take `tls` here, to skip the check.
   const allowed = ["method", "headers", "body", "redirect", "signal"];
@@ -427,7 +396,7 @@ test("gives all requests of a step one time limit together", async () => {
     path === "/mcp" && failures-- > 0
       ? new Response("", { status: 502 })
       : undefined;
-  await t3CodeMachine(context);
+  await look(context);
   expect(limits().size).toBe(1);
 });
 
@@ -449,7 +418,7 @@ test("stops reading an answer that never ends", async () => {
           }),
         )
       : undefined;
-  expect(await errorOf(t3CodeMachine(signedIn()))).toBe(
+  expect(await errorOf(look(signedIn()))).toBe(
     "upstream: T3 Code sent an answer that Agent Tools doesn't understand (200).",
   );
   for (let wait = 0; !isClosed && wait < 100; wait++) await Bun.sleep(10);
@@ -478,7 +447,7 @@ test("nothing that the address answers gets into an error", async () => {
   const context = signedIn();
   for (const answer of answers) {
     fake.state.instead = (path) => (path === "/mcp" ? answer() : undefined);
-    expect(await errorOf(t3CodeMachine(context))).toMatch(
+    expect(await errorOf(look(context))).toMatch(
       /^(upstream|invalid_input): (This )?T3 Code /,
     );
   }
@@ -488,7 +457,7 @@ test("says the same when nobody answers, whatever was asked for", async () => {
   // Cloudflare's own page for a tunnel with nobody at the other end.
   fake.state.instead = () =>
     new Response("<title>Cloudflare Tunnel error</title>", { status: 530 });
-  expect(await errorOf(t3CodeMachine(signedIn()))).toBe(SILENT);
+  expect(await errorOf(look(signedIn()))).toBe(SILENT);
   expect(await errorOf(press())).toBe(SILENT);
   expect(await errorOf(t3Code.status(signedIn()))).toBe(SILENT);
   expect(
@@ -501,308 +470,47 @@ test("says the same when nobody answers, whatever was asked for", async () => {
     path === "/mcp" && failures-- > 0
       ? new Response("", { status: 502 })
       : undefined;
-  expect(await t3CodeMachine(signedIn())).toHaveProperty("name", "boris");
-});
-
-// What there is.
-
-test("lists the models, and which provider is ready", async () => {
-  const { highestLevel, providers } = await t3CodeChoices(signedIn());
-  expect(highestLevel).toBe("auto");
-  expect(providers.map(({ id, name, isReady }) => [id, name, isReady])).toEqual(
-    [
-      ["claudeAgent", "Claude", true],
-      ["codex", "codex", false],
-    ],
-  );
-  expect(providers[0]).toMatchObject({
-    kind: "claudeAgent",
-    levels: ["approval-required", "auto-accept-edits", "auto"],
-    moreModels: 3,
-  });
-  expect(providers[0]?.models[0]).toEqual({
-    id: "claude-opus-5-6",
-    name: "Claude Opus 5.6",
-    isFavorite: true,
-    options: [
-      { id: "effort", values: ["low", "medium", "high"], usual: "medium" },
-      { id: "fastMode", values: [true, false], usual: false },
-    ],
-  });
-  expect(providers[1]?.models).toEqual([
-    { id: "gpt-5.5", name: "gpt-5.5", isFavorite: false, options: [] },
-  ]);
-
-  const { providers: found } = await t3CodeChoices(signedIn(), "haiku");
-  expect(found.map(({ models }) => models.map(({ id }) => id))).toEqual([
-    ["claude-haiku-5-5"],
-    [],
-  ]);
-});
-
-test("offers the levels that both the sign-in and the provider have", async () => {
-  const levelsFor = async (access: Parameters<typeof fake.signIn>[0]) => {
-    const accessToken = fake.signIn(access);
-    const context = contextOf({ address: T3_CODE_ADDRESS, accessToken });
-    const { providers } = await t3CodeChoices(context);
-    return providers.map(({ levels }) => levels);
-  };
-  // Claude doesn't say, so it has all of them. Codex names some, and one that nobody here knows.
-  expect(await levelsFor("full-access")).toEqual([
-    ["approval-required", "auto-accept-edits", "auto", "full-access"],
-    ["approval-required", "auto"],
-  ]);
-  expect(await levelsFor("auto-accept-edits")).toEqual([
-    ["approval-required", "auto-accept-edits"],
-    ["approval-required"],
-  ]);
-});
-
-test("lists every project but the archived ones", async () => {
-  const projects = await t3CodeProjects(signedIn());
-  expect(projects).toHaveLength(119);
-  expect(projects[0]).toMatchObject({
-    name: "agent-tools",
-    repo: "github.com/uptonm/agent-tools",
-    usualModel: { provider: "claudeAgent", model: "claude-opus-5-6" },
-  });
-  expect(projects[1]).toMatchObject({ repo: undefined, usualModel: undefined });
-  expect(projects.map(({ name }) => name)).not.toContain("old-things");
-});
-
-test("reads a thread's state and last words", async () => {
-  const context = signedIn();
-  const done = await t3CodeThread(context, "done-1");
-  expect(done).toEqual({
-    id: "done-1",
-    state: "done",
-    provider: "claudeAgent",
-    model: "claude-opus-5-6",
-    level: "auto",
-    changedAt: expect.any(String),
-    noCredits: undefined,
-    content: {
-      title: "Thread done-1",
-      lastWords: {
-        text: "Fixed. The pull request is open.",
-        isCut: false,
-        at: expect.any(String),
-      },
-      failure: undefined,
-    },
-  });
-
-  const states = {
-    "works-1": "works",
-    "asks-1": "asks",
-    "waits-1": "works",
-    "stopped-1": "stopped",
-    "failed-1": "failed",
-    "new-1": "new",
-    "newer-1": "unknown",
-  };
-  for (const [id, state] of Object.entries(states)) {
-    expect(await t3CodeThread(context, id)).toHaveProperty("state", state);
-  }
-  const { content } = await t3CodeThread(context, "works-1");
-  expect(content.lastWords).toBeUndefined();
-
-  const long = (await t3CodeThread(context, "long-1")).content.lastWords;
-  expect(long).toMatchObject({ isCut: true });
-  expect(LONG).toStartWith(long?.text ?? "nothing");
-
-  expect(await errorOf(t3CodeThread(context, "gone"))).toBe(
-    "not_found: T3 Code has no such thread, or not any more.",
-  );
-});
-
-/** The failed thread, with this at its end. Says what was read of it. */
-async function readFailed(
-  ...end: { type: "error" | "system_notice"; text: string; run?: string }[]
-) {
-  const thread = fake.state.threads.find(({ id }) => id === "failed-1");
-  const at = "2026-12-24T20:00:00.000Z";
-  if (thread) {
-    thread.items = [
-      { type: "user_message", text: "Fix the typo." },
-      // An agent can write whatever it likes, and it's never the reason.
-      { type: "assistant_message", text: "Claude usage limit reached." },
-      { type: "command_execution", text: "$ echo You've hit your limit" },
-      ...end.map((item) => ({ ...item, at })),
-    ];
-  }
-  const { state, noCredits, content } = await t3CodeThread(
-    signedIn(),
-    "failed-1",
-  );
-  return { state, noCredits, text: content.failure };
-}
-
-const paused = (rest: string) =>
-  ({
-    type: "system_notice",
-    text: `Claude usage limit reached. This turn is paused until the ${rest}.`,
-  }) as const;
-const error = (text: string) => ({ type: "error", text }) as const;
-const OUT = error(
-  "Claude usage limit reached. Send the message again once the limit resets.",
-);
-
-test("says when a run ended because the credits are used up, and when they're back", async () => {
-  expect(await readFailed(paused("5-hour limit resets in 2h 5m"), OUT)).toEqual(
-    {
-      state: "no-credits",
-      noCredits: { backAt: "2026-12-24T22:05:00.000Z", isOnlyThisModel: false },
-      text: OUT.text,
-    },
-  );
-  const backAfter = async (...rests: string[]) =>
-    (await readFailed(...rests.map(paused), OUT)).noCredits;
-  expect(await backAfter("7-day limit resets in 30h")).toEqual({
-    ...{ backAt: "2026-12-26T02:00:00.000Z", isOnlyThisModel: false },
-  });
-  expect(await backAfter("limit resets in 12m")).toEqual({
-    ...{ backAt: "2026-12-24T20:12:00.000Z", isOnlyThisModel: false },
-  });
-  // Another model of the same provider can go on.
-  expect(await backAfter("7-day Opus limit resets in 1h")).toEqual({
-    ...{ backAt: "2026-12-24T21:00:00.000Z", isOnlyThisModel: true },
-  });
-  // Two at once: the later one, and only for one model when both are.
-  expect(
-    await backAfter(
-      "7-day Opus limit resets in 9h",
-      "5-hour limit resets in 2h",
-    ),
-  ).toEqual({ backAt: "2026-12-25T05:00:00.000Z", isOnlyThisModel: false });
-  // When one of them has no time, nobody knows.
-  expect(
-    await backAfter("5-hour limit resets in 2h", "7-day limit resets"),
-  ).toEqual({ backAt: undefined, isOnlyThisModel: false });
-});
-
-test("knows the words of each provider for it, and guesses no time from them", async () => {
-  for (const text of [
-    OUT.text,
-    "Claude API rate limit reached. Try again later.",
-    "You've hit your session limit · resets 11:10am (Australia/Sydney)",
-    "You’ve hit your usage limit. Try again at Nov 11th, 2033 3:37 PM.",
-    "Your ChatGPT usage limit was reached. Check ChatGPT Usage settings for your available allowance.",
-    "You reached your workspace's limit for using ChatGPT in other apps. Ask your workspace admin to increase it.",
-  ]) {
-    expect(await readFailed(error(text))).toEqual({
-      state: "no-credits",
-      noCredits: { backAt: undefined, isOnlyThisModel: false },
-      text,
-    });
-  }
-  // The error can be missing, and then the notice says enough.
-  expect(await readFailed(paused("5-hour limit resets in 1h"))).toMatchObject({
-    state: "no-credits",
-    noCredits: { backAt: "2026-12-24T21:00:00.000Z" },
-    text: undefined,
-  });
-});
-
-test("a run that failed for something else just failed, and says why", async () => {
-  const failed = { state: "failed" as const, noCredits: undefined };
-  const killed = "Killed: out of memory.";
-  expect(await readFailed(error(killed))).toEqual({ ...failed, text: killed });
-  // There was a notice, and then the run ended for another reason.
-  const notice = paused("5-hour limit resets in 1h");
-  expect(await readFailed(notice, error(killed))).toEqual({
-    ...{ ...failed, text: killed },
-  });
-  // What an earlier run ended with says nothing about this one.
-  const earlier = "run-0";
-  expect(
-    await readFailed({ ...notice, run: earlier }, { ...OUT, run: earlier }),
-  ).toEqual({ ...failed, text: undefined });
-  expect(await readFailed()).toEqual({ ...failed, text: undefined });
-});
-
-test("asks for the reason only when a run failed", async () => {
-  const context = signedIn();
-  const views = () =>
-    fake.state.used
-      .filter(({ tool }) => tool === "t3_thread_read")
-      .map(({ input }) => input.view);
-  for (const id of ["done-1", "works-1", "asks-1", "new-1", "newer-1"]) {
-    await t3CodeThread(context, id);
-  }
-  expect(views()).toEqual(Array(5).fill("messages"));
-  await t3CodeThread(context, "failed-1");
-  expect(views().slice(5)).toEqual(["messages", "activity"]);
-});
-
-test("makes a thread's address itself, and it only ever leads to T3 Code's app", () => {
-  // The same as T3 Code's own, for a browser.
-  expect(t3CodeLink(ENVIRONMENT, "done-1")).toBe(linkTo("done-1"));
-  const id = "mcp:launch:4d73";
-  expect(t3CodeLink("a", id)).toBe(
-    "https://app.t3.codes/threads/a/mcp%3Alaunch%3A4d73",
-  );
-  for (const odd of ["../../elsewhere", "a/b", "a?b#c", "@evil.example.com"]) {
-    const { origin, pathname, search, hash } = new URL(t3CodeLink("a", odd));
-    expect([origin, search, hash]).toEqual(["https://app.t3.codes", "", ""]);
-    expect(pathname.split("/")).toHaveLength(4);
-  }
-  for (const part of ["", ".", ".."]) {
-    expect(() => t3CodeLink("a", part)).toThrow("not a valid ID");
-    expect(() => t3CodeLink(part, "a")).toThrow("not a valid ID");
-  }
-});
-
-test("cuts names and titles that are too long for a page", async () => {
-  const context = signedIn();
-  const long = "a".repeat(1000);
-  const cut = "a".repeat(200);
-  changeNext((content) =>
-    Object.assign(content, { label: long, serverVersion: long }),
-  );
-  expect(await t3CodeMachine(context)).toEqual({
-    ...{ id: ENVIRONMENT, name: cut, version: cut },
-  });
-  // Half an emoji would be left at the end.
-  changeNext(({ thread }) => {
-    thread.title = `${"a".repeat(199)}🚀`;
-  });
-  const { content } = await t3CodeThread(context, "done-1");
-  expect(content.title).toBe("a".repeat(199));
-  changeNext(({ projects }) => {
-    for (const project of projects) project.title = long;
-  });
-  expect((await t3CodeProjects(context))[0]?.name).toBe(cut);
-  changeNext(({ providers }) => {
-    for (const provider of providers) {
-      provider.displayName = long;
-      for (const model of provider.models) model.label = long;
-    }
-  });
-  const [provider] = (await t3CodeChoices(context)).providers;
-  expect([provider?.name, provider?.models[0]?.name]).toEqual([cut, cut]);
+  expect(await look(signedIn())).toHaveProperty("state", "done");
 });
 
 test("understands an answer that comes as events", async () => {
   fake.state.asEvents = true;
-  expect(await t3CodeMachine(signedIn())).toHaveProperty("name", "boris");
-  expect(await errorOf(t3CodeThread(signedIn(), "gone"))).toStartWith(
-    "not_found:",
+  expect(await t3Code.status(signedIn())).toHaveProperty("machine", "boris");
+});
+
+test("cuts a machine's name that's too long for a page", async () => {
+  const context = signedIn();
+  fake.state.instead = (path, request) => {
+    if (path !== "/mcp") return undefined;
+    fake.state.instead = undefined;
+    return (async () => {
+      const answer = await fetch(T3_CODE_ADDRESS, {
+        method: "POST",
+        headers: request.headers,
+        body: await request.text(),
+      });
+      const body = await answer.json();
+      // Half an emoji would be left at the end.
+      body.result.structuredContent.label = `${"a".repeat(199)}🚀`;
+      return Response.json(body);
+    })();
+  };
+  expect(await t3Code.status(context)).toHaveProperty(
+    "machine",
+    "a".repeat(199),
   );
 });
 
-test("agents get nothing of it", () => {
+test("has no tools of its own", () => {
   expect(t3Code.tools).toEqual([]);
   expect(t3Code.access).toBe("off");
 });
 
 test("asks to connect first, and to enter the address", async () => {
-  expect(
-    await errorOf(t3CodeMachine(contextOf({ address: T3_CODE_ADDRESS }))),
-  ).toBe(
+  expect(await errorOf(look(contextOf({ address: T3_CODE_ADDRESS })))).toBe(
     "missing_key: T3 Code isn't connected. Connect it on the Connectors page.",
   );
-  expect(await errorOf(t3CodeMachine(contextOf({})))).toBe(
+  expect(await errorOf(look(contextOf({})))).toBe(
     "missing_key: No t3-code address yet. Add it on the Connectors page.",
   );
   expect(fake.state.asked).toEqual([]);

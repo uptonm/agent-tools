@@ -1,5 +1,3 @@
-import { ToolError } from "@agent-tools/internal";
-
 /**
  * The line to whatever runs workers for one user. T3 Code is the only one, and
  * nothing of its own is in here: if it's replaced, the queue stays as it is.
@@ -60,8 +58,4 @@ export interface WorkerNow {
  * Nobody knows whether it was done. So send the same start again, or look at
  * the run before you do anything else. After any other error, nothing was done.
  */
-export class NotSure extends ToolError {
-  constructor() {
-    super("upstream", "Nobody knows yet whether this was done.");
-  }
-}
+export { NotSure } from "@agent-tools/internal";

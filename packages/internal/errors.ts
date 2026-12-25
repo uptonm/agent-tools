@@ -57,6 +57,20 @@ export class AppBlocked extends ToolError {
   }
 }
 
+/**
+ * Something was sent to change a thing, and nobody knows whether it was done.
+ * So look before you send it again, or send it with the same ID when the
+ * service knows it again by that.
+ */
+export class NotSure extends ToolError {
+  constructor() {
+    super(
+      "upstream",
+      "The answer got lost, so nobody knows whether this was done.",
+    );
+  }
+}
+
 /** One answer to a service's own question, in the service's own words. */
 export interface QuestionChoice {
   readonly value: string;

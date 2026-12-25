@@ -7,18 +7,8 @@ import { z } from "zod";
  */
 export class Refused extends ToolError {}
 
-/** Something was sent, and nobody knows whether T3 Code did it. */
-export class NotSure extends ToolError {
-  constructor() {
-    super(
-      "upstream",
-      "T3 Code's answer got lost, so nobody knows whether this was done. Look in T3 Code before you try again.",
-    );
-  }
-}
-
 const NO_CHOICE =
-  "T3 Code can't use this agent or model right now. Pick another one, or look at it in T3 Code's settings.";
+  "T3 Code can't use this model right now. Pick another one, or look at it in T3 Code's settings.";
 const TOO_MUCH_ACCESS =
   "This needs more access in T3 Code than was picked for it. Do it in T3 Code itself.";
 const NO_THREAD = "T3 Code has no such thread, or not any more.";
@@ -70,6 +60,9 @@ export const notUnderstood = () =>
     "upstream",
     "This T3 Code doesn't know what Agent Tools asked for, so it did nothing. One of the two needs an update.",
   );
+
+/** For a model that T3 Code doesn't list, or not as one that can be used. */
+export const noSuchModel = () => new Refused("invalid_input", NO_CHOICE);
 
 /** For a token that T3 Code doesn't take, or no longer. */
 export const signInEnded = () =>

@@ -81,7 +81,7 @@ export interface Connector {
   readonly readsShow?: string;
   /**
    * For one without any tools, and only then: the one thing that the site
-   * itself uses it for, such as "Start". No agent can use it, so its pages say
+   * itself uses it for, such as "the queue". No agent can use it, so its pages say
    * that where others say what agents can do, and an agent's settings and
    * presets leave it out.
    */

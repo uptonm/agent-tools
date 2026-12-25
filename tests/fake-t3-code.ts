@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { CHANGING, LEVELS } from "./fake-t3-code-changes";
+import { CHANGING } from "./fake-t3-code-changes";
 import {
   linkTo,
   PROJECTS,
@@ -225,22 +225,8 @@ async function answerCall(state: FakeState, request: Request) {
       "Accept header must include both application/json and text/event-stream",
     );
   }
-  // McpHttpServer.ts, `withModeLimit`. It can only narrow what was approved.
-  const access =
+  const limit =
     session.access === "read-only" ? "approval-required" : session.access;
-  const asked = headers.get("t3-mode-limit") ?? `${access}/default`;
-  const narrowed = LEVELS.findIndex((level) => asked === `${level}/default`);
-  const limit = LEVELS[Math.min(narrowed, LEVELS.indexOf(access))];
-  if (!limit) {
-    return json(
-      {
-        error: "invalid_mode_limit",
-        message:
-          "T3-Mode-Limit must be <runtimeMode>/<interactionMode>, e.g. auto/default.",
-      },
-      400,
-    );
-  }
   const { method, params } = await request.json();
   const protocol = params._meta?.["io.modelcontextprotocol/protocolVersion"];
   if (headers.get("mcp-protocol-version") !== protocol) {

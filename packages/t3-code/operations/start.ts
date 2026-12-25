@@ -1,64 +1,24 @@
+import { createHash } from "node:crypto";
 import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { T3CodeClient } from "../client";
-import type { Level } from "../levels";
+import { noSuchModel } from "../refusals";
 import { short } from "../shown";
-import { formOf } from "./result";
-
-/**
- * Starting a thread. It's sent once, and never again by itself.
- *
- * T3 Code knows a start again by its request ID and the sign-in together. Sent
- * again with both the same, it returns the thread that's there already, and
- * drops whatever else is in it, also another text. With another sign-in it
- * starts a second thread. So whoever saves a start saves the text and the
- * sign-in with it, and never uses its request ID for anything else.
- *
- * When a start got lost and is sent again, a refusal is only about the second
- * one. It never means that the first one didn't start a thread.
- */
+import { readModels } from "./models";
+import { findProject } from "./projects";
 
 /** The most letters that T3 Code takes in one message. */
 const MOST_LETTERS = 120_000;
 
-/** What a thread works with. All of it is what the owner picked. */
-export interface Choice {
-  readonly provider: string;
-  readonly model: string;
-  readonly options: readonly {
-    readonly id: string;
-    readonly value: string | boolean;
-  }[];
-  readonly level: Level;
-}
-
 export interface NewThread {
-  /** Made and saved before this is sent. */
+  /** The same one again gives the same thread. */
   readonly requestId: string;
-  readonly title: string;
-  /** The first message, exactly as the owner saw it. */
+  /** The first message, exactly as it is here. */
   readonly text: string;
-  readonly choice: Choice;
-  /**
-   * Where it works. With `ownCopy`, in a worktree of its own from what's on the
-   * project's default branch at its host. Without a project, in a new empty
-   * folder.
-   */
-  readonly project?: { readonly id: string; readonly ownCopy: boolean };
-  /**
-   * What it has to hand back as data. T3 Code adds to the text how to do that,
-   * so the owner has to see that, too.
-   */
-  readonly result?: z.ZodType;
-}
-
-export interface StartedThread {
-  readonly id: string;
-  /** Its first run, for reading the result. */
-  readonly run: string | undefined;
-  /** What it really started with. After sending a start again, that's what the first one said. */
-  readonly provider: string;
+  /** One of `readModels`. */
   readonly model: string;
+  /** Such as `github.com/acme/web`. Left out, the thread gets a new empty folder. */
+  readonly repo?: string;
 }
 
 /** Refuses a text that a thread wouldn't get as it is here. */
@@ -80,73 +40,60 @@ export function checkText(text: string): string {
   return text;
 }
 
-const startedSchema = z.object({
-  threadId: z.string(),
-  runId: z.string().nullable(),
-  modelSelection: z.object({ instanceId: z.string(), model: z.string() }),
-});
+/** Stands in the title of the thread that a start made, to find it again. */
+const markOf = (requestId: string) =>
+  `(${createHash("sha256").update(requestId).digest("hex").slice(0, 8)})`;
 
-export async function startThread(
-  client: T3CodeClient,
-  { requestId, title, text, choice, project, result }: NewThread,
-): Promise<StartedThread> {
-  const { provider, model, options, level } = choice;
-  // Without a branch, T3 Code takes the project's default one at its host, as
-  // the project's folder knows it. A folder that never heard of it, such as one
-  // that wasn't cloned, gives the branch that's checked out there.
-  const strategy = project?.ownCopy
-    ? { type: "worktree", startFromOrigin: true }
-    : { type: "root" };
-  const started = await client.change(
-    "t3_thread_launch",
-    {
-      title: short(title.replace(/\s+/g, " ").trim()),
-      message: checkText(text),
-      modelSelection: {
-        ...{ instanceId: provider, model },
-        // The form that T3 Code announces. It takes a list as well today, and
-        // says so nowhere.
-        options: Object.fromEntries(
-          options.map(({ id, value }) => [id, value]),
-        ),
-      },
-      runtimeMode: level,
-      interactionMode: "default",
-      clientRequestId: requestId,
-      ...(project
-        ? { projectId: project.id, workspaceStrategy: strategy }
-        : { scratch: true }),
-      ...(result && { outputSchema: formOf(result) }),
-    },
-    startedSchema,
-    level,
-  );
-  return {
-    id: started.threadId,
-    run: started.runId ?? undefined,
-    provider: started.modelSelection.instanceId,
-    model: started.modelSelection.model,
-  };
+function titleOf(text: string, mark: string) {
+  const [firstLine = ""] = text.split("\n", 1);
+  return `${short(firstLine.replace(/\s+/g, " ").trim())} ${mark}`;
 }
 
 const listSchema = z.object({
   threads: z.array(z.object({ threadId: z.string() })),
 });
+const startedSchema = z.object({ threadId: z.string() });
 
 /**
- * Looks for the thread of a start whose answer got lost, and starts nothing.
- * Undefined doesn't mean that there's none: T3 Code may still be at it, and it
- * doesn't list a thread that somebody has archived.
+ * Starts a thread, unless this start has made one already. T3 Code itself also
+ * knows a request again, but only one that came with the same sign-in, and it
+ * takes a new one every 30 days. So this looks for the thread first.
  */
-export async function findStarted(
+export async function startThread(
   client: T3CodeClient,
-  requestId: string,
-): Promise<Pick<StartedThread, "id"> | undefined> {
+  { requestId, text, model: id, repo }: NewThread,
+): Promise<string> {
+  const message = checkText(text);
+  const mark = markOf(requestId);
   const { threads } = await client.look(
     "t3_thread_list",
-    { allProjects: true, clientRequestId: requestId },
+    { allProjects: true, titleContains: mark },
     listSchema,
   );
   const [found] = threads;
-  return found && { id: found.threadId };
+  if (found) return found.threadId;
+
+  // The provider's name comes before the first slash, and a model's can have more.
+  const { models } = await readModels(client, id.slice(id.indexOf("/") + 1));
+  const picked = models.find((model) => model.id === id);
+  if (!picked) throw noSuchModel();
+  const { provider, model, level } = picked;
+  // Without a branch, T3 Code takes the project's default one at its host.
+  const place = repo
+    ? {
+        projectId: await findProject(client, repo),
+        workspaceStrategy: { type: "worktree", startFromOrigin: true },
+      }
+    : { scratch: true };
+  const { threadId } = await client.change(
+    "t3_thread_launch",
+    {
+      ...{ title: titleOf(message, mark), message, ...place },
+      modelSelection: { instanceId: provider, model },
+      ...{ runtimeMode: level, interactionMode: "default" },
+      clientRequestId: requestId,
+    },
+    startedSchema,
+  );
+  return threadId;
 }
