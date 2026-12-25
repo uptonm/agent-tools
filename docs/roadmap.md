@@ -74,7 +74,7 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
 - **Events:** a time, an alert or a webhook starts a run, which can open tasks. Security triage is the first one, once the queue runs by itself. See [the decision](decisions.md#december-25-2026).
 - **Rules and skills,** which are added to the text of every run. See [the decision](decisions.md#december-25-2026).
 - **Memory,** which agents store and recall. It comes after rules and skills, and [its spec](specs/memory.md) still has both in one.
-- **Artifacts,** thin. See [their spec](specs/specs-and-artifacts.md).
+- **Artifacts:** HTML and Markdown files that agents make, in the repo. See [the decision](decisions.md#december-25-2026). [Their spec](specs/specs-and-artifacts.md) still says it the old way.
 - **iOS App,** to answer from the lock screen.
 - **Monorepo:** all of Mike's repos in one.
 - **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
