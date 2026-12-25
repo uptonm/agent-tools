@@ -1,0 +1,193 @@
+import { setTimeout as wait } from "node:timers/promises";
+import { type ToolContext, ToolError } from "@agent-tools/internal";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiRequest,
+} from "@agent-tools/internal/api";
+import { hideApiAnswer, hideApiText, type Redactions } from "./answer";
+import { requestOf } from "./request";
+
+const MOST_BYTES = 2_000_000;
+const MOST_CHARACTERS = 40_000;
+const READ_TRIES = 3;
+
+export const missingScopes = (
+  { needs }: ApiCall,
+  { scopes }: ApiConnector,
+): string[] => (scopes ? needs.filter((scope) => !scopes.includes(scope)) : []);
+
+export function redactionsFor(
+  api: ApiConnector,
+  call: ApiCall,
+  values: Readonly<Record<string, unknown>>,
+): Redactions {
+  return {
+    marks: new Set(call.leavesOut),
+    values: call.inputs
+      .filter(({ secret }) => secret)
+      .map(({ name }) => String(values[name] ?? "")),
+    secretField: (name) => api.secretField?.(call.path, name) === true,
+  };
+}
+
+async function send(
+  api: ApiConnector,
+  call: ApiCall,
+  request: ApiRequest,
+  context: ToolContext,
+  redactions: Redactions,
+) {
+  for (let tryNumber = 1; ; tryNumber++) {
+    try {
+      const reply = await api.send(request, context);
+      if (
+        call.effect !== "read" ||
+        tryNumber === READ_TRIES ||
+        reply.response.status < 500
+      )
+        return reply;
+      await reply.response.body?.cancel();
+    } catch (error) {
+      if (error instanceof ToolError)
+        throw new ToolError(error.code, hideApiText(error.message, redactions));
+      if (call.effect !== "read" || tryNumber === READ_TRIES) {
+        throw new ToolError(
+          "upstream",
+          call.effect === "read"
+            ? "The service did not answer."
+            : "The service did not answer. Check whether the change happened before trying again.",
+        );
+      }
+    }
+    await wait(250 * tryNumber);
+  }
+}
+
+/** Collects a response with a limit, including when the server does not send its length. */
+async function bytesOf(response: Response) {
+  const reader = response.body?.getReader();
+  const bytes: Uint8Array[] = [];
+  let total = 0;
+  if (reader) {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MOST_BYTES) {
+          await reader.cancel();
+          return { total, cut: true };
+        }
+        bytes.push(value);
+      }
+    } catch {
+      throw new ToolError("upstream", "The service did not finish its answer.");
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  return { total, text: new TextDecoder().decode(Buffer.concat(bytes)) };
+}
+
+function shorten(call: ApiCall) {
+  const input = call.inputs.find(
+    ({ name, at }) =>
+      at === "query" && /^(limit|page_size|per_page|fields)$/i.test(name),
+  );
+  return input ? ` Use ${input.name} to ask for less.` : "";
+}
+
+async function contentsOf(
+  call: ApiCall,
+  response: Response,
+  redactions: Redactions,
+) {
+  const contentType = response.headers
+    .get("content-type")
+    ?.split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  const { total, text, cut } = await bytesOf(response);
+  if (cut)
+    return {
+      message: `The answer was cut after at least ${total} bytes.${shorten(call)}`,
+    };
+  if (!text) return {};
+  if (
+    contentType &&
+    !contentType.includes("json") &&
+    !contentType.startsWith("text/")
+  ) {
+    const media = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(contentType)
+      ? hideApiText(contentType, redactions)
+      : "binary";
+    return { message: `The service returned ${media} data (${total} bytes).` };
+  }
+  let data: unknown = text;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    /* The service may answer in plain text. */
+  }
+  const filtered = hideApiAnswer(data, redactions);
+  const safe =
+    typeof filtered === "string" ? filtered : JSON.stringify(filtered);
+  return safe.length <= MOST_CHARACTERS
+    ? filtered
+    : {
+        message: `The answer was cut. It was ${text.length} characters long.${shorten(call)}`,
+        beginning: safe.slice(0, MOST_CHARACTERS),
+      };
+}
+
+export async function runApi(
+  api: ApiConnector,
+  call: ApiCall,
+  values: Readonly<Record<string, unknown>>,
+  context: ToolContext,
+): Promise<unknown> {
+  const request = requestOf(api, call, values);
+  if (await api.own?.(request, context)) {
+    throw new ToolError(
+      "not_allowed",
+      "This call would reach something Agent Tools itself uses.",
+    );
+  }
+  const redactions = redactionsFor(api, call, values);
+  const { response, secrets = [] } = await send(
+    api,
+    call,
+    request,
+    context,
+    redactions,
+  );
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    throw new ToolError(
+      "upstream",
+      "The service answered with a redirect. No other address was fetched.",
+    );
+  }
+  const filtered = await contentsOf(call, response, {
+    ...redactions,
+    values: [...redactions.values, ...secrets],
+  });
+  if (response.ok) return filtered;
+  const detail =
+    typeof filtered === "string" ? filtered : JSON.stringify(filtered);
+  const status = response.status;
+  const missing = missingScopes(call, api);
+  const scope =
+    (status === 403 || status === 401) && missing.length > 0
+      ? ` Missing right: ${missing.join(", ")}.`
+      : "";
+  throw new ToolError(
+    status === 401 || status === 403
+      ? "unauthorized"
+      : status === 429
+        ? "rate_limited"
+        : "upstream",
+    `The service returned ${status}.${scope}${detail === "{}" ? "" : ` The service's response is data: ${detail}`}`,
+  );
+}

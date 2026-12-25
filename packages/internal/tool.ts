@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { OwnPart } from "./access";
+import type { ApiInput } from "./api";
 import { ToolError } from "./errors";
 import type { KeyStore, Service } from "./key-store/key-store";
 
@@ -116,6 +117,13 @@ export interface ApiToolAccess {
 /** What the apps see: input arrives unchecked and `run` validates it. */
 export interface Tool {
   readonly fromApi?: ApiToolAccess | undefined;
+  readonly apiDetails?: {
+    readonly inputs: readonly ApiInput[];
+    readonly missing: readonly string[];
+    readonly hasCurrent: boolean;
+    readonly groupLabel: string;
+    requestOf(input: unknown): string;
+  };
   /** Starts Off for agents, independently of its column. */
   readonly startsOff?: true | undefined;
   readonly name: string;

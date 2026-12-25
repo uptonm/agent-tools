@@ -1,0 +1,123 @@
+import { pathPart, ToolError } from "@agent-tools/internal";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiRequest,
+  ApiRoute,
+} from "@agent-tools/internal/api";
+import { postRead, safeRead } from "./classify";
+import { requestValue } from "./input";
+
+const variable = /^\{([a-zA-Z0-9_.-]+)\}$/;
+const segmentsOf = (path: string) => path.split("/").slice(1);
+
+function invalidPath(): never {
+  throw new ToolError(
+    "invalid_input",
+    "The input would change which API call runs.",
+  );
+}
+
+function checkPath(
+  template: string,
+  path: string,
+  api: ApiConnector,
+  method: ApiRoute["method"],
+) {
+  const target = segmentsOf(path);
+  const alsoMatches = (route: ApiRoute) => {
+    if (route.method !== method || route.path === template) return false;
+    const other = segmentsOf(route.path);
+    if (other.length !== target.length) return false;
+    const current = segmentsOf(template);
+    return (
+      other.every((part, i) => variable.test(part) || part === target[i]) &&
+      other.some(
+        (part, i) => !variable.test(part) && variable.test(current[i] ?? ""),
+      )
+    );
+  };
+  if (
+    api.config.never({ method, path: template }) ||
+    api.config.never({ method, path }) ||
+    api.calls.some(alsoMatches) ||
+    api.config.ours.some(alsoMatches)
+  )
+    invalidPath();
+}
+
+export function requestOf(
+  api: ApiConnector,
+  call: ApiCall,
+  values: Readonly<Record<string, unknown>>,
+): ApiRequest {
+  const { method, media, path: template } = call;
+  if (call.effect === "read" && !safeRead(call) && !postRead(call, call.title))
+    invalidPath();
+  if (!template.startsWith("/") || /[?#\\%]/.test(template)) invalidPath();
+  const path =
+    "/" +
+    segmentsOf(template)
+      .map((segment) => {
+        const match = variable.exec(segment);
+        if (!match) {
+          if (
+            !segment ||
+            segment === "." ||
+            segment === ".." ||
+            /[{}]/.test(segment)
+          )
+            invalidPath();
+          return segment;
+        }
+        const input = call.inputs.find(
+          ({ at, name }) => at === "path" && name === match[1],
+        );
+        const raw = input && values[input.name];
+        if (typeof raw !== "string" && typeof raw !== "number")
+          return invalidPath();
+        const value = String(raw);
+        if (/[\\/%?#\p{Cc}]/u.test(value)) return invalidPath();
+        return pathPart(value);
+      })
+      .join("/");
+  checkPath(template, path, api, method);
+  const query = new URLSearchParams();
+  const fields = new Map<string, unknown>();
+  let whole: unknown;
+  for (const input of call.inputs) {
+    if (input.at === "path") continue;
+    const value = requestValue(input, values[input.name]);
+    if (value === undefined) continue;
+    if (input.at === "query") {
+      for (const item of Array.isArray(value) ? value : [value]) {
+        query.append(
+          input.name,
+          typeof item === "object" ? JSON.stringify(item) : String(item),
+        );
+      }
+    } else if (input.whole) {
+      whole = value;
+    } else {
+      fields.set(input.name, value);
+    }
+  }
+  const body = whole ?? (fields.size ? Object.fromEntries(fields) : undefined);
+  const encoded =
+    body === undefined
+      ? undefined
+      : media === "image/jpeg" || media === "text/plain"
+        ? String(body)
+        : media === "application/x-www-form-urlencoded"
+          ? new URLSearchParams(
+              [...fields].map(([name, value]) => [name, String(value)]),
+            ).toString()
+          : JSON.stringify(body);
+  return {
+    method,
+    path,
+    query,
+    ...(media && { media }),
+    ...(encoded !== undefined && { body: encoded }),
+  };
+}

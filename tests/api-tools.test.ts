@@ -1,0 +1,219 @@
+import { expect, test } from "bun:test";
+import { apiTool } from "@agent-tools/api-tools";
+import { generate } from "@agent-tools/api-tools/generate";
+import { connectors } from "@agent-tools/catalog";
+import type { ToolContext } from "@agent-tools/internal";
+import type {
+  ApiCall,
+  ApiConnector,
+  ApiInput,
+  ApiRequest,
+} from "@agent-tools/internal/api";
+import { mayCall } from "../apps/mcp/access/may-call";
+import { NOTHING } from "../apps/mcp/access/permissions";
+import { config, source } from "./api-tools/fixture";
+
+const fixture: ApiConnector = {
+  ...generate("test", config, source, "2026-12-25"),
+  config,
+  update: 1,
+  async send() {
+    throw new Error("The loop substitutes its own sender.");
+  },
+  secretField: (path, name) => path.startsWith("/things") && name === "value",
+};
+
+const ctx: ToolContext = {
+  userId: "test",
+  keys: {
+    async read() {
+      return {};
+    },
+  },
+};
+
+function example({
+  name,
+  type,
+  items,
+  minimum,
+  maximum,
+  choices,
+}: ApiInput): unknown {
+  if (choices?.length) return choices[0];
+  if (type === "boolean") return true;
+  if (type === "number" || type === "integer")
+    return minimum ?? Math.min(1, maximum ?? 1);
+  if (type === "object") return "{}";
+  if (type === "array")
+    return JSON.stringify(
+      items === "string" ? ["example"] : items === "integer" ? [1] : [{}],
+    );
+  return name === "id" ? "id example" : "test-input";
+}
+
+const sensitive = [
+  "fake-raw-secret",
+  "fake-schema-secret",
+  "fake-hidden-variable",
+  "fake-token-text",
+  "fake-connection-token",
+];
+const response = (call: ApiCall) => ({
+  pageToken: "next-page",
+  fields: [
+    {
+      access_token: sensitive[0],
+      nested: {
+        password: sensitive[0],
+        backupCodes: [sensitive[0]],
+        value: sensitive[2],
+      },
+    },
+  ],
+  marked: Object.fromEntries(
+    call.leavesOut.map((name) => [name, sensitive[1]]),
+  ),
+  text: `ghp_${sensitive[3]?.replaceAll("-", "_")} https://example.invalid/?token=${sensitive[3]} ${sensitive[4]}`,
+});
+
+test("every generated call sends the declared method and inputs, and filters its answer and error", async () => {
+  const catalogs = [
+    fixture,
+    ...(await Promise.all(
+      connectors.flatMap(({ api }) =>
+        api ? [api().then(({ api }) => api)] : [],
+      ),
+    )),
+  ];
+  const names = new Set<string>();
+  for (const api of catalogs) {
+    for (const call of api.calls) {
+      expect(names.has(call.name)).toBe(false);
+      names.add(call.name);
+      expect(call.name.length).toBeLessThanOrEqual(100);
+      expect(api.config.groups.some(({ name }) => name === call.group)).toBe(
+        true,
+      );
+      expect(call.effect === "read" || !!call.careful).toBe(true);
+      let sent: ApiRequest | undefined;
+      let fail = false;
+      const tool = apiTool(
+        {
+          ...api,
+          async send(request) {
+            sent = request;
+            return {
+              response: Response.json(response(call), {
+                status: fail ? 403 : 200,
+                headers: { "x-secret": "header-secret" },
+              }),
+              secrets: [sensitive[4] ?? ""],
+            };
+          },
+        },
+        "Service",
+        call,
+      );
+      const values = Object.fromEntries(
+        call.inputs.map((input) => [input.name, example(input)]),
+      );
+      const box = {
+        service: "spotify",
+        label: "Test",
+        access: "off",
+        tools: [],
+      } as const;
+      expect(
+        mayCall(
+          { kind: "machine", userId: "test", machineId: "machine" },
+          box,
+          tool,
+        ),
+      ).toBe("refuse");
+      expect(
+        mayCall(
+          { kind: "agent", isWaiting: false, permissions: NOTHING },
+          box,
+          tool,
+        ),
+      ).toBe("refuse");
+      if (call.effect !== "read") {
+        await expect(tool.run(values, ctx)).rejects.toMatchObject({
+          code: "confirmation_required",
+        });
+        expect(sent).toBeUndefined();
+      } else {
+        expect([
+          "GET",
+          "HEAD",
+          ...(call.path.endsWith("/query") ? ["POST"] : []),
+        ]).toContain(call.method);
+      }
+      const input = { ...values, confirm: true };
+      const result = await tool.run(input, ctx);
+      const request = sent as ApiRequest | undefined;
+      expect(request?.method).toBe(call.method);
+      const path = call.path.replace(/\{([^}]+)\}/g, (_all, name) =>
+        String(values[name]).replaceAll(" ", "%20"),
+      );
+      expect(request?.path).toBe(path);
+      for (const { name, at, type, whole } of call.inputs) {
+        if (at === "query" && type !== "array") {
+          expect(request?.query.get(name)).toBe(String(values[name]));
+        }
+        if (at === "body" && call.media === "application/json") {
+          const actual = JSON.parse(request?.body ?? "null");
+          expect(whole ? actual : actual[name]).toEqual(
+            type === "array" || type === "object"
+              ? JSON.parse(String(values[name]))
+              : values[name],
+          );
+        }
+      }
+      function noSecret(text: string) {
+        for (const secret of [
+          ...sensitive.filter(
+            (_, index) => index !== 2 || api.secretField?.(call.path, "value"),
+          ),
+          "ghp_fake_token_text",
+          "header-secret",
+        ])
+          expect(text).not.toContain(secret);
+      }
+      noSecret(JSON.stringify(result));
+      expect(result).toMatchObject({ pageToken: "next-page" });
+      fail = true;
+      await expect(
+        tool.run(input, ctx).catch((error: Error) => {
+          noSecret(error.message);
+          throw error;
+        }),
+      ).rejects.toMatchObject({ code: "unauthorized" });
+    }
+  }
+}, 2_000);
+
+test("a path input cannot move the request to another operation", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "GET" && path === "/things/{id}",
+  );
+  if (!call) throw new Error("Missing fixture call.");
+  const tool = apiTool(
+    {
+      ...fixture,
+      config: {
+        ...config,
+        never: ({ path }) =>
+          path === "/things/forbidden" ? "test" : undefined,
+      },
+    },
+    "Test",
+    call,
+  );
+  for (const id of ["..", "../login", "%2e%2e", "forbidden", "path?query"]) {
+    await expect(tool.run({ id }, ctx)).rejects.toMatchObject({
+      code: "invalid_input",
+    });
+  }
+});
