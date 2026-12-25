@@ -45,6 +45,7 @@ packages/tts       text to speech: these two run inside the CLI, on the machine 
 packages/<service> one connector each: client.ts (the only file that talks to the service), operations/, tools/
 docs/setup.md      the steps to connect everything, in order
 docs/roadmap.md    what comes next, in order
+docs/decisions.md  what Mike decided, and why
 scripts            writes docs/parity.md, the list of what's ported from home
   pull-request/    makes the text of a pull request: what changed, in pictures and in numbers
 lint               the Biome rule that keeps connectors from reading keys themselves

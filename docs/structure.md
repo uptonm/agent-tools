@@ -140,7 +140,7 @@ The settings of a new part need no migration: they have a name of their own in t
 
 ## Order
 
-From Mike, on December 24, 2026.
+From Mike, on December 24, 2026. What he can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md).
 
 |     | Step                         | What goes live                                                                                                            | Who builds it                        |
 | --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
