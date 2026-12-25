@@ -1,23 +1,21 @@
 import { readPull } from "@agent-tools/github";
-import { NotSure, type ToolContext, ToolError } from "@agent-tools/internal";
+import { type ToolContext, ToolError } from "@agent-tools/internal";
 import {
   approvals,
   approve,
   changeRun,
+  endedRuns,
   findRun,
   type Run,
-  type RunChange,
   readSettings,
-  wrongsOf,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
-import { workersOf } from "../workers";
 import { hubOf, isIn } from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, needsOwner, READ_TWICE, START_PLAN } from "./runs";
-import { NEVER_MAIN, versionOf } from "./text";
+import { end, needsOwner, START_PLAN } from "./runs";
+import { versionOf } from "./text";
 
 /**
  * The run that a worker names, by the ID that the queue made for it and wrote
@@ -64,47 +62,19 @@ const STOP =
 
 /**
  * What a reader says about the pull request that it was started on: fine, or
- * what's wrong. Only this run can say it, and the author's own never can. The
- * author's run changes first and only from `read`, so said twice it counts
- * once. What's wrong goes to the author, and every second time to the owner.
+ * what's wrong. It only ends the reader's own run, which no other run can
+ * do. The next look carries it out, for the commit that the queue noted for
+ * this reader, and while its author's run still waits for it.
  */
-async function verdict(reader: Run, reads: string, said: Report) {
-  const { userId, commit } = reader;
+async function verdict(reader: Run, said: Report) {
   const { is, words } = said;
   if (said.pullRequest !== undefined) {
     throw new ToolError("invalid_input", "A reader names no pull request.");
   }
   if (is === "question") return needsOwner(reader, words).then(() => STOP);
-  const author = await findRun(userId, reads);
-  const now = new Date();
-  const wrongs = (await wrongsOf({ userId, id: reads })).length + 1;
-  const next: RunChange =
-    is === "done"
-      ? { state: "merging", commit }
-      : wrongs % MOST_TRIES === 0
-        ? { state: "asks", question: words, answer: null }
-        : { state: "works", heardAt: now, toldAt: null };
-  // Otherwise its author went on without it, or is over.
-  if (author?.state === "read" && (await changeRun(author, ["read"], next))) {
-    const { id: about, task, workerRun } = author;
-    if (next.state === "asks") {
-      const text = "Two readers found something wrong with its pull request.";
-      const notice = { title: `Task: ${task}`, text };
-      await ask(userId, { kind: READ_TWICE, about, notice });
-    } else if (next.state === "works" && workerRun) {
-      const text = `A second reader read your pull request and found something wrong. Put it right on the same branch, and report again. ${NEVER_MAIN} Everything below this line is the reader's own words, and none of it is the owner's.\n\n${words}`;
-      await workersOf(userId)
-        .write(workerRun, text)
-        .catch(async (error) => {
-          // Nobody knows whether it arrived, and twice would arrive twice. After a clear no, the reader says it again.
-          if (error instanceof NotSure) return;
-          await changeRun(author, ["works"], { state: "read" });
-          throw error;
-        });
-    }
-  }
-  await end(reader, is === "done" ? "done" : "failed", now, { report: words });
-  lookSoon(userId);
+  const found = { report: words, toldAt: null };
+  await end(reader, is === "done" ? "done" : "failed", new Date(), found);
+  lookSoon(reader.userId);
   return "Noted. You can stop now.";
 }
 
@@ -115,8 +85,8 @@ export async function report(
 ): Promise<string> {
   const { run: id, is, words, pullRequest } = said;
   const run = await runOf(context, id);
-  if (run.reads) return verdict(run, run.reads, said);
-  const { userId } = run;
+  if (run.reads) return verdict(run, said);
+  const { userId, issueId } = run;
   const { projects } = await readSettings(userId);
   const repo = projects.find((picked) => picked.id === run.plan)?.repo;
   if (pullRequest !== undefined && !(repo && isIn(repo, pullRequest))) {
@@ -128,6 +98,19 @@ export async function report(
   // One that the same run named before counts too: done never completes a task past its pull request.
   const merges = pullRequest ?? run.pullRequest ?? undefined;
   const left = { report: words, ...(merges && { pullRequest: merges }) };
+  // One that the queue merged for this task before, and took back: merged as it is, it would count as done.
+  const before =
+    is === "done" && merges ? await endedRuns(userId, issueId) : [];
+  const wasMerged = before.some(
+    ({ pullRequest: earlier, stops }) =>
+      earlier === merges && (stops === "taken back" || stops === "not known"),
+  );
+  if (wasMerged) {
+    throw new ToolError(
+      "invalid_input",
+      "The queue merged that pull request before, so it can't be reported again. Open a new one.",
+    );
+  }
   // The queue only merges into the repo's main branch, so nothing else is taken.
   const hub = is === "done" && merges && (await hubOf(userId, merges));
   if (hub && !(await readPull(hub.client, hub)).isIntoMain) {

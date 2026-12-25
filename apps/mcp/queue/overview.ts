@@ -72,6 +72,8 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
   const standingOf = (issue: (typeof issues)[number]): Standing => {
     const state = running.get(issue.id);
     if (state === "waits") return "starts";
+    // It's on the main branch until the revert is.
+    if (state === "reverting") return "merged";
     if (
       state &&
       state !== "done" &&
@@ -140,7 +142,8 @@ export async function overview(userId: string) {
   ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
-    const state = run.state === "waits" ? "starts" : run.state;
+    const shown = run.state === "reverting" ? "merged" : run.state;
+    const state = shown === "waits" ? "starts" : shown;
     return state === "done" || state === "failed" || state === "stopped"
       ? []
       : [{ id, task, state, isReader: run.reads !== null, model, since }];
@@ -193,7 +196,12 @@ export const set = {
     await saveSettings(userId, { projects: [...others, picked] });
   },
 
-  /** Picked again, nothing of it starts without a new yes. Its runs that have no worker yet end here, and those that work go on. */
+  /**
+   * Picked again, nothing of it starts without a new yes. Its runs that have
+   * no worker end here, also those that wait for a reader or a merge: the
+   * queue merges nothing for a plan that's gone. Those that work go on, and
+   * after a merge the main branch is still watched.
+   */
   async unpick(userId: string, id: string) {
     const { projects } = await readSettings(userId);
     await saveSettings(userId, {
@@ -202,7 +210,8 @@ export const set = {
     await takeBackPlan(userId, id);
     const now = new Date();
     for (const run of await listRuns(userId, now)) {
-      if (run.plan === id && run.state === "waits") {
+      const hasNoWorker = ["waits", "read", "merging"].includes(run.state);
+      if (run.plan === id && hasNoWorker) {
         await end(run, "stopped", now);
       }
     }

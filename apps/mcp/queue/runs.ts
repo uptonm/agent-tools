@@ -1,3 +1,4 @@
+import { readPause } from "../db/pause";
 import {
   approvals,
   changeRun,
@@ -5,10 +6,12 @@ import {
   type Run,
   type RunChange,
   type RunState,
+  stopping,
   takeBack,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
 import { complete, putBack } from "./linear";
+import { stamp } from "./text";
 
 /** Their entries in `decision-kinds.ts`. */
 export const START_PLAN = "start-plan";
@@ -16,6 +19,11 @@ export const RUN_ASKS = "run-asks";
 export const FAILED_TWICE = "task-failed-twice";
 export const READ_TWICE = "read-twice";
 export const PLAN_PAUSED = "plan-paused";
+export const MERGE_YOURSELF = "merge-yourself";
+
+/** What a run that waits for the owner's own merge has in `lastWords`: for that commit, and for no other. */
+export const ownersMerge = (commit: string | null) =>
+  stamp(MERGE_YOURSELF, commit);
 
 /** A task is tried this often by itself. Then it's the owner's. */
 export const MOST_TRIES = 2;
@@ -31,11 +39,23 @@ export const CLEAR_NO = [
   "not_allowed",
 ];
 
+/** Longer than any look lasts. */
+export const LOOK_MS = 300_000;
+
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
 export const OPEN: readonly RunState[] = [
   ...(["waits", "works", "asks"] as const),
-  ...(["read", "merging", "merged"] as const),
+  ...(["read", "merging", "merged", "reverting"] as const),
 ];
+
+/** The plans that a merge keeps paused, until the owner says to go on. */
+export const pausedPlans = async (userId: string) =>
+  new Set((await stopping(userId)).map(({ plan }) => plan));
+
+/** The owner's Pause, or the plan's own. Asked right before each start and each merge, and never earlier. */
+export const isHeld = async (userId: string, plan: string) =>
+  (await readPause(userId)) !== undefined ||
+  (await pausedPlans(userId)).has(plan);
 
 /**
  * Ends a run, and only from the state that it was read in: a report that came

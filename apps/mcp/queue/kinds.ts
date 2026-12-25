@@ -21,7 +21,7 @@ import {
 import { workersOf } from "../workers";
 import { listIssues, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
-import { MOST_TRIES } from "./runs";
+import { end, MOST_TRIES, ownersMerge } from "./runs";
 import { couldStart, NEVER, NEVER_MAIN, stamp, versionOf } from "./text";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
@@ -275,8 +275,9 @@ export const planPaused: DecisionKind<PausedPlan> = {
       task,
       pullRequest,
       stops: why,
+      wentOnAt,
     } = (await findRun(userId, about)) ?? {};
-    if (!task || !pullRequest || !why) return undefined;
+    if (!task || !pullRequest || !why || wentOnAt) return undefined;
     return {
       title: `${task}: the checks failed after its merge`,
       line: "Plan",
@@ -287,7 +288,48 @@ export const planPaused: DecisionKind<PausedPlan> = {
 
   async yes({ userId, about }) {
     const run = await findRun(userId, about);
-    if (run?.stops) await changeRun(run, [run.state], { stops: null });
+    // Only once its run is over: until then, the next look still needs the note, and asks again.
+    if (run?.stops && run.endedAt) {
+      await changeRun(run, [run.state], { wentOnAt: new Date() });
+    }
+    lookSoon(userId);
+    return undefined;
+  },
+};
+
+/** What the owner sees of a pull request that only they merge. */
+export type ToMerge = Readonly<Record<"task" | "pullRequest", string>>;
+
+/**
+ * A pull request that changes what decides over the repo's checks and its
+ * deploy. A reader found it fine and its checks passed, and the queue never
+ * merges it. The owner's yes is their own merge on GitHub, which the next
+ * look finds. No ends the run: the task only starts again with a new yes.
+ */
+export const mergeYourself: DecisionKind<ToMerge> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    const { task, pullRequest, commit = null } = run ?? {};
+    const waits =
+      run?.state === "merging" && run.lastWords === ownersMerge(commit);
+    if (!waits || !task || !pullRequest) return undefined;
+    return {
+      title: `${task}: only you can merge it`,
+      line: "Task",
+      version: stamp(about, commit),
+      details: { task, pullRequest },
+    };
+  },
+
+  async no({ userId, about, version }) {
+    const run = await findRun(userId, about);
+    // Merged or moved on meanwhile.
+    if (run?.state !== "merging") return undefined;
+    if (run.lastWords !== ownersMerge(run.commit)) return undefined;
+    if (version !== stamp(about, run.commit))
+      throw changedSince("The pull request");
+    await takeBack(userId, run.issueId);
+    await end(run, "stopped", new Date());
     lookSoon(userId);
     return undefined;
   },

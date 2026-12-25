@@ -274,7 +274,13 @@ export async function stopping(userId: string): Promise<Run[]> {
   const rows = await db()
     .select()
     .from(runs)
-    .where(and(eq(runs.userId, userId), isNotNull(runs.stops)));
+    .where(
+      and(
+        eq(runs.userId, userId),
+        isNotNull(runs.stops),
+        isNull(runs.wentOnAt),
+      ),
+    );
   return rows.map(toRun);
 }
 
@@ -353,13 +359,16 @@ export async function changeRun(
   return changed.length > 0;
 }
 
-/** The owners with a run that has a worker, or waits for one, for a reader, for its merge or for the main branch. */
+/** The owners with a run that has a worker, or waits for one, for a reader, for its merge, for the main branch or for a revert. */
 export async function ownersWithRuns(): Promise<string[]> {
   const rows = await db()
     .selectDistinct({ userId: runs.userId })
     .from(runs)
     .where(
-      inArray(runs.state, ["waits", "works", "read", "merging", "merged"]),
+      inArray(runs.state, [
+        ...(["waits", "works", "read"] as const),
+        ...(["merging", "merged", "reverting"] as const),
+      ]),
     );
   return rows.map(({ userId }) => userId);
 }

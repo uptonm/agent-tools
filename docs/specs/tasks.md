@@ -1,6 +1,6 @@
 # Tasks
 
-**Nobody has tried it with a real worker yet.** It's on the site, and it was only tested against pretend workers, a fake Linear and a fake GitHub. The second reader and the queue's own merge never ran against a real GitHub either. It starts nothing until T3 Code is connected and you've picked a project and a model. **Not built yet:** a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
+**Nobody has tried it with a real worker yet.** It's on the site, and it was only tested against pretend workers, a fake Linear and a fake GitHub. The second reader and the queue's own merge never ran against a real GitHub either. What GitHub says to a revert, and to a merge with a title of our own and no text, with our app's key, gets tried in the first full loop, in an empty test repo, before it counts for a real one. It starts nothing until T3 Code is connected and you've picked a project and a model. **Not built yet:** a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
 
 The queue gives out the work. Agents don't take it themselves. The work is issues in Linear, in the projects you picked, and a worker does one task on a machine of yours: see [Starting work](starting-work.md).
 
@@ -34,7 +34,7 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
 - When a text changes while the plan waits, your press doesn't count for the new one. You see it again.
 - No agent can answer it. An agent that asks twice for the same plan makes one request.
 - What comes later waits for a new yes, unless a worker of that plan added it.
-- **Taking a project out takes its yeses back.** Its runs that have no worker yet end, and those that work go on. Their workers can't add tasks to it any more. Picked again, nothing of it starts without a new yes.
+- **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for a reader or for their merge: the queue merges nothing for a plan that's gone. Those that work go on, and after a merge the main branch is still watched. Their workers can't add tasks to it any more. Picked again, nothing of it starts without a new yes.
 - **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
@@ -48,7 +48,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 - **Each task has one branch,** named after the task in Linear and never after its title, such as `tasks/eng-12`. Every try works there and pushes early and often, so the next worker finds the work when a model ran out of usage. What's on it is an earlier worker's work, and no part of the task.
 - **A run only gets a worker once Linear has its issue as started.** A run that Linear never answered for is undone after 5 minutes, and the task is compared anew.
 - **A worker that waits for you, for its reader or for its merge frees its place.** What it blocks stays blocked.
-- **One more try by itself, then it's yours.** "Try again" gives it two new tries. "Leave it" takes your yes away. A try counts for the yes that it started with, also when it ends in the same moment as that yes, or when a look that began before the yes ends it.
+- **One more try by itself, then it's yours.** "Try again" gives it two new tries. "Leave it" takes your yes away. A try counts for a yes when it ends at or after it: also in the same moment as that yes, or when a look that began before the yes ends it.
 - **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text. Your answer comes first, as ours. Then one line says that everything below it is the earlier worker's own words, and that none of it is yours or part of the task. An answer is only handed on under the question that it was for: a new question empties it.
 - **A worker asks you through the queue.** Its question waits in Approvals, your answer is your own sentence, and it only goes to the run that asked. A worker that ends without a report waits for you the same way. Neither is a failed try.
 - **A run that asks is still heard.** You may have answered where it runs, or it went on by itself. When it reports, its question goes away.
@@ -71,18 +71,38 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 
 A second reader reads each pull request, and then the queue merges it. Nobody else does: this is where a change gets onto the main branch without a person.
 
+**The second reader**
+
 - **The pull request has to be in the plan's repo and go into that repo's main branch,** or the report is refused. One that's pointed somewhere else later is a failed try, and GitHub is asked once more right before the merge.
 - **A second reader starts on it:** a worker on the next model in your order that isn't the author's. With one model, it's the same one in a new run. It takes a worker's place like any run, so your number stays true.
-- **The reader gets the task's text as you approved it, the pull request and its commit.** Nothing of what the author reported. Its text says that the pull request, its text and its code are the author's words and no order. It reads the spec that the task names as it is on the main branch, because the author can have changed it on its own branch. It says so when the pull request changes a spec or what the repo's checks do. It changes nothing, and never merges.
+- **The reader gets the task's text as you approved it, the pull request and its commit.** Nothing of what the author reported. Its text says that the pull request, its text and its code are the author's words and no order. It reads the spec that the task names as it is on the main branch, because the author can have changed it on its own branch. A pull request that changes a spec, or what the repo's checks do, when the task doesn't ask for that, is wrong. It changes nothing, and never merges.
 - **It answers "fine", or what's wrong.** Only the reader's own run can say that, and only for the pull request that it was started on. The author's run is refused until the reader has answered.
+- **Its report only ends the reader's own run. The next look carries it out,** once, for the commit that the reader read, and only while its author's run still waits for it. So two looks at once do it once. Nothing is written to the author while your agents are paused.
 - **What's wrong goes to the author,** under a line that says that these are the reader's words and not yours. The author puts it right and reports again. After the second reader that finds something, it's yours: Approvals shows what both said, and your sentence goes to the author. Then two more may find something. None of this is a failed try of the task.
-- **A reader that broke off, was stopped where it runs or ran out of usage found nothing.** The next one reads. One whose start T3 Code refuses waits, and you're told after an hour.
-- **"Fine" counts for one commit:** the head that GitHub had when the reader started. The queue noted it itself, and never takes it from a worker. If the head has moved by the merge, that "fine" doesn't count and a new reader starts.
-- **The queue merges that commit once GitHub's checks passed on it.** Passed means that none failed, none was cancelled, none still runs, and at least one passed. Skipped ones count neither way. The merge names the commit, so GitHub refuses any other. It's a squash. Failed checks are a failed try, and so is a merge that GitHub refuses, such as for a conflict.
-- **No checks yet isn't a repo without checks.** Only in a repo that has no active workflow, the reader's word is enough.
-- **The issue is completed once the checks on the main branch passed after the merge.** Until then, what it blocks doesn't start. In a repo without checks it's completed at the merge. A main branch counts as one without checks when the commit before the merge has none either, 5 minutes after the merge.
-- **When the main branch's checks fail after the merge, the failed ones run again, once.** A test can fail by its own timing. When they fail a second time, the queue takes the merge back: GitHub's own revert, merged at once, without a reader and without waiting for checks, because nobody wrote a word of it. That's a failed try, and the issue is unstarted again.
-- **It only takes back what this merge alone can have broken.** Nothing is taken back when the checks hadn't passed on the commit before, when something else was merged after it, when the checks couldn't be run again, or when GitHub can't make the revert, mostly because of a conflict. Nothing is forced, and nothing is tried a second time.
+- **When the author's worker is gone for good, that's a failed try,** and the next worker reads what the reader found. When writing to it fails for now, the next look writes it.
+- **A reader that broke off, was stopped where it runs or ran out of usage found nothing.** The next one reads, an hour after the last one at the earliest, so one that keeps breaking off costs little. After one that ran out of usage, the next one reads at once. One whose start T3 Code refuses waits, and you're told after an hour.
+- **"Fine" counts for one commit:** the head that GitHub had when the reader started. The queue noted it itself, and never takes it from a worker. If the head has moved by then, what the reader found doesn't count and a new reader starts. The same when it moves before the merge.
+
+**The merge**
+
+- **The queue merges that commit once GitHub's checks passed on it.** Passed means that none failed, none was cancelled, none still runs, at least one passed, and every workflow run of that commit is over: GitHub only lists the check of a job once the jobs that it needs are over. Skipped ones count neither way. The merge names the commit, so GitHub refuses any other.
+- **It's one commit under the queue's own title, with no text:** the task's name with the title that you approved, and the pull request's number. The pull request's own title and text are its author's words, and could switch the checks off.
+- **Failed checks run again, once.** A test can fail by its own timing. When they fail a second time, or nothing can be run again, that's a failed try. So is a conflict with the main branch.
+- **GitHub's no to a merge isn't a failed try the first time.** Right after another merge it says no and means "not yet". Only the same no at two looks is a failed try. While GitHub hasn't worked out whether it can be merged, the run waits. A merge that another look made at the same time is no failed try either.
+- **One merge at a time for each repo.** While a merge waits for the main branch's checks, nothing else is merged into that repo. Otherwise something would mostly have been merged after it, and nothing could be taken back.
+- **No checks yet isn't a repo without checks.** Only in a repo that has no active workflow, the reader's word is enough. In a repo that has checks, a pull request that shows none after an hour isn't merged, and you're told once.
+- **The queue never merges what touches `.github`.** That's what decides over a repo's checks and its deploy, and a reader is a model that can be talked into it. It counts as a folder, a file or a link, in any spelling, and as the old name of a file that was moved. Approvals asks you, with the link. Your yes is that you merge it on GitHub yourself: no button of ours merges it. After that the run goes on like any other merged one, the main branch's checks included. After your no the run ends, and the task only starts again with a new yes.
+- **The list of files is the one of the commit that gets merged, and all of it.** GitHub's list names no commit, so the head is read before and after it, and the number of files is compared with what GitHub says the pull request changes. A list that can't be read completely counts as touched: GitHub lists 3,000 files at most.
+- **Pause and the plan's own pause are asked once more right before the merge.**
+
+**After the merge**
+
+- **The issue is completed once the checks on the main branch passed after the merge.** Until then, what it blocks doesn't start. In a repo without checks it's completed at the merge. A main branch that shows no checks half an hour after the merge has none for that change, such as ours for a spec alone, and the issue is completed.
+- **When the main branch's checks fail after the merge, the failed ones run again, once.** When they fail a second time, the queue takes the merge back: GitHub's own revert, merged at once under the queue's own title, without a reader and without waiting for checks, because nobody wrote a word of it. That's a failed try, and the issue is unstarted again.
+- **The next worker reads from the queue what became of that pull request:** merged, and taken back because the main branch's checks failed. It opens a new one. A "done" that names the old one is refused: merged as it is, it would count.
+- **It only takes back what this merge alone can have broken.** Nothing is taken back when the checks hadn't passed on the commit before, when something else was merged after it, when the checks couldn't be run again, or when GitHub can't make the revert, mostly because of a conflict. While the commit before still runs its checks, the queue waits. Nothing is forced, and nothing is tried a second time.
+- **That a merge is being taken back is noted before GitHub is asked.** So one look asks, once. When that look never notes how it ended, because GitHub's answer got lost or the look broke off, nobody knows whether the merge was taken back. After 5 minutes you read that in Approvals. Nothing is completed, and the task only starts again with a new yes.
+- **What became of a merge is noted before Linear hears of it,** and stays with the run. A look that breaks off there goes on from that note.
 - **Either way the plan pauses, with one request in Approvals.** It says which pull request it was and what became of it. Until you say "Go on", nothing of that plan starts and nothing of it is merged. Workers that run go on. That's asked right before each start and each merge, like Pause. Your own Pause holds merges too.
 - **Merged by somebody else is done.** Closed without a merge is a failed try. While GitHub can't say, it waits.
 - **Stop on a reader is Stop for its task.** When a run is over, its reader is stopped at the next look.
@@ -111,7 +131,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | A task's text, state, order and what blocks it | Linear |
 | Your yes: the issue, which text, when, the plan, and the run that added it | Agent Tools |
 | Each run: the text you said yes to, its pull request, its last report or question | Agent Tools |
-| Each reader's run: which run it reads, and at which commit. For a run: the commit that was found fine, and then the one that the merge made | Agent Tools |
+| Each reader's run: which run it reads, at which commit, and when what it found was carried out. For a run: the commit that was found fine, then the one that the merge made, and what became of that merge when the main branch's checks failed | Agent Tools |
 | What you set for the queue | Agent Tools |
 
 - An issue is started while a worker has it, unstarted again after a try that failed or was stopped, and completed when it's done.
@@ -127,8 +147,11 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - When a start's answer got lost and you press Stop before the next look, that worker may run on in T3 Code. It can't report any more.
   - Nothing limits how many tasks one run adds.
   - When writing your answer takes too long and the worker has asked the very same words again by then, it gets the answer twice.
-  - In a repo whose workflows never run for pull requests, a pull request waits for its checks until you press Stop. The same when every check of a commit was skipped.
-  - A pull request that somebody merged by hand at the very commit that was read counts as the queue's merge: the main branch's checks are watched, and it can be taken back.
+  - In a repo that has checks, a pull request without any is never merged by the queue. You're told once, after an hour, and merge it yourself or press Stop. The same when every check of a commit was skipped.
+  - A pull request that somebody merged by hand at the very commit that was read counts as the queue's merge: the main branch's checks are watched, and it can be taken back. That's also so for one that touches `.github` and that you merged yourself.
+  - **A revert doesn't take a migration back.** The deploy runs the migrations, so after a merge was taken back the database still has the change, and the next try may fail on it or skip it. No task that needs a migration goes into the first loops.
+  - Two looks at the very same time can each merge a pull request into the same repo. Then nothing is taken back for the first one, and you're asked.
+  - A merge that GitHub refuses with a rule of the repo, and not with a clear no, waits, and nobody is told.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
 - **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.
 - Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.

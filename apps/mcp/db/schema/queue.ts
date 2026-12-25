@@ -57,24 +57,27 @@ export const tasks = pgTable(
 );
 
 /**
- * `waits` until its worker is known to run. The others up to `merged` have no
- * worker: `asks` waits for the owner's answer, `read` for a second reader,
+ * `waits` until its worker is known to run. The others up to `reverting` have
+ * no worker: `asks` waits for the owner's answer, `read` for a second reader,
  * `merging` for the checks of the commit that the reader found fine, and
  * `merged` for the checks of the main branch after the queue's merge.
+ * `reverting` is noted before GitHub is asked to take that merge back: the one
+ * look that noted it asks, and no other ever does.
  */
 export type RunState =
-  | ("waits" | "works" | "asks" | "read" | "merging" | "merged")
+  | ("waits" | "works" | "asks" | "read" | "merging" | "merged" | "reverting")
   | ("done" | "failed" | "stopped");
 
 /**
- * Why a run's merge keeps its plan paused until the owner says to go on. The
- * main branch's checks failed after it, and the queue took it back, or didn't:
+ * What became of a run's merge, which keeps its plan paused until the owner
+ * says to go on. The main branch's checks failed after it, and the queue took it back, or didn't:
  * they hadn't passed before it, something was merged after it, they couldn't
- * be run again, or GitHub couldn't make the revert.
+ * be run again, or GitHub couldn't make the revert. Or nobody knows, because
+ * the look that asked for the revert never noted its end.
  */
 export type Stops =
   | ("taken back" | "red before" | "merged after")
-  | ("not run again" | "no revert");
+  | ("not run again" | "no revert" | "not known");
 
 /** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
@@ -112,13 +115,25 @@ export const runs = pgTable(
      * `merged`: the commit that the merge made on the main branch.
      */
     commit: text("commit"),
+    /** What became of its merge, when the main branch's checks failed after it. It stays, for the next try of the task. */
     stops: text("stops").$type<Stops>(),
+    /** When the owner said to go on after that. Until then, its plan is paused. */
+    wentOnAt: time("went_on_at"),
     /** With a model that ran out of usage: when it has some again. Until then, no run starts with that model. */
     modelBackAt: time("model_back_at"),
-    /** Stands for what the worker wrote last, and when that was first seen. An hour of the same is silence. */
+    /**
+     * Stands for what the worker wrote last, and when that was first seen. An
+     * hour of the same is silence. While `merging`: for GitHub's last no to
+     * the merge, and since when it waits. While `merged` and `reverting`:
+     * when that began.
+     */
     lastWords: text("last_words"),
     heardAt: time("heard_at"),
-    /** When the owner was told that it's quiet, or that it asks where it runs. */
+    /**
+     * When the owner was told that it's quiet, that it asks where it runs, or
+     * that its pull request has no checks. With a reader that's over: when
+     * what it found was carried out, which happens once.
+     */
     toldAt: time("told_at"),
     createdAt: time("created_at").notNull().defaultNow(),
     /** When Linear heard that it's started. A run without a worker yet is sent again from then on. */

@@ -99,10 +99,15 @@ function prOf(number: number) {
     title: listed?.title ?? `Pull request ${number}`,
     body: listed?.body ?? null,
     state: !listed || listed.state === "OPEN" ? "open" : "closed",
-    ...{ draft: false, merged: false, mergeable: true },
-    head: { ref: `branch-${number}`, sha: SHA(String(number)) },
+    ...{ draft: false, merged: listed?.state === "MERGED" },
+    mergeable: listed?.mergeable !== "CONFLICTING",
+    head: {
+      ref: `branch-${number}`,
+      sha: listed?.headRefOid ?? SHA(String(number)),
+    },
     base: { ref: base, sha: SHA("a") },
-    ...{ commits: 2, changed_files: 3, additions: 40, deletions: 1 },
+    ...{ commits: 2, additions: 40, deletions: 1 },
+    changed_files: data.sizes[number] ?? 3,
     html_url: `${REPO_URL}/pull/${number}`,
     ...fields,
   };
@@ -391,8 +396,11 @@ const SENDS: Send[] = [
     z.strictObject({
       sha: text,
       merge_method: z.enum(["merge", "squash", "rebase"]),
+      commit_title: text.optional(),
+      commit_message: z.string().optional(),
     }),
     ([id], { sha, merge_method }) => {
+      if (data.main.refuses) return refuse(405, data.main.refuses);
       if (sha !== prOf(Number(id))?.head.sha) {
         return refuse(409, "Head branch was modified. Review and try again.");
       }

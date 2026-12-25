@@ -6,9 +6,13 @@ import { toolContext } from "../calls/tool-context";
 const PULL_REQUEST =
   /^https:\/\/(github\.com\/([\w-]+)\/([\w.-]+))\/pull\/(\d{1,9})$/;
 
-/** Whether this is the address of a pull request in this repo, such as `github.com/acme/web`. */
+/** The repo of a pull request by its address, such as `github.com/acme/web`. */
+export const repoOf = (url: string | null): string | undefined =>
+  url?.match(PULL_REQUEST)?.[1]?.toLowerCase();
+
+/** Whether this is the address of a pull request in this repo. */
 export const isIn = (repo: string, url: string): boolean =>
-  url.match(PULL_REQUEST)?.[1]?.toLowerCase() === repo.toLowerCase();
+  repoOf(url) === repo.toLowerCase();
 
 /** What a merge, a revert and running checks again need. */
 const CHANGES = { contents: "write", pull_requests: "write", actions: "write" };

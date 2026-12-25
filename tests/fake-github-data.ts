@@ -98,12 +98,23 @@ const pr = (number: number, author: object | null, fields = {}) => ({
 
 /**
  * For what merges by itself, and tests change all of it. The head of the main
- * branch, and each commit's parent and checks: a check is how it ended, such
+ * branch, what it says to a merge, and each commit's parent and checks: a check is how it ended, such
  * as SUCCESS, or IN_PROGRESS. A commit that isn't here has neither.
  */
-export const main = { head: "a".repeat(40) };
+export const main = {
+  head: "a".repeat(40),
+  /** What GitHub says to a merge instead of making it, with a 405. */
+  refuses: undefined as string | undefined,
+};
 export const commits: Record<string, { parent?: string; checks?: string[] }> =
   {};
+/** The files that a pull request changes, by its number, where a test says so. Otherwise 3 has `files`, and the others have no list. */
+export const changed: Record<
+  number,
+  { filename: string; previous_filename?: string }[]
+> = {};
+/** How many files GitHub says that a pull request changes, where that isn't 3. */
+export const sizes: Record<number, number> = {};
 /** The pull request that a revert makes, or undefined when GitHub can't make one. */
 export const revert = { makes: 7 as number | undefined, made: 0 };
 

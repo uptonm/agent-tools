@@ -4,6 +4,10 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 **Whoever hears a decision from Mike adds it here the same day,** changes the spec that it touches, and puts it on its Linear issue. Until Agent Tools has its own page for specs, this repo and Linear are the record. If they disagree, the newest line here counts.
 
+## December 25, 2026
+
+- **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Claude's pick.
+
 ## December 24, 2026
 
 ### The aim

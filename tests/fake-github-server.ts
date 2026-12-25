@@ -308,9 +308,12 @@ function answerRest(
   if (isDiff && rest === "pulls/2") {
     return json({ message: "SECRET-DETAIL" }, 406);
   }
-  if (rest === "pulls/3/files") {
+  const [, listed] = rest.match(/^pulls\/(\d+)\/files$/) ?? [];
+  const files =
+    data.changed[Number(listed)] ?? (listed === "3" ? data.files : undefined);
+  if (files) {
     return answers("pull_requests", () =>
-      json(data.files.slice((pageNumber - 1) * limit, pageNumber * limit)),
+      json(files.slice((pageNumber - 1) * limit, pageNumber * limit)),
     );
   }
   return (

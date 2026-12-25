@@ -2,6 +2,7 @@ import type {
   PausedPlan,
   PlanToStart,
   RunWords,
+  ToMerge,
 } from "../../../../queue/kinds";
 import { Address, Name, Untrusted } from "../../../untrusted";
 import request from "../request.module.css";
@@ -96,6 +97,8 @@ const WHY: Record<PausedPlan["why"], string> = {
     "The queue couldn't run them again, so nothing was taken back.",
   "no revert":
     "They failed twice, and GitHub couldn't make the revert, mostly because of a conflict. Nothing was taken back.",
+  "not known":
+    "They failed twice, and nobody knows whether the queue's revert went through. Look at the main branch. The task isn't done, and needs your yes again.",
 };
 
 /** A merge of the queue's after which the main branch's checks failed, and what became of it. */
@@ -110,6 +113,25 @@ export function PausedDetails({ details }: { details: PausedPlan }) {
         The checks on the main branch failed after the queue merged this pull
         request. {WHY[why]} Nothing of this plan starts or is merged until you
         say to go on.
+      </p>
+    </div>
+  );
+}
+
+/** A pull request that the queue never merges by itself: it changes what decides over the checks and the deploy. */
+export function MergeDetails({ details }: { details: ToMerge }) {
+  const { task, pullRequest } = details;
+  return (
+    <div className={request.action}>
+      <span>
+        {task}: <Address text={pullRequest} />
+      </span>
+      <p className={request.note}>
+        This pull request changes files in .github, which decide what the repo's
+        checks do and how it deploys, or it changes more files than GitHub
+        lists. A second reader found it fine and its checks passed, but the
+        queue never merges that by itself. If it's right, merge it on GitHub,
+        and the task goes on from there.
       </p>
     </div>
   );

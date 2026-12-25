@@ -1,5 +1,5 @@
 {
-  "id": "1ea3e3f6-f350-4d87-b844-c4a7dfd64988",
+  "id": "ac16f6d0-6ac6-40f0-9dc1-e9806d0f91f9",
   "prevId": "a7ce8206-9c9d-4051-a936-409e49859e48",
   "version": "7",
   "dialect": "postgresql",
@@ -1856,6 +1856,12 @@
         "stops": {
           "name": "stops",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "went_on_at": {
+          "name": "went_on_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

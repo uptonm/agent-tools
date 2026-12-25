@@ -2,6 +2,7 @@ import type { DecisionKind } from "./decisions/kind";
 import { QUESTION, questionKind, TASK, taskKind } from "./messages/kinds";
 import {
   failedTwice,
+  mergeYourself,
   planPaused,
   readTwice,
   runAsks,
@@ -9,6 +10,7 @@ import {
 } from "./queue/kinds";
 import {
   FAILED_TWICE,
+  MERGE_YOURSELF,
   PLAN_PAUSED,
   READ_TWICE,
   RUN_ASKS,
@@ -32,4 +34,5 @@ export const decisionKinds: Readonly<Record<string, DecisionKind>> = {
   [FAILED_TWICE]: failedTwice as DecisionKind,
   [READ_TWICE]: readTwice as DecisionKind,
   [PLAN_PAUSED]: planPaused as DecisionKind,
+  [MERGE_YOURSELF]: mergeYourself as DecisionKind,
 };

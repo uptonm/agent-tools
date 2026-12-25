@@ -31,35 +31,33 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { listIssues, type PlanIssue, putBack, start } from "./linear";
-import { askToGoOn, lookAtMain, lookAtMerge, lookAtRead } from "./merge";
+import {
+  askToGoOn,
+  lookAtMain,
+  lookAtMerge,
+  lookAtRead,
+  lookAtRevert,
+} from "./merge";
 import {
   CLEAR_NO,
   end,
   FAILED_TWICE,
+  isHeld,
+  LOOK_MS,
   MOST_TRIES,
   needsOwner,
   OPEN,
+  pausedPlans,
   TASKS,
 } from "./runs";
 import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
 
 const HOUR_MS = 3_600_000;
-/** Longer than any look lasts. */
-const LOOK_MS = 300_000;
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
 // reports or the owner answers, and every 15 minutes as the net, for as long
 // as something could happen by itself.
-
-/** The plans that a merge keeps paused, until the owner says to go on. */
-const pausedPlans = async (userId: string) =>
-  new Set((await stopping(userId)).map(({ plan }) => plan));
-
-/** The owner's Pause, or the plan's own. Asked right before each start and each merge, and never earlier. */
-const isHeld = async (userId: string, plan: string) =>
-  (await readPause(userId)) !== undefined ||
-  (await pausedPlans(userId)).has(plan);
 
 /** Pause and the number of workers, asked right before each start: whatever runs the workers knows neither. */
 async function mayStart(run: Pick<Run, "userId" | "id" | "plan">) {
@@ -285,25 +283,30 @@ export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
   // Asked again here when the request got lost: a plan is never paused in silence.
   for (const run of await stopping(userId)) await askToGoOn(run);
-  for (const run of await listRuns(userId, now)) {
+  for (const listed of await listRuns(userId, now)) {
     try {
-      const repo = projects.find(({ id }) => id === run.plan)?.repo;
-      const author = run.reads && (await findRun(userId, run.reads));
+      const repo = projects.find(({ id }) => id === listed.plan)?.repo;
+      const author = listed.reads && (await findRun(userId, listed.reads));
       if (author && author.state !== "read") {
         // Its author doesn't wait for it any more, so it has nothing to say.
-        if (run.workerRun) await workersOf(userId).stop(run.workerRun);
-        await end(run, "stopped", now, {}, OPEN);
+        if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
+        await end(listed, "stopped", now, {}, OPEN);
         continue;
       }
-      if (run.state === "works") await lookAtWorker(run, now);
-      if (run.state === "merged") await lookAtMain(run, now);
-      if (run.state === "merging" && !(await isHeld(userId, run.plan))) {
-        await lookAtMerge(run, now);
-      }
-      const reader = run.state === "read" && (await lookAtRead(run, now));
+      const reader = listed.state === "read" && (await lookAtRead(listed, now));
       if (reader) {
         const waits = { state: "waits", startedAt: now, toldAt: null } as const;
         await send({ ...reader, ...waits, userId }, repo, now);
+      }
+      // What a reader found is carried out by now, so a merge doesn't wait for the next look.
+      const read =
+        listed.state === "read" && (await findRun(userId, listed.id));
+      const run = read || listed;
+      if (run.state === "works") await lookAtWorker(run, now);
+      if (run.state === "merged") await lookAtMain(run, now);
+      if (run.state === "reverting") await lookAtRevert(run, now);
+      if (run.state === "merging" && !(await isHeld(userId, run.plan))) {
+        await lookAtMerge(run, now);
       }
       if (run.state !== "waits") continue;
       if (run.startedAt) {
@@ -340,9 +343,10 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
 }
 
 /**
- * The net, every 15 minutes while a run has or waits for a worker, a reader, a merge or the main branch's checks,
- * or a yes is left that could start something. Two starts can take longer
- * than a job has, so the look goes on after the job is done.
+ * The net, every 15 minutes while a run has or waits for a worker, a reader,
+ * a merge, the main branch's checks or a revert, or a yes is left that could
+ * start something. Two starts can take longer than a job has, so the look
+ * goes on after the job is done.
  */
 export const queueJob: Job = {
   name: "queue",
