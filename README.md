@@ -132,8 +132,9 @@ To go back, open the last good one in Vercel's [deployments](https://vercel.com/
 Then an update goes live from the lead's machine, by hand. It takes a GitHub sign-in that may merge and release, and a Vercel sign-in that may deploy.
 
 1. **Test the commit that goes live,** from a clean checkout: `bun run check:code` and every test, one part after the other. That's about 18 minutes. The pull request says that they ran there, and what came out.
-2. **Merge, then deploy** with `vercel deploy --prod` from a clean checkout of `main` that's linked to the project. The Vercel CLI uploads whatever lies around, so clean matters. Then look at the live site, as after every deploy.
-3. **Release the CLI last,** and only if its bytes differ. Build it with the last release's number and compare `SHA256SUMS`, as CI does. If they differ, build the next number and publish that.
+2. **Build the CLI next,** before anything goes live: with the last release's number, and compare `SHA256SUMS`, as CI does. If they differ, build the next number. If it can't be built, the site isn't deployed either.
+3. **Merge, then deploy** with `vercel deploy --prod` from a clean checkout of `main` that's linked to the project. The Vercel CLI uploads whatever lies around, so clean matters.
+4. **Publish the CLI's release right after,** if there's a new one. Then look at the live site, as after every deploy.
 
 One update at a time, never from two threads, and never next to a run of CI for `main`.
 
