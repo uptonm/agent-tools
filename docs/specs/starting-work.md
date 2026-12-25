@@ -20,6 +20,7 @@ You press **Start** on a task, or a time or an event does it for you, or an agen
 - If T3 Code doesn't answer when you press Start, the page says so, and nothing starts.
 - When a model is out of credits, its run waits until they're back, and nothing more starts with it until then. Other models go on. That's no failed try. You can pick another model, and Agent Tools never switches by itself.
 - A task outside of the Linear projects that you picked has no Start.
+- **The first time you start a task of a Linear project, you pick the project in T3 Code** where the work happens. From then on, it's filled in for that Linear project. You see its name above the button and can change it there. If it's gone from T3 Code, nothing is filled in. An empty folder is only used when you pick that.
 
 ## A run
 
@@ -34,7 +35,7 @@ A run is one try of one agent at one task. You see it on the task.
 
 ## How many at once
 
-**One number, and you set it:** how many threads from Agent Tools may run at once in T3 Code. It begins at 5. You see it and change it on Tasks, next to what's running.
+**One number, and you set it:** how many threads from Agent Tools may run at once in T3 Code. You see it and change it on Tasks, next to what's running. Until you've set it, nothing starts, and the button says so.
 
 - **It counts every thread that Agent Tools starts,** also after your press. What you start in T3 Code yourself doesn't count.
 - **When every place is taken, a run waits in line.** It never fails and is never skipped because of the number. The page shows what waits, and why.
@@ -44,7 +45,7 @@ A run is one try of one agent at one task. You see it on the task.
 - **Nothing is stopped because of time or silence,** and there's no limit for a day.
 - **While T3 Code is off, what starts by itself waits.** The times that one schedule missed meanwhile become one run, and not one for each.
 
-The 5 and that last rule are Claude's picks, not yours. Say so if you want them different.
+That last rule is Claude's pick, not yours. Say so if you want it different.
 
 ## Schedules and triggers
 
