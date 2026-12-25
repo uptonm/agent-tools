@@ -27,7 +27,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once      | Gates, suggestions, questions, tasks that failed twice, stopped conversations | `notify`, `clock`              |
 | `inbox`       | Puts everything that waits for Mike in one order, and counts it                 | Approvals page, the number in the navigation                                  | `approvals`, `decisions`       |
 | `suggestions` | Holds a suggested change to a text, and knows whether it still fits             | Specs, skills, rules                                                          | `decisions`, `texts`           |
-| `wake`        | Starts an agent, writes to it or stops it, and counts what Mike didn't press    | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
+| `wake`        | Starts an agent, writes to it or stops it. As many at once as Mike set, the rest in line | Starting work, Messages                                                       | `packages/t3-code`, `home-box` |
 
 ### For the parts
 
@@ -97,20 +97,25 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 - **`clock` keeps the time of the next job outside the database,** in Vercel's Runtime Cache. Whoever saves a schedule, a claim or an end date tells `clock`, and it notes the earliest one. A look reads that time, and ends there if it hasn't come.
 - **The note may be missing or wrong, and nothing gets lost.** It counts for 6 hours at most, and then `clock` asks the database and writes a new one. Without a note, only a look in the first 2 minutes of an hour asks. From Vercel that's one, so a cache that keeps nothing costs 24 wake-ups a day. Somebody else who calls all the time can then keep the database awake for 7 minutes of each hour, because nothing can count without a note. A job can be late by 6 hours, and never forgotten.
 - **Triggers look without the database too.** For GitHub and Vercel, the key belongs to the site and isn't in the database: they only need the ID of the installation, which is no secret. Uptime Kuma and Beszel need a saved password. `clock` keeps those next to the note, encrypted as in the database, for 6 hours at most. Disconnect removes them first, and says so if that fails. The database only wakes up when something changed since the last look.
-- **`clock` wakes the database at most 40 times a day.** Then nothing runs by itself until midnight UTC, and the page for schedules says so. The count is in the note, so it starts over when the note is lost.
-- **Anybody can call the address, and it does nothing but what's due.** Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
+- **Nothing that Mike asked for is ever held back by a number of ours.** That's a schedule, a trigger, a start that waits for a free slot, the end of a run that frees one, a task that's taken back, and a yes of his that still has to be carried out. A look runs them whenever they're due, however often the database woke up that day. After one failed, it waits an hour or longer before it tries again, as today.
+- **Only our own work has a limit:** 40 wake-ups a day for the clean-up and for a note that's missing or too old. They have a count of their own, so neither can use up what the other needs. When it's reached, our work waits for a look that something else brings, or for midnight UTC. A job is Mike's unless it says that it's ours, so forgetting to say it holds nothing back.
+- **Today it's one count for everything,** and at 40 nothing runs by itself until midnight. That's fine for go-live 1, which has nothing of his that repeats. It has to be changed before Start goes live, because starts already wait in line there, and not only before schedules do.
+- **Anybody can call the address, and it does nothing but what's due.** With a note, a look only wakes the database when something is due, and a job that has just run isn't due again for 15 minutes. So a stranger can only bring forward what would have run anyway. Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
+- **How a run goes is looked up without the database.** The last state of each open run is kept next to the note, and so is what's needed to ask T3 Code: its address, and its sign-in, encrypted as in the database, for 6 hours at most. The database only hears of it when the state has changed. Disconnect removes the sign-in there first, and says so if that fails.
+- **When the month's hours get tight, the page for schedules says so early,** with about how many of the 100 are used and the day they'd run out at this pace. Nothing is skipped because of it. The number is worked out from the calls in Activity and the looks of `clock`, so it's an estimate. Neon knows the exact one, but asking it takes a key, and a new key waits for Mike.
 
 |                                                | A day                                        | Compute hours a month |
 | ---------------------------------------------- | -------------------------------------------- | --------------------- |
 | Nothing is due                                 | 4 looks, because the note ends after 6 hours | 2.5                   |
 | 10 schedules, and 5 times something happened   | 15 more                                      | 9                     |
 | **Together, on a usual day**                   | 19                                           | **about 12**          |
-| The worst that `clock` can do                  | 40                                           | 25                    |
-| Left for Mike and his agents, on the worst day | awake for 10 hours                           | 75                    |
+| 5 more schedules, each 6 times a day           | 30 more                                      | 19                    |
+| The worst that `clock` can do                  | 96, so every look wakes it                   | 61                    |
+| Left for Mike and his agents, on the worst day | awake for 5 hours                            | 39                    |
 
 Claims don't add to this. One only runs out while an agent works, and then the database is awake already.
 
-**What this doesn't solve:** agents that call tools for more than 10 hours a day, every day, use up the free plan without any clock. Neon's page shows how much is used, and I look there one week after go-live 2.
+**What this doesn't solve:** agents that call tools for more than 13 hours a day, every day, use up the free plan without any clock. When all 100 hours are gone, Neon stops the database until the next month, and with it the site. Neon's page shows how much is used, and I look there one week after go-live 2.
 
 ## Migrations
 
@@ -140,7 +145,7 @@ The settings of a new part need no migration: they have a name of their own in t
 | Start with a press             | `packages/t3-code`, the part of `wake` that starts one, and `starts` with its button on a task. With 2 if it's ready, otherwise right after it | Starting work                                                                                                    |
 | 3. Identities for the CLI      | `sign-ins`, by itself, so a rollback takes nothing else along                                                                                  | Identities, at the same time as 2                                                                                |
 | 4. Messages, Memory, Artifacts | `talks`, `rules`, `notes`, `files`. Skills                                                                                                     | One thread each                                                                                                  |
-| 5. What starts by itself       | `schedules` with triggers and limits, and Claude on Boris last                                                                                 | Starting work                                                                                                    |
+| 5. What starts by itself       | `schedules` with triggers, and Claude on Boris last                                                                                            | Starting work                                                                                                    |
 
 - **What Mike notices first is go-live 1:** notifications on his phone for the approvals he has today.
 - **Start comes earlier than planned.** Mike decided on December 24 that T3 Code does the work, started from here. The adapter is written now, on `next-t3-code`: first what only reads, against a fake. When memory gets tight, go-live 1, the fixes for Tasks and Specs, and the runners on Boris go first.
