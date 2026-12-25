@@ -82,6 +82,8 @@ export interface ApiConfig {
 
 export interface ApiConnector {
   readonly calls: readonly ApiCall[];
+  /** Method and path of each call the generator left out. */
+  readonly leftOut?: readonly ApiRoute[];
   readonly config: ApiConfig;
   readonly update: number;
   readonly scopes?: readonly string[];

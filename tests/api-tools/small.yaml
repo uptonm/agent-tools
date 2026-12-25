@@ -116,6 +116,27 @@ paths:
       summary: Get the user named me
       responses:
         "200": { description: That user }
+  /items/{part}:
+    parameters:
+      - in: path
+        name: part
+        required: true
+        schema: { type: string }
+    get:
+      operationId: getItemPart
+      summary: Get an item part
+      responses:
+        "200": { description: A part }
+  /items/token:
+    get:
+      operationId: getItemToken
+      summary: Get an item token
+      responses:
+        "200":
+          description: A key
+          content:
+            application/json:
+              schema: { type: object, properties: { result: { type: string } } }
   /token:
     get:
       operationId: getToken

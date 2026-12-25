@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import type { Tool } from "@agent-tools/internal";
-import type { ApiCall, ApiConfig, ApiRead } from "@agent-tools/internal/api";
+import type {
+  ApiCall,
+  ApiConfig,
+  ApiRead,
+  ApiRoute,
+} from "@agent-tools/internal/api";
 import { classify, namesKey, routeKey, routeShape, safeRead } from "./classify";
 import { type Operation, readOpenApi } from "./read/openapi";
 
@@ -131,6 +136,7 @@ export function generate(
   );
   const omitted: string[] = [];
   const keyReads: string[] = [];
+  const leftOut: ApiRoute[] = [];
   const calls = cases.flatMap(
     ({ op, group, title, effect, careful, never }): ApiCall[] => {
       const key = routeKey(op);
@@ -150,6 +156,7 @@ export function generate(
         omitted.push(
           `${key} — ${never ?? `already made by ${covered?.join(", ")}`}`,
         );
+        leftOut.push({ method: op.method, path: op.path });
         return [];
       }
       if (
@@ -161,6 +168,7 @@ export function generate(
         const line = `${key} — gives out a key`;
         omitted.push(line);
         keyReads.push(line);
+        leftOut.push({ method: op.method, path: op.path });
         return [];
       }
       names[key] ??=
@@ -242,6 +250,9 @@ export function generate(
     removed,
     omitted,
     keyReads,
+    leftOut: leftOut.sort((a, b) =>
+      `${a.method} ${a.path}`.localeCompare(`${b.method} ${b.path}`),
+    ),
     readPosts: sorted
       .filter((call) => call.method === "POST" && call.effect === "read")
       .map(routeKey),

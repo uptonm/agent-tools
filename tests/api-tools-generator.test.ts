@@ -12,9 +12,19 @@ test("one line per call, with the documented inputs, classifications, rights and
   expect(omitted).toEqual([
     "POST /login — sign-in",
     "GET /ours — already made by test_get_ours",
+    "GET /items/token — gives out a key",
     "GET /token — gives out a key",
   ]);
-  expect(keyReads).toEqual(["GET /token — gives out a key"]);
+  expect(keyReads).toEqual([
+    "GET /items/token — gives out a key",
+    "GET /token — gives out a key",
+  ]);
+  expect(generate("test", config, source, date).leftOut).toEqual([
+    { method: "GET", path: "/items/token" },
+    { method: "GET", path: "/ours" },
+    { method: "GET", path: "/token" },
+    { method: "POST", path: "/login" },
+  ]);
   expect(
     generate(
       "test",

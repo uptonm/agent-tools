@@ -218,6 +218,21 @@ test("a path input cannot move the request to another operation", async () => {
   }
 });
 
+test("a variable cannot reach a call the generator left out", async () => {
+  const call = fixture.calls.find(
+    ({ method, path }) => method === "GET" && path === "/items/{part}",
+  );
+  if (!call) throw new Error("Missing item part call.");
+  expect(fixture.leftOut).toContainEqual({
+    method: "GET",
+    path: "/items/token",
+  });
+  const tool = apiTool(fixture, "Test", call);
+  await expect(tool.run({ part: "token" }, ctx)).rejects.toMatchObject({
+    code: "invalid_input",
+  });
+});
+
 test("an encoded or differently cased value cannot reach another call", async () => {
   const call = fixture.calls.find(
     ({ method, path }) => method === "GET" && path === "/users/{user_id}",

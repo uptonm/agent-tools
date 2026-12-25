@@ -25,11 +25,14 @@ if (!response.ok)
 const source = await response.text();
 
 const file = (name: string) => Bun.file(join(folder, `${name}.json`));
+const savedCalls = (await file("calls").exists())
+  ? await file("calls").json()
+  : undefined;
 const previous: Previous | undefined = (await file("description").exists())
   ? {
       description: await file("description").json(),
       names: await file("names").json(),
-      calls: await file("calls").json(),
+      calls: Array.isArray(savedCalls) ? savedCalls : savedCalls.calls,
     }
   : undefined;
 const date = new Date().toISOString().slice(0, 10);
@@ -41,7 +44,7 @@ const result = generate(service, config, source, date, {
 await mkdir(folder, { recursive: true });
 await Bun.write(
   file("calls"),
-  `[\n${result.calls.map((call) => JSON.stringify(call)).join(",\n")}\n]\n`,
+  `{\n  "leftOut": ${JSON.stringify(result.leftOut)},\n  "calls": [\n${result.calls.map((call) => `    ${JSON.stringify(call)}`).join(",\n")}\n  ]\n}\n`,
 );
 await Bun.write(
   file("names"),

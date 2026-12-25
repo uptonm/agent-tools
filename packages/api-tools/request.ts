@@ -56,7 +56,8 @@ function checkPath(
     api.config.never({ method, path: template }) ||
     api.config.never({ method, path: given }) ||
     api.calls.some(alsoMatches) ||
-    api.config.ours.some(alsoMatches)
+    api.config.ours.some(alsoMatches) ||
+    (api.leftOut ?? []).some(alsoMatches)
   )
     invalidPath();
 }

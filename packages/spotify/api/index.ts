@@ -1,12 +1,18 @@
 import type { ApiConnector } from "@agent-tools/internal/api";
 import { SCOPES } from "../connection";
-import calls from "./calls.json";
+import saved from "./calls.json";
 import { config } from "./config";
 import description from "./description.json";
 import { send } from "./send";
 
+const file = saved as {
+  calls: ApiConnector["calls"];
+  leftOut: NonNullable<ApiConnector["leftOut"]>;
+};
+
 export const api: ApiConnector = {
-  calls: calls as ApiConnector["calls"],
+  calls: file.calls,
+  leftOut: file.leftOut,
   config,
   update: description.update,
   scopes: SCOPES,
