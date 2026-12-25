@@ -36,6 +36,12 @@ function explain(found: Record<string, string | undefined>) {
   if (lines) return count(lines.split("\n").length - 2, "empty line");
 }
 
+/** Whether some of it can't be seen, or strikes out the rest. Wide gaps don't count: many tables have them. */
+export const hasHidden = (text: string): boolean =>
+  Array.from(text.matchAll(PARTS)).some(
+    ({ groups }) => !!groups?.hidden || !!groups?.stacked,
+  );
+
 /** The text, with a mark in place of everything that could fool a reader. */
 export function markUp(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];

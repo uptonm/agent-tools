@@ -12,9 +12,14 @@ import {
   open,
 } from "../../../../repo-texts/read";
 import { specsOf } from "../../../../repo-texts/specs";
+import {
+  canBeAccepted,
+  differenceIn,
+  placesIn,
+} from "../../../../repo-texts/waiting";
 import { agoAfter, dayOf } from "../../../../server/time";
 import { Changes } from "../../../../texts/changes";
-import { compare, type Difference, isSame } from "../../../../texts/compare";
+import type { Difference } from "../../../../texts/compare";
 import { count, markUp } from "../../../../texts/hidden";
 import { Markdown } from "../../../../texts/markdown";
 import { MOST_CHARACTERS } from "../../../../texts/paragraphs";
@@ -64,10 +69,7 @@ export default async function SpecPage({ params }: Props) {
   const all = await list(specsOf(userId), "owner");
   const linkTo = linksIn(spec, all);
   const { text, approved, mark } = spec;
-  const difference =
-    mark === "changed" && text !== undefined && approved !== undefined
-      ? compare(approved, text, { isWhole: true })
-      : undefined;
+  const difference = differenceIn(spec);
   const shown = text ?? (mark === "deleted" ? approved : undefined);
   const headings = shown === undefined ? [] : headingsIn(shown);
   const hasContents = headings.length >= FEWEST_HEADINGS;
@@ -226,7 +228,7 @@ function Why({
     return (
       <Alert title="Changed in the repo, not here">
         <Happened spec={spec} what="changed">
-          {differenceIn(difference, spec)}
+          {inWords(difference, spec)}
         </Happened>
       </Alert>
     );
@@ -266,21 +268,14 @@ const Alert = ({ title, children }: { title: string; children: ReactNode }) => (
   </div>
 );
 
-function differenceIn(
-  difference: Difference | undefined,
-  { text }: Opened,
-): string {
+function inWords(difference: Difference | undefined, { text }: Opened): string {
   if (!difference) {
     const why = "It can't be compared with what you last approved";
     return text === undefined
       ? `${why}.`
       : `${why}, because that can't be shown here any more. This is all of the new one.`;
   }
-  // What goes and what comes instead are next to each other, and look like one.
-  const many = difference.steps.filter(
-    (step, index, all) =>
-      !isSame(step) && (index === 0 || isSame(all[index - 1] ?? step)),
-  ).length;
+  const many = placesIn(difference);
   if (many === 0) {
     return "Only empty lines or the ends of lines aren't as you last approved them.";
   }
@@ -290,17 +285,16 @@ function differenceIn(
 
 /** Without a mark, there's nothing to decide, but maybe still something to say about the last press. */
 function Buttons({
-  spec: { mark, repo, place, blob, text, approved },
+  spec,
   difference,
 }: {
   spec: Opened;
   difference: Difference | undefined;
 }) {
+  const { mark, repo, place, blob, approved } = spec;
   if (repo.goneSince) return null;
   const canPutBack = !!mark && approved !== undefined && !repo.isArchived;
-  // Nobody accepts what they can't read all of. Without the text before, the page shows the whole new one.
-  const isReadable = difference ? difference.missing === 0 : text !== undefined;
-  const canAccept = mark === "deleted" || (!!mark && isReadable);
+  const canAccept = canBeAccepted(spec, difference);
   const notes = [
     canPutBack &&
       `"Put it back" ${mark === "deleted" ? "adds the file again" : "changes the file"} in ${repo.name}.`,
