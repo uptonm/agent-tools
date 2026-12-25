@@ -15,7 +15,8 @@ import {
   type FilePlace,
   type Folder,
   giveTurnBack,
-  listAbout,
+  listKnown,
+  NOT_READ,
   noteProblem,
   noteRepos,
   noteSkipped,
@@ -28,7 +29,7 @@ import {
 import { traceOf } from "../server/trace";
 import { isTooLong, MOST_CHARACTERS } from "../texts/paragraphs";
 import { eachOf } from "./each-of";
-import { differences, type Fresh, merge } from "./merge";
+import { differences, type FileNow, type Fresh, merge } from "./merge";
 import { isPathIn } from "./place";
 import { headingOf } from "./title";
 
@@ -38,7 +39,7 @@ const SECONDS_BETWEEN = 60;
 const PATIENCE_MS = 12_000;
 const REPOS_AT_ONCE = 5;
 const FILES_AT_ONCE = 10;
-/** Two requests for each file, and GitHub doesn't like more than 900 a minute. */
+/** Up to three requests for each file, and GitHub doesn't like more than 900 a minute. */
 const MOST_FILES = 300;
 /** A character takes up to 4 bytes, so a bigger file is too long in any case. */
 const MOST_BYTES = MOST_CHARACTERS * 4;
@@ -94,6 +95,20 @@ const byTurn = (before: ReadonlyMap<number, Folder>) => {
 
 const orNull = <Value>(value: Value | undefined): Value | null => value ?? null;
 
+/** What the owner approved, by its ID. Undefined when GitHub doesn't have it any more, because somebody took it out of the history. */
+async function readApproved(
+  client: GithubClient,
+  repo: SeenRepo,
+  file: FileNow,
+): Promise<string | undefined> {
+  try {
+    return await readBlob(client, repo.name, file);
+  } catch (error) {
+    if (error instanceof ToolError && error.code === "not_found") return;
+    throw error;
+  }
+}
+
 /** What GitHub has to say about each file that isn't as the copy has it. */
 async function readFresh(
   client: GithubClient,
@@ -108,28 +123,42 @@ async function readFresh(
       file,
     ]),
   );
+  const approvedOf = new Map(
+    [...changed.map(({ copy }) => copy), ...deleted]
+      .filter(({ blob }) => blob === NOT_READ)
+      .map(({ path, approvedBlob }) => [path, approvedBlob]),
+  );
+  /** Only what can be shown is in the copy. */
+  const toContent = (blob: string, found: string | undefined) =>
+    found === undefined || isTooLong(found)
+      ? { text: null, heading: null }
+      : {
+          text: sealText(turn, repo.id, blob, found),
+          heading: headingOf(found),
+        };
   const paths = [...toRead.keys(), ...deleted.map(({ path }) => path)];
   await eachOf(paths, FILES_AT_ONCE, async (path) => {
     const file = toRead.get(path);
     const isReadable = file && bytesOf(path) <= MOST_BYTES;
-    const [last, found] = await Promise.all([
+    const blob = approvedOf.get(path);
+    const isMissing = !!blob && blob !== file?.blob;
+    const [last, found, foundApproved] = await Promise.all([
       findLastChange(client, repo.name, path, commit),
       isReadable ? readBlob(client, repo.name, file) : undefined,
+      isMissing ? readApproved(client, repo, { path, blob }) : undefined,
     ]);
-    const text = found === undefined || isTooLong(found) ? undefined : found;
+    const approved = isMissing ? toContent(blob, foundApproved) : undefined;
     fresh.set(path, {
       last: {
         by: orNull(last?.by),
         changedAt: orNull(last?.at),
         changedIn: orNull(last?.commit),
       },
-      ...(file && {
-        content: {
-          text:
-            text === undefined
-              ? null
-              : sealText(turn, repo.id, file.blob, text),
-          heading: text === undefined ? null : headingOf(text),
+      ...(file && { content: toContent(file.blob, found) }),
+      ...(approved && {
+        approved: {
+          approved: approved.text,
+          approvedHeading: approved.heading,
         },
       }),
     });
@@ -155,7 +184,8 @@ async function readRepo(
 ): Promise<Read> {
   const { folder } = turn;
   const now = await findFolder(client, repo.name, folder);
-  if (!now && before?.commit) {
+  const listNow = () => listKnown(turn, repo.id);
+  if (!now && (before?.commit || (await listNow()).length > 0)) {
     throw new ToolError("upstream", `GitHub says that ${repo.name} is empty.`);
   }
   const isSettled =
@@ -183,7 +213,7 @@ async function readRepo(
       `${folder} has ${files.length} files, and only ${MOST_FILES} fit here.`,
     );
   }
-  const found = differences(await listAbout(turn, repo.id), files);
+  const found = differences(await listNow(), files);
   const bytes = new Map(files.map((file) => [file.path, file.bytes]));
   const fresh = await readFresh(
     client,

@@ -279,7 +279,7 @@ If one is missing, the tools that need it say which, and the others go on workin
 
 What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
 
-**Disconnect GitHub** forgets the installation here, deletes the copy of your specs with what you approved, and ends what's still suggested for them. When you connect it again, agents get a spec once you accept it again. To change the repos or uninstall the App, use https://github.com/settings/installations.
+**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that the App couldn't see for more than 30 days. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
 ## Discord
 

@@ -69,7 +69,9 @@ const connectGithub = () =>
 let repo: KeptRepo;
 
 beforeEach(async () => {
-  await database.query("delete from repo_looks; delete from repo_folders");
+  await database.query(
+    "delete from repo_looks; delete from repo_folders; delete from kept_approvals",
+  );
   await connectGithub();
   fake.repos.clear();
   githubApp.permissions = PERMISSIONS;
@@ -148,40 +150,208 @@ test("the first look copies every Markdown file in the folder, and approves none
   expect(folders.every(({ readAt, problem }) => readAt && !problem)).toBe(true);
 });
 
-test("only the owner approves something: neither a new connection does, nor a repo that comes later", async () => {
+test("only the owner approves something, and not a repo that comes later", async () => {
   await begin();
-  repo.push({ [BACKUPS]: SECOND });
-  await lookAgain();
-  expect(await listed()).toEqual([`${BACKUPS} changed`, PHOTOS]);
-  await app.removeConnection(OWNER, "github");
-  await connectGithub();
-  await lookAgain();
-  const bothNew = [`${BACKUPS} new`, `${PHOTOS} new`];
-  expect(await listed()).toEqual(bothNew);
-  expect(await listed("agent")).toEqual([]);
-
-  await acceptAll(database);
   fake.repos.add("octo/recipes", { "docs/specs/bread.md": "It rises." });
   await lookAgain();
-  expect(await listed()).toContain("docs/specs/bread.md new");
+  expect((await listed()).toSorted()).toEqual([
+    BACKUPS,
+    "docs/specs/bread.md new",
+    PHOTOS,
+  ]);
   expect((await listed("agent")).toSorted()).toEqual([BACKUPS, PHOTOS]);
+});
 
-  // Nor when nobody accepted anything before the next change.
+const connectAgain = async () => {
   await app.removeConnection(OWNER, "github");
   await connectGithub();
+};
+/** What's left of the copies that were deleted. */
+const kept = async () => {
+  const { rows } = await database.query(
+    "select * from kept_approvals order by repo_id, path",
+  );
+  return rows;
+};
+const keptAs = (path: string, blob = repo.blobOf(path), { id } = repo) => ({
+  ...{ user_id: OWNER, folder: "docs/specs", repo_id: String(id), path, blob },
+});
+/** What the owner can accept with one press. */
+const inTheLine = async () => {
+  const { seen = [] } = (await app.listFirst(SHELF)).get(repo.id) ?? {};
+  return seen.map(({ place }) => place);
+};
+
+test("after connecting GitHub again, the owner sees what changed since they approved it", async () => {
+  const [same, gone, waits, late] = ["same", "gone", "waits", "late"].map(
+    (name) => `docs/specs/${name}.md`,
+  ) as [string, string, string, string];
+  repo.push({ [same]: "# Same\n", [gone]: "# Gone\n\nStill good.\n" });
+  await begin();
+  const approved = [BACKUPS, gone, PHOTOS, same].map((path) => keptAs(path));
+  // One waits with a mark, and one was never approved.
+  repo.push({ [BACKUPS]: SECOND, [waits]: "# Waits\n" });
   await lookAgain();
-  repo.push({
-    [BACKUPS]: FIRST,
-    [PHOTOS]: null,
-    "docs/specs/late.md": "Late.",
+  await app.removeConnection(OWNER, "github");
+  // Neither a text, a heading nor a name. Only which file it was, and its ID.
+  expect(await kept()).toEqual(approved);
+
+  repo.push({ [PHOTOS]: "# Other photos\n", [gone]: null }, { by: "dana-dev" });
+  repo.push({ [late]: "# Late\n" });
+  await connectGithub();
+  const { asked } = await lookAgain();
+  expect(await kept()).toEqual([]);
+  const now = [
+    `${BACKUPS} changed`,
+    `${gone} deleted`,
+    `${PHOTOS} changed`,
+    `${late} new`,
+    same,
+    `${waits} new`,
+  ];
+  expect((await listed()).toSorted()).toEqual(now.toSorted());
+  // The owner approved something here before, so what's new waits by itself.
+  expect(await inTheLine()).toEqual([]);
+
+  // Everybody gets what was approved, by its ID.
+  expect(await open(BACKUPS)).toMatchObject({ text: SECOND, approved: FIRST });
+  expect(await open(BACKUPS, "agent")).toMatchObject({ text: FIRST });
+  expect(await open(PHOTOS)).toMatchObject({
+    ...{ title: "Photos", text: "# Other photos\n", approved: LIBRARY },
+    by: "dana-dev",
   });
+  expect(await open(gone)).toMatchObject({
+    ...{ title: "Gone", text: undefined, approved: "# Gone\n\nStill good.\n" },
+    ...{ by: "dana-dev", changedAt: expect.any(Date) },
+  });
+  expect(await open(same)).toMatchObject({ title: "Same", text: "# Same\n" });
+  // Five that are there, and the older text of three.
+  expect(asked.filter((path) => path.includes("/git/blobs/"))).toHaveLength(8);
+
+  // From here on, it's like any other copy.
+  repo.push({ [same]: "# Not the same\n", [PHOTOS]: LIBRARY });
+  await lookAgain();
+  expect(await open(same)).toMatchObject({
+    ...{ title: "Same", mark: "changed", approved: "# Same\n" },
+  });
+  expect(await open(PHOTOS)).toMatchObject({ mark: undefined, text: LIBRARY });
+});
+
+test("what the owner approved is kept until their repo was really read again", async () => {
+  await begin();
+  const all = [keptAs(BACKUPS), keptAs(PHOTOS)];
+  repo.push({ [BACKUPS]: SECOND });
+  await connectAgain();
+  // Disconnected once more before anybody looked, and then GitHub doesn't get to the end.
+  await connectAgain();
+  expect(await kept()).toEqual(all);
+  const old = `/git/blobs/${all[0]?.blob}`;
+  fake.repos.before = (path) => (path.endsWith(old) ? down() : undefined);
+  await lookAgain();
+  expect(await listed()).toEqual([]);
+  expect(await kept()).toEqual(all);
+  // It can't be empty when there was something in it.
+  fake.repos.before = (path) =>
+    path.endsWith("/commits/HEAD")
+      ? Response.json({ message: "Git Repository is empty." }, { status: 409 })
+      : undefined;
+  await lookAgain();
+  expect(await problems()).toEqual([
+    ["octo/basement", "GitHub says that octo/basement is empty."],
+  ]);
+  expect(await kept()).toEqual(all);
+  fake.repos.before = undefined;
+  await lookAgain();
+  expect(await listed()).toEqual([`${BACKUPS} changed`, PHOTOS]);
+  expect(await kept()).toEqual([]);
+
+  // Also when the whole folder is gone by then.
+  repo.push({
+    [BACKUPS]: null,
+    [PHOTOS]: null,
+    "docs/specs/picture.png": null,
+  });
+  await connectAgain();
   await lookAgain();
   expect((await listed()).toSorted()).toEqual([
-    `${BACKUPS} new`,
-    "docs/specs/bread.md new",
-    "docs/specs/late.md new",
+    `${BACKUPS} deleted`,
+    `${PHOTOS} deleted`,
   ]);
-  expect(await listed("agent")).toEqual([]);
+  expect(await open(BACKUPS, "agent")).toMatchObject({ text: FIRST });
+  // Once the owner accepts that, it's over for good.
+  expect(await accept(BACKUPS, null)).toBe(true);
+  await connectAgain();
+  await lookAgain();
+  expect(await listed()).toEqual([`${PHOTOS} deleted`]);
+});
+
+test("a changed spec stays marked when GitHub doesn't have the approved text any more", async () => {
+  await begin();
+  const old = `/git/blobs/${repo.blobOf(BACKUPS)}`;
+  repo.push({ [BACKUPS]: SECOND });
+  await connectAgain();
+  fake.repos.before = (path) =>
+    path.endsWith(old) ? new Response("{}", { status: 404 }) : undefined;
+  await lookAgain();
+  expect(await problems()).toEqual([["octo/basement", null]]);
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ mark: "changed", text: SECOND, approved: undefined, title: "Backups" },
+  });
+  expect(await open(BACKUPS, "agent")).toMatchObject({
+    ...{ mark: "changed", text: undefined },
+  });
+  expect(await accept(BACKUPS, repo.blobOf(BACKUPS))).toBe(true);
+  expect(await open(BACKUPS, "agent")).toMatchObject({ text: SECOND });
+});
+
+test("what the owner accepts at the same moment is kept too", async () => {
+  await begin();
+  repo.push({ [BACKUPS]: SECOND, [PHOTOS]: null });
+  await lookAgain();
+  const other = await database.connect();
+  try {
+    await other.query("begin");
+    await other.query(
+      "update repo_texts set approved_blob = blob, encrypted_approved = null where path = $1",
+      [BACKUPS],
+    );
+    await other.query("delete from repo_texts where path = $1", [PHOTOS]);
+    const removed = app.removeConnection(OWNER, "github");
+    await Bun.sleep(200);
+    await other.query("commit");
+    await removed;
+  } finally {
+    other.release();
+  }
+  expect(await kept()).toEqual([keptAs(BACKUPS)]);
+});
+
+test("disconnecting keeps only this owner's approvals, and touches nobody else's copy", async () => {
+  await begin();
+  const other = "user_somebody";
+  await database.query(
+    "insert into repo_folders (user_id, folder, repo_id, name, branch, is_archived) select $1, folder, repo_id, name, branch, is_archived from repo_folders",
+    [other],
+  );
+  await database.query(
+    "insert into repo_texts (user_id, folder, repo_id, path, blob, approved_blob, encrypted_about) select $1, folder, repo_id, path, 'b', 'b', encrypted_about from repo_texts",
+    [other],
+  );
+  await app.removeConnection(OWNER, "github");
+  expect(await kept()).toEqual([keptAs(BACKUPS), keptAs(PHOTOS)]);
+  const { rows } = await database.query("select user_id from repo_texts");
+  expect(rows).toEqual([{ user_id: other }, { user_id: other }]);
+  await app.removeConnection(other, "github");
+  expect(await kept()).toHaveLength(4);
+  // Nobody gets what somebody else approved.
+  await database.query("delete from kept_approvals where user_id = $1", [
+    OWNER,
+  ]);
+  await connectGithub();
+  await lookAgain();
+  expect(await listed()).toEqual([`${BACKUPS} new`, `${PHOTOS} new`]);
+  expect(await inTheLine()).toHaveLength(2);
+  expect(await kept()).toHaveLength(2);
 });
 
 test("what came with the first look of a repo is noted, as it was then", async () => {
@@ -460,6 +630,15 @@ test("a repo that's gone is only for the owner, and is deleted after 30 days", a
   await goneFor(31);
   await app.lookAtAll();
   expect(await listed()).toEqual(["docs/specs/a.md"]);
+  // Back after all that time, the owner still sees what changed since they approved it.
+  repo.isListed = true;
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([
+    "docs/specs/a.md",
+    `${BACKUPS} changed`,
+    `${PHOTOS} changed`,
+  ]);
+  expect(await open(BACKUPS, "agent")).toMatchObject({ text: FIRST });
 });
 
 const down = () => new Response("Unicorn!", { status: 502 });

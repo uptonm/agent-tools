@@ -146,7 +146,7 @@ function About({ spec }: { spec: Opened }) {
 const CantBeShown = ({ spec }: { spec: Opened }) => (
   <EmptyState icon="file" title="This spec can't be shown here">
     {spec.blob === null
-      ? "What you last approved is too long."
+      ? "What you last approved is too long, or GitHub doesn't have it any more."
       : `It has more than ${MOST_CHARACTERS.toLocaleString("en")} characters, or it isn't text. Read it on GitHub instead.`}
     {spec.mark === "new" &&
       " You can only accept what you can read here, so agents don't get it."}
@@ -226,7 +226,7 @@ function Why({
     return (
       <Alert title="Changed in the repo, not here">
         <Happened spec={spec} what="changed">
-          {differenceIn(difference)}
+          {differenceIn(difference, spec)}
         </Happened>
       </Alert>
     );
@@ -266,8 +266,16 @@ const Alert = ({ title, children }: { title: string; children: ReactNode }) => (
   </div>
 );
 
-function differenceIn(difference: Difference | undefined): string {
-  if (!difference) return "It can't be compared with what you last approved.";
+function differenceIn(
+  difference: Difference | undefined,
+  { text }: Opened,
+): string {
+  if (!difference) {
+    const why = "It can't be compared with what you last approved";
+    return text === undefined
+      ? `${why}.`
+      : `${why}, because that can't be shown here any more. This is all of the new one.`;
+  }
   // What goes and what comes instead are next to each other, and look like one.
   const many = difference.steps.filter(
     (step, index, all) =>
@@ -290,9 +298,8 @@ function Buttons({
 }) {
   if (repo.goneSince) return null;
   const canPutBack = !!mark && approved !== undefined && !repo.isArchived;
-  // Nobody accepts what they can't read all of.
-  const isReadable =
-    mark === "changed" ? difference?.missing === 0 : text !== undefined;
+  // Nobody accepts what they can't read all of. Without the text before, the page shows the whole new one.
+  const isReadable = difference ? difference.missing === 0 : text !== undefined;
   const canAccept = mark === "deleted" || (!!mark && isReadable);
   const notes = [
     canPutBack &&

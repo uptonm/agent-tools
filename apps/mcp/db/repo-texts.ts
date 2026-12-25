@@ -7,10 +7,16 @@ import {
   isNull,
   notInArray,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { db } from "./client";
-import { repoFolders, repoLooks, repoTexts } from "./schema/repo-texts";
+import {
+  keptApprovals,
+  repoFolders,
+  repoLooks,
+  repoTexts,
+} from "./schema/repo-texts";
 import { digestOf, openValues, sealValues } from "./sealed-values";
 
 /** Every Markdown file in this folder of a repo is a spec. `kind` is what `suggestions` call them. */
@@ -18,7 +24,9 @@ export const SPECS = { kind: "specs", folder: "docs/specs" } as const;
 
 /** How long the owner can still read the copy of a repo that's gone. */
 export const DAYS_GONE = 30;
-/** A look that saves a whole repo sends this many rows at a time. */
+/** For `blob`, when only the ID of what the owner approved was kept. It's no file's, so a look has to read this one. */
+export const NOT_READ = "";
+/** Whatever changes a whole repo sends this many rows at a time. */
 const ROWS_AT_ONCE = 500;
 
 type Transaction = Parameters<
@@ -90,7 +98,11 @@ export interface FilePlace {
 type Row = typeof repoTexts.$inferSelect;
 
 const onShelf = (
-  table: typeof repoLooks | typeof repoFolders | typeof repoTexts,
+  table:
+    | typeof repoLooks
+    | typeof repoFolders
+    | typeof repoTexts
+    | typeof keptApprovals,
   { userId, folder }: Shelf,
 ) => and(eq(table.userId, userId), eq(table.folder, folder));
 
@@ -99,6 +111,9 @@ const inRepo = (shelf: Shelf, repoId: number) =>
 
 const isFolder = (shelf: Shelf, repoId: number) =>
   and(onShelf(repoFolders, shelf), eq(repoFolders.repoId, repoId));
+
+const isKeptIn = (shelf: Shelf, repoId: number) =>
+  and(onShelf(keptApprovals, shelf), eq(keptApprovals.repoId, repoId));
 
 /** By what's in it, because a row has two of them. */
 const textLabel = (userId: string, repoId: number, blob: string) =>
@@ -321,6 +336,28 @@ export const noteRepos = (turn: Turn, repos: readonly RepoNow[]) =>
     return { before, gone };
   });
 
+/** What was kept of an older copy of this repo, for those files that this one doesn't have. */
+async function listKept(
+  from: Pick<Transaction, "select">,
+  shelf: Shelf,
+  repoId: number,
+  copies: readonly About[],
+): Promise<Copy[]> {
+  const { path, blob } = keptApprovals;
+  const rows = await from
+    .select({ path, approvedBlob: blob })
+    .from(keptApprovals)
+    .where(isKeptIn(shelf, repoId));
+  const known = new Set(copies.map((copy) => copy.path));
+  return rows
+    .filter((row) => !known.has(row.path))
+    .map((row) => ({
+      ...{ ...row, blob: NOT_READ, firstBlob: null, text: null },
+      ...{ approved: null, heading: null, approvedHeading: null },
+      ...{ by: null, changedIn: null, changedAt: null },
+    }));
+}
+
 async function saveCopies(
   transaction: Transaction,
   shelf: Shelf,
@@ -363,8 +400,8 @@ export type ReadUpTo = Pick<
 >;
 
 /**
- * Notes that a repo was read. `merge` gets all that the copy has of it, and
- * returns all that it should have.
+ * Notes that a repo was read. `merge` gets all that the copy has of it, with
+ * what was kept of an older one, and returns all that it should have.
  */
 export const saveFolder = (
   turn: Turn,
@@ -380,7 +417,8 @@ export const saveFolder = (
         .where(inRepo(turn, repoId))
         .for("update");
       const before = rows.map(toCopy);
-      const after = merge(before);
+      const kept = await listKept(transaction, turn, repoId, before);
+      const after = merge([...before, ...kept]);
       const paths = new Set(after.map(({ path }) => path));
       const over = before.filter(({ path }) => !paths.has(path));
       if (over.length > 0) {
@@ -397,6 +435,7 @@ export const saveFolder = (
       const known = new Set(before);
       const changed = after.filter((copy) => !known.has(copy));
       await saveCopies(transaction, turn, repoId, changed);
+      await transaction.delete(keptApprovals).where(isKeptIn(turn, repoId));
     }
     await transaction
       .update(repoFolders)
@@ -517,18 +556,26 @@ export const noteProblem = (turn: Turn, repoId: number, problem: string) =>
     return true;
   });
 
-/** All files, or those of one repo, without their texts. */
-export async function listAbout(
-  shelf: Shelf,
-  repoId?: number,
-): Promise<(About & FilePlace)[]> {
+/** All files, without their texts. */
+export async function listAbout(shelf: Shelf): Promise<(About & FilePlace)[]> {
   const rows = await db()
     .select(aboutColumns)
     .from(repoTexts)
-    .where(
-      repoId === undefined ? onShelf(repoTexts, shelf) : inRepo(shelf, repoId),
-    );
+    .where(onShelf(repoTexts, shelf));
   return rows.map((row) => ({ ...toAbout(row), repoId: row.repoId }));
+}
+
+/** What a look at one repo starts from: the same files that `merge` gets in `saveFolder`. */
+export async function listKnown(
+  shelf: Shelf,
+  repoId: number,
+): Promise<About[]> {
+  const rows = await db()
+    .select(aboutColumns)
+    .from(repoTexts)
+    .where(inRepo(shelf, repoId));
+  const copies = rows.map(toAbout);
+  return [...copies, ...(await listKept(db(), shelf, repoId, copies))];
 }
 
 /**
@@ -716,20 +763,68 @@ export async function listLookers(folder: string): Promise<string[]> {
   return rows.map(({ userId }) => userId);
 }
 
+/**
+ * Deletes the copy of these repos with all of its words. It keeps where each
+ * file was that the owner approved, and the ID of what they approved. Without
+ * that, whatever changed until the repo is read again would look like it came
+ * with it, and nobody would see that it changed.
+ */
+async function deleteCopies(
+  transaction: Transaction,
+  which: SQL,
+): Promise<void> {
+  const { userId, folder, repoId } = repoFolders;
+  // Before the files in them, as in `changeCopy`, so neither waits for the other.
+  await transaction
+    .select({ repoId })
+    .from(repoFolders)
+    .where(which)
+    .for("update");
+  const gone = await transaction
+    .delete(repoTexts)
+    .where(
+      sql`(${repoTexts.userId}, ${repoTexts.folder}, ${repoTexts.repoId}) in (select ${userId}, ${folder}, ${repoId} from ${repoFolders} where ${which})`,
+    )
+    .returning({
+      userId: repoTexts.userId,
+      folder: repoTexts.folder,
+      repoId: repoTexts.repoId,
+      path: repoTexts.path,
+      blob: repoTexts.approvedBlob,
+    });
+  const kept = gone.flatMap(({ blob, ...at }) =>
+    blob === null ? [] : [{ ...at, blob }],
+  );
+  for (let from = 0; from < kept.length; from += ROWS_AT_ONCE) {
+    await transaction
+      .insert(keptApprovals)
+      .values(kept.slice(from, from + ROWS_AT_ONCE))
+      .onConflictDoUpdate({
+        target: [
+          keptApprovals.userId,
+          keptApprovals.folder,
+          keptApprovals.repoId,
+          keptApprovals.path,
+        ],
+        set: { blob: sql`excluded.blob` },
+      });
+  }
+  await transaction.delete(repoFolders).where(which);
+}
+
 /** Together with the connection to GitHub. A look that's under way then saves nothing any more. */
 export async function forgetRepoTexts(
   transaction: Transaction,
   userId: string,
 ): Promise<void> {
   await transaction.delete(repoLooks).where(eq(repoLooks.userId, userId));
-  await transaction.delete(repoFolders).where(eq(repoFolders.userId, userId));
+  await deleteCopies(transaction, eq(repoFolders.userId, userId));
 }
 
 /** Deletes the copy of repos that are gone for long enough. */
 export async function tidyRepoTexts(): Promise<void> {
-  await db()
-    .delete(repoFolders)
-    .where(
-      sql`${repoFolders.goneSince} < now() - make_interval(days => ${DAYS_GONE})`,
-    );
+  const isLongGone = sql`${repoFolders.goneSince} < now() - make_interval(days => ${DAYS_GONE})`;
+  await db().transaction((transaction) =>
+    deleteCopies(transaction, isLongGone),
+  );
 }

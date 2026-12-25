@@ -121,7 +121,7 @@ const NOT_AS_APPROVED = {
 } as const satisfies Record<Mark, string | undefined>;
 
 const NOT_SHOWN =
-  "What the owner approved can't be read here, because it's too long or isn't text. It's in the history of the file in its repo.";
+  "What the owner approved can't be read here: it's too long, it isn't text, or GitHub doesn't have it any more. Look for it in the history of the file in its repo.";
 
 export async function getSpec(userId: string, place: string) {
   const { looked } = await lookFor(userId);

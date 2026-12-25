@@ -143,7 +143,9 @@ let repo: KeptRepo;
 beforeEach(async () => {
   owner = OWNER;
   spyOn(console, "error").mockImplementation(() => {});
-  await database.query("delete from repo_looks; delete from repo_folders");
+  await database.query(
+    "delete from repo_looks; delete from repo_folders; delete from kept_approvals",
+  );
   await connectGithub();
   fake.repos.clear();
   repo = fake.repos.add("octo/basement", {
@@ -837,6 +839,36 @@ test("one that's too long can't be accepted unseen", async () => {
     "You can only accept what you can read here, so agents don't get it.",
   );
   expect(buttonsOn(added)).toEqual([]);
+});
+
+test("one whose approved text GitHub doesn't have any more is shown whole, and can be accepted", async () => {
+  await begin();
+  const old = `/git/blobs/${repo.blobOf(BACKUPS)}`;
+  const gone = `/git/blobs/${repo.blobOf(PHOTOS)}`;
+  repo.push({ [BACKUPS]: SECOND, [PHOTOS]: null });
+  await app.removeConnection(OWNER, "github");
+  await connectGithub();
+  fake.repos.before = (path) =>
+    path.endsWith(old) || path.endsWith(gone)
+      ? new Response("{}", { status: 404 })
+      : undefined;
+  await listPage();
+  // Nothing on top of the list offers to accept it unseen.
+  expect(linesIn(await listPage())).toEqual([]);
+  const changed = await specPage();
+  expect(read(changed)).toContain("|Changed in the repo, not here|");
+  expect(read(changed)).toContain(
+    "It can't be compared with what you last approved, because that can't be shown here any more. This is all of the new one.",
+  );
+  expect(read(changed)).toContain("30 days");
+  expect(buttonsOn(changed)).toEqual(["Accept it"]);
+  const deleted = await specPage(PHOTOS);
+  expect(read(deleted)).toContain(
+    "What you last approved is too long, or GitHub doesn't have it any more.",
+  );
+  expect(buttonsOn(deleted)).toEqual(["Accept it"]);
+  expect(await press("acceptIt", changed)).toEqual({});
+  expect(await inShort("agent")).toContain(BACKUPS);
 });
 
 test("looks once more for a spec that isn't there", async () => {

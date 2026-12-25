@@ -12,6 +12,8 @@ export interface Fresh {
   readonly last: Pick<About, "by" | "changedIn" | "changedAt">;
   /** Left out for a file that's gone. */
   readonly content?: Pick<Copy, "text" | "heading">;
+  /** What the owner approved, when the copy only has the ID of that and the file has another text or is gone. */
+  readonly approved?: Pick<Copy, "approved" | "approvedHeading">;
 }
 
 /**
@@ -19,10 +21,9 @@ export interface Fresh {
  * that's new: whoever moves it picks its path, and the owner approved the text
  * under the old one.
  */
-export function differences<Copied extends Pick<Copy, "path" | "blob">>(
-  copies: readonly Copied[],
-  files: readonly FileNow[],
-) {
+export function differences<
+  Copied extends Pick<Copy, "path" | "blob" | "approvedBlob">,
+>(copies: readonly Copied[], files: readonly FileNow[]) {
   const byPath = new Map(copies.map((copy) => [copy.path, copy]));
   const paths = new Set(files.map(({ path }) => path));
   const added: FileNow[] = [];
@@ -48,7 +49,8 @@ export function approvedNextTo(copy: Copy, blob: string | null): Sealed | null {
 /**
  * The copy of one repo, brought up to date. Only `accept` and a yes change what
  * the owner approved, so nothing is when a repo is read for the first time.
- * What was there then is noted, because they can accept that all at once.
+ * What was there then is noted, because they can accept that all at once. Not
+ * if they approved something in it before: then what's new since waits by itself.
  */
 export function merge(
   copies: readonly Copy[],
@@ -69,23 +71,22 @@ export function merge(
   };
   const after = new Map(copies.map((copy) => [copy.path, copy]));
   for (const { copy, file } of changed) {
+    const { last, approved } = freshOf(file.path);
+    const before = { ...copy, ...approved };
     after.set(file.path, {
-      ...copy,
-      ...freshOf(file.path).last,
-      ...contentAt(file.path),
-      blob: file.blob,
-      approved: approvedNextTo(copy, file.blob),
+      ...{ ...before, ...last, ...contentAt(file.path), blob: file.blob },
+      approved: approvedNextTo(before, file.blob),
     });
   }
   for (const copy of deleted) {
     // Nobody misses one that the owner never approved.
     if (copy.approvedBlob === null) after.delete(copy.path);
     else {
+      const { last, approved } = freshOf(copy.path);
+      const before = { ...copy, ...approved };
       after.set(copy.path, {
-        ...copy,
-        ...freshOf(copy.path).last,
-        ...{ blob: null, text: null, heading: null },
-        approved: approvedNextTo(copy, null),
+        ...{ ...before, ...last, blob: null, text: null, heading: null },
+        approved: approvedNextTo(before, null),
       });
     }
   }
@@ -93,7 +94,7 @@ export function merge(
     after.set(file.path, {
       ...{ ...freshOf(file.path).last, ...contentAt(file.path), ...file },
       ...{ approvedBlob: null, approvedHeading: null, approved: null },
-      firstBlob: isFirst ? file.blob : null,
+      firstBlob: isFirst && copies.length === 0 ? file.blob : null,
     });
   }
   return [...after.values()];

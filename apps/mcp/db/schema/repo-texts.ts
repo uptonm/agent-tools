@@ -102,3 +102,24 @@ export const repoTexts = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+/**
+ * What the owner approved in a repo whose copy was deleted, because GitHub was
+ * disconnected or the repo was gone for long: only where it was and its ID, and
+ * none of its words. These go once the repo is read again and has a copy.
+ */
+export const keptApprovals = pgTable(
+  "kept_approvals",
+  {
+    userId: text("user_id").notNull(),
+    folder: text("folder").notNull(),
+    repoId: bigint("repo_id", { mode: "number" }).notNull(),
+    path: text("path").notNull(),
+    blob: text("blob").notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.folder, table.repoId, table.path],
+    }),
+  ],
+);
