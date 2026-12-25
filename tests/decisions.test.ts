@@ -642,6 +642,120 @@ test("one with nothing left is only tried again when the answer can have worked"
   whileDoing = fails(new NotAgain("The file is gone.", "ours"));
   expect(await app.tryAgain(OWNER, last)).toBe("stuck");
   expect((await open(last)).can).toMatchObject({ tryAgain: false, drop: true });
+
+  // It doesn't matter whose words say so.
+  shown = { title: "Change Backups", version: "v1" };
+  const theirs = await ask();
+  whileDoing = fails(new NotAgain("The repo is gone.", "theirs"));
+  expect(await press(theirs)).toBe("stuck");
+  shown = undefined;
+  expect((await open(theirs)).can).toMatchObject({ tryAgain: false });
+});
+
+test("whatever else goes wrong, the answer may have worked, so it can be tried again", async () => {
+  const now = { title: "Change Backups", version: "v1" };
+  const hangs = () => {
+    const soon = { ms: 1, problem: "It took too long." };
+    return app.inTime(new Promise<never>(() => {}), soon);
+  };
+  for (const [goesWrong, text] of [
+    [fails(LINEAR_IS_DOWN), "Linear is down."],
+    [fails(new NotNow("Others are at it.")), "Others are at it."],
+    [fails(new Error("secret")), "Something went wrong in Agent Tools."],
+    [hangs, "It took too long."],
+    ["breaks off", "The last try broke off, so nobody knows if it worked."],
+  ] as const) {
+    shown = now;
+    const id = await (goesWrong === "breaks off"
+      ? breakOffEachTime()
+      : getStuckAfterAll(goesWrong));
+    shown = undefined;
+    expect(await open(id)).toMatchObject({
+      status: "stuck",
+      problem: { text },
+      can: { tryAgain: true, drop: true },
+    });
+    expect(await app.tryAgain(OWNER, id)).toBe("done");
+  }
+});
+
+test("one that this version can't do is left to a newer one", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion?.yes) throw new Error("No such kind.");
+  const { yes } = suggestion;
+  const id = await ask();
+  whileDoing = fails(LINEAR_IS_DOWN);
+  expect(await press(id)).toBe("answered");
+  whileDoing = async () => {};
+  // As when an older version is back.
+  delete suggestion.yes;
+  await runNext(new Date());
+  shown = undefined;
+  // At once, because it doesn't help to try that five times.
+  expect(await open(id)).toMatchObject({
+    status: "stuck",
+    tries: 2,
+    problem: { text: "Agent Tools can't do this any more.", isOurs: true },
+    can: { tryAgain: true, drop: true },
+  });
+  expect(await app.tryAgain(OWNER, id)).toBe("stuck");
+  suggestion.yes = yes;
+  expect((await open(id)).can.tryAgain).toBe(true);
+  expect(await app.tryAgain(OWNER, id)).toBe("done");
+});
+
+test("a kind that works in two steps decides if the second one can be tried again", async () => {
+  const { suggestion } = kinds;
+  if (!suggestion) throw new Error("No such kind.");
+  const text = "GitHub says that it isn't allowed.";
+  let isTaken = false;
+  let isAllowed = false;
+  let opened = 0;
+  let error: Error = new NotAgain(text, "theirs");
+  // The first step leaves nothing to decide.
+  suggestion.show = async () => (isTaken ? undefined : shown);
+  suggestion.yes = async () => {
+    isTaken = true;
+    if (!isAllowed) throw error;
+    opened++;
+    return undefined;
+  };
+  const start = async () => {
+    [isTaken, isAllowed] = [false, false];
+    const id = await ask();
+    const outcome = await press(id);
+    return { id, outcome };
+  };
+
+  // The owner puts the permission right, but the kind has said that it's no use.
+  const first = await start();
+  expect(first.outcome).toBe("stuck");
+  isAllowed = true;
+  expect((await open(first.id)).can).toMatchObject({
+    tryAgain: false,
+    drop: true,
+  });
+  expect(await app.tryAgain(OWNER, first.id)).toBe("changed");
+  expect(opened).toBe(0);
+  // Unless it can say that the answer still counts.
+  suggestion.stillCounts = async () => true;
+  expect(await app.tryAgain(OWNER, first.id)).toBe("done");
+  expect(opened).toBe(1);
+  delete suggestion.stillCounts;
+
+  // With any other error, it's tried again, by itself and by the owner.
+  error = new ToolError("upstream", text);
+  const second = await start();
+  expect(second.outcome).toBe("answered");
+  for (let tries = 2; tries <= 5; tries++) await app.runDue(await nextTry());
+  expect(await open(second.id)).toMatchObject({
+    status: "stuck",
+    problem: { text, isOurs: false },
+    can: { tryAgain: true, drop: true },
+  });
+  isAllowed = true;
+  expect(await app.tryAgain(OWNER, second.id)).toBe("done");
+  expect(opened).toBe(2);
 });
 
 test("what's done when nobody answered can be tried again", async () => {
@@ -1031,13 +1145,30 @@ async function getStuck(said?: Parameters<typeof app.answer>[3]) {
 }
 
 /** One whose answer failed five times, with anything but `NotAgain`. */
-async function getStuckAfterAll() {
+async function getStuckAfterAll(
+  goesWrong: () => Promise<never> = fails(LINEAR_IS_DOWN),
+) {
   const id = await ask();
-  whileDoing = fails(LINEAR_IS_DOWN);
+  whileDoing = goesWrong;
   expect(await press(id)).toBe("answered");
   for (let tries = 2; tries <= 5; tries++) await runNext(new Date());
   expect(await statusOf(id)).toBe("stuck");
   whileDoing = async () => {};
+  return id;
+}
+
+const nextTry = async () => (await app.nextTime()) ?? new Date();
+
+/** One whose server stopped in the middle of each try. */
+async function breakOffEachTime() {
+  const id = await ask();
+  const start = new Date();
+  await app.saveAnswer(await open(id), { answer: "yes", version: "v1" }, start);
+  for (let tries = 1; tries <= 5; tries++) {
+    const now = await nextTry();
+    await app.startTry({ userId: OWNER, id }, now, () => after(MINUTE, now));
+  }
+  await app.runDue(await nextTry());
   return id;
 }
 
@@ -1066,7 +1197,7 @@ test("a kind can say in our own words that it's tried again later", async () => 
 });
 
 const IN_A_PULL_REQUEST = {
-  line: "Waiting in a pull request",
+  line: "It went into a pull request, for you to merge",
   link: "https://github.com/octo/privately/pull/7",
 };
 
@@ -1126,33 +1257,89 @@ test("a kind can say how an answer ended", async () => {
 });
 
 test("whatever is wrong with an ending, the answer has worked", async () => {
-  const { line } = IN_A_PULL_REQUEST;
-  ending = { line, link: "https://github.com.privately.example/octo" };
-  const id = await ask();
-  expect(await press(id)).toBe("done");
-  expect((await open(id)).ending).toEqual({ line });
-  const [[said] = []] = errors.mock.calls;
-  expect(said).toBe(`A suggestion ended with a link to somewhere else: ${id}`);
+  const { line, link } = IN_A_PULL_REQUEST;
+  /** Presses yes once, and says what's kept and what the log has. */
+  async function endWith(what: unknown) {
+    ending = what as Ending;
+    errors.mockClear();
+    done = [];
+    const id = await ask();
+    expect(await press(id)).toBe("done");
+    expect(done).toHaveLength(1);
+    const { status, ending: kept } = await open(id);
+    expect(status).toBe("done");
+    const log = errors.mock.calls.map(([said]) => String(said));
+    return { kept, log: log.map((said) => said.replace(id, "ID")) };
+  }
 
-  // Without the ending, when that alone can't be saved.
-  ending = IN_A_PULL_REQUEST;
+  // A link that may not be shown is left out. Any other is kept as it was read.
+  for (const wrong of ["https://github.com.privately.example/octo", 5, null]) {
+    expect(await endWith({ line, link: wrong })).toEqual({
+      kept: { line },
+      log: ["A suggestion ended with a link that can't be shown: ID"],
+    });
+  }
+  const odd = link.replace("https://github.com", " HTTPS://GitHub.com:443");
+  const asItIs = { kept: { line, link }, log: [] };
+  expect(await endWith({ line, link: odd })).toEqual(asItIs);
+
+  // Without a line, there's nothing to say.
+  const longest = "x".repeat(200);
+  expect((await endWith({ line: longest })).kept).toEqual({ line: longest });
+  for (const wrong of [
+    ...[{}, true, "privately", { link }, { line: 5 }, { line: { line } }],
+    ...[{ line: "" }, { line: " \n" }, { line: `${longest}x`, link }],
+  ]) {
+    expect(await endWith(wrong)).toEqual({
+      kept: undefined,
+      log: ["A suggestion ended without a line that can be shown: ID"],
+    });
+  }
+
+  // One that breaks when somebody looks at it, or that can't be saved.
+  const notKept = "How a suggestion ended isn't kept: ID";
+  const breaks = {
+    get line() {
+      throw new Error("privately");
+    },
+  };
+  expect(await endWith(breaks)).toEqual({ kept: undefined, log: [notKept] });
   await database.query(
     "alter table decisions add constraint broken check (encrypted_ending is null) not valid",
   );
   try {
-    const calls = done.length;
-    const other = await ask();
-    expect(await press(other)).toBe("done");
-    expect(await app.readDecision(OWNER, other)).toMatchObject({
-      status: "done",
-      ending: undefined,
-    });
-    expect(done).toHaveLength(calls + 1);
-    expect(errors.mock.calls.at(-1)).toEqual([
-      `How a suggestion ended isn't kept: ${other}`,
-    ]);
+    const saved = await endWith(IN_A_PULL_REQUEST);
+    expect(saved).toEqual({ kept: undefined, log: [notKept] });
   } finally {
     await database.query("alter table decisions drop constraint broken");
+  }
+});
+
+test("one slow moment of the database doesn't lose the ending", async () => {
+  // The first time that it's saved as done fails, and no other.
+  await database.query(`
+    create sequence tries_to_end;
+    create function fail_once() returns trigger language plpgsql as $$ begin
+      if nextval('tries_to_end') = 1 then raise 'busy'; end if;
+      return new;
+    end $$;
+    create trigger busy before update on decisions for each row
+      when (new.status = 'done') execute function fail_once();
+  `);
+  try {
+    ending = IN_A_PULL_REQUEST;
+    const id = await ask();
+    expect(await press(id)).toBe("done");
+    expect((await open(id)).ending).toEqual(IN_A_PULL_REQUEST);
+    expect(done).toHaveLength(1);
+    const { rows } = await database.query(
+      "select last_value from tries_to_end",
+    );
+    expect(Number(rows[0].last_value)).toBe(2);
+  } finally {
+    await database.query(
+      "drop trigger busy on decisions; drop function fail_once; drop sequence tries_to_end",
+    );
   }
 });
 

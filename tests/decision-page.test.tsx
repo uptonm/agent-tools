@@ -447,7 +447,7 @@ test("one that can't work any more has no Try again", async () => {
 
 test("says how an answer ended, and only links to GitHub", async () => {
   const link = "https://github.com/octo/basement/pull/7";
-  const line = "Waiting in a pull request";
+  const line = "It went into a pull request, for you to merge";
   const links = (html: string) =>
     [...html.matchAll(/<a [^>]*href="(https[^"]*)"[^>]*>(.*?)<\/a>/gs)].map(
       ([, to, text = ""]) => [to, read(text).replace(/\|/g, "")],
@@ -457,7 +457,8 @@ test("says how an answer ended, and only links to GitHub", async () => {
   await press("sayYes", id);
   const html = await open(id);
   expect(read(html)).toContain(`|You approved. ${line}.|Open on GitHub`);
-  expect(read(html)).not.toContain("it's done");
+  expect(read(html)).not.toContain("it worked");
+  expect(html).toContain('class="ls-alert success"');
   expect(read(html)).not.toContain(IN_A_BOX);
   expect(read(html)).toContain("|You approved, just now|");
   expect(links(html)).toMatchObject([[link, "Open on GitHub"]]);
@@ -468,6 +469,7 @@ test("says how an answer ended, and only links to GitHub", async () => {
   await press("sayNo", other);
   const without = await open(other);
   expect(read(without)).toContain("|You denied. Its agent stops now.|");
+  expect(without).toContain('class="ls-alert neutral"');
   expect(links(without)).toEqual([]);
 
   // However it got there, another link isn't shown.
@@ -476,7 +478,7 @@ test("says how an answer ended, and only links to GitHub", async () => {
   const decision = await app.readDecision(OWNER, last);
   if (!decision) throw new Error("It's gone.");
   await app.saveAnswer(decision, saved, new Date());
-  const elsewhere = "https://github.com.example/octo";
+  const elsewhere = "https://github.com.example/octo/basement/pull/7";
   const answered = { ...decision, saved };
   await app.endAnswered(answered, "done", { line, link: elsewhere });
   expect((await app.readDecision(OWNER, last))?.ending?.link).toBe(elsewhere);
@@ -530,7 +532,7 @@ test("a yes and a no use the kind's own words", async () => {
   expect(await press("sayYes", id)).toBe(`/approvals/${id}`);
   expect(done).toEqual([["yes"]]);
   const text = await see(id);
-  expect(text).toContain("|You passed, and it's done.|");
+  expect(text).toContain("|You passed, and it worked.|");
   expect(text).toContain("|You passed, just now|");
   expect(text).not.toContain("|Pass gate|");
 
