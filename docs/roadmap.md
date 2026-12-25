@@ -61,7 +61,7 @@ Only what's clear without a design, or has one that Mike agreed to. Linear has t
 
 **An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
 
-**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. Before the queue runs around the clock, it needs them or another answer: GitHub's free 2,000 minutes a month are about 80 pull requests.
+**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. The queue doesn't have to wait for them: GitHub's free 2,000 minutes a month are about 80 pull requests, and after that updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up). Once the queue runs a lot, they're the better answer, because tests then get a machine of their own.
 
 **Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer.
 
