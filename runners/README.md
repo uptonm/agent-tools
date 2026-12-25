@@ -22,14 +22,14 @@ It remembers nothing. GitHub's list of runners and LXD's list of machines say ev
 
 ## Every day
 
-| What | How |
-| --- | --- |
-| How is it doing? | `runners` on Boris |
-| Add a repo | One line under `[repos]` in `/etc/runners/runners.conf`, and let the app into it: GitHub > Settings > Applications > the app > Configure |
-| Let its jobs use Boris | `runs-on: ${{ vars.LINUX_RUNNER \|\| 'ubuntu-24.04' }}` in its workflow, and its variable `LINUX_RUNNER` on `home-linux-x64` |
-| Give runners more memory | `memory_gb` in the same file. Nothing has to restart |
-| A job misses a program | Add it in `image/build.sh`, then `setup.sh files` and `setup.sh image` |
-| Take it all away | `setup.sh undo`, then delete the app on GitHub |
+| What                     | How                                                                                                                                      |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| How is it doing?         | `runners` on Boris                                                                                                                       |
+| Add a repo               | One line under `[repos]` in `/etc/runners/runners.conf`, and let the app into it: GitHub > Settings > Applications > the app > Configure |
+| Let its jobs use Boris   | `runs-on: ${{ vars.LINUX_RUNNER \|\| 'ubuntu-24.04' }}` in its workflow, and its variable `LINUX_RUNNER` on `home-linux-x64`             |
+| Give runners more memory | `memory_gb` in the same file. Nothing has to restart                                                                                     |
+| A job misses a program   | Add it in `image/build.sh`, then `setup.sh files` and `setup.sh image`                                                                   |
+| Take it all away         | `setup.sh undo`, then delete the app on GitHub                                                                                           |
 
 A public repo is refused, and one that becomes public is no longer served from the next look on. Its running job is stopped.
 
@@ -73,11 +73,11 @@ GitHub has no smaller right for this on a personal account: registering a runner
 
 One job gets 4 GB of memory and 4 processor threads, and its machine takes half a GB more. Measured on December 25, 2026: a check job of Agent Tools holds 1.7 GB at most, and uses between 0.5 and 1.6 processor cores on average.
 
-| Boris has | Runners get about | Jobs at once | What limits it |
-| --- | --- | --- | --- |
-| 32 GB | 9 GB | 2 | Memory |
-| 64 GB | 40 GB | 8 | Both |
-| 96 GB | 40 GB is enough | 8 | The processor: 16 cores, 32 threads, and T3 Code's machine has 8 of them |
+| Boris has | Runners get about | Jobs at once | What limits it                                                           |
+| --------- | ----------------- | ------------ | ------------------------------------------------------------------------ |
+| 32 GB     | 9 GB              | 2            | Memory                                                                   |
+| 64 GB     | 40 GB             | 8            | Both                                                                     |
+| 96 GB     | 40 GB is enough   | 8            | The processor: 16 cores, 32 threads, and T3 Code's machine has 8 of them |
 
 With 96 GB, give each job more instead: `job_memory_gb = 8` and `memory_gb = 68` are 8 jobs too. `setup.sh look` says how much is free for runners.
 
@@ -89,14 +89,14 @@ With 96 GB, give each job more instead: `job_memory_gb = 8` and `memory_gb = 68`
 
 ## Files
 
-| Where | What |
-| --- | --- |
-| `runners.conf` | The settings as they come |
-| `setup.sh` | Sets it up in steps, and takes it away |
-| `prompt.md` | What Mike gives to the agent that has sudo on Boris |
-| `lib/service.py`, `plan.py`, `github.py` | The service |
-| `lib/helper.py`, `vms.py`, `lxd.py`, `image.py`, `firewall.sh` | What runs as root |
-| `image/` | What goes into the image for jobs |
-| `tests/` | `python3 -m unittest discover runners/tests` |
+| Where                                                          | What                                                |
+| -------------------------------------------------------------- | --------------------------------------------------- |
+| `runners.conf`                                                 | The settings as they come                           |
+| `setup.sh`                                                     | Sets it up in steps, and takes it away              |
+| `prompt.md`                                                    | What Mike gives to the agent that has sudo on Boris |
+| `lib/service.py`, `plan.py`, `github.py`                       | The service                                         |
+| `lib/helper.py`, `vms.py`, `lxd.py`, `image.py`, `firewall.sh` | What runs as root                                   |
+| `image/`                                                       | What goes into the image for jobs                   |
+| `tests/`                                                       | `python3 -m unittest discover runners/tests`        |
 
 It needs Python 3.9 and nothing that has to be installed. `tests` use a stand-in for GitHub. The rest was tried on a whole Ubuntu with a real LXD.

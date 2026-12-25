@@ -80,8 +80,12 @@ ours() {
 
 once() {
   [ -d $STATE ] || mkdir -m 0700 $STATE
-  rules | nft -f -
-  through_others
+  # One at a time, so that nothing gets in twice.
+  (
+    flock 9
+    rules | nft -f -
+    through_others
+  ) 9> $STATE/firewall-lock
 }
 
 case ${1:-} in
