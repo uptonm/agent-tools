@@ -1,6 +1,6 @@
 # Starting work
 
-**No worker has done real work with it yet.** A real try with T3 Code 0.1.17 worked on December 25, 2026, with the same code as the site: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo. Codex finds our CLI there too. That was on Supervised. Auto and running out of usage were only tested against a copy of T3 Code that we made. The queue starting one, and a worker reporting back to it, come with the first full loop.
+**It works with T3 Code 0.1.17, tried for real on December 25, 2026.** First by hand: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo, all on Supervised. Then [the queue](tasks.md) started two workers on Claude and two readers on Codex in an empty test repo, all on Auto. They reported back with our CLI, and nobody had to approve a step. Two things were only tested against a copy of T3 Code that we made: running out of usage, and a start that says how hard the model thinks. No worker has done a task in a real repo yet.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
