@@ -67,7 +67,9 @@ async function findAllowed(
   if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
     return undefined;
   }
-  const isSame = connection === (await connectionVersion(userId, service));
+  const isSame =
+    connection ===
+    (await connectionVersion(userId, service, found.tool.fromApi?.since));
   return isSame ? { ...found, caller } : undefined;
 }
 

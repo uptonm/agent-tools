@@ -86,7 +86,11 @@ export async function requestApproval(
   checkLength(tool, input);
   await tidyRequests();
   const { service } = toolbox;
-  const connection = await connectionVersion(userId, service);
+  const connection = await connectionVersion(
+    userId,
+    service,
+    tool.fromApi?.since,
+  );
   const call: AskedCall = {
     userId,
     agentId,
@@ -127,7 +131,9 @@ export async function runUnlessAsked(
     findRequestFor({ agentId, tool: tool.name, input }),
     // Before it runs, so that a question about one account is never answered for another.
     // None comes from a device at home, and a light shouldn't wait for this.
-    isAtHome ? undefined : connectionVersion(userId, service),
+    isAtHome
+      ? undefined
+      : connectionVersion(userId, service, tool.fromApi?.since),
   ]);
   if (same) return { request: toAnswer(same) };
   try {

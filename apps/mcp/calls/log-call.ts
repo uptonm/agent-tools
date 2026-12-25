@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { ToolResult } from "@agent-tools/internal";
+import type { Tool, ToolResult } from "@agent-tools/internal";
+import { apiNamed } from "../access/api-catalog";
+import { apiServiceOf } from "../access/machine-tools";
+import { isStopped } from "../access/may-call";
 import type { Caller } from "../auth/caller";
 import { recordCall, recordStart } from "../db/activity";
 import type { Via } from "../db/schema/activity";
@@ -25,21 +28,22 @@ const hide = (value: unknown) =>
  * the tool never asked for: private text under a misspelled name, or as an
  * object instead of text, would look like anything else.
  */
-function forLog(name: string, input: unknown): unknown {
+function forLog(tool: Tool | undefined, input: unknown): unknown {
   if (input === undefined || input === null) return null;
   if (isPlain(input) || Array.isArray(input)) return hide(input);
-  const tool = listedTool(name);
   const known = Object.keys(tool?.inputSchema.properties ?? {});
-  const entries = Object.entries(input).map(([key, value]) => {
-    const isPrivate =
-      tool?.privateInputs?.includes(key) || tool?.secretInputs?.includes(key);
-    if (isPrivate || !known.includes(key) || !isPlain(value)) {
-      return [key, hide(value)];
-    }
-    return typeof value === "string" && value.length > 1_000
-      ? [key, `${value.slice(0, 100)}... ${hide(value)}`]
-      : [key, value];
-  });
+  const entries = Object.entries(input)
+    .filter(([key]) => !tool?.fromApi || known.includes(key))
+    .map(([key, value]) => {
+      const isPrivate =
+        tool?.privateInputs?.includes(key) || tool?.secretInputs?.includes(key);
+      if (isPrivate || !known.includes(key) || !isPlain(value)) {
+        return [key, hide(value)];
+      }
+      return typeof value === "string" && value.length > 1_000
+        ? [key, `${value.slice(0, 100)}... ${hide(value)}`]
+        : [key, value];
+    });
   return Object.fromEntries(entries);
 }
 
@@ -56,11 +60,6 @@ export const knownName = (name: string): string =>
 /** How long a change waits for its start to be logged, before it runs anyway. */
 const PATIENCE_AT_START_MS = 2_000;
 
-/** Whether a call may change something. An agent's may still have to wait for its owner. */
-const isChange = (name: string, input: unknown): boolean =>
-  catalog().some((tool) => tool.name === name && tool.effect !== "read") &&
-  (Object(input) as { confirm?: unknown }).confirm === true;
-
 /**
  * Runs one call and logs it, a change also before it runs. `run` may name the approval that it's about. What
  * came of the call is returned even when it can't be logged.
@@ -72,6 +71,11 @@ export async function logged(
   input: unknown,
   run: () => Promise<{ result: ToolResult; approvalId?: string | undefined }>,
 ): Promise<ToolResult> {
+  const api =
+    apiServiceOf(name) && caller.kind === "agent" && !isStopped(caller)
+      ? await apiNamed(toolboxes, name)
+      : undefined;
+  const tool = api?.byName.get(name) ?? listedTool(name);
   const call = {
     id: randomUUID(),
     userId: caller.userId,
@@ -79,9 +83,13 @@ export async function logged(
     agentId: caller.kind === "agent" ? caller.agentId : null,
     via,
     tool: storable(name.slice(0, MOST_NAME_CHARACTERS)),
-    input: forLog(name, input),
+    input: forLog(tool, apiServiceOf(name) && !tool ? undefined : input),
   };
-  if (isChange(name, input)) {
+  if (
+    tool &&
+    tool.effect !== "read" &&
+    (Object(input) as { confirm?: unknown }).confirm === true
+  ) {
     await note(
       `the start of ${name} in the activity log`,
       () => recordStart(call),
@@ -91,7 +99,7 @@ export async function logged(
   const startedAt = performance.now();
   const { result, approvalId } = await run();
   const durationMs = Math.round(performance.now() - startedAt);
-  const what = `${knownName(name)} (${result.ok ? "ok" : result.error.code})`;
+  const what = `${tool?.name ?? knownName(name)} (${result.ok ? "ok" : result.error.code})`;
   await note(`${what} in the activity log`, async () =>
     recordCall({
       ...call,

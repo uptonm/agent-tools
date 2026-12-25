@@ -1,11 +1,12 @@
 import { type Tool, ToolError, type ToolResult } from "@agent-tools/internal";
 import { Server } from "@modelcontextprotocol/server";
+import { hasApiSetting, loadApi } from "../access/api-catalog";
 import { isStopped, mayCall, refusalFor } from "../access/may-call";
 import { MANY_TOOLS } from "../access/tool-list";
 import { ANSWER_TOOL, getAnswer } from "../approvals/answer";
 import type { Caller } from "../auth/caller";
 import { attempt } from "../server/attempt";
-import { type AnyToolbox, ownToolboxes } from "../toolboxes";
+import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
 import { callTool } from "./call-tool";
 import { connectedConnectors } from "./connected";
 import {
@@ -24,7 +25,6 @@ const ASKS_FIRST = "The owner has to approve each call before it runs.";
 
 /** The tool as this caller sees it, or nothing when it may not call it. */
 function show(caller: Caller, toolbox: AnyToolbox, tool: Tool): Tool[] {
-  if (tool.fromApi) return [];
   const verdict = mayCall(caller, toolbox, tool);
   if (verdict === "refuse") return [];
   if (verdict === "run") return [tool];
@@ -40,33 +40,54 @@ const connectedToolboxes = async (
 ];
 
 /** A machine gets every tool. An agent only gets what it may call, of services that are connected. Services without any are left out. */
-async function toolboxesFor(caller: Caller): Promise<AnyToolbox[]> {
-  const isMachine = caller.kind === "machine";
-  const list = isMachine ? offeredToolboxes : connectedToolboxes;
-  return (await list(caller.userId))
-    .map((toolbox) => ({
-      ...toolbox,
-      tools: toolbox.tools.flatMap((tool) => show(caller, toolbox, tool)),
-    }))
-    .filter(({ tools }) => tools.length > 0);
+async function toolboxesFor(
+  caller: Caller,
+  includeApi = false,
+): Promise<AnyToolbox[]> {
+  const list =
+    caller.kind === "machine" ? offeredToolboxes : connectedToolboxes;
+  const boxes = await Promise.all(
+    (await list(caller.userId)).map(async (toolbox) => {
+      const named = toolbox.tools
+        .filter((tool) => !tool.fromApi)
+        .flatMap((tool) => show(caller, toolbox, tool));
+      if (
+        !includeApi ||
+        isOwn(toolbox) ||
+        caller.kind !== "agent" ||
+        caller.isWaiting ||
+        !hasApiSetting(toolbox.service, caller.permissions)
+      )
+        return { ...toolbox, tools: named };
+      const loaded = await loadApi(toolbox);
+      if (!loaded) return { ...toolbox, tools: named };
+      return {
+        ...toolbox,
+        tools: [
+          ...named,
+          ...loaded.tools.flatMap((tool) => show(caller, loaded.toolbox, tool)),
+        ],
+      };
+    }),
+  );
+  return boxes.filter(({ tools }) => tools.length > 0);
 }
 
 async function listTools(caller: Caller) {
-  const toolboxes = await toolboxesFor(caller);
+  const toolboxes = await toolboxesFor(caller, caller.kind === "agent");
   const all = toolboxes.flatMap(({ tools }) => tools);
   if (caller.kind === "machine") return all;
 
   const { toolList, isWaiting } = caller;
+  const handmade = all.filter(({ fromApi }) => !fromApi);
+  const hasApi = handmade.length < all.length;
   const isSearch =
-    toolList === "auto" ? all.length > MANY_TOOLS : toolList === "search";
-  // Many agents read their list only once. With these two and the one for
-  // answers, one that waits can start as soon as it's allowed.
-  const tools =
-    isWaiting || isSearch
+    toolList === "auto" ? handmade.length > MANY_TOOLS : toolList === "search";
+  const search =
+    isWaiting || isSearch || hasApi
       ? describeFewTools(toolboxes, refusalFor(caller, "any tool"))
-      : all;
-  // Also with nothing on Ask: a tool may just have gone to Allow while its
-  // answer is still there, and a service can ask the owner by itself.
+      : [];
+  const tools = isWaiting || isSearch ? search : [...handmade, ...search];
   return isWaiting || all.length > 0 ? [ANSWER_TOOL, ...tools] : tools;
 }
 
@@ -84,7 +105,7 @@ async function call(
     return attempt(async () => {
       const whyNone = refusalFor(caller, "any tool");
       if (isStopped(caller)) throw new ToolError("not_allowed", whyNone);
-      return findFor(await toolboxesFor(caller), input, whyNone);
+      return findFor(await toolboxesFor(caller, true), input, whyNone);
     });
   }
   if (caller.kind === "agent" && name === CALL_TOOL) {

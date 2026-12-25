@@ -207,7 +207,8 @@ test("an invalid version or another connector's group cannot give access", () =>
 
 test("the Standard preset cannot turn on a startOnAsk tool that starts Off", () => {
   const spotify = toolboxes.find(({ service }) => service === "spotify");
-  if (!spotify) throw new Error("No Spotify connector.");
+  if (!spotify || !("runsOn" in spotify))
+    throw new Error("No Spotify connector.");
   const { tools, startOnAsk } = spotify;
   Reflect.set(spotify, "tools", [...tools, write]);
   Reflect.set(spotify, "startOnAsk", [write.name]);

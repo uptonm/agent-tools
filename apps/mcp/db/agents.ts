@@ -9,6 +9,8 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { apiNamed } from "../access/api-catalog";
+import { apiServiceOf } from "../access/machine-tools";
 import { mayCall } from "../access/may-call";
 import {
   type Level,
@@ -168,6 +170,19 @@ export async function replacePermissions(
     })),
     ...savedApiGroups(permissions),
   ].map((row) => ({ agentId, ...row }));
+  const waiting = await transaction
+    .selectDistinct({ name: approvals.tool })
+    .from(approvals)
+    .where(
+      and(eq(approvals.agentId, agentId), eq(approvals.status, "waiting")),
+    );
+  for (const { name } of waiting) {
+    if (!apiServiceOf(name)) continue;
+    const api = await apiNamed(toolboxes, name);
+    const tool = api?.byName.get(name);
+    if (!api || !tool || mayCall(access, api.toolbox, tool) === "refuse")
+      refused.push(name);
+  }
   await cancelRequests(transaction, agentId, refused);
   const ended = refused.includes(ASK_TOOL)
     ? await cancelMessages(transaction, agentId)

@@ -1,4 +1,5 @@
 import type { Tool, ToolContext } from "@agent-tools/internal";
+import { apiNamed } from "../access/api-catalog";
 import { callOnHomeBox } from "../home-box/call";
 import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
 import { offeredConnectors } from "./offered";
@@ -6,7 +7,7 @@ import { markOutside } from "./outside-text";
 import { type CalledBy, ownContext, toolContext } from "./tool-context";
 
 export interface FoundTool {
-  readonly toolbox: AnyToolbox;
+  readonly toolbox: AnyToolbox & { readonly apiTools?: readonly Tool[] };
   readonly tool: Tool;
 }
 
@@ -29,8 +30,16 @@ export const offeredToolboxes = async (
 ];
 
 /** Finds a tool of what this user can have. */
-export const findTool = async (userId: string, name: string) =>
-  findToolIn(await offeredToolboxes(userId), name);
+export async function findTool(
+  userId: string,
+  name: string,
+): Promise<FoundTool | undefined> {
+  const boxes = await offeredToolboxes(userId);
+  const api = await apiNamed(boxes, name);
+  if (!api) return findToolIn(boxes, name);
+  const tool = api.byName.get(name);
+  return tool && { tool, toolbox: api.toolbox };
+}
 
 /**
  * Runs a tool and marks its answer. Only for callTool, and for what the owner
