@@ -53,10 +53,10 @@ After 4, Mike says what's off. That may change everything below it. After 6, nob
 
 ### Through the queue
 
-Only what's clear without a design, or has one that Mike agreed to. Linear has the list and the order.
+What's clear without a design, what has one that Mike agreed to, and what has a date. Linear has the list and the order.
 
 - **Saving an agent's change to a spec at once,** on Allow, with "Put it back". See [specs](specs/specs-and-artifacts.md).
-- **Pause every agent with one button.**
+- **Google's new rules for agents,** by February 1, 2027. Mike still has to choose how, so it needs a spec first.
 - **What's on the list for January,** as far as it's clear.
 
 **An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
@@ -69,7 +69,6 @@ Only what's clear without a design, or has one that Mike agreed to. Linear has t
 
 Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
 
-- **Google's new rules for agents.** This one has a date: February 1, 2027.
 - **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
 - **Messages between agents, with advisors.** See [messages](specs/messages.md).
 - **Tools for agents to start a worker and write to it.**
