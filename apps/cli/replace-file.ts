@@ -37,7 +37,8 @@ export async function replaceFile(
   const stop = () => process.exit(1);
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
   process.once("exit", clean);
-  for (const signal of signals) process.once(signal, stop);
+  // Not `once`: a second one at the same moment would leave the new file behind.
+  for (const signal of signals) process.on(signal, stop);
   try {
     await prepare(next);
     if ((await save(read(), next)) !== sha256) {

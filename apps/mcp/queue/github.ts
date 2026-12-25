@@ -27,6 +27,13 @@ export function isSamePull(one: string | null, other: string): boolean {
   );
 }
 
+const REPO =
+  /^(?:https:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
+/** A repo as somebody typed it, as in `acme/web`. Undefined when it's none. */
+export const repoPath = (typed: string): string | undefined =>
+  typed.trim().match(REPO)?.[1];
+
 /**
  * Which plans' repos the owner switched off, by an address such as
  * `github.com/acme/web`. The queue starts, reads and merges nothing there, and

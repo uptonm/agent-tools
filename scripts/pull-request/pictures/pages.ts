@@ -22,14 +22,20 @@ const request = (status: string) => async (database: Pool) => {
   return rows[0] && `/approvals/${rows[0].id}`;
 };
 
-/** What an agent asks the owner, of this kind. A version without messages has none. */
-const decision = (kind: string) => async (database: Pool) => {
-  const { rows } = await database.query(
-    "select id from decisions where kind = $1 order by created_at desc limit 1",
-    [kind],
-  );
-  return rows[0] && `/approvals/${rows[0].id}`;
-};
+/**
+ * What an agent asks the owner, of this kind. A version without messages has
+ * none. With `isNew`, it's about a plan that isn't in the queue yet: only such
+ * a request is about a project with its repo, which come with a space between.
+ */
+const decision =
+  (kind: string, isNew = false) =>
+  async (database: Pool) => {
+    const { rows } = await database.query(
+      "select id from decisions where kind = $1 and (about like '% %') = $2 order by created_at desc limit 1",
+      [kind, isNew],
+    );
+    return rows[0] && `/approvals/${rows[0].id}`;
+  };
 
 /** The first preset that comes with the app. A version without presets fails to read it. */
 async function preset(database: Pool) {
@@ -155,6 +161,11 @@ export const PAGES: readonly PagePlan[] = [
   {
     name: "A plan that waits to start",
     path: decision("start-plan"),
+    state: "in use",
+  },
+  {
+    name: "A plan that isn't in the queue yet",
+    path: decision("start-plan", true),
     state: "in use",
   },
   {

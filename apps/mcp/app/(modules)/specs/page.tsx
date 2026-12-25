@@ -273,6 +273,7 @@ async function Nothing({
       </EmptyState>
     );
   }
+  const there = repos.filter(({ goneSince }) => goneSince === null);
   return (
     <EmptyState
       icon="file"
@@ -285,9 +286,9 @@ async function Nothing({
     >
       A spec is a Markdown file in the folder {SPECS.folder} of a repo. Put one
       there, and it shows up here by itself.{" "}
-      {repos.length === 1
-        ? "1 repo is on, and it has none."
-        : `${repos.length} repos are on, and none has one.`}
+      {there.length === 0 && "The GitHub App can't see any repo that's on."}
+      {there.length === 1 && "1 repo is on, and it has none."}
+      {there.length > 1 && `${there.length} repos are on, and none has one.`}
     </EmptyState>
   );
 }

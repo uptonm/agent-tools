@@ -6,6 +6,14 @@ import { nameSchema } from "../shown";
 /** How hard a model thinks, as T3 Code names that option: each provider calls it something else. */
 const EFFORT = ["effort", "reasoningEffort", "reasoning_effort"];
 
+/**
+ * No worker runs on the user's own entry for a provider: that one brings the
+ * connectors of their account there, such as Gmail. Next to it stands an entry
+ * without them, such as `codex-workers` next to `codex`. T3 Code doesn't tell
+ * what's switched off in it, so its name is all that can be checked here.
+ */
+const FOR_WORKERS = "-workers";
+
 /** What a model can be started with. One that's in a form we don't know is no reason to do without the model. */
 const optionsSchema = z
   .array(z.object({ id: z.string(), values: z.array(z.unknown()).default([]) }))
@@ -34,11 +42,12 @@ const capabilitiesSchema = z.object({
   ),
 });
 
-/** A model that a thread can start with now. */
+/** A model that a worker can start with now. */
 export interface Model {
-  /** The provider and its model, because two providers can have the same one. */
+  /** The user's own entry for the provider, and its model. Two providers can have the same one. */
   readonly id: string;
   readonly name: string;
+  /** The entry for workers. Every start goes there. */
   readonly provider: string;
   /** What T3 Code's own pages call the provider. */
   readonly providerName: string;
@@ -53,6 +62,8 @@ export interface Models {
   /** What the user picked on T3 Code's page. A sign-in that may only read says the same as Supervised. */
   readonly highestLevel: Level;
   readonly models: readonly Model[];
+  /** The user's own entries that have one for workers next to them, also when nothing can use that right now. */
+  readonly ready: readonly string[];
 }
 
 function effortOf(options: z.output<typeof optionsSchema>): Model["effort"] {
@@ -75,8 +86,16 @@ export async function readModels(
     search ? { search } : {},
     capabilitiesSchema,
   );
-  const models = providers.flatMap(
+  const forWorkers = providers.flatMap((entry) => {
+    const { providerInstanceId: provider, displayName } = entry;
+    if (!provider.endsWith(FOR_WORKERS)) return [];
+    const own = provider.slice(0, -FOR_WORKERS.length);
+    const itsOwn = providers.find((one) => one.providerInstanceId === own);
+    return { ...entry, own, displayName: itsOwn?.displayName ?? displayName };
+  });
+  const models = forWorkers.flatMap(
     ({
+      own,
       providerInstanceId: provider,
       displayName,
       models,
@@ -88,11 +107,12 @@ export async function readModels(
       );
       if (!level || constraints.length > 0) return [];
       return models.map(({ id: model, label: name = model, options }) => ({
-        ...{ id: `${provider}/${model}`, name },
-        ...{ provider, providerName: displayName || provider, model, level },
+        ...{ id: `${own}/${model}`, name },
+        ...{ provider, providerName: displayName || own, model, level },
         effort: effortOf(options),
       }));
     },
   );
-  return { highestLevel: runtimeMode, models };
+  const ready = forWorkers.map(({ own }) => own);
+  return { highestLevel: runtimeMode, models, ready };
 }

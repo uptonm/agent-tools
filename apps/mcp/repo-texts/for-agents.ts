@@ -53,6 +53,38 @@ async function lookFor(userId: string, name?: InRepo) {
   return { looked, repos };
 }
 
+/**
+ * The repo of this name that our App sees right now, as GitHub spells it, such
+ * as `acme/web`. For whoever is about to send workers there, so one that's
+ * archived is none. GitHub is asked first, and the answer is a clear no when
+ * there's no such repo. When GitHub couldn't be asked, nobody can say, and
+ * the copy isn't enough to send workers by: that's an error too.
+ */
+export async function repoNamed(userId: string, name: string): Promise<string> {
+  const { looked, repos } = await lookFor(userId, name);
+  if (!looked.ok) throw new ToolError(looked.error.code, looked.error.message);
+  const [repo, ...more] = repos.filter(({ isArchived }) => !isArchived);
+  if (!repo || more.length > 0) {
+    const none = `Agent Tools' GitHub App sees no repo ${name} that isn't archived.`;
+    throw missing(looked, new ToolError("not_found", none));
+  }
+  return repo.name;
+}
+
+/** The same by the copy alone, without asking GitHub. Undefined when it has no such repo. */
+export async function knownRepo(
+  userId: string,
+  name: string,
+): Promise<string | undefined> {
+  const repos = (await listRepos(specsOf(userId), "agent")).filter(
+    (repo) =>
+      repo.goneSince === null &&
+      !repo.isArchived &&
+      repo.name.toLowerCase() === name.toLowerCase(),
+  );
+  return repos.length === 1 ? repos[0]?.name : undefined;
+}
+
 /** What the copy of this repo doesn't have, or may not have. */
 function gapIn({ name, problem, readAt, skippedAt }: Folder) {
   if (problem !== null) return `${name}: ${problem}`;

@@ -53,13 +53,15 @@ let repo: KeptRepo;
 async function loadApp() {
   const agents = await import("../apps/mcp/db/agents");
   const { accept } = await import("../apps/mcp/repo-texts/read");
-  const { notAsApproved } = await import("../apps/mcp/repo-texts/for-agents");
+  const { notAsApproved, repoNamed, knownRepo } = await import(
+    "../apps/mcp/repo-texts/for-agents"
+  );
   const connections = await import("../apps/mcp/db/connections");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   return {
     ...{ ...agents, ...connections, accept, callTool },
-    ...{ ownToolboxes, notAsApproved },
+    ...{ ownToolboxes, notAsApproved, repoNamed, knownRepo },
   };
 }
 
@@ -754,6 +756,46 @@ test("whoever starts an agent in a repo hears at once what isn't as the owner ap
   const nothing = { ...all, isSure: false };
   expect(await look("octo/cellar")).toEqual(nothing);
   expect(await look("octo/nowhere")).toEqual(nothing);
+});
+
+test("whoever sends workers to a repo gets it as GitHub spells it, and a clear no for one that our App doesn't see or that's archived", async () => {
+  const recipes = fake.repos.add("octo/recipes");
+  const old = fake.repos.add("octo/old");
+  old.isArchived = true;
+  // GitHub is asked first, so a repo that nobody has looked into yet is found.
+  expect(await app.repoNamed(OWNER, "Octo/Recipes")).toBe("octo/recipes");
+  expect(await app.knownRepo(OWNER, "OCTO/BASEMENT")).toBe("octo/basement");
+  const refusal = (name: string) =>
+    app.repoNamed(OWNER, name).then(
+      () => "It's there.",
+      (error) => `${error.code}: ${error.message}`,
+    );
+  expect(await refusal("octo/nope")).toBe(
+    "not_found: Agent Tools' GitHub App sees no repo octo/nope.",
+  );
+  expect(await refusal("octo/old")).toBe(
+    "not_found: Agent Tools' GitHub App sees no repo octo/old that isn't archived.",
+  );
+  expect(await app.knownRepo(OWNER, "octo/old")).toBeUndefined();
+  expect(await app.knownRepo(OWNER, "octo/nope")).toBeUndefined();
+  // One that our App saw and doesn't see any more is none, for both.
+  recipes.isListed = false;
+  await later();
+  expect(await refusal("octo/recipes")).toBe(
+    "not_found: Agent Tools' GitHub App sees no repo octo/recipes.",
+  );
+  expect(await app.knownRepo(OWNER, "octo/recipes")).toBeUndefined();
+  // When GitHub doesn't answer, nobody can say: not that there's none, and not that the one in the copy is still there.
+  await later();
+  fake.repos.before = down;
+  expect(await refusal("octo/new")).toStartWith("upstream: ");
+  await later();
+  expect(await refusal("octo/basement")).toStartWith("upstream: ");
+  expect(await app.knownRepo(OWNER, "octo/basement")).toBe("octo/basement");
+  // Once it answers again, it's a yes again.
+  fake.repos.before = undefined;
+  await later();
+  expect(await app.repoNamed(OWNER, "octo/basement")).toBe("octo/basement");
 });
 
 test("no copy at all is never the same as no specs", async () => {
