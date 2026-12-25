@@ -226,15 +226,23 @@ test("a spec opens at its address, whatever its file is called, and its buttons 
   repos.clear();
 });
 
-test("the CLI and MCP have the tools for specs, and a changed one says what was approved", async () => {
-  await clients.setUpGithub(createBrowser());
+test("the CLI and MCP have the tools for specs, with only what the owner approved", async () => {
+  const browser = createBrowser();
+  await clients.setUpGithub(browser);
   await database.query("delete from repo_looks; delete from repo_folders");
   const { repos } = stack.github;
   const path = "docs/specs/backups.md";
   const repo = repos.add("octo/basement", { [path]: "# Backups\n\nDaily.\n" });
   const machine = await clients.createSignedInMachine();
-  const listed = await machine.run("specs", "list-specs");
-  const { specs } = JSON.parse(listed.stdout);
+  const listSpecs = async () =>
+    JSON.parse((await machine.run("specs", "list-specs")).stdout);
+  expect(await listSpecs()).toMatchObject({
+    specs: [],
+    note: "1 spec is new in its repo, and the owner hasn't approved it yet.",
+  });
+  await browser.submit("/specs", ">Accept it<");
+  expect(await see("/specs")).not.toContain(">Accept it<");
+  const { specs } = await listSpecs();
   expect(specs).toMatchObject([{ title: "Backups", status: "approved" }]);
 
   repo.push({ [path]: "# Backups\n\nNever.\n" });
@@ -250,8 +258,8 @@ test("the CLI and MCP have the tools for specs, and a changed one says what was 
   expect(told.spec).toMatchObject({
     status: "changed",
     approvedText: "# Backups\n\nDaily.\n",
-    repoText: "# Backups\n\nNever.\n",
   });
+  expect(stdout).not.toContain("Never.");
   const token = await machine.token();
   const { text } = await clients.callMcp(token, "specs_get_spec", input);
   expect(JSON.parse(text)).toEqual(told);
