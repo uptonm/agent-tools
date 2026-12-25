@@ -161,7 +161,7 @@ async function tryEverything(
   }
   if (status["highest access"] !== PICK) {
     throw new Failed(
-      `Something else than ${PICK} was picked in T3 Code. Nothing was started.`,
+      `${status["highest access"]} was picked in T3 Code, and not ${PICK}. Nothing was started.`,
     );
   }
   if (!(await workers.models()).some(({ id }) => id === MODEL)) {

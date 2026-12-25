@@ -226,7 +226,7 @@ test("starts nothing when more or less than Supervised was picked", async () => 
   for (const access of ["read-only", "auto", "full-access"] as const) {
     const { isFine, said } = await run({ access });
     expect(isFine).toBe(false);
-    expect(said.join("\n")).toMatch(/Read only was picked|else than Superv/);
+    expect(said.join("\n")).toMatch(/(Read only|Auto|Full access) was picked/);
     expect(usedFor("t3_thread_launch")).toEqual([]);
     expect(fake.state.sessions.size).toBe(0);
   }
