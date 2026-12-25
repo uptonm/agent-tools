@@ -2,7 +2,7 @@
 
 Today, whatever runs the CLI on a signed-in machine counts as you. This says how the CLI tells you from your agents later. It builds on [Agent identities and permissions](agent-identities.md), and adds no settings, presets or approvals.
 
-**Until this is live, every CLI counts as you, and nothing changes.**
+**Not live yet.** It's step 5 in [the roadmap](../roadmap.md). Until then, every CLI counts as you, and nothing changes.
 
 ## What's true once it exists
 
@@ -16,11 +16,16 @@ Today, whatever runs the CLI on a signed-in machine counts as you. This says how
 
 | Kind | What it means | A call without a name is |
 | --- | --- | --- |
-| **Open** | Agents can read your sign-in. Names are for Activity, and nothing holds. This is today | You |
-| **Guarded** | Agents share your user, but your sign-in isn't in a file | Unnamed, an agent |
-| **Separate** | Each agent has a user or a container of its own, and can't become root | You: nobody else is under your user |
+| **Open** | A sign-in there counts as you, so whatever can read it does too. Names are for Activity, and nothing holds. This is today | You |
+| **Guarded** | No sign-in there counts as you. Yours there counts as Unnamed | Unnamed, an agent |
+| **Separate** | A sign-in there counts as you, each agent has a user or a container of its own and can't become root, and you said so | You: nobody else is under your user |
 
-The CLI checks the kind, and the page shows when. An agent that can become root makes its machine Open, whatever was set up. A new machine starts Guarded. The ones you have stay Open until you change them.
+What you set decides the kind. What an agent's CLI finds when it asks to get in is only shown, with the time, and it can only keep a machine from being Separate.
+
+- **An agent that can become root doesn't make a Guarded machine Open.** Nothing there counts as you, so it still can't act as you. The page says that it can use every sign-in on the machine.
+- **Separate is your word,** about the agents that were there when you said it. It ends when another agent gets in there, and you look again.
+- **A new machine starts Guarded,** unless you pick "Count it as me" when you connect it. The ones you have stay Open until you change them.
+- **While only you are on a machine, Open is no warning.** The word turns yellow with the first agent there.
 
 ## What each way really stops
 
@@ -34,25 +39,28 @@ The CLI checks the kind, and the page shows when. An agent that can become root 
 | **A user of its own** | Reading your sign-in, and other agents' | Root. A file it wrote that you then run | Nothing on a server. A lot on a laptop: it can't work in your folders |
 | **A container** | The same, and your files unless you share them in | A shared folder with your sign-in in it. Access to Docker | Nothing, where it's there already |
 
-Only the last three are walls. The first three only help against mistakes, so the page doesn't count them.
+Only the last three are walls. The first three only help against mistakes, so the page doesn't count them. The local service, Touch ID and the press on your phone aren't built.
 
 ## Your laptop
 
 You and your agents work there under the same user, and nothing on the laptop can fully tell you apart. So it's Guarded:
 
 - Agents say their names and keep to their own settings.
-- You type as always. What Unnamed may do runs at once. For more, the CLI asks for your finger, for that one command.
-- A touch isn't an approval. It's you running your own command, and Activity says "you, by Touch ID".
+- You type as always, and what you type counts as Unnamed. What Unnamed may do runs at once, a tool on Ask waits in Approvals, and a tool that's off is refused. Nothing that you type there says "this is me".
+- For more, you change what Unnamed may do, on the site. To count as yourself there again, you run `agent-tools login` and pick "Count it as me". That's a new sign-in, and the laptop is Open again.
 
 What stays open, and the page says so:
 
-- Agents under your user can use each other's sign-ins. So the page shows the most that any of them may do.
-- A program on the laptop can put up a Touch ID prompt of its own. Don't touch for one you didn't start.
+- Agents under your user can use each other's sign-ins, and Unnamed's. The page names each agent that can use more than its own. It doesn't work out the most that any of them may do.
 - An approval answered in a browser on the same laptop is only as separate as that browser. Only your phone is really apart.
 
 ## Boris
 
-Boris is Separate. You have your user, Claude has its own without `sudo`, and T3 Code has its container. None can read another's sign-in, and you type there as always.
+On Boris itself, only you are signed in. What you run there through your tunnel is you, Claude Code included: your user and your sign-in. It isn't an agent, and it never gets a sign-in of its own. That you can use `sudo` there changes nothing, because nobody looks at your own user. Until an agent runs there, Boris shows Open, which only says that your sign-in there counts as you.
+
+T3 Code runs on a virtual machine of its own on Boris, with its own sign-in. It can't read what's on the host, so for Agent Tools it's another machine.
+
+Claude on Boris, a worker of its own, comes later, with a user of its own and without `sudo`. Then Boris can be Separate: none can read another's sign-in, and you type there as always.
 
 ## Setting it up
 
@@ -60,13 +68,18 @@ One command for each agent on a machine, run where the agent runs:
 
 - **Claude Code:** `agent-tools agent add claude-code`
 - **Codex:** `agent-tools agent add codex`
-- **T3 Code's container on Boris:** `agent-tools agent add t3-code`, inside it
+- **T3 Code, on its virtual machine on Boris:** `agent-tools agent add t3-code`, inside it
 
 Each prints a link. The page shows the agent waiting, with its machine and where it runs. You pick a preset and press Allow.
 
-For an agent that shares your user, the command also adds one line to that app's settings, so that it says its name. Under its own user or in a container, everything is that agent.
+**A call has to say which agent it is.** Each agent's sign-in has a file of its own, next to the machine's.
 
-A machine becomes Guarded with one button on its page. Once on each Mac, `agent-tools me` adds your Touch ID.
+- For Claude Code, the command adds one line to its settings, so that every command it runs names it. For Codex, it prints the lines to add.
+- Anywhere else, such as T3 Code on its own machine, you set `AGENT_TOOLS_AGENT` to the agent's name once where it runs. Then everything there is that agent.
+- A call that names nobody uses the machine's own sign-in. Where there's none, it ends and says how to name itself. It's never taken for the only agent there.
+- A call that names an agent only ever uses that agent's sign-in. If that's missing or broken, the call ends. It never uses the machine's own instead.
+
+A machine becomes Guarded with one button on its page, after a page that says what changes. No button takes that back: a sign-in only ever loses rights.
 
 ## Home Connection
 
@@ -77,11 +90,10 @@ Today it's an ordinary machine sign-in, which could do everything as you. That e
 ## What it needs first
 
 - Nothing but [Agent identities and permissions](agent-identities.md), which is built.
-- Others wait for it: work that starts by itself on a machine, in [Starting work](starting-work.md), and what [Messages](messages.md) can't hold back there.
+- It's step 5 in [the order](../roadmap.md), right after the first full loop. The step after it waits for it: tasks only start without a press once agents on machines have sign-ins of their own. Until it's live, whatever [Starting work](starting-work.md) starts on a machine counts as you there, and [Messages](messages.md) can't hold it back.
 
 ## Not decided yet
 
-- **Whether some of your own commands go to your phone,** such as deleting, instead of asking for a touch. That was meant for tools that always ask, and there are none any more.
-- **Touch ID from our CLI.** It should work on a Mac without a paid Apple account, but nobody has tried it. Until then, your phone does that job.
+- **Touch ID, or a press on your phone, for one command as you on a Guarded machine.** Neither is built. Touch ID should work on a Mac without a paid Apple account, but nobody has tried it. Until one of them exists, what's too much for Unnamed is changed on the site.
 - **Whether the CLI looks at which program started it,** to name an agent that forgot to.
 - **Windows,** and a laptop you reach from elsewhere: no finger there, so your phone.
