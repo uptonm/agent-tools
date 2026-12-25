@@ -13,11 +13,11 @@
 
 The first call that names a run, from an agent that signed in with the CLI on a machine, saves that agent in the run's row. In one step, and only while the row has none.
 
-| Who names the run | What happens |
-| --- | --- |
-| The run's agent | Taken |
-| The owner's own CLI | Taken, as today. It has no limits, and it never becomes the run's agent |
-| Any other agent | Refused with the words for a run that doesn't exist, so nobody can try IDs |
+| Who names the run                                     | What happens                                                                       |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The run's agent                                       | Taken                                                                              |
+| The owner's own CLI                                   | Taken, as today. It has no limits, and it never becomes the run's agent            |
+| Any other agent                                       | Refused with the words for a run that doesn't exist, so nobody can try IDs         |
 | An agent that signed in at Clerk, such as a connector | Refused as today, with the advice to use the CLI. It never becomes the run's agent |
 
 - **A reader may only report.** `tasks_add_task` with a reader's run is refused in `addTask` itself. Today nothing stops that. No preset decides it.
