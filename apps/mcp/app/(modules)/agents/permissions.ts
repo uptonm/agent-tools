@@ -138,15 +138,3 @@ export const itemsOf = (entries: readonly Entry[]): PermissionItem[] => [
       .flatMap(itemsFor),
   ),
 ];
-
-/** Identifies the saved API permissions that were shown with this preset. */
-export function apiPresetSnapshot(
-  permissions: import("../../../access/permissions").Permissions,
-): string {
-  const { groups, tools, toolVersions } = permissions;
-  return JSON.stringify([
-    [...(groups ?? [])].sort(),
-    [...tools].filter(([name]) => name.includes("_api_")).sort(),
-    [...(toolVersions ?? [])].sort(),
-  ]);
-}

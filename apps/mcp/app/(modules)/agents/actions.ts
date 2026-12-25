@@ -19,7 +19,8 @@ import { addPreset, findPreset } from "../../../db/presets";
 import { lookSoon } from "../../../queue/look";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 import { isOwn } from "../../../toolboxes";
-import { apiPresetSnapshot, readChanges, readToolList } from "./permissions";
+import { apiPresetSnapshot } from "./api-preset";
+import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("id"));

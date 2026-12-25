@@ -8,13 +8,13 @@ import { OneOf } from "../../../design/one-of";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { allow, disconnect } from "./actions";
+import { apiPresetSnapshot } from "./api-preset";
 import {
   ChoosePermissions,
   PermissionInputs,
   usePermissions,
 } from "./choose-permissions";
 import { Legend, type PermissionItem } from "./permission-rows";
-import { apiPresetSnapshot } from "./permissions";
 import { PresetCards } from "./preset-cards";
 import { bringBack } from "./presets/actions";
 import { Section, Sections } from "./sections";
