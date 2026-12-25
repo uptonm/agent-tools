@@ -14,11 +14,13 @@ A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`
 
 ## Track the work
 
+**No work starts without an issue.** Whoever starts, finishes, finds or postpones something tells the thread that keeps Linear right then: [CONTRIBUTING.md](CONTRIBUTING.md#everything-is-tracked-in-linear) says how.
+
 Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose names start with **Agent Tools:**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
 
 - **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
 - **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
-- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in the pull request.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues and keeps them right. Everybody else names their issue, such as `UPT-83`, in the pull request.
 - **Mike reviews what has landed.** `UPT-150` links to every pull request from 75 on. After each merge, the lead adds the new one with `agent-tools linear attach-link`.
 - **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
 
