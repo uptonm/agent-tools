@@ -204,15 +204,15 @@ const client = {
 };
 
 /** Goes to Spotify's page and approves there. Returns the code. */
-function approve(): string {
+async function approve(): Promise<string> {
   const ask = { state: "state", challenge: "challenge" };
-  const page = connection.signInPage(client, ask);
+  const page = await connection.signInPage(client, ask);
   expect(page).not.toContain(FAKE_SPOTIFY_APP.clientSecret);
   return approveSpotify(new URL(page)).code ?? "";
 }
 
 test("signing in, refreshing and ending it", async () => {
-  const code = approve();
+  const code = await approve();
   const answer = { code, issuer: undefined, verifier: "" };
   expect(await connection.exchange(client, answer)).toEqual({
     accessToken: FAKE_ACCESS_TOKEN,
@@ -236,7 +236,7 @@ test("signing in, refreshing and ending it", async () => {
 });
 
 test("another service's answer is refused, and its code not sent on", async () => {
-  const code = approve();
+  const code = await approve();
   const issuer = "https://accounts.spotify.com.example.com";
   await expect(
     connection.exchange(client, { code, issuer, verifier: "" }),

@@ -207,6 +207,60 @@ test("signing in needs the state this browser got, and gives tools only an acces
   expect(service.state.asked).toEqual({ token: 1, refresh: 0, revoke: 0 });
 });
 
+/** Like T3 Code: before there's a page to open, it has to be asked for something. */
+function asksFirst(connector: Connector, asking: () => Promise<void>) {
+  const { connection } = connector;
+  if (connection?.kind !== "oauth") throw new Error("It has no OAuth.");
+  const signInPage: typeof connection.signInPage = async (client, ask) => {
+    await asking();
+    return connection.signInPage(client, ask);
+  };
+  return { ...connector, connection: { ...connection, signInPage } };
+}
+
+test("a service that is asked before its page opens keeps nothing when that fails", async () => {
+  setCloudApp(service.app);
+  const fails = asksFirst(cloud, async () => {
+    throw new ToolError("upstream", "Example didn't answer.");
+  });
+  expect(await errorOf(app.oauth.start(USER, fails))).toBe(
+    "upstream: Example didn't answer.",
+  );
+  expect(cookies.size).toBe(0);
+
+  await connect(asksFirst(cloud, () => Bun.sleep(5)));
+  expect(await read(cloud)).toHaveProperty("accessToken");
+
+  // Nor does a failure touch what this browser is in the middle of.
+  const { page, state } = await startAt(cloud);
+  await errorOf(app.oauth.start(USER, fails));
+  const code = service.approve(page);
+  await app.oauth.finish(USER, cloud, new URLSearchParams({ code, state }));
+  expect(cookies.size).toBe(0);
+});
+
+test("only the last press counts, and its answer can't be mixed with an earlier one's", async () => {
+  setCloudApp(service.app);
+  const first = await startAt(cloud);
+  const second = await startAt(cloud);
+  expect(first.state).not.toBe(second.state);
+  const { state } = first;
+  const code = service.approve(first.page);
+  const early = new URLSearchParams({ code, state });
+  expect(await errorOf(app.oauth.finish(USER, cloud, early))).toStartWith(
+    "unauthorized: This sign-in was not started here",
+  );
+  expect(service.state.asked.token).toBe(0);
+
+  // The code of the first with the state of the second: its verifier doesn't fit.
+  const third = await startAt(cloud);
+  const mixed = new URLSearchParams({ code, state: third.state });
+  expect(await errorOf(app.oauth.finish(USER, cloud, mixed))).toBe(
+    "unauthorized: Connect Example again.",
+  );
+  expect(await countConnections()).toBe(0);
+});
+
 test("a key from before the button works until the user connects", async () => {
   await saveField("linear", "apiKey", "old-key");
   await saveField("linear", "team", "ENG");
