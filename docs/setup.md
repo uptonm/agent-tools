@@ -263,7 +263,7 @@ The tools act as a GitHub App of their own, never as you: what they write, GitHu
 
 **Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. Pick **Only select repositories**, and only the ones that Agent Tools should work with. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
 
-**To add a repo or take one away later,** open https://github.com/settings/installations and select **Configure** next to the App. Under **Repository access**, change the list, then select **Save**. GitHub enforces that list for every tool at once, so Agent Tools has none of its own. Two things to know:
+**To add a repo or take one away later,** open https://github.com/settings/installations and select **Configure** next to the App. Under **Repository access**, change the list, then select **Save**. GitHub enforces that list for every tool at once. Two things to know:
 
 - **A new repo isn't on it by itself.** Until you add it, Agent Tools doesn't see it.
 - **Keep `uptonm/agent-tools` on it.** The site gets the CLI's releases from there, for `agent-tools upgrade` and for install commands.
