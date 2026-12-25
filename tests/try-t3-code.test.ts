@@ -136,19 +136,52 @@ test("starts nothing when more or less than Supervised was picked", async () => 
   }
 });
 
+test("notices when T3 Code gives a thread Full access, and stops that one", async () => {
+  fake.state.instead = (_, { headers }) => {
+    if (headers.get("t3-mode-limit") === "full-access/default") {
+      for (const session of fake.state.sessions.values()) {
+        session.access = "full-access";
+      }
+    }
+    return undefined;
+  };
+  const { isFine, said } = await run();
+  expect(isFine).toBe(false);
+  expect(said.slice(-2)).toEqual([
+    "Failed: T3 Code gave a thread more than this sign-in may do.",
+    ENDED,
+  ]);
+  expect(newThreads()).toHaveLength(1);
+  expect(newThreads()[0]).toMatchObject({
+    ...{ level: "full-access", status: "interrupted" },
+  });
+  expect(fake.state.sessions.size).toBe(0);
+});
+
 test("waits for the right address, and never repeats a wrong one", async () => {
-  const forged = (back: URL) => {
+  const changed = (back: URL, change: (url: URL) => void) => {
     const url = new URL(back);
-    url.searchParams.set("state", "another");
+    change(url);
     return url.href;
   };
   const { isFine, said } = await run({
-    first: (back) => ["", "https://example.com/?code=1", forged(back)],
+    first: (back) => [
+      "",
+      "https://example.com/?code=1",
+      changed(back, (url) => url.searchParams.set("state", "another")),
+      // All of it is right, but for where it came to.
+      changed(back, (url) => {
+        url.port = "1";
+      }),
+      changed(back, (url) => {
+        url.pathname = "/another";
+      }),
+    ],
   });
   expect(isFine).toBe(true);
-  expect(said.slice(0, 3)).toEqual(
+  expect(said.slice(0, 5)).toEqual(
     Array.from(
-      { length: 3 },
+      { length: 5 },
       () =>
         "That's another address. Send the one of the page that doesn't load.",
     ),
