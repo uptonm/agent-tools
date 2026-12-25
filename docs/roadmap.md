@@ -36,18 +36,18 @@ flowchart LR
 
 The queue builds most of this. So the question for each part is: does the queue need it to build the rest? Only then it's built by hand.
 
-**Notify is live** since December 24, 2026: a notification when an approval waits.
+**Notify is live** since December 24, 2026: a notification when an approval waits. **Messages to him** are live since December 25.
 
 ### By hand, in this order
 
-|     | Part                                  | What Mike can do then                                                                                         | Spec                                                           |
-| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 1   | **Messages** to him                   | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
-| 2   | The thin **Queue,** and **Specs**     | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
-| 3   | A real try with T3 Code               | Signs in there once                                                                                           | [starting work](specs/starting-work.md)                        |
-| 4   | **The first full loop,** with a press | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
-| 5   | **Identity,** and a security check    | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
-| 6   | The press goes away                   | Says yes to a plan, and its tasks start by themselves                                                         | [tasks](specs/tasks.md)                                        |
+|     | Part                                | What Mike can do then                                                                                         | Spec                                                           |
+| --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | **Messages** to him                 | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
+| 2   | The thin **Queue,** and **Specs**   | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
+| 3   | A real try with T3 Code             | Signs in there once                                                                                           | [starting work](specs/starting-work.md)                        |
+| 4   | **The first full loop**             | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 5   | **Identity,** and a security check  | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
+| 6   | The queue runs without him watching | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
 
 After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 
@@ -86,5 +86,5 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
 
 ## To decide when we get there
 
-- **Plans.** `home` has `docs/plans/`, where a plan is "a change that makes a spec true". That's what an epic is here. Does the plan stay a file that the epic links to, or does the epic replace it?
+- **Plans.** `home` has `docs/plans/`, where a plan is "a change that makes a spec true". For the queue, a plan is a project in Linear that he picked. Does the file stay, with the project linking to it, or does the project replace it?
 - **The Hermes board on Boris.** In August 2026 it already had claims, tries and a dispatcher (`docs/specs/003-WORK-TRACKING.md` in `home`). Does Tasks replace it, use it, or leave it alone?

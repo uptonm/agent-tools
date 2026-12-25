@@ -29,8 +29,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **When a model is out of usage, the next one in his order takes over.** When all are out, the queue goes on at the first reset. This replaced "Agent Tools never switches by itself". Never several accounts of one provider.
 - **An idea is a task that isn't ready to be built.** "I would view that as a roadmap item that is not ready to be built yet. … maybe we should have a task type that is that. It's like an idea." It's a label in Linear, in Backlog. It becomes work when he has talked it through, the spec says it, and he said yes.
 - **The queue never starts an idea,** also when somebody marks it as ready by mistake. That's one check in `queue`, and the only code for it. Claude's pick.
-- **He hears about it when the queue runs low,** as a Task, because he's the one who can fill it. It may name the ideas, so he can pick one to talk through, but only if that costs nothing extra. Claude's picks.
-- **His yes to a plan is the only one.** Once agents on machines have their own sign-ins and T3 Code's machine is checked, its tasks start by themselves, in Linear's order. Until then, one press starts a plan.
+- **He hears about it when the queue runs low,** because he's the one who can fill it. It's a plain notification that opens Tasks, once, until the queue has been filled again. Claude's pick. This replaced a Task in Approvals, because there's nothing to press.
+- **His yes to a plan is the only one.** He gives it in Approvals, on "Start this plan?", for the exact text of each task. Then its tasks start by themselves, in Linear's order. That stays, also once agents on machines have their own sign-ins and T3 Code's machine is checked. Until both are done, the queue only gets small plans that he watches. Claude's pick.
 - **When T3 Code was off, a schedule's missed times become one run.** Claude's pick.
 
 ### T3 Bridge

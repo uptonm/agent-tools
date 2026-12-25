@@ -82,7 +82,7 @@ A report, a picture, a page, a table or a video. An agent hands it over and gets
 - **Only you keep things,** with one button. Keep what you'd look for again.
 - Keep holds the version you're looking at, and no agent can change or remove it. A newer one has its own 30 days.
 - What a spec needs, such as its pictures, belongs in the repo.
-- A plan doesn't belong here. For new work, an epic's text is the plan, as [Tasks](tasks.md) says.
+- A plan doesn't belong here. For new work, the plan is a project in Linear, as [Tasks](tasks.md) says.
 
 ### It costs nothing extra
 
@@ -116,7 +116,7 @@ So everything it needs has to be in the file. The bar around it is always ours, 
 ## What it needs first
 
 - GitHub, connected, with the right to write for the repos that have specs.
-- Approvals that can hold what has no clock, and a Deny that takes a sentence. Gates in [Tasks](tasks.md) need the same.
+- Approvals that can hold what has no clock, and a Deny that takes a sentence.
 - A Blob store on your Vercel account. That's one press, and nothing to sign up for.
 
 ## Known
@@ -125,5 +125,5 @@ So everything it needs has to be in the file. The bar around it is always ours, 
 
 ## Not decided yet
 
-- Whether an artifact on an open task or epic waits until that's done before it goes. It would let the 6.2 GB grow.
+- Whether an artifact on an open task waits until that's done before it goes. It would let the 6.2 GB grow.
 - Where a file is while it waits in line. In our own storage, it already costs what the limit is there for.
