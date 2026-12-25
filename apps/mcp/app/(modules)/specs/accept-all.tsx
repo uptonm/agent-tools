@@ -3,29 +3,34 @@
 import { InlineAlert } from "@agent-tools/design-kit";
 import { useActionState } from "react";
 import { SubmitButton } from "../../../design/submit-button";
-import type { FirstOnes } from "../../../repo-texts/read";
+import type { Seen } from "../../../repo-texts/waiting";
 import { count } from "../../../texts/hidden";
 import { acceptAll } from "./actions";
 import styles from "./page.module.css";
 import { useIsSettled } from "./settled";
 
 /**
- * On top of the list, for what a repo had when it was read for the first time.
- * When some of it wasn't accepted, this stays to say so.
+ * On top of the list, for all that waits in a repo. When some of it wasn't
+ * accepted, this stays to say so.
  */
 export function AcceptAll({
   repo,
   seen,
-  unreadable,
-}: FirstOnes & { repo: string }) {
-  const all = seen.map(({ blob, place }) => `${blob} ${place}`);
+  others,
+}: {
+  repo: string;
+  seen: readonly Seen[];
+  /** How many more wait, and have to be opened. */
+  others: number;
+}) {
+  const all = seen.map(({ blob, place }) => `${blob ?? ""} ${place}`);
   const isSettled = useIsSettled(all.join("\n"));
   const [{ problem }, accept] = useActionState(acceptAll, {});
   const many = all.length;
   if (many === 0) {
     return problem && <InlineAlert tone="warning">{problem}</InlineAlert>;
   }
-  const [wait, them] = many === 1 ? ["waits", "it"] : ["wait", "them"];
+  const [wait, one] = many === 1 ? ["waits", "it"] : ["wait", "one"];
   return (
     <InlineAlert
       tone="info"
@@ -47,9 +52,10 @@ export function AcceptAll({
       }
     >
       <p className={styles.one}>
-        Agents get {them} once you accept {them}.
-        {unreadable > 0 &&
-          ` ${unreadable} more can't be shown here, so ${unreadable === 1 ? "it" : "they"} can't be accepted.`}
+        Open {one} in the list below to see what's different. Agents go by what
+        you accept.
+        {others > 0 &&
+          ` ${others} more ${others === 1 ? "isn't" : "aren't"} in this press, and the list says why.`}
       </p>
       {problem && <p className={styles.one}>{problem}</p>}
     </InlineAlert>

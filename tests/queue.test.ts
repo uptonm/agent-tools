@@ -1192,6 +1192,17 @@ test("a worker adds a task to the plan of its own run, and it starts by itself",
     ...{ run: run.id, title: "Lost on the way", description: "Somewhere." },
   });
   expect(lost.ok).toBe(false);
+  // When Linear refuses it, such as in a full workspace, the worker hears where to write it instead.
+  const full = "You've exceeded the free issue limit for this workspace.";
+  during = {
+    CreateIssue: () =>
+      Response.json({ data: null, errors: [{ message: full }] }),
+  };
+  const refused = await call(ADD, {
+    ...{ run: run.id, title: "No room", description: "Somewhere." },
+  });
+  expect(JSON.stringify(refused)).toContain(`Linear: ${full} Write it into`);
+  expect(JSON.stringify(refused)).toContain("description of your pull request");
   during = {};
   await app.saveSettings(OWNER, { workers: 5 });
   await look();

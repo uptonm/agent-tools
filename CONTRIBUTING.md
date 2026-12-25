@@ -19,6 +19,8 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
+**Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own closed issues that are older than two weeks and in no plan that runs. Each can be brought back. It never touches another project's.
+
 **Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
 
 ## When something needs Mike
@@ -78,6 +80,8 @@ By hand works too: fill in the template. Leave nothing empty.
 The command builds both versions: the commit that the branch started from, and the branch. Each runs on its own with the tests' fakes, the same made-up data and the same time, and without a network or your settings. So nothing of anybody's own is ever in a picture.
 
 A page is only shown if somebody could see a difference. The text says how many were compared, and names each that couldn't be. If a page doesn't open in the new version, the command stops and says what's there instead.
+
+**To click through that site yourself,** commit and run `bun run sample`. It prints an address that signs you in, and it stops after 30 minutes or with Ctrl+C.
 
 **Add a page:** a new page needs a line in [`pages.ts`](scripts/pull-request/pictures/pages.ts), and a test fails without one. If it shows something new, add made-up data for it in [`data.ts`](scripts/pull-request/sample/data.ts). When that data doesn't fit a table any more, the text says so.
 

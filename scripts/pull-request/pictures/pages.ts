@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { ASSISTANT, CODER, FORMER, NEWCOMER } from "../sample/data";
-import type { State } from "../sample/start";
+import type { State } from "../sample/states";
 
 /** Every page that's compared. A new page of the app gets a line here, and a test says so if it doesn't. */
 export interface PagePlan {

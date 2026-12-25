@@ -4,7 +4,7 @@ import { connectors } from "@agent-tools/catalog";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildCli } from "./cli-binary";
-import { OWNER } from "./fake-clerk";
+import { OWNER, type SessionOptions } from "./fake-clerk";
 import { PERMISSIONS } from "./fake-github-server";
 import { approve } from "./fake-linear-sign-in";
 import type { LocalStack } from "./local-stack";
@@ -193,9 +193,15 @@ export async function createClients(stack: LocalStack, repo?: string) {
   }
 
   /** A browser without JavaScript, signed in to Clerk as `userId`, for this app unless `site` says otherwise. */
-  function createBrowser(userId?: string, site?: string | null) {
+  function createBrowser(
+    userId?: string,
+    site?: string | null,
+    session?: SessionOptions,
+  ) {
     const cookies = new Map(
-      (userId ? stack.clerk.sessionCookies(userId, site) : []).map(splitCookie),
+      (userId ? stack.clerk.sessionCookies(userId, site, session) : []).map(
+        splitCookie,
+      ),
     );
     async function open(
       path: string,

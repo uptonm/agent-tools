@@ -17,7 +17,8 @@
     "build:kit": "bun packages/design-kit/build.ts",
     "local": "bun run build:cli && bun tests/local-stack.ts",
     "parity": "bun scripts/parity.ts",
-    "pull-request": "bun scripts/pull-request/index.ts"
+    "pull-request": "bun scripts/pull-request/index.ts",
+    "sample": "bun scripts/pull-request/sample/open.ts"
   },
   "devDependencies": {
     "@agent-tools/catalog": "workspace:*",
