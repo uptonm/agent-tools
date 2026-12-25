@@ -105,5 +105,6 @@
     "decisions/kind",
     "packages/linear",
     "toolboxes"
-  ]
+  ],
+  "workers": []
 }
