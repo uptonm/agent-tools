@@ -6,6 +6,7 @@ import {
   type Looked,
   type MachineKind,
   mayShareContainer,
+  speaksAgainstSeparate,
   waysOutOf,
 } from "../../../sign-ins/kind";
 
@@ -19,8 +20,8 @@ export interface AgentOn extends Looked {
   /** What it says about where it runs: see `AgentPlace`. */
   readonly returnsTo: string;
   readonly lastSeenAt: Date | null;
-  /** The sign-in of the owner's that its CLI could read, while that one works. */
-  readonly reads: OwnSignIn | undefined;
+  /** The sign-ins of the owner's that its CLI could read, and only those that work. */
+  readonly reads: readonly OwnSignIn[];
 }
 
 /**
@@ -37,6 +38,8 @@ export interface OnMachine {
   readonly homeConnection: readonly OwnSignIn[];
   readonly agents: readonly AgentOn[];
   readonly kind: MachineKind;
+  /** Whether what the agents' CLIs found speaks against calling it separate. */
+  readonly speaksAgainstSeparate: boolean;
   /** When anybody there last called. Null when nobody has. */
   readonly lastSeenAt: Date | null;
 }
@@ -63,7 +66,9 @@ export async function listOnMachines(userId: string): Promise<{
     const agent = agents.find(({ id }) => id === signIn.agentId);
     // One that's out has no sign-in. A row that's left from the version before doesn't count.
     if (!agent || agent.disconnectedAt) return [];
-    const reads = working.find(({ id }) => id === signIn.readMachineId);
+    const reads = working.filter(({ id }) =>
+      signIn.readMachineIds.includes(id),
+    );
     return [
       {
         on: signIn.machineName,
@@ -76,7 +81,7 @@ export async function listOnMachines(userId: string): Promise<{
         inContainer: signIn.inContainer,
         rootBy: signIn.rootBy,
         reads,
-        readsOwners: reads !== undefined,
+        readsOwners: reads.length > 0,
       },
     ];
   });
@@ -97,7 +102,9 @@ export async function listOnMachines(userId: string): Promise<{
       yours: all.filter(({ isHomeConnection }) => !isHomeConnection),
       homeConnection: all.filter(({ isHomeConnection }) => isHomeConnection),
       agents: there,
-      kind: kindOf(there),
+      // The owner can't say yet that a machine is separate. That comes with "Guarded".
+      kind: kindOf(there, false),
+      speaksAgainstSeparate: speaksAgainstSeparate(there),
       lastSeenAt: latest(
         [...all, ...there].map(({ lastSeenAt }) => lastSeenAt),
       ),

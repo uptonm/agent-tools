@@ -65,8 +65,8 @@ export const machineRequests = pgTable(
     runsAs: text("runs_as"),
     inContainer: boolean("in_container"),
     rootBy: text("root_by").$type<RootBy>(),
-    /** Of a sign-in of the owner's that it could read there. */
-    readsTokenHash: text("reads_token_hash"),
+    /** Of the sign-ins that it could read there. Which of them are the owner's and work is looked up, never taken from here. */
+    readsTokenHashes: text("reads_token_hashes").array(),
   },
   (table) => [
     index().on(table.network, table.createdAt),

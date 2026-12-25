@@ -1,5 +1,5 @@
 {
-  "id": "dbc94058-f3bf-4cbd-98dd-f4541ac3e54e",
+  "id": "de8c6e63-3a59-4e48-b522-54cd910d6006",
   "prevId": "0d032595-aae6-4c3d-a6c0-24d3ddbd6d38",
   "version": "7",
   "dialect": "postgresql",
@@ -1316,9 +1316,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reads_token_hash": {
-          "name": "reads_token_hash",
-          "type": "text",
+        "reads_token_hashes": {
+          "name": "reads_token_hashes",
+          "type": "text[]",
           "primaryKey": false,
           "notNull": false
         }
@@ -1666,11 +1666,12 @@
           "primaryKey": false,
           "notNull": false
         },
-        "read_machine_id": {
-          "name": "read_machine_id",
-          "type": "uuid",
+        "read_machine_ids": {
+          "name": "read_machine_ids",
+          "type": "uuid[]",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'{}'::uuid[]"
         },
         "checked_at": {
           "name": "checked_at",
@@ -1695,15 +1696,6 @@
           "columnsFrom": ["agent_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "agent_sign_ins_read_machine_id_machines_id_fk": {
-          "name": "agent_sign_ins_read_machine_id_machines_id_fk",
-          "tableFrom": "agent_sign_ins",
-          "tableTo": "machines",
-          "columnsFrom": ["read_machine_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },

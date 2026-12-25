@@ -33,6 +33,31 @@ export function takeNamedAgent(argv: string[]): string[] {
   return isOne ? argv.slice(1) : rest;
 }
 
+const isFlag = (word: string) => word === FLAG || word.startsWith(`${FLAG}=`);
+
+/**
+ * Ends a command that has `--as` anywhere but the front, before anything is
+ * sent. There it would name nobody, and the call would go out with whatever
+ * sign-in is saved, such as the owner's. `words` is what's left once
+ * `takeNamedAgent` took the front.
+ */
+export function refuseLateName(words: readonly string[]): void {
+  const at = words.findIndex(isFlag);
+  const flag = words[at];
+  if (flag === undefined) return;
+  const isOne = flag !== FLAG;
+  const { data: name = "<name>" } = agentNameSchema.safeParse(
+    isOne ? flag.slice(FLAG.length + 1) : words[at + 1],
+  );
+  const rest = words.filter(
+    (_, index) => index !== at && (isOne || index !== at + 1),
+  );
+  throw new ToolError(
+    "invalid_input",
+    `${FLAG} goes before the command: agent-tools ${[FLAG, name, ...rest].join(" ")}\nNothing was sent.`,
+  );
+}
+
 /** Undefined when the call names nobody. */
 export function namedAgent(): string | undefined {
   if (asked) return asked;

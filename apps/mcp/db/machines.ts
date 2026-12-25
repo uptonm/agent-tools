@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "./client";
 import { hashOf } from "./hash";
 import { machines } from "./schema/machines";
@@ -23,26 +23,27 @@ export async function findMachine(token: string) {
 }
 
 /**
- * The owner's machine whose token has this hash, while it works. For a sign-in
- * that an agent says it can read: one that's somebody else's, or signed out,
- * is nothing that it could act as this owner with.
+ * The owner's machines whose tokens have these hashes, while they work. For
+ * the sign-ins that an agent says it can read: one that's somebody else's, or
+ * signed out, is nothing that it could act as this owner with.
  */
 export async function findWorking(
   database: Pick<ReturnType<typeof db>, "select">,
   userId: string,
-  tokenHash: string,
-): Promise<string | undefined> {
-  const [machine] = await database
-    .select({ id: machines.id })
+  tokenHashes: readonly string[],
+): Promise<{ id: string; name: string }[]> {
+  if (tokenHashes.length === 0) return [];
+  return database
+    .select({ id: machines.id, name: machines.name })
     .from(machines)
     .where(
       and(
-        eq(machines.tokenHash, tokenHash),
+        inArray(machines.tokenHash, [...tokenHashes]),
         eq(machines.userId, userId),
         isNull(machines.revokedAt),
       ),
-    );
-  return machine?.id;
+    )
+    .orderBy(machines.createdAt, machines.id);
 }
 
 /** From now on, its sign-in is only good for Home Connection. Another sign-in on the same machine isn't touched. */

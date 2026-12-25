@@ -6,9 +6,9 @@ import type { RootBy } from "@agent-tools/internal";
  * anybody may do. "Guarded" comes with the laptop, and isn't here yet.
  */
 export type MachineKind =
-  /** Agents there can read the owner's sign-in or each other's, or nobody has looked. Every machine starts like this. */
+  /** What uses the owner's sign-in there counts as the owner. Every machine is this until the owner says otherwise. */
   | "open"
-  /** Every agent there has a user or a container of its own, and none could become root when its CLI looked. */
+  /** The owner said that every agent there has a user or a container of its own, and no agent's CLI found anything against that. */
   | "separate";
 
 /**
@@ -49,18 +49,26 @@ export const waysOutOf = <Agent extends Looked>(
 });
 
 /**
- * The agents of one machine that are still in. One that found a way out makes
- * the whole machine open. So does a machine with no agent of its own: whatever
- * runs there is the owner. What an agent says can so only make its machine's
- * kind worse: one more agent never turns an open machine into a separate one.
+ * Whether what the CLIs of a machine's agents found speaks against calling it
+ * separate: one of those that are still in found a way out. With no agent
+ * there, nothing was found, so nothing speaks against it.
  */
-export function kindOf(agents: readonly Looked[]): MachineKind {
-  const isApart = (agent: Looked) => {
+export const speaksAgainstSeparate = (agents: readonly Looked[]): boolean =>
+  agents.some((agent) => {
     const { rootBy, readsOwners, sharesUserWith } = waysOutOf(agent, agents);
-    return rootBy === null && !readsOwners && sharesUserWith.length === 0;
-  };
-  return agents.length > 0 && agents.every(isApart) ? "separate" : "open";
-}
+    return rootBy !== null || readsOwners || sharesUserWith.length > 0;
+  });
+
+/**
+ * A machine is separate only when its owner said so, and only while nothing
+ * that was found speaks against it. What an agent says about itself never
+ * makes a machine separate: it can only make it open again.
+ */
+export const kindOf = (
+  agents: readonly Looked[],
+  ownerSaysSeparate: boolean,
+): MachineKind =>
+  ownerSaysSeparate && !speaksAgainstSeparate(agents) ? "separate" : "open";
 
 /** What the page says instead of guessing: both say they're in a container, as the same user. If it's one container, they can read each other's sign-in. */
 export const mayShareContainer = (one: Looked, other: Looked) =>

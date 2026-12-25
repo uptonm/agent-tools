@@ -392,15 +392,13 @@ export async function allowSignIn(
   replaces: string | null,
   permissions: Permissions,
 ): Promise<{ agentId: string; emptied: OneRequest[] } | "changed"> {
-  const { readsTokenHash, ...claims } = asked;
+  const { readsTokenHashes, ...claims } = asked;
   const there = await holdNamed(transaction, userId, asked);
   if ((there ?? null) !== replaces) return "changed";
   // Also when the version before this one disconnected it already, and left its sign-in.
   const emptied = there ? await disconnectIn(transaction, userId, there) : [];
   // Only a sign-in of this owner's that still works. Anything else that it names is nobody's.
-  const reads = readsTokenHash
-    ? await findWorking(transaction, userId, readsTokenHash)
-    : undefined;
+  const reads = await findWorking(transaction, userId, readsTokenHashes);
   const agentId = await letInFromCli(
     transaction,
     userId,
@@ -411,7 +409,7 @@ export async function allowSignIn(
     agentId,
     userId,
     ...claims,
-    readMachineId: reads ?? null,
+    readMachineIds: reads.map(({ id }) => id),
   });
   return { agentId, emptied };
 }

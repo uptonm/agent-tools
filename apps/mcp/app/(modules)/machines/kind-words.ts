@@ -6,16 +6,16 @@ export const KIND: Record<
   MachineKind,
   { label: string; tone: BadgeProps["tone"]; means: string }
 > = {
-  separate: {
-    label: "Separate",
-    tone: "success",
-    means:
-      "Each agent there says it has a user or a container of its own, and its CLI found no way to your sign-in.",
-  },
   open: {
     label: "Open",
     tone: "warning",
     means:
-      "Everything there counts as you, or its agents aren't kept apart from you.",
+      "Whatever uses your sign-in there counts as you, and nothing says that its agents are kept apart. Every machine is Open for now.",
+  },
+  separate: {
+    label: "Separate",
+    tone: "success",
+    means:
+      "Each agent there has a user or a container of its own, and none can become root. Only you can call a machine that, and you can't yet. An agent's word is never enough.",
   },
 };

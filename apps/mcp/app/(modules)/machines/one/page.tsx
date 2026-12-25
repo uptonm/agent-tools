@@ -56,12 +56,10 @@ export default async function Machine({
 }) {
   const userId = await requireOwner();
   const { name, after } = await searchParams;
-  const { machines, revoked } = await listOnMachines(userId);
+  // Any name has a page. One that only agents named is unknown again once the last of them is out, and the owner lands here then.
+  if (typeof name !== "string" || name === "") notFound();
+  const { machines } = await listOnMachines(userId);
   const machine = machines.find((each) => each.name === name);
-  const isKnown = revoked.some((each) => each.name === name);
-  // After "Sign out everything", a machine that only agents named is no longer known.
-  const isOver = isKnown || after === "everything";
-  if (typeof name !== "string" || !(machine || isOver)) notFound();
   const parents = [{ label: "Machines", href: "/machines", icon: "laptop" }];
   return (
     <>
@@ -145,8 +143,9 @@ function On({
   );
 }
 
-/** The word for how far apart its agents are, why, and who found that out and when. */
-function Kind({ machine: { name, agents, kind } }: { machine: OnMachine }) {
+/** The word for how far apart its agents are, what their CLIs found, and when. */
+function Kind({ machine }: { machine: OnMachine }) {
+  const { name, agents, kind, speaksAgainstSeparate } = machine;
   const { label, tone } = KIND[kind];
   const oldest = agents.reduce<Date | undefined>(
     (first, { checkedAt }) => (first && first < checkedAt ? first : checkedAt),
@@ -162,23 +161,21 @@ function Kind({ machine: { name, agents, kind } }: { machine: OnMachine }) {
           . Root reads every sign-in on a machine.
         </li>
       )),
-    ...agents.map(
-      (agent) =>
-        agent.reads && (
-          <li key={`reads ${agent.id}`}>
-            The CLI of <Name text={agent.name} /> could read a sign-in of yours,{" "}
-            {agoAfter(agent.checkedAt)}: the one from{" "}
-            {dayOf(agent.reads.createdAt)}
-            {agent.reads.name !== name && (
-              <>
-                {" "}
-                on <Name text={agent.reads.name} />
-              </>
-            )}
-            . While that one works, this agent could act as you. To change that,
-            revoke it.
-          </li>
-        ),
+    ...agents.flatMap((agent) =>
+      agent.reads.map((read) => (
+        <li key={`reads ${agent.id} ${read.id}`}>
+          The CLI of <Name text={agent.name} /> could read a sign-in of yours,{" "}
+          {agoAfter(agent.checkedAt)}: the one from {dayOf(read.createdAt)}
+          {read.name !== name && (
+            <>
+              {" "}
+              on <Name text={read.name} />
+            </>
+          )}
+          . While that one works, this agent could act as you. To change that,
+          revoke it.
+        </li>
+      )),
     ),
     ...pairsUnderOneUser(agents).map(([one, other]) => (
       <li key={`user ${one.id} ${other.id}`}>
@@ -205,7 +202,7 @@ function Kind({ machine: { name, agents, kind } }: { machine: OnMachine }) {
             for a sign-in of its own there.
           </p>
         )}
-        {agents.length > 0 && kind === "open" && (
+        {speaksAgainstSeparate && (
           <>
             <p>
               The agents here aren't kept apart. So what you picked for them
@@ -214,12 +211,19 @@ function Kind({ machine: { name, agents, kind } }: { machine: OnMachine }) {
             <ul>{reasons}</ul>
           </>
         )}
-        {kind === "separate" && (
-          <p>
-            Each agent here says it has a user or a container of its own. When
-            its CLI looked, it found no way to become root and no sign-in of
-            yours that it could read.
-          </p>
+        {agents.length > 0 && !speaksAgainstSeparate && (
+          <>
+            <p>
+              Each agent here says it has a user or a container of its own. When
+              its CLI looked, it found no way to become root and no sign-in of
+              yours that it could read. So nothing that was found speaks against
+              Separate.
+            </p>
+            <p>
+              It still counts as Open. An agent's word isn't enough for more:
+              only you can call a machine Separate, and you can't yet.
+            </p>
+          </>
         )}
         {pairsInContainers(agents).map(([one, other]) => (
           <p key={`${one.id} ${other.id}`}>

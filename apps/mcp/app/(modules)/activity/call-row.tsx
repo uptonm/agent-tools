@@ -80,7 +80,15 @@ export function CallRow({ call }: { call: Call }) {
       }
       title={
         <span className={styles.line}>
-          <Name text={call.machine ?? call.agent ?? ""} />{" "}
+          {/* The owner's own call says so. So every name that stands alone is an agent's, also one that's called like a machine. */}
+          {call.machine === null ? (
+            <Name text={call.agent ?? ""} />
+          ) : (
+            <>
+              <span className="own-says">You, on</span>{" "}
+              <Name text={call.machine} />
+            </>
+          )}{" "}
           <span className="ls-trunc">
             <span className="ls-muted">
               {asked

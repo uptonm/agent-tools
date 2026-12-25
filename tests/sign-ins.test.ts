@@ -15,6 +15,7 @@ import {
   kindOf,
   type Looked,
   mayShareContainer,
+  speaksAgainstSeparate,
   waysOutOf,
 } from "../apps/mcp/sign-ins/kind";
 import {
@@ -72,6 +73,14 @@ const written = Object.fromEntries(
     }),
 ) as Record<Address, Record<SignIn, Gets>>;
 
+/** Where an action of a page sends the owner next. Next.js throws for that too. */
+class Redirected extends Error {}
+
+/** For an action that ends by sending the owner on. */
+const unlessRedirected = (error: unknown) => {
+  if (!(error instanceof Redirected)) throw error;
+};
+
 let database: Pool;
 let stop: () => Promise<void>;
 let app: Awaited<ReturnType<typeof loadApp>>;
@@ -95,7 +104,22 @@ async function loadApp() {
   await mock.module("../apps/mcp/auth/clerk", () => ({
     ...clerk,
     readAgentToken: async () => clerkSays && { ...clerkSays, issuedFor: null },
+    // For the pages' own actions, which only the owner reaches.
+    requireOwner: async () => OWNER,
   }));
+  await mock.module(Bun.resolveSync("next/cache", HOSTED_APP), () => ({
+    revalidatePath: () => {},
+  }));
+  await mock.module(Bun.resolveSync("next/navigation", HOSTED_APP), () => ({
+    redirect(to: string) {
+      throw new Redirected(to);
+    },
+  }));
+  const pages = {
+    agents: await import("../apps/mcp/app/(modules)/agents/actions"),
+    add: await import("../apps/mcp/app/(modules)/agents/add/actions"),
+    machines: await import("../apps/mcp/app/(modules)/machines/actions"),
+  };
   const tools = await import("../apps/mcp/app/api/tools/route");
   const call = await import("../apps/mcp/app/api/tools/[name]/route");
   const answer = await import("../apps/mcp/app/api/tools/[name]/answer/route");
@@ -130,6 +154,7 @@ async function loadApp() {
   const { PAUSED } = await import("../apps/mcp/access/may-call");
   return {
     handlers,
+    pages,
     ask,
     asMachine,
     db,
@@ -154,7 +179,7 @@ beforeEach(async () => {
   clerkSays = undefined;
   await app.resumeAgents(OWNER);
   await database.query(
-    "truncate activity, approvals, suggestions, agents, machines, machine_requests cascade",
+    "truncate activity, approvals, suggestions, decisions, agents, machines, machine_requests cascade",
   );
   notebookState.reset("Buy bread", "Call the plumber");
 });
@@ -192,7 +217,7 @@ const asked = (
   runsAs: "claude",
   inContainer: false,
   rootBy: null,
-  readsTokenHash: null,
+  readsTokenHashes: [],
   checkedAt: new Date(),
   ...more,
 });
@@ -902,7 +927,7 @@ test("every query names whose a row is: another account's agents and machines ar
   const theirMachine = await machine({ user_id: OTHER });
   // The same name on a machine with the same name, and it says it can read their sign-in and mine.
   const theirs = await agent(
-    { readsTokenHash: hashOf(theirMachine.token) },
+    { readsTokenHashes: [hashOf(theirMachine.token)] },
     { userId: OTHER },
   );
   expect(theirs.agentId).not.toBe(mine.agentId);
@@ -925,28 +950,36 @@ test("every query names whose a row is: another account's agents and machines ar
   const reads = async (agentId: string) =>
     (
       await database.query(
-        "select read_machine_id from agent_sign_ins where agent_id = $1",
+        "select read_machine_ids from agent_sign_ins where agent_id = $1",
         [agentId],
       )
-    ).rows[0].read_machine_id;
-  expect(await reads(theirs.agentId)).toBe(theirMachine.id);
+    ).rows[0].read_machine_ids;
+  expect(await reads(theirs.agentId)).toEqual([theirMachine.id]);
   const nosy = await agent({
     name: "nosy",
-    readsTokenHash: hashOf(theirMachine.token),
+    readsTokenHashes: [hashOf(theirMachine.token)],
   });
-  expect(await reads(nosy.agentId)).toBeNull();
+  expect(await reads(nosy.agentId)).toEqual([]);
   const signedOutOne = await machine({ revoked_at: new Date() });
   const stale = await agent({
     name: "stale",
-    readsTokenHash: hashOf(signedOutOne.token),
+    readsTokenHashes: [hashOf(signedOutOne.token)],
   });
-  expect(await reads(stale.agentId)).toBeNull();
+  expect(await reads(stale.agentId)).toEqual([]);
+  // The first that it names is an old one, and another account's comes next. Those of this owner's that work still count, all of them.
   const ownMachine = await machine();
+  const second = await machine({ name: "studio" });
   const honest = await agent({
     name: "honest",
-    readsTokenHash: hashOf(ownMachine.token),
+    readsTokenHashes: [
+      hashOf(signedOutOne.token),
+      hashOf(theirMachine.token),
+      hashOf(ownMachine.token),
+      hashOf("atm_nobody-has-this-one"),
+      hashOf(second.token),
+    ],
   });
-  expect(await reads(honest.agentId)).toBe(ownMachine.id);
+  expect(await reads(honest.agentId)).toEqual([ownMachine.id, second.id]);
 });
 
 test("only an agent that signed in with the CLI is found by a sign-in, whatever row it names", async () => {
@@ -1050,7 +1083,7 @@ const claims = (token: string, more: Record<string, unknown> = {}) => ({
   runsAs: "claude",
   inContainer: false,
   rootBy: null,
-  readsTokenHash: null,
+  readsTokenHashes: [],
   ...more,
 });
 
@@ -1121,7 +1154,7 @@ test("asking makes no agent and no sign-in: only the owner's Allow does, and it 
   expect(await agentAnswer(token)).toBe("allowed");
   expect(codeOf(await callWith(token, LIST))).toBe("ok");
   const { rows } = await database.query(
-    "select name, machine_name, runs_as, in_container, root_by, read_machine_id, checked_at = (select date_trunc('milliseconds', created_at) from machine_requests) as checked_when_asked from agent_sign_ins",
+    "select name, machine_name, runs_as, in_container, root_by, read_machine_ids, checked_at = (select date_trunc('milliseconds', created_at) from machine_requests) as checked_when_asked from agent_sign_ins",
   );
   expect(rows).toEqual([
     {
@@ -1130,7 +1163,7 @@ test("asking makes no agent and no sign-in: only the owner's Allow does, and it 
       runs_as: "claude",
       in_container: false,
       root_by: null,
-      read_machine_id: null,
+      read_machine_ids: [],
       checked_when_asked: true,
     },
   ]);
@@ -1239,8 +1272,17 @@ test("an ask is refused when it isn't one, and nobody learns anything from the a
     { inContainer: "no" },
     { rootBy: "magic" },
     { rootBy: undefined },
-    { readsTokenHash: "abc" },
-    { readsTokenHash: undefined },
+    { readsTokenHashes: ["abc"] },
+    { readsTokenHashes: undefined },
+    { readsTokenHashes: null },
+    { readsTokenHashes: hashOf("one") },
+    // More than a machine of one person has.
+    {
+      readsTokenHashes: Array.from({ length: 21 }, (_, at) => hashOf(`${at}`)),
+    },
+    // Nothing is left of it, or too much, once it's written the one way.
+    { machine: "\u3000" },
+    { machine: "\ufdfa".repeat(100) },
     { tokenHash: token },
   ];
   for (const more of wrong) {
@@ -1419,19 +1461,29 @@ const looked = (more: Partial<Looked> = {}): Looked => ({
   ...more,
 });
 
-test("a machine is only separate while every agent there found no way out", () => {
-  // Nobody has looked: whatever runs there is the owner.
-  expect(kindOf([])).toBe("open");
-  expect(kindOf([looked()])).toBe("separate");
-  expect(kindOf([looked(), looked({ runsAs: "codex" })])).toBe("separate");
-  for (const rootBy of ["root", "sudo", "docker"] as const) {
-    expect(kindOf([looked(), looked({ runsAs: "codex", rootBy })])).toBe(
-      "open",
-    );
+test("a machine is separate only when its owner said so, and while no agent there found a way out", () => {
+  const apart = [[], [looked()], [looked(), looked({ runsAs: "codex" })]];
+  const notApart = [
+    ...(["root", "sudo", "docker"] as const).map((rootBy) => [
+      looked(),
+      looked({ runsAs: "codex", rootBy }),
+    ]),
+    [looked({ readsOwners: true })],
+    // Two under one user can read each other's sign-in.
+    [looked(), looked()],
+  ];
+  for (const agents of apart) {
+    expect(speaksAgainstSeparate(agents)).toBe(false);
+    // What agents say never makes it separate. Only the owner does.
+    expect(kindOf(agents, false)).toBe("open");
+    expect(kindOf(agents, true)).toBe("separate");
   }
-  expect(kindOf([looked({ readsOwners: true })])).toBe("open");
-  // Two under one user can read each other's sign-in.
-  expect(kindOf([looked(), looked()])).toBe("open");
+  for (const agents of notApart) {
+    expect(speaksAgainstSeparate(agents)).toBe(true);
+    // And what one of them found makes it open again, whatever the owner said.
+    expect(kindOf(agents, false)).toBe("open");
+    expect(kindOf(agents, true)).toBe("open");
+  }
 });
 
 test("the reasons for a machine's kind come from the same place as the kind", () => {
@@ -1448,7 +1500,7 @@ test("the reasons for a machine's kind come from the same place as the kind", ()
     rootBy: "docker",
     sharesUserWith: [],
   });
-  // Alone, with nothing found, there's no reason, and the machine is separate.
+  // Alone, with nothing found, there's no reason, and nothing speaks against separate.
   expect(waysOutOf(claude, [claude])).toEqual({
     rootBy: null,
     readsOwners: false,
@@ -1456,7 +1508,7 @@ test("the reasons for a machine's kind come from the same place as the kind", ()
   });
 });
 
-test("a machine is everyone who names it, and one more agent only makes its kind worse", async () => {
+test("a machine is everyone who names it. It's open whatever its agents say, and one more agent only adds to what speaks against separate", async () => {
   const { listOnMachines, pageOf, pairsInContainers, pairsUnderOneUser } =
     await import("../apps/mcp/app/(modules)/machines/on-machines");
   const on = async (userId = OWNER) => (await listOnMachines(userId)).machines;
@@ -1466,6 +1518,12 @@ test("a machine is everyone who names it, and one more agent only makes its kind
     return found;
   };
   const idsOf = async () => (await boris()).agents.map(({ id }) => id);
+  /** Whether what was found speaks against separate. The word itself is "open" every time. */
+  const speaksAgainst = async () => {
+    const { kind, speaksAgainstSeparate: speaks } = await boris();
+    expect(kind).toBe("open");
+    return speaks;
+  };
 
   // Only the owner and Home Connection: nobody has looked, and it's open.
   const mine = await machine();
@@ -1475,65 +1533,73 @@ test("a machine is everyone who names it, and one more agent only makes its kind
       name: "boris",
       system: "linux",
       kind: "open",
+      speaksAgainstSeparate: false,
       agents: [],
       yours: [{ id: mine.id }],
       homeConnection: [{ id: service.id }],
     },
   ]);
 
-  // An agent that says it has a user of its own there, and found nothing.
+  // An agent that says it has a user of its own there, and found nothing. That makes nothing separate.
   const claude = await agent();
   expect(await boris()).toMatchObject({
-    kind: "separate",
+    kind: "open",
+    speaksAgainstSeparate: false,
     agents: [
       {
         id: claude.agentId,
         name: "claude-code",
         returnsTo: "the CLI on boris, as claude",
         runsAs: "claude",
-        reads: undefined,
+        reads: [],
       },
     ],
   });
 
-  // One that could read the owner's sign-in makes it open, and no other one makes it better.
+  // One that could read the owner's sign-in speaks against it, and no other one makes that better.
   const codex = await agent({
     name: "codex",
     runsAs: "codex",
-    readsTokenHash: hashOf(mine.token),
+    readsTokenHashes: [hashOf(mine.token)],
   });
   expect(await boris()).toMatchObject({
     kind: "open",
-    agents: [{ id: claude.agentId }, { reads: { id: mine.id } }],
+    speaksAgainstSeparate: true,
+    agents: [{ id: claude.agentId }, { reads: [{ id: mine.id }] }],
   });
   const aider = await agent({ name: "aider", runsAs: "aider" });
-  expect((await boris()).kind).toBe("open");
+  expect(await speaksAgainst()).toBe(true);
   // Only while that sign-in works. Then nothing is left to read.
   await app.revokeMachine(OWNER, mine.id);
-  expect(await boris()).toMatchObject({ kind: "separate", yours: [] });
+  expect(await boris()).toMatchObject({
+    kind: "open",
+    speaksAgainstSeparate: false,
+    yours: [],
+    agents: [{}, { reads: [] }, {}],
+  });
   expect((await listOnMachines(OWNER)).revoked.map(({ id }) => id)).toEqual([
     mine.id,
   ]);
 
-  // A way to root, and two under one user: each makes it open, and goes with its agent.
+  // A way to root, and two under one user: each speaks against it, and goes with its agent.
   const root = await agent({ name: "root", runsAs: "r", rootBy: "sudo" });
-  expect((await boris()).kind).toBe("open");
+  expect(await speaksAgainst()).toBe(true);
   await app.disconnectAgent(OWNER, root.agentId);
-  expect((await boris()).kind).toBe("separate");
+  expect(await speaksAgainst()).toBe(false);
   const twin = await agent({ name: "twin", runsAs: "aider" });
-  expect((await boris()).kind).toBe("open");
+  expect(await speaksAgainst()).toBe(true);
   expect(
     pairsUnderOneUser((await boris()).agents).map((pair) =>
       pair.map(({ id }) => id),
     ),
   ).toEqual([[aider.agentId, twin.agentId]]);
-  // In containers, nobody can tell. That's said, and doesn't change the word.
+  // In containers, nobody can tell. That's said, and counts as nothing found.
   await app.disconnectAgent(OWNER, twin.agentId);
   const inOne = { runsAs: "root", inContainer: true };
   const first = await agent({ name: "first", ...inOne });
   const second = await agent({ name: "second", ...inOne });
   const now = await boris();
-  expect(now.kind).toBe("separate");
+  expect(now.speaksAgainstSeparate).toBe(false);
   expect(
     pairsInContainers(now.agents).map((pair) => pair.map(({ id }) => id)),
   ).toEqual([[first.agentId, second.agentId]]);
@@ -1541,13 +1607,13 @@ test("a machine is everyone who names it, and one more agent only makes its kind
 
   // One that's out isn't on it. Nor is one that the version before disconnected and left its row.
   const left = await agent({ name: "left", runsAs: "left", rootBy: "root" });
-  expect((await boris()).kind).toBe("open");
+  expect(await speaksAgainst()).toBe(true);
   await database.query(
     "update agents set disconnected_at = now() where id = $1",
     [left.agentId],
   );
   expect(await count("agent_sign_ins where name = 'left'")).toBe(1);
-  expect((await boris()).kind).toBe("separate");
+  expect(await speaksAgainst()).toBe(false);
   expect(await idsOf()).toEqual([
     claude.agentId,
     codex.agentId,
@@ -1572,11 +1638,12 @@ test("a machine is everyone who names it, and one more agent only makes its kind
     {
       name: "boris",
       kind: "open",
+      speaksAgainstSeparate: true,
       yours: [{ id: theirMachine.id }],
       agents: [{ id: theirs.agentId }],
     },
   ]);
-  expect((await boris()).kind).toBe("separate");
+  expect(await speaksAgainst()).toBe(false);
   expect(await idsOf()).not.toContain(theirs.agentId);
   // The list of sign-ins itself names whose they are, whatever is made of it after.
   const listed = async (userId: string) =>
@@ -1598,7 +1665,7 @@ test("a machine is everyone who names it, and one more agent only makes its kind
 test("nobody guesses whether two containers are the same one", () => {
   const one = looked({ inContainer: true, runsAs: "root" });
   const other = looked({ inContainer: true, runsAs: "root" });
-  expect(kindOf([one, other])).toBe("separate");
+  expect(speaksAgainstSeparate([one, other])).toBe(false);
   expect(mayShareContainer(one, other)).toBe(true);
   expect(mayShareContainer(one, one)).toBe(false);
   expect(mayShareContainer(one, looked({ runsAs: "root" }))).toBe(false);
@@ -1794,6 +1861,213 @@ test("what an agent says about itself never stands where a proven address does, 
     "(modules)/connectors/[service]/who-may-use-it.tsx",
     "(modules)/machines/one/page.tsx",
   ]);
+});
+
+/** A form as a page sends it. A list sends its field once for each value. */
+function formOf(fields: Record<string, string | string[]>): FormData {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) {
+    for (const each of [value].flat()) form.append(name, each);
+  }
+  return form;
+}
+
+/** Something that only this agent asked the owner about, as it waits in Approvals. Returns a way to see what Approvals says became of it. */
+async function askOwnerAbout(agentId: string) {
+  await suggestBy(agentId);
+  const { rows } = await database.query(
+    "insert into decisions (id, user_id, kind, about, encrypted_title) select gen_random_uuid(), user_id, kind, request, 'a title' from suggestions where agent_id = $1 returning id",
+    [agentId],
+  );
+  return async (): Promise<string> =>
+    (
+      await database.query("select status from decisions where id = $1", [
+        rows[0].id,
+      ])
+    ).rows[0].status;
+}
+
+test("every way to disconnect an agent takes what only it asked about out of Approvals", async () => {
+  const { agents, machines, add } = app.pages;
+  const ways: Record<string, (agentId: string) => Promise<unknown>> = {
+    "Disconnect on the agent's page": (id) => agents.disconnect(formOf({ id })),
+    "Disconnect on the machine's page": (id) =>
+      machines.disconnect(formOf({ id })),
+    "Sign out everything": (id) =>
+      machines
+        .signOutEverything(formOf({ name: "boris", agent: [id] }))
+        .catch(unlessRedirected),
+    async "Allow for one that takes its place"(id) {
+      const { id: request } = await askAsAgent();
+      const fields = { request, replaces: id, [`reads:${NOTEBOOK}`]: "allow" };
+      await add.allowRequest(formOf(fields)).catch(unlessRedirected);
+      expect(await count("agents where disconnected_at is null")).toBe(1);
+    },
+  };
+  for (const [way, disconnect] of Object.entries(ways)) {
+    const { agentId, token } = await agent();
+    const inApprovals = await askOwnerAbout(agentId);
+    expect([way, await inApprovals()]).toEqual([way, "waiting"]);
+    await disconnect(agentId);
+    const { status } = await send("GET /api/who", token);
+    expect([way, status]).toEqual([way, 401]);
+    expect([way, await inApprovals()]).toEqual([way, "gone"]);
+    await database.query(
+      "truncate agents, suggestions, decisions, machine_requests cascade",
+    );
+  }
+});
+
+test("only the one shared function disconnects an agent for a page", async () => {
+  const calling = [];
+  for (const file of filesIn("apps/mcp")) {
+    const code = await readFile(join(HOSTED_APP, file), "utf8");
+    if (/\bdisconnectAgent\b/.test(code)) calling.push(file);
+  }
+  expect(calling.sort()).toEqual([
+    "app/(modules)/agents/disconnect.ts",
+    "db/agents.ts",
+  ]);
+});
+
+test("'Sign out everything' ends the owner's own sign-ins first, so they aren't what's left when it stops halfway", async () => {
+  const mine = await machine();
+  const { agentId, token } = await agent();
+  // Nothing can disconnect an agent for now. So it stops there.
+  await database.query(
+    "create function stop_halfway() returns trigger language plpgsql as $$ begin raise exception 'stopped halfway'; end $$",
+  );
+  await database.query(
+    "create trigger halfway before update on agents for each row execute function stop_halfway()",
+  );
+  const form = formOf({ name: "boris", machine: [mine.id], agent: [agentId] });
+  const ended = await app.pages.machines
+    .signOutEverything(form)
+    .then(() => "all of it")
+    .catch((error) => (error instanceof Redirected ? "all of it" : "a part"))
+    .finally(() => database.query("drop function stop_halfway() cascade"));
+  expect(ended).toBe("a part");
+  expect((await send("GET /api/tools", mine.token)).status).toBe(401);
+  // The agent stayed in, with only what the owner picked for it.
+  expect(codeOf(await callWith(token, LIST))).toBe("ok");
+});
+
+test("a machine's name is saved in one way of writing it, so two that read the same are the same", async () => {
+  /** Asks from a machine that's written like this, and returns how the request has it. */
+  const savedAs = async (machine: string): Promise<string> => {
+    const { id } = await askAsAgent({ machine });
+    const { rows } = await database.query(
+      "select name from machine_requests where id = $1",
+      [id],
+    );
+    return rows[0].name;
+  };
+  const named = (machineName: string) =>
+    app.findNamed(OWNER, { machineName, name: "claude-code" });
+
+  const first = await askAsAgent({ machine: "the laptop" });
+  await app.allowAgentRequest(OWNER, first.id, null, PICKED);
+  const there = (await named("the laptop"))?.agentId;
+  expect(there).toBeString();
+  for (const machine of [
+    "the  laptop",
+    "the\u3000laptop",
+    "the\u00a0laptop",
+    "the \u2003 laptop",
+    " the laptop ",
+  ]) {
+    const saved = await savedAs(machine);
+    expect([machine, saved]).toEqual([machine, "the laptop"]);
+    // So the owner's page for it finds the one that's there, and says so.
+    expect([machine, (await named(saved))?.agentId]).toEqual([machine, there]);
+  }
+  // An accent that's written as two characters is the same letter.
+  expect(await savedAs("cafe\u0301")).toBe("caf\u00e9");
+  // Other letters stay other machines: a name gives no rights, so nothing is guessed.
+  for (const machine of ["The laptop", "the l\u0430ptop", "the-laptop"]) {
+    const saved = await savedAs(machine);
+    expect(saved).toBe(machine);
+    expect(await named(saved)).toBeUndefined();
+  }
+});
+
+test("a token that's one agent's sign-in can't ask under another name, so no Allow ever fails for it", async () => {
+  const first = await askAsAgent();
+  await app.allowAgentRequest(OWNER, first.id, null, PICKED);
+  // Long after, when the request is tidied away.
+  await database.query("truncate machine_requests");
+  const again = (more: Record<string, unknown>) =>
+    postTo(app.ask.POST, "/api/sign-ins", claims(first.token, more));
+  for (const more of [{ name: "codex" }, { machine: "laptop" }]) {
+    const response = await again(more);
+    expect([more, response.status, await response.text()]).toEqual([
+      more,
+      400,
+      "Bad request",
+    ]);
+  }
+  expect(await count("machine_requests")).toBe(0);
+  // Under its own name it may: that replaces itself, as the owner sees on the page.
+  const same = await again({});
+  expect(same.status).toBe(200);
+  const { code } = await same.json();
+  const found = await app.findMachineRequest(OWNER, code);
+  if (typeof found === "string") throw new Error(found);
+  const there = (await app.findNamed(OWNER, asked("")))?.agentId ?? null;
+  expect(
+    await app.allowAgentRequest(OWNER, found.id, there, PICKED),
+  ).toMatchObject({ emptied: [] });
+  expect(codeOf(await callWith(first.token, LIST))).toBe("ok");
+  expect(await count("agent_sign_ins")).toBe(1);
+});
+
+test("the page for an agent that asks names the sign-ins of the owner's that it can read, and only those that work", async () => {
+  const mine = await machine();
+  const second = await machine({ name: "studio" });
+  const signedOut = await machine({ name: "old", revoked_at: new Date() });
+  const theirs = await machine({ name: "theirs", user_id: OTHER });
+  const { id } = await askAsAgent({
+    readsTokenHashes: [signedOut, theirs, mine, second].map(({ token }) =>
+      hashOf(token),
+    ),
+  });
+  const reads = async () =>
+    (await app.readAgentRequest(OWNER, id))?.reads.map(({ name }) => name);
+  expect(await reads()).toEqual(["boris", "studio"]);
+  // One that's signed out while the page is open isn't named any more.
+  await app.revokeMachine(OWNER, mine.id);
+  expect(await reads()).toEqual(["studio"]);
+  await app.revokeMachine(OWNER, second.id);
+  expect(await reads()).toEqual([]);
+});
+
+test("an agent that's paused, or that waits, doesn't get the answer of a call that was approved", async () => {
+  const { token, agentId } = await agent();
+  const milk = { text: "Milk", confirm: true };
+  expect(codeOf(await callWith(token, ADD, milk))).toBe("approval_required");
+  const { rows } = await database.query(
+    "update approvals set status = 'done' returning id",
+  );
+  const answer = () =>
+    callWith(token, "get_approval_result", { request: rows[0].id });
+  const allowed = await answer();
+  expect(codeOf(allowed)).toBe("ok");
+  expect(messageOf(allowed)).toContain("done");
+
+  await app.pauseAgents(OWNER);
+  const paused = await answer();
+  expect(codeOf(paused)).toBe("not_allowed");
+  expect(messageOf(paused)).not.toContain("done");
+  await app.resumeAgents(OWNER);
+  expect(codeOf(await answer())).toBe("ok");
+
+  // Only a version before this one, or one that comes later, leaves an agent like this.
+  await database.query("update agents set allowed_at = null where id = $1", [
+    agentId,
+  ]);
+  const waiting = await answer();
+  expect(codeOf(waiting)).toBe("not_allowed");
+  expect(messageOf(waiting)).not.toContain("done");
 });
 
 /** Never called: the compiler reads it. A route only gets a caller that its row lets in. */

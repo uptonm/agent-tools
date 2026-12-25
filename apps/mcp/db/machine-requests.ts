@@ -11,7 +11,6 @@ import {
   eq,
   gt,
   isNotNull,
-  isNull,
   lt,
   sql,
   TransactionRollbackError,
@@ -21,13 +20,13 @@ import { inTwoHalves, LENGTH, LETTERS } from "../server/machine-code";
 import { allowSignIn } from "./agents";
 import { db } from "./client";
 import { hashOf } from "./hash";
-import { findMachine } from "./machines";
+import { findMachine, findWorking } from "./machines";
 import {
   machineRequests,
   machines,
   wrongMachineCodes,
 } from "./schema/machines";
-import { isSignIn } from "./sign-ins";
+import { isAnothers, isSignIn } from "./sign-ins";
 import type { OneRequest } from "./suggestions";
 
 export const MINUTES_TO_CONNECT = 10;
@@ -99,18 +98,26 @@ export const askForMachine = (
  * Saves that an agent on a machine asks to be let in. It's a request like a
  * machine's, with the same code and the same limits, and it makes no agent:
  * only the owner's Allow does.
+ *
+ * Undefined also for a token that's another agent's sign-in already. The CLI
+ * makes a new token each time, so nothing honest asks like that, and the owner
+ * never gets a request that they couldn't allow.
  */
-export const askForAgent = (
+export async function askForAgent(
   { machine, name, ...agent }: NewAgent,
   network: string,
-): Promise<string | undefined> =>
-  ask({
+): Promise<string | undefined> {
+  if (await isAnothers(agent.tokenHash, { machineName: machine, name })) {
+    return undefined;
+  }
+  return ask({
     ...agent,
     name: machine,
     agentName: name,
     status: "agent_waiting",
     network,
   });
+}
 
 const isInTime = gt(machineRequests.createdAt, ago(MINUTES_TO_CONNECT));
 
@@ -166,33 +173,27 @@ export async function readMachineRequest(id: string) {
 
 /**
  * The same for an agent that asks, with all that it says of itself. Undefined
- * for a machine's request. `reads` is the owner's own sign-in that it could
- * read there, while that one works.
+ * for a machine's request. `reads` is the owner's own sign-ins that it could
+ * read there, and only those that work.
  */
 export async function readAgentRequest(userId: string, id: string) {
-  const [request] = await db()
+  const [found] = await db()
     .select({
       ...columns,
       tokenHash: machineRequests.tokenHash,
-      reads: { id: machines.id, name: machines.name },
+      readsTokenHashes: machineRequests.readsTokenHashes,
     })
     .from(machineRequests)
-    .leftJoin(
-      machines,
-      and(
-        eq(machines.tokenHash, machineRequests.readsTokenHash),
-        eq(machines.userId, userId),
-        isNull(machines.revokedAt),
-      ),
-    )
     .where(
       and(eq(machineRequests.id, id), isNotNull(machineRequests.agentName)),
     );
-  const { agentName, runsAs, inContainer } = request ?? {};
-  if (!request || !agentName || !runsAs || inContainer == null) {
+  const { agentName, runsAs, inContainer } = found ?? {};
+  if (!found || !agentName || !runsAs || inContainer == null) {
     return undefined;
   }
-  return { ...request, agentName, runsAs, inContainer };
+  const { readsTokenHashes, ...request } = found;
+  const reads = await findWorking(db(), userId, readsTokenHashes ?? []);
+  return { ...request, agentName, runsAs, inContainer, reads };
 }
 
 /** The request with this code, for the owner who says that their machine shows it. */
@@ -296,7 +297,7 @@ export async function allowAgentRequest(
         .returning({
           ...columns,
           tokenHash: machineRequests.tokenHash,
-          readsTokenHash: machineRequests.readsTokenHash,
+          readsTokenHashes: machineRequests.readsTokenHashes,
           createdAt: machineRequests.createdAt,
         });
       const { agentName, runsAs, inContainer } = request ?? {};
@@ -310,7 +311,7 @@ export async function allowAgentRequest(
         runsAs,
         inContainer,
         rootBy: request.rootBy,
-        readsTokenHash: request.readsTokenHash,
+        readsTokenHashes: request.readsTokenHashes ?? [],
         // Its CLI looked when it asked.
         checkedAt: request.createdAt,
       };

@@ -106,6 +106,7 @@ export {
   type MachineAnswer,
   machineAnswerSchema,
   machineCodeSchema,
+  machineNameOf,
   type NewAgent,
   type NewMachine,
   newAgentSchema,

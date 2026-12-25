@@ -203,7 +203,7 @@ const ON_MACHINES = [
     name: "codex",
     machine: "laptop",
     runs_as: "mike",
-    read_machine_id: LAPTOP,
+    read_machine_ids: [LAPTOP],
     allowed_at: ago("2 days"),
   },
   {
@@ -247,8 +247,8 @@ async function signInFromMachines(place: Place) {
         ...{ agent_id: agentId, user_id: OWNER, name, runs_as, in_container },
         token_hash: createHash("sha256").update(tokenOf(agentId)).digest("hex"),
         ...{ machine_name: machine, system: "linux" },
-        read_machine_id:
-          "read_machine_id" in agent ? agent.read_machine_id : null,
+        read_machine_ids:
+          "read_machine_ids" in agent ? agent.read_machine_ids : [],
         ...{ checked_at: allowed_at, created_at: allowed_at },
       },
     ]);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
-import { mkdir, open, readFile, rename } from "node:fs/promises";
+import { constants, rmSync } from "node:fs";
+import { mkdir, open, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { agentNameSchema, ToolError } from "@agent-tools/internal";
@@ -67,9 +67,36 @@ export async function readLogin(): Promise<SavedLogin | undefined> {
   throw new ToolError("signed_out", signedOut(named));
 }
 
+/** A sign-in is a few hundred bytes. A file with more than this in it isn't one. */
+const MOST_BYTES = 4096;
+
+/**
+ * The text of a file that could be a sign-in, or "" when it can't be one. The
+ * file may be a stranger's, in another home: so this never waits for a pipe
+ * that nobody writes to, and never reads more than a sign-in is long.
+ */
+async function textOf(file: string): Promise<string> {
+  // Without NONBLOCK, opening a named pipe waits until somebody writes to it.
+  const flags = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY;
+  const handle = await open(file, flags);
+  try {
+    if (!(await handle.stat()).isFile()) return "";
+    const most = MOST_BYTES + 1;
+    const { bytesRead, buffer } = await handle.read(
+      Buffer.alloc(most),
+      0,
+      most,
+      0,
+    );
+    return bytesRead > MOST_BYTES ? "" : buffer.toString("utf8", 0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 /** What's saved, whoever's it is. Undefined when there is none, or when what's in the file isn't one. */
 export async function readSaved(file = FILE): Promise<SavedLogin | undefined> {
-  const text = await readFile(file, "utf8").catch((cause) => {
+  const text = await textOf(file).catch((cause) => {
     if (codeOf(cause) === "ENOENT") return "";
     throw new ToolError("internal", `Can't open ${file} (${codeOf(cause)}).`, {
       cause,

@@ -170,14 +170,23 @@ async function Question({
                 open.
               </InlineAlert>
             )}
-            {reads && (
+            {reads.length > 0 && (
               <InlineAlert
                 tone="warning"
-                title="It can read a sign-in of yours there"
+                title={
+                  reads.length === 1
+                    ? "It can read a sign-in of yours there"
+                    : `It can read ${reads.length} sign-ins of yours there`
+                }
               >
-                The one called <Name text={reads.name} />. While that one works,
-                this agent could act as you, with no limits. Once this agent is
-                in, sign that one out in Machines.
+                {reads.map(({ id, name: machine }) => (
+                  <span key={id}>
+                    The one called <Name text={machine} />.{" "}
+                  </span>
+                ))}
+                {reads.length === 1
+                  ? "While that one works, this agent could act as you, with no limits. Once this agent is in, sign that one out in Machines."
+                  : "While one of them works, this agent could act as you, with no limits. Once this agent is in, sign them out in Machines."}
               </InlineAlert>
             )}
           </div>

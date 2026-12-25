@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { access, readdir, readFile, stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import type { NewAgent } from "@agent-tools/internal";
+import { type NewAgent, ToolError } from "@agent-tools/internal";
 import { isAgentToken } from "./agent-token";
 import { loginFileIn, readSaved } from "./saved-login";
 
@@ -16,7 +16,7 @@ import { loginFileIn, readSaved } from "./saved-login";
  */
 export type Looked = Pick<
   NewAgent,
-  "runsAs" | "inContainer" | "rootBy" | "readsTokenHash"
+  "runsAs" | "inContainer" | "rootBy" | "readsTokenHashes"
 >;
 
 /** Where to look. Tests put stand-ins here. */
@@ -67,15 +67,25 @@ async function mayUse(socket: string): Promise<boolean> {
   );
 }
 
-/** Whether `sudo` runs a command without asking for a password. It runs `true`, which does nothing. */
-async function sudoAsksNothing(sudo: string | undefined): Promise<boolean> {
+/**
+ * Whether `sudo` runs a command without asking for a password. It runs `true`,
+ * which does nothing. `before` hears of it first: where this user may not use
+ * sudo, the machine may write that down as an attempt.
+ */
+async function sudoAsksNothing(
+  sudo: string | undefined,
+  before: () => void,
+): Promise<boolean> {
   if (!sudo) return false;
+  before();
   try {
     const run = Bun.spawn([sudo, "-n", "true"], {
       stdin: "ignore",
       stdout: "ignore",
       stderr: "ignore",
       timeout: 5_000,
+      // One that sits through TERM would never end.
+      killSignal: "SIGKILL",
     });
     return (await run.exited) === 0;
   } catch {
@@ -86,11 +96,14 @@ async function sudoAsksNothing(sudo: string | undefined): Promise<boolean> {
 async function rootBy(
   places: Places,
   isContained: boolean,
+  beforeSudo: () => void,
 ): Promise<Looked["rootBy"]> {
   // Root in a container isn't root over the machine. Docker's socket in it is.
   if (places.uid === 0 && !isContained) return "root";
   if (await any(places.dockerSockets.map(mayUse))) return "docker";
-  if (places.uid !== 0 && (await sudoAsksNothing(places.sudo))) return "sudo";
+  if (places.uid !== 0 && (await sudoAsksNothing(places.sudo, beforeSudo))) {
+    return "sudo";
+  }
   return null;
 }
 
@@ -104,34 +117,71 @@ async function ownersTokenIn(file: string): Promise<string | undefined> {
 }
 
 /** More homes than that are no machine of one person. */
-const MOST_HOMES = 50;
+const MOST_HOMES = 1000;
+
+/** As many as the hosted app takes. */
+const MOST_SIGN_INS = 20;
 
 /**
- * The hash of a sign-in that could be the owner's and that this user can read:
- * the one that's saved for this user, or one in another user's home.
+ * The hashes of the sign-ins that could be the owner's and that this user can
+ * read: the one that's saved for this user, and those in other users' homes.
+ * All of them, because the first may be an old one, or another app's. The
+ * hosted app knows which of them work.
  */
-async function readableSignIn({
-  home,
-  homes,
-}: Places): Promise<string | undefined> {
+async function readableSignIns({ home, homes }: Places): Promise<string[]> {
   const names = await readdir(homes).catch(() => []);
-  const files = [
+  const files = new Set([
     loginFileIn(home),
     ...names.slice(0, MOST_HOMES).map((name) => loginFileIn(join(homes, name))),
-  ];
-  for (const file of new Set(files)) {
+  ]);
+  const found = new Set<string>();
+  for (const file of files) {
+    if (found.size === MOST_SIGN_INS) break;
     const token = await ownersTokenIn(file);
-    if (token) return hashOf(token);
+    if (token) found.add(hashOf(token));
   }
-  return undefined;
+  return [...found];
 }
 
-export async function look(places: Places = here()): Promise<Looked> {
+/** Longer than that, and something here doesn't answer, such as a folder on a network. */
+const LONGEST_MS = 15_000;
+
+async function lookAt(places: Places, beforeSudo: () => void): Promise<Looked> {
   const isContained = await inContainer(places);
   return {
     runsAs: userInfo().username,
     inContainer: isContained,
-    rootBy: await rootBy(places, isContained),
-    readsTokenHash: (await readableSignIn(places)) ?? null,
+    rootBy: await rootBy(places, isContained, beforeSudo),
+    readsTokenHashes: await readableSignIns(places),
   };
+}
+
+/**
+ * Looks, and gives up after a while. It never says less than it found: when
+ * the time is up, there's an error and no answer. What still runs then may
+ * keep this program from ending, so whoever calls this ends it.
+ */
+export async function look(
+  places: Places = here(),
+  beforeSudo: () => void = () => {},
+  longestMs = LONGEST_MS,
+): Promise<Looked> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLong = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new ToolError(
+            "internal",
+            `Looking at this machine took more than ${longestMs / 1000} seconds, so it stopped. Nothing was asked.`,
+          ),
+        ),
+      longestMs,
+    );
+  });
+  try {
+    return await Promise.race([lookAt(places, beforeSudo), tooLong]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

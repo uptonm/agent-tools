@@ -35,14 +35,16 @@ This works on Linux and on a Mac with Apple silicon, without sudo and without a 
 
 **Each machine has a page of its own.** It lists who's signed in there: you, Home Connection, and the agents that say they're on it. Each has its own button, which ends that one sign-in and nothing else. If you revoke your own, the agents there stay in, and the page says how many. **Sign out everything** ends all that the page lists at once, and lists it first: your sign-ins, each agent with what it asked for, and Home Connection, which then stops until you set it up again. What signs in after you opened the page stays in, and the page says so afterwards.
 
-A machine is known by the name its sign-ins gave. Two with the same name share a page, and nothing ever ends because of a name.
+A machine is known by the name its sign-ins gave. Two with the same name share a page, and nothing ever ends because of a name. Names are the same only if they're exactly the same: "Boris" and "boris" are two machines. An agent's name for its machine is saved with each run of spaces as one space, and with letters that can be written in two ways written in one. So two names that read the same on the page are the same.
 
-The page also has a word for how far apart the machine keeps its agents:
+The page also has a word for how far apart the machine keeps its agents. **Every machine is Open for now:** whatever uses your sign-in there counts as you, and nothing says that its agents are kept apart from you.
 
-- **Open:** everything there counts as you, or an agent's CLI found a way around what you picked: it could become root, it could read a sign-in of yours, or two agents share a user. Every machine starts like this.
-- **Separate:** each agent there says it has a user or a container of its own, and its CLI found none of those ways.
+Below the word, the page says what each agent's own CLI found when it asked to get in, and when that was. Nobody else checked it.
 
-The word changes nothing about what anybody may do. It comes from what each agent's own CLI found when it asked to get in, and nobody else checked. So the page says when that was, and one more agent can only make a machine Open, never Separate.
+- If one of them found a way around what you picked, the page lists it: the agent could become root, it could read a sign-in of yours, or two agents share a user.
+- If none did, the page says that nothing speaks against **Separate**. That's the word for a machine where each agent has a user or a container of its own and none can become root. The machine stays Open all the same. An agent's word is never enough for more: only you will be able to call a machine Separate, and that isn't built yet.
+
+The word changes nothing about what anybody may do.
 
 ### An agent on a machine
 
@@ -56,8 +58,9 @@ Run it as the user that the agent runs as, or let the agent run it. The name is 
 
 1. **The command looks at the machine,** and prints what it found before it asks for anything:
    - which user it runs as, and whether that's in a container.
-   - whether that user can become root: it is root, it may use Docker, or `sudo -n true` works. That last check runs sudo once, without a password, and leaves a line in the machine's auth log.
-   - whether it can read a sign-in of yours: the one saved for its own user, and those of other users in the folder next to its home. Only a hash of that token leaves the machine, so that the page can say which sign-in it is.
+   - whether that user can become root: it is root, it may use Docker, or `sudo -n true` works. That last check runs sudo once, without a password. The command says so before it does, because the machine may write it down as an attempt, and tell its administrator.
+   - whether it can read a sign-in of yours: the one saved for its own user, and those of other users in the folder next to its home, up to 1,000 of them. Only the hashes of those tokens leave the machine, at most 20, and the hosted app knows which of them are yours and still work. It reads at most 4 KB of each file, and only a real file.
+   - If looking takes more than 15 seconds, the command stops and asks for nothing.
 2. **It prints a link and a code.** Open the link on any device and check that the page shows the same code.
 3. **The page shows what the command found,** and warns you if the agent can become root or read a sign-in of yours. Root reads every sign-in on the machine, so there your choice only stops mistakes. All of it is what the agent's own CLI says. Nobody checked it, so the page says "Says it's" wherever it shows the machine and the user.
 4. **Pick a preset, change what you like, and select Allow.** With **Don't allow**, nothing changes anywhere.
@@ -65,9 +68,9 @@ Run it as the user that the agent runs as, or let the agent run it. The name is 
 After that the command saves the agent's sign-in, and the agent is on the [Agents page](https://tools.uptonm.dev/agents).
 
 - **`agent-tools who`** says who a call from there is from: you, an agent with its name, or Home Connection. The hosted app says it, by the sign-in alone.
-- **A call can name its agent,** with `agent-tools --as codex ...` or with `AGENT_TOOLS_AGENT=codex` in the settings of the agent's app. Such a call only ever uses that agent's own sign-in. If that's missing or broken, the call ends and says how to get one. It never uses yours instead. The flag wins over the setting. A name that's set but empty, or not a valid name, is an error.
+- **A call can name its agent,** with `agent-tools --as codex ...` or with `AGENT_TOOLS_AGENT=codex` in the settings of the agent's app. Such a call only ever uses that agent's own sign-in. If that's missing or broken, the call ends and says how to get one. It never uses yours instead. The flag wins over the setting. A name that's set but empty, or not a valid name, is an error. The flag goes before the command. Anywhere else it's an error that says where it goes, and nothing is sent: `agent-tools who --as codex` would otherwise be a call without a name.
 - **A call on Ask waits,** as it does for other agents. The CLI prints the request, waits up to ten minutes, and gives the answer once you approve. Ctrl-C loses nothing: `agent-tools answer <request>` gets the answer later, and the call still runs at most once.
-- **There's one saved sign-in for each user of a machine.** The agent's takes the place of what was saved there, once you allow it and not before. If that was your own, it's gone from the file but still works for whoever kept a copy. Only **Revoke** on that machine's page, under [Machines](https://tools.uptonm.dev/machines), ends it, and the command says so. Until then the machine's page says Open, with that as the reason. So an agent that runs as your own user is only kept apart once you've done that.
+- **There's one saved sign-in for each user of a machine.** The agent's takes the place of what was saved there, once you allow it and not before. If that was your own, it's gone from the file but still works for whoever kept a copy. Only **Revoke** on that machine's page, under [Machines](https://tools.uptonm.dev/machines), ends it, and the command says so. Until then the machine's page names that as a reason why its agents aren't kept apart. So an agent that runs as your own user is only kept apart once you've done that.
 - **The same name on the same machine again is a new agent.** The page says that there is one already. When you allow the new one, the old one is disconnected and you pick again what it may do. Until then, the old one works as before.
 - **To end it,** select **Disconnect** on the agent's page or on its machine's page. Its sign-in is deleted, it counts from its next call, and what it asked for is cancelled. It can't be let back in: to come back, it runs `agent-tools agent add` again. **Pause all agents** stops these agents too.
 

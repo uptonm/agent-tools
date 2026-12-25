@@ -9,7 +9,7 @@ import {
   allowAgentRequest,
   denyAgentRequest,
 } from "../../../../db/machine-requests";
-import { withdrawEmpty } from "../../../../suggestions/withdraw";
+import { afterDisconnect } from "../disconnect";
 import { readChanges } from "../permissions";
 
 const idIn = (form: FormData) => z.uuid().parse(form.get("request"));
@@ -41,7 +41,8 @@ export async function allowRequest(form: FormData) {
     change(NOTHING, ...changes),
   );
   if (allowed === "changed") redirect(pageOf(id, "changed"));
-  if (allowed !== "gone") await withdrawEmpty(allowed.emptied);
+  // The agent that this one replaced was disconnected in the same step.
+  if (allowed !== "gone") await afterDisconnect(allowed.emptied);
   revalidatePath("/", "layout");
   redirect(pageOf(id));
 }

@@ -1,7 +1,7 @@
 import type { RootBy } from "@agent-tools/internal";
+import { sql } from "drizzle-orm";
 import { boolean, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
-import { machines } from "./machines";
 import { time } from "./time";
 
 /**
@@ -37,8 +37,11 @@ export const agentSignIns = pgTable(
     inContainer: boolean("in_container").notNull(),
     /** Null when it found no way to become root. */
     rootBy: text("root_by").$type<RootBy>(),
-    /** A sign-in of the owner's that it could read there. While that one works, this agent could be the owner. */
-    readMachineId: uuid("read_machine_id").references(() => machines.id),
+    /** The sign-ins of the owner's that it could read there. While one of them works, this agent could be the owner. */
+    readMachineIds: uuid("read_machine_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     checkedAt: time("checked_at").notNull(),
     createdAt: time("created_at").notNull().defaultNow(),
   },

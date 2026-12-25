@@ -12,6 +12,19 @@ const ownNameSchema = z
   .regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
 
 /**
+ * The name of a machine as an agent's sign-in keeps it. Letters that are
+ * written in two ways become one (NFKC), and each run of spaces becomes one
+ * space. So two names that read the same on a page are the same name. "Boris"
+ * and "boris" stay two machines, and so do letters of another alphabet: a name
+ * gives no rights, so it only has to be what the owner reads.
+ */
+export const machineNameOf = (name: string) =>
+  name
+    .normalize("NFKC")
+    .replace(/\p{Zs}+/gu, " ")
+    .trim();
+
+/**
  * POST /api/machines: asks the owner to connect a machine. It makes its token
  * itself, and this hash is all that the app saves of it.
  */
@@ -63,16 +76,16 @@ const tokenHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 export const newAgentSchema = z.object({
   tokenHash: tokenHashSchema,
   name: agentNameSchema,
-  /** The machine that it says it's on. */
-  machine: ownNameSchema,
+  /** The machine that it says it's on. Saved as `machineNameOf` makes it. */
+  machine: ownNameSchema.transform(machineNameOf).pipe(ownNameSchema),
   system: ownNameSchema,
   /** The user that it runs as there. */
   runsAs: ownNameSchema,
   inContainer: z.boolean(),
   /** Null when it found no way. */
   rootBy: z.enum(ROOT_BY).nullable(),
-  /** The hash of a sign-in of the owner's that it could read there, when it found one. */
-  readsTokenHash: tokenHashSchema.nullable(),
+  /** The hashes of the sign-ins that it could read there and that could be the owner's. The app knows which of them are. */
+  readsTokenHashes: z.array(tokenHashSchema).max(20),
 });
 export type NewAgent = z.output<typeof newAgentSchema>;
 

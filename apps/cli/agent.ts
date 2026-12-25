@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 import { parseArgs } from "node:util";
-import { ToolError } from "@agent-tools/internal";
+import { describeError, machineNameOf, ToolError } from "@agent-tools/internal";
 import { isAgentToken } from "./agent-token";
 import { chooseApp } from "./login";
 import { type Looked, look } from "./look";
@@ -89,12 +89,28 @@ async function add(argv: string[]): Promise<void> {
   // Whoever's it is. A call that names an agent may not use it, but may say that it's there.
   const saved = await readSaved().catch(() => undefined);
   const app = chooseApp(givenApp, saved?.app, `agent add ${name}`);
-  const machine = visibleName(givenMachine ?? hostname());
-  const found = await look();
+  // As the hosted app will save it, so that what this prints is what the owner reads.
+  const machine = visibleName(
+    machineNameOf(visibleName(givenMachine ?? hostname())),
+  );
+
+  console.log("Looking at this machine. Nothing is changed yet.");
+  const found = await look(undefined, () =>
+    console.log(
+      note(
+        "It asks sudo whether it would run a command without a password",
+        '("sudo -n true"). Some machines write that down as an attempt.',
+      ),
+    ),
+  ).catch((error) => {
+    if (!(error instanceof ToolError)) throw error;
+    // What it looked at may still not have answered, and would keep this from ending.
+    console.error(describeError(error));
+    process.exit(1);
+  });
 
   console.log(
     [
-      "Looking at this machine. Nothing is changed yet.",
       `  Agent    ${name}`,
       `  Machine  ${machine}${givenMachine ? "" : "   (to call it something else: --machine <name>)"}`,
       `  User     ${found.runsAs}${found.inContainer ? ", in a container" : ""}`,

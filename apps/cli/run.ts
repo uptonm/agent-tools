@@ -8,7 +8,7 @@ import { commandOf, overview, serviceHelp, toolHelp } from "./help";
 import { callTool, getConnectorStatuses } from "./hosted-app";
 import { login } from "./login";
 import { callMachineTool, machineCatalog } from "./machine-tools";
-import { namedAgent, takeNamedAgent } from "./named-agent";
+import { namedAgent, refuseLateName, takeNamedAgent } from "./named-agent";
 import { askPerson } from "./question";
 import { fetchCatalog } from "./saved-catalog";
 import { readLogin, type SavedLogin, signedOut } from "./saved-login";
@@ -102,6 +102,8 @@ export async function run(given: string[]): Promise<void> {
   // A name that's set but can't be one ends every command here, also one that needs no sign-in.
   namedAgent();
   const [service, action, ...flags] = argv;
+  // Not `complete`: it gets the words of a command that's half typed, and sends nothing as anybody.
+  if (service !== "complete") refuseLateName(argv);
   if (service === "login") return login(argv.slice(1));
   if (service === "agent") return agent(argv.slice(1));
   if (service === "who") return who();

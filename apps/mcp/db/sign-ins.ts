@@ -1,5 +1,5 @@
 import type { RootBy } from "@agent-tools/internal";
-import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Transaction } from "./agents";
 import { db } from "./client";
 import { hashOf } from "./hash";
@@ -24,8 +24,8 @@ export interface AskedSignIn {
   inContainer: boolean;
   /** Null when it found no way. */
   rootBy: RootBy | null;
-  /** Of a sign-in that it could read there. It only counts when it's one of this owner's that works. */
-  readsTokenHash: string | null;
+  /** Of the sign-ins that it could read there. Each only counts when it's one of this owner's that works. */
+  readsTokenHashes: readonly string[];
   /** When the hosted app heard this. Not the agent's clock. */
   checkedAt: Date;
 }
@@ -110,7 +110,7 @@ export function listSignIns(userId: string) {
       runsAs: agentSignIns.runsAs,
       inContainer: agentSignIns.inContainer,
       rootBy: agentSignIns.rootBy,
-      readMachineId: agentSignIns.readMachineId,
+      readMachineIds: agentSignIns.readMachineIds,
       checkedAt: agentSignIns.checkedAt,
     })
     .from(agentSignIns)
@@ -134,6 +134,28 @@ export async function forgetSignIn(
   await transaction
     .delete(agentSignIns)
     .where(eq(agentSignIns.agentId, agentId));
+}
+
+/**
+ * Whether a token is the sign-in of another agent than the one that asks with
+ * it: one with another name, or on another machine. A sign-in is never given
+ * another agent, so such a request could never be allowed.
+ */
+export async function isAnothers(
+  tokenHash: string,
+  { machineName, name }: Named,
+): Promise<boolean> {
+  const found = await db().$count(
+    agentSignIns,
+    and(
+      eq(agentSignIns.tokenHash, tokenHash),
+      or(
+        ne(agentSignIns.machineName, machineName),
+        ne(agentSignIns.name, name),
+      ),
+    ),
+  );
+  return found > 0;
 }
 
 /** Whether a token is an agent's sign-in by now. Not a call: nothing is marked as seen. */
