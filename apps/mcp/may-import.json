@@ -41,7 +41,7 @@
     "server",
     "toolboxes"
   ],
-  "decision-kinds": ["decisions/kind"],
+  "decision-kinds": ["decisions/kind", "messages/kinds"],
   "decisions": [
     "clock/tell",
     "db/decisions",
@@ -77,6 +77,12 @@
     "db/decisions",
     "decisions/carry-out"
   ],
+  "messages": [
+    "db/messages",
+    "decisions/ask",
+    "decisions/kind",
+    "notify/quoted"
+  ],
   "next.config": [],
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
@@ -91,5 +97,5 @@
     "texts/paragraphs"
   ],
   "texts": ["server"],
-  "toolboxes": ["packages/catalog"]
+  "toolboxes": ["packages/catalog", "messages/tools"]
 }

@@ -622,6 +622,7 @@ test("the site's own jobs are the daily ones and the decisions", async () => {
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-suggestions",
+    "tidy-messages",
     "decisions",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
@@ -637,6 +638,7 @@ test("the site's own jobs are the daily ones and the decisions", async () => {
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-machine-requests",
+    "tidy-messages",
     "tidy-requests",
     "tidy-suggestions",
   ]);

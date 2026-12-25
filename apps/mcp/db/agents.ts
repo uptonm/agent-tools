@@ -31,6 +31,7 @@ import type { AgentIdentity } from "../auth/clerk";
 import { toolboxes } from "../toolboxes";
 import { cancelRequests } from "./approvals";
 import { db } from "./client";
+import { cancelMessages } from "./messages";
 import { activity } from "./schema/activity";
 import {
   agentColumns,
@@ -395,6 +396,9 @@ export async function disconnectAgent(
       .returning({ id: agents.id });
     if (disconnected.length === 0) return [];
     await cancelRequests(transaction, agentId);
-    return cancelSuggestions(transaction, agentId);
+    return [
+      ...(await cancelSuggestions(transaction, agentId)),
+      ...(await cancelMessages(transaction, agentId)),
+    ];
   });
 }

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { catalog, connectors } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
+import { ownToolboxes } from "../apps/mcp/toolboxes";
 import { createClients, factsOn, stateOn, visible } from "./clients";
 import { OWNER } from "./fake-clerk";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
@@ -142,7 +143,11 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  expect(offered.size).toBe(connectors.length - onlyWithApp.length);
+  // Agent Tools' own ones need none.
+  for (const { service } of ownToolboxes) expect(offered).toContain(service);
+  expect(offered.size).toBe(
+    connectors.length - onlyWithApp.length + ownToolboxes.length,
+  );
 });
 
 test("with their apps set, every service is offered, and no page asks for one", async () => {
@@ -174,7 +179,8 @@ test("with their apps set, every service is offered, and no page asks for one", 
   }
   const machine = await clients.createSignedInMachine();
   const { tools } = await clients.callMcp(await machine.token(), "x", {});
-  expect(tools).toHaveLength(catalog.length);
+  const own = ownToolboxes.flatMap((toolbox) => toolbox.tools);
+  expect(tools).toHaveLength(catalog.length + own.length);
 });
 
 test("Vercel is connected by hand until its app is set, and that token works until Connect", async () => {

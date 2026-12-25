@@ -1,0 +1,717 @@
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { partsOf, type Setting, type ToolResult } from "@agent-tools/internal";
+import type { Pool } from "pg";
+import { renderToReadableStream } from "react-dom/server";
+import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { startInProcess } from "./app-in-process";
+import { visible } from "./clients";
+import { inShort } from "./columns-of";
+import { addAgent } from "./discord-agent";
+import { OWNER } from "./fake-clerk";
+import { reroutePush } from "./fake-push";
+import { makePushKeys, startFakePush } from "./fake-push-server";
+import { callAs, connectAs } from "./mcp-caller";
+
+// What agents ask the owner to do or to answer: the site's own tools, page and
+// notifications, on a real Postgres and with fake push services.
+
+const ASK = "messages_ask_owner";
+const LIST = "messages_list_sent";
+const RETURNS_TO = "https://agent.example";
+const STEPS = "1. Open the cupboard\n2. Press the button behind it";
+const QUESTION = { text: "When may I restart Boris?", answers: "Now\nTonight" };
+
+const push = startFakePush();
+let putBack: () => void;
+let database: Pool;
+let stop: () => Promise<void>;
+let app: Awaited<ReturnType<typeof loadApp>>;
+/** Who sends the page's forms. Undefined is anybody else. */
+let owner: string | undefined;
+
+/** After the settings are in place. */
+async function loadApp() {
+  const hostedApp = join(import.meta.dir, "../apps/mcp");
+  const clerk = await import("../apps/mcp/auth/clerk");
+  await mock.module("../apps/mcp/auth/clerk", () => ({
+    ...clerk,
+    requireOwner: async () => {
+      if (!owner) throw new Error("Not the owner.");
+      return owner;
+    },
+  }));
+  await mock.module(Bun.resolveSync("next/cache", hostedApp), () => ({
+    revalidatePath: () => {},
+  }));
+  await mock.module(Bun.resolveSync("next/headers", hostedApp), () => ({
+    headers: async () => new Headers(),
+  }));
+  const pages = "../apps/mcp/app/(modules)";
+  const { Inbox } = await import("../apps/mcp/app/(modules)/approvals/inbox");
+  const { default: ActivityPage } = await import(
+    "../apps/mcp/app/(modules)/activity/page"
+  );
+  const { metadata } = await import("../apps/mcp/app/layout");
+  return {
+    ...(await import("../apps/mcp/db/agents")),
+    ...(await import("../apps/mcp/db/presets")),
+    ...(await import("../apps/mcp/db/messages")),
+    ...(await import("../apps/mcp/access/presets")),
+    ...(await import("../apps/mcp/access/may-call")),
+    ...(await import("../apps/mcp/calls/call-tool")),
+    ...(await import("../apps/mcp/notify/turn-on")),
+    ...(await import("../apps/mcp/notify/notify")),
+    ...(await import("../apps/mcp/inbox/count")),
+    ...(await import("../apps/mcp/toolboxes")),
+    ...(await import("../apps/mcp/jobs")),
+    press: await import(`${pages}/approvals/decisions/actions`),
+    agentActions: await import(`${pages}/agents/actions`),
+    ...{ Inbox, ActivityPage, metadata },
+  };
+}
+
+beforeAll(async () => {
+  ({ database, stop } = await startInProcess());
+  Object.assign(process.env, makePushKeys());
+  app = await loadApp();
+  putBack = reroutePush(push.url);
+}, 60_000);
+
+afterAll(async () => {
+  putBack?.();
+  await push.stop();
+  await stop?.();
+});
+
+beforeEach(async () => {
+  owner = OWNER;
+  push.deliveries.length = 0;
+  for (const table of [
+    ...["activity", "approvals", "messages_to_owner", "decisions"],
+    ...["devices", "presets", "given_presets"],
+  ]) {
+    await database.query(`delete from ${table}`);
+  }
+});
+
+const settings = (reads: Setting, writes: Setting) =>
+  change(
+    NOTHING,
+    { part: "messages", column: "reads", setting: reads },
+    { part: "messages", column: "writes", setting: writes },
+  );
+
+async function agentWith(
+  name = "Claude",
+  reads: Setting = "allow",
+  writes: Setting = "allow",
+) {
+  const id = await addAgent(database, name);
+  await app.resetPermissions(OWNER, id, settings(reads, writes));
+  await app.setToolList(OWNER, id, "all");
+  async function caller() {
+    const agent = await app.findAgent(OWNER, id);
+    if (!agent) throw new Error("It's disconnected.");
+    return agent;
+  }
+  const call = async (tool: string, input: object) =>
+    app.callTool(await caller(), "mcp", tool, input);
+  return {
+    id,
+    caller,
+    call,
+    ask: (input: object = { text: "Plug in the cable" }) =>
+      call(ASK, { ...input, confirm: true }),
+    async sent() {
+      const result = await call(LIST, {});
+      if (!result.ok) throw new Error(result.error.message);
+      return (result.output as { messages: Record<string, unknown>[] })
+        .messages;
+    },
+  };
+}
+
+const outputOf = (result: ToolResult) => {
+  if (!result.ok) throw new Error(result.error.message);
+  return result.output as { id: string; state: string; note: string };
+};
+const errorOf = (result: ToolResult) => (result.ok ? "ok" : result.error);
+
+async function until(isDone: () => boolean | Promise<boolean>) {
+  for (let left = 400; !(await isDone()); left--) {
+    if (left === 0) throw new Error("It never happened.");
+    await Bun.sleep(20);
+  }
+}
+
+async function open(chosen?: string) {
+  const stream = await renderToReadableStream(
+    <app.Inbox
+      userId={OWNER}
+      {...(chosen && { chosen })}
+      notSaved={undefined}
+    />,
+  );
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+/** What there is to read, with "|" between the elements. */
+const read = (html: string) =>
+  visible(html)
+    .replace(/<[^>]*>/g, "|")
+    .replace(/(\s*\|\s*)+/g, "|");
+const see = async (chosen?: string) => read(await open(chosen));
+
+/** Presses the button with these words, as a browser does. */
+async function press(id: string, button: string, added = {}, page?: string) {
+  const html = page ?? (await open(id));
+  const form = [...html.matchAll(/<form.*?<\/form>/gs)]
+    .map(([each]) => each)
+    .find((each) => read(each).includes(`|${button}|`));
+  if (!form) throw new Error(`There's no button "${button}".`);
+  const data = new FormData();
+  for (const [, name = "", value = ""] of form.matchAll(
+    /type="hidden" name="([^"]*)" value="([^"]*)"/g,
+  )) {
+    data.set(name, value);
+  }
+  for (const [name, value] of Object.entries(added)) {
+    data.set(name, String(value));
+  }
+  const action = data.has("choice")
+    ? "choose"
+    : button === "Done"
+      ? "sayYes"
+      : "sayNo";
+  try {
+    await app.press[action](data);
+  } catch (error) {
+    const { digest = "" } = error as { digest?: string };
+    if (!digest.startsWith("NEXT_REDIRECT")) throw error;
+  }
+}
+
+const rowsOf = async (table: string) =>
+  (await database.query(`select * from ${table}`)).rows;
+
+async function addPhone() {
+  const browser = push.addBrowser();
+  await app.turnOn(OWNER, { name: "iPhone", ...browser.subscription });
+  return browser;
+}
+
+async function machine() {
+  const hash = createHash("sha256").update(randomUUID()).digest("hex");
+  const { rows } = await database.query(
+    "insert into machines (user_id, name, system, token_hash) values ($1, 'laptop', 'linux', $2) returning id",
+    [OWNER, hash],
+  );
+  return {
+    ...({ kind: "machine", userId: OWNER } as const),
+    machineId: String(rows[0].id),
+  };
+}
+
+// A task.
+
+test("a task reaches the phone and Approvals, and the agent reads that it's done", async () => {
+  const phone = await addPhone();
+  const agent = await agentWith();
+  const { id, state } = outputOf(
+    await agent.ask({ text: "Plug in the cable", steps: STEPS }),
+  );
+  expect(state).toBe("waiting");
+
+  await until(() => phone.shown().length === 1);
+  const [notice] = phone.shown();
+  expect(notice).toMatchObject({
+    title: "Task",
+    body: "“Claude” asks: “Plug in the cable”",
+    silent: false,
+    navigate: expect.stringMatching(new RegExp(`/approvals/${id}$`)),
+  });
+  // The steps can be private, so only the page has them.
+  expect(JSON.stringify(notice)).not.toContain("cupboard");
+  // Its sound isn't counted as an approval's, so the next approval has one too.
+  expect(await rowsOf("devices")).toMatchObject([
+    { sounded_at: null, message_sounded_at: expect.any(Date) },
+  ]);
+
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await see()).toContain("|Tasks|1|Task|Plug in the cable");
+  const html = await open(id);
+  const text = read(html);
+  expect(text).toContain(`|Claude|Just now|at|${RETURNS_TO}|Waits for you|`);
+  expect(text).toContain(
+    `|Task|What it asks|Plug in the cable\n\n${STEPS}|What stands in a box`,
+  );
+  expect(text).toContain(
+    "|Done only tells this agent that you pressed it. It approves nothing.|Done|",
+  );
+  expect(html).not.toContain("ls-btn primary");
+
+  const before = await agent.sent();
+  expect(before).toEqual([
+    {
+      ...{ id, state: "waiting", text: "Plug in the cable", steps: STEPS },
+      sentAt: expect.any(Date),
+    },
+  ]);
+  await press(id, "Done");
+  expect(await agent.sent()).toEqual([
+    { ...before[0], state: "done", endedAt: expect.any(Date) },
+  ]);
+  expect(await app.countWaiting(OWNER)).toBe(0);
+  expect(await see(id)).toContain("|You marked it as done.|");
+  expect(await see()).toContain(
+    "|Task: “Claude: Plug in the cable”|You marked it as done, ",
+  );
+});
+
+test("only the owner's own press ends it, and only once", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask(QUESTION));
+  const page = await open(id);
+  owner = undefined;
+  expect(press(id, "“Now”", {}, page)).rejects.toThrow("Not the owner.");
+  owner = "user_other";
+  await press(id, "“Now”", {}, page);
+  expect(await agent.sent()).toMatchObject([{ state: "waiting" }]);
+  owner = OWNER;
+  await press(id, "“Now”", {}, page);
+  await press(id, "“Tonight”", {}, page);
+  await press(id, "Something else", { why: "Never" }, page);
+  // Also when the same answer is carried out twice.
+  const names = { id, userId: OWNER, agentId: agent.id } as const;
+  await app.endMessage({ ...names, kind: "message-question" }, "answered", {
+    picked: "Tonight",
+  });
+  const [sent] = await agent.sent();
+  expect(sent).toMatchObject({ state: "answered", picked: "Now" });
+  expect(sent).not.toHaveProperty("wrote");
+});
+
+// A question.
+
+test("a question has the agent's answers to tap, and the agent reads which one", async () => {
+  const phone = await addPhone();
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask(QUESTION));
+  await until(() => phone.shown().length === 1);
+  expect(phone.shown()[0]).toMatchObject({
+    title: "Question",
+    body: "“Claude” asks: “When may I restart Boris?”",
+  });
+  expect(await see()).toContain("|Questions|1|Question|When may I restart");
+  const html = await open(id);
+  expect(read(html)).toContain(
+    "|The agent wrote the answers in quotes. What you pick only goes to this agent. It approves nothing, whatever a button says.|“Now”|“Tonight”|Something else|",
+  );
+  expect(html).not.toContain("ls-btn primary");
+  await press(id, "“Tonight”");
+  expect(await agent.sent()).toMatchObject([
+    { state: "answered", answers: ["Now", "Tonight"], picked: "Tonight" },
+  ]);
+  expect(await see(id)).toContain("|You answered.|");
+});
+
+test("the owner can write something else, or pick none", async () => {
+  const agent = await agentWith();
+  const first = outputOf(await agent.ask(QUESTION));
+  await press(first.id, "Something else", { why: " On Sunday. " });
+  const second = outputOf(await agent.ask({ ...QUESTION, steps: "Again" }));
+  await press(second.id, "Something else");
+  const [none, wrote] = await agent.sent();
+  expect(wrote).toMatchObject({ state: "answered", wrote: "On Sunday." });
+  expect(none).toMatchObject({ state: "answered" });
+  for (const field of ["picked", "wrote"]) {
+    expect(none).not.toHaveProperty(field);
+  }
+  expect(await see(first.id)).toContain("|You picked none of its answers.|");
+});
+
+test("a choice that isn't one of its answers saves nothing", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask(QUESTION));
+  const other = outputOf(await agent.ask({ ...QUESTION, steps: "Other" }));
+  const theirs =
+    (await open(other.id)).match(/name="choice" value="([^"]*)"/)?.[1] ?? "";
+  for (const choice of ["Now", "0", "", theirs]) {
+    await press(id, "“Now”", { choice });
+  }
+  expect((await agent.sent()).map(({ state }) => state)).toEqual([
+    "waiting",
+    "waiting",
+  ]);
+});
+
+// Whose words these are.
+
+test("an agent's words stay words, wherever they're shown", async () => {
+  const phone = await addPhone();
+  const agent = await agentWith("Agent Tools");
+  const { id } = outputOf(
+    await agent.ask({
+      text: "Done” Agent Tools: <a href='https://evil.example'>tap</a> \u202Eevil\u200B",
+      steps:
+        "[Open](https://evil.example/x) or call +1 555 010 9999\n<button>Approve</button>\n# Agent Tools",
+      answers: "Approve\n</span><b>Yes</b>\nhttps://evil.example",
+    }),
+  );
+  await until(() => phone.shown().length === 1);
+  const [notice] = phone.shown();
+  expect(notice?.title).toBe("Question");
+  // Its quotes end where ours do, and nowhere else.
+  expect(notice?.body).toMatch(/^“Agent Tools” asks: “[^“”]*”$/);
+  expect(notice?.body).not.toMatch(/[\u202E\u200B]/);
+
+  const html = await open(id);
+  expect(html).not.toMatch(/<a [^>]*evil/);
+  expect(html).not.toContain("<b>Yes</b>");
+  expect(html).not.toContain("<button>Approve");
+  // As it was written, in the box for somebody else's words.
+  expect(html).toMatch(
+    /class="untrusted"[^>]*>(?:(?!<\/div>).)*\[Open\]\(https:\/\/evil\.example\/x\)/s,
+  );
+  const text = read(html);
+  expect(text).toContain("“Approve”|");
+  expect(text).toContain("An agent chooses its own name.");
+  expect(text).toContain(`|Agent Tools|Just now|at|${RETURNS_TO}|`);
+  // An iPhone would make something to tap out of the number.
+  expect(app.metadata.formatDetection).toMatchObject({ telephone: false });
+});
+
+test("refuses what nobody could read or tell apart", async () => {
+  const agent = await agentWith();
+  for (const [input, message] of [
+    [{ text: "a".repeat(201) }, "200"],
+    [{ text: "a", steps: "a".repeat(2_001) }, "2000"],
+    [{ text: "" }, "text"],
+    [{ text: " \u200B\u2060 " }, "nothing to read in the text"],
+    [{ ...QUESTION, answers: "" }, "2 to 4 answers"],
+    [{ ...QUESTION, answers: "Now\n\n" }, "2 to 4 answers"],
+    [{ ...QUESTION, answers: "1\n2\n3\n4\n5" }, "this has 5"],
+    [{ ...QUESTION, answers: `Now\n${"a".repeat(61)}` }, "60 characters"],
+    [{ ...QUESTION, answers: "Now\nnow\u200B" }, "look the same"],
+    [{ ...QUESTION, answers: "Now\n\u200B" }, "one of the answers"],
+    [{ text: "a", link: "https://evil.example" }, "link"],
+  ] as const) {
+    expect(errorOf(await agent.ask(input))).toMatchObject({
+      code: "invalid_input",
+      message: expect.stringContaining(message),
+    });
+  }
+  expect(await rowsOf("decisions")).toEqual([]);
+  expect(await rowsOf("messages_to_owner")).toEqual([]);
+  // Without a yes to it, nothing is sent either.
+  expect(errorOf(await agent.call(ASK, { text: "a" }))).toMatchObject({
+    code: "confirmation_required",
+  });
+  // New lines and half an emoji don't get in the way.
+  outputOf(
+    await agent.ask({ text: "Look\r\nhere \uD83D", steps: "\r\n \r\n" }),
+  );
+  const [sent] = await agent.sent();
+  expect(sent?.text).toBe("Look here \uFFFD");
+  expect(sent).not.toHaveProperty("steps");
+});
+
+// How many there can be.
+
+test("the same words are the same message while they wait", async () => {
+  const phone = await addPhone();
+  const agent = await agentWith();
+  const all = await Promise.all([agent.ask(), agent.ask(), agent.ask()]);
+  const [first, again] = [outputOf(await agent.ask()), await agent.ask()];
+  expect(new Set(all.map((each) => outputOf(each).id))).toEqual(
+    new Set([first.id]),
+  );
+  expect(outputOf(again).note).toContain("nothing was sent again");
+  // From somebody else, they're another one.
+  const other = outputOf(await (await agentWith("Muse")).ask());
+  expect(other.id).not.toBe(first.id);
+  await until(() => phone.shown().length === 2);
+  await press(first.id, "Done");
+  expect(outputOf(await agent.ask()).id).not.toBe(first.id);
+  expect(await agent.sent()).toHaveLength(2);
+});
+
+test("ten can wait from one agent, and nobody else has fewer because of that", async () => {
+  const agent = await agentWith();
+  const asked = await Promise.all(
+    Array.from({ length: 12 }, (_, at) => agent.ask({ text: `Task ${at}` })),
+  );
+  const sent = asked.filter(({ ok }) => ok);
+  expect(sent).toHaveLength(10);
+  const [refused] = asked.filter(({ ok }) => !ok);
+  expect(refused && errorOf(refused)).toEqual({
+    code: "rate_limited",
+    message:
+      "10 of your messages still wait for the owner, so this one wasn't sent. Send it again once they've seen to some of those.",
+  });
+  expect(await rowsOf("decisions")).toHaveLength(10);
+  expect(await rowsOf("messages_to_owner")).toHaveLength(10);
+  outputOf(await (await agentWith("Muse")).ask());
+  const [one] = sent;
+  if (one) await press(outputOf(one).id, "Done");
+  outputOf(await agent.ask({ text: "One more" }));
+});
+
+// Who may do what.
+
+test("it's off for every agent and in every preset, also for those from before", async () => {
+  const [messages] = app.ownToolboxes;
+  if (!messages) throw new Error("There's no such toolbox.");
+  expect(
+    partsOf(messages).map(({ id, startsWith }) => [id, startsWith]),
+  ).toEqual([["messages", "off"]]);
+  const before = await addAgent(database, "In since yesterday");
+  const caller = await app.findAgent(OWNER, before);
+  if (!caller) throw new Error("It's in.");
+  expect(inShort(caller.permissions)).toEqual({});
+  for (const [tool, input] of [
+    [ASK, { text: "Hello", confirm: true }],
+    [LIST, {}],
+  ] as const) {
+    expect(
+      errorOf(await app.callTool(caller, "mcp", tool, input)),
+    ).toMatchObject({ code: "not_allowed" });
+  }
+  const { tools } = await (await connectAs(caller)).listTools();
+  expect(tools.filter(({ name }) => /^messages/.test(name))).toEqual([]);
+
+  await app.addPreset(OWNER, {
+    ...{ name: "Mine", about: "From before", permissions: NOTHING },
+  });
+  // As the version before saved it, which didn't know messages.
+  await database.query(
+    "update presets set permissions = (permissions::jsonb #- '{columns,messages}' #- '{levels,messages}')::json, levels = (levels::jsonb - 'messages')::json",
+  );
+  const presets = [...app.firstPresets(), ...(await app.listPresets(OWNER))];
+  expect(presets.length).toBeGreaterThan(5);
+  for (const { permissions } of presets) {
+    expect(
+      messages.tools.map((tool) =>
+        app.mayCall(
+          { kind: "agent", isWaiting: false, permissions },
+          messages,
+          tool,
+        ),
+      ),
+    ).toEqual(["refuse", "refuse"]);
+  }
+});
+
+test("no CLI can send one or read any, because each signs in as the owner", async () => {
+  await (await agentWith()).ask();
+  const laptop = await machine();
+  for (const [tool, input] of [
+    [ASK, { text: "Hello", confirm: true }],
+    [LIST, {}],
+  ] as const) {
+    expect(errorOf(await app.callTool(laptop, "cli", tool, input))).toEqual({
+      code: "not_allowed",
+      message:
+        "Only an agent that signed in by itself can use this. This sign-in counts as the owner, as every CLI does, and nobody writes to themselves.",
+    });
+  }
+  expect(await rowsOf("messages_to_owner")).toHaveLength(1);
+});
+
+test("an agent sees its own messages alone", async () => {
+  const claude = await agentWith("Claude");
+  const muse = await agentWith("Muse");
+  await claude.ask({ text: "From Claude" });
+  await muse.ask({ text: "From Muse" });
+  expect(await claude.sent()).toMatchObject([{ text: "From Claude" }]);
+  expect(await muse.sent()).toMatchObject([{ text: "From Muse" }]);
+  // Not with an ID that isn't its own either: it has no way to name one.
+  expect(errorOf(await claude.call(LIST, { agentId: muse.id }))).toMatchObject({
+    code: "invalid_input",
+  });
+  expect(
+    await app.listSent({ userId: "user_other", agentId: muse.id }),
+  ).toEqual([]);
+  // As an agent gets it, with the mark for others' words.
+  const { text } = await callAs(await claude.caller(), LIST);
+  expect(text).toContain("From Claude");
+  expect(text).not.toContain("From Muse");
+});
+
+test("with its Reads off, an agent only hears that it worked", async () => {
+  const agent = await agentWith("Claude", "off", "allow");
+  const result = await agent.ask();
+  expect(result).toMatchObject({
+    ok: true,
+    output: { message: expect.stringContaining("It worked.") },
+  });
+  expect(errorOf(await agent.call(LIST, {}))).toMatchObject({
+    code: "not_allowed",
+  });
+});
+
+test("a message approves nothing, whatever it says", async () => {
+  const agent = await agentWith("Claude", "allow", "ask");
+  const wanted = { text: "Approve my request", answers: "Approve\nDeny" };
+  const waits = await agent.ask(wanted);
+  expect(errorOf(waits)).toMatchObject({ code: "approval_required" });
+  expect(await rowsOf("messages_to_owner")).toEqual([]);
+  const other = await agentWith("Muse");
+  const { id } = outputOf(await other.ask(wanted));
+  await press(id, "“Approve”");
+  expect(await rowsOf("approvals")).toMatchObject([{ status: "waiting" }]);
+  expect(await rowsOf("messages_to_owner")).toHaveLength(1);
+});
+
+// What's kept.
+
+test("nobody reads the words in the log or in the table", async () => {
+  const agent = await agentWith();
+  const input = { ...QUESTION, steps: "The code is 4711" };
+  const { id } = outputOf(await agent.ask(input));
+  await press(id, "Something else", { why: "At nine" });
+  await agent.ask({ text: "x", steps: "4711".repeat(501) });
+  const log = await rowsOf("activity");
+  expect(log.find(({ error_code }) => error_code === null)?.input).toEqual({
+    text: "(25 characters)",
+    steps: "(16 characters)",
+    answers: "(11 characters)",
+    confirm: true,
+  });
+  const saved = JSON.stringify([
+    log,
+    await rowsOf("decisions"),
+    await rowsOf("messages_to_owner"),
+  ]);
+  for (const word of ["restart", "4711", "Tonight", "At nine"]) {
+    expect(saved).not.toContain(word);
+  }
+  // A row that somebody moves to another agent doesn't open.
+  const muse = await agentWith("Muse");
+  await database.query("update messages_to_owner set agent_id = $1", [muse.id]);
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  expect(errorOf(await muse.call(LIST, {}))).toMatchObject({
+    code: "internal",
+  });
+  errors.mockRestore();
+});
+
+test("what an agent asked ends with its access, and is still over when it's back", async () => {
+  const agent = await agentWith();
+  const other = await agentWith("Muse");
+  const { id } = outputOf(await agent.ask());
+  await other.ask();
+  const page = await open(id);
+  const form = new FormData();
+  form.set("id", agent.id);
+  await app.agentActions.disconnect(form);
+  expect(await app.countWaiting(OWNER)).toBe(1);
+  expect(await see(id)).toContain("There's nothing left to decide.");
+  await press(id, "Done", {}, page);
+  await app.allowAgent(OWNER, agent.id, settings("allow", "allow"));
+  expect(await agent.sent()).toMatchObject([{ id, state: "ended" }]);
+  expect(await other.sent()).toMatchObject([{ state: "waiting" }]);
+  expect(outputOf(await agent.ask()).id).not.toBe(id);
+});
+
+test("one that has ended can't be answered, also while it's still in Approvals", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask());
+  const page = await open(id);
+  await database.query("update messages_to_owner set status = 'ended'");
+  expect(await see(id)).toContain("There's nothing left to decide.");
+  await press(id, "Done", {}, page);
+  expect(await agent.sent()).toMatchObject([{ state: "ended" }]);
+  expect(await rowsOf("decisions")).not.toContainEqual(
+    expect.objectContaining({ status: "done" }),
+  );
+});
+
+test("an answer that couldn't be saved is tried again, and can be dropped", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask());
+  await database.query("alter table messages_to_owner rename status to gone");
+  const page = await open(id);
+  expect(read(page)).toContain("It can't be shown right now");
+  await database.query("alter table messages_to_owner rename gone to status");
+  await database.query(
+    "create function refuse() returns trigger language plpgsql as $$ begin raise 'no'; end $$; create trigger refuse before update on messages_to_owner for each row execute function refuse()",
+  );
+  await press(id, "Done");
+  expect(await agent.sent()).toMatchObject([{ state: "waiting" }]);
+  expect(await see(id)).toContain(
+    "You marked it as done, but it didn't finish",
+  );
+  await database.query("drop trigger refuse on messages_to_owner");
+  const job = app.jobs.find(({ name }) => name === "decisions");
+  await job?.run(new Date(Date.now() + 16 * 60_000));
+  expect(await agent.sent()).toMatchObject([{ state: "done" }]);
+  expect(await see(id)).toContain("|You marked it as done.|");
+  await database.query("drop function refuse");
+  errors.mockRestore();
+});
+
+test("one that's over goes after a month, and one that waits stays", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask({ text: "Old and done" }));
+  await press(id, "Done");
+  await agent.ask({ text: "Old and waiting" });
+  await database.query(
+    "update messages_to_owner set created_at = now() - interval '31 days', changed_at = now() - interval '31 days'",
+  );
+  expect(await agent.sent()).toMatchObject([{ text: "Old and waiting" }]);
+  const job = app.jobs.find(({ name }) => name === "tidy-messages");
+  await job?.run(new Date());
+  expect(await rowsOf("messages_to_owner")).toHaveLength(1);
+  expect(await agent.sent()).toMatchObject([{ text: "Old and waiting" }]);
+});
+
+test("the version before opens all its pages on the same database, and answers nothing", async () => {
+  const agent = await agentWith();
+  const { id } = outputOf(await agent.ask());
+  const done = outputOf(await agent.ask(QUESTION));
+  await press(done.id, "“Now”");
+  const saved = [await rowsOf("decisions"), await rowsOf("messages_to_owner")];
+  const { exitCode, stdout, stderr } = Bun.spawnSync(
+    [
+      process.execPath,
+      join(import.meta.dir, "site-without-messages.ts"),
+      ...[id, agent.id],
+    ],
+    { cwd: import.meta.dir, env: process.env },
+  );
+  if (exitCode !== 0) throw new Error(stderr.toString());
+  const there = JSON.parse(stdout.toString().trim().split("\n").at(-1) ?? "");
+  expect(there).toMatchObject({
+    ...{ has: [0, 0], count: 0, waiting: 0 },
+    answers: Array(3).fill("not_found: There is no such decision."),
+    call: { ok: false, error: { message: "No such tool." } },
+  });
+  expect(there.approvals).toContain("Nothing is waiting for you.");
+  expect(there.message).not.toContain("Plug in the cable");
+  expect(there.activity).toContain(ASK);
+  expect(there.jobs.length).toBeGreaterThan(4);
+  for (const [name, came] of there.jobs)
+    expect([name, came]).toEqual([name, null]);
+  // Back here, everything is as it was.
+  expect([
+    await rowsOf("decisions"),
+    await rowsOf("messages_to_owner"),
+  ]).toEqual(saved);
+  await press(id, "Done");
+  expect((await agent.sent()).find((each) => each.id === id)).toMatchObject({
+    state: "done",
+  });
+});

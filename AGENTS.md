@@ -130,7 +130,7 @@ They aren't connectors, because they have no key: export a list of tools, and ad
 
 ## Add a part of Agent Tools that has tools
 
-Tasks, messages and the like have tools for agents without being a connector: they have no keys, nothing to connect and no page under Connectors. Such a part is one entry in `ownToolboxes`, in `apps/mcp/toolboxes.ts`: its name, a label, a few words about it, one of the kit's icons, and its tools. There's none yet.
+Messages, tasks and the like have tools for agents without being a connector: they have no keys, nothing to connect and no page under Connectors. Such a part is one entry in `ownToolboxes`, in `apps/mcp/toolboxes.ts`: its name, a label, a few words about it, one of the kit's icons, and its tools. Messages is the first.
 
 - **Its name** stands where a connector has its service, and goes into `OwnPart` in `packages/internal/access.ts` too. That's only a type, so the CLI gets no release. It's in lowercase with dashes, and can't be a connector's name, a command of the CLI, or the name of tools on the calling machine, which are in `packages/catalog/machine.ts`: the CLI would never ask the site for it. It never changes: an agent's settings are saved under it.
 - **Its tools** are made with `defineTool`, in the part's own folder, and the rules below hold for them. Instead of keys they get who calls: `context.userId`, and `context.calledBy` with the agent or the machine. What they make of that is up to the part, and so is keeping one owner's rows from another's. A call that the owner approved is still the call of the agent that asked. None can be called `find_tools`, `call_tool` or `get_approval_result`, which MCP keeps for itself.
@@ -140,7 +140,7 @@ Tasks, messages and the like have tools for agents without being a connector: th
 - **It starts off** for every agent that's already in and in every preset, also a saved one. The owner decides what the presets give for it.
 - **An older version doesn't know it.** After a rollback no agent has its tools, and whatever that version saves has the part off afterwards.
 
-`tests/toolboxes.test.tsx` holds all of this with an invented part, and checks the names, the icon and the tools of the real ones. The first real part takes one line out of it, which says that there's none.
+`tests/toolboxes.test.tsx` holds all of this with an invented part, and checks the names, the icon and the tools of the real ones.
 
 ## Build a page
 

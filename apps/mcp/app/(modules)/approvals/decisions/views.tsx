@@ -71,7 +71,37 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
   own as DecisionView;
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
-export const decisionViews: Readonly<Record<string, DecisionView>> = {};
+export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  "message-question": {
+    group: "Questions",
+    name: "Question",
+    icon: "message",
+    words: {
+      heading: "What it asks",
+      none: () => "Something else",
+      saidYes: "You answered",
+      saidNo: "You picked none of its answers",
+      why: {
+        title: "Something else?",
+        about: "You can write what. The agent reads it.",
+      },
+    },
+    onlyTells:
+      "The agent wrote the answers in quotes. What you pick only goes to this agent. It approves nothing, whatever a button says.",
+  },
+  "message-task": {
+    group: "Tasks",
+    name: "Task",
+    icon: "check",
+    words: {
+      heading: "What it asks",
+      yes: "Done",
+      saidYes: "You marked it as done",
+    },
+    onlyTells:
+      "Done only tells this agent that you pressed it. It approves nothing.",
+  },
+};
 
 /** For a kind without one, which a test doesn't let in. */
 const PLAIN: DecisionView = {
