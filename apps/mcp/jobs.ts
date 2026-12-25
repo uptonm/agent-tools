@@ -8,19 +8,26 @@ import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
 import { endQuiet, nextQuiet, QUIET_TASKS } from "./work/quiet";
 
+/** Our own clean-up, once a day. Nobody asked for it, so it can wait. */
+const cleanUp = (name: string, run: () => Promise<unknown>): Job => ({
+  ...daily(name, run),
+  isOurs: true,
+});
+
 /**
  * What the site does by itself, each when it's due: `clock` runs them. Anybody
  * can make it look, so each may only delete what is past its time, or do what
  * is due. A part of the site that has something with a time adds its entry
  * here, and `clock` never knows which part that is. No two have the same name.
+ * Whatever isn't a clean-up is the owner's, and no count holds it back.
  */
 export const jobs: readonly Job[] = [
   // Requests are also tidied whenever one is used. This is for when nobody does.
-  daily("tidy-requests", tidyRequests),
-  daily("tidy-machine-requests", () => tidyMachineRequests()),
+  cleanUp("tidy-requests", tidyRequests),
+  cleanUp("tidy-machine-requests", () => tidyMachineRequests()),
   daily("renew-sign-ins", renewSignIns),
-  daily("tidy-decisions", tidyDecisions),
-  daily("tidy-suggestions", tidySuggestions),
+  cleanUp("tidy-decisions", tidyDecisions),
+  cleanUp("tidy-suggestions", tidySuggestions),
   { name: "decisions", due: nextTime, run: runDue },
   // Takes a task back from a holder that went quiet for 30 minutes.
   { name: QUIET_TASKS, due: nextQuiet, run: endQuiet },
