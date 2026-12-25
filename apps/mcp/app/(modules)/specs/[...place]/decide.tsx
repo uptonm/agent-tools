@@ -18,6 +18,7 @@ export function Decide({
   blob,
   canPutBack,
   canAccept,
+  isNew,
   note,
 }: {
   place: string;
@@ -25,6 +26,11 @@ export function Decide({
   blob: string;
   canPutBack: boolean;
   canAccept: boolean;
+  /**
+   * Whether the owner never approved any version. Only then does "Accept it"
+   * stand out: otherwise it makes somebody else's change count.
+   */
+  isNew: boolean;
   /** What's to decide, or why one of the buttons isn't there. */
   note: ReactNode;
 }) {
@@ -82,7 +88,7 @@ export function Decide({
             {about}
             <SubmitButton
               size="lg"
-              variant="primary"
+              variant={isNew ? "primary" : "secondary"}
               disabled={!isSettled}
               working="Accepting…"
             >

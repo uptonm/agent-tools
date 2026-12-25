@@ -234,6 +234,14 @@ async function press(action: keyof typeof BUTTONS, page: string) {
 const buttonsOn = (html: string) =>
   Object.values(BUTTONS).filter((button) => formOf(html, button));
 
+/** The words on each button that stands out. */
+const blueOn = (html: string) =>
+  [
+    ...html.matchAll(
+      /<button[^>]*class="ls-btn primary[^>]*>(.*?)<\/button>/gs,
+    ),
+  ].map(([button]) => read(button).replaceAll("|", ""));
+
 test("every file has an address, and a dot in none", () => {
   const paths = [
     "backups.md",
@@ -682,6 +690,7 @@ test("a changed spec shows who did it, what's different and both buttons", async
   expect(text).toContain("|Goes:|The nightly copy is kept for **|7|days**.|");
   expect(text).toContain("|Comes:|The nightly copy is kept for **|30|days**.|");
   expect(buttonsOn(html)).toEqual(["Put it back", "Accept it"]);
+  expect(blueOn(html)).toEqual([]);
   expect(text).toContain('|"Put it back" changes the file in octo/basement.|');
   // Somebody else's words are never the name of the page.
   expect(await app.titleOf({ params: paramsOf(BACKUPS) })).toEqual({
@@ -874,6 +883,7 @@ test("a new spec can only be accepted", async () => {
   expect(read(html)).toContain("You haven't approved it yet.");
   expect(read(html)).toContain("|Agents get it once you accept it.|");
   expect(buttonsOn(html)).toEqual(["Accept it"]);
+  expect(blueOn(html)).toEqual(["Accept it"]);
   const params = paramsOf(path);
   expect(await app.titleOf({ params })).toEqual({ title: "Spec" });
   expect(await press("acceptIt", html)).toEqual({});
@@ -907,6 +917,8 @@ test("a deleted spec shows what was approved, and is gone once that's accepted",
   expect(text).toContain("|Author in the commit:|dana-dev|");
   expect(text).toContain("|7 days|");
   expect(text).toContain('"Put it back" adds the file again in octo/');
+  expect(buttonsOn(html)).toEqual(["Put it back", "Accept it"]);
+  expect(blueOn(html)).toEqual([]);
   expect(html).toContain(
     'href="https://github.com/octo/basement/commits/main/docs/specs/backups.md"',
   );
@@ -926,6 +938,7 @@ test("in an archived repo, nothing can be put back", async () => {
   await listPage();
   const html = await specPage();
   expect(buttonsOn(html)).toEqual(["Accept it"]);
+  expect(blueOn(html)).toEqual([]);
   expect(read(html)).toContain("octo/basement is archived, so it can't be put");
 });
 
