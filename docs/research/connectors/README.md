@@ -33,6 +33,32 @@ Mike asked for it on December 25, 2026: for each connector, the tools that we ha
 
 **The order is my judgement:** what stops a runner in the middle of building comes first. A long API doesn't mean that much is missing. Cloudflare's is the longest, and only 3 were worth it.
 
+## The full list
+
+Mike asked for it on December 25, 2026, at 4:08 PM ET: every tool that we could add, for every connector. It's in [all-tools.json](all-tools.json), one entry for each call of a service. **Seven services are still missing:** T3 Code, Graphite, Home Assistant, Beszel, Uptime Kuma, Sonos and text to speech.
+
+| Service       | Have    | New       | Never  | Needs a right | Not clear | All       |
+| ------------- | ------- | --------- | ------ | ------------- | --------- | --------- |
+| GitHub        | 44      | 1,239     | 24     | 915           | 71        | 1,307     |
+| Vercel        | 26      | 525       | 3      | 15            | 411       | 554       |
+| Linear        | 33      | 471       | 13     | 16            | 0         | 517       |
+| Cloudflare    | 52      | 4,093     | 14     | 2,355         | 497       | 4,159     |
+| Google        | 48      | 157       | 0      | 28            | 0         | 205       |
+| Discord       | 20      | 230       | 0      | 78            | 23        | 250       |
+| Clerk         | 0       | 239       | 32     | 239           | 0         | 271       |
+| UniFi         | 80      | 50        | 0      | 0             | 0         | 130       |
+| UniFi Protect | 32      | 60        | 0      | 0             | 0         | 92        |
+| Spotify       | 28      | 27        | 0      | 3             | 0         | 55        |
+| **Together**  | **363** | **7,091** | **86** | **3,649**     | **1,002** | **7,540** |
+
+- **Have:** a tool of ours does this today. `ours` says which one.
+- **New:** no tool does it yet. That includes what the pages above call "Better not": Mike wants those too, turned off for every agent.
+- **Never:** it doesn't exist on purpose. Only what signs somebody in as him, changes how he signs in, or changes what Agent Tools itself may do. `why` says which.
+- **Needs a right:** part of "New". He hasn't given that right, or the service doesn't open the call to an app like ours. `needs` says what's missing.
+- **Not clear:** part of "New" too. The service doesn't say which right it takes, so only a try shows it.
+
+**Titles, columns and careful words come from one rule,** and nobody read all of them. What isn't clearly a read is under Writes. `byHand` marks what [a task text](next-tasks.md) makes by hand. `old` marks what the service itself calls outdated.
+
 ## When
 
 - **27 of the 55 can come now.** They only look.
