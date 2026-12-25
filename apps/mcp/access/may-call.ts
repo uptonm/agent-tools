@@ -62,7 +62,9 @@ export function mayHear(
 ): boolean {
   if (effect === "read") return true;
   const tools = fromApi
-    ? toolbox.tools.filter((tool) => tool.fromApi?.group === fromApi.group)
+    ? toolbox.tools.filter(
+        (tool) => !tool.fromApi || tool.fromApi.group === fromApi.group,
+      )
     : (partWith(toolbox, name)?.tools ?? []);
   return tools
     .filter(

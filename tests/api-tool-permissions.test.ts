@@ -135,3 +135,16 @@ test("new hand-made tools must start Off", async () => {
   );
   expect(without.filter((name) => !existing.includes(name))).toEqual([]);
 });
+
+test("an API Write needs the connector's hand-made Reads as well as its group's Reads", () => {
+  const knownRead = { ...read, startsOff: undefined };
+  const toolbox = { ...box, tools: [knownRead, api] };
+  const writeOnly = change(NOTHING, {
+    tool: api.name,
+    setting: "allow",
+    since: 1,
+  });
+  expect(mayCall(agent(writeOnly), toolbox, api)).toBe("run");
+  expect(mayHear(agent(writeOnly), toolbox, api)).toBe(false);
+  expect(mayHear(agent(withColumns), toolbox, api)).toBe(true);
+});
