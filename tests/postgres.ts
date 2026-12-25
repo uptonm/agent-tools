@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 
 export async function freePort(): Promise<number> {
@@ -10,19 +10,6 @@ export async function freePort(): Promise<number> {
   await new Promise((resolve) => server.close(resolve));
   if (address === null || typeof address === "string") throw new Error("port");
   return address.port;
-}
-
-/**
- * Makes the links between Postgres's own files, as its install script would.
- * Bun skips that, and a start makes them only where it may write.
- */
-export async function linkPostgres(): Promise<void> {
-  const from = dirname(Bun.resolveSync("embedded-postgres", import.meta.dir));
-  const programs = `@embedded-postgres/${process.platform}-${process.arch}`;
-  const { hydrateSymlinks } = await import(
-    join(Bun.resolveSync(programs, from), "../../scripts/hydrate-symlinks.js")
-  );
-  await hydrateSymlinks();
 }
 
 /** A real Postgres with an empty database, in `folder`. */

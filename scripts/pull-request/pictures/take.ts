@@ -5,7 +5,8 @@ import type { Browser, BrowserContext, Page } from "playwright-core";
 import { useClock } from "../../../tests/fake-clock";
 import { CHANCE } from "../chance";
 import { inParallel } from "../in-parallel";
-import { type Sample, STATES } from "../sample/start";
+import type { Sample } from "../sample/start";
+import { STATES } from "../sample/states";
 import { PAGES, type PagePlan } from "./pages";
 import {
   NO_PAGE,
