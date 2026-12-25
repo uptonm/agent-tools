@@ -1,0 +1,36 @@
+import { lookForNew, noteOn } from "./for-agents";
+import { type Listed, list, listRepos, type Opened, open } from "./read";
+import { specsOf } from "./specs";
+
+/**
+ * The specs that wait for the owner to accept what's in their repo. This has
+ * words that nobody approved, as the owner's own page does. So it's only for
+ * the tools of Approvals: with those, the owner lets an agent read them.
+ */
+
+const waits = ({ mark, repo }: Listed) =>
+  mark !== undefined && repo.goneSince === null;
+
+/** All of them, the latest change first. The note says why some may be missing. */
+export async function listUnaccepted(
+  userId: string,
+): Promise<{ specs: Listed[]; note: string | undefined }> {
+  const looked = await lookForNew(userId);
+  const shelf = specsOf(userId);
+  const [specs, repos] = await Promise.all([
+    list(shelf, "owner"),
+    listRepos(shelf, "agent"),
+  ]);
+  const there = repos.filter(({ goneSince }) => goneSince === null);
+  return { specs: specs.filter(waits), note: noteOn(there, looked) };
+}
+
+/** One of them, with what's in the repo and what the owner approved last. */
+export async function openUnaccepted(
+  userId: string,
+  place: string,
+): Promise<Opened | undefined> {
+  await lookForNew(userId);
+  const spec = await open(specsOf(userId), "owner", place);
+  return spec && waits(spec) ? spec : undefined;
+}

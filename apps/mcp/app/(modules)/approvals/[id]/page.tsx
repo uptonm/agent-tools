@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { actionOf } from "../../../../approvals/look";
 import { requireOwner } from "../../../../auth/clerk";
 import { findToolIn } from "../../../../calls/run-tool";
 import { readRequest } from "../../../../db/approvals";
@@ -9,7 +10,6 @@ import { titleOf } from "../../../../services/words";
 import { toolboxes } from "../../../../toolboxes";
 import { notSavedIn } from "../decisions/outcome";
 import { Inbox } from "../inbox";
-import { actionOf } from "../inputs";
 import { NOT_RUN, type NotRun } from "../outcome";
 
 /** As much of an agent's words as a tab has room for. */

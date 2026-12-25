@@ -1,0 +1,83 @@
+import { isDeepStrictEqual } from "node:util";
+import type { Tool } from "@agent-tools/internal";
+import { mayCall } from "../access/may-call";
+import type { AgentCaller } from "../auth/caller";
+import { type FoundTool, findTool } from "../calls/run-tool";
+import { findAgent } from "../db/agents";
+import {
+  endRequest,
+  listRequests,
+  readRequest,
+  type SavedRequest,
+} from "../db/approvals";
+import { connectionVersion } from "./connection-version";
+
+/** The calls that wait for the owner. Nothing here answers one: that's `decide.ts`. */
+
+/** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
+function isAsShown({ clean }: Tool, input: unknown): boolean {
+  try {
+    return isDeepStrictEqual(clean(input), input);
+  } catch {
+    return false;
+  }
+}
+
+export type Allowed = FoundTool & { caller: AgentCaller };
+
+/** What still allows a request to run, or undefined when something changed since it was asked. */
+export async function findAllowed(
+  request: SavedRequest,
+): Promise<Allowed | undefined> {
+  const { userId, agentId, service, connection } = request;
+  const found = await findTool(userId, request.tool);
+  const caller = await findAgent(userId, agentId);
+  if (!found || !caller) return undefined;
+  if (!isAsShown(found.tool, request.input)) return undefined;
+  if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
+    return undefined;
+  }
+  const isSame = connection === (await connectionVersion(userId, service));
+  return isSame ? { ...found, caller } : undefined;
+}
+
+/** What waits for the owner, newest first. Ends the requests that can't run any more. */
+export async function listWaiting(userId: string): Promise<SavedRequest[]> {
+  const requests = await listRequests(userId, ["waiting"]);
+  const checked = await Promise.all(
+    requests.map(async (request) => {
+      if (await findAllowed(request)) return [request];
+      await endRequest(userId, request.id, "cancelled");
+      return [];
+    }),
+  );
+  return checked.flat();
+}
+
+/** A request that the owner can still decide about, with its tool. Undefined for any other. */
+export async function findWaiting(
+  userId: string,
+  id: string,
+): Promise<{ request: SavedRequest; tool: Tool } | undefined> {
+  const request = await readRequest(userId, id);
+  if (request?.status !== "waiting" || isLate(request)) return undefined;
+  const allowed = await findAllowed(request);
+  return allowed && { request, tool: allowed.tool };
+}
+
+/** Nobody can decide about it any more, though the clean-up may not have noted that yet. */
+export const isLate = ({ expiresAt }: SavedRequest): boolean =>
+  expiresAt <= new Date();
+
+/** "comment on issue ENG-18". Undefined once its values are deleted, or when the tool wouldn't take them any more. */
+export function actionOf(
+  { input }: Pick<SavedRequest, "input">,
+  tool: Tool | undefined,
+): string | undefined {
+  if (input === undefined) return undefined;
+  try {
+    return tool?.actionOf?.(input);
+  } catch {
+    return undefined;
+  }
+}

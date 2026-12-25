@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { approvalTools } from "./inbox/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -75,6 +76,16 @@ const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
 
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
 const entries: readonly OwnEntry[] = [
+  {
+    service: "approvals",
+    label: "Approvals",
+    about: "everything that waits for the owner, from every agent and worker",
+    icon: "inbox",
+    // An exception to what an agent may hear of others: see AGENTS.md.
+    readsShow:
+      "all that waits for you, in full: what other agents and workers wrote, such as a mail to send, also where this agent's own Reads are off",
+    tools: () => approvalTools,
+  },
   {
     service: "messages",
     label: "Messages",

@@ -106,6 +106,14 @@ export interface Shown<Details = unknown> {
   readonly details?: Details;
 }
 
+/** One decision in a line, for an agent that the owner lets read Approvals. */
+export interface Told {
+  /** What the owner would decide. Others' words in it are in quotes, with `quoted`. */
+  readonly summary: string;
+  /** Who asks, when that's no agent of the owner's: "A worker on Opus". In Agent Tools' own words. */
+  readonly by?: string;
+}
+
 /**
  * What a kind of decision looks like, and what each answer does.
  *
@@ -157,6 +165,8 @@ export interface DecisionKind<Details = unknown> {
    * the owner saw.
    */
   show(asked: Asked): Promise<Shown<Details> | undefined>;
+  /** For a kind whose title and words don't say enough in a list. It only puts what `show` returned into words. */
+  told?(shown: Shown<Details>): Told;
   /**
    * Whether an answer still counts, although `show` returns another version by
    * now, such as with one more choice. Without this, an agent that keeps

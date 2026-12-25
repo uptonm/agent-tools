@@ -16,7 +16,8 @@ const missing = (looked: ToolResult, otherwise: ToolError): ToolError =>
     ? otherwise
     : new ToolError(looked.error.code, looked.error.message);
 
-const lookForNew = (userId: string) =>
+/** A look at GitHub, at most once a minute for everybody together. */
+export const lookForNew = (userId: string) =>
   attempt(() => lookAtSpecs(userId), "A look at GitHub");
 
 /**
@@ -83,7 +84,7 @@ function gapIn({ name, problem, readAt, skippedAt }: Folder) {
 }
 
 /** Why an answer about these repos may be old, or have something missing. */
-function noteOn(
+export function noteOn(
   repos: readonly Folder[],
   looked: ToolResult,
 ): string | undefined {

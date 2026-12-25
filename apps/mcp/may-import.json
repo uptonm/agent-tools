@@ -75,7 +75,20 @@
     "packages/cloudflare/home-box",
     "server"
   ],
-  "inbox": ["approvals", "decisions"],
+  "inbox": [
+    "approvals/count",
+    "approvals/exact-call",
+    "approvals/look",
+    "calls/run-tool",
+    "decisions/look",
+    "notify/quoted",
+    "repo-texts/address",
+    "repo-texts/read",
+    "repo-texts/unaccepted",
+    "server",
+    "services/words",
+    "toolboxes"
+  ],
   "jobs": [
     "clock",
     "connect/renew",
@@ -131,6 +144,7 @@
   ],
   "texts": ["server"],
   "toolboxes": [
+    "inbox/tools",
     "messages/tools",
     "packages/catalog",
     "queue/tools",

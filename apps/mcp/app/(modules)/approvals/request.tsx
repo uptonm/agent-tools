@@ -9,6 +9,7 @@ import {
 import { type ReactNode, useId } from "react";
 import { mayCall } from "../../../access/may-call";
 import { describeRequest } from "../../../approvals/decide";
+import { actionOf } from "../../../approvals/look";
 import { type FoundTool, findToolIn } from "../../../calls/run-tool";
 import { findAgent } from "../../../db/agents";
 import type { SavedRequest } from "../../../db/approvals";
@@ -27,7 +28,7 @@ import { labelOf } from "../agents/permission-words";
 import { alwaysAllowRequest, approveRequest } from "./actions";
 import { Decision } from "./decision";
 import { Deny } from "./deny";
-import { actionOf, type Inputs, readInputs } from "./inputs";
+import { type Inputs, readInputs } from "./inputs";
 import { NOT_RUN, type NotRun, outcomeOf } from "./outcome";
 import { Choices, QuestionCard } from "./question";
 import styles from "./request.module.css";

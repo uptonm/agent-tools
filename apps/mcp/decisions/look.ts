@@ -8,8 +8,9 @@ import {
   type Unreadable,
 } from "../db/decisions";
 import type { DecisionStatus } from "../db/schema/decisions";
+import { quoted } from "../notify/quoted";
 import { inTime, problemOf, TO_SHOW } from "./failures";
-import type { Answered, Shown } from "./kind";
+import type { Answered, Shown, Told } from "./kind";
 import { askedOf, kindNames, kindOf, saidIn } from "./kinds";
 
 /** What the pages show of decisions. Nothing here answers one. */
@@ -157,6 +158,21 @@ export async function lookUp(decision: Decision): Promise<LookedUp> {
       drop: isStuck,
     },
   };
+}
+
+/** As many characters of somebody's words as a list has room for. */
+const MOST_TOLD = 300;
+
+/** One that needs the owner, in a line. One that can't be shown now has only what its notification called it. */
+export function toldOf(decision: LookedUp | Unreadable): Told {
+  if (decision.isUnreadable) return { summary: UNREADABLE };
+  const { shown, title } = decision;
+  if (!shown) return { summary: `${title}. It can't be shown right now.` };
+  const own = kindOf(decision)?.told?.(shown);
+  if (own) return own;
+  const { words, line } = shown;
+  const more = words === undefined ? line : quoted(words, MOST_TOLD);
+  return { summary: more ? `${shown.title}: ${more}` : shown.title };
 }
 
 /** With nothing to look up for one that can't be read. */

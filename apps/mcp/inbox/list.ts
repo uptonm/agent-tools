@@ -1,11 +1,11 @@
-import { listWaiting as waitingRequests } from "../approvals/decide";
+import { listWaiting as waitingRequests } from "../approvals/look";
 import {
   type LookedUp,
   type Unreadable,
   listWaiting as waitingDecisions,
 } from "../decisions/look";
 
-type Request = Awaited<ReturnType<typeof waitingRequests>>[number];
+export type Request = Awaited<ReturnType<typeof waitingRequests>>[number];
 
 /** One thing that needs the owner. Its page is `/approvals/<id>`, whichever it is. */
 export type Waiting =

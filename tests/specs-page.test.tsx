@@ -81,7 +81,7 @@ async function loadApp() {
   const { putItBack, acceptIt } = await import(`${folder}/[...place]/actions`);
   const { pressedOf } = await import(`${folder}/[...place]/pressed`);
   const { acceptAll } = await import(`${folder}/actions`);
-  const address = await import("../apps/mcp/app/(modules)/specs/address");
+  const address = await import("../apps/mcp/repo-texts/address");
   const { LookAgain } = await import(
     "../apps/mcp/app/(modules)/specs/look-again"
   );

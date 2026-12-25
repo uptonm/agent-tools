@@ -1,25 +1,19 @@
 import { createHash } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import {
   AnswerOutdated,
   type QuestionChoice,
   ServiceAsks,
-  type Tool,
   type ToolContext,
   ToolError,
   type ToolResult,
   type ToolSummary,
 } from "@agent-tools/internal";
-import { mayCall } from "../access/may-call";
-import type { AgentCaller } from "../auth/caller";
 import { logged } from "../calls/log-call";
-import { type FoundTool, findTool, runTool } from "../calls/run-tool";
-import { findAgent } from "../db/agents";
+import { runTool } from "../calls/run-tool";
 import { startAndAlwaysAllow } from "../db/always-allow";
 import {
   endRequest,
   finishRequest,
-  listRequests,
   readRequest,
   type SavedRequest,
   startRequest,
@@ -30,8 +24,8 @@ import type { ApprovalStatus } from "../db/schema/approvals";
 import { sendBack } from "../db/send-back";
 import { attempt } from "../server/attempt";
 import { note } from "../server/note";
-import { connectionVersion } from "./connection-version";
 import { describeCall } from "./describe-call";
+import { type Allowed, findAllowed } from "./look";
 
 /** The one place where the owner's decisions are carried out. Whoever calls this has checked that it's the owner. */
 
@@ -42,33 +36,6 @@ const TRIES_TO_FINISH = 5;
 export interface Description extends Partial<ToolSummary> {
   /** Stands for all of what the owner was shown. Approving takes it back. */
   readonly seen: string;
-}
-
-/** Whether the tool reads the saved input as the owner sees it. A deploy can change the tool, or how inputs are saved. */
-function isAsShown({ clean }: Tool, input: unknown): boolean {
-  try {
-    return isDeepStrictEqual(clean(input), input);
-  } catch {
-    return false;
-  }
-}
-
-type Allowed = FoundTool & { caller: AgentCaller };
-
-/** What still allows a request to run, or undefined when something changed since it was asked. */
-async function findAllowed(
-  request: SavedRequest,
-): Promise<Allowed | undefined> {
-  const { userId, agentId, service, connection } = request;
-  const found = await findTool(userId, request.tool);
-  const caller = await findAgent(userId, agentId);
-  if (!found || !caller) return undefined;
-  if (!isAsShown(found.tool, request.input)) return undefined;
-  if (mayCall(caller, found.toolbox, found.tool) === "refuse") {
-    return undefined;
-  }
-  const isSame = connection === (await connectionVersion(userId, service));
-  return isSame ? { ...found, caller } : undefined;
 }
 
 async function describe(
@@ -93,19 +60,6 @@ export async function describeRequest(
   const allowed = await findAllowed(request);
   if (allowed) return describe(request, allowed);
   await endRequest(request.userId, request.id, "cancelled");
-}
-
-/** What waits for the owner, newest first. Ends the requests that can't run any more. */
-export async function listWaiting(userId: string): Promise<SavedRequest[]> {
-  const requests = await listRequests(userId, ["waiting"]);
-  const checked = await Promise.all(
-    requests.map(async (request) => {
-      if (await findAllowed(request)) return [request];
-      await endRequest(userId, request.id, "cancelled");
-      return [];
-    }),
-  );
-  return checked.flat();
 }
 
 export type Decision =
