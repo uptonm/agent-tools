@@ -1631,6 +1631,8 @@ const PASSED = { checks: ["SUCCESS"] };
 const RED = { checks: ["FAILURE"] };
 const RUNNING = { checks: ["IN_PROGRESS"] };
 const HALF_HOUR = HOUR / 2;
+/** A file that decides what the repo's checks do. */
+const CHECKS = { filename: ".github/workflows/ci.yml" };
 const MINUTE = 60_000;
 
 /** The one workflow run of a commit: it failed, unless a test says more. */
@@ -1645,6 +1647,13 @@ function breakMain(attempt: number) {
   commits[MERGED] = { parent: BEFORE, checks: ["FAILURE", "SUCCESS"] };
   build(MERGED, { run_attempt: attempt });
 }
+
+const AN_HOUR = "Its pull request has waited for its merge for an hour.";
+/** What the owner was told about a merge that waits. */
+const waited = () => notices.filter((text) => text.startsWith(AN_HOUR));
+
+const noAnswer = ({ method }: Request) =>
+  method === "PUT" ? new Response("", { status: 502 }) : undefined;
 
 /** What GitHub is asked for by this one request. */
 const asksFor = async (request: Request, operation: string) =>
@@ -1965,16 +1974,67 @@ test("in a repo without checks the reader's word is enough, and the task is done
 test("a repo that has checks and none for this pull request: nothing is merged, and the owner hears it once after an hour", async () => {
   const { task, report, reader } = await reported();
   ok(await report(REPORT, fine(reader.id)));
-  const told = () => notices.filter((text) => text.includes("no checks"));
   await look(59 * MINUTE);
-  expect(told()).toEqual([]);
+  expect(waited()).toEqual([]);
   await look(61 * MINUTE);
   await look(62 * MINUTE);
-  expect(told()).toEqual([
-    "Its pull request has no checks after an hour, so the queue doesn't merge it.",
+  expect(waited()).toEqual([
+    `${AN_HOUR} It has no checks, so the queue doesn't merge it.`,
   ]);
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
 });
+
+test("a merge that GitHub refuses with a rule of the repo waits, and the owner hears it once after an hour", async () => {
+  const { task, report, reader } = await reported();
+  commits[HEAD] = PASSED;
+  const rule = "Repository rule violations found. Ask octo-secret.";
+  githubSays = (request: Request) => {
+    const isMerge = new URL(request.url).pathname.endsWith("/pulls/3/merge");
+    if (isMerge) return Response.json({ message: rule }, { status: 403 });
+  };
+  ok(await report(REPORT, fine(reader.id)));
+  await look(59 * MINUTE);
+  expect(waited()).toEqual([]);
+  await look(61 * MINUTE);
+  await look(62 * MINUTE);
+  // In our words: GitHub's own can quote what's in a private repo.
+  expect(waited()).toEqual([
+    `${AN_HOUR} GitHub doesn't let the App change pull request octo/widgets#3. A rule of the repo may forbid it.`,
+  ]);
+  // It's no failed try, however often GitHub says so. Once the rule lets it through, it's merged.
+  expect(await runOf(task)).toMatchObject({ state: "merging", attempt: 1 });
+  githubSays = undefined;
+  await look(63 * MINUTE);
+  expect((await runOf(task)).state).toBe("merged");
+});
+
+test.each([
+  ["Pause", () => app.pauseAgents(OWNER)],
+  [
+    "checks that still run",
+    () => void Object.assign(commits, { [HEAD]: RUNNING }),
+  ],
+  ["the owner's own merge", () => void Object.assign(changed, { 3: [CHECKS] })],
+  // GitHub is down, which passes by itself.
+  [
+    "GitHub's answer",
+    () => {
+      githubSays = noAnswer;
+    },
+  ],
+])(
+  "a merge that waits for %s is nothing to tell the owner, however long",
+  async (_, waits) => {
+    const { task, report, reader } = await reported();
+    commits[HEAD] = PASSED;
+    await waits();
+    ok(await report(REPORT, fine(reader.id)));
+    await look(61 * MINUTE);
+    await look(3 * HOUR);
+    expect([(await runOf(task)).state, waited()]).toEqual(["merging", []]);
+    expect(await runOf(task)).toMatchObject({ toldAt: null });
+  },
+);
 
 test("a main branch that shows no checks half an hour after the merge has none for that change, and the task is done", async () => {
   // Such as ours, which runs nothing for a spec alone. The commit before has checks.
@@ -2050,6 +2110,10 @@ test("one merge at a time for each repo: the next one waits until the main branc
   await look();
   expect((await runOf(fence)).state).toBe("merging");
   expect(merges()).toHaveLength(1);
+  // That it waits for another merge is nothing to tell the owner, however long.
+  commits[MERGED] = { parent: BEFORE, ...RUNNING };
+  await look(3 * HOUR);
+  expect([(await runOf(fence)).state, waited()]).toEqual(["merging", []]);
   commits[MERGED] = { parent: BEFORE, ...PASSED };
   await look();
   await look();
@@ -2132,6 +2196,9 @@ test.each([
   ["merged after", () => void Object.assign(main, { head: MOVED })],
   ["no revert", () => void Object.assign(revert, { makes: undefined })],
   ["not run again", () => void builds.splice(steadyBuilds)],
+  // What touches `.github` is the owner's to take back, as it was theirs to merge. So is a list that isn't all of it.
+  ["only yours", () => void Object.assign(changed, { 3: [CHECKS] })],
+  ["only yours", () => void Object.assign(sizes, { 3: 2 })],
 ])("nothing is taken back and the plan pauses: %s", async (why, change) => {
   const { task } = await merged();
   breakMain(2);
@@ -2140,7 +2207,11 @@ test.each([
   expect(await runOf(task)).toMatchObject({ state: "done", stops: why });
   expect([revert.made, merges()]).toEqual([0, [expect.anything()]]);
   expect(stateOf(task)).toBe("completed");
-  expect(await waiting(PLAN_PAUSED)).toHaveLength(1);
+  const [paused, ...more] = await waiting(PLAN_PAUSED);
+  expect(more).toEqual([]);
+  expect((await decisionOf(paused?.id)).shown.details).toEqual({
+    ...{ task: task.identifier, pullRequest: pull(3), why },
+  });
   // A request that got lost is asked again: a plan is never paused in silence.
   await database.query("delete from decisions where kind = $1", [PLAN_PAUSED]);
   await look();
@@ -2160,7 +2231,7 @@ test("while the commit before the merge still runs its checks, nothing is decide
 });
 
 test("a revert whose answer got lost: nobody knows, so nothing is completed, no second one is made, and the owner hears it", async () => {
-  const { task } = await merged();
+  const { task, report } = await merged();
   breakMain(2);
   // GitHub made it, and its answer never arrived.
   githubSays = async (request: Request) => {
@@ -2191,6 +2262,16 @@ test("a revert whose answer got lost: nobody knows, so nothing is completed, no 
   expect(await say(paused?.id, "yes")).toBe("done");
   await look(7 * MINUTE);
   expect(await statesOf()).toEqual(["stopped"]);
+  // With a new yes, the next worker hears at the start that this pull request is no place to go on from.
+  expect(await startPlan()).toBe("done");
+  const next = await runOf(task);
+  expect(next.text).toContain(
+    `Its pull request, ${pull(3)}, was merged, and the main branch's checks failed after it. Nobody knows whether the queue's revert of that merge went through. Look at the main branch first, and open a new pull request`,
+  );
+  expect(next.text).not.toContain("Its pull request: ");
+  const same = { run: next.id, is: "done", words: "It was fine." };
+  const refused = await report(REPORT, { ...same, pullRequest: pull(3) });
+  expect(errorOf(refused)).toBe("invalid_input");
 });
 
 test("what became of a revert is noted before Linear hears of it, so a look that breaks off there goes on from the note", async () => {
@@ -2356,7 +2437,6 @@ test("a reader that broke off or couldn't start found nothing: the next one read
 
 // What decides over the checks and the deploy is the owner's to merge.
 
-const CHECKS = { filename: ".github/workflows/ci.yml" };
 const MANY = Array.from({ length: 100 }, (_, index) => ({
   filename: `file-${index}.ts`,
 }));
@@ -2407,6 +2487,14 @@ test("after the owner's own merge the run goes on like any other merged one, and
   ok(await report(REPORT, { ...painted, pullRequest: pull(4) }));
   ok(await report(REPORT, fine((await readerOf(fence)).id)));
   const [first, second] = await waiting(MERGE_YOURSELF);
+  // Tasks says that these two wait for the owner, and not for their checks.
+  const { runs: shown, plans } = await app.overview(OWNER);
+  expect(shown.map(({ state }) => state)).toEqual(["your merge", "your merge"]);
+  for (const { identifier } of [task, fence]) {
+    expect(plans?.[0]?.tasks).toContainEqual(
+      expect.objectContaining({ task: identifier, is: "your merge" }),
+    );
+  }
   // Merged on GitHub, at the commit that was read: the main branch's checks say whether the task is done.
   Object.assign(pr(3), { state: "MERGED", mergeCommit: { oid: MERGED } });
   await look();

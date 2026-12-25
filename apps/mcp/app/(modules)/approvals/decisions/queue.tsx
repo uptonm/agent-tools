@@ -90,11 +90,13 @@ const WHY: Record<PausedPlan["why"], string> = {
   "taken back":
     "They failed twice, so the queue took the merge back with a revert. The task is tried again once you go on.",
   "red before":
-    "They hadn't passed on the commit before it either, so nothing was taken back.",
+    "They hadn't passed on the commit before it, or it had none, so nothing was taken back.",
   "merged after":
     "They failed twice, and something else was merged after it, so nothing was taken back.",
   "not run again":
     "The queue couldn't run them again, so nothing was taken back.",
+  "only yours":
+    "They failed twice. This pull request changes files in .github, or more files than GitHub lists, so the queue doesn't take it back either. Only you can, on GitHub.",
   "no revert":
     "They failed twice, and GitHub couldn't make the revert, mostly because of a conflict. Nothing was taken back.",
   "not known":

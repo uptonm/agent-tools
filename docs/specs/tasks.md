@@ -8,7 +8,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 - **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop.
-- **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line.
+- **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
 - **What you set:** how many workers run at once (2 to begin with), the models in the order in which they're tried, and the projects with the repo of each.
 - There's no number on Tasks in the menu, and no columns.
 
@@ -90,10 +90,11 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **Failed checks run again, once.** A test can fail by its own timing. When they fail a second time, or nothing can be run again, that's a failed try. So is a conflict with the main branch.
 - **GitHub's no to a merge isn't a failed try the first time.** Right after another merge it says no and means "not yet". Only the same no at two looks is a failed try. While GitHub hasn't worked out whether it can be merged, the run waits. A merge that another look made at the same time is no failed try either.
 - **One merge at a time for each repo.** While a merge waits for the main branch's checks, nothing else is merged into that repo. Otherwise something would mostly have been merged after it, and nothing could be taken back.
-- **No checks yet isn't a repo without checks.** Only in a repo that has no active workflow, the reader's word is enough. In a repo that has checks, a pull request that shows none after an hour isn't merged, and you're told once.
+- **No checks yet isn't a repo without checks.** Only in a repo that has no active workflow, the reader's word is enough. In a repo that has checks, a pull request that shows none isn't merged.
 - **The queue never merges what touches `.github`.** That's what decides over a repo's checks and its deploy, and a reader is a model that can be talked into it. It counts as a folder, a file or a link, in any spelling, and as the old name of a file that was moved. Approvals asks you, with the link. Your yes is that you merge it on GitHub yourself: no button of ours merges it. After that the run goes on like any other merged one, the main branch's checks included. After your no the run ends, and the task only starts again with a new yes.
 - **The list of files is the one of the commit that gets merged, and all of it.** GitHub's list names no commit, so the head is read before and after it, and the number of files is compared with what GitHub says the pull request changes. A list that can't be read completely counts as touched: GitHub lists 3,000 files at most.
 - **Pause and the plan's own pause are asked once more right before the merge.**
+- **When a run has waited for its merge for an hour, you're told once, with the reason:** its pull request has no checks, or GitHub doesn't let the App merge it, mostly because of a rule of the repo. That's no failed try, and it's merged once GitHub lets it through. You're not told when it waits for Pause, for another merge in that repo, for checks that still run, or for your own merge: those you know of. The reason is in our words, and never in GitHub's.
 
 **After the merge**
 
@@ -101,7 +102,8 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **When the main branch's checks fail after the merge, the failed ones run again, once.** When they fail a second time, the queue takes the merge back: GitHub's own revert, merged at once under the queue's own title, without a reader and without waiting for checks, because nobody wrote a word of it. That's a failed try, and the issue is unstarted again.
 - **The next worker reads from the queue what became of that pull request:** merged, and taken back because the main branch's checks failed. It opens a new one. A "done" that names the old one is refused: merged as it is, it would count.
 - **It only takes back what this merge alone can have broken.** Nothing is taken back when the checks hadn't passed on the commit before, when something else was merged after it, when the checks couldn't be run again, or when GitHub can't make the revert, mostly because of a conflict. While the commit before still runs its checks, the queue waits. Nothing is forced, and nothing is tried a second time.
-- **That a merge is being taken back is noted before GitHub is asked.** So one look asks, once. When that look never notes how it ended, because GitHub's answer got lost or the look broke off, nobody knows whether the merge was taken back. After 5 minutes you read that in Approvals. Nothing is completed, and the task only starts again with a new yes.
+- **The queue doesn't take back what touches `.github` either.** A revert of it would put such a change on the main branch too. The list of files is read once more before the revert, and one that isn't complete counts as touched. Approvals says that only you can take this one back, with the link. Any other pull request that you merged yourself is taken back like the queue's own.
+- **That a merge is being taken back is noted before GitHub is asked.** So one look asks, once. When that look never notes how it ended, because GitHub's answer got lost or the look broke off, nobody knows whether the merge was taken back. After 5 minutes you read that in Approvals. Nothing is completed, and the task only starts again with a new yes. Its next worker reads at the start that the pull request was merged and that nobody knows whether it was taken back, so it looks at the main branch first and opens a new one.
 - **What became of a merge is noted before Linear hears of it,** and stays with the run. A look that breaks off there goes on from that note.
 - **Either way the plan pauses, with one request in Approvals.** It says which pull request it was and what became of it. Until you say "Go on", nothing of that plan starts and nothing of it is merged. Workers that run go on. That's asked right before each start and each merge, like Pause. Your own Pause holds merges too.
 - **Merged by somebody else is done.** Closed without a merge is a failed try. While GitHub can't say, it waits.
@@ -147,12 +149,13 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - When a start's answer got lost and you press Stop before the next look, that worker may run on in T3 Code. It can't report any more.
   - Nothing limits how many tasks one run adds.
   - When writing your answer takes too long and the worker has asked the very same words again by then, it gets the answer twice.
-  - In a repo that has checks, a pull request without any is never merged by the queue. You're told once, after an hour, and merge it yourself or press Stop. The same when every check of a commit was skipped.
-  - A pull request that somebody merged by hand at the very commit that was read counts as the queue's merge: the main branch's checks are watched, and it can be taken back. That's also so for one that touches `.github` and that you merged yourself.
+  - In a repo that has checks, a pull request without any is never merged by the queue. You're told once, after an hour, and merge it yourself or press Stop. The same when every check of a commit was skipped, and when GitHub refuses the merge with a rule of the repo.
+  - A pull request that somebody merged by hand at the very commit that was read counts as the queue's merge: the main branch's checks are watched, and it can be taken back. One that touches `.github` and that you merged yourself is watched too, and never taken back by the queue.
   - **A revert doesn't take a migration back.** The deploy runs the migrations, so after a merge was taken back the database still has the change, and the next try may fail on it or skip it. No task that needs a migration goes into the first loops.
   - Two looks at the very same time can each merge a pull request into the same repo. Then nothing is taken back for the first one, and you're asked.
-  - A merge that GitHub refuses with a rule of the repo, and not with a clear no, waits, and nobody is told.
+  - When the commit before the merge has no checks at all, such as a spec that was saved on `main`, nothing is taken back either. Approvals says so.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
+- **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
 - **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.
 - Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.

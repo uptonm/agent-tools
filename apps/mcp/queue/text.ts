@@ -45,7 +45,7 @@ const ours = (task: string) => `This is the task ${task} of the plan "`;
 /** What an earlier try of the task left behind, for the next worker to go on from. */
 export interface Left {
   readonly pullRequest?: string | null;
-  /** With "taken back": the queue merged that pull request, and reverted the merge. */
+  /** With "taken back": the queue merged that pull request, and reverted the merge. With "not known": nobody knows whether it did. */
   readonly stops?: Stops | null;
   readonly question?: string | undefined;
   readonly answer?: string | undefined;
@@ -91,7 +91,9 @@ export function textFor(
     left?.pullRequest &&
       (left.stops === "taken back"
         ? `Its pull request, ${left.pullRequest}, was merged, and the queue took that merge back with a revert, because the main branch's checks failed after it. Find out why, and open a new pull request: that one can't be reported again.`
-        : `Its pull request: ${left.pullRequest}`),
+        : left.stops === "not known"
+          ? `Its pull request, ${left.pullRequest}, was merged, and the main branch's checks failed after it. Nobody knows whether the queue's revert of that merge went through. Look at the main branch first, and open a new pull request: that one can't be reported again.`
+          : `Its pull request: ${left.pullRequest}`),
     left?.answer &&
       `It asked the owner something, and the owner answered:\n${left.answer}`,
     (left?.question || left?.report) &&

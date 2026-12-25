@@ -55,6 +55,7 @@ const STANDS: Record<Standing, string> = {
   read: "A second reader reads its pull request",
   merging: "Waits for its checks. Then the queue merges it",
   merged: "Merged. Waits for the checks on the main branch",
+  "your merge": "Only you can merge it. Its link is in Approvals",
   "in line": "In line",
   blocked: "Waits for",
   "no yes": "Waits for your yes",
@@ -70,6 +71,7 @@ const ICONS: Record<Standing, ReactNode> = {
   read: <StatusIcon status="review" label="In review" />,
   merging: <StatusIcon status="review" label="In review" />,
   merged: <StatusIcon status="review" label="In review" />,
+  "your merge": <Icon name="user" size={16} color="var(--accent)" />,
   "in line": <StatusIcon status="todo" label="In line" />,
   blocked: <StatusIcon status="todo" label="Waits" />,
   "no yes": <Icon name="user" size={16} color="var(--accent)" />,
@@ -98,7 +100,9 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
   const { id, task, state, isReader, model, since } = run;
   return (
     <ListRow
-      href={state === "asks" ? "/approvals" : undefined}
+      href={
+        state === "asks" || state === "your merge" ? "/approvals" : undefined
+      }
       lead={ICONS[state]}
       id={task}
       title={isReader ? `Second reader. ${STANDS[state]}` : STANDS[state]}
@@ -129,7 +133,8 @@ function FirstLine({ overview }: { overview: Overview }) {
   const working = runs.filter(
     ({ state }) => state === "starts" || state === "works",
   ).length;
-  const yours = of("asks") + of("no yes") + of("failed twice");
+  const answers = of("asks") + of("failed twice") + of("your merge");
+  const yours = answers + of("no yes");
   const [tone, icon, title] = isPaused
     ? ([
         "warning",
@@ -156,7 +161,7 @@ function FirstLine({ overview }: { overview: Overview }) {
           {of("read") + of("merging") + of("merged")} waiting for a merge
         </p>
       </div>
-      {of("asks") + of("failed twice") > 0 && (
+      {answers > 0 && (
         <Button href="/approvals" variant="primary">
           Open Approvals
         </Button>

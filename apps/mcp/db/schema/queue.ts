@@ -72,12 +72,13 @@ export type RunState =
  * What became of a run's merge, which keeps its plan paused until the owner
  * says to go on. The main branch's checks failed after it, and the queue took it back, or didn't:
  * they hadn't passed before it, something was merged after it, they couldn't
- * be run again, or GitHub couldn't make the revert. Or nobody knows, because
- * the look that asked for the revert never noted its end.
+ * be run again, it touches `.github`, so only the owner takes it back, or
+ * GitHub couldn't make the revert. Or nobody knows, because the look that
+ * asked for the revert never noted its end.
  */
 export type Stops =
-  | ("taken back" | "red before" | "merged after")
-  | ("not run again" | "no revert" | "not known");
+  | ("taken back" | "red before" | "merged after" | "not run again")
+  | ("only yours" | "no revert" | "not known");
 
 /** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
