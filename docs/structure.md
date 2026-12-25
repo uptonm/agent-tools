@@ -21,7 +21,7 @@ All in `apps/mcp`, except where it says `packages`.
 
 | Module        | Its one job                                                                           | Used by                                                                     | May import               |
 | ------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------ |
-| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, files, notes, today's daily clean-up        | nothing                  |
+| `clock`       | Looks every 15 minutes, and runs each job that's due, once                            | The queue, schedules, triggers, files, today's daily clean-up               | nothing                  |
 | `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                        | nothing                  |
 | `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                             | nothing                  |
 | `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Plans to start, suggestions, tasks that failed twice, stopped conversations | `notify`, `clock`        |
@@ -38,8 +38,8 @@ All in `apps/mcp`, except where it says `packages`.
 | `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
-| `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
-| `notes`      | Keeps facts: who may read one, and when it ends                                          | Memory            | nothing                                                      |
+| `rules`      | Adds Mike's rules and the names of his skills to the text of every run                   | Rules and skills  | `repo-texts`                                                 |
+| `memories`   | Stores facts, and finds them for agents that may read them                               | Memory            | nothing                                                      |
 | `files`      | Keeps files by version, within our limits                                                | Artifacts         | `packages/file-store`                                        |
 | `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is           | Machines, Agents  | nothing                                                      |
 
@@ -149,7 +149,7 @@ All of them only add. One for each step that needs one, made by the lead after t
 | Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
 | Later        | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
 | Later        | `schedules`                                                                              | Nothing starts by itself                                                 |
-| Later        | `rules`, `notes`, `files`, `file_versions`                                               | Agents get no rules and no notes. Files stay stored                      |
+| Later        | `memories`, `files`, `file_versions`                                                     | Agents can't store or recall. Files stay stored                          |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
@@ -212,10 +212,10 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
 - **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
 - **Mike reads it all once it has landed.** A merge doesn't wait for a yes. These still do: what costs money or accepts terms, deleting something that isn't ours, DNS, new keys, and weakening a security check.
-- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which note, and the closed box for pages in Artifacts.
+- **Claude also reads these, because they decide who may do what:** `decisions`, `toolboxes.ts` and `may-call.ts`, `sign-ins`, `workers`, who gets which memory, and the closed box for pages in Artifacts.
 
 ## To find out before anyone builds on it
 
 1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. It can be looked at since Notify is live.
 2. **Starting a thread in T3 Code from outside.** It worked on December 25, 2026, on Supervised: see [starting work](specs/starting-work.md). A worker on Auto, and the words that T3 Code uses when a model is out of usage, are still to be seen for real.
-3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
+3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, rules, skills and memory stay with the runs on T3 Code.
