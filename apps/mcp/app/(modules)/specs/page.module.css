@@ -1,6 +1,6 @@
+/* A field for text is a little taller than a Select, so that one fills the row. */
 .search {
   display: flex;
-  align-items: center;
   gap: var(--space-8);
   margin-bottom: var(--space-16);
 }
@@ -11,6 +11,7 @@
 }
 
 .repo {
+  display: flex;
   flex: 0 1 200px;
   min-width: 0;
 }

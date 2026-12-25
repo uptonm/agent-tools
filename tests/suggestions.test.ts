@@ -2055,6 +2055,20 @@ test("dropping one while a try still runs never says that it surely wasn't saved
   expect(home.saved).toEqual([]);
   expect(await statusOf(atlas, suggested)).toBe("dropped");
 
+  // It goes into a pull request at that moment. What it's about is gone by
+  // then, so nobody could ever tell what comes of that.
+  ({ suggested, answered } = await start());
+  home.link = "https://github.com/octo/basement/pull/7";
+  home.whileSaving.push(async () => fake.decision.dropped?.(answered));
+  await yes(answered);
+  home.link = undefined;
+  expect(await rowOf(suggested)).toMatchObject({
+    status: "dropped",
+    encrypted_change: null,
+    encrypted_answer: null,
+  });
+  expect(await statusOf(atlas, suggested)).toBe("dropped");
+
   // It worked, and only its answer got lost.
   ({ suggested, answered } = await start());
   home.fails = "after";

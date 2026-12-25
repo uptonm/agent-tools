@@ -84,7 +84,7 @@ const OUTCOMES = {
     "The owner said yes. As far as Agent Tools knows, it isn't in the text yet, so check again later.",
   saved: "The owner said yes, and it's in the text.",
   proposed:
-    "The owner said yes, and it waits in a pull request, because the repo takes changes only that way. It's in the text once that's merged. Don't suggest it again.",
+    "The owner said yes, and it waits in a pull request, because it couldn't be saved right away. It's in the text once that's merged. Don't suggest it again.",
   reworded:
     "The owner said yes, and its pull request was merged with other words. Read the text to see what it says now.",
   closed:

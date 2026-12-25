@@ -28,7 +28,7 @@ import { withApproved } from "./approve";
 import { approvedNextTo } from "./merge";
 import { approvedHeading, commitTitle, headingOf } from "./title";
 
-/** Not there after so many tries, although nobody pushed: a rule of the repo is against it. */
+/** Not there after so many tries, although nobody pushed. Mostly a rule of the repo is against it. */
 const REFUSALS = 3;
 const BETWEEN_TRIES_MS = 500;
 /** Others can push at that very moment. */
@@ -90,7 +90,7 @@ export interface NewText {
 
 /** A yes is for one commit. Whatever somebody adds to that branch later, this stays true. */
 const aboutPull = (commit: string) =>
-  `The owner said yes to commit ${commit} in Agent Tools, and to nothing after it. It's here because this repo takes no commits on its main branch.`;
+  `The owner said yes to commit ${commit} in Agent Tools, and to nothing after it. It's here because GitHub took no commit on the main branch.`;
 
 /**
  * One commit on the main branch of a repo, and the copy has it right after.
@@ -103,8 +103,8 @@ const aboutPull = (commit: string) =>
  *
  * After anything but a clear yes from GitHub, this looks where the main branch
  * is. If it has moved, that can be our own commit, and whoever called this
- * finds out. If it hasn't, three times in a row, a rule of the repo is against
- * it, and it goes into a pull request instead.
+ * finds out. If it hasn't, three times in a row, it goes into a pull request
+ * instead. Mostly a rule of the repo is against the commit, but nobody knows.
  */
 export async function saveInRepo(
   shelf: Shelf,

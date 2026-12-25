@@ -717,7 +717,7 @@ function expectApproved(text = SECOND) {
   expect(textOn(pull?.head)).toBe(text);
   expect(pull).toMatchObject({
     title: "Change Backups",
-    body: `The owner said yes to commit ${last?.sha} in Agent Tools, and to nothing after it. It's here because this repo takes no commits on its main branch.`,
+    body: `The owner said yes to commit ${last?.sha} in Agent Tools, and to nothing after it. It's here because GitHub took no commit on the main branch.`,
   });
 }
 

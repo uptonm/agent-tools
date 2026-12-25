@@ -406,7 +406,8 @@ export async function noteSaved({
 /**
  * It isn't in the text, and nothing more can be done here for it. So another
  * one for the same paragraph still fits. It keeps what it's about, to see
- * later whether it got there.
+ * later whether it got there. One that the owner dropped meanwhile stays
+ * dropped: what it's about is gone, so nothing could ever find that out.
  */
 export const noteProposed = (chosen: Names, link: string): Promise<void> =>
   db().transaction(async (transaction) => {
@@ -419,10 +420,7 @@ export const noteProposed = (chosen: Names, link: string): Promise<void> =>
         changedAt: now,
       })
       .where(
-        and(
-          eq(suggestions.id, chosen.id),
-          inArray(suggestions.status, [...CHOSEN, "dropped"]),
-        ),
+        and(eq(suggestions.id, chosen.id), inArray(suggestions.status, CHOSEN)),
       );
   });
 
