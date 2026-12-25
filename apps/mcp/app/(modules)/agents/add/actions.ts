@@ -41,8 +41,10 @@ export async function allowRequest(form: FormData) {
     change(NOTHING, ...changes),
   );
   if (allowed === "changed") redirect(pageOf(id, "changed"));
-  // The agent that this one replaced was disconnected in the same step.
-  if (allowed !== "gone") await afterDisconnect(allowed.emptied);
+  if (allowed !== "gone") {
+    // The agent that this one replaced was disconnected in the same step.
+    await afterDisconnect(allowed.emptied);
+  }
   revalidatePath("/", "layout");
   redirect(pageOf(id));
 }

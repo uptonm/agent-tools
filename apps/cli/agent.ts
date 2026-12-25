@@ -2,15 +2,29 @@ import { hostname } from "node:os";
 import { parseArgs } from "node:util";
 import { describeError, machineNameOf, ToolError } from "@agent-tools/internal";
 import { isAgentToken } from "./agent-token";
+import {
+  addToClaudeSettings,
+  appOf,
+  claudeLine,
+  claudeSettingsFile,
+  codexLines,
+  lookAtClaudeSettings,
+} from "./app-settings";
 import { chooseApp } from "./login";
 import { type Looked, look } from "./look";
-import { checked, namedAgent } from "./named-agent";
-import { FILE, isSignInOf, readSaved, type SavedLogin } from "./saved-login";
+import { checked, namedAgent, SETTING } from "./named-agent";
+import {
+  agentFile,
+  FILE,
+  readAgents,
+  readSaved,
+  type SavedLogin,
+} from "./saved-login";
 import { signInAgent, visibleName } from "./sign-in";
 import { installSkill } from "./skill";
 
 const USAGE =
-  "Usage: agent-tools agent add <name> [--machine <name>] [--app <address>]";
+  "Usage: agent-tools agent add <name> [--machine <name>] [--app <address>] [--no-settings]";
 
 const ROOT_BY: Record<NonNullable<Looked["rootBy"]>, string> = {
   root: "it runs as root",
@@ -22,7 +36,11 @@ function read(argv: string[]) {
   try {
     const { values, positionals } = parseArgs({
       args: argv,
-      options: { app: { type: "string" }, machine: { type: "string" } },
+      options: {
+        app: { type: "string" },
+        machine: { type: "string" },
+        "no-settings": { type: "boolean" },
+      },
       allowPositionals: true,
     });
     return { ...values, words: positionals };
@@ -51,43 +69,132 @@ const note = (...lines: string[]) =>
     .map((line, index) => `  ${index ? "    " : "note"}  ${line}`)
     .join("\n");
 
-/** What's saved here now, and what becomes of it. Said before anything is asked. */
-function aboutSaved(name: string, saved: SavedLogin | undefined): string[] {
-  if (!saved) return [];
-  if (isSignInOf(saved, name)) {
-    return [
-      note(
-        `${name} has a sign-in here already. It works until the owner allows`,
-        "this one. Then it ends, and they pick again what the agent may do.",
-      ),
-    ];
-  }
+/**
+ * What's saved here now, and what becomes of it. Said before anything is
+ * asked. The agent's sign-in gets a file of its own, so the only one that it
+ * ever replaces is an older one of the same agent.
+ */
+function aboutSaved(
+  name: string,
+  own: { file: string } | undefined,
+  saved: SavedLogin | undefined,
+): string[] {
+  const theirs = own
+    ? [
+        note(
+          `${name} has a sign-in here already. It works until the owner allows`,
+          "this one. Then it ends, and they pick again what the agent may do.",
+        ),
+      ]
+    : [];
+  // The one from before each agent had a file is the machine's file itself.
+  if (!saved || own?.file === FILE) return theirs;
   // By the token, whatever name the file has next to it.
-  if (isAgentToken(saved.token)) {
-    return [
-      note(
-        `${saved.agent ?? "Another agent"}'s sign-in is saved here, in ${FILE}.`,
-        `${name}'s takes its place once the owner allows it.`,
-      ),
-    ];
-  }
+  const whose = isAgentToken(saved.token)
+    ? `${saved.agent ?? "Another agent"}'s sign-in`
+    : "This machine's own sign-in";
   return [
+    ...theirs,
     note(
-      `The owner's own sign-in is saved here, in ${FILE}.`,
-      `${name}'s takes its place once the owner allows it, and not before.`,
-      "The owner's still works after that, for whoever kept a copy.",
-      `Only the owner can end it: ${saved.app}/machines`,
+      `${whose} is saved in ${FILE}.`,
+      `It stays as it is. ${name}'s is saved next to it, in a file of its own.`,
     ),
   ];
 }
 
+/**
+ * What becomes of the settings of the agent's own app, said before anything is
+ * asked: the line and the file when it would be added, and otherwise why the
+ * file stays as it is. Nothing is written here.
+ */
+async function aboutSettings(name: string, leaves: boolean): Promise<string[]> {
+  if (appOf(name) !== "Claude Code" || leaves) return [];
+  const found = await lookAtClaudeSettings(name);
+  if (found.result === "added") {
+    return [
+      note(
+        `Once ${name} is in, this adds one line to Claude Code's settings,`,
+        "so that every command that Claude Code runs names it:",
+        `  ${claudeLine(name)}`,
+        `in ${found.file}. The rest of that file stays as it is.`,
+        "To leave the file alone: --no-settings",
+      ),
+    ];
+  }
+  const byHand = `Once ${name} is in, this prints how to name it by hand.`;
+  if (found.result === "there") {
+    return [
+      note(
+        `Claude Code's settings name ${name} already, so they stay as they are:`,
+        found.file,
+      ),
+    ];
+  }
+  if (found.result === "another") {
+    return [
+      note(
+        `Claude Code's settings name another agent, ${visibleName(found.names)}, so they stay as they are:`,
+        found.file,
+        byHand,
+      ),
+    ];
+  }
+  return [
+    note(`Claude Code's settings stay as they are: ${found.why}.`, byHand),
+  ];
+}
+
+const BY_HAND = (name: string) => [
+  `To call as ${name}, put --as before the command, or set ${SETTING} where it runs:`,
+  `  agent-tools --as ${name} <command>`,
+  `  ${SETTING}=${name}`,
+];
+
+/** Makes the agent's own app name it, or says how. After the owner allowed it. */
+async function nameInApp(name: string, leaves: boolean): Promise<string[]> {
+  const app = appOf(name);
+  if (app === "Codex") {
+    return [
+      "To make every command that Codex runs name it, add this to ~/.codex/config.toml:",
+      ...codexLines(name).map((line) => `  ${line}`),
+      'If that file has a [shell_environment_policy] already, add the value to its "set".',
+    ];
+  }
+  if (app !== "Claude Code") return BY_HAND(name);
+  const byHand = (why: string) => [
+    why,
+    `To make every command that Claude Code runs name it, add this to ${claudeSettingsFile()}:`,
+    `  ${claudeLine(name)}`,
+  ];
+  if (leaves) return byHand("Claude Code's settings were left alone.");
+  const added = await addToClaudeSettings(name);
+  if (added.result === "added") {
+    return [
+      `Claude Code's settings now name it: ${added.file}`,
+      "A session that's open may need a restart to see that.",
+    ];
+  }
+  if (added.result === "there") {
+    return [`Claude Code's settings name it already: ${added.file}`];
+  }
+  if (added.result === "another") {
+    return [
+      `Claude Code's settings name another agent, ${visibleName(added.names)}, and were left alone: ${added.file}`,
+      ...BY_HAND(name),
+    ];
+  }
+  return byHand(`Claude Code's settings were left alone: ${added.why}.`);
+}
+
 /** `agent-tools agent add <name>`: asks the owner to let in an agent that runs here, with a sign-in of its own. */
 async function add(argv: string[]): Promise<void> {
-  const { app: givenApp, machine: givenMachine, words } = read(argv);
+  const { app: givenApp, machine: givenMachine, words, ...flags } = read(argv);
+  const leavesSettings = flags["no-settings"] === true;
   if (words.length > 1) throw new ToolError("invalid_input", USAGE);
   const name = nameOf(words[0]);
   // Whoever's it is. A call that names an agent may not use it, but may say that it's there.
   const saved = await readSaved().catch(() => undefined);
+  const own = await readAgents(name);
   const app = chooseApp(givenApp, saved?.app, `agent add ${name}`);
   // As the hosted app will save it, so that what this prints is what the owner reads.
   const machine = visibleName(
@@ -122,7 +229,9 @@ async function add(argv: string[]): Promise<void> {
             ),
           ]
         : []),
-      ...aboutSaved(name, saved),
+      `  File     ${agentFile(name)}`,
+      ...aboutSaved(name, own, saved),
+      ...(await aboutSettings(name, leavesSettings)),
       "",
     ].join("\n"),
   );
@@ -135,11 +244,27 @@ async function add(argv: string[]): Promise<void> {
   });
 
   console.log(`${name} on ${machine} is in.`);
-  if (saved && !isAgentToken(saved.token)) {
+  for (const line of await nameInApp(name, leavesSettings)) console.log(line);
+  if (saved) {
     console.log(
-      `The owner's sign-in that was saved here still works. To end it: ${saved.app}/machines`,
+      `A call that names nobody uses the sign-in in ${FILE}, not ${name}'s.`,
     );
+  } else {
+    console.log("A call that names nobody has no sign-in here.");
+    // Unless something names it for every command already: this call's own setting, or Claude Code's.
+    const isNamed =
+      namedAgent() === name ||
+      (appOf(name) === "Claude Code" &&
+        (await lookAtClaudeSettings(name)).result === "there");
+    if (!isNamed) {
+      console.log(
+        `Set ${SETTING}=${name} once where ${name} runs, and every call from there is ${name}'s.`,
+      );
+    }
   }
+  console.log(
+    `To see whether it works, run this from inside the agent: agent-tools who`,
+  );
   // The sign-in worked, whatever happens here. `agent-tools skill` says why it can't.
   const told = await installSkill().catch(() => []);
   if (told.length > 0) {

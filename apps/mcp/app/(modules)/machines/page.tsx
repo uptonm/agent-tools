@@ -15,7 +15,7 @@ import { systemName } from "../../../server/system-name";
 import { ago } from "../../../server/time";
 import { Name } from "../../untrusted";
 import { InstallCommand } from "./install-command";
-import { KIND } from "./kind-words";
+import { badgeOf, KIND } from "./kind-words";
 import { listOnMachines, type OnMachine, pageOf } from "./on-machines";
 import styles from "./page.module.css";
 
@@ -98,10 +98,17 @@ const many = (count: number, one: string) =>
   count === 1 ? `1 ${one}` : `${count} ${one}s`;
 
 /** Who's on a machine, in a few words. */
-function whoIsOn({ yours, agents, homeConnection }: OnMachine): string {
+function whoIsOn({
+  yours,
+  unnamed,
+  agents,
+  homeConnection,
+}: OnMachine): string {
   const parts = [
     yours.length === 1 ? "You" : "",
     yours.length > 1 ? `${yours.length} sign-ins of yours` : "",
+    // One agent, however many sign-ins count as it.
+    unnamed.length > 0 ? "Unnamed" : "",
     agents.length > 0 ? many(agents.length, "agent") : "",
     homeConnection.length > 0 ? "Home Connection" : "",
   ].filter(Boolean);
@@ -111,8 +118,8 @@ function whoIsOn({ yours, agents, homeConnection }: OnMachine): string {
 
 /** A machine, by the name that its sign-ins have. Its page has each of them, with a button of its own. */
 function SignedIn({ machine }: { machine: OnMachine }) {
-  const { name, system, kind, lastSeenAt } = machine;
-  const { label, tone } = KIND[kind];
+  const { name, system, kind, lastSeenAt, agents } = machine;
+  const { label, tone } = badgeOf(kind, agents.length);
   return (
     <ListRow
       href={pageOf(name)}

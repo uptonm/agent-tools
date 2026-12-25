@@ -9,7 +9,7 @@ import {
   getAgentAnswer,
   getMachineAnswer,
 } from "./hosted-app";
-import { prepareLogin, type SavedLogin } from "./saved-login";
+import { agentFile, FILE, prepareLogin, type SavedLogin } from "./saved-login";
 
 /** Without characters that nobody would see, because the app refuses those. */
 export const visibleName = (name: string) =>
@@ -51,6 +51,8 @@ const hashOf = (token: string) =>
 interface Asking {
   /** What's saved once the owner said yes, and not before. */
   login: SavedLogin;
+  /** The file that it's saved in. Nothing else on this machine is touched. */
+  file: string;
   /** Sends the request, and returns the code that the owner compares. */
   ask: (tokenHash: string) => Promise<string>;
   getAnswer: () => Promise<Answer>;
@@ -74,6 +76,7 @@ interface Asking {
  */
 async function askAndSave({
   login,
+  file,
   ask,
   getAnswer,
   show,
@@ -84,7 +87,7 @@ async function askAndSave({
 }: Asking): Promise<SavedLogin> {
   // Before asking. Otherwise a full disk would leave a sign-in behind that
   // nobody can use.
-  const saved = await prepareLogin(login);
+  const saved = await prepareLogin(login, file);
   const stop = () => {
     saved.discard();
     process.exit(130);
@@ -132,6 +135,7 @@ export function signIn(
   };
   return askAndSave({
     login,
+    file: FILE,
     ask: (tokenHash) =>
       askToConnect(app, {
         tokenHash,
@@ -157,8 +161,10 @@ export type AgentAsks = Omit<NewAgent, "tokenHash" | "system" | "machine"> & {
 
 /**
  * Asks the owner to let in an agent on this machine, and saves its sign-in in
- * place of the one that's there. Its token begins in its own way, so no version
- * of the app ever takes it for a machine's, which would be the owner.
+ * a file of its own. The machine's own sign-in and every other agent's stay as
+ * they are: all that this ever replaces is an older sign-in of the same agent.
+ * Its token begins in its own way, so no version of the app ever takes it for
+ * a machine's, which would be the owner.
  */
 export function signInAgent(
   app: string,
@@ -172,6 +178,7 @@ export function signInAgent(
   };
   return askAndSave({
     login,
+    file: agentFile(agent.name),
     ask: (tokenHash) =>
       askToLetIn(app, {
         ...agent,

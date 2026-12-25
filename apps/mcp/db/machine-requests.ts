@@ -17,16 +17,21 @@ import {
 } from "drizzle-orm";
 import type { Permissions } from "../access/permissions";
 import { inTwoHalves, LENGTH, LETTERS } from "../server/machine-code";
-import { allowSignIn } from "./agents";
+import { allowSignIn, connectAsUnnamed } from "./agents";
 import { db } from "./client";
 import { hashOf } from "./hash";
-import { findMachine, findWorking } from "./machines";
+import { addMachine, findMachine, findWorking } from "./machines";
 import {
   machineRequests,
   machines,
   wrongMachineCodes,
 } from "./schema/machines";
-import { isAnothers, isSignIn } from "./sign-ins";
+import {
+  findUnnamedOf,
+  findUnnamedWith,
+  isAnothers,
+  isSignIn,
+} from "./sign-ins";
 import type { OneRequest } from "./suggestions";
 
 export const MINUTES_TO_CONNECT = 10;
@@ -138,6 +143,8 @@ const columns = {
 /** What became of the request of the machine that has this token. */
 export async function answerFor(token: string): Promise<MachineAnswer> {
   if (await findMachine(token)) return "connected";
+  // The owner connected it as "Unnamed". The CLI then asks who it is, and says so.
+  if (await isSignIn(token, "owners")) return "connected";
   const [request] = await db()
     .select(columns)
     .from(machineRequests)
@@ -150,7 +157,7 @@ export async function answerFor(token: string): Promise<MachineAnswer> {
 
 /** The same for an agent, which asks with its own token at its own address. */
 export async function agentAnswerFor(token: string): Promise<AgentAnswer> {
-  if (await isSignIn(token)) return "allowed";
+  if (await isSignIn(token, "agents")) return "allowed";
   const [request] = await db()
     .select(columns)
     .from(machineRequests)
@@ -161,20 +168,28 @@ export async function agentAnswerFor(token: string): Promise<AgentAnswer> {
     : "expired";
 }
 
-/** For the owner, by the ID that they got for a code. With the machine, once it's connected. */
+/**
+ * For the owner, by the ID that they got for a code. With the machine, once
+ * it's connected, and with the agent that it counts as, if they connected it
+ * as "Unnamed".
+ */
 export async function readMachineRequest(id: string) {
   const [request] = await db()
     .select({ ...columns, machineId: machines.id })
     .from(machineRequests)
     .leftJoin(machines, eq(machines.tokenHash, machineRequests.tokenHash))
     .where(eq(machineRequests.id, id));
-  return request;
+  if (!request) return undefined;
+  const unnamedId = request.machineId
+    ? await findUnnamedOf(request.machineId)
+    : undefined;
+  return { ...request, unnamedId };
 }
 
 /**
  * The same for an agent that asks, with all that it says of itself. Undefined
  * for a machine's request. `reads` is the owner's own sign-ins that it could
- * read there, and only those that work.
+ * read there, and only those that still count as them.
  */
 export async function readAgentRequest(userId: string, id: string) {
   const [found] = await db()
@@ -193,7 +208,16 @@ export async function readAgentRequest(userId: string, id: string) {
   }
   const { readsTokenHashes, ...request } = found;
   const reads = await findWorking(db(), userId, readsTokenHashes ?? []);
-  return { ...request, agentName, runsAs, inContainer, reads };
+  const unnamed = await findUnnamedWith(db(), userId, readsTokenHashes ?? []);
+  return {
+    ...request,
+    agentName,
+    runsAs,
+    inContainer,
+    reads,
+    /** Whether it could read a sign-in that counts as "Unnamed". */
+    readsUnnamed: unnamed.length > 0,
+  };
 }
 
 /** The request with this code, for the owner who says that their machine shows it. */
@@ -224,19 +248,22 @@ export async function findMachineRequest(
   return "unknown";
 }
 
+/** What the owner said a machine's sign-in is, when they connected it. */
+export type ConnectedAs = "owner" | "homeConnection" | "unnamed";
+
 /**
- * Answers a request, once, and adds the machine if the owner connected it. Of
- * several answers at once, only the first counts.
+ * Answers a request, once, and adds the machine if the owner connected it, as
+ * what they said it is. Of several answers at once, only the first counts.
  */
 export async function answerMachineRequest(
   userId: string,
   id: string,
-  answer: "connected" | "denied",
+  answer: ConnectedAs | "denied",
 ): Promise<void> {
   await db().transaction(async (transaction) => {
     const [request] = await transaction
       .update(machineRequests)
-      .set({ status: answer })
+      .set({ status: answer === "denied" ? "denied" : "connected" })
       .where(
         and(
           eq(machineRequests.id, id),
@@ -250,7 +277,11 @@ export async function answerMachineRequest(
         system: machineRequests.system,
       });
     if (!request || answer === "denied") return;
-    await transaction.insert(machines).values({ userId, ...request });
+    if (answer === "unnamed") {
+      await connectAsUnnamed(transaction, userId, request);
+    } else {
+      await addMachine(transaction, userId, request, answer);
+    }
   });
 }
 

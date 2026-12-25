@@ -1,5 +1,5 @@
 {
-  "id": "de8c6e63-3a59-4e48-b522-54cd910d6006",
+  "id": "749b0021-29c3-4a5d-a3b6-da8d7fb2456c",
   "prevId": "0d032595-aae6-4c3d-a6c0-24d3ddbd6d38",
   "version": "7",
   "dialect": "postgresql",
@@ -1612,10 +1612,17 @@
       "name": "agent_sign_ins",
       "schema": "",
       "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "agent_id": {
           "name": "agent_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "user_id": {
@@ -1652,13 +1659,13 @@
           "name": "runs_as",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "in_container": {
           "name": "in_container",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "root_by": {
           "name": "root_by",
@@ -1677,7 +1684,13 @@
           "name": "checked_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "from_machine_id": {
+          "name": "from_machine_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1687,7 +1700,51 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "agent_sign_ins_named": {
+          "name": "agent_sign_ins_named",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "machine_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"agent_sign_ins\".\"from_machine_id\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_sign_ins_agent_id_index": {
+          "name": "agent_sign_ins_agent_id_index",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "agent_sign_ins_agent_id_agents_id_fk": {
           "name": "agent_sign_ins_agent_id_agents_id_fk",
@@ -1696,6 +1753,15 @@
           "columnsFrom": ["agent_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_sign_ins_from_machine_id_machines_id_fk": {
+          "name": "agent_sign_ins_from_machine_id_machines_id_fk",
+          "tableFrom": "agent_sign_ins",
+          "tableTo": "machines",
+          "columnsFrom": ["from_machine_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -1706,12 +1772,54 @@
           "nullsNotDistinct": false,
           "columns": ["token_hash"]
         },
-        "agent_sign_ins_user_id_machine_name_name_unique": {
-          "name": "agent_sign_ins_user_id_machine_name_name_unique",
+        "agent_sign_ins_from_machine_id_unique": {
+          "name": "agent_sign_ins_from_machine_id_unique",
           "nullsNotDistinct": false,
-          "columns": ["user_id", "machine_name", "name"]
+          "columns": ["from_machine_id"]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.said_separate": {
+      "name": "said_separate",
+      "schema": "",
+      "columns": {
+        "machine_id": {
+          "name": "machine_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "said_at": {
+          "name": "said_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "said_separate_machine_id_machines_id_fk": {
+          "name": "said_separate_machine_id_machines_id_fk",
+          "tableFrom": "said_separate",
+          "tableTo": "machines",
+          "columnsFrom": ["machine_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

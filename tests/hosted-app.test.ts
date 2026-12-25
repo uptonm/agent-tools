@@ -71,7 +71,9 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect((await listIssues()).stderr).toBe(SIGNED_OUT);
 
   const login = await machine.login();
-  expect(login.stdout).toEndWith(`Signed in as ${hostname()}.\n`);
+  expect(login.stdout).toEndWith(
+    `Signed in as ${hostname()}.\nA call from here counts as you, with no limits.\n`,
+  );
 
   // The machine keeps its own token and nothing else.
   const token = await machine.token();

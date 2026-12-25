@@ -19,6 +19,11 @@ import {
   waysOutOf,
 } from "../apps/mcp/sign-ins/kind";
 import {
+  COUNT_AS_ME,
+  OWNERS_ONLY,
+  ownersOnly,
+} from "../apps/mcp/sign-ins/owners-only";
+import {
   type Address,
   type Gets,
   REACH,
@@ -119,6 +124,8 @@ async function loadApp() {
     agents: await import("../apps/mcp/app/(modules)/agents/actions"),
     add: await import("../apps/mcp/app/(modules)/agents/add/actions"),
     machines: await import("../apps/mcp/app/(modules)/machines/actions"),
+    guard: await import("../apps/mcp/app/(modules)/machines/one/guard/actions"),
+    device: await import("../apps/mcp/app/device/actions"),
   };
   const tools = await import("../apps/mcp/app/api/tools/route");
   const call = await import("../apps/mcp/app/api/tools/[name]/route");
@@ -618,7 +625,7 @@ test("a token of Clerk's can't be an agent that signed in with the CLI", async (
 
 test("an agent on a machine comes out as an ordinary agent, with its machine next to it", async () => {
   const { token, agentId } = await agent();
-  const caller = await app.seeSignIn(token);
+  const caller = await app.seeSignIn(token, "agents");
   expect(caller).toEqual({
     kind: "agent",
     userId: OWNER,
@@ -627,7 +634,12 @@ test("an agent on a machine comes out as an ordinary agent, with its machine nex
     isPaused: false,
     permissions: expect.anything(),
     toolList: "auto",
-    machine: { name: "boris", runsAs: "claude", agentName: "claude-code" },
+    machine: {
+      name: "boris",
+      runsAs: "claude",
+      agentName: "claude-code",
+      isUnnamed: false,
+    },
   });
   // Clerk's agents have no machine, and are told apart by nothing else.
   expect(await app.findAgent(OWNER, agentId)).toEqual({
@@ -942,9 +954,11 @@ test("every query names whose a row is: another account's agents and machines ar
   const late = newToken("ata_");
   expect(await allow(late, {}, { replaces: theirs.agentId })).toBe("changed");
   expect(await count("agent_sign_ins")).toBe(2);
-  const caller = await app.seeSignIn(theirs.token);
+  const caller = await app.seeSignIn(theirs.token, "agents");
   expect(caller).toMatchObject({ userId: OTHER, agentId: theirs.agentId });
-  expect(await app.seeSignIn(mine.token)).toMatchObject({ userId: OWNER });
+  expect(await app.seeSignIn(mine.token, "agents")).toMatchObject({
+    userId: OWNER,
+  });
 
   // A sign-in that it says it can read only counts when it's this owner's own.
   const reads = async (agentId: string) =>
@@ -994,7 +1008,7 @@ test("only an agent that signed in with the CLI is found by a sign-in, whatever 
     [rows[0].id, OWNER, hashOf(token)],
   );
   expect((await send("GET /api/tools", token)).status).toBe(401);
-  expect(await app.seeSignIn(token)).toBeUndefined();
+  expect(await app.seeSignIn(token, "agents")).toBeUndefined();
   // Nothing is tidied away for it either: only the sign-in of an agent that's out goes.
   expect(await count("agent_sign_ins")).toBe(1);
 });
@@ -1337,7 +1351,9 @@ test("an agent's ask is never a machine's: not at the machines' address, and not
   );
   expect(before.status).toBe(401);
   // "Connect" and "Don't connect" on /device are for machines, and leave it alone.
-  await app.answerMachineRequest(OWNER, asking.id, "connected");
+  for (const answer of ["owner", "unnamed", "homeConnection"] as const) {
+    await app.answerMachineRequest(OWNER, asking.id, answer);
+  }
   await app.answerMachineRequest(OWNER, asking.id, "denied");
   expect(await statusOf(asking.id)).toBe("agent_waiting");
   expect(await count("machines")).toBe(0);
@@ -1461,8 +1477,10 @@ const looked = (more: Partial<Looked> = {}): Looked => ({
   ...more,
 });
 
-test("a machine is separate only when its owner said so, and while no agent there found a way out", () => {
-  const apart = [[], [looked()], [looked(), looked({ runsAs: "codex" })]];
+test("a machine is separate only when its owner said so, and while an agent is there and none found a way out", () => {
+  const said = { countsAsOwner: true, saysSeparate: true };
+  const unsaid = { countsAsOwner: true, saysSeparate: false };
+  const apart = [[looked()], [looked(), looked({ runsAs: "codex" })]];
   const notApart = [
     ...(["root", "sudo", "docker"] as const).map((rootBy) => [
       looked(),
@@ -1475,14 +1493,27 @@ test("a machine is separate only when its owner said so, and while no agent ther
   for (const agents of apart) {
     expect(speaksAgainstSeparate(agents)).toBe(false);
     // What agents say never makes it separate. Only the owner does.
-    expect(kindOf(agents, false)).toBe("open");
-    expect(kindOf(agents, true)).toBe("separate");
+    expect(kindOf(agents, unsaid)).toBe("open");
+    expect(kindOf(agents, said)).toBe("separate");
   }
+  // With no agent, nothing speaks against it, and the page shows Open all the same. His word stays saved.
+  expect(speaksAgainstSeparate([])).toBe(false);
+  expect(kindOf([], said)).toBe("open");
   for (const agents of notApart) {
     expect(speaksAgainstSeparate(agents)).toBe(true);
     // And what one of them found makes it open again, whatever the owner said.
-    expect(kindOf(agents, false)).toBe("open");
-    expect(kindOf(agents, true)).toBe("open");
+    expect(kindOf(agents, unsaid)).toBe("open");
+    expect(kindOf(agents, said)).toBe("open");
+  }
+});
+
+test("a machine is guarded when no sign-in there counts as the owner, whatever its agents found or anybody said", () => {
+  const root = looked({ rootBy: "sudo" });
+  for (const agents of [[], [looked()], [root], [looked(), looked()]]) {
+    for (const saysSeparate of [false, true]) {
+      const set = { countsAsOwner: false, saysSeparate };
+      expect(kindOf(agents, set)).toBe("guarded");
+    }
   }
 });
 
@@ -1518,10 +1549,10 @@ test("a machine is everyone who names it. It's open whatever its agents say, and
     return found;
   };
   const idsOf = async () => (await boris()).agents.map(({ id }) => id);
-  /** Whether what was found speaks against separate. The word itself is "open" every time. */
+  /** Whether what was found speaks against separate. The word itself never comes from that: it's what the owner set. */
   const speaksAgainst = async () => {
-    const { kind, speaksAgainstSeparate: speaks } = await boris();
-    expect(kind).toBe("open");
+    const { kind, yours, speaksAgainstSeparate: speaks } = await boris();
+    expect(kind).toBe(yours.length > 0 ? "open" : "guarded");
     return speaks;
   };
 
@@ -1569,10 +1600,10 @@ test("a machine is everyone who names it. It's open whatever its agents say, and
   });
   const aider = await agent({ name: "aider", runsAs: "aider" });
   expect(await speaksAgainst()).toBe(true);
-  // Only while that sign-in works. Then nothing is left to read.
+  // Only while that sign-in works. Then nothing is left to read, and nothing there counts as the owner.
   await app.revokeMachine(OWNER, mine.id);
   expect(await boris()).toMatchObject({
-    kind: "open",
+    kind: "guarded",
     speaksAgainstSeparate: false,
     yours: [],
     agents: [{}, { reads: [] }, {}],
@@ -1634,6 +1665,7 @@ test("a machine is everyone who names it. It's open whatever its agents say, and
   // Another account's machine with the same name is another machine.
   const theirMachine = await machine({ user_id: OTHER });
   const theirs = await agent({ rootBy: "root" }, { userId: OTHER });
+  await machine();
   expect(await on(OTHER)).toMatchObject([
     {
       name: "boris",
@@ -2086,3 +2118,588 @@ export function onlyForTheCompiler(
   const agent: "agent" = connectors.kind;
   return [tools, connectors, caller, owner, agent, whoDownloads] as Caller[];
 }
+
+// From here: a machine where no sign-in counts as its owner. Their own sign-in
+// there counts as "Unnamed", an agent with what they picked.
+
+/** The owner's word that these sign-ins of theirs on boris count as Unnamed. */
+const countAsUnnamed = (
+  machineIds: string[],
+  joins: string | null = null,
+  picked = PICKED,
+  machineName = "boris",
+) => app.countAsUnnamed(OWNER, machineName, machineIds, joins, picked);
+
+async function unnamed(more: Record<string, unknown> = {}) {
+  const mine = await machine(more);
+  const there = await app.findUnnamedOn(app.db(), OWNER, "boris");
+  const counted = await countAsUnnamed([mine.id], there ?? null);
+  if (counted === "changed") throw new Error("It changed.");
+  return { ...mine, ...counted };
+}
+
+const whoIs = async (token: string) => {
+  const response = await send("GET /api/who", token);
+  return response.ok ? response.json() : response.status;
+};
+
+test("a sign-in that its owner made count as Unnamed is an agent's from its next call, with the same token", async () => {
+  const mine = await machine();
+  expect(await whoIs(mine.token)).toEqual({ is: "owner", machine: "boris" });
+  expect(
+    codeOf(await callWith(mine.token, DELETE, { number: 1, confirm: true })),
+  ).toBe("ok");
+
+  const counted = await countAsUnnamed([mine.id]);
+  if (counted === "changed") throw new Error("It changed.");
+  const { agentId } = counted;
+  // The site says who it is now, and where its owner changes what it may do.
+  expect(await whoIs(mine.token)).toEqual({
+    is: "agent",
+    name: "Unnamed",
+    machine: "boris",
+    runsAs: "",
+    state: "allowed",
+    unnamed: true,
+    page: `https://tools.example.com/agents/${agentId}`,
+  });
+  // What the owner picked, and no more: it reads, asks before it adds, and never deletes.
+  expect(codeOf(await callWith(mine.token, LIST))).toBe("ok");
+  const add = await callWith(mine.token, ADD, {
+    text: "Buy milk",
+    confirm: true,
+  });
+  expect(codeOf(add)).toBe("approval_required");
+  const remove = await callWith(mine.token, DELETE, {
+    number: 1,
+    confirm: true,
+  });
+  expect(codeOf(remove)).toBe("not_allowed");
+  expect(notebookState.notes()).toHaveLength(1);
+  const { tools } = await (await send("GET /api/tools", mine.token)).json();
+  const names = tools.map(({ name }: { name: string }) => name);
+  expect(names).toContain(LIST);
+  expect(names).not.toContain(DELETE);
+  // Its calls are an agent's in Activity, and never the owner's.
+  const { rows } = await database.query(
+    "select agent_id, machine_id from activity where created_at > now() - interval '1 minute' order by created_at desc limit 1",
+  );
+  expect(rows).toEqual([{ agent_id: agentId, machine_id: null }]);
+
+  // One row each: the machine's is signed out, and the agent's has the hash of the same token.
+  const saved = await database.query(
+    "select m.revoked_at is not null as out, s.token_hash = m.token_hash as same, s.name, s.machine_name, s.runs_as, a.name as agent, a.returns_to, a.client_id like 'cli/%' as cli from machines m join agent_sign_ins s on s.from_machine_id = m.id join agents a on a.id = s.agent_id",
+  );
+  expect(saved.rows).toEqual([
+    {
+      out: true,
+      same: true,
+      name: "Unnamed",
+      machine_name: "boris",
+      runs_as: null,
+      agent: "Unnamed",
+      returns_to: "the CLI on boris",
+      cli: true,
+    },
+  ]);
+});
+
+test("the version before sees a machine that's signed out, and never the owner", async () => {
+  const { token } = await unnamed();
+  // All that the version before does with a machine's token: it looks among the machines.
+  expect(await app.findMachine(token)).toBeUndefined();
+  // And as an agent's own it's nothing either, there and here: it doesn't begin like one.
+  expect(isAgentToken(token)).toBe(false);
+  expect(await app.seeSignIn(token, "agents")).toBeUndefined();
+  expect(await app.isSignIn(token, "agents")).toBe(false);
+  expect(await app.agentAnswerFor(token)).toBe("expired");
+  // The version before signs a machine out and in by `revoked_at` alone. Nothing there sets it back.
+});
+
+test("a sign-in only ever loses rights: nothing makes an Unnamed one the owner's again", async () => {
+  const { token, id, agentId } = await unnamed();
+  const isOwner = async () => (await whoIs(token))?.is === "owner";
+
+  // Whatever `machines` says: one that counts as Unnamed is looked up as that first.
+  await database.query("update machines set revoked_at = null where id = $1", [
+    id,
+  ]);
+  expect(await whoIs(token)).toMatchObject({ is: "agent", name: "Unnamed" });
+  expect(
+    codeOf(await callWith(token, DELETE, { number: 1, confirm: true })),
+  ).toBe("not_allowed");
+  await database.query("update machines set revoked_at = now() where id = $1", [
+    id,
+  ]);
+
+  // Paused, it's paused, like every agent.
+  await app.pauseAgents(OWNER);
+  expect(await whoIs(token)).toMatchObject({ is: "agent", state: "paused" });
+  expect(messageOf(await callWith(token, LIST))).toBe(
+    "The sign-in on boris counts as Unnamed, not as its owner. All agents are paused, so it can't use any tool now. Nothing was changed. The owner resumes them at https://tools.example.com/agents.",
+  );
+  await app.resumeAgents(OWNER);
+  // What's off names the page where its owner changes it, and nothing gets past it.
+  for (const input of [
+    { number: 1, confirm: true },
+    { number: 1, confirm: true, as: "owner", me: true },
+  ]) {
+    const remove = await callWith(token, DELETE, input);
+    expect(messageOf(remove)).toBe(
+      `The sign-in on boris counts as Unnamed, not as its owner. Unnamed may not use ${DELETE} there. The owner can change that at https://tools.example.com/agents/${agentId}.`,
+    );
+  }
+  expect(notebookState.notes()).toHaveLength(2);
+
+  // The page's buttons for an agent: more permissions are an agent's, and Disconnect ends it.
+  await app.resetPermissions(
+    OWNER,
+    agentId,
+    change(
+      NOTHING,
+      { part: NOTEBOOK, column: "reads", setting: "allow" },
+      { part: NOTEBOOK, column: "writes", setting: "allow" },
+    ),
+  );
+  expect(await isOwner()).toBe(false);
+  for (const address of ownersOnly()) {
+    expect([address, (await send(address, token)).status]).toEqual([
+      address,
+      403,
+    ]);
+  }
+  await app.pages.agents.disconnect(formOf({ id: agentId }));
+  expect(await whoIs(token)).toBe(401);
+  // Nothing lets it back in: not the button for an agent that's out, and not a new Unnamed there.
+  await app.allowAgent(OWNER, agentId, PICKED);
+  expect(await whoIs(token)).toBe(401);
+  await unnamed();
+  expect(await whoIs(token)).toBe(401);
+  expect(await count("agent_sign_ins")).toBe(1);
+
+  // No code takes `revoked_at` back: every place that sets it sets a time.
+  const setting = [];
+  for (const file of filesIn("apps/mcp")) {
+    const code = await readFile(join(HOSTED_APP, file), "utf8");
+    for (const [found] of code.matchAll(/revokedAt:[^,}\n]*/g)) {
+      if (!file.startsWith("db/schema/")) setting.push(`${file} ${found}`);
+    }
+  }
+  // Two read it, a new sign-in starts with or without it, and two set a time.
+  expect(setting.map((found) => found.trim()).sort()).toEqual([
+    "db/home-box.ts revokedAt: machine.revokedAt",
+    'db/machines.ts revokedAt: as === "unnamed" ? new Date() : null',
+    "db/machines.ts revokedAt: machines.revokedAt",
+    "db/machines.ts revokedAt: new Date()",
+    "db/machines.ts revokedAt: new Date()",
+  ]);
+});
+
+test("what's only for the owner tells an Unnamed sign-in so, in words for the one who sits there", async () => {
+  // The words are there for exactly the addresses that the table gives to no agent.
+  const forNoAgent = (Object.keys(written) as Address[]).filter(
+    (address) => written[address].allowed === "no",
+  );
+  expect<Address[]>(ownersOnly().sort()).toEqual(forNoAgent.sort());
+  expect(Object.keys(OWNERS_ONLY).sort()).toEqual(forNoAgent.sort());
+
+  const { token } = await unnamed();
+  const named = await agent();
+  for (const address of ownersOnly()) {
+    const refused = await send(address, token);
+    const text = await refused.text();
+    const { refusal } = OWNERS_ONLY[address];
+    expect([address, refused.status]).toEqual([address, 403]);
+    expect(text.split("\n")).toEqual([
+      "The sign-in on boris counts as Unnamed, not as you.",
+      refusal("https://tools.example.com"),
+      COUNT_AS_ME,
+    ]);
+    // An agent with a name isn't told how to become the owner.
+    const others = await (await send(address, named.token)).text();
+    expect(others).toBe(
+      "This is an agent's sign-in, and this is only for its owner's own.",
+    );
+  }
+  // Each says what it can't do in a sentence of its own, with no dash and no "role" or "level".
+  const words = ownersOnly().flatMap((address) => [
+    OWNERS_ONLY[address].cant,
+    OWNERS_ONLY[address].refusal("https://tools.example.com"),
+  ]);
+  expect(new Set(words).size).toBe(words.length);
+  for (const sentence of [...words, COUNT_AS_ME]) {
+    expect(sentence).not.toMatch(/[\u2013\u2014]| - |\brole\b|\blevel\b/i);
+  }
+});
+
+test("only the sign-ins that the owner saw become Unnamed, and only if each is still theirs there", async () => {
+  const mine = await machine();
+  const second = await machine();
+  const out = await machine({ revoked_at: new Date() });
+  const service = await machine({ is_home_connection: true });
+  const elsewhere = await machine({ name: "server" });
+  const theirs = await machine({ user_id: OTHER });
+  const notOne = "7d0d2c6e-0d5a-4f5e-9f52-2f0c3b8f4d11";
+  // One that isn't so any more refuses all of it, also the ones that are.
+  for (const id of [out.id, service.id, elsewhere.id, theirs.id, notOne]) {
+    expect(await countAsUnnamed([mine.id, id])).toBe("changed");
+  }
+  expect(await countAsUnnamed([])).toBe("changed");
+  // Nor with another Unnamed than the one that the page showed there.
+  expect(await countAsUnnamed([mine.id], notOne)).toBe("changed");
+  expect(await count("agents")).toBe(0);
+  expect(await count("agent_sign_ins")).toBe(0);
+  expect(await count("machines where revoked_at is not null")).toBe(1);
+  for (const { token } of [mine, second, elsewhere]) {
+    expect(await whoIs(token)).toMatchObject({ is: "owner" });
+  }
+
+  // The one that's named, and no other on the machine.
+  const first = await countAsUnnamed([mine.id]);
+  if (first === "changed") throw new Error("It changed.");
+  expect(await whoIs(mine.token)).toMatchObject({ is: "agent" });
+  expect(await whoIs(second.token)).toMatchObject({ is: "owner" });
+  expect(await whoIs(service.token)).toEqual({
+    is: "home-connection",
+    machine: "boris",
+  });
+  // A second press with the same form changes nothing.
+  expect(await countAsUnnamed([mine.id])).toBe("changed");
+  expect(await countAsUnnamed([mine.id], first.agentId)).toBe("changed");
+
+  // The next one joins the Unnamed that's there, with what that one may do, whatever comes with it.
+  const everything = change(NOTHING, {
+    part: NOTEBOOK,
+    column: "writes",
+    setting: "allow",
+  });
+  expect(await countAsUnnamed([second.id], null, everything)).toBe("changed");
+  const joined = await countAsUnnamed([second.id], first.agentId, everything);
+  expect(joined).toEqual({ agentId: first.agentId });
+  expect(
+    codeOf(await callWith(second.token, DELETE, { number: 1, confirm: true })),
+  ).toBe("not_allowed");
+  expect(await count("agents")).toBe(1);
+
+  // Two at once on a machine make one Unnamed, not two.
+  const [here, there] = [
+    await machine({ name: "laptop" }),
+    await machine({ name: "laptop" }),
+  ];
+  const both = await Promise.all(
+    [here, there].map(({ id }) => countAsUnnamed([id], null, PICKED, "laptop")),
+  );
+  expect(both.filter((counted) => counted === "changed")).toHaveLength(1);
+  expect(await count("agents")).toBe(2);
+});
+
+test("an agent that asked with the hash of the owner's token never gets that sign-in", async () => {
+  const mine = await machine();
+  // Nothing honest asks like this: it's the hash of a token that it read, not one that it made.
+  const taker = await allow(mine.token, { name: "taker" });
+  if (taker === "changed") throw new Error("It changed.");
+  expect(await whoIs(mine.token)).toEqual({ is: "owner", machine: "boris" });
+  // Its row is in the way of nothing: the sign-in becomes Unnamed, and never that agent.
+  const counted = await countAsUnnamed([mine.id]);
+  if (counted === "changed") throw new Error("It changed.");
+  expect(await whoIs(mine.token)).toMatchObject({ name: "Unnamed" });
+  expect(counted.agentId).not.toBe(taker.agentId);
+  expect(await count("agent_sign_ins")).toBe(1);
+
+  // And when the owner signs their own out instead, the token is nobody's.
+  const other = await machine({ name: "server" });
+  await allow(other.token, { name: "taker", machineName: "server" });
+  await app.revokeMachine(OWNER, other.id);
+  expect(await whoIs(other.token)).toBe(401);
+});
+
+test("each Unnamed sign-in ends alone, and the last one takes the machine's Unnamed with it", async () => {
+  const { machines } = app.pages;
+  const first = await unnamed();
+  const second = await unnamed();
+  const named = await agent();
+  expect(second.agentId).toBe(first.agentId);
+  const inApprovals = await askOwnerAbout(first.agentId);
+
+  await machines.signOutUnnamed(formOf({ id: first.id }));
+  expect(await whoIs(first.token)).toBe(401);
+  expect(await whoIs(second.token)).toMatchObject({ name: "Unnamed" });
+  expect(await whoIs(named.token)).toMatchObject({ name: "claude-code" });
+  expect(await inApprovals()).toBe("waiting");
+  // Not by a name, and not twice.
+  await machines.signOutUnnamed(formOf({ id: first.id }));
+  await machines.signOutUnnamed(formOf({ id: named.agentId }));
+  expect(await whoIs(second.token)).toMatchObject({ name: "Unnamed" });
+
+  await machines.signOutUnnamed(formOf({ id: second.id }));
+  expect(await whoIs(second.token)).toBe(401);
+  expect(await inApprovals()).toBe("gone");
+  expect(
+    await count(
+      "agents where disconnected_at is not null and name = 'Unnamed'",
+    ),
+  ).toBe(1);
+  expect(await whoIs(named.token)).toMatchObject({ name: "claude-code" });
+
+  // "Sign out everything" ends the ones that it lists, each by its ID.
+  const [third, fourth] = [await unnamed(), await unnamed()];
+  await machines
+    .signOutEverything(formOf({ name: "boris", unnamed: [third.id] }))
+    .catch(unlessRedirected);
+  expect(await whoIs(third.token)).toBe(401);
+  expect(await whoIs(fourth.token)).toMatchObject({ name: "Unnamed" });
+});
+
+/** A machine that asks to be connected, as `agent-tools login` does. */
+async function askAsMachine(name = "boris") {
+  const token = newToken("atm_");
+  const response = await postTo(app.asMachine.POST, "/api/machines", {
+    tokenHash: hashOf(token),
+    name,
+    system: "linux",
+  });
+  expect(response.status).toBe(200);
+  const { code } = await response.json();
+  const found = await app.findMachineRequest(OWNER, code);
+  if (typeof found === "string") throw new Error(found);
+  return { token, ...found };
+}
+
+test("a machine that the owner connects is Unnamed, unless they pick that it counts as them", async () => {
+  const { answerRequest } = app.pages.device;
+  const answer = async (fields: Record<string, string>) => {
+    const asking = await askAsMachine();
+    expect(await app.answerFor(asking.token)).toBe("waiting");
+    await answerRequest(
+      formOf({ id: asking.id, answer: "connected", ...fields }),
+    ).catch(unlessRedirected);
+    expect(await app.answerFor(asking.token)).toBe("connected");
+    return asking.token;
+  };
+
+  // Nothing picked, or anything but "Count it as me": Unnamed, which may do nothing until the owner turns something on.
+  const picks: Record<string, string>[] = [
+    {},
+    { as: "unnamed" },
+    { as: "me" },
+    { as: "" },
+  ];
+  for (const fields of picks) {
+    const token = await answer(fields);
+    expect(await whoIs(token)).toMatchObject({ is: "agent", name: "Unnamed" });
+    expect(await app.findMachine(token)).toBeUndefined();
+    expect(codeOf(await callWith(token, LIST))).toBe("not_allowed");
+  }
+  // All of them are the one Unnamed of that machine.
+  expect(await count("agents")).toBe(1);
+  expect(await count("agent_sign_ins")).toBe(4);
+  expect(await count("machines where revoked_at is null")).toBe(0);
+
+  // "Count it as me" is the owner's own, as every sign-in was before.
+  const mine = await answer({ as: "owner" });
+  expect(await whoIs(mine)).toEqual({ is: "owner", machine: "boris" });
+  expect(
+    codeOf(await callWith(mine, DELETE, { number: 1, confirm: true })),
+  ).toBe("ok");
+
+  // Home Connection's own never meets that pick: it's only for Home Connection from the start.
+  for (const as of ["owner", "unnamed"]) {
+    const token = await answer({ as, for: "home-connection" });
+    expect(await whoIs(token)).toEqual({
+      is: "home-connection",
+      machine: "boris",
+    });
+    expect((await send("POST /api/tools/[name]", token)).status).toBe(403);
+    expect((await send("GET /api/home-box/status", token)).status).toBe(200);
+  }
+  expect(await count("agents")).toBe(1);
+
+  // "Don't connect" connects nothing, whatever else the form says.
+  const asking = await askAsMachine();
+  await answerRequest(
+    formOf({ id: asking.id, answer: "denied", as: "owner" }),
+  ).catch(unlessRedirected);
+  expect(await app.answerFor(asking.token)).toBe("denied");
+  expect(await whoIs(asking.token)).toBe(401);
+});
+
+test("a machine's kind is what its owner set: Open, Separate by their word, Guarded once nothing there counts as them", async () => {
+  const { listOnMachines } = await import(
+    "../apps/mcp/app/(modules)/machines/on-machines"
+  );
+  const { machines, add } = app.pages;
+  const boris = async () => {
+    const all = await listOnMachines(OWNER);
+    const found = all.machines.find(({ name }) => name === "boris");
+    if (!found) throw new Error("Nobody is on boris.");
+    return { ...found, revoked: all.revoked.map(({ id }) => id) };
+  };
+  const kind = async () => (await boris()).kind;
+  const shown = async () => {
+    const { yours, agents } = await boris();
+    return formOf({
+      name: "boris",
+      machine: yours.map(({ id }) => id),
+      agent: agents.map(({ id }) => id),
+    });
+  };
+  const say = async (form: FormData) =>
+    machines.callSeparate(form).catch(unlessRedirected);
+
+  // With no agent there, their word is refused: there's nothing that it could be about.
+  const mine = await machine();
+  await say(await shown());
+  expect(await count("said_separate")).toBe(0);
+  expect(await kind()).toBe("open");
+
+  // With one that found nothing, it's Separate once they say so, and not before.
+  const claude = await agent();
+  expect(await kind()).toBe("open");
+  const before = await shown();
+  await say(before);
+  expect(await boris()).toMatchObject({
+    kind: "separate",
+    saidSeparateAt: expect.any(Date),
+  });
+
+  // An agent whose CLI found a way out is let in: Open again by itself, and it stays so when that one is gone.
+  const asking = await askAsAgent({
+    name: "codex",
+    runsAs: "codex",
+    rootBy: "sudo",
+  });
+  const fields = {
+    request: asking.id,
+    replaces: "",
+    [`reads:${NOTEBOOK}`]: "allow",
+  };
+  await add.allowRequest(formOf(fields)).catch(unlessRedirected);
+  expect(await boris()).toMatchObject({ kind: "open", saidSeparateAt: null });
+  expect(await count("said_separate")).toBe(0);
+  const { agents } = await boris();
+  const codex = agents.find(({ name }) => name === "codex");
+  await machines.disconnect(formOf({ id: codex?.id ?? "" }));
+  expect(await boris()).toMatchObject({
+    kind: "open",
+    speaksAgainstSeparate: false,
+  });
+
+  // Their word is about what the page showed. A form from before says nothing about now.
+  await agent({ name: "aider", runsAs: "aider" });
+  await say(before);
+  expect(await kind()).toBe("open");
+  await say(await shown());
+  expect(await kind()).toBe("separate");
+  // A sign-in of theirs that comes later isn't covered by it.
+  const later = await machine();
+  expect(await kind()).toBe("open");
+  await say(await shown());
+  expect(await kind()).toBe("separate");
+  // Their own button takes it back.
+  await machines.takeBackSeparateFor(await shown());
+  expect(await count("said_separate")).toBe(0);
+  expect(await kind()).toBe("open");
+  await say(await shown());
+  expect(await kind()).toBe("separate");
+  // It was about the agents that were there. One that's let in on another machine changes nothing.
+  await agent({ name: "elsewhere", runsAs: "x", machineName: "laptop" });
+  expect(await kind()).toBe("separate");
+  // One that's let in here ends it in the same step, also when its CLI found nothing.
+  await agent({ name: "goose", runsAs: "goose" });
+  expect(await boris()).toMatchObject({
+    kind: "open",
+    saidSeparateAt: null,
+    speaksAgainstSeparate: false,
+  });
+  expect(await count("said_separate")).toBe(0);
+  await say(await shown());
+  expect(await kind()).toBe("separate");
+  // While something speaks against it, they can't say it at all.
+  await agent({ name: "twin", runsAs: "aider" });
+  expect(await count("said_separate")).toBe(0);
+  await say(await shown());
+  expect(await boris()).toMatchObject({ kind: "open", saidSeparateAt: null });
+  expect(await count("said_separate")).toBe(0);
+
+  // Guarded once no sign-in there counts as them, whatever was found. Their own are Unnamed, and not "revoked".
+  const first = await countAsUnnamed([mine.id, later.id]);
+  if (first === "changed") throw new Error("It changed.");
+  expect(await boris()).toMatchObject({
+    kind: "guarded",
+    yours: [],
+    revoked: [],
+    unnamed: [
+      { id: mine.id, agentId: first.agentId },
+      { id: later.id, agentId: first.agentId },
+    ],
+  });
+  // The agents there are the ones with a name. Unnamed isn't one of them.
+  expect((await boris()).agents.map(({ name }) => name).sort()).toEqual([
+    "aider",
+    "claude-code",
+    "goose",
+    "twin",
+  ]);
+  expect((await boris()).agents.map(({ id }) => id)).toContain(claude.agentId);
+  // One that's signed out is in the list of those that no longer work, like any other.
+  await machines.signOutUnnamed(formOf({ id: mine.id }));
+  expect(await boris()).toMatchObject({
+    kind: "guarded",
+    revoked: [mine.id],
+    unnamed: [{ id: later.id }],
+  });
+  // A new sign-in that counts as them makes it Open again.
+  await machine();
+  expect(await kind()).toBe("open");
+});
+
+test("the button on the page makes the listed sign-ins Unnamed, with what the form shows", async () => {
+  const { guard } = app.pages.guard;
+  const mine = await machine();
+  const other = await machine();
+  const picked = {
+    [`reads:${NOTEBOOK}`]: "allow",
+    [`writes:${NOTEBOOK}`]: "off",
+  };
+  const press = async (fields: Record<string, string | string[]>) => {
+    try {
+      await guard(formOf(fields));
+    } catch (error) {
+      if (error instanceof Redirected) return error.message;
+      return "refused";
+    }
+    return "nothing";
+  };
+  // A form without a sign-in, without settings, or with a name that no machine has changes nothing.
+  expect(await press({ name: "boris", ...picked })).toBe("refused");
+  expect(await press({ name: "boris", machine: mine.id })).toBe("refused");
+  expect(await press({ name: "", machine: mine.id, ...picked })).toBe(
+    "refused",
+  );
+  expect(
+    await press({ name: "b".repeat(101), machine: mine.id, ...picked }),
+  ).toBe("refused");
+  expect(await press({ name: "server", machine: mine.id, ...picked })).toBe(
+    "/machines/one/guard?name=server&problem=changed",
+  );
+  expect(await count("agents")).toBe(0);
+
+  expect(await press({ name: "boris", machine: mine.id, ...picked })).toBe(
+    "/machines/one?name=boris&after=guarded",
+  );
+  expect(codeOf(await callWith(mine.token, LIST))).toBe("ok");
+  const add = await callWith(mine.token, ADD, { text: "x", confirm: true });
+  expect(codeOf(add)).toBe("not_allowed");
+  expect(await whoIs(other.token)).toMatchObject({ is: "owner" });
+
+  // The other one joins it. The page showed that Unnamed, and the form names it.
+  const there = await app.findUnnamedOn(app.db(), OWNER, "boris");
+  expect(await press({ name: "boris", machine: other.id, ...picked })).toBe(
+    "/machines/one/guard?name=boris&problem=changed",
+  );
+  expect(
+    await press({ name: "boris", machine: other.id, joins: there ?? "" }),
+  ).toBe("/machines/one?name=boris&after=guarded");
+  expect(await whoIs(other.token)).toMatchObject({ name: "Unnamed" });
+  expect(await count("agents")).toBe(1);
+});

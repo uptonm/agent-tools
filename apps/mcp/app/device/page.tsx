@@ -9,7 +9,9 @@ import {
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../auth/clerk";
+import { db } from "../../db/client";
 import { readMachineRequest } from "../../db/machine-requests";
+import { findUnnamedOn } from "../../db/sign-ins";
 import { LonePage } from "../../design/lone-page";
 import { AccountEmail } from "../../frame/account-actions";
 import { readCode } from "../../server/machine-code";
@@ -18,33 +20,26 @@ import { Name } from "../untrusted";
 import { answerRequest } from "./actions";
 import { AnswerButton, ConnectButton } from "./answer-button";
 import { CodeStep } from "./code-step";
+import { Gets, HOME_CONNECTION_GETS } from "./counts-as";
 import { agentPathOf, type Next, NextField, readNext } from "./next-step";
+import { WhoseSignIn } from "./whose";
 
 export const metadata = { title: "Connect a machine" };
 
 type Asked = NonNullable<Awaited<ReturnType<typeof readMachineRequest>>>;
 
-/** What it gets, and what it never does. */
-const GETS = [
-  {
-    icon: "user",
-    title: "This gives everything, as you",
-    detail: "An agent gets in with agent-tools agent add, and what you pick",
-  },
-  {
-    icon: "layers",
-    title: "Use every tool you connected",
-    detail: "Also to change things, without asking first",
-  },
-  {
-    icon: "clock",
-    title: "Stay signed in",
-    detail: "Until you revoke it",
-  },
-  { icon: "ban", title: "Can't see the keys of your connectors" },
-];
+/** The form that the answer is sent with. What the owner picks above it is a field of it. */
+const FORM = "answer";
 
-function Question({ request, next }: { request: Asked; next: Next }) {
+function Question({
+  request,
+  next,
+  hasUnnamed,
+}: {
+  request: Asked;
+  next: Next;
+  hasUnnamed: boolean;
+}) {
   const { id, code, name, system, minutesAgo } = request;
   return (
     <LonePage
@@ -65,7 +60,7 @@ function Question({ request, next }: { request: Asked; next: Next }) {
       }
       foot={
         <>
-          <form action={answerRequest} className="btns">
+          <form id={FORM} action={answerRequest} className="btns">
             <input type="hidden" name="id" value={id} />
             <NextField next={next} />
             <AnswerButton name="answer" value="denied" variant="raised">
@@ -94,39 +89,32 @@ function Question({ request, next }: { request: Asked; next: Next }) {
       <InlineAlert tone="warning">
         Did you just start this? If someone sent you the code, don't connect.
       </InlineAlert>
-      <ul>
-        {GETS.map(({ icon, title, detail }) => (
-          <li key={title} className={icon === "ban" ? "no" : undefined}>
-            <Icon name={icon} />
-            <div>
-              <b>{title}</b>
-              {detail && <span>{detail}</span>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {next ? (
+        // Home Connection's own sign-in. Nobody picks what that one counts as.
+        <Gets lines={HOME_CONNECTION_GETS} />
+      ) : (
+        <WhoseSignIn form={FORM} hasUnnamed={hasUnnamed} />
+      )}
     </LonePage>
   );
 }
 
-function Outcome({ request, next }: { request: Asked; next: Next }) {
-  return request.status === "connected" ? (
-    <LonePage
-      icon="check"
-      tone="success"
-      title="Agent Tools CLI is connected"
-      description={
-        next
-          ? "The next step is on the Home Connection page."
-          : "Go back to your terminal. You can close this page."
-      }
-      foot={
-        <TextLink tone="quiet" href="/machines">
-          See all machines
-        </TextLink>
-      }
-    >
-      {next && (
+/** What a connected machine's sign-in became, and where to go from there. */
+function Connected({ request, next }: { request: Asked; next: Next }) {
+  const foot = (
+    <TextLink tone="quiet" href="/machines">
+      See all machines
+    </TextLink>
+  );
+  if (next) {
+    return (
+      <LonePage
+        icon="check"
+        tone="success"
+        title="Agent Tools CLI is connected"
+        description="The next step is on the Home Connection page."
+        foot={foot}
+      >
         <Button
           href={`/home-connection?machine=${request.machineId}`}
           variant="primary"
@@ -135,8 +123,43 @@ function Outcome({ request, next }: { request: Asked; next: Next }) {
         >
           Go on to Home Connection
         </Button>
-      )}
-    </LonePage>
+      </LonePage>
+    );
+  }
+  if (request.unnamedId) {
+    return (
+      <LonePage
+        icon="check"
+        tone="success"
+        title="Connected, as Unnamed"
+        description="It doesn't count as you. A call from there may do what Unnamed may on that machine. Go back to your terminal."
+        foot={foot}
+      >
+        <Button
+          href={`/agents/${request.unnamedId}`}
+          variant="primary"
+          size="touch"
+          block
+        >
+          See what Unnamed may do
+        </Button>
+      </LonePage>
+    );
+  }
+  return (
+    <LonePage
+      icon="check"
+      tone="success"
+      title="Connected, as you"
+      description="A call from there counts as you. Go back to your terminal. You can close this page."
+      foot={foot}
+    />
+  );
+}
+
+function Outcome({ request, next }: { request: Asked; next: Next }) {
+  return request.status === "connected" ? (
+    <Connected request={request} next={next} />
   ) : (
     <LonePage
       icon="ban"
@@ -156,7 +179,7 @@ export default async function Device({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireOwner();
+  const userId = await requireOwner();
   const { user_code: linked, request: id, for: purpose } = await searchParams;
   const next = readNext(purpose);
   const { data: requestId } = z.uuid().safeParse(id);
@@ -168,7 +191,13 @@ export default async function Device({
       return <Outcome request={request} next={next} />;
     }
     return request?.isInTime ? (
-      <Question request={request} next={next} />
+      <Question
+        request={request}
+        next={next}
+        hasUnnamed={
+          (await findUnnamedOn(db(), userId, request.name)) !== undefined
+        }
+      />
     ) : (
       <CodeStep problem={request ? "expired" : "gone"} next={next} />
     );

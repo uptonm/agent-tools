@@ -9,6 +9,7 @@ import {
   findMachineRequest,
 } from "../../db/machine-requests";
 import { readCode } from "../../server/machine-code";
+import { WHOSE } from "./counts-as";
 import { agentPathOf, pathOf, readNext } from "./next-step";
 import type { Tried } from "./problems";
 
@@ -29,11 +30,23 @@ export async function findRequest(_: Tried, form: FormData): Promise<Tried> {
   redirect(pathOf(request.id, readNext(form.get("for"))));
 }
 
-/** The page then shows what became of it, also when it was answered before. */
+/**
+ * The page then shows what became of it, also when it was answered before.
+ *
+ * A machine that's connected is "Unnamed" unless the owner picked "Count it as
+ * me". The sign-in that Home Connection runs with never meets that pick: it's
+ * only good for Home Connection from the start, whatever else the form says.
+ */
 export async function answerRequest(form: FormData) {
   const userId = await requireOwner();
   const id = z.uuid().parse(form.get("id"));
   const answer = z.enum(["connected", "denied"]).parse(form.get("answer"));
-  await answerMachineRequest(userId, id, answer);
-  redirect(pathOf(id, readNext(form.get("for"))));
+  const next = readNext(form.get("for"));
+  const whose = z.enum(WHOSE).catch("unnamed").parse(form.get("as"));
+  await answerMachineRequest(
+    userId,
+    id,
+    answer === "denied" ? "denied" : next ? "homeConnection" : whose,
+  );
+  redirect(pathOf(id, next));
 }

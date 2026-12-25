@@ -6,6 +6,7 @@ import {
   NEWCOMER,
   ON_SERVER,
   OUT_OF_MACHINE,
+  UNNAMED,
 } from "../sample/data";
 import type { State } from "../sample/start";
 
@@ -54,6 +55,22 @@ const withMachines = (path: string) => async (database: Pool) => {
 };
 const machine = (name: string) =>
   withMachines(`/machines/one?${new URLSearchParams({ name })}`);
+
+/** What belongs to a sign-in that counts as "Unnamed". A version from before that has no such column. */
+const withUnnamed = (path: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select 1 from information_schema.columns where table_name = 'agent_sign_ins' and column_name = 'from_machine_id'",
+  );
+  return rows[0] && path;
+};
+
+/** Where the owner says what a machine's sign-in counts as, for the one that asks. */
+async function machineThatAsks(database: Pool) {
+  const { rows } = await database.query(
+    "select id from machine_requests where status = 'waiting' order by created_at desc limit 1",
+  );
+  return rows[0] && `/device?request=${rows[0].id}`;
+}
 
 /** What the setup would do on Cloudflare, for the machine at home. */
 async function setup(database: Pool) {
@@ -198,6 +215,30 @@ export const PAGES: readonly PagePlan[] = [
   {
     name: "A machine with only the owner on it",
     path: machine("desktop"),
+    state: "in use",
+  },
+  {
+    name: "A machine where nothing counts as the owner",
+    path: withUnnamed(
+      `/machines/one?${new URLSearchParams({ name: "studio" })}`,
+    ),
+    state: "in use",
+  },
+  {
+    name: "What changes before a machine is guarded",
+    path: withUnnamed(
+      `/machines/one/guard?${new URLSearchParams({ name: "laptop" })}`,
+    ),
+    state: "in use",
+  },
+  {
+    name: "The agent that a machine's own sign-in counts as",
+    path: withUnnamed(`/agents/${UNNAMED}`),
+    state: "in use",
+  },
+  {
+    name: "A machine that asks what its sign-in counts as",
+    path: machineThatAsks,
     state: "in use",
   },
   { name: "Notifications", path: "/notifications", state: "in use" },

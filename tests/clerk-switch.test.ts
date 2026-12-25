@@ -187,11 +187,11 @@ async function checkEverythingWorks() {
   const { rows: tables } = await database.query(
     "select table_name from information_schema.columns where column_name = 'user_id' and table_schema = 'public'",
   );
-  // With `agent_sign_ins`, which has that agent's row.
-  expect(tables.map(({ table_name }) => table_name)).toContain(
-    "agent_sign_ins",
-  );
-  expect(tables).toHaveLength(18);
+  // With `agent_sign_ins`, which has that agent's row, and `said_separate`, for the owner's word about a machine.
+  const names = tables.map(({ table_name }) => table_name);
+  expect(names).toContain("agent_sign_ins");
+  expect(names).toContain("said_separate");
+  expect(tables).toHaveLength(19);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,

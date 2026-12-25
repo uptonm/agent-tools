@@ -103,8 +103,13 @@ export const whoSchema = z.discriminatedUnion("is", [
     is: z.literal("agent"),
     name: z.string(),
     machine: z.string(),
+    /** Empty for "Unnamed": nobody looked. */
     runsAs: z.string(),
     state: z.enum(["waiting", "paused", "allowed"]),
+    /** The sign-in was the owner's own there, until they said that it no longer counts as them. */
+    unnamed: z.boolean().optional(),
+    /** Where the owner changes what it may do. Only with `unnamed`. */
+    page: z.string().optional(),
   }),
 ]);
 export type Who = z.output<typeof whoSchema>;

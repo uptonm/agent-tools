@@ -141,10 +141,18 @@ export async function createClients(stack: LocalStack, repo?: string) {
       env?: Record<string, string>;
       /** A folder that's there, for a user among others on one machine. */
       home?: string;
+      /**
+       * The agent that every command from here names, as its app's settings
+       * do. Its sign-in is in a file of its own, next to the machine's.
+       */
+      agent?: string;
     } = {},
   ) {
     const home =
       options.home ?? (await mkdtemp(join(stack.folder, "machine-")));
+    const loginFile = join(home, ".config/agent-tools/login.json");
+    const agentFile = (name: string) =>
+      join(home, ".config/agent-tools/agents", `${name}.json`);
     const start = (argv: string[], piped = "") =>
       Bun.spawn([options.cli ?? cli, ...argv], {
         stdin: Buffer.from(piped),
@@ -153,6 +161,7 @@ export async function createClients(stack: LocalStack, repo?: string) {
           HOME: home,
           NODE_EXTRA_CA_CERTS: stack.clerk.certificate,
           ...options.env,
+          ...(options.agent && { AGENT_TOOLS_AGENT: options.agent }),
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -188,7 +197,12 @@ export async function createClients(stack: LocalStack, repo?: string) {
 
     return {
       home,
-      loginFile: join(home, ".config/agent-tools/login.json"),
+      /** The machine's own sign-in, which a call that names nobody uses. */
+      loginFile,
+      /** Where an agent with this name has its own. */
+      agentFile,
+      /** The sign-in that a call from here uses: the agent's that it names, or the machine's own. */
+      signInFile: options.agent ? agentFile(options.agent) : loginFile,
       start,
       run: (...argv: string[]) => run(argv),
       runWithInput: (piped: string, ...argv: string[]) => run(argv, piped),
@@ -215,7 +229,7 @@ export async function createClients(stack: LocalStack, repo?: string) {
         return untilAnswered(["agent", "add", name, ...flags], answer);
       },
       async token(): Promise<string> {
-        return JSON.parse(await readFile(this.loginFile, "utf8")).token;
+        return JSON.parse(await readFile(this.signInFile, "utf8")).token;
       },
     };
   }
@@ -290,21 +304,32 @@ export async function createClients(stack: LocalStack, repo?: string) {
     return response.headers.get("location") ?? "";
   }
 
-  /** Answers the machine that shows this code. Returns what the page then says. */
+  /**
+   * Answers the machine that shows this code. Returns what the page then says.
+   * `as` is what the owner picks there for a machine that they connect: without
+   * it, the page's own choice counts, which is "Unnamed".
+   */
   async function answerMachine(
     code: string,
     answer: "connected" | "denied",
     browser = createBrowser(OWNER),
+    as?: "owner" | "unnamed",
   ) {
     const question = await enterCode(code, browser);
     const { response } = await browser.submit(question, 'name="answer"', {
       answer,
+      as,
     });
     const outcome = response.headers.get("location") ?? "";
     return visible(await (await browser.open(outcome)).text());
   }
 
-  const connectMachine = (code: string) => answerMachine(code, "connected");
+  /** Connects it and picks "Count it as me": a machine whose sign-in is its owner's. */
+  const connectMachine = (code: string) =>
+    answerMachine(code, "connected", undefined, "owner");
+
+  /** Connects it as the page offers it first: its sign-in counts as "Unnamed". */
+  const connectAsUnnamed = (code: string) => answerMachine(code, "connected");
 
   /**
    * A folder with a `sudo` that only answers `sudo -n true`, and notes in
@@ -334,7 +359,8 @@ export async function createClients(stack: LocalStack, repo?: string) {
 
   /**
    * An agent that's in, with a sign-in of its own: the only user on a machine
-   * of its own, so it finds no sign-in of the owner's next to it.
+   * of its own, so it finds no sign-in of the owner's next to it. Every command
+   * from there names it, as with the line in its app's settings.
    */
   async function createSignedInAgent(name: string, fields: Fields = {}) {
     const home = join(await mkdtemp(join(stack.folder, "boris-")), name);
@@ -342,6 +368,7 @@ export async function createClients(stack: LocalStack, repo?: string) {
     const machine = await createMachine({
       home,
       env: { PATH: await standInSudo() },
+      agent: name,
     });
     const { exitCode, stdout, stderr } = await machine.addAgent(name, (code) =>
       allowAgent(code, fields),
@@ -504,6 +531,7 @@ export async function createClients(stack: LocalStack, repo?: string) {
     enterCode,
     answerMachine,
     connectMachine,
+    connectAsUnnamed,
     comeBack,
     goOnFrom,
     saveSettings,

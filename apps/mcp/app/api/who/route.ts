@@ -1,5 +1,6 @@
 import type { Who } from "@agent-tools/internal";
 import { signedInAt, signedOut } from "../../../auth/caller";
+import { agentPage } from "../../../auth/mcp-address";
 import { findUsableMachine } from "../../../home-box/setup/plan";
 
 /** Whose the sign-in is that came with the call. The token alone says it, never a name that the caller gives. */
@@ -14,13 +15,16 @@ export async function GET(request: Request): Promise<Response> {
   }
   // Only an agent that signed in with the CLI gets here, and that one has a machine.
   if (!caller.machine) return signedOut();
-  const { name: machine, runsAs, agentName: name } = caller.machine;
+  const { name: machine, runsAs, agentName: name, isUnnamed } = caller.machine;
   const state = caller.signIn;
   return Response.json({
     is: "agent",
     name,
     machine,
-    runsAs,
+    // An older CLI expects text here.
+    runsAs: runsAs ?? "",
     state,
+    // Only for the sign-in that was the owner's own: they sit there, and it's their page.
+    ...(isUnnamed && { unnamed: true, page: agentPage(caller.agentId) }),
   } satisfies Who);
 }

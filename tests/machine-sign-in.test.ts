@@ -26,9 +26,10 @@ afterAll(async () => {
 }, 20_000);
 
 beforeEach(async () => {
-  await database.query("delete from machine_requests");
-  await database.query("delete from wrong_machine_codes");
-  await database.query("delete from machines");
+  // With the agents: a machine that was connected without a pick is Unnamed's, and that agent's sign-in names the machine.
+  await database.query(
+    "truncate machine_requests, wrong_machine_codes, agents, machines cascade",
+  );
 });
 
 const owner = () => clients.createBrowser(OWNER);
@@ -99,11 +100,13 @@ test("a machine gets in with a token of its own, and nobody else ever sees it", 
     stderr: "",
     stdout: `Open ${stack.app}/device?user_code=${code}
 Check that the page shows this code: ${code}
+The page asks what this sign-in counts as: "Unnamed", or "Count it as me".
 Waiting for you to connect this machine...
 Signed in as ${hostname()}.
+A call from here counts as you, with no limits.
 `,
   });
-  expect(page).toContain("<h1>Agent Tools CLI is connected</h1>");
+  expect(page).toContain("<h1>Connected, as you</h1>");
   expect((await machine.run("--help")).exitCode).toBe(0);
 
   const token = await machine.token();
@@ -186,8 +189,10 @@ test("a link for Home Connection leads on to it, with the new machine", async ()
     });
     const asked = question.response.headers.get("location") ?? "";
     expect(await (await browser.open(asked)).text()).not.toContain(LEADS_ON);
+    // "Count it as me", which the page offers second. For Home Connection there's nothing to pick.
     const { response } = await browser.submit(asked, 'name="answer"', {
       answer,
+      as: "owner",
     });
     const outcome = response.headers.get("location") ?? "";
     return visible(await (await browser.open(outcome)).text());
@@ -201,10 +206,10 @@ test("a link for Home Connection leads on to it, with the new machine", async ()
     "&for=home-connection&for=home-connection",
   ]) {
     const page = await follow(query);
-    expect([
+    expect([query, page.includes("<h1>Connected, as you</h1>")]).toEqual([
       query,
-      page.includes("<h1>Agent Tools CLI is connected</h1>"),
-    ]).toEqual([query, true]);
+      true,
+    ]);
     expect([query, page.includes(LEADS_ON)]).toEqual([query, false]);
   }
   const denied = await follow("&for=home-connection", "denied");
@@ -265,6 +270,7 @@ test("each request is answered once, whoever presses, and however often", async 
     const body = new FormData();
     for (const [name, value] of form.hidden) body.append(name, value);
     body.append("answer", answer);
+    body.append("as", "owner");
     return browser.open(question, { method: "POST", body, ...init });
   };
   const presses = await Promise.all(
@@ -281,7 +287,7 @@ test("each request is answered once, whoever presses, and however often", async 
   // The code still finds it, and only says what became of it.
   const again = await clients.enterCode(code);
   expect(await (await first.open(again)).text()).toContain(
-    "<h1>Agent Tools CLI is connected</h1>",
+    "<h1>Connected, as you</h1>",
   );
 
   const other = await ask();
@@ -446,7 +452,9 @@ test("strangers who ask all the time can't push the owner's request out", async 
   await ask({ address: "192.0.2.1" });
   expect(await count("machine_requests")).toBe(10_000);
   expect(await answerFor(mine.token)).toBe("waiting");
-  expect(await clients.connectMachine(mine.code)).toContain("is connected");
+  expect(await clients.connectMachine(mine.code)).toContain(
+    "<h1>Connected, as you</h1>",
+  );
   // It doesn't say where anybody is.
   expect(await saved()).not.toMatch(/198\.51|2001:db8/);
 });

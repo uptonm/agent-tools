@@ -3,13 +3,18 @@ import type { RootBy } from "@agent-tools/internal";
 /**
  * What kind of machine it is: how far its agents are apart from the owner and
  * from each other. The page shows this word, and it changes nothing about what
- * anybody may do. "Guarded" comes with the laptop, and isn't here yet.
+ * anybody may do. What the owner set decides it. What the agents' CLIs found
+ * is only shown, and can only keep a machine from being "separate". The
+ * owner's word for that ends when another agent is let in there: see
+ * `forgetSeparateOn` in `db/separate.ts`.
  */
 export type MachineKind =
-  /** What uses the owner's sign-in there counts as the owner. Every machine is this until the owner says otherwise. */
+  /** A sign-in there counts as the owner, so what uses it does too. */
   | "open"
-  /** The owner said that every agent there has a user or a container of its own, and no agent's CLI found anything against that. */
-  | "separate";
+  /** The same, and the owner said that every agent there has a user or a container of its own, and no agent's CLI found anything against that. */
+  | "separate"
+  /** No sign-in there counts as the owner. A call without an agent's name is "Unnamed", an agent with what the owner picked. */
+  | "guarded";
 
 /**
  * What an agent's own CLI found where it runs, when it asked to be connected.
@@ -23,7 +28,7 @@ export interface Looked {
   readonly inContainer: boolean;
   /** Null when it found no way. */
   readonly rootBy: RootBy | null;
-  /** Whether it could read a sign-in of the owner's that still works. */
+  /** Whether it could read a sign-in of the owner's that still counts as them. */
   readonly readsOwners: boolean;
 }
 
@@ -59,16 +64,32 @@ export const speaksAgainstSeparate = (agents: readonly Looked[]): boolean =>
     return rootBy !== null || readsOwners || sharesUserWith.length > 0;
   });
 
+/** What the owner set for a machine. Nothing here is an agent's word. */
+export interface OwnerSet {
+  /** Whether a sign-in there counts as them: one of their own that works. */
+  readonly countsAsOwner: boolean;
+  /** Whether they said, for each of those sign-ins, that the agents there are kept apart. */
+  readonly saysSeparate: boolean;
+}
+
 /**
- * A machine is separate only when its owner said so, and only while nothing
- * that was found speaks against it. What an agent says about itself never
- * makes a machine separate: it can only make it open again.
+ * Guarded when no sign-in there counts as the owner, whatever was found: an
+ * agent that can become root there doesn't get to be them by it.
+ *
+ * Otherwise it's open. It's separate only when its owner said so, and only
+ * while there's an agent and nothing that was found speaks against it. What an
+ * agent says about itself never makes a machine separate: it can only make it
+ * open again.
  */
 export const kindOf = (
   agents: readonly Looked[],
-  ownerSaysSeparate: boolean,
+  { countsAsOwner, saysSeparate }: OwnerSet,
 ): MachineKind =>
-  ownerSaysSeparate && !speaksAgainstSeparate(agents) ? "separate" : "open";
+  !countsAsOwner
+    ? "guarded"
+    : saysSeparate && agents.length > 0 && !speaksAgainstSeparate(agents)
+      ? "separate"
+      : "open";
 
 /** What the page says instead of guessing: both say they're in a container, as the same user. If it's one container, they can read each other's sign-in. */
 export const mayShareContainer = (one: Looked, other: Looked) =>

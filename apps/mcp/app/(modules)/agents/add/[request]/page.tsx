@@ -102,6 +102,7 @@ async function Question({
   ]);
   const { id, code, name, agentName, runsAs, inContainer, rootBy, reads } =
     request;
+  const { readsUnnamed } = request;
   const looked = minutes(request.minutesAgo);
   return (
     <LetIn
@@ -165,9 +166,18 @@ async function Question({
             )}
             {rootBy && (
               <InlineAlert tone="warning" title="It can become root there">
-                Root reads every sign-in on that machine, also yours. So what
-                you pick here only stops mistakes, and the machine counts as
-                open.
+                Root reads every sign-in on that machine. So it can use each of
+                them, and what you pick here only stops mistakes. If one of them
+                counts as you, so does this agent.
+              </InlineAlert>
+            )}
+            {readsUnnamed && (
+              <InlineAlert
+                tone="warning"
+                title="It can read the sign-in that counts as Unnamed there"
+              >
+                So it can also do what Unnamed may on that machine, whatever you
+                pick here. It can't act as you with it.
               </InlineAlert>
             )}
             {reads.length > 0 && (

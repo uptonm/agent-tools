@@ -34,6 +34,17 @@ export interface AskedSignIn {
 const CLI_PLACE = "the CLI on ";
 
 /**
+ * What a sign-in is called that was the owner's own, and its agent with it:
+ * every call without a name, on a machine where no sign-in counts as the owner
+ * any more. No agent can ask for this name, because it has a capital letter.
+ */
+export const UNNAMED = "Unnamed";
+
+/** What `agents.returns_to` holds for that one. Nobody looked at who it runs as: it's whatever uses the machine's own sign-in. */
+export const unnamedPlaceOf = (machineName: string) =>
+  `${CLI_PLACE}${machineName}`;
+
+/**
  * What `agents.returns_to` holds for these: what the agent says about where it
  * runs. Nobody vouches for it, unlike the address of an agent of Clerk's.
  */
@@ -49,11 +60,13 @@ export const isCliPlace = (returnsTo: string) =>
 
 type Named = Pick<AskedSignIn, "machineName" | "name">;
 
+/** Only among those that an agent asked for. One that was the owner's has no name to take. */
 const named = (userId: string, { machineName, name }: Named) =>
   and(
     eq(agentSignIns.userId, userId),
     eq(agentSignIns.machineName, machineName),
     eq(agentSignIns.name, name),
+    isNull(agentSignIns.fromMachineId),
   );
 
 /** The agent that has this name on this machine, for the page where the owner allows one that asks. Undefined when there's none. */
@@ -112,13 +125,15 @@ export function listSignIns(userId: string) {
       rootBy: agentSignIns.rootBy,
       readMachineIds: agentSignIns.readMachineIds,
       checkedAt: agentSignIns.checkedAt,
+      fromMachineId: agentSignIns.fromMachineId,
+      createdAt: agentSignIns.createdAt,
     })
     .from(agentSignIns)
     .where(eq(agentSignIns.userId, userId))
     .orderBy(agentSignIns.createdAt);
 }
 
-/** A new agent's sign-in. Only `allowSignIn` in `db/agents.ts` makes one. */
+/** A new sign-in. Only `allowSignIn` and `countAsUnnamed` in `db/agents.ts` make one. */
 export async function saveSignIn(
   transaction: Transaction,
   signIn: typeof agentSignIns.$inferInsert,
@@ -158,21 +173,171 @@ export async function isAnothers(
   return found > 0;
 }
 
-/** Whether a token is an agent's sign-in by now. Not a call: nothing is marked as seen. */
-export async function isSignIn(token: string): Promise<boolean> {
+/**
+ * Which of the two a sign-in is. A token is only ever looked up as one of
+ * them, by how it begins: an agent's own, which its CLI made when it asked, or
+ * one that was the owner's, with the token of a machine.
+ */
+export type Was = "agents" | "owners";
+
+const was = (which: Was) =>
+  which === "owners"
+    ? isNotNull(agentSignIns.fromMachineId)
+    : isNull(agentSignIns.fromMachineId);
+
+/** Whether a token is such a sign-in by now. Not a call: nothing is marked as seen. */
+export async function isSignIn(token: string, which: Was): Promise<boolean> {
   const found = await db().$count(
     agentSignIns,
-    eq(agentSignIns.tokenHash, hashOf(token)),
+    and(eq(agentSignIns.tokenHash, hashOf(token)), was(which)),
   );
   return found > 0;
 }
 
-/** The sign-in that a token is, whatever became of its agent. */
-export async function findSignIn(token: string) {
+/**
+ * Deletes what an agent asked for with the hash of a machine's own token. No
+ * token of an agent's begins like that, so such a row never let anyone in. It
+ * would only stand in the way when the owner makes that machine "Unnamed".
+ */
+export async function forgetAskedWith(
+  transaction: Transaction,
+  tokenHashes: readonly string[],
+): Promise<void> {
+  if (tokenHashes.length === 0) return;
+  await transaction
+    .delete(agentSignIns)
+    .where(
+      and(
+        inArray(agentSignIns.tokenHash, [...tokenHashes]),
+        isNull(agentSignIns.fromMachineId),
+      ),
+    );
+}
+
+const unnamedOn = (userId: string, machineName: string) =>
+  and(
+    eq(agentSignIns.userId, userId),
+    eq(agentSignIns.machineName, machineName),
+    isNotNull(agentSignIns.fromMachineId),
+    isNull(agents.disconnectedAt),
+  );
+
+/**
+ * The agent "Unnamed" of a machine of this name: the one that the owner's own
+ * sign-ins there count as, once they said so. Undefined when there's none. For
+ * the pages where one more is about to count as it.
+ */
+export async function findUnnamedOn(
+  database: Pick<Transaction, "select">,
+  userId: string,
+  machineName: string,
+): Promise<string | undefined> {
+  const [there] = await database
+    .select({ agentId: agentSignIns.agentId })
+    .from(agentSignIns)
+    .innerJoin(agents, eq(agents.id, agentSignIns.agentId))
+    .where(unnamedOn(userId, machineName))
+    .orderBy(agentSignIns.createdAt, agentSignIns.id)
+    .limit(1);
+  return there?.agentId;
+}
+
+/**
+ * The same inside the step that makes a sign-in count as it. Nobody else can
+ * do that for this machine until the transaction ends, so there's only ever
+ * one "Unnamed" on a machine.
+ */
+export async function holdUnnamedOn(
+  transaction: Transaction,
+  userId: string,
+  machineName: string,
+): Promise<string | undefined> {
+  const lock = JSON.stringify(["unnamed", userId, machineName]);
+  await transaction.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${lock}, 0))`,
+  );
+  return findUnnamedOn(transaction, userId, machineName);
+}
+
+/**
+ * The sign-ins among these hashes that count as "Unnamed" for this owner, by
+ * the sign-in of theirs that each was. For what an agent says it can read: one
+ * that reads such a sign-in can do what Unnamed may, and no more.
+ */
+export async function findUnnamedWith(
+  database: Pick<Transaction, "select">,
+  userId: string,
+  tokenHashes: readonly string[],
+): Promise<string[]> {
+  if (tokenHashes.length === 0) return [];
+  const found = await database
+    .select({ machineId: agentSignIns.fromMachineId })
+    .from(agentSignIns)
+    .innerJoin(agents, eq(agents.id, agentSignIns.agentId))
+    .where(
+      and(
+        eq(agentSignIns.userId, userId),
+        inArray(agentSignIns.tokenHash, [...tokenHashes]),
+        isNotNull(agentSignIns.fromMachineId),
+        isNull(agents.disconnectedAt),
+      ),
+    );
+  return found.flatMap(({ machineId }) => (machineId ? [machineId] : []));
+}
+
+/**
+ * Deletes one sign-in that counts as "Unnamed", so that its token never works
+ * again, for anybody. The others on that machine stay. Returns the agent that
+ * it was, and whether that one has another sign-in left. Undefined when it
+ * isn't such a sign-in of this owner's.
+ */
+export async function forgetUnnamed(
+  transaction: Transaction,
+  userId: string,
+  machineId: string,
+): Promise<{ agentId: string; hasMore: boolean } | undefined> {
+  const [signIn] = await transaction
+    .select({
+      agentId: agentSignIns.agentId,
+      machineName: agentSignIns.machineName,
+    })
+    .from(agentSignIns)
+    .where(
+      and(
+        eq(agentSignIns.userId, userId),
+        eq(agentSignIns.fromMachineId, machineId),
+      ),
+    );
+  if (!signIn) return undefined;
+  // So no other joins this Unnamed between here and its end.
+  await holdUnnamedOn(transaction, userId, signIn.machineName);
+  await transaction
+    .delete(agentSignIns)
+    .where(eq(agentSignIns.fromMachineId, machineId));
+  const left = await transaction.$count(
+    agentSignIns,
+    eq(agentSignIns.agentId, signIn.agentId),
+  );
+  return { agentId: signIn.agentId, hasMore: left > 0 };
+}
+
+/** The agent that a sign-in of the owner's counts as by now, for the page that shows what became of a machine's request. */
+export async function findUnnamedOf(
+  machineId: string,
+): Promise<string | undefined> {
+  const [signIn] = await db()
+    .select({ agentId: agentSignIns.agentId })
+    .from(agentSignIns)
+    .where(eq(agentSignIns.fromMachineId, machineId));
+  return signIn?.agentId;
+}
+
+/** The sign-in that a token is, whatever became of its agent. Only as the kind that the token says it is. */
+export async function findSignIn(token: string, which: Was) {
   const [signIn] = await db()
     .select()
     .from(agentSignIns)
-    .where(eq(agentSignIns.tokenHash, hashOf(token)));
+    .where(and(eq(agentSignIns.tokenHash, hashOf(token)), was(which)));
   return signIn;
 }
 

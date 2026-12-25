@@ -1,4 +1,4 @@
-import { disconnectAgent } from "../../../db/agents";
+import { disconnectAgent, signOutUnnamed } from "../../../db/agents";
 import type { OneRequest } from "../../../db/suggestions";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
 
@@ -21,4 +21,16 @@ export async function disconnect(
   agentId: string,
 ): Promise<void> {
   await afterDisconnect(await disconnectAgent(userId, agentId));
+}
+
+/**
+ * Ends one sign-in that counts as "Unnamed", by the sign-in of the owner's
+ * that it was. The last one on a machine takes that machine's Unnamed with
+ * it, which leaves the same behind as any disconnect.
+ */
+export async function endUnnamed(
+  userId: string,
+  machineId: string,
+): Promise<void> {
+  await afterDisconnect(await signOutUnnamed(userId, machineId));
 }

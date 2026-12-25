@@ -20,31 +20,65 @@ Save each service's values at https://tools.uptonm.dev/connectors/add, on its ow
 
 1. Open https://tools.uptonm.dev/machines and press **Make an install command**.
 2. Paste the command on the machine you want to set up, within ten minutes. It works once.
-3. Open the link it prints, on any device. Check that the page shows the same code as the machine, and press **Connect**.
+3. Open the link it prints, on any device. Check that the page shows the same code as the machine. Say what the sign-in counts as, and press **Connect**:
+   - **Unnamed** is chosen first. A call from that machine doesn't count as you. It counts as an agent called Unnamed, which may do what you pick for it. On a machine that has no Unnamed yet, it starts with every tool off, and the page leads you to where you turn on what it needs. This is right for a machine where agents run.
+   - **Count it as me.** A call from that machine counts as you, with no limits and without asking. So does any agent there that can read the sign-in.
 
-This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. Then `agent-tools status` says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
+The command says afterwards which of the two it became, and `agent-tools who` says it at any time.
+
+This works on Linux and on a Mac with Apple silicon, without sudo and without a GitHub login. If it says that it changed your PATH, open a new terminal. On a machine that counts as you, `agent-tools status` then says which connectors work. Do this on every machine that should have the tools. To update later, run `agent-tools upgrade`.
 
 ### Machines
 
-**Whatever runs the CLI with your sign-in counts as you, a coding agent or a script included.** It can use every service you connected, without being asked. That includes sending messages, merging, changing settings and deleting. The permissions and approvals under [Agents](#agents) don't apply to it. They do apply to an agent with a sign-in of its own: see [An agent on a machine](#an-agent-on-a-machine).
+**Whatever runs the CLI with a sign-in that counts as you is you, a coding agent or a script included.** It can use every service you connected, without being asked. That includes sending messages, merging, changing settings and deleting. The permissions and approvals under [Agents](#agents) don't apply to it. They do apply to an agent with a sign-in of its own, and to a sign-in that counts as Unnamed: see [An agent on a machine](#an-agent-on-a-machine) and [A machine where nothing counts as you](#a-machine-where-nothing-counts-as-you).
 
 - Changing something needs `--confirm`. That stops a slip, and nobody who means it.
 - https://tools.uptonm.dev/activity shows every call that went through the CLI, and which machine it came from. It doesn't show who made it there. `graphite` and `tts` run on the machine itself, so they don't show up.
-- **Home Connection's own sign-in is different.** It belongs to a service that's always on, so it can't use any tool. All it can do is get its own keys, ask whether Home Connection works, and get a newer CLI. The Machines page says which one it is. If you run `agent-tools serve` as your own user, that sign-in is limited in the same way, until you run `agent-tools login` again.
-- So sign in only machines where you trust everything that runs as your user. To take a machine's access away, open it at https://tools.uptonm.dev/machines and press **Revoke** next to the sign-in. It counts right away.
+- **Home Connection's own sign-in is different.** It belongs to a service that's always on, so it can't use any tool. All it can do is get its own keys, ask whether Home Connection works, and get a newer CLI. The Machines page says which one it is. `agent-tools home-connection install` makes it, and the page where you connect it doesn't ask what it counts as: it's only for Home Connection from the start. If you run `agent-tools serve` as your own user with a sign-in that counts as you, that sign-in is limited in the same way, until you run `agent-tools login` again.
+- So count a sign-in as you only on a machine where you trust everything that runs as your user. To take a machine's access away, open it at https://tools.uptonm.dev/machines and press **Revoke** next to the sign-in. It counts right away.
 
-**Each machine has a page of its own.** It lists who's signed in there: you, Home Connection, and the agents that say they're on it. Each has its own button, which ends that one sign-in and nothing else. If you revoke your own, the agents there stay in, and the page says how many. **Sign out everything** ends all that the page lists at once, and lists it first: your sign-ins, each agent with what it asked for, and Home Connection, which then stops until you set it up again. What signs in after you opened the page stays in, and the page says so afterwards.
+**Each machine has a page of its own.** It lists who's signed in there: you, each sign-in that counts as Unnamed, Home Connection, and the agents that say they're on it. Each has its own button, which ends that one sign-in and nothing else. If you revoke your own, the agents there stay in, and the page says how many. **Sign out everything** ends all that the page lists at once, and lists it first: your sign-ins, those that count as Unnamed, each agent with what it asked for, and Home Connection, which then stops until you set it up again. What signs in after you opened the page stays in, and the page says so afterwards.
 
 A machine is known by the name its sign-ins gave. Two with the same name share a page, and nothing ever ends because of a name. Names are the same only if they're exactly the same: "Boris" and "boris" are two machines. An agent's name for its machine is saved with each run of spaces as one space, and with letters that can be written in two ways written in one. So two names that read the same on the page are the same.
 
-The page also has a word for how far apart the machine keeps its agents. **Every machine is Open for now:** whatever uses your sign-in there counts as you, and nothing says that its agents are kept apart from you.
+The page also has a word for the machine. **What you set decides the word.** What the agents' own CLIs found is only shown, and never changes whose a call is.
+
+- **Open.** A sign-in there counts as you, so whatever uses it does too. A machine is Open while one sign-in on it counts as you. While no agent is on it, the word is gray and warns of nothing: only you are there. It turns yellow with the first agent.
+- **Separate.** A sign-in there counts as you, and you said that each agent there has a user or a container of its own. **Call it Separate** only shows while the machine has an agent and no agent's CLI found a way out. Your word covers the agents and the sign-ins of yours that were there when you said it. When another agent gets in there, the machine is Open again by itself, from the same moment, and it stays Open when that agent is gone. A sign-in of yours that comes later makes it Open too. Going back to Separate is your press again. When the last agent leaves, the page shows Open, and your word stays saved for when there's an agent again.
+- **Guarded.** No sign-in there counts as you. See [A machine where nothing counts as you](#a-machine-where-nothing-counts-as-you).
 
 Below the word, the page says what each agent's own CLI found when it asked to get in, and when that was. Nobody else checked it.
 
-- If one of them found a way around what you picked, the page lists it: the agent could become root, it could read a sign-in of yours, or two agents share a user.
-- If none did, the page says that nothing speaks against **Separate**. That's the word for a machine where each agent has a user or a container of its own and none can become root. The machine stays Open all the same. An agent's word is never enough for more: only you will be able to call a machine Separate, and that isn't built yet.
+- On an Open machine, the page lists what keeps its agents from being apart from you: an agent could become root, it could read a sign-in of yours, or two agents share a user.
+- If none found anything, the page says that nothing speaks against Separate. The machine stays Open all the same until you call it Separate. An agent's word is never enough for that.
+- On a Guarded machine, the same findings don't make anything count as you, so it stays Guarded. The page says which agent can use more than its own sign-in: one that can become root can use every sign-in on the machine, and do the most that any of them may.
 
 The word changes nothing about what anybody may do.
+
+### A machine where nothing counts as you
+
+On a machine where agents run as your own user, an agent can read the sign-in that's saved for you there. While that sign-in counts as you, so does the agent. A **Guarded** machine has no such sign-in: yours there counts as **Unnamed**, an agent like the others, with what you pick for it.
+
+There are two ways to get one:
+
+- **A new machine.** Leave **Unnamed** chosen on the page where you connect it.
+- **A machine that counts as you now.** Open its page under [Machines](https://tools.uptonm.dev/machines) and select **See what changes** under **Guard this machine**. Nothing changes before you press **Count as Unnamed** on the next page. That page lists first:
+  - each sign-in of yours that becomes Unnamed. Only those listed change. One that comes after you opened the page isn't touched, and if one of them is gone by then, nothing happens and you look again.
+  - what Unnamed may do. You pick a preset and change what you like, as for any agent. If the machine has an Unnamed already, your sign-ins join it, with what it may do now.
+  - what you can no longer do from that machine.
+
+From its next call, the sign-in is Unnamed's, with the same file on the machine. So:
+
+- **Your scripts there are Unnamed.** Whatever runs `agent-tools` there without an agent's name may do what Unnamed may. A tool on Ask waits for you in Approvals. A tool that's off is refused, and the refusal names the page where you change it.
+- **So are you, when you type there.** Nothing gets past what's off for Unnamed, and nothing that you type there says "this is me". You change what Unnamed may do on the site, on its page under [Agents](https://tools.uptonm.dev/agents).
+- **Pause all agents stops Unnamed too.**
+- **Four things are only for a sign-in that counts as you,** so they stop working from that machine: answering a tool's question in the terminal, which comes to Approvals instead. `agent-tools status`. Running `agent-tools serve` by hand. And `agent-tools home-connection`, to install, check or remove Home Connection. Home Connection that's installed there already has a sign-in of its own, and goes on. `agent-tools upgrade` and `agent-tools agent add` still work.
+
+**No button takes this back.** A sign-in that counts as Unnamed never counts as you again. To count as you on that machine again, run `agent-tools login` there and pick **Count it as me**. That makes a new sign-in, and the machine is Open again.
+
+Each sign-in that counts as Unnamed has its own **Sign out** on the machine's page. The last one takes the machine's Unnamed with it, and what it asked for is cancelled. **Disconnect** on Unnamed's own page ends all of its sign-ins on that machine at once.
+
+If the site is ever rolled back to a version from before this, that version sees such a sign-in as signed out. It never sees it as you.
 
 ### An agent on a machine
 
@@ -67,12 +101,43 @@ Run it as the user that the agent runs as, or let the agent run it. The name is 
 
 After that the command saves the agent's sign-in, and the agent is on the [Agents page](https://tools.uptonm.dev/agents).
 
-- **`agent-tools who`** says who a call from there is from: you, an agent with its name, or Home Connection. The hosted app says it, by the sign-in alone.
-- **A call can name its agent,** with `agent-tools --as codex ...` or with `AGENT_TOOLS_AGENT=codex` in the settings of the agent's app. Such a call only ever uses that agent's own sign-in. If that's missing or broken, the call ends and says how to get one. It never uses yours instead. The flag wins over the setting. A name that's set but empty, or not a valid name, is an error. The flag goes before the command. Anywhere else it's an error that says where it goes, and nothing is sent: `agent-tools who --as codex` would otherwise be a call without a name.
+- **`agent-tools who`** says who a call from there is from: you, Unnamed, an agent with its name, or Home Connection. The hosted app says it, by the sign-in alone.
+- **A call names its agent,** with `agent-tools --as codex ...` or with `AGENT_TOOLS_AGENT=codex` in the settings of the agent's app. Such a call only ever uses that agent's own sign-in. If that's missing or broken, the call ends and says how to get one. It never uses the machine's own instead. A call that names nobody uses the machine's own sign-in, and has none if the machine has none: also where an agent has its own user or container. It's then told which agents have a sign-in there, and how to name one. The flag wins over the setting. A name that's set but empty, or not a valid name, is an error. The flag goes before the command. Anywhere else it's an error that says where it goes, and nothing is sent: `agent-tools who --as codex` would otherwise be a call without a name.
 - **A call on Ask waits,** as it does for other agents. The CLI prints the request, waits up to ten minutes, and gives the answer once you approve. Ctrl-C loses nothing: `agent-tools answer <request>` gets the answer later, and the call still runs at most once.
-- **There's one saved sign-in for each user of a machine.** The agent's takes the place of what was saved there, once you allow it and not before. If that was your own, it's gone from the file but still works for whoever kept a copy. Only **Revoke** on that machine's page, under [Machines](https://tools.uptonm.dev/machines), ends it, and the command says so. Until then the machine's page names that as a reason why its agents aren't kept apart. So an agent that runs as your own user is only kept apart once you've done that.
+- **An agent with a machine, a user or a container of its own,** such as T3 Code on its virtual machine: run `agent-tools agent add t3-code` inside it, and set `AGENT_TOOLS_AGENT=t3-code` once in the environment that its commands get. Then every call from there is that agent's. The command says so when the machine has no sign-in of its own. Without the setting, a call there names nobody and gets nothing, and it says how to name itself.
+- **Give such a machine a name of its own.** A machine is known by its name alone. A virtual machine that calls itself what its host is called is listed on the host's page, and what its CLI finds counts there: root inside it would keep you from calling the host Separate. If it has the host's name, give it another: `agent-tools agent add t3-code --machine boris-t3`.
+- **Each agent's sign-in has a file of its own,** `~/.config/agent-tools/agents/<name>.json`, next to the machine's own, `login.json`. `agent add` never touches the machine's own or another agent's. All that it replaces is an older sign-in of the same agent, once you allow the new one and not before. A sign-in that an older CLI saved in `login.json` for an agent keeps working. If you then run `agent-tools login` there, it's moved to the agent's own file first.
+- **An agent that runs as your own user can read the machine's own sign-in.** The command says so, the page warns you before you allow it, and the machine's page names it. While that sign-in counts as you, so does the agent. To change that, [guard the machine](#a-machine-where-nothing-counts-as-you).
+- **The agent's app can name it for every command.** For an agent called `claude-code`, the command adds one line to Claude Code's settings once you've allowed it, and shows the line before it asks. For one called `codex`, it prints the lines for Codex's settings. See [Make the agent's app name it](#make-the-agents-app-name-it).
 - **The same name on the same machine again is a new agent.** The page says that there is one already. When you allow the new one, the old one is disconnected and you pick again what it may do. Until then, the old one works as before.
 - **To end it,** select **Disconnect** on the agent's page or on its machine's page. Its sign-in is deleted, it counts from its next call, and what it asked for is cancelled. It can't be let back in: to come back, it runs `agent-tools agent add` again. **Pause all agents** stops these agents too.
+
+### Make the agent's app name it
+
+**Nobody has tried either of these with the app itself.** They're written from each app's documentation. To see whether it works, run this from inside the agent, as a command that the agent runs:
+
+```sh
+agent-tools who
+```
+
+It has to say the agent's name. If it says you or Unnamed, the app didn't pass the name on, and the agent's commands use the machine's own sign-in. If it says that the call names no agent, the app didn't pass the name on either, and the machine has no sign-in of its own, so the agent's commands get nothing.
+
+- **Claude Code.** `agent-tools agent add claude-code` adds this to `~/.claude/settings.json` once you've allowed the agent, and shows it first. Claude Code [passes it](https://code.claude.com/docs/en/settings-reference#env) to every command that it runs.
+
+  ```json
+  "env": { "AGENT_TOOLS_AGENT": "claude-code" }
+  ```
+
+  The rest of the file is kept, and so is the order of what's in it. The file is written again as a whole, with two spaces to a level, so its spacing may change. If the file is a link, what the link leads to is changed, and the link stays. Nothing is written if the line is there already, if the file names another agent, if it isn't valid JSON, or if Claude Code has no `~/.claude` folder for that user. The command says which of these it is before it asks you for anything, and prints the line for you to add once the agent is in. `--no-settings` leaves the file alone in any case. A session that's open may need a restart.
+
+- **Codex.** `agent-tools agent add codex` prints these lines for `~/.codex/config.toml` and writes nothing. Codex [adds what's in `set`](https://developers.openai.com/codex/config-advanced#shell-environment-policy) to every command that it runs. If the file has a `[shell_environment_policy]` already, add the value to its `set`.
+
+  ```toml
+  [shell_environment_policy]
+  set = { AGENT_TOOLS_AGENT = "codex" }
+  ```
+
+- **Any other app.** Set `AGENT_TOOLS_AGENT=<name>` where the app's settings take environment variables for the commands that it runs, or put `--as <name>` before each command.
 
 ## Get the values `home` already has
 
@@ -782,11 +847,11 @@ gh release download --repo uptonm/agent-tools --pattern agent-tools-linux-x64 --
 sudo install -m 755 agent-tools /usr/local/bin/agent-tools
 ```
 
-Give it a user of its own, and sign that user in. Open the link it prints, on any device, check the code and press **Connect**.
+Give it a user of its own, and sign that user in. Open the link it prints, on any device, check the code and press **Connect**. With `--for home-connection`, the page doesn't ask what the sign-in counts as: it's only for Home Connection from the start.
 
 ```sh
 sudo useradd --system --create-home --home-dir /var/lib/agent-tools agent-tools
-cd / && sudo -u agent-tools -H agent-tools login --app https://tools.uptonm.dev
+cd / && sudo -u agent-tools -H agent-tools login --app https://tools.uptonm.dev --for home-connection
 ```
 
 ### Run `serve` as a service

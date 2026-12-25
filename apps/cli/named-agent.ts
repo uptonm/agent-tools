@@ -7,7 +7,7 @@ import { agentNameSchema, ToolError } from "@agent-tools/internal";
  * A name decides nothing by itself: the hosted app goes by the sign-in alone.
  * Here it only narrows which saved sign-in a call may use, to that agent's own.
  */
-const SETTING = "AGENT_TOOLS_AGENT";
+export const SETTING = "AGENT_TOOLS_AGENT";
 
 const FLAG = "--as";
 

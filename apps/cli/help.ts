@@ -21,7 +21,7 @@ export const COMMANDS: {
 }[] = [
   {
     name: "agent",
-    usage: "add <name> [--machine <name>] [--app <address>]",
+    usage: "add <name> [--machine <name>] [--app <address>] [--no-settings]",
     flag: "machine",
     text: "Ask the owner to let in an agent that runs here, with a sign-in of its own.",
   },
@@ -34,7 +34,7 @@ export const COMMANDS: {
     name: "login",
     usage: "[--app <address>]",
     flag: "app",
-    text: "Sign this machine in.",
+    text: "Sign this machine in. Its owner says on the page what the sign-in counts as.",
   },
   {
     name: "completion",

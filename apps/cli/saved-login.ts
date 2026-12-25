@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { constants, rmSync } from "node:fs";
+import { constants, readdirSync, rmSync } from "node:fs";
 import { mkdir, open, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,17 +15,62 @@ export const loginFileIn = (home: string) =>
 /** This user's own. */
 export const FILE = loginFileIn(homedir());
 
+/**
+ * Where the sign-in of an agent with this name is saved, given a home folder:
+ * a file of its own next to the machine's, which `agent add` never touches. A
+ * name is lower-case letters, digits and dashes, so it's always one file there.
+ */
+export const agentFileIn = (home: string, name: string) =>
+  join(home, ".config", "agent-tools", "agents", `${name}.json`);
+
+export const agentFile = (name: string) => agentFileIn(homedir(), name);
+
 const SIGNED_OUT = "This machine is signed out. Run: agent-tools login";
+
+/** As many names as fit in a line that somebody reads. */
+const MOST_NAMED = 8;
+
+/**
+ * The agents that have a file of their own in this home, by the files' names
+ * alone. Nothing is opened: whether one still works is the hosted app's to say.
+ */
+export function savedAgents(home = homedir()): string[] {
+  let files: string[];
+  try {
+    files = readdirSync(dirname(agentFileIn(home, "any")));
+  } catch {
+    return [];
+  }
+  return files
+    .flatMap((file) => {
+      const name = file.endsWith(".json") ? file.slice(0, -5) : "";
+      return agentNameSchema.safeParse(name).success ? [name] : [];
+    })
+    .sort();
+}
 
 /**
  * What to say when there's no sign-in that works. An agent that's told to run
  * `login` would ask its owner for a sign-in that gives everything, so it's told
- * how an agent gets its own.
+ * how an agent gets its own. A call that names nobody may be an agent's too,
+ * where its app doesn't name it: so it hears first which agents have a sign-in
+ * here and how to name one, and only then of `login`, as the owner's to run.
  */
-export const signedOut = (agent: string | undefined = namedAgent()): string =>
-  agent
-    ? `${agent} has no sign-in that works on this machine. Run: agent-tools agent add ${agent}. Its owner then has to allow it.`
-    : SIGNED_OUT;
+export function signedOut(agent: string | undefined = namedAgent()): string {
+  if (agent) {
+    return `${agent} has no sign-in that works on this machine. Run: agent-tools agent add ${agent}. Its owner then has to allow it.`;
+  }
+  const [first, ...more] = savedAgents();
+  if (!first) return SIGNED_OUT;
+  const shown = [first, ...more].slice(0, MOST_NAMED).join(", ");
+  const rest = more.length + 1 - MOST_NAMED;
+  return [
+    "This call names no agent, and this machine has no sign-in of its own that works.",
+    `With a sign-in of their own here: ${shown}${rest > 0 ? `, and ${rest} more` : ""}.`,
+    `To call as one, name it first: agent-tools --as ${first} <command>`,
+    "The machine's own is its owner's to add: agent-tools login",
+  ].join("\n");
+}
 
 const savedLoginSchema = z.object({
   app: z.url(),
@@ -54,16 +99,31 @@ export const isSignInOf = (saved: SavedLogin, agent: string): boolean =>
   saved.agent === agent && isAgentToken(saved.token);
 
 /**
+ * An agent's own sign-in: in its own file, or in the machine's, where a
+ * version from before each agent had a file saved it. Undefined when neither
+ * holds one that's this agent's. One that can't be read is as good as none.
+ */
+export async function readAgents(
+  name: string,
+): Promise<{ login: SavedLogin; file: string } | undefined> {
+  for (const file of [agentFile(name), FILE]) {
+    const login = await readSaved(file).catch(() => undefined);
+    if (login && isSignInOf(login, name)) return { login, file };
+  }
+  return undefined;
+}
+
+/**
  * The sign-in for this call. A call that names an agent gets that agent's own,
  * or ends here. It never gets another one that's saved on this machine, such as
- * the owner's: a missing or broken sign-in must not turn into a stronger one.
+ * the machine's own: a missing or broken sign-in must not turn into a stronger
+ * one. A call that names nobody gets the machine's own.
  */
 export async function readLogin(): Promise<SavedLogin | undefined> {
   const named = namedAgent();
   if (!named) return readSaved();
-  // One that can't be read is as good as none.
-  const saved = await readSaved().catch(() => undefined);
-  if (saved && isSignInOf(saved, named)) return saved;
+  const own = await readAgents(named);
+  if (own) return own.login;
   throw new ToolError("signed_out", signedOut(named));
 }
 
@@ -111,15 +171,16 @@ export async function readSaved(file = FILE): Promise<SavedLogin | undefined> {
 }
 
 /**
- * Writes a login to a new file. The saved one stays until `keep` puts the new
- * one in its place, all at once. So a full disk shows before anybody is asked
- * for anything, and no login is ever half written.
+ * Writes a login to a new file next to `to`, where it's saved in the end. The
+ * saved one stays until `keep` puts the new one in its place, all at once. So
+ * a full disk shows before anybody is asked for anything, and no login is ever
+ * half written.
  */
-export async function prepareLogin(login: SavedLogin) {
-  const newFile = `${FILE}.${randomUUID()}`;
+export async function prepareLogin(login: SavedLogin, to = FILE) {
+  const newFile = `${to}.${randomUUID()}`;
   const discard = () => rmSync(newFile, { force: true });
   try {
-    await mkdir(dirname(FILE), { recursive: true, mode: 0o700 });
+    await mkdir(dirname(to), { recursive: true, mode: 0o700 });
     const file = await open(newFile, "wx", 0o600);
     try {
       await file.writeFile(JSON.stringify(login));
@@ -135,9 +196,9 @@ export async function prepareLogin(login: SavedLogin) {
     }
     throw new ToolError(
       "internal",
-      `Can't save a sign-in in ${dirname(FILE)} (${codeOf(cause)}). Nothing has changed.`,
+      `Can't save a sign-in in ${dirname(to)} (${codeOf(cause)}). Nothing has changed.`,
       { cause },
     );
   }
-  return { keep: () => rename(newFile, FILE), discard };
+  return { keep: () => rename(newFile, to), discard };
 }

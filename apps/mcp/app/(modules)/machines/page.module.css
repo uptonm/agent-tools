@@ -100,3 +100,38 @@
     gap: var(--space-4);
   }
 }
+
+/* What changes, before the owner guards a machine. */
+.guard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  margin-bottom: var(--space-32);
+}
+
+.guard :is(h1, h2, p, ul) {
+  margin: 0;
+}
+
+.guard h1 {
+  overflow-wrap: anywhere;
+}
+
+.guard section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.guard ul {
+  padding-left: var(--space-20);
+}
+
+.guard li + li {
+  margin-top: var(--space-6);
+}
+
+/* Under a form's question, before its buttons. */
+.pick {
+  margin: var(--space-16) 0 0;
+}
