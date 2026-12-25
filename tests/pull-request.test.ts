@@ -20,6 +20,7 @@ import { countIn } from "../scripts/pull-request/coverage/count";
 import { joinRuns, linesOf } from "../scripts/pull-request/coverage/lines";
 import { readLog, TEST } from "../scripts/pull-request/coverage/measure";
 import { nameFiles, rangesOf } from "../scripts/pull-request/coverage/write";
+import { READS_THE_TEXT } from "../scripts/pull-request/github";
 import {
   anchorOf,
   findSection,
@@ -626,6 +627,59 @@ test("it never pushes to a branch that others build on, and only the commit it's
     // Somebody may have a pull request from next. Its text is fine once the commit is there.
     await $`git -C ${repo} push --quiet origin ${first}:refs/heads/next`.quiet();
     expect(await push(first, "next", "main")).toBeNull();
+  });
+});
+
+test("CI goes again when only the text stopped it", async () => {
+  const text = READS_THE_TEXT;
+  const ci = await Bun.file(join(REPO, ".github/workflows/ci.yml")).text();
+  expect(ci).toContain(`- name: ${text}\n`);
+
+  const job = (...failed: string[]) => ({
+    steps: [
+      { name: "Set up job", conclusion: "success" },
+      ...failed.map((name) => ({ name, conclusion: "failure" })),
+      { name: "Run bun ci", conclusion: null },
+    ],
+  });
+  const stopped = { steps: [{ name: "Run tests", conclusion: "cancelled" }] };
+  const jobs: Record<string, object[]> = {
+    11: [stopped, job(text)],
+    12: [job("Run tests")],
+    13: [job(text), job("Run tests")],
+    14: [stopped],
+  };
+  const gh = `echo "$*" >> "$HOME/calls"
+case "$*" in
+  *rerun*) echo "{}";;
+  *head_sha*) cat "$HOME/runs";;
+  *) cat "$HOME/$(echo "$*" | sed 's|.*runs/||; s|/|-|')";;
+esac`;
+  await withRepos(gh, async ({ folder, run }) => {
+    for (const [id, all] of Object.entries(jobs)) {
+      await Bun.write(
+        join(folder, `${id}-jobs`),
+        JSON.stringify({ jobs: all }),
+      );
+    }
+    const checkAgain = async (...ids: number[]) => {
+      const runs = { workflow_runs: ids.map((id) => ({ id })) };
+      await Bun.write(join(folder, "runs"), JSON.stringify(runs));
+      await rm(join(folder, "calls"), { force: true });
+      const isStarted = await run("github.ts", `it.checkAgain("abc123")`);
+      const calls = await Bun.file(join(folder, "calls")).text();
+      expect(calls).toContain("head_sha=abc123&event=pull_request");
+      return [isStarted, calls.match(/POST .*/g)];
+    };
+    expect(await checkAgain(11)).toEqual([
+      true,
+      ["POST repos/{owner}/{repo}/actions/runs/11/rerun-failed-jobs"],
+    ]);
+    // A test that fails is never tried again without somebody looking at it.
+    expect(await checkAgain(12)).toEqual([false, null]);
+    expect(await checkAgain(13)).toEqual([false, null]);
+    expect(await checkAgain(14)).toEqual([false, null]);
+    expect(await checkAgain()).toEqual([false, null]);
   });
 });
 

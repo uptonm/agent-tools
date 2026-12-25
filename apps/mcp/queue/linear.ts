@@ -5,6 +5,7 @@ import {
   openProjects,
   type PlanIssue,
   planIssues,
+  projectsById,
   type StateType,
 } from "@agent-tools/linear/tasks";
 import { toolContext } from "../calls/tool-context";
@@ -24,11 +25,19 @@ const connection = (userId: string) => toolContext(userId, linear);
  * that's never the same as no tasks.
  */
 export const listIssues = async (userId: string, projects: readonly string[]) =>
-  (await planIssues(connection(userId), projects)).issues;
+  (await readIssues(userId, projects)).issues;
+
+/** The same, with `hasMore` when Linear has more of them than it gives at once. Then a project without one here may still have some. */
+export const readIssues = (userId: string, projects: readonly string[]) =>
+  planIssues(connection(userId), projects);
 
 /** The projects that the owner can pick from. */
 export const listProjects = (userId: string) =>
   openProjects(connection(userId));
+
+/** These projects as Linear has them now, each with its link, also ones that are completed there. */
+export const findProjects = (userId: string, ids: readonly string[]) =>
+  projectsById(connection(userId), ids);
 
 const move = (from: StateType, to: StateType) => (userId: string, id: string) =>
   moveTask(connection(userId), id, { from, to });
