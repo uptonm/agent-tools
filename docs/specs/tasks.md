@@ -180,7 +180,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - When a worker adds a task whose text has the queue's own line between a task and its instructions, you and the reader only see what's before that line. It would have to guess the task's name for that. The pull request shows everything.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
 - **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
-- Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
+- Runs that a time or an event starts, and that can open tasks: see [Events](events.md). And agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.
 
 ## What was different before
