@@ -1,0 +1,102 @@
+[
+  { "method": "GET", "path": "/albums/{id}", "tools": ["spotify_get_album"] },
+  {
+    "method": "GET",
+    "path": "/albums/{id}/tracks",
+    "tools": ["spotify_list_album_tracks", "spotify_search"]
+  },
+  { "method": "GET", "path": "/artists/{id}", "tools": ["spotify_get_artist"] },
+  {
+    "method": "GET",
+    "path": "/artists/{id}/albums",
+    "tools": ["spotify_list_artist_albums"]
+  },
+  { "method": "GET", "path": "/tracks/{id}", "tools": ["spotify_get_track"] },
+  { "method": "GET", "path": "/search", "tools": ["spotify_search"] },
+  {
+    "method": "GET",
+    "path": "/playlists/{playlist_id}",
+    "tools": ["spotify_get_playlist"]
+  },
+  {
+    "method": "PUT",
+    "path": "/playlists/{playlist_id}",
+    "tools": ["spotify_update_playlist"]
+  },
+  {
+    "method": "GET",
+    "path": "/playlists/{playlist_id}/items",
+    "tools": ["spotify_list_playlist_tracks", "spotify_search"]
+  },
+  {
+    "method": "POST",
+    "path": "/playlists/{playlist_id}/items",
+    "tools": ["spotify_add_to_playlist", "spotify_create_playlist"]
+  },
+  {
+    "method": "DELETE",
+    "path": "/playlists/{playlist_id}/items",
+    "tools": ["spotify_remove_from_playlist"]
+  },
+  {
+    "method": "GET",
+    "path": "/me/playlists",
+    "tools": ["spotify_list_my_playlists"]
+  },
+  {
+    "method": "POST",
+    "path": "/me/playlists",
+    "tools": ["spotify_create_playlist"]
+  },
+  { "method": "PUT", "path": "/me/library", "tools": ["spotify_save"] },
+  { "method": "DELETE", "path": "/me/library", "tools": ["spotify_unsave"] },
+  {
+    "method": "GET",
+    "path": "/me/albums",
+    "tools": ["spotify_list_saved_albums"]
+  },
+  {
+    "method": "GET",
+    "path": "/me/tracks",
+    "tools": ["spotify_list_liked_songs"]
+  },
+  {
+    "method": "GET",
+    "path": "/me/following",
+    "tools": ["spotify_list_followed_artists"]
+  },
+  { "method": "GET", "path": "/me/player", "tools": ["spotify_get_playback"] },
+  { "method": "PUT", "path": "/me/player", "tools": ["spotify_move_playback"] },
+  {
+    "method": "GET",
+    "path": "/me/player/devices",
+    "tools": ["spotify_list_devices"]
+  },
+  { "method": "PUT", "path": "/me/player/play", "tools": ["spotify_play"] },
+  { "method": "PUT", "path": "/me/player/pause", "tools": ["spotify_pause"] },
+  {
+    "method": "POST",
+    "path": "/me/player/next",
+    "tools": ["spotify_skip_next"]
+  },
+  {
+    "method": "POST",
+    "path": "/me/player/previous",
+    "tools": ["spotify_skip_previous"]
+  },
+  {
+    "method": "PUT",
+    "path": "/me/player/volume",
+    "tools": ["spotify_set_volume"]
+  },
+  {
+    "method": "GET",
+    "path": "/me/player/queue",
+    "tools": ["spotify_get_queue"]
+  },
+  {
+    "method": "POST",
+    "path": "/me/player/queue",
+    "tools": ["spotify_add_to_queue"]
+  }
+]
