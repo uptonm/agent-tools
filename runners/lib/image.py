@@ -92,6 +92,32 @@ def create_when_free(machines, name, source, hours=5):
         time.sleep(15)
 
 
+def install_inside(machines, name, hours=1.5):
+    """Runs build.sh as a service of the inside, and asks now and then if it's done.
+
+    A fresh Ubuntu may restart LXD's agent while it sets itself up. That ends every
+    command that hangs on the agent, and build.sh mustn't be one of them.
+    """
+    command = "bash /root/build.sh > /root/build.log 2>&1; echo $? > /root/build.code"
+    until = time.monotonic() + hours * 3600
+    started, code = False, ""
+    while not code:
+        if time.monotonic() > until:
+            raise Refused("build.sh isn't done in time")
+        try:
+            if not started:
+                # A second try can't start it twice: there's one service of a name.
+                machines.run(name, ["systemd-run", "--unit=build-image", "sh", "-c", command])
+                started = True
+            code = machines.read(name, "/root/build.code").decode().strip()
+        except LXDError:
+            time.sleep(5)  # It isn't done, or the agent is just away.
+    if code != "0":
+        log = machines.read(name, "/root/build.log").decode(errors="replace")
+        say("\n".join(log.splitlines()[-40:]))
+        raise Refused(f"build.sh ended with {code}")
+
+
 def build(machines, lxd, name):
     say("Starting a fresh Ubuntu")
     create_when_free(machines, name, UBUNTU)
@@ -99,11 +125,7 @@ def build(machines, lxd, name):
     for file in sorted(FILES.iterdir()):
         machines.put(name, f"/root/{file.name}", file.read_bytes(), "0755")
     say("Installing what jobs need")
-    command = "bash /root/build.sh > /root/build.log 2>&1"
-    if machines.run(name, ["sh", "-c", command], wait=3600) != 0:
-        log = machines.read(name, "/root/build.log").decode(errors="replace")
-        say("\n".join(log.splitlines()[-40:]))
-        raise Refused("build.sh failed")
+    install_inside(machines, name)
     machines.power_off(name)
     say("Saving it as an image")
     made = lxd.ask(

@@ -14,6 +14,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "lib"), str(HERE)]
@@ -22,6 +23,7 @@ sys.dont_write_bytecode = True
 import app_page
 import config
 import helper
+import image
 import names
 import plan
 import service
@@ -29,6 +31,7 @@ import status
 import vms
 from fake_github import FakeGitHub
 from github import GitHub, GitHubError
+from lxd import LXDError
 
 NOW = 1_800_000_000
 LABEL = "home-linux-x64"
@@ -361,6 +364,45 @@ class Door(unittest.TestCase):
         ):
             with self.subTest(str(request)[:80]):
                 self.assertEqual(self.ask(request), "refused")
+
+
+class MakingTheImage(unittest.TestCase):
+    """build.sh runs on while LXD's agent inside goes away and comes back."""
+
+    class Inside:
+        def __init__(self, code):
+            self.answers = [LXDError(500, "away"), None, LXDError(404, "not yet"), code]
+            self.started = 0
+
+        def _next(self):
+            answer = self.answers.pop(0)
+            if isinstance(answer, LXDError):
+                raise answer
+            return answer
+
+        def run(self, its_name, command):
+            self._next()
+            self.started += 1
+            return 0
+
+        def read(self, its_name, path):
+            return b"the log" if path.endswith("log") else self._next()
+
+    def install(self, code):
+        inside, said = self.Inside(code), io.StringIO()
+        with mock.patch("time.sleep"), contextlib.redirect_stdout(said):
+            try:
+                image.install_inside(inside, "builder")
+            except vms.Refused as error:
+                print(error)
+        self.assertEqual(inside.started, 1)
+        return said.getvalue()
+
+    def test_it_outlives_a_lost_agent(self):
+        self.assertEqual(self.install(b"0\n"), "")
+
+    def test_an_error_inside_is_shown(self):
+        self.assertEqual(self.install(b"100\n"), "the log\nbuild.sh ended with 100\n")
 
 
 class MakingTheApp(unittest.TestCase):

@@ -93,7 +93,7 @@ With 96 GB, give each job more instead: `job_memory_gb = 8` and `memory_gb = 68`
 | -------------------------------------------------------------- | --------------------------------------------------- |
 | `runners.conf`                                                 | The settings as they come                           |
 | `setup.sh`                                                     | Sets it up in steps, and takes it away              |
-| `prompt.md`                                                    | What Mike gives to the agent that has sudo on Boris |
+| `prompt.txt`                                                   | What Mike gives to the agent that has sudo on Boris |
 | `lib/service.py`, `plan.py`, `github.py`                       | The service                                         |
 | `lib/helper.py`, `vms.py`, `lxd.py`, `image.py`, `firewall.sh` | What runs as root                                   |
 | `image/`                                                       | What goes into the image for jobs                   |
