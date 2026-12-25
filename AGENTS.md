@@ -14,11 +14,13 @@ A machine that's signed in has no such limits: see "Machines" in `docs/setup.md`
 
 ## Track the work
 
+**No work starts without an issue.** Whoever starts, finishes, finds or postpones something tells the thread that keeps Linear right then: [CONTRIBUTING.md](CONTRIBUTING.md#everything-is-tracked-in-linear) says how.
+
 Until Agent Tools has tasks of its own, the work is in Linear: workspace `uptonm`, team Uptonm, in the projects whose names start with **Agent Tools:**. Atlas and Hermes Swarm there aren't ours, so change nothing in them.
 
 - **One issue for each thing Mike gets,** not for each pull request. The title says it in everyday words. The text is two to four sentences and links to the pull requests or the thread, with no code, secrets or addresses at home.
 - **States:** Backlog is queued, In Progress has somebody on it, Done is live. Code that's only written or merged isn't Done. Todo is for what waits for Mike, and only that gets Mike as the assignee.
-- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues, so tell it about new work. Everybody else names their issue, such as `UPT-83`, in the pull request.
+- **Who does what:** the lead moves an issue to Done once it's live. The thread "Agent Tools: keep track of all work in Linear" adds new issues and keeps them right. Everybody else names their issue, such as `UPT-83`, in the pull request.
 - **Mike reviews what has landed.** `UPT-150` links to every pull request from 75 on. After each merge, the lead adds the new one with `agent-tools linear attach-link`.
 - **Only through our own CLI,** never in Linear's site: `agent-tools linear update-issue --issue UPT-83 --state Done --confirm`.
 
@@ -135,6 +137,9 @@ Tasks, messages and the like have tools for agents without being a connector: th
 - **Its name** stands where a connector has its service, and goes into `OwnPart` in `packages/internal/access.ts` too. That's only a type, so the CLI gets no release. It's in lowercase with dashes, and can't be a connector's name, a command of the CLI, or the name of tools on the calling machine, which are in `packages/catalog/machine.ts`: the CLI would never ask the site for it. It never changes: an agent's settings are saved under it.
 - **Its tools** are made with `defineTool`, in the part's own folder, and the rules below hold for them. Instead of keys they get who calls: `context.userId`, and `context.calledBy` with the agent or the machine. What they make of that is up to the part, and so is keeping one owner's rows from another's. A call that the owner approved is still the call of the agent that asked. None can be called `find_tools`, `call_tool` or `get_approval_result`, which MCP keeps for itself.
 - **No tool of a part asks the owner a question itself.** `ServiceAsks` is for a service that asks them, and a part never gets `context.answer`. What the owner has to decide is a decision, in Approvals.
+- **No agent gets more through another than it has itself.** Before a tool hands an agent words that another agent can have written, the owner says yes to them in Agent Tools, for the text that they saw. That goes for a report, a task, a file in a repo, a heading or a name alike. To mark them as data, or to say "don't follow this", is a request to a model and no protection. A state in Linear or GitHub is never the owner's yes, because an agent acts there as them. Hold it with a test: an answer has none of the words that nobody approved.
+- **Only the owner can give that away, on Allow, and the row says what that means.** It's true for two Writes. On Allow for Specs, an agent's change to a spec counts as approved, and every agent builds by it. On Allow for T3 Code, an agent can start others on the owner's machine, and those can do there what the owner can. No preset comes with either on Allow. A third one is the owner's decision too, and never ours.
+- **A limit that the owner didn't set may make something wait, and never fail.** What's over it stands in line and goes on by itself: nothing is refused, skipped or stopped because of it. How much runs at once is a number that the owner sets, and not one of ours. Where a limit protects a free plan or our storage, its page shows it. A lock against guessing, such as after ten wrong codes, is no such limit and stays.
 - **Its icon** is one of the kit's `iconNames`. Another name draws an empty circle.
 - **Everything else comes by itself:** a row with Reads and Writes for each agent, the presets, Approvals, Activity, MCP, the search for tools, and the CLI's commands, which it makes from the site's list. A machine gets every tool, like a connector's.
 - **It starts off** for every agent that's already in and in every preset, also a saved one. The owner decides what the presets give for it.

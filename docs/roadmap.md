@@ -1,83 +1,79 @@
 # What comes next
 
-Mike asked for this list on December 23, 2026. The order and the details are Claude's proposal until he changes them. Nothing under "Next" starts before "Now" is done. Each part then gets a spec and pictures, and Mike says yes to both before it's built.
+The aim, in Mike's words: "a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." [What he decided](decisions.md) has the reasons, [the specs](specs/) say how each part works, and [the structure](structure.md) says who builds what.
 
-Drawings of these parts are on the `design-kit` branch, in `next/`.
+## How the parts fit
 
-## Now
+The thick lines are the main loop: a plan becomes work, work asks Mike, and his answer becomes work again.
 
-1. **The new design,** for the pages that exist today.
-2. **Finish the connectors.** Register the site's app with each service, connect every service for real, and try Home Connection on a real Cloudflare account.
+```mermaid
+flowchart LR
+  Specs == "his yes makes tasks of it" ==> Queue
+  Queue == "gives out the next ready task" ==> T3[T3 Bridge]
+  T3 == "needs a yes" ==> Approvals
+  T3 == "needs an answer" ==> Messages
+  Approvals == "waits for him" ==> Notify
+  Messages == "waits for him" ==> Notify
+  Notify == "buzz" ==> Mike
+  Mike == "yes, no or answer" ==> Events
+  Events == "the answer is in" ==> Wake
+  Wake == "same worker goes on" ==> T3
+  Wake == "or a new one takes over" ==> Queue
+  T3 -- "ended or stuck" --> Events
+  Events -- "a time or an alert adds a task" --> Queue
+  Identity -- "signs in as itself" --> T3
+  Memory -- "what to know" --> T3
+  Skills -- "how to do it" --> T3
+  T3 -- "hands over files" --> Artifacts
+  T3 -- "pull request" --> Review[Review Gate]
+  Review -- "problems" --> T3
+  Review -- "risky" --> Approvals
+  Review -- "clean" --> Runners
+  Runners -- "build failed" --> Events
+```
 
-## Next, in this order
+## The order
 
-|     | Part                       | What it does                                                          | Needs                     |
-| --- | -------------------------- | --------------------------------------------------------------------- | ------------------------- |
-| 1   | **Specs**                  | Shows the markdown files that say what each system should be          | GitHub                    |
-| 2   | **Tasks**                  | A board where agents find work: epics, tasks, lineage and human gates | Linear, Specs             |
-| 3   | **Dispatch**               | Gives a task to an agent and starts it. T3 Code comes first           | Tasks                     |
-| 4   | **Messages**               | Agents write to each other, and to Mike                               | Tasks                     |
-| 5   | **Schedules and triggers** | A time or an event makes a task                                       | Tasks                     |
-| 6   | **Claude on Boris**        | Dispatch and messages can start it there too                          | Dispatch, Home Connection |
-| 7   | **Memory**                 | Rules that are always read, and notes that are looked up              | Approvals                 |
-| 8   | **Artifacts**              | Files that agents make and share                                      | Cloudflare R2             |
-| 9   | **Identities for the CLI** | Tells apart who uses the CLI, so an agent there gets its own limits   | Mike's word to start      |
+The queue builds most of this. So the question for each part is: does the queue need it to build the rest? Only then it's built by hand.
 
-### Specs
+**Notify is live** since December 24, 2026: a notification when an approval waits.
 
-- A spec is a markdown file in the repo of the system it describes. The site renders it, and adds no format or status of its own.
-- It says what should be true, and lasts as long as the system. Epics and tasks are the work that gets the system there.
-- `home` keeps its specs in `docs/specs/` already. Start by reading that folder.
-- An agent can suggest a change. Mike sees the lines that go and the lines that come, and approves it.
+### By hand, in this order
 
-### Tasks
+|     | Part                                  | What Mike can do then                                                                                         | Spec                                                           |
+| --- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | **Messages** to him                   | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
+| 2   | The thin **Queue,** and **Specs**     | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
+| 3   | A real try with T3 Code               | Signs in there once                                                                                           | [starting work](specs/starting-work.md)                        |
+| 4   | **The first full loop,** with a press | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 5   | **Identity,** and a security check    | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
+| 6   | The press goes away                   | Says yes to a plan, and its tasks start by themselves                                                         | [tasks](specs/tasks.md)                                        |
 
-- Linear holds the work: an epic is a project, a task is an issue, and its parts are sub-issues.
-- An epic links to the part of the spec it makes true. A one-off job needs no spec.
-- An agent sees only work that its access allows, and claims a task before it starts. A claim runs out when the agent goes quiet.
-- **Lineage** keeps what a task came from, what it made and every try. A task can't lead back to itself.
-- **A human gate** is a point in the work that only Mike can pass. It shows up in Approvals. An agent can add one and never remove one.
+After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 
-### Dispatch
+### Through the queue, as its first real work
 
-- T3 Code can start a thread from a web address, so it needs nothing new on Boris.
-- Muse can't be started from outside. It looks for work on its own timer.
-- Every agent has a daily limit.
+Linear has the order. Each gets a spec that Mike has agreed to before it's ready.
 
-### Messages
+- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
+- **Messages between agents, with advisors.** See [messages](specs/messages.md).
+- **Tools for agents to start a worker and write to it.**
+- **Events:** a time, an alert or a webhook makes a task.
+- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
+- **Google's new rules,** by February 1, 2027.
+- **The small things** below, and what's on the list for January.
 
-- A conversation belongs to a task or an epic. Mike can read all of them and join in.
-- A question to Mike is a message with answers to tap.
-- A message is information. It never gives access, approves anything or passes a gate.
-- A conversation that gets nowhere stops after a set number of messages and asks Mike.
-- The page says when a message is waiting for an agent that isn't awake.
+**An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
 
-### Schedules and triggers
+**Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization. Before the queue runs around the clock, it needs them or another answer: GitHub's free 2,000 minutes a month are about 80 pull requests.
 
-- They only ever make a task. They never start an agent themselves.
-- Cloud events come to the site. Events at home come from Boris.
-- On Vercel's free plan a schedule can be up to 15 minutes late. Boris takes the ones that need an exact time.
+**Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer.
 
-### Claude on Boris
+## Later
 
-- It runs as its own user, without `sudo`.
-
-### Memory
-
-- **Rules** are read every time, so they stay short. Only Mike changes them.
-- **Recalled** notes are written by agents, looked up when needed, and fade when nobody uses them. One can become a rule if Mike approves.
-
-### Artifacts
-
-- Files go to Cloudflare R2, which has a free amount and doesn't charge for downloads.
-- They're deleted after 30 days unless someone keeps them.
-
-### Identities for the CLI
-
-- Today whatever runs the CLI on a signed-in machine counts as Mike, an agent included, and may use every tool without asking. Mike decided on December 24, 2026 to leave it that way for now.
-- Later, the CLI tells apart who calls it, agents from people. An agent on a machine then has permissions of its own, as one that connects over MCP has today: off, read, ask and allow.
-- Until then, Activity is where Mike sees what was done through the CLI, and from which machine. It can't say who did it there.
-- Nothing starts before Mike says so.
+- **iOS App,** to answer from the lock screen.
+- **Monorepo:** all of Mike's repos in one.
+- **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
 
 ## Small things that fit in along the way
 
@@ -89,10 +85,6 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
 - Skills that every agent shares.
-
-## Later
-
-- An iPhone app, to approve from the lock screen.
 
 ## To decide when we get there
 
