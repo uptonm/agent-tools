@@ -476,6 +476,8 @@ Agent Tools only takes an address like that one: no IP address, no other port, a
 
 **Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
 
+**Give each repo's project a set-up command.** Every worker gets a new folder, and nothing is installed in it. In T3 Code, open the project's actions, add one that installs what the repo needs, such as `bun install --frozen-lockfile`, and let it run whenever a new worktree is made. An agent in T3 Code can do that for you.
+
 It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
 ## Home Connection

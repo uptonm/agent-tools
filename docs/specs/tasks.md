@@ -1,6 +1,6 @@
 # Tasks
 
-**Nobody has tried it with a real worker yet.** It's on the site, and it was only tested against pretend workers, a fake Linear and a fake GitHub. The second reader and the queue's own merge never ran against a real GitHub either. What GitHub says to a revert, and to a merge with a title of our own and no text, with our app's key, gets tried in the first full loop, in an empty test repo, before it counts for a real one. It starts nothing until T3 Code is connected and you've picked a project and a model. **Not built yet:** a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
+**Nobody has tried it with a real worker yet.** It's on the site, and as a whole it was only tested against pretend workers, a fake Linear and a fake GitHub. Two parts were tried for real on December 25, 2026: [T3 Code](starting-work.md), and what the queue does on GitHub, in an empty test repo. There, a merge had only our title and no text, one of a commit that wasn't the newest any more was refused, failed checks ran again once, and a revert took a merge back. When a revert had a conflict, GitHub said no, and the main branch stayed as it was. That was with a person's sign-in. With our app's key it's tried in the first full loop, in that same repo, before it counts for a real one. The queue starts nothing until T3 Code is connected and you've picked a project and a model. **Not built yet:** a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
 
 The queue gives out the work. Agents don't take it themselves. The work is issues in Linear, in the projects you picked, and a worker does one task on a machine of yours: see [Starting work](starting-work.md).
 
@@ -165,7 +165,6 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - When a worker adds a task whose text has the queue's own line between a task and its instructions, you and the reader only see what's before that line. It would have to guess the task's name for that. The pull request shows everything.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
 - **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
-- **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.
 - Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.
 

@@ -13,6 +13,11 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches the workflows or the rest of `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Other files decide over them too, such as `apps/mcp/vercel.json`, `package.json` and the build scripts: those are the reader's to judge. Claude's pick.
 - **For the first loops, he merges a task that a worker added himself, on GitHub.** Such a task still starts by itself inside a plan that he approved, as decided [the day before](#queue-and-dispatch). That was when a person still merged everything. Now the queue merges, so without this, a text that nobody had read would get onto `main`. It's meant to get easier: his yes in Approvals, where he reads the text, could be enough, and then the queue merges it. He's asked once he has seen the first one. Claude's pick.
 
+- **He can tap an address in an agent's message, and sees the whole address before it opens.** "Yes, but show me the whole address first." He picked that in the first real question that an agent sent him. Any agent on Allow can write to him, so nothing opens or loads by itself, and an address never hides behind other words: see [messages](specs/messages.md#an-address-in-a-message). This replaced an address that he could only copy.
+- **There's an empty private repo for tries, `uptonm/agent-tools-test`.** He said yes to it. What decides over a real repo is tried there first, under the same rule for `main`. It isn't deleted without his yes.
+- **T3 Code works with Agent Tools, tried for real.** He signed in there once, from his computer. So it's on the Connectors page now.
+- **A new folder for a worker gets the repo's packages from T3 Code,** with a set-up command on the repo's project there. That's how the machine is set up, so it doesn't belong in a worker's text. Claude's pick.
+
 ## December 24, 2026
 
 ### The aim

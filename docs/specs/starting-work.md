@@ -1,6 +1,6 @@
 # Starting work
 
-**No worker has done real work with it yet.** A real try with T3 Code 0.1.17 worked on December 25, 2026: signing in, starting a worker, sending the same start twice, looking, writing to it and stopping it. That was on Supervised. Auto and running out of usage were only tested against a copy of T3 Code that we made.
+**No worker has done real work with it yet.** A real try with T3 Code 0.1.17 worked on December 25, 2026, with the same code as the site: signing in, starting a worker, sending the same start twice, looking, writing to it, stopping it in the middle, and a start in a repo. Codex finds our CLI there too. That was on Supervised. Auto and running out of usage were only tested against a copy of T3 Code that we made. The queue starting one, and a worker reporting back to it, come with the first full loop.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 
@@ -33,7 +33,7 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
 - **A repo needs exactly one project there.** Otherwise nothing starts, and the message says what to do.
-- **A worker's copy of the repo has no packages in it.** So in this repo, it has to run `bun install` itself first.
+- **A worker's copy of the repo has no packages in it.** So the repo's project in T3 Code has a set-up command that installs them in each new folder: see [setup](../setup.md#t3-code).
 - **Out of usage is read from T3 Code's words.** With words that are new to us, the worker counts as failed.
 - **Helpers that a worker starts by itself aren't seen,** and don't count for how many work at once.
 
