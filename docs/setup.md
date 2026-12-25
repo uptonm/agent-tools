@@ -5,12 +5,13 @@ Go through the list from top to bottom. You can stop after any step: what you've
 1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
 2. [Get the values `home` already has](#get-the-values-home-already-has)
 3. [Register the server's apps](#register-the-servers-apps), once, as the owner
-4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare)
+4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare), [T3 Code](#t3-code)
 5. [Set up Home Connection](#home-connection)
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
 8. [Connect agents](#agents), such as Muse, Claude and ChatGPT
-9. [Check and clean up](#check-and-clean-up)
+9. [Turn on notifications](#notifications)
+10. [Check and clean up](#check-and-clean-up)
 
 At the end is [Home Connection by hand](#home-connection-by-hand), for a machine that the command can't handle.
 
@@ -297,6 +298,15 @@ This is done: `GITHUB_APP_ID` and `GITHUB_PRIVATE_KEY` are set. You only need th
 - **A new key.** **Secret.** Open https://github.com/settings/apps and select **Edit** next to the App. Under **Credentials**, **Key pairs**, select **New key**. GitHub downloads a `.pem` file, once. Save all of its text as `GITHUB_PRIVATE_KEY` and redeploy. Then delete the old key on GitHub, and the file.
 - **A new App.** Make a [new GitHub App](https://github.com/settings/apps/new) with the webhook off, that only your account can install. A public one is refused, because anyone could install it. Give it these repository permissions: **Read and write** for Contents, Pull requests, Issues, Actions and Workflows, and **Read-only** for Metadata, Checks and Commit statuses. Enter `https://tools.uptonm.dev/connectors/github/callback` as the Setup URL. Give it the logo. Its App ID, which isn't secret, goes in `GITHUB_APP_ID`. Then make a key as above.
 
+#### The rule for `main`
+
+This is done too, for `uptonm/agent-tools`. It's under [Rules, Rulesets](https://github.com/uptonm/agent-tools/settings/rules), as **main only through pull requests**, and needs GitHub Pro in a private repo. The default branch only changes through a pull request, and nobody can delete it or overwrite its history. That counts for you as the admin too. It asks for no approvals and no passed checks.
+
+**Only the App is on its bypass list,** because Specs saves on `main` after your yes. Two things follow:
+
+- **With a new App, put that one on the list** in place of the old one. Until then, Specs opens a pull request instead.
+- **The App could go around the rule with any commit.** So **Write file to the default branch** looks up the rules first and refuses, whoever calls it. Only Specs uses the way past.
+
 ### Register Vercel
 
 It's an integration that isn't listed in Vercel's marketplace. Vercel only makes them in the browser. It's free: Vercel's terms say that there are no fees today, and that they may come with notice.
@@ -373,6 +383,10 @@ These permissions of the App are for the tools that change something:
 
 If one is missing, the tools that need it say which, and the others go on working. The Connectors page shows it too. You add it in [the App's settings](https://github.com/settings/apps), under **Permissions & events**, and then accept it at https://github.com/settings/installations.
 
+**Tasks** use Contents, Pull requests and Actions too. The queue merges a pull request that a second reader found fine, once its checks passed. Failed checks run again once, on the pull request and on the main branch. When the checks on the main branch fail a second time after the merge, it takes the merge back with GitHub's own revert. It asks nobody for these. Only a pull request that touches `.github`, or one for a task that a worker added, is yours to merge, and one that touches `.github` is yours to take back: see [Tasks](specs/tasks.md#from-a-pull-request-to-the-main-branch).
+
+**Specs** use Contents and Pull requests too. When you say yes to a change, the site makes one commit on the main branch of that repo. If GitHub doesn't take that, mostly because of a rule of the repo, it opens a pull request, and you merge it on GitHub. Look at its changes there before you do: an agent with Writes for GitHub can add to it, and to its text, after the site has looked. This way always needs your yes. The GitHub tools below have their own settings: an agent with Writes on **Allow** can change a file in `docs/specs` with them too, and then nothing asks you. A spec that changed like that gets a mark in the list, until you accept it or put it back. Other agents keep getting what you approved last, and never a word of the change. They only hear how many specs are new. Nothing counts as approved because it was there first: you accept what's in a repo when you connect it.
+
 **What asks you:** a new agent starts with Writes on **Ask**, so every change does. The preset **Builder** has Writes on **Allow**. With it, an agent does the usual work on code by itself: branches, files on them, pull requests, reviews, comments, labels, issues, running a build again, and merging. A merge or a new branch can start a deploy, and in some repos a label merges something. In Builder, these are custom, on **Ask**:
 
 - deleting a branch
@@ -380,9 +394,9 @@ If one is missing, the tools that need it say which, and the others go on workin
 - starting or canceling a workflow
 - writing a file straight onto the default branch
 
-What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too.
+What you set counts for every repo that the App can see, the one of Agent Tools included. The App can comment on a pull request and ask for changes, but it can't approve one. A rule that protects a branch counts for the App too, unless the rule lets it past. The one for `main` of Agent Tools does: see [The rule for `main`](#the-rule-for-main).
 
-**Disconnect GitHub** only forgets the installation here. To change the repos or uninstall the App, use https://github.com/settings/installations.
+**Disconnect GitHub** forgets the installation here, deletes the copy of your specs, and ends what's still suggested for them. Of what you approved, it only keeps the path of each file and GitHub's ID of its text, but no word of it. So when you connect it again, a spec that's still the same counts as approved, and one that changed in the meantime has its mark. The same goes for a repo that the App couldn't see for more than 30 days. To change the repos or uninstall the App, use https://github.com/settings/installations.
 
 ## Discord
 
@@ -552,6 +566,23 @@ The optional ones that a tool uses:
 - A route in a tunnel that takes its routes from a file on the machine.
 
 For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
+
+## T3 Code
+
+T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there.
+
+**Where its address is:**
+
+1. In T3 Code, on the machine that it runs on, open **Settings**, then **Sharing & access**, and turn on **T3 Connect**. Without it, only that machine itself can reach T3 Code. The machine also has to be awake whenever something should start.
+2. On the same page, copy the **MCP URL**. It starts with `https://` and ends in `/mcp`. If it says `localhost`, T3 Connect is still off.
+
+Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
+
+**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker can then change files, run commands, push code and open pull requests on that machine without asking you. A check that comes with its model stops most of what looks dangerous, but not everything: see [how T3 Code does it](specs/starting-work.md#how-t3-code-does-it). If that machine is signed in to GitHub, a worker could merge too. It's told never to, and it loses that sign-in later. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+
+**Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
+
+It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
 ## Home Connection
 
@@ -830,6 +861,17 @@ An agent that may use more than 50 tools gets two instead: one that finds the ri
 If an agent can't connect although you approved it, the Agents page says why, under **Couldn't connect**.
 
 A disconnected agent stays out, even if you approve it on Clerk's page again. **Let it back in** on its page is the only way back, and it then starts over with a preset. One that signed in from a machine has no such button: its sign-in is gone, and it asks again with `agent-tools agent add`.
+
+## Notifications
+
+The site can tell your phone or computer when something waits for you. Open https://tools.uptonm.dev/notifications on each one and turn it on there. An iPhone or iPad needs the site on its Home Screen first, and the page says how.
+
+Two settings of the Vercel project make this work. Both are set already, for all environments:
+
+- `WEB_PUSH_PUBLIC_KEY` is what a device gets when you turn notifications on. From then on, it only takes the ones that belong to this key. It isn't secret.
+- `WEB_PUSH_PRIVATE_KEY` is the other half, and signs each notification. It's secret: whoever has it and knows a device's address could send one in the site's name. Vercel doesn't show it again, and there's no copy.
+
+Leave them as they are, unless the private one got out. **If you replace them, every device has to turn notifications off and on again,** and gets none until then. Always replace both together. With only one, or two that don't belong together, the deploy stops. [README.md](../README.md#set-up-the-real-thing) has the command that makes a pair.
 
 ## Check and clean up
 

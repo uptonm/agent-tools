@@ -131,11 +131,15 @@ export interface OAuthSignIn extends Shared {
   readonly kind: "oauth";
   /** Left out when the service knows its clients by address alone, such as Home Assistant. */
   readonly app?: ServerApp;
-  /** The service's page where the user approves. `challenge` is the verifier's SHA-256, for PKCE. */
+  /**
+   * The service's page where the user approves. `challenge` is the verifier's
+   * SHA-256, for PKCE. A service that has to be asked for something first gets
+   * a time limit, because the user waits. When it fails, nothing is kept.
+   */
   signInPage(
     client: OAuthClient,
     ask: { state: string; challenge: string },
-  ): string;
+  ): string | Promise<string>;
   /** Swaps the one-time code for tokens. */
   exchange(
     client: OAuthClient,

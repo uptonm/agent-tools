@@ -1,3 +1,5 @@
+import type { Ending } from "../decisions/kind";
+
 /** What's in a place now. */
 export interface CurrentText {
   /**
@@ -15,31 +17,80 @@ export interface CurrentText {
   readonly version: string;
 }
 
+/** The change that the owner said yes to. */
+export interface Approved {
+  /** Whether a text has it, in the section where the owner saw it. */
+  readonly isIn: (text: string) => boolean;
+  /** Any version of the text with this change in it. Undefined when it doesn't fit there. */
+  readonly addTo: (text: string | undefined) => string | undefined;
+}
+
 /** The whole text with a suggestion in it, once the owner said yes. */
 export interface NextText {
   /**
    * The suggestion's own ID. The home keeps it with this change, such as in the
-   * commit, so that `isSaved` finds it. An agent knows its ID too, so it only
-   * counts where no agent can write it.
+   * commit, so that `find` finds it. An agent knows its ID too, and can write
+   * it anywhere, so it never counts alone.
    */
   readonly id: string;
   readonly text: string;
   /** What `read` returned with the text that it's made from. */
   readonly version: string;
+  readonly change: Approved;
+  /** Whether `find` says that it's in a pull request. Then it doesn't get in any other way. */
+  readonly isProposed: boolean;
 }
 
 /** A suggestion that may be saved already. */
 export interface MaybeSaved {
   readonly id: string;
   /**
-   * When it was made, so nothing older has to be looked through. That's by our
-   * own clock. The one where the texts are may be behind it, so look back some
-   * minutes more.
+   * When the owner said yes, so nothing older has to be looked through. That's
+   * by our own clock. The one where the texts are may be behind it, so look
+   * back some minutes more.
    */
   readonly since: Date;
+  readonly change: Approved;
   /** What `read` has just returned, when somebody relies on it. */
   readonly version?: string;
 }
+
+/** What has become of a suggestion since the owner said yes. */
+export type Found =
+  | { readonly state: "nowhere" | "saved" }
+  | {
+      /**
+       * Where somebody else takes it over: it still waits there, or it was
+       * taken over without what the owner approved, or it was turned down.
+       */
+      readonly state: "proposed" | "reworded" | "closed";
+      readonly link: string;
+    };
+
+/** How the owner finds one text among the others. */
+export interface TextName {
+  /** What it's called, such as "Backups". */
+  readonly name: string;
+  /**
+   * Whether the owner has approved that name. Anybody can have written another
+   * one, such as an agent that suggests a new text, so it's only shown as an
+   * agent's words.
+   */
+  readonly isApproved: boolean;
+  /** Which of several places it's in, such as the repo "octo/basement". */
+  readonly within?: string;
+}
+
+/** It isn't in the text yet: somebody has to take it over there first, such as by merging a pull request. */
+export interface Proposed {
+  readonly link: string;
+}
+
+/** What the owner reads about that. It's true before somebody merges it, and after. */
+export const endingOf = ({ link }: Proposed): Ending => ({
+  line: "It went into a pull request, for you to merge",
+  link,
+});
 
 /** Where some texts live, such as in a repo. Whoever has them says how to read and save one. */
 export interface Home {
@@ -47,23 +98,27 @@ export interface Home {
   readonly kind: string;
   /** What the owner calls one of its texts, such as "spec". */
   readonly noun: string;
+  nameOf(userId: string, place: string): Promise<TextName>;
   /**
-   * What the owner calls this text, such as "Backups". While there's none, it's
-   * made from what an agent picked, and is only shown as the agent's words.
+   * Throws when it can't tell, and a `ToolError` for a place where no text may
+   * be. Agents make this run as often as they like, so it reads a copy when the
+   * text is at a service with limits.
    */
-  nameOf(userId: string, place: string): Promise<string>;
-  /** Throws when it can't tell, and a `ToolError` for a place where no text may be. */
   read(userId: string, place: string): Promise<CurrentText>;
   /**
-   * Whether this suggestion was ever saved there, whatever became of the text
-   * since. With a `version`, the home knows at least of every save up to that
-   * one. Throws when it can't tell, and then nothing is saved.
+   * What has become of this suggestion there. It's `saved` only when the text
+   * really had the change at that moment, whatever became of it since: what
+   * somebody wrote next to a text proves nothing. With a `version`, the home
+   * knows at least of every save up to that one. Throws when it can't tell, and
+   * then nothing is saved.
    */
-  isSaved(
-    userId: string,
-    place: string,
-    suggestion: MaybeSaved,
-  ): Promise<boolean>;
+  find(userId: string, place: string, suggestion: MaybeSaved): Promise<Found>;
+  /**
+   * The change is in the text, whichever way it got there, so it's a part of
+   * what the owner has approved there. It's only noted as saved after this.
+   * Called again, it does nothing more, so `save` may do it too.
+   */
+  noteApproved(userId: string, place: string, change: Approved): Promise<void>;
   /**
    * Saves it only if the place is still at that version, in one step with
    * looking at that. Otherwise it saves nothing and returns false. A try can
@@ -76,5 +131,9 @@ export interface Home {
    * hangs would get through after all. The repo isn't back at that commit then,
    * so in a repo, the new commit may only come right after that one.
    */
-  save(userId: string, place: string, next: NextText): Promise<boolean>;
+  save(
+    userId: string,
+    place: string,
+    next: NextText,
+  ): Promise<boolean | Proposed>;
 }

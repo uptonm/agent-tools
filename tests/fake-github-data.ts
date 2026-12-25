@@ -90,8 +90,40 @@ const pr = (number: number, author: object | null, fields = {}) => ({
   labels: { nodes: [] },
   reviewRequests: [] as string[],
   statusCheckRollup: null as { contexts: unknown } | null,
+  id: `PR_${number}`,
+  headRefOid: String(number).repeat(40),
+  mergeCommit: null as { oid: string } | null,
   ...fields,
 });
+
+/**
+ * For what merges by itself, and tests change all of it. The head of the main
+ * branch, what it says to a merge, and each commit's parent and checks: a check is how it ended, such
+ * as SUCCESS, or IN_PROGRESS. A commit that isn't here has neither.
+ */
+export const main = {
+  head: "a".repeat(40),
+  /** What GitHub says to a merge instead of making it, with a 405. */
+  refuses: undefined as string | undefined,
+  /** For each commit that the main branch has and a pull request's doesn't: how many parents it has. */
+  since: [1],
+};
+export const commits: Record<
+  string,
+  {
+    parent?: string;
+    checks?: string[];
+    /** Its checks came from something else than a workflow, such as a preview. */
+    hasNoRun?: boolean;
+  }
+> = {};
+/** The files that a commit changes against any base, by the commit, as a comparison lists them. */
+export const changed: Record<
+  string,
+  { filename: string; previous_filename?: string }[]
+> = {};
+/** The pull request that a revert makes, or undefined when GitHub can't make one. */
+export const revert = { makes: 7 as number | undefined, made: 0 };
 
 const link = (number: number) => `https://github.com/${REPO}/pull/${number}`;
 

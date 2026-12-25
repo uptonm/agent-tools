@@ -1,0 +1,14 @@
+.label {
+  color: var(--text-muted);
+  font: var(--text-body);
+}
+
+.file {
+  margin-top: var(--space-6);
+  color: var(--text);
+}
+
+/* In the card of one of several, below why its agent wants it. */
+.changes {
+  margin-top: var(--space-16);
+}

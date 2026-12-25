@@ -1,5 +1,7 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
+
 import { count, markUp } from "../texts/hidden";
+import { Markdown } from "../texts/markdown";
 import "./untrusted.css";
 
 /** Longer than this is folded, so what comes after stays in reach. */
@@ -7,43 +9,6 @@ const SHOWN_CHARACTERS = 600;
 const SHOWN_LINES = 12;
 /** Longer than this isn't sent at all, so nobody can make a page too large to open. */
 const MOST_CHARACTERS = 20_000;
-
-const INLINE = String.raw`\\(?<escaped>[!-\/:-@\[-\`\{-~])|\*\*(?=\S)(?<bold>(?:\\.|[^*\\\n])+)(?<=\S)\*\*|(?<!!)\[(?<words>(?:\\.|[^\[\]\\\n])+)\]\((?<address>[^\(\)\s]+)\)`;
-const INSIDE = new RegExp(INLINE, "g");
-const MARKDOWN = new RegExp(
-  String.raw`^#{1,6} +(?=\S)(?<heading>.+)$|^(?<indent> *)[*+\-] +(?=\S)|${INLINE}`,
-  "gm",
-);
-
-/**
- * Markdown in plain text: headings and bold words are bold, a list has points,
- * and a link is its words and its address. All else stays as it was written,
- * so nothing is out of sight.
- */
-function markUpMarkdown(text: string, signs = MARKDOWN): ReactNode[] {
-  const inside = (words = "") => markUpMarkdown(words, INSIDE);
-  const nodes: ReactNode[] = [];
-  let end = 0;
-  for (const { 0: found, index, groups = {} } of text.matchAll(signs)) {
-    const { escaped, bold, heading, indent, words, address } = groups;
-    const strong = heading ?? bold;
-    nodes.push(
-      <Fragment key={end}>{markUp(text.slice(end, index))}</Fragment>,
-      <Fragment key={`${index} sign`}>
-        {escaped}
-        {strong !== undefined && <strong>{inside(strong)}</strong>}
-        {indent !== undefined && `${indent}• `}
-        {address !== undefined && (
-          <>
-            {inside(words)} ({markUp(address)})
-          </>
-        )}
-      </Fragment>,
-    );
-    end = index + found.length;
-  }
-  return [...nodes, <Fragment key="end">{markUp(text.slice(end))}</Fragment>];
-}
 
 /** Where long text is folded: after so many characters or lines, and never inside a character. */
 function foldAt(text: string, shown = SHOWN_CHARACTERS): number {
@@ -55,13 +20,6 @@ function foldAt(text: string, shown = SHOWN_CHARACTERS): number {
 
 /** Whether some of the text is out of sight at first. */
 export const isFolded = (text: string) => foldAt(text) < text.length;
-
-/** The same for Markdown, after a whole line if there is one. */
-function foldMarkdownAt(text: string): number {
-  const end = foldAt(text);
-  const line = text.lastIndexOf("\n", end);
-  return end < text.length && line > 0 ? line : end;
-}
 
 /** More than any line has room for. */
 const LINE_CHARACTERS = 300;
@@ -134,27 +92,24 @@ export const Address = ({
 export function Untrusted({
   text,
   shown,
-  isMarkdown,
 }: {
   text: string;
   /** How many characters to show before the rest is folded. For lists, where the usual is a lot. */
   shown?: number;
-  isMarkdown?: boolean;
 }) {
   const lines = text.replaceAll("\r\n", "\n");
-  const show = isMarkdown ? markUpMarkdown : markUp;
-  const fold = isMarkdown ? foldMarkdownAt(lines) : foldAt(lines, shown);
+  const fold = foldAt(lines, shown);
   const rest = lines.slice(fold);
   const missing = rest.length - MOST_CHARACTERS;
   return (
     <div className="untrusted" dir="auto">
-      {text === "" ? <mark>[empty]</mark> : show(lines.slice(0, fold))}
+      {text === "" ? <mark>[empty]</mark> : markUp(lines.slice(0, fold))}
       {rest !== "" && (
         <details>
           <summary>
             Not all of it: {count(rest.length, "more character")}
           </summary>
-          {show(rest.slice(0, MOST_CHARACTERS))}
+          {markUp(rest.slice(0, MOST_CHARACTERS))}
           {missing > 0 && (
             <mark>[{count(missing, "more character")}, too long to show]</mark>
           )}
@@ -163,3 +118,10 @@ export function Untrusted({
     </div>
   );
 }
+
+/** The same for Markdown in a request. All of it is there, so what comes after can be far below. */
+export const UntrustedMarkdown = ({ text }: { text: string }) => (
+  <div className="untrusted markdown">
+    <Markdown text={text} isInRequest />
+  </div>
+);

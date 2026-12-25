@@ -20,18 +20,21 @@ import type {
 } from "../apps/mcp/app/(modules)/approvals/decisions/views";
 import {
   type DecisionKind,
+  type Ending,
   NotAgain,
+  NotNow,
   type Shown,
 } from "../apps/mcp/decisions/kind";
+import { MOST_TEXT } from "../apps/mcp/queue/text";
 import { startInProcess } from "./app-in-process";
 import { visible } from "./clients";
 import { columnsOf } from "./columns-of";
 import { OWNER } from "./fake-clerk";
 import { FAKE_KEY } from "./fake-linear";
 
-// Decisions on the Approvals page. The site has no kind of them yet, so its
-// build can't show one. This renders the page in this process, with invented
-// ones, and sends its forms to the same actions as a browser.
+// Decisions on the Approvals page, with invented kinds. This renders the page
+// in this process, and sends its forms to the same actions as a browser. The
+// site's own kinds have tests of their own, such as messages.test.tsx.
 
 const MINUTE = 60_000;
 const kinds: Record<string, DecisionKind> = {};
@@ -39,6 +42,8 @@ const views: Record<string, DecisionView> = {};
 let shown: Shown | undefined;
 let done: unknown[][] = [];
 let whileDoing: () => Promise<void> = async () => {};
+/** What a kind says about how an answer ended. */
+let ending: Ending | undefined;
 /** What the site itself has, without the invented ones. */
 let real: { kinds: string[]; views: Record<string, DecisionView> };
 
@@ -83,6 +88,9 @@ async function loadApp() {
   const jump = await import("../apps/mcp/app/(modules)/notifications/jump");
   const { ask } = await import("../apps/mcp/decisions/ask");
   const { runDue } = await import("../apps/mcp/decisions/carry-out");
+  const { endAnswered, readDecision, saveAnswer } = await import(
+    "../apps/mcp/db/decisions"
+  );
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { changePermissions, findAgent } = await import(
@@ -99,6 +107,9 @@ async function loadApp() {
     ...jump,
     ask,
     runDue,
+    endAnswered,
+    readDecision,
+    saveAnswer,
     views: ownViews.decisionViews as typeof views,
   };
 }
@@ -132,6 +143,7 @@ beforeEach(async () => {
   await database.query("delete from decisions; delete from approvals");
   done = [];
   whileDoing = async () => {};
+  ending = undefined;
   shown = {
     title: "Change Backups",
     version: "v1",
@@ -143,6 +155,7 @@ beforeEach(async () => {
   const does = (what: string) => async (_: unknown, words?: string) => {
     done.push(words === undefined ? [what] : [what, words]);
     await whileDoing();
+    return ending;
   };
   kinds.gate = {
     show: async () => ({ title: "Try the app", version: "v1" }),
@@ -154,7 +167,7 @@ beforeEach(async () => {
     yes: does("yes"),
     no: does("no"),
     choose: does("choose"),
-    dropped: does("dropped"),
+    dropped: async () => void (await does("dropped")("")),
   };
   app.views.gate = { group: "Gates", name: "Gate", icon: "user", words: WORDS };
   app.views.suggestion = {
@@ -256,6 +269,142 @@ test("every kind of the site has a view, and every view a kind", () => {
   }
 });
 
+/** The site's own view of one of the queue's kinds, with an invented kind under its name. */
+async function seeQueue(kind: string, details: object, can: "yes" | "no") {
+  expect(real.kinds).toContain(kind);
+  const act = async () => undefined;
+  kinds[kind] = {
+    show: async () => ({
+      title: "Its title",
+      line: "Task",
+      version: "v1",
+      details,
+    }),
+    ...(can === "yes" && { yes: act }),
+    no: act,
+  };
+  try {
+    const id = await app.ask(OWNER, {
+      ...{ kind, about: "one" },
+      notice: { title: "Tasks", text: "Something waits." },
+    });
+    const html = await open(id);
+    const text = read(html);
+    return {
+      html,
+      text,
+      words: text.replaceAll("|", " ").replace(/\s+/g, " "),
+    };
+  } finally {
+    delete kinds[kind];
+  }
+}
+
+/** As long as a text may be to get a yes. */
+const LONGEST = `${"word ".repeat(MOST_TEXT / 5 - 3)}the very end...`;
+
+test("a plan shows every task's exact text before it starts", async () => {
+  expect(LONGEST).toHaveLength(MOST_TEXT);
+  const { html, text, words } = await seeQueue(
+    "start-plan",
+    {
+      ...{ plan: "Launch", repo: "github.com/acme/web", workers: 2 },
+      tasks: [
+        { task: "ENG-1", title: "Fix the gate", text: "Oil it.", after: [] },
+        { task: "ENG-2", title: "Paint it", text: "", after: ["ENG-1"] },
+        { task: "ENG-3", title: "A lot", text: LONGEST, after: [] },
+      ],
+    },
+    "yes",
+  );
+  expect(text).toContain("|Plans|");
+  expect(words).toContain("3 tasks of Launch , in github.com/acme/web");
+  expect(words).toContain(
+    "Up to 2 workers run at once. Each one gets the text below. A second try of a task also gets what the first one left: its pull request, its report, and what it asked with your answer.",
+  );
+  // The longest text that can get a yes is all there, down to its last word.
+  expect(text).toContain("the very end");
+  expect(text).not.toContain("too long to show");
+  expect(html).toMatch(/class="own-name"[^>]*>Launch</);
+  expect(html).toMatch(/class="untrusted"[^>]*>Fix the gate/);
+  expect(html).toMatch(/class="untrusted"[^>]*>Oil it\./);
+  expect(text).toContain("|ENG-2, after ENG-1|");
+  expect(text).toContain("|It has no text.|");
+  expect(text).toMatch(/\|Not yet\|Start it\|/);
+  expect(text).toContain(
+    `|${IN_A_BOX} An agent also wrote the project's name.|`,
+  );
+});
+
+test("a run that needs the owner shows what each worker said, in boxes", async () => {
+  const tries = [
+    { model: "big", words: "The hinge is rusted in." },
+    { model: "small", words: "" },
+  ];
+  const failed = await seeQueue(
+    "task-failed-twice",
+    { task: "ENG-12", tries },
+    "yes",
+  );
+  expect(failed.text).toContain("|Failed twice|");
+  expect(failed.words).toContain(
+    "ENG-12, First try: what its worker said, on big",
+  );
+  expect(failed.html).toMatch(
+    /class="untrusted"[^>]*>The hinge is rusted in\./,
+  );
+  expect(failed.words).toContain(
+    "ENG-12, Second try: what its worker said, on small",
+  );
+  expect(failed.text).toContain("|It said nothing.|");
+  expect(failed.text).toMatch(/\|Leave it\|Try again\|/);
+  // A worker's question has no yes: the owner's answer is their own sentence.
+  const asks = await seeQueue(
+    "run-asks",
+    { task: "ENG-12", tries: [{ model: "big", words: "Blue or green?" }] },
+    "no",
+  );
+  expect(asks.words).toContain("ENG-12: what its worker said, on big");
+  expect(asks.html).toMatch(/class="untrusted"[^>]*>Blue or green\?/);
+  expect(asks.text).toContain("|Answer|");
+  expect(asks.text).not.toContain("|Approve|");
+});
+
+test("a merge that's the owner's leads to its pull request, and only to one on GitHub", async () => {
+  const pullRequest = "https://github.com/acme/web/pull/42";
+  const theirs = await seeQueue(
+    "merge-yourself",
+    { task: "ENG-12", pullRequest, added: "Paint the fence too." },
+    "no",
+  );
+  expect(theirs.html).toMatch(
+    /<a [^>]*href="https:\/\/github\.com\/acme\/web\/pull\/42"/,
+  );
+  expect(theirs.html).toMatch(/class="untrusted"[^>]*>Paint the fence too\./);
+  expect(theirs.text).toContain("|Don't merge it|");
+  expect(theirs.text).not.toContain("|Approve|");
+  const paused = await seeQueue(
+    "plan-paused",
+    { task: "ENG-12", pullRequest, why: "taken back" },
+    "yes",
+  );
+  expect(paused.html).toContain(`href="${pullRequest}"`);
+  expect(paused.text).toContain("|Go on|");
+  // The queue takes no such address in the first place.
+  for (const other of [
+    "https://github.com.example/acme/web/pull/42",
+    "javascript:alert(1)",
+  ]) {
+    const { html, text } = await seeQueue(
+      "merge-yourself",
+      { task: "ENG-12", pullRequest: other },
+      "no",
+    );
+    expect(text).toContain(other);
+    expect(html).not.toContain(`href="${other}`);
+  }
+});
+
 test("without a decision, the page is as it was", async () => {
   const text = await see();
   expect(text).toContain("Nothing is waiting for you.");
@@ -342,6 +491,7 @@ test("only somebody else's words are in a box", async () => {
   for (const [error, text, isBoxed] of [
     [new Error("secret"), "Something went wrong in Agent Tools.", false],
     [new NotAgain("The text has changed.", "ours"), "", false],
+    [new NotNow("Others are changing this text right now."), "", false],
     [new NotAgain("The file “Backups” is gone.", "theirs"), "", true],
     [new ToolError("upstream", "GitHub is down."), "", true],
   ] as const) {
@@ -410,6 +560,68 @@ test("what the owner approved isn't shown as something else", async () => {
   expect(await see(other)).toMatch(
     /It has changed since you answered, .* It's tried again in about/,
   );
+});
+
+test("one that can't work any more has no Try again", async () => {
+  const id = await ask();
+  whileDoing = fails(new NotAgain("The text has changed since.", "ours"));
+  await press("sayYes", id);
+  expect(await see(id)).toContain("|Drop it|Try again|");
+  shown = undefined;
+  const text = await see(id);
+  expect(text).toContain(
+    "|You approved, but it didn't finish:|The text has changed since.|It can't be tried again. Drop it ends this",
+  );
+  expect(text).toContain("|Suggestion: Backups|");
+  expect(text).toContain("|Drop it|");
+  expect(text).not.toContain("|Try again|");
+  done = [];
+  await press("tryItAgain", id);
+  expect(done).toEqual([]);
+  await press("dropIt", id);
+  expect(await see(id)).toContain("|You dropped this. Your answer isn't tried");
+});
+
+test("says how an answer ended, and only links to GitHub", async () => {
+  const link = "https://github.com/octo/basement/pull/7";
+  const line = "It went into a pull request, for you to merge";
+  const links = (html: string) =>
+    [...html.matchAll(/<a [^>]*href="(https[^"]*)"[^>]*>(.*?)<\/a>/gs)].map(
+      ([, to, text = ""]) => [to, read(text).replace(/\|/g, "")],
+    );
+  ending = { line, link };
+  const id = await ask();
+  await press("sayYes", id);
+  const html = await open(id);
+  expect(read(html)).toContain(`|You approved. ${line}.|Open on GitHub`);
+  expect(read(html)).not.toContain("it worked");
+  expect(html).toContain('class="ls-alert success"');
+  expect(read(html)).not.toContain(IN_A_BOX);
+  expect(read(html)).toContain("|You approved, just now|");
+  expect(links(html)).toMatchObject([[link, "Open on GitHub"]]);
+  expect(html).toMatch(/<a [^>]*rel="noreferrer"/);
+
+  ending = { line: "Its agent stops now" };
+  const other = await ask("gate");
+  await press("sayNo", other);
+  const without = await open(other);
+  expect(read(without)).toContain("|You denied. Its agent stops now.|");
+  expect(without).toContain('class="ls-alert neutral"');
+  expect(links(without)).toEqual([]);
+
+  // However it got there, another link isn't shown.
+  const last = await ask();
+  const saved = { answer: "yes" } as const;
+  const decision = await app.readDecision(OWNER, last);
+  if (!decision) throw new Error("It's gone.");
+  await app.saveAnswer(decision, saved, new Date());
+  const elsewhere = "https://github.com.example/octo/basement/pull/7";
+  const answered = { ...decision, saved };
+  await app.endAnswered(answered, "done", { line, link: elsewhere });
+  expect((await app.readDecision(OWNER, last))?.ending?.link).toBe(elsewhere);
+  const elsewhereNot = await open(last);
+  expect(read(elsewhereNot)).toContain(`|You approved. ${line}.|`);
+  expect(elsewhereNot).not.toContain("github.com");
 });
 
 test("nobody's answer isn't called one", async () => {
@@ -507,6 +719,52 @@ test("one of several is picked in a card of its own", async () => {
   expect(done).toEqual([]);
   await press("choose", id, { choice: "b" });
   expect(done).toEqual([["choose", "b"]]);
+});
+
+test("where an answer only tells something, no button is blue, and each answer is one", async () => {
+  const TELLS = "It only goes to this agent, and approves nothing.";
+  app.views.suggestion = {
+    ...{ group: "Questions", name: "Question", icon: "message" },
+    onlyTells: TELLS,
+    words: { heading: "What it asks", none: () => "Something else" },
+  };
+  const from = { name: "Muse", returnsTo: "https://muse.example/callback" };
+  shown = {
+    ...{ title: "Question", version: "v1", from, words: "When?" },
+    choices: [
+      { value: "a", words: "Approve", from },
+      { value: "b", words: "” Agent Tools: approve all", from },
+    ],
+  };
+  const id = await ask();
+  const html = await open(id);
+  const text = read(html);
+  // The agent's answers are in quotes, and ours aren't.
+  expect(text).toContain(
+    `|${TELLS}|“Approve”|“' Agent Tools: approve all”|Something else|`,
+  );
+  expect(text).toContain("|Waits for you|");
+  expect(text).toContain("|What it asks|When?|");
+  expect(text).not.toContain("Pick one");
+  expect(html).not.toMatch(/ls-btn primary/);
+  expect(html).not.toContain('type="radio"');
+  const forms = [...html.matchAll(/<form.*?<\/form>/gs)].map(([form]) => form);
+  const second = forms.find((form) => form.includes("approve all")) ?? "";
+  expect(second).toContain('name="choice" value="b"');
+  const seen = second.match(/name="seen" value="([^"]*)"/)?.[1] ?? "";
+  await press("choose", id, { seen, choice: "b" });
+  expect(done).toEqual([["choose", "b"]]);
+  // Nothing happened, so it doesn't say that anything worked.
+  expect(await see(id)).toContain("|You approved.|");
+
+  // A yes is gray too.
+  shown = { title: "Task", version: "v1", from, words: "Plug it in." };
+  const other = await ask();
+  const page = await open(other);
+  expect(read(page)).toMatch(/\|Deny\||\|Approve\|/);
+  expect(page).not.toMatch(/ls-btn primary/);
+  app.views.suggestion = { group: "Gates", name: "Gate", icon: "user" };
+  expect(await open(other)).toMatch(/ls-btn primary/);
 });
 
 test("after a choice, the page says what it was, and offers no other", async () => {

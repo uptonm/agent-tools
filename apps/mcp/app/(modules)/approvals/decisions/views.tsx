@@ -1,7 +1,32 @@
 import type { ReactNode } from "react";
+import type {
+  PausedPlan,
+  PlanToStart,
+  RunWords,
+  ToMerge,
+} from "../../../../queue/kinds";
+import {
+  FAILED_TWICE,
+  MERGE_YOURSELF,
+  PLAN_PAUSED,
+  READ_TWICE,
+  RUN_ASKS,
+  START_PLAN,
+} from "../../../../queue/runs";
+import type { SuggestionDetails } from "../../../../suggestions/suggestions";
+import {
+  MergeDetails,
+  PausedDetails,
+  PlanDetails,
+  ReadDetails,
+  RunDetails,
+} from "./queue";
+import { Suggested } from "./suggested";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
+  /** Over the agent's words: "Why it asks". */
+  readonly heading: string;
   readonly yes: string;
   readonly no: string;
   /** For the chosen one of several, and for none of so many. */
@@ -15,6 +40,7 @@ export interface Words {
 }
 
 export const WORDS: Words = {
+  heading: "Why it asks",
   yes: "Approve",
   no: "Deny",
   choose: "Approve this one",
@@ -43,6 +69,14 @@ export interface DecisionView<Details = unknown> {
    */
   readonly theirs?: string;
   /**
+   * For a kind whose answers only tell the agent something. It says so in Agent
+   * Tools' own words, right over the buttons: "It approves nothing." Then no
+   * button is blue, because blue means that something happens, and each of
+   * `Shown.choices` is a button of its own, with the agent's words on it in
+   * quotes.
+   */
+  readonly onlyTells?: string;
+  /**
    * What only this kind has, between who asks and the buttons. With a `choice`,
    * it's for the card of that one. It shows nothing that isn't in `details`,
    * because the owner's answer only counts for what `show` returned. With
@@ -60,7 +94,129 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
   own as DecisionView;
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
-export const decisionViews: Readonly<Record<string, DecisionView>> = {};
+export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  specs: view<SuggestionDetails>({
+    group: "Suggestions",
+    name: "Suggestion",
+    icon: "file",
+    theirs: "the new text after each plus",
+    Details: Suggested,
+  }),
+  "message-question": {
+    group: "Questions",
+    name: "Question",
+    icon: "message",
+    words: {
+      heading: "What it asks",
+      none: () => "Something else",
+      saidYes: "You answered",
+      saidNo: "You picked none of its answers",
+      why: {
+        title: "Something else?",
+        about: "You can write what. The agent reads it.",
+      },
+    },
+    onlyTells:
+      "The agent wrote the answers in quotes. What you pick only goes to this agent. It approves nothing, whatever a button says.",
+  },
+  "message-task": {
+    group: "Tasks",
+    name: "Task",
+    icon: "check",
+    words: {
+      heading: "What it asks",
+      yes: "Done",
+      saidYes: "You marked it as done",
+    },
+    onlyTells:
+      "Done only tells this agent that you pressed it. It approves nothing.",
+  },
+  [START_PLAN]: view<PlanToStart>({
+    group: "Plans",
+    name: "Plan",
+    icon: "checklist",
+    words: {
+      yes: "Start it",
+      no: "Not yet",
+      saidYes: "You started it",
+      saidNo: "You didn't start it",
+      why: {
+        title: "Not yet?",
+        about:
+          "These tasks wait until somebody asks again. Tasks of this plan that have your yes already go on.",
+      },
+    },
+    theirs: "the project's name",
+    Details: PlanDetails,
+  }),
+  [RUN_ASKS]: view<RunWords>({
+    group: "Workers that wait for you",
+    name: "Worker that waits for you",
+    icon: "message",
+    words: {
+      no: "Answer",
+      saidNo: "You answered",
+      why: {
+        title: "Your answer",
+        about:
+          "This worker gets it and goes on. If the task is tried again, its next worker gets it too.",
+      },
+    },
+    Details: RunDetails,
+  }),
+  [FAILED_TWICE]: view<RunWords>({
+    group: "Failed twice",
+    name: "Task that failed twice",
+    icon: "checklist",
+    words: {
+      yes: "Try again",
+      no: "Leave it",
+      saidYes: "You said to try again",
+      saidNo: "You left the task",
+      why: {
+        title: "Leave the task?",
+        about: "It stays in Linear, and only starts again with your yes.",
+      },
+    },
+    Details: RunDetails,
+  }),
+  [READ_TWICE]: view<RunWords>({
+    group: "Read twice",
+    name: "Pull request that two readers didn't find right",
+    icon: "message",
+    words: {
+      no: "Answer",
+      saidNo: "You answered",
+      why: {
+        title: "Your answer",
+        about:
+          "The task's worker gets it and goes on. Then its pull request is read again.",
+      },
+    },
+    Details: ReadDetails,
+  }),
+  [PLAN_PAUSED]: view<PausedPlan>({
+    group: "Paused plans",
+    name: "Plan that's paused",
+    icon: "checklist",
+    words: { yes: "Go on", saidYes: "You said to go on" },
+    Details: PausedDetails,
+  }),
+  [MERGE_YOURSELF]: view<ToMerge>({
+    group: "Merges that are yours",
+    name: "Pull request that only you merge",
+    icon: "checklist",
+    words: {
+      no: "Don't merge it",
+      saidNo: "You said not to merge it",
+      why: {
+        title: "Leave it unmerged?",
+        about: "The task stops, and only starts again with your yes.",
+      },
+    },
+    Details: MergeDetails,
+  }),
+};
 
 /** For a kind without one, which a test doesn't let in. */
 const PLAIN: DecisionView = {

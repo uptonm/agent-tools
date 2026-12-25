@@ -5,20 +5,28 @@ import { time } from "./time";
 /**
  * `waiting` until the owner decides. `saving` from their yes until it's in the
  * text, and `saved` from then on. `failed` when that didn't work, and they can
- * still try again. The others are over: `dropped` by the owner after a yes that
- * didn't work, `denied` by them, `outdated` because the text has changed,
- * `replaced` by the same agent, and `cancelled` with the agent's access.
+ * still try again. `proposed` when somebody has to take it over where the text
+ * is, such as in a pull request. The others are over: `reworded` when it was
+ * taken over there without what the owner had approved, `closed` when it was
+ * turned down there, `dropped` by the owner after a yes that didn't work,
+ * `denied` by them, `outdated` because the text has changed, `replaced` by the
+ * same agent, `cancelled` with the agent's access, and `gone` when the site
+ * can't get to the text any more.
  */
 export type SuggestionStatus =
   | "waiting"
   | "saving"
   | "saved"
+  | "proposed"
+  | "reworded"
+  | "closed"
   | "failed"
   | "dropped"
   | "denied"
   | "outdated"
   | "replaced"
-  | "cancelled";
+  | "cancelled"
+  | "gone";
 
 /** Changes to a text that an agent suggested and the owner decides about. */
 export const suggestions = pgTable(
@@ -43,13 +51,17 @@ export const suggestions = pgTable(
       .default("waiting"),
     /** Which text it is, what goes, what comes and why. Null once nobody needs it any more. */
     encryptedChange: text("encrypted_change"),
-    /** What the owner wrote with a no. */
+    /** What the owner wrote with a no. Or where a proposed one is, or was. */
     encryptedAnswer: text("encrypted_answer"),
     createdAt: time("created_at").notNull().defaultNow(),
+    /** When the owner said yes. */
+    approvedAt: time("approved_at"),
     /** When the status last changed. */
     changedAt: time("changed_at").notNull().defaultNow(),
     /** When the agent first heard what came of it. */
     fetchedAt: time("fetched_at"),
+    /** When the home was last asked whether it's saved after all, because its agent asked. */
+    lookedAt: time("looked_at"),
   },
   (table) => [
     index().on(table.textDigest),

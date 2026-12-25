@@ -18,6 +18,14 @@
   white-space: nowrap;
 }
 
+/* As small as what's around it, so a title in it doesn't look like one of the page. */
+.untrusted.markdown > *,
+.untrusted.markdown :is(h1, h2, h3, h4, h5, h6) {
+  max-width: none;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* Plain text on one line, and whatever is in it stays inside. */
 .own-name,
 .own-address {

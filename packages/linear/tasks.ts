@@ -1,0 +1,40 @@
+import type { ToolContext } from "@agent-tools/internal";
+import { connect } from "./connect";
+import { listOpenProjects, listPlanIssues } from "./operations/plan-issues";
+import {
+  createIssueIn,
+  moveIssue,
+  type NewTaskIssue,
+  type StateType,
+} from "./operations/task-changes";
+
+// What the hosted app's queue does in Linear, with the owner's own connection.
+// It's no tool: whether an agent may use Linear doesn't count here, because
+// the queue decides for itself what it starts, and what it changes.
+
+export type { PlanIssue } from "./operations/plan-issues";
+export type { StateType } from "./operations/task-changes";
+
+const clientOf = async (context: ToolContext) =>
+  (await connect(context)).client;
+
+/** The issues of these projects that aren't closed, in the queue's order. */
+export const planIssues = async (
+  context: ToolContext,
+  projects: readonly string[],
+) => listPlanIssues(await clientOf(context), projects);
+
+/** The projects that the owner can pick from. */
+export const openProjects = async (context: ToolContext) =>
+  listOpenProjects(await clientOf(context));
+
+/** False when the issue wasn't in the kind of state that it's moved from. Then nothing changed. */
+export const moveTask = async (
+  context: ToolContext,
+  id: string,
+  move: { from: StateType; to: StateType },
+) => moveIssue(await clientOf(context), id, move);
+
+/** Makes an issue, and returns it as Linear has it. */
+export const newTaskIssue = async (context: ToolContext, issue: NewTaskIssue) =>
+  createIssueIn(await clientOf(context), issue);

@@ -122,19 +122,21 @@ const COLUMNS = [
 function List({ entries, userId, usageOf }: Props) {
   const isLocal = ({ connector }: Entry) => connector.runsOn === "home-box";
   const lines = entries.map((entry) => {
-    const { service, label } = entry.connector;
+    const { service, label, onlyFor } = entry.connector;
     const { agents, lastUsedAt } = usageOf(entry.connector);
+    const users =
+      agents === 0
+        ? "No agents"
+        : `${agents} ${agents === 1 ? "agent" : "agents"}`;
     const one = { connector: entry.connector, userId };
     return {
       service,
       label,
       one,
       mark: isLocal(entry) && <HomeMark />,
-      usedBy:
-        agents === 0
-          ? "No agents"
-          : `${agents} ${agents === 1 ? "agent" : "agents"}`,
-      lastUsed: lastUsedAt ? ago(lastUsedAt) : "Not lately",
+      usedBy: onlyFor ? `Only ${onlyFor}` : users,
+      // Activity only has calls of tools, so it can't say for one without any.
+      lastUsed: onlyFor ? "" : lastUsedAt ? ago(lastUsedAt) : "Not lately",
     };
   });
   return (

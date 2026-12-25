@@ -79,7 +79,7 @@ export async function Request({ request, notRun, isPaused, isAlone }: Props) {
   const setting = await readSetting(request, found);
   const action = actionOf(request, found.tool);
   const outOfSight = [
-    ...(question && [question.title, question.message].some(isFolded)
+    ...(question && isFolded(question.title)
       ? [`What ${question.from} asks`]
       : []),
     ...(action && isFolded(action) ? ["Wants to"] : []),

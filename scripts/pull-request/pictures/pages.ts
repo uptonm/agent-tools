@@ -30,6 +30,15 @@ const request = (status: string) => async (database: Pool) => {
   return rows[0] && `/approvals/${rows[0].id}`;
 };
 
+/** What an agent asks the owner, of this kind. A version without messages has none. */
+const decision = (kind: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select id from decisions where kind = $1 order by created_at desc limit 1",
+    [kind],
+  );
+  return rows[0] && `/approvals/${rows[0].id}`;
+};
+
 /** The first preset that comes with the app. A version without presets fails to read it. */
 async function preset(database: Pool) {
   const { rows } = await database.query(
@@ -80,6 +89,15 @@ async function setup(database: Pool) {
   return rows[0] && `/home-connection/cloudflare?machineId=${rows[0].id}`;
 }
 
+/** The page of an invented spec. A version without that table fails to read it. */
+const spec = (name: string) => async (database: Pool) => {
+  const { rows } = await database.query(
+    "select repo_id from repo_texts where path = $1",
+    [`docs/specs/${name}.md`],
+  );
+  return rows[0] && `/specs/${rows[0].repo_id}/${name}`;
+};
+
 /** The connectors with a page that's unlike the others', once they're connected. */
 const CONNECTED = {
   Linear: "linear",
@@ -104,7 +122,9 @@ const TO_CONNECT = {
 export const PAGES: readonly PagePlan[] = [
   ...[
     { name: "Approvals", path: "/approvals" },
+    { name: "Tasks", path: "/tasks" },
     { name: "Activity", path: "/activity" },
+    { name: "Specs", path: "/specs" },
     { name: "Connectors", path: "/connectors" },
     { name: "Add a connector", path: "/connectors/add" },
     { name: "Agents", path: "/agents" },
@@ -187,10 +207,54 @@ export const PAGES: readonly PagePlan[] = [
   { name: "Approvals", path: "/approvals", state: "in use" },
   { name: "A request that waits", path: request("waiting"), state: "in use" },
   { name: "A request that's done", path: request("done"), state: "in use" },
+  { name: "Tasks", path: "/tasks", state: "in use" },
+  {
+    name: "A plan that waits to start",
+    path: decision("start-plan"),
+    state: "in use",
+  },
+  {
+    name: "A pull request that was read twice",
+    path: decision("read-twice"),
+    state: "in use",
+  },
+  {
+    name: "A plan that's paused after a merge",
+    path: decision("plan-paused"),
+    state: "in use",
+  },
+  {
+    name: "A merge that's yours",
+    path: decision("merge-yourself"),
+    state: "in use",
+  },
+  {
+    name: "A task that waits",
+    path: decision("message-task"),
+    state: "in use",
+  },
+  {
+    name: "A question that waits",
+    path: decision("message-question"),
+    state: "in use",
+  },
   { name: "Activity", path: "/activity", state: "in use" },
   {
     name: "Activity, only agents",
     path: "/activity?via=mcp",
+    state: "in use",
+  },
+  { name: "Specs", path: "/specs", state: "in use" },
+  { name: "Specs, searched", path: "/specs?q=nightly", state: "in use" },
+  { name: "A spec", path: spec("alerts"), state: "in use" },
+  {
+    name: "A spec that changed in the repo",
+    path: spec("backups"),
+    state: "in use",
+  },
+  {
+    name: "A spec that's new in the repo",
+    path: spec("watering"),
     state: "in use",
   },
   { name: "Connectors", path: "/connectors", state: "in use" },

@@ -19,6 +19,8 @@ const MOST_INDENT = 220;
 const QUOTE = 15;
 /** And a list, unless its numbers are longer. The styles have both. */
 const LIST = 24;
+/** Where a table may not move sideways. With more, a phone would have room for some letters of each. */
+const MOST_COLUMNS = 5;
 
 /** While one paragraph is shown. */
 interface Showing extends Page {
@@ -80,7 +82,7 @@ function link(
       )}
     </>
   );
-  if (!href || showing.isInLink) return all;
+  if (!href || showing.isInLink || showing.isInRequest) return all;
   if (!isOutside) return <a href={href}>{all}</a>;
   return (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow">
@@ -161,7 +163,8 @@ function cell({ token, parts }: Part, showing: Showing): ReactNode {
 }
 
 function row({ parts }: Part, showing: Showing): ReactNode {
-  const { along } = showing;
+  const { along, isInRequest } = showing;
+  if (isInRequest && parts.length > MOST_COLUMNS) return along.lose();
   const cells = showAll(parts, cell, showing);
   along.skipSigns("side of a cell");
   if (parts[0]?.token.type === "th_open") {
@@ -179,9 +182,15 @@ function point({ token, parts }: Part, showing: Showing): ReactNode {
   return <li value={number}>{showAll(parts, block, showing)}</li>;
 }
 
-/** A wide one moves sideways in a box of its own. */
-const Table = ({ children }: { children: ReactNode }) => (
-  <div className={styles.wide}>
+/** A wide one moves sideways in a box of its own. In a request, it's as wide as there's room. */
+const Table = ({
+  page: { isInRequest },
+  children,
+}: {
+  page: Page;
+  children: ReactNode;
+}) => (
+  <div className={isInRequest ? styles.whole : styles.wide}>
     <table>{children}</table>
   </div>
 );
@@ -252,7 +261,7 @@ function block(part: Part, showing: Showing): ReactNode {
     case "list_item_open":
       return point(part, showing);
     case "table_open":
-      return <Table>{all()}</Table>;
+      return <Table page={showing}>{all()}</Table>;
     case "thead_open":
       return <thead>{all()}</thead>;
     case "tbody_open":
@@ -324,7 +333,7 @@ function Around({
   // The first row says what the others are, so it's always there.
   const [head] = part.parts;
   return (
-    <Table>
+    <Table page={page}>
       {head &&
         block(head, { ...page, along: new Along(""), level: 0, indent: 0 })}
       <tbody>{children}</tbody>
@@ -409,11 +418,20 @@ export const namesIn = (paragraphs: readonly Paragraph[]) =>
  * that Markdown would hide some of is shown as it's written. When `isTooLong`,
  * the end is missing, and nobody may say yes to the text.
  */
-export function Markdown({ text, linkTo }: { text: string; linkTo?: LinkTo }) {
+export function Markdown({
+  text,
+  linkTo,
+  isInRequest,
+}: {
+  text: string;
+  linkTo?: LinkTo;
+  /** Where the owner decides about something: a link only says where it would go, and everything wraps, so they see all of it. */
+  isInRequest?: boolean;
+}) {
   const start = text.slice(0, MOST_CHARACTERS);
   const missing = text.length - start.length;
   const paragraphs = paragraphsOf(start);
-  const page = { linkTo, names: namesIn(paragraphs) };
+  const page = { linkTo, isInRequest, names: namesIn(paragraphs) };
   return (
     <div className={styles.text} dir="auto">
       {paragraphs.length === 0 && <mark>[empty]</mark>}

@@ -5,6 +5,7 @@ import { google } from "@agent-tools/google";
 import type { Connector, Tool } from "@agent-tools/internal";
 import { linear } from "@agent-tools/linear";
 import { spotify } from "@agent-tools/spotify";
+import { t3Code } from "@agent-tools/t3-code";
 import { vercel } from "@agent-tools/vercel";
 import { homeBoxConnectors } from "./home-box";
 
@@ -17,6 +18,7 @@ export const connectors: readonly Connector[] = [
   discord,
   spotify,
   vercel,
+  t3Code,
   ...homeBoxConnectors,
 ];
 

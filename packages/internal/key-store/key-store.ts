@@ -14,7 +14,8 @@ export type Service =
   | "beszel"
   | "unifi"
   | "sonos"
-  | "protect";
+  | "protect"
+  | "t3-code";
 
 export interface KeyStore {
   /**

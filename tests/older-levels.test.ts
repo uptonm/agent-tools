@@ -22,9 +22,12 @@ import {
   type Permissions,
   settingOf,
 } from "../apps/mcp/access/permissions";
+import { ownToolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { ASKED_ON_ALLOW } from "./asked-on-allow";
+import { OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
+import { forAgents } from "./for-agents";
 
 // Every tool has a setting of its own now. The version before had one level for
 // each connector, with three for Google, and the first ones had one for each
@@ -67,7 +70,7 @@ function lastRule(level: Level | undefined, tool: Tool): Setting {
 const isMore = (one: Setting, other: Setting) =>
   SETTINGS.indexOf(one) > SETTINGS.indexOf(other);
 
-const parts = connectors.flatMap((connector) =>
+const parts = forAgents.flatMap((connector) =>
   partsOf(connector).map((part) => ({ connector, part })),
 );
 const everyTool = parts.flatMap(({ connector, part }) =>
@@ -257,6 +260,12 @@ function expectSame(permissions: Permissions, level: Level) {
       : lastRule(level, tool);
     expect([tool.name, setting]).toEqual([tool.name, expected]);
   }
+  for (const { service, tools } of ownToolboxes) {
+    for (const tool of tools) {
+      const setting = now(permissions, service, tool);
+      expect([tool.name, setting]).toEqual([tool.name, "off"]);
+    }
+  }
 }
 
 test.each([...LEVELS])("an agent that had %p has the same", async (level) => {
@@ -268,7 +277,8 @@ test.each([...LEVELS])("a preset that had %p has the same", async (level) => {
   const preset = await app.findPreset(OWNER, id);
   if (!preset) throw new Error("No such preset.");
   expectSame(preset.permissions, level);
-  expect(preset.newer).toEqual([]);
+  // Messages and Tasks came after it, and are off in it.
+  expect(preset.newer).toEqual(OWN_PARTS);
 });
 
 test("what always asked is set to Ask by itself where the rest is on Allow, and nowhere else", async () => {
@@ -328,7 +338,7 @@ test("a preset that the owner never changed becomes the new one", async () => {
       permissions: app.fillIn(preset.permissions),
     })),
   );
-  for (const { newer } of presets) expect(newer).toEqual([]);
+  for (const { newer } of presets) expect(newer).toEqual(OWN_PARTS);
   // A rollback brings back the one from before, and no more than this one gives.
   for (const [index, { permissions }] of presets.entries()) {
     const { levels = {} } = GIVEN[index] ?? {};

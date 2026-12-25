@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { pathPart } from "@agent-tools/internal";
 import { z } from "zod";
 import type { GithubClient } from "../client";
@@ -22,6 +23,8 @@ export const foundSchema = z.union([
       path: z.string(),
       type: z.string(),
       size: z.int(),
+      /** Another one as soon as anything in it changes. */
+      sha: z.string(),
     }),
   ),
 ]);
@@ -42,10 +45,21 @@ export function readText({
   content,
   encoding,
   size,
-}: z.output<typeof fileSchema>): string | undefined {
+}: Pick<z.output<typeof fileSchema>, "content" | "encoding" | "size">):
+  | string
+  | undefined {
   if (encoding !== "base64") return undefined;
   const bytes = Buffer.from(content, "base64");
   return bytes.length === size ? asText(bytes) : undefined;
+}
+
+/** GitHub's ID of a file with this text, as Git makes it. */
+export function blobIdOf(text: string): string {
+  const bytes = Buffer.from(text);
+  return createHash("sha1")
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
 }
 
 /** The commit that a branch, a tag or the start of a commit's ID stands for. A name that isn't there fails here, and not as a missing file. */

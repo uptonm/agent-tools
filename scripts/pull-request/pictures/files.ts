@@ -31,6 +31,24 @@ export async function openForFiles(
   return { pages, close: () => context.close() };
 }
 
+/** A drawing as a picture, twice as fine as it's shown. Not every app and mail shows an SVG. */
+export async function savePicture(
+  browser: Browser,
+  svg: string,
+  { width, height }: { width: number; height: number },
+  file: string,
+) {
+  const page = await browser.newPage({
+    viewport: { width, height },
+    deviceScaleFactor: 2,
+  });
+  await page.setContent(
+    `<style>svg{display:block}body{margin:0}</style>${svg}`,
+  );
+  await page.screenshot({ path: file, omitBackground: true });
+  await page.close();
+}
+
 /** Runs in a page of its own. Cuts out a part of a picture and draws the marks on it. */
 export async function draw({
   file,

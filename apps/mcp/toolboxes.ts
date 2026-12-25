@@ -1,5 +1,8 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { messageTools } from "./messages/tools";
+import { taskTools } from "./queue/tools";
+import { specTools } from "./repo-texts/tools";
 
 /**
  * A part of Agent Tools itself with tools for agents, such as its tasks. It's
@@ -21,6 +24,16 @@ export interface OwnToolbox {
   /** One of the kit's icons, by its name. It stands where a service has its logo. */
   readonly icon: string;
   /**
+   * What its Reads let an agent see that the owner might not expect, for its
+   * row: after "Reads show". Left out when its name says it all.
+   */
+  readonly readsShow?: string;
+  /**
+   * The same for its Writes, after "Writes change": what they change outside
+   * Agent Tools, whatever that service's own row says.
+   */
+  readonly writesChange?: string;
+  /**
    * Off in every preset that comes with Agent Tools, and for every agent
    * that's already in, until the owner decides what each preset gives for it.
    */
@@ -41,11 +54,60 @@ export type Toolbox = Pick<
 export const isOwn = (toolbox: AnyToolbox): toolbox is OwnToolbox =>
   !("runsOn" in toolbox);
 
+/** What a part gives for its place in the list. Everything else is the same for all of them. */
+interface OwnEntry extends Omit<OwnToolbox, "access" | "tools"> {
+  /**
+   * Its tools, behind a function. A part's tools may import what imports this
+   * list, such as `db/agents.ts`, and then they aren't there yet while this
+   * file loads. So nothing here reads them before somebody asks.
+   */
+  readonly tools: () => readonly Tool[];
+}
+
+/** Makes a toolbox of an entry. Its tools are looked up each time they're asked for. */
+const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
+  ...entry,
+  access: "off",
+  get tools() {
+    return tools();
+  },
+});
+
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
-export const ownToolboxes: readonly OwnToolbox[] = [];
+const entries: readonly OwnEntry[] = [
+  {
+    service: "messages",
+    label: "Messages",
+    about: "Ask the owner to do something or to answer a question",
+    icon: "message",
+    tools: () => messageTools,
+  },
+  {
+    service: "tasks",
+    label: "Tasks",
+    about: "the queue that gives the owner's plans to workers, task by task",
+    icon: "checklist",
+    readsShow:
+      "the tasks of the Linear projects you picked, also while Linear is off",
+    writesChange:
+      "what waits for you in Approvals, and for a worker its own plan in your Linear",
+    tools: () => taskTools,
+  },
+  {
+    service: "specs",
+    label: "Specs",
+    about: "what should be true of the owner's systems, and what they approved",
+    icon: "file",
+    readsShow: "the specs you approved in every repo, also while GitHub is off",
+    tools: () => specTools,
+  },
+];
+
+export const ownToolboxes: readonly OwnToolbox[] = entries.map(ownToolbox);
 
 /** Everything that an agent can be allowed to use. Whatever isn't in this list, none can. */
 export const toolboxes: readonly AnyToolbox[] = [
-  ...connectors,
+  // Those without a tool are only for the site itself: see `onlyFor`.
+  ...connectors.filter(({ tools }) => tools.length > 0),
   ...ownToolboxes,
 ];

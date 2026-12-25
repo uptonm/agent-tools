@@ -24,6 +24,7 @@ import { startInProcess } from "./app-in-process";
 import { ASKED_ON_ALLOW } from "./asked-on-allow";
 import { columnsOf, inShort } from "./columns-of";
 import { OWNER } from "./fake-clerk";
+import { forAgents } from "./for-agents";
 
 // What an agent may do, through the one function that runs tools, on a real Postgres.
 
@@ -173,7 +174,7 @@ test("nothing holds back a machine or lets in an agent that waits", () => {
 });
 
 test("a write tells what's there only to an agent that every read next to it answers at once", () => {
-  for (const { id, tools } of connectors.flatMap(partsOf)) {
+  for (const { id, tools } of forAgents.flatMap(partsOf)) {
     const connector = connectors.find((each) =>
       each.tools.some(({ name }) => name === tools[0]?.name),
     );

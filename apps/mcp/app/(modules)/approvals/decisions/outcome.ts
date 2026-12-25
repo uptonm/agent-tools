@@ -1,7 +1,7 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
 import type { Decision } from "../../../../decisions/look";
 import { lengthOf } from "../../../../server/time";
-import { wordsOf } from "./views";
+import { viewOf, wordsOf } from "./views";
 
 /** What the owner said, at the start of a sentence: "You approved". */
 export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
@@ -21,11 +21,20 @@ interface Outcome {
 /** What became of one that's over. */
 export function outcomeOf(decision: Decision): Outcome {
   const said = saidOf(decision);
-  switch (decision.status) {
-    case "done":
-      return decision.saved?.answer === "no"
-        ? { text: `${said}.`, tone: "neutral", short: said }
-        : { text: `${said}, and it's done.`, tone: "success", short: said };
+  const { status, saved, ending } = decision;
+  switch (status) {
+    case "done": {
+      // Nothing came of a no, nor of an answer that only tells the agent something.
+      const isPlain =
+        saved?.answer === "no" || Boolean(viewOf(decision.kind).onlyTells);
+      const plain = isPlain ? `${said}.` : `${said}, and it's done.`;
+      return {
+        // It says what's true instead: a pull request isn't the end of it.
+        text: ending ? `${said}. ${ending.line}.` : plain,
+        tone: isPlain ? "neutral" : "success",
+        short: said,
+      };
+    }
     case "dropped":
       return {
         text: "You dropped this. Your answer isn't tried again, and what a try has already done stays.",

@@ -111,8 +111,9 @@ export const installed: Way = {
     const { service, label } = connector;
     // Or the page would pick it up again.
     await forgetPending(service);
-    await removeConnection(userId, service);
+    const empty = await removeConnection(userId, service);
     return {
+      empty,
       text: `${label} is disconnected here. The app is still installed on ${label}, until you remove it there.`,
       link: appOf(connector).managePage,
     };

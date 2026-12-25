@@ -33,6 +33,9 @@ const commit = (sha: string, message: string) => ({
 });
 
 /** By name. `ahead` is how many commits aren't in `main`. */
+/** The kinds of rules on each branch. A test that adds some takes them away again. */
+export const rules: Record<string, string[]> = {};
+
 export const branches: Record<
   string,
   { sha: string; message: string; ahead: number; protected?: true }
@@ -61,9 +64,10 @@ const file = (type: string, bytes: Buffer) => ({
 });
 const files: Record<string, unknown> = {
   docs: [
-    { type: "dir", name: "old", path: "docs/old", size: 0 },
+    { type: "dir", name: "old", path: "docs/old", size: 0, sha: "tree-old" },
     {
       ...{ type: "file", name: "setup.md", path: "docs/setup.md" },
+      sha: `blob-${SETUP.length}`,
       size: SETUP.length,
     },
   ],
@@ -77,7 +81,7 @@ export const workflows = [
   { id: 2, name: "CI", path: "ci.yml", state: "disabled_manually" },
 ].map((each) => ({ ...each, path: `.github/workflows/${each.path}` }));
 
-/** What only the REST API says about a pull request, by number. The last two aren't in lists. */
+/** What only the REST API says about a pull request, by number. The last three aren't in lists. */
 const REST_PRS: Record<number, object> = {
   1: {},
   2: { merged: true },
@@ -85,6 +89,7 @@ const REST_PRS: Record<number, object> = {
   4: { mergeable_state: "clean", base: "release" },
   5: { draft: true },
   6: { mergeable: false, mergeable_state: "dirty" },
+  7: {},
 };
 
 function prOf(number: number) {
@@ -97,8 +102,12 @@ function prOf(number: number) {
     title: listed?.title ?? `Pull request ${number}`,
     body: listed?.body ?? null,
     state: !listed || listed.state === "OPEN" ? "open" : "closed",
-    ...{ draft: false, merged: false, mergeable: true },
-    head: { ref: `branch-${number}`, sha: SHA(String(number)) },
+    ...{ draft: false, merged: listed?.state === "MERGED" },
+    mergeable: listed?.mergeable !== "CONFLICTING",
+    head: {
+      ref: `branch-${number}`,
+      sha: listed?.headRefOid ?? SHA(String(number)),
+    },
     base: { ref: base, sha: SHA("a") },
     ...{ commits: 2, changed_files: 3, additions: 40, deletions: 1 },
     html_url: `${REPO_URL}/pull/${number}`,
@@ -164,6 +173,17 @@ const LOOKS: Look[] = [
     /^compare\/([^/]+)\.\.\.([^/]+)$/,
     "contents",
     ([base = "", head = ""]) => {
+      // GitHub lists 300 files, and doesn't say that there are more.
+      const listed = data.changed[head]?.slice(0, 300);
+      if (listed) return json({ ahead_by: 1, files: listed });
+      // The other way round: what the main branch has and that commit doesn't. It lists 100 of them.
+      if (data.changed[base]) {
+        const { since } = data.main;
+        const commits = since.slice(0, 100).map((parents) => ({
+          parents: Array.from({ length: parents }, () => ({ sha: SHA("a") })),
+        }));
+        return json({ total_commits: since.length, commits });
+      }
       const found = Object.entries(branches).find(
         ([name, { sha }]) => name === head || sha === head,
       );
@@ -189,6 +209,12 @@ const LOOKS: Look[] = [
         },
       );
     },
+  ],
+  // GitHub lists them all, also those that let the App past.
+  [
+    /^rules\/branches\/([^/]+)$/,
+    "metadata",
+    ([name = ""]) => json((rules[name] ?? []).map((type) => ({ type }))),
   ],
   [
     /^contents\/(.+)$/,
@@ -389,8 +415,11 @@ const SENDS: Send[] = [
     z.strictObject({
       sha: text,
       merge_method: z.enum(["merge", "squash", "rebase"]),
+      commit_title: text.optional(),
+      commit_message: z.string().optional(),
     }),
     ([id], { sha, merge_method }) => {
+      if (data.main.refuses) return refuse(405, data.main.refuses);
       if (sha !== prOf(Number(id))?.head.sha) {
         return refuse(409, "Head branch was modified. Review and try again.");
       }

@@ -1,7 +1,12 @@
 import { z } from "zod";
 import type { GithubClient } from "../client";
 import { type ItemRef, nameOf } from "../refs";
-import { CHECK_FIELDS, checkSchema, summarizeChecks } from "./checks";
+import {
+  CHECK_FIELDS,
+  type checkSchema,
+  rollupSchema,
+  summarizeChecks,
+} from "./checks";
 
 /** 100 checks each. */
 const MAX_PAGES = 10;
@@ -24,18 +29,7 @@ const GET_PR_CHECKS = `
 const checksSchema = z.object({
   repository: z.object({
     pullRequest: z.object({
-      // Null when the PR has no checks at all.
-      statusCheckRollup: z
-        .object({
-          contexts: z.object({
-            nodes: z.array(checkSchema),
-            pageInfo: z.object({
-              hasNextPage: z.boolean(),
-              endCursor: z.string().nullable(),
-            }),
-          }),
-        })
-        .nullable(),
+      statusCheckRollup: rollupSchema,
     }),
   }),
 });

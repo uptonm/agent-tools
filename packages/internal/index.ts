@@ -50,6 +50,7 @@ export {
   AppBlocked,
   AppRefused,
   describeError,
+  NotSure,
   type Question,
   type QuestionChoice,
   ServiceAsks,

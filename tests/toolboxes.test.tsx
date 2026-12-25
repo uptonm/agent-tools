@@ -27,6 +27,7 @@ import { columnsOf, inShort } from "./columns-of";
 import { addAgent, requestIn } from "./discord-agent";
 import { OWNER } from "./fake-clerk";
 import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
+import { forAgents } from "./for-agents";
 import {
   ADD,
   DELETE,
@@ -37,9 +38,9 @@ import {
 } from "./invented-toolbox";
 import { callAs, connectAs } from "./mcp-caller";
 
-// A part of Agent Tools itself that has tools, without being a connector. The
-// site has none yet, so this puts an invented one into its list, in this
-// process and on a real Postgres. Everything else is the site's own code: who
+// A part of Agent Tools itself that has tools, without being a connector.
+// This puts an invented one into the site's list, next to its real ones, in
+// this process and on a real Postgres. Everything else is the site's own code: who
 // may call what, Approvals, Activity, MCP, the CLI's list and the pages.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
@@ -319,10 +320,13 @@ function problemsIn(list: readonly OwnToolbox[]): string[] {
   });
 }
 
-test("the site has no part of its own with tools yet, and its list is as before", () => {
-  // The first real part takes this line out. The rest holds for it as it is.
-  expect(real.own).toEqual([]);
-  expect(real.all).toEqual([...connectors, ...real.own]);
+test("the site's own parts keep the rules, and its list is the connectors and then them", () => {
+  expect(real.own.map(({ service }) => service)).toEqual([
+    "messages",
+    "tasks",
+    "specs",
+  ]);
+  expect(real.all).toEqual([...forAgents, ...real.own]);
   expect(problemsIn(real.own)).toEqual([]);
 });
 

@@ -1,0 +1,350 @@
+import { NotSure } from "@agent-tools/internal";
+import { readPause } from "../db/pause";
+import {
+  approvals,
+  approve,
+  changeRun,
+  endedRuns,
+  findRun,
+  type Picked,
+  readSettings,
+  type Stops,
+  takeBack,
+  wrongsOf,
+} from "../db/queue";
+import {
+  type Asked,
+  type DecisionKind,
+  NotAgain,
+  NotNow,
+} from "../decisions/kind";
+import { workersOf } from "../workers";
+import { listIssues, type PlanIssue } from "./linear";
+import { lookSoon } from "./look";
+import { end, MOST_TRIES, ownersMerge } from "./runs";
+import {
+  couldStart,
+  NEVER,
+  NEVER_MAIN,
+  stamp,
+  taskOf,
+  versionOf,
+} from "./text";
+
+// What the queue puts in front of the owner. No tool answers any of them: only
+// the page does, with the owner's own sign-in.
+
+const changedSince = (what: string) =>
+  new NotAgain(
+    `${what} has changed since you looked. Look at it once more.`,
+    "ours",
+  );
+
+/** What the owner sees of a plan before they start it. */
+export interface PlanToStart {
+  /** The project's name as the owner picked it. */
+  readonly plan: string;
+  readonly repo: string;
+  /** How many workers run at once. */
+  readonly workers: number;
+  /** Each task with its exact text: the yes counts for these words, and for no others. */
+  readonly tasks: readonly {
+    readonly task: string;
+    readonly title: string;
+    readonly text: string;
+    /** The tasks that have to be done first. */
+    readonly after: readonly string[];
+  }[];
+}
+
+/** The tasks of a plan that could start, and don't have the owner's yes for the text that they have now. */
+export async function waitingIn(
+  userId: string,
+  { id }: Pick<Picked, "id">,
+): Promise<PlanIssue[]> {
+  const yeses = await approvals(userId);
+  return (await listIssues(userId, [id])).filter(
+    (issue) =>
+      couldStart(issue) && yeses.get(issue.id)?.version !== versionOf(issue),
+  );
+}
+
+/** The plan as it stands, or undefined once nothing of it waits for a yes. */
+async function planOf({ userId, about }: Pick<Asked, "userId" | "about">) {
+  const { projects, workers } = await readSettings(userId);
+  const picked = projects.find(({ id }) => id === about);
+  if (!picked) return undefined;
+  const waiting = await waitingIn(userId, picked);
+  if (waiting.length === 0) return undefined;
+  const { name, repo } = picked;
+  const version = stamp(about, name, repo, workers, waiting.map(versionOf));
+  return { picked, workers, waiting, version };
+}
+
+/**
+ * "Start this plan?" One yes is for every task of it, each with the text that
+ * was shown. A text that changes while it waits makes it another question.
+ */
+export const startPlan: DecisionKind<PlanToStart> = {
+  async show(asked) {
+    const now = await planOf(asked);
+    if (!now) return undefined;
+    const { picked, workers, waiting, version } = now;
+    const tasks = waiting.map((issue) => ({
+      ...{ task: issue.identifier, title: issue.title },
+      ...{ text: issue.description, after: issue.waitsFor },
+    }));
+    const details = { plan: picked.name, repo: picked.repo, workers, tasks };
+    // The project's name is Linear's, so it's in the details and not here.
+    return { title: "Start this plan?", line: "Plan", version, details };
+  },
+
+  async yes(asked) {
+    const now = await planOf(asked);
+    // Nothing waits any more: this yes was saved before.
+    if (!now) return undefined;
+    if (now.version !== asked.version)
+      throw changedSince("A task of this plan");
+    const texts = now.waiting.map((issue) => ({
+      ...{ issueId: issue.id, version: versionOf(issue) },
+      plan: now.picked.id,
+    }));
+    await approve(asked.userId, texts, new Date());
+    lookSoon(asked.userId);
+    return undefined;
+  },
+
+  // The tasks go on waiting, and anybody can ask again.
+  no: async () => undefined,
+};
+
+/** What the owner sees of a run that needs them: which task, and what each worker said. */
+export interface RunWords {
+  readonly task: string;
+  /** In the order of the tries. The words are the worker's, and nobody approved them. */
+  readonly tries: readonly { readonly model: string; readonly words: string }[];
+}
+
+/**
+ * A worker that waits for the owner: it asked, or it ended without a report.
+ * The answer is the owner's own sentence, and it only goes to the run that's
+ * named here, by the ID in our own row.
+ */
+export const runAsks: DecisionKind<RunWords> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    if (run?.state !== "asks") return undefined;
+    return {
+      title: `${run.task} waits for your answer`,
+      line: "Task",
+      version: stamp(run.id, run.question ?? ""),
+      details: {
+        task: run.task,
+        tries: [{ model: run.model, words: run.question ?? "" }],
+      },
+    };
+  },
+
+  async no({ userId, about, version }, wrote) {
+    const run = await findRun(userId, about);
+    // Answered before, or over.
+    if (run?.state !== "asks" || !run.workerRun) return undefined;
+    if (version !== stamp(run.id, run.question ?? ""))
+      throw changedSince("What it asks");
+    if (await readPause(userId)) {
+      throw new NotNow(
+        "Your agents are paused. The worker gets your answer once they go on.",
+      );
+    }
+    const now = new Date();
+    const going = { state: "works", heardAt: now, toldAt: null } as const;
+    const answer = wrote?.trim() ?? "";
+    if (!(await changeRun(run, ["asks"], { ...going, answer }))) {
+      return undefined;
+    }
+    const text = answer
+      ? `The owner answered:\n\n${answer}`
+      : "The owner read this and wrote no answer. Go on as you think best, or report that it can't be done.";
+    try {
+      const never = run.reads ? NEVER : NEVER_MAIN;
+      await workersOf(userId).write(run.workerRun, `${text}\n\n${never}`);
+    } catch (error) {
+      // Nobody knows whether it arrived, and twice would arrive twice. The next look sees how the worker is doing.
+      if (!(error instanceof NotSure)) {
+        await changeRun(run, ["works"], { state: "asks" });
+        throw error;
+      }
+    }
+    // It has a worker again, so the net looks at it.
+    lookSoon(userId);
+    return undefined;
+  },
+};
+
+/** The tries that failed since the owner's last yes, the first one first. Undefined when they're fewer than two. */
+async function failedOf({ userId, about }: Pick<Asked, "userId" | "about">) {
+  const yes = (await approvals(userId)).get(about);
+  if (!yes) return undefined;
+  const tries = (await endedRuns(userId, about))
+    .filter(
+      ({ state, endedAt }) =>
+        state === "failed" && endedAt !== null && endedAt >= yes.approvedAt,
+    )
+    .toReversed();
+  if (tries.length < MOST_TRIES) return undefined;
+  const version = stamp(
+    about,
+    tries.map(({ id }) => id),
+  );
+  return { yes, tries, version };
+}
+
+/**
+ * A task that was tried twice and isn't done. Yes gives it two new tries. No
+ * takes the owner's yes away, so it only starts again with a new one.
+ */
+export const failedTwice: DecisionKind<RunWords> = {
+  async show(asked) {
+    const now = await failedOf(asked);
+    const task = now?.tries[0]?.task;
+    if (!now || task === undefined) return undefined;
+    return {
+      title: `${task} failed twice`,
+      line: "Task",
+      version: now.version,
+      details: {
+        task,
+        tries: now.tries.map(({ model, report }) => ({
+          ...{ model, words: report ?? "" },
+        })),
+      },
+    };
+  },
+
+  async yes(asked) {
+    const now = await failedOf(asked);
+    // Nothing left to decide: it was answered before.
+    if (!now) return undefined;
+    if (now.version !== asked.version) throw changedSince("The task");
+    const { version, plan, addedByRunId } = now.yes;
+    const text = { issueId: asked.about, version, plan };
+    // After every try so far, also in the same millisecond: none of them counts for the new ones.
+    const last = now.tries.at(-1)?.endedAt?.getTime() ?? 0;
+    const at = new Date(Math.max(Date.now(), last + 1));
+    await approve(asked.userId, [text], at, addedByRunId);
+    lookSoon(asked.userId);
+    return undefined;
+  },
+
+  async no(asked) {
+    if (await failedOf(asked)) await takeBack(asked.userId, asked.about);
+    return undefined;
+  },
+};
+
+/**
+ * Two readers found something wrong with a run's pull request, and these are
+ * their words. The owner's sentence goes to the author like an answer to its
+ * own question. After that, two more readers may find something.
+ */
+export const readTwice: DecisionKind<RunWords> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    if (run?.state !== "asks") return undefined;
+    const wrongs = (await wrongsOf(run)).slice(-MOST_TRIES);
+    const tries = wrongs.map(({ model, report: words = "" }) => ({
+      ...{ model, words },
+    }));
+    return {
+      title: `${run.task} was read twice and isn't right`,
+      line: "Task",
+      version: stamp(run.id, run.question ?? ""),
+      details: { task: run.task, tries },
+    };
+  },
+
+  no: runAsks.no,
+};
+
+/** What the owner sees of a merge that keeps its plan paused: which one, and what became of it. */
+export type PausedPlan = { readonly why: Stops } & Readonly<
+  Record<"task" | "pullRequest", string>
+>;
+
+/**
+ * The main branch's checks failed after the queue's merge. Nothing of that
+ * plan starts or is merged until the owner says to go on, whether the merge
+ * was taken back or not.
+ */
+export const planPaused: DecisionKind<PausedPlan> = {
+  async show({ userId, about }) {
+    const {
+      task,
+      pullRequest,
+      stops: why,
+      wentOnAt,
+    } = (await findRun(userId, about)) ?? {};
+    if (!task || !pullRequest || !why || wentOnAt) return undefined;
+    return {
+      title: `${task}: the checks failed after its merge`,
+      line: "Plan",
+      version: stamp(about, why),
+      details: { task, pullRequest, why },
+    };
+  },
+
+  async yes({ userId, about }) {
+    const run = await findRun(userId, about);
+    // Only once its run is over: until then, the next look still needs the note, and asks again.
+    if (run?.stops && run.endedAt) {
+      await changeRun(run, [run.state], { wentOnAt: new Date() });
+    }
+    lookSoon(userId);
+    return undefined;
+  },
+};
+
+/** What the owner sees of a pull request that only they merge. */
+export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
+  /** With a task that a worker added: its text, which the owner reads here for the first time. A worker's words. */
+  readonly added?: string;
+};
+
+/**
+ * A pull request that changes what decides over the repo's checks and its
+ * deploy, or one for a task that a worker added. A reader found it fine and
+ * its checks passed, and the queue never merges it. The owner's yes is their
+ * own merge on GitHub, which the next look finds. No ends the run: the task
+ * only starts again with a new yes.
+ */
+export const mergeYourself: DecisionKind<ToMerge> = {
+  async show({ userId, about }) {
+    const run = await findRun(userId, about);
+    const { task, pullRequest, commit = null } = run ?? {};
+    const waits =
+      run?.state === "merging" && run.lastWords === ownersMerge(commit);
+    if (!waits || !task || !pullRequest) return undefined;
+    return {
+      title: `${task}: only you can merge it`,
+      line: "Task",
+      version: stamp(about, commit),
+      details: {
+        ...{ task, pullRequest },
+        ...(run.addedBy && { added: taskOf(run) }),
+      },
+    };
+  },
+
+  async no({ userId, about, version }) {
+    const run = await findRun(userId, about);
+    // Merged or moved on meanwhile.
+    if (run?.state !== "merging") return undefined;
+    if (run.lastWords !== ownersMerge(run.commit)) return undefined;
+    if (version !== stamp(about, run.commit))
+      throw changedSince("The pull request");
+    await takeBack(userId, run.issueId);
+    await end(run, "stopped", new Date());
+    lookSoon(userId);
+    return undefined;
+  },
+};

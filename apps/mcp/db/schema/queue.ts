@@ -1,0 +1,160 @@
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  json,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { time } from "./time";
+
+/** A Linear project that the owner picked: the queue only takes tasks from these. */
+export interface Picked {
+  /** Linear's ID of the project. */
+  readonly id: string;
+  /** Its name when they picked it. Workers get this one, and never Linear's current one. */
+  readonly name: string;
+  /** Where its workers start, such as `github.com/acme/web`. */
+  readonly repo: string;
+}
+
+/** What the owner set for the queue. One row each. */
+export const queueSettings = pgTable("queue_settings", {
+  userId: text("user_id").primaryKey(),
+  /** How many workers run at once. The rest waits in line. */
+  workers: integer("workers").notNull(),
+  /** The models' IDs, in the order that they're tried in. */
+  models: json("models").$type<readonly string[]>().notNull(),
+  projects: json("projects").$type<readonly Picked[]>().notNull(),
+  /** When they were told that the queue runs low. Emptied once there's work again. */
+  toldLowAt: time("told_low_at"),
+  /** Since when nothing more can start by itself: the queue is low, or has no model. The net doesn't look then. */
+  restsSince: time("rests_since"),
+});
+
+/**
+ * The owner's yes to a task, for the exact text that it had. A task starts
+ * only while Linear still has that text, whoever changed it since.
+ */
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull(),
+    /** Linear's own ID of the issue. */
+    issueId: text("issue_id").notNull(),
+    /** Says which text the yes is for. `queue/text.ts` makes it. */
+    version: text("version").notNull(),
+    /** Linear's ID of the project that it was in. In another one, the yes doesn't count. */
+    plan: text("plan").notNull(),
+    approvedAt: time("approved_at").notNull(),
+    /** The run whose worker added it, inside its own plan. Null when the owner said yes themselves. */
+    addedByRunId: uuid("added_by_run_id"),
+  },
+  (table) => [uniqueIndex().on(table.userId, table.issueId)],
+);
+
+/**
+ * `waits` until its worker is known to run. The others up to `reverting` have
+ * no worker: `asks` waits for the owner's answer, `read` for a second reader,
+ * `merging` for the checks of the commit that the reader found fine, and
+ * `merged` for the checks of the main branch after the queue's merge.
+ * `landing` is noted before GitHub is asked to merge, and `reverting` before
+ * it's asked to take that merge back: the one look that noted it asks, and no
+ * other ever does. From `landing` on, a run is the queue's to finish, and no
+ * Stop ends it.
+ */
+export type RunState =
+  | ("waits" | "works" | "asks" | "read" | "merging")
+  | ("landing" | "merged" | "reverting")
+  | ("done" | "failed" | "stopped");
+
+/**
+ * What became of a run's merge, which keeps its plan paused until the owner
+ * says to go on. The main branch's checks failed after it, and the queue took it back, or didn't:
+ * they hadn't passed before it, something was merged after it, they couldn't
+ * be run again, it touches `.github`, so only the owner takes it back, or
+ * GitHub couldn't make the revert. Or nobody knows, because the look that
+ * asked for the revert never noted its end.
+ */
+export type Stops =
+  | ("taken back" | "red before" | "merged after" | "not run again")
+  | ("only yours" | "no revert" | "not known");
+
+/** One try of one worker at one task, or one read of that try's pull request. */
+export const runs = pgTable(
+  "runs",
+  {
+    /** Also what the worker is started with, and what it reports with. */
+    id: uuid("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    issueId: text("issue_id").notNull(),
+    /** Linear's name for the issue, such as ENG-12. */
+    task: text("task").notNull(),
+    plan: text("plan").notNull(),
+    /** Which try of the task this is, from 1. */
+    attempt: integer("attempt").notNull(),
+    model: text("model").notNull(),
+    /** What the runner calls it. Only this table says it: never a caller, a page or an address. */
+    workerRun: text("worker_run"),
+    state: text("state").$type<RunState>().notNull(),
+    /** The text that the owner said yes to, as the worker got it. */
+    encryptedText: text("encrypted_text").notNull(),
+    version: text("version").notNull(),
+    /** What the worker asked the owner last, or said last when it ended without a report. An agent's words. */
+    encryptedQuestion: text("encrypted_question"),
+    /** The owner's own sentence to that. */
+    encryptedAnswer: text("encrypted_answer"),
+    /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
+    encryptedReport: text("encrypted_report"),
+    pullRequest: text("pull_request"),
+    /** With a second reader: the run whose pull request it reads. Null for the task's own worker. */
+    reads: uuid("reads"),
+    /**
+     * The run whose worker added this task, when the owner never said yes to
+     * its text themselves. Noted at the start: by the merge, that yes can be
+     * gone or replaced. The queue doesn't merge such a task by itself.
+     */
+    addedBy: uuid("added_by"),
+    /**
+     * The queue's own note, from GitHub and never from a worker. A reader's:
+     * the head that it was started on. Its "fine" counts for that one only.
+     * While `merging`: that same commit, and the merge names it. While
+     * `merged`: the commit that the merge made on the main branch.
+     */
+    commit: text("commit"),
+    /** What became of its merge, when the main branch's checks failed after it. It stays, for the next try of the task. */
+    stops: text("stops").$type<Stops>(),
+    /** When the owner said to go on after that. Until then, its plan is paused. */
+    wentOnAt: time("went_on_at"),
+    /** With a model that ran out of usage: when it has some again. Until then, no run starts with that model. */
+    modelBackAt: time("model_back_at"),
+    /**
+     * Stands for what the worker wrote last, and when that was first seen. An
+     * hour of the same is silence. While `merging`: for GitHub's last no to
+     * the merge, and since when it waits. While `landing`, `merged` and
+     * `reverting`: when that began.
+     */
+    lastWords: text("last_words"),
+    heardAt: time("heard_at"),
+    /**
+     * When the owner was told that it's quiet, that it asks where it runs, or
+     * that its pull request has no checks. With a reader that's over: when
+     * what it found was carried out, which happens once.
+     */
+    toldAt: time("told_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    /** When Linear heard that it's started. A run without a worker yet is sent again from then on. */
+    startedAt: time("started_at"),
+    endedAt: time("ended_at"),
+  },
+  (table) => [
+    // A task has one run at a time, and that run one reader.
+    uniqueIndex("runs_open_task")
+      .on(table.userId, table.issueId, sql`(${table.reads} is not null)`)
+      .where(sql`${table.endedAt} is null`),
+    index().on(table.userId, table.endedAt),
+  ],
+);

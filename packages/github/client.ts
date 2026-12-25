@@ -1,7 +1,8 @@
 import { AppRefused, pathPart, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import { type AppCredential, createAppJwt } from "./app-jwt";
-import { describeNeeded, TO_LOOK, toLookWith } from "./permissions";
+import { atMost } from "./at-most";
+import { describeNeeded, isGranted, TO_LOOK, toLookWith } from "./permissions";
 import { nameOf, pathOf, type Repo } from "./refs";
 import {
   CHECK_FIRST,
@@ -15,15 +16,19 @@ const API = "https://api.github.com";
 const JSON_TYPE = "application/vnd.github+json";
 // For all requests of one tool call together, so the CLI's 30 seconds are never reached.
 const TIMEOUT_MS = 20_000;
+/** For all requests of one call. GitHub takes up to 100 at once from all of us. */
+const AT_ONCE = 20;
 
 /** Where GitHub keeps the logs of builds. */
 const LOG_STORAGE =
   /\.(blob\.core\.windows\.net|actions\.githubusercontent\.com)$/;
 
 /** Less than the App may do, for a token that only has one job. */
-interface TokenLimits {
+export interface TokenLimits {
   /** Left out, it's every repo that the App can see. */
   repositories?: string[];
+  /** The same by GitHub's IDs, which stay when a repo gets another name. */
+  repository_ids?: number[];
   permissions: Record<string, string>;
 }
 
@@ -147,9 +152,17 @@ export function createAppClient(
   async function createToken(id: string, limits?: TokenLimits) {
     const created = await askToken(id, limits);
     if (created) return created;
+    const { permissions } = await getInstallation(id);
     const needed = Object.entries(limits?.permissions ?? {})
       .map((pair) => pair.join("="))
+      .filter((each) => !isGranted(each, permissions))
       .join(", ");
+    if (!needed) {
+      throw new ToolError(
+        "unauthorized",
+        "GitHub gave the App no key for this repo. It may not see it any more. Its repos are at https://github.com/settings/installations.",
+      );
+    }
     throw new ToolError(
       "unauthorized",
       `The GitHub App is missing a permission: ${describeNeeded(needed)}. Add it in the App's settings on GitHub, then accept it on the installation.`,
@@ -230,6 +243,7 @@ export function createGithubClient(
 ) {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const app = createAppClient(credential, signal);
+  const inTurn = atMost(AT_ONCE);
 
   // Lives for this tool call only. GitHub ends it after an hour.
   let created: ReturnType<AppClient["createToken"]> | undefined;
@@ -249,7 +263,7 @@ export function createGithubClient(
   ): Promise<Response> {
     const { token, permissions } = await asked;
     const headers = { ...init.headers, authorization: `Bearer ${token}` };
-    const ask = () => send(path, { ...init, headers, signal });
+    const ask = () => inTurn(() => send(path, { ...init, headers, signal }));
     let response = await ask();
     // These are all reads, so when GitHub is down it's safe to try again.
     if (response.status >= 500) response = await ask();

@@ -176,6 +176,12 @@ export const makeComment = (
   };
 };
 
+/** The links on each issue, by the issue's ID. */
+export const attachments = new Map<
+  string,
+  { id: string; title: string; url: string }[]
+>();
+
 let lastNumber = 100;
 let lastId = 1000;
 export const newId = () => id(++lastId);

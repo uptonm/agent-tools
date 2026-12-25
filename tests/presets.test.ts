@@ -1,17 +1,18 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { connectors } from "@agent-tools/catalog";
-import { partsOf } from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { change, NOTHING } from "../apps/mcp/access/permissions";
+import { ownToolboxes } from "../apps/mcp/toolboxes";
 import { startInProcess } from "./app-in-process";
 import { columnsOf, inShort } from "./columns-of";
+import { EVERY_PART } from "./every-part";
 import { FAKE_KEY } from "./fake-linear";
 import { callAs } from "./mcp-caller";
 
 // Presets, and how an agent gets a copy of one. On a real Postgres.
 
-const EVERY = connectors.flatMap(partsOf).map(({ id }) => id);
+const OFF = { reads: "off", writes: "off" } as const;
+const EVERY = EVERY_PART;
 
 let database: Pool;
 let stop: () => Promise<void>;
@@ -140,6 +141,9 @@ test("an owner starts with the four, and each gives what the spec says", async (
   ]);
   for (const { permissions, newer } of presets) {
     expect([...permissions.columns.keys()]).toEqual(EVERY);
+    for (const { service } of ownToolboxes) {
+      expect(permissions.columns.get(service)).toEqual(OFF);
+    }
     expect(newer).toEqual([]);
   }
 });

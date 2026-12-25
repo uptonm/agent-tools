@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { catalog, connectors } from "@agent-tools/catalog";
+import { connectors } from "@agent-tools/catalog";
 import { seal } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { createClients, factsOn, stateOn, visible } from "./clients";
+import { EVERY_TOOL, OWN_PARTS } from "./every-part";
 import { OWNER } from "./fake-clerk";
 import { CLOUDFLARE_CLIENT } from "./fake-cloudflare-server";
 import { FAKE_DISCORD_APP } from "./fake-discord";
@@ -23,6 +24,7 @@ import {
   REMOVED_INSTALLATION,
   VERCEL_NEXT,
 } from "./fake-vercel";
+import { forAgents } from "./for-agents";
 import { type LocalStack, startLocalStack } from "./local-stack";
 
 /** This server's own app at each service: settings of the deployment, that no page asks for. */
@@ -142,7 +144,11 @@ test("a service whose app isn't set is nowhere, and can't be called by name", as
       .filter((each) => !onlyWithApp.includes(each))
       .map(({ label }) => label),
   );
-  expect(offered.size).toBe(connectors.length - onlyWithApp.length);
+  // An agent gets those that have tools, and the parts of Agent Tools itself, which need no app.
+  for (const part of OWN_PARTS) expect(offered).toContain(part);
+  expect(offered.size).toBe(
+    forAgents.length - onlyWithApp.length + OWN_PARTS.length,
+  );
 });
 
 test("with their apps set, every service is offered, and no page asks for one", async () => {
@@ -174,7 +180,7 @@ test("with their apps set, every service is offered, and no page asks for one", 
   }
   const machine = await clients.createSignedInMachine();
   const { tools } = await clients.callMcp(await machine.token(), "x", {});
-  expect(tools).toHaveLength(catalog.length);
+  expect(tools).toHaveLength(EVERY_TOOL.length);
 });
 
 test("Vercel is connected by hand until its app is set, and that token works until Connect", async () => {

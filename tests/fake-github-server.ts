@@ -13,6 +13,7 @@ import {
   LOOK_QUERIES,
   LOOKS_AROUND,
 } from "./fake-github-looks";
+import { KeptRepos } from "./fake-github-repos";
 
 /**
  * Stands in for GitHub, both the website and the API, from the App's point of
@@ -52,6 +53,7 @@ const CLI_REPO = "/repos/uptonm/agent-tools";
 
 const limitsSchema = z.strictObject({
   repositories: z.array(z.string()).optional(),
+  repository_ids: z.array(z.int()).optional(),
   permissions: z.record(z.string(), z.string()),
 });
 type TokenLimits = z.output<typeof limitsSchema>;
@@ -125,6 +127,46 @@ const QUERIES: Record<
       return pr && { repository: { pullRequest: { statusCheckRollup } } };
     },
   },
+  PullToMerge: {
+    needs: ["pull_requests"],
+    answer({ number }) {
+      const pullRequest = data.prs.find((pr) => pr.number === number);
+      const defaultBranchRef = {
+        name: "main",
+        target: { oid: data.main.head },
+      };
+      return pullRequest && { repository: { defaultBranchRef, pullRequest } };
+    },
+  },
+  CommitChecks: {
+    needs: CHECKS,
+    answer({ oid }) {
+      const { parent, checks } = data.commits[String(oid)] ?? {};
+      const nodes = checks?.map((ended, index) => ({
+        ...{ __typename: "CheckRun", name: `check ${index}` },
+        status: ended === "IN_PROGRESS" ? ended : "COMPLETED",
+        conclusion: ended === "IN_PROGRESS" ? null : ended,
+        ...{ startedAt: null, detailsUrl: null },
+        checkSuite: { workflowRun: null },
+      }));
+      const pageInfo = { hasNextPage: false, endCursor: null };
+      const object = {
+        parents: { nodes: parent ? [{ oid: parent }] : [] },
+        statusCheckRollup: nodes ? { contexts: { nodes, pageInfo } } : null,
+      };
+      return { repository: { object } };
+    },
+  },
+  RevertPull: {
+    needs: ["pull_requests", "contents"],
+    answer() {
+      const number = data.revert.makes;
+      if (number === undefined) return undefined;
+      data.revert.made++;
+      const made = { number, headRefOid: String(number).repeat(40) };
+      return { revertPullRequest: { revertPullRequest: made } };
+    },
+  },
   ListIssues: {
     needs: ["issues"],
     answer({ states, labels, limit }) {
@@ -164,11 +206,11 @@ function answerQuery(body: unknown, granted: Permissions): Response {
   const { query, variables } = querySchema.parse(body);
   const fail = (type: string) =>
     json({ data: null, errors: [{ type, message: "SECRET-DETAIL" }] });
-  const found = QUERIES[query.match(/query (\w+)/)?.[1] ?? ""];
+  const found = QUERIES[query.match(/(?:query|mutation) (\w+)/)?.[1] ?? ""];
   if (!found) throw new Error("The fake doesn't know that query.");
-  if (`${variables.owner}/${variables.name}` !== data.REPO) {
-    return fail("NOT_FOUND");
-  }
+  // A revert names its pull request by GitHub's own ID, and no repo.
+  const isElsewhere = `${variables.owner}/${variables.name}` !== data.REPO;
+  if ("owner" in variables && isElsewhere) return fail("NOT_FOUND");
   if (found.needs.some((name) => !granted[name])) return fail("FORBIDDEN");
   const answer = found.answer(variables);
   return answer ? json({ data: answer }) : fail("NOT_FOUND");
@@ -239,13 +281,20 @@ function answerRest(
     return answers("actions", () => {
       const branch = searchParams.get("branch");
       const status = searchParams.get("status");
+      const commit = searchParams.get("head_sha");
       const found = data.runs.filter(
         (run) =>
           (!branch || run.head_branch === branch) &&
+          (!commit || run.head_sha === commit) &&
           (!status || run.status === status || run.conclusion === status),
       );
-      const workflow_runs = found.slice(0, limit);
-      return json({ total_count: found.length, workflow_runs });
+      // A commit that has checks got them from a workflow run, unless a test says otherwise.
+      const { checks = [], hasNoRun } = data.commits[commit ?? ""] ?? {};
+      const [, passed] = data.runs;
+      const isMade = found.length === 0 && checks.length > 0 && !hasNoRun;
+      const all = isMade && passed ? [{ ...passed, head_sha: commit }] : found;
+      const workflow_runs = all.slice(0, limit);
+      return json({ total_count: all.length, workflow_runs });
     });
   }
   if (rest === "releases") {
@@ -287,8 +336,11 @@ export function startFakeGithub() {
   const asked: string[] = [];
   /** What each token may do. */
   const given: Permissions[] = [];
+  const repos = new KeptRepos();
   /** The repos of each token that isn't for all of them. */
   const givenFor: string[][] = [];
+  /** The same for those that have the repo's ID. */
+  const givenTo: number[][] = [];
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -404,13 +456,15 @@ export function startFakeGithub() {
             !CLI_REPO.endsWith(`/${name}`) &&
             !data.installedRepos.some((each) => each.name === name),
         );
-        if (isMore || isElsewhere) {
+        const isGone = limits?.repository_ids?.some((id) => !repos.has(id));
+        if (isMore || isElsewhere || isGone) {
           return json({ message: "SECRET-DETAIL" }, 422);
         }
         const token = `ghs_${randomBytes(20).toString("hex")}`;
         tokens.set(token, { app, ...(limits && { limits }) });
         given.push(wanted);
         if (limits?.repositories) givenFor.push(limits.repositories);
+        if (limits?.repository_ids) givenTo.push(limits.repository_ids);
         return json({ token, permissions: wanted }, 201);
       }
 
@@ -456,6 +510,8 @@ export function startFakeGithub() {
           : notFound();
       }
       const granted = limits?.permissions ?? app.permissions;
+      const kept = await repos.answer(request, granted, limits?.repository_ids);
+      if (kept) return kept;
       return pathname === "/graphql"
         ? answerQuery(await request.json(), granted)
         : answerRest(request, granted, made);
@@ -467,7 +523,10 @@ export function startFakeGithub() {
     asked,
     given,
     givenFor,
+    givenTo,
     made,
+    /** Those that keep their files. */
+    repos,
     goDown(requests: number) {
       failures = requests;
     },
