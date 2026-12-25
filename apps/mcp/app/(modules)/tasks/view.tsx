@@ -13,6 +13,7 @@ import { SelectField, TextField } from "../../../design/field";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
+import { effortOf } from "../../../queue/effort";
 import type {
   Overview,
   PlanLine,
@@ -21,6 +22,7 @@ import type {
   TaskLine,
 } from "../../../queue/overview";
 import { ago } from "../../../server/time";
+import type { WorkerModel } from "../../../workers/workers";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -35,6 +37,7 @@ export interface Presses {
   readonly pickProject: Press;
   readonly unpickProject: Press;
   readonly addModel: Press;
+  readonly setEffort: Press;
   readonly removeModel: Press;
 }
 
@@ -203,11 +206,69 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
   };
 }
 
+/** With its provider, because two of them can have a model with the same name. */
+const modelName = ({ name, provider }: WorkerModel) => `${name} (${provider})`;
+
+/** What T3 Code's own pages call them. */
+const effortName = (effort: string) =>
+  effort === "xhigh"
+    ? "Extra high"
+    : effort.charAt(0).toUpperCase() + effort.slice(1);
+
+/** One model of the order, with how hard it thinks. While nobody can say what it offers, it's only its ID. */
+function ModelRow({
+  id,
+  number,
+  model,
+  effort,
+  press,
+}: {
+  id: string;
+  number: number;
+  model: WorkerModel | undefined;
+  effort: string;
+  press: Presses;
+}) {
+  const { efforts = [] } = model ?? {};
+  const options = efforts.map((value) => ({ value, label: effortName(value) }));
+  // Then it starts with its own default, and the list shows that instead of the first one.
+  if (!efforts.includes(effort)) {
+    options.unshift({ value: "", label: "Its own default" });
+  }
+  return (
+    <div className={styles.one}>
+      <span>
+        {number}. <Name text={model ? modelName(model) : id} />
+      </span>
+      <div className={styles.presses}>
+        {efforts.length > 0 && (
+          <form action={press.setEffort} className={styles.effort}>
+            <input type="hidden" name="model" value={id} />
+            <SelectField
+              label="Effort"
+              name="effort"
+              defaultValue={efforts.includes(effort) ? effort : ""}
+              options={options}
+            />
+            <SubmitButton size="sm" working="Saving">
+              Save
+            </SubmitButton>
+          </form>
+        )}
+        <form action={press.removeModel}>
+          <input type="hidden" name="model" value={id} />
+          <SubmitButton size="sm" working="Removing">
+            Remove
+          </SubmitButton>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /** What the owner sets: how many workers, on which models in which order, and which projects with which repo. */
 function Settings({ overview, press }: { overview: Overview; press: Presses }) {
   const { settings, models, projects } = overview;
-  const nameOf = (id: string) =>
-    models?.find((model) => model.id === id)?.name ?? id;
   const moreModels = (models ?? []).filter(
     ({ id }) => !settings.models.includes(id),
   );
@@ -232,15 +293,14 @@ function Settings({ overview, press }: { overview: Overview; press: Presses }) {
         <section aria-label="Models">
           <h3>Models, in the order in which they're tried</h3>
           {settings.models.map((id, index) => (
-            <form key={id} action={press.removeModel} className={styles.one}>
-              <input type="hidden" name="model" value={id} />
-              <span>
-                {index + 1}. <Name text={nameOf(id)} />
-              </span>
-              <SubmitButton size="sm" working="Removing">
-                Remove
-              </SubmitButton>
-            </form>
+            <ModelRow
+              key={id}
+              id={id}
+              number={index + 1}
+              model={models?.find((model) => model.id === id)}
+              effort={effortOf(settings, id)}
+              press={press}
+            />
           ))}
           {settings.models.length === 0 && (
             <p className="ls-help">None yet. Nothing starts without one.</p>
@@ -255,9 +315,9 @@ function Settings({ overview, press }: { overview: Overview; press: Presses }) {
               <SelectField
                 label="Add a model"
                 name="model"
-                options={moreModels.map(({ id, name }) => ({
-                  value: id,
-                  label: name,
+                options={moreModels.map((model) => ({
+                  value: model.id,
+                  label: modelName(model),
                 }))}
               />
               <SubmitButton working="Adding">Add</SubmitButton>

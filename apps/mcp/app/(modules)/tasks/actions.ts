@@ -71,6 +71,13 @@ export async function addModel(form: FormData) {
   await press(() => set.model(userId, model, true));
 }
 
+export async function setEffort(form: FormData) {
+  const userId = await requireOwner();
+  const model = read(form, "model", id);
+  const effort = read(form, "effort", z.string().max(50));
+  await press(() => set.effort(userId, model, effort));
+}
+
 export async function removeModel(form: FormData) {
   const userId = await requireOwner();
   const model = read(form, "model", id);

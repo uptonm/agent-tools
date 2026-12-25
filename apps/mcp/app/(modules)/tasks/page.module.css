@@ -127,8 +127,26 @@
   font: var(--text-body);
 }
 
+/* What there is to press for one model. */
+.presses {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: var(--space-12);
+}
+
+.effort {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-8);
+}
+
 /* A phone has no room for the button next to the words. */
 @media (max-width: 768px) {
+  .one {
+    flex-wrap: wrap;
+  }
+
   .first {
     flex-wrap: wrap;
   }

@@ -28,6 +28,7 @@ export type { Picked, RunState, Stops };
 export interface Settings {
   readonly workers: number;
   readonly models: readonly string[];
+  readonly efforts: Readonly<Record<string, string>>;
   readonly projects: readonly Picked[];
   readonly toldLowAt: Date | null;
   readonly restsSince: Date | null;
@@ -35,7 +36,7 @@ export interface Settings {
 
 /** Until the owner sets something: two workers, and nothing to work on. */
 const START: Settings = {
-  ...{ workers: 2, models: [] },
+  ...{ workers: 2, models: [], efforts: {} },
   ...{ projects: [], toldLowAt: null, restsSince: null },
 };
 

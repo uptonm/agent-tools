@@ -185,7 +185,7 @@ test("its pages say that no agent can use it, before and after it's connected", 
   expect(after).toContain(
     "|Who may use it|Only for the queue. No agent can use it.|",
   );
-  expect(after).toContain("|boris|");
+  expect(after).toContain("|workshop|");
   expect(after).not.toContain("Last used");
   expect(after).not.toContain("Muse");
 });
@@ -242,7 +242,7 @@ test("the owner types its address in and presses Connect, and nothing at home is
   const done = await goingOn(() => app.comeBack(fake.approve(page)));
   expect(done.pathname).toBe("/connectors/t3-code");
   expect(await app.workersOf(OWNER).models()).not.toBeEmpty();
-  expect(await showOne("t3-code")).toContain("|boris|");
+  expect(await showOne("t3-code")).toContain("|workshop|");
 });
 
 test("the owner connects it, the queue gets its workers, and Disconnect ends it at T3 Code", async () => {

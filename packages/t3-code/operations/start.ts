@@ -17,6 +17,8 @@ export interface NewThread {
   readonly text: string;
   /** One of `readModels`. */
   readonly model: string;
+  /** How hard it thinks: one of the model's `effort.values`. With any other, or none, it's T3 Code's own default. */
+  readonly effort?: string;
   /** Such as `github.com/acme/web`. Left out, the thread gets a new empty folder. */
   readonly repo?: string;
 }
@@ -61,7 +63,7 @@ const startedSchema = z.object({ threadId: z.string() });
  */
 export async function startThread(
   client: T3CodeClient,
-  { requestId, text, model: id, repo }: NewThread,
+  { requestId, text, model: id, effort = "", repo }: NewThread,
 ): Promise<string> {
   const message = checkText(text);
   const mark = markOf(requestId);
@@ -78,6 +80,7 @@ export async function startThread(
   const picked = models.find((model) => model.id === id);
   if (!picked) throw noSuchModel();
   const { provider, model, level } = picked;
+  const { option, values } = picked.effort;
   // Without a branch, T3 Code takes the project's default one at its host.
   const place = repo
     ? {
@@ -89,7 +92,10 @@ export async function startThread(
     "t3_thread_launch",
     {
       ...{ title: titleOf(message, mark), message, ...place },
-      modelSelection: { instanceId: provider, model },
+      modelSelection: {
+        ...{ instanceId: provider, model },
+        ...(values.includes(effort) && { options: { [option]: effort } }),
+      },
       ...{ runtimeMode: level, interactionMode: "default" },
       clientRequestId: requestId,
     },

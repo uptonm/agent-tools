@@ -16,12 +16,20 @@ const LAUNCH = { id: "p1", name: "Launch", repo: "github.com/acme/web" };
 
 const EMPTY: Overview = {
   settings: {
-    ...{ workers: 2, models: [], projects: [] },
+    ...{ workers: 2, models: [], efforts: {}, projects: [] },
     ...{ toldLowAt: null, restsSince: null },
   },
   isPaused: false,
   plans: [],
-  models: [{ id: "big", name: "The big one" }],
+  models: [
+    {
+      ...{ id: "big", name: "The big one", provider: "Acme" },
+      efforts: ["low", "high", "xhigh"],
+    },
+    // The same name, from another one that runs it.
+    { id: "2/big", name: "The big one", provider: "Ajax", efforts: ["low"] },
+    { id: "small", name: "The small one", provider: "Acme", efforts: [] },
+  ],
   projects: [{ id: "p1", name: "Launch" }],
   runs: [],
 };
@@ -70,7 +78,7 @@ const press = async () => {};
 const PRESSES: Presses = {
   ...{ lookAtPlan: press, stop: press, setWorkers: press },
   ...{ pickProject: press, unpickProject: press },
-  ...{ addModel: press, removeModel: press },
+  ...{ addModel: press, setEffort: press, removeModel: press },
 };
 
 async function see(overview: Overview, notSaved = false) {
@@ -125,6 +133,28 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(text).toContain("&lt;b&gt;Came later&lt;/b&gt;");
   // The run's own ID is in the form, and nothing of the runner's is on the page.
   expect(html).toContain('value="00000000-0000-4000-8000-000000000001"');
+});
+
+test("each model says whose it is, and how hard it thinks", async () => {
+  const models = ["big", "2/big", "small", "gone"];
+  const withEfforts = (efforts: Record<string, string>) =>
+    see({ ...EMPTY, settings: { ...EMPTY.settings, models, efforts } });
+  const { text, html } = await withEfforts({});
+  // Two of them have one name, and the third has no choice. T3 Code doesn't have the last one any more.
+  expect(text).toContain("|1.|The big one (Acme)|Effort|Low|High|Extra high|");
+  expect(text).toContain("|2.|The big one (Ajax)|Effort|Its own default|Low|");
+  expect(text).toContain("|3.|The small one (Acme)|Remove|4.|gone|Remove|");
+  // High, until the owner picks something else.
+  const picked = /<option value="([^"]*)" selected=""/g;
+  const all = (html: string) => [...html.matchAll(picked)].map(([, is]) => is);
+  expect(all(html)).toEqual(["2", "high", ""]);
+  const { html: later } = await withEfforts({ big: "xhigh", "2/big": "low" });
+  expect(all(later)).toEqual(["2", "xhigh", "low"]);
+});
+
+test("a model that can be added says whose it is", async () => {
+  const { text } = await see(EMPTY);
+  expect(text).toContain("The big one (Acme)|The big one (Ajax)|");
 });
 
 test("paused, unreadable and not saved each say so", async () => {

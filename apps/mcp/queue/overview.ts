@@ -246,4 +246,15 @@ export const set = {
     // Without a model the queue rested, and the net didn't look.
     if (isIn) lookSoon(userId);
   },
+
+  /** How hard a model of the order thinks, from its next start on. */
+  async effort(userId: string, id: string, effort: string) {
+    const offered = await workersOf(userId).models();
+    const { models, efforts } = await readSettings(userId);
+    const model = offered.find((model) => model.id === id);
+    if (!models.includes(id) || !model?.efforts.includes(effort)) {
+      throw new ToolError("invalid_input", "That model has no such effort.");
+    }
+    await saveSettings(userId, { efforts: { ...efforts, [id]: effort } });
+  },
 };

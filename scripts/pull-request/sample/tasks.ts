@@ -52,7 +52,7 @@ const STARTED = [
 
 /** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
 export async function addTasks(place: Place) {
-  const { database, unfit } = place;
+  const { database, unfit, stack } = place;
   const { rows: tables } = await database.query(
     "select 1 from information_schema.tables where table_schema = 'public' and table_name = 'queue_settings'",
   );
@@ -70,10 +70,20 @@ export async function addTasks(place: Place) {
     { ...own, service_level: "allow" },
   ]);
   await insert(place, "agent_columns", [{ ...own, ...COLUMNS.allow }]);
+  // The same model as Claude's, from another provider.
+  const { providers } = stack.t3Code.state;
+  const models = providers[0]?.models.slice(0, 1) ?? [];
+  const other = { providerInstanceId: "cursor", displayName: "Grok Build" };
+  stack.t3Code.state.providers = [
+    ...providers,
+    { ...other, models, constraints: [] },
+  ];
   await insert(place, "queue_settings", [
     {
       ...{ user_id: OWNER, workers: 2 },
-      models: JSON.stringify([]),
+      models: JSON.stringify(
+        ["claudeAgent", "cursor"].map((id) => `${id}/claude-opus-5-6`),
+      ),
       projects: JSON.stringify([
         { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },
       ]),

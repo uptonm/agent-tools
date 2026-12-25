@@ -986,6 +986,34 @@ test("when a model is out of usage, the next one in the owner's order takes over
   expect(await runOf(gate)).toMatchObject({ state: "works", model: "small" });
 });
 
+test("a worker thinks hard, until the owner picks something else for its model", async () => {
+  const { task, author, reader } = await reported();
+  const effortIn = (run: { id: string }) =>
+    pretend.state.runs.get(`run-${run.id}`)?.job.effort;
+  // A reader too. Whether its model has that is for what runs it.
+  expect([author, reader].map(effortIn)).toEqual(["high", "high"]);
+  await app.set.effort(OWNER, "big", "xhigh");
+  const yard = issue("Sweep the yard");
+  expect(await startPlan()).toBe("done");
+  expect(effortIn(await runOf(yard))).toBe("xhigh");
+  // One that runs already goes on as it is, and the order stays.
+  expect(effortIn(await runOf(task))).toBe("high");
+  const settings = { models: ["big", "small"], efforts: { big: "xhigh" } };
+  expect(await app.readSettings(OWNER)).toMatchObject(settings);
+  // Only what a model of the order has.
+  await app.saveSettings(OWNER, { models: ["big"] });
+  for (const [model, effort] of [
+    ["big", "medium"],
+    ["big", ""],
+    ["small", "high"],
+    ["none", "high"],
+  ] as const) {
+    const saved = app.set.effort(OWNER, model, effort);
+    await expect(saved).rejects.toThrow("That model has no such effort.");
+  }
+  expect((await app.readSettings(OWNER)).efforts).toEqual({ big: "xhigh" });
+});
+
 test("silence only tells the owner, once, and nothing gets stopped", async () => {
   const gate = issue("Fix the gate");
   expect(await startPlan()).toBe("done");

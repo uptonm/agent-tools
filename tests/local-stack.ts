@@ -13,6 +13,7 @@ import {
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { LINEAR_APP } from "./fake-linear-sign-in";
 import { startFakePush } from "./fake-push-server";
+import { serveFakeT3Code } from "./fake-t3-code";
 import { freePort, startPostgres } from "./postgres";
 
 const REPO = join(import.meta.dir, "..");
@@ -26,6 +27,7 @@ const FAKES = [
   "github",
   "cloudflare-api",
   "push",
+  "t3-code-route",
 ];
 
 async function run(
@@ -94,6 +96,7 @@ export async function startLocalStack(
   const github = startFakeGithub();
   const cloudflare = startFakeCloudflareApi();
   const push = startFakePush();
+  const t3Code = serveFakeT3Code();
   const postgres = await startPostgres(folder);
   if (clock) {
     const database = new Client({ connectionString: postgres.url });
@@ -117,6 +120,7 @@ export async function startLocalStack(
     FAKE_GITHUB_URL: github.url,
     FAKE_CLOUDFLARE_URL: cloudflare.url,
     FAKE_PUSH_URL: push.url,
+    FAKE_T3_CODE_URL: t3Code.url,
     ...(clock && clockSettings(clock)),
   };
   const preloads = [join(REPO, "tests/fake-clock.ts"), ...FAKE_SERVICES];
@@ -188,6 +192,7 @@ export async function startLocalStack(
     github,
     cloudflare,
     push,
+    t3Code,
     /** The hosted app's settings, for running its scripts. */
     env,
     databaseUrl: postgres.url,
@@ -272,7 +277,9 @@ export async function startLocalStack(
       server.kill();
       await server.exited;
       await Promise.all(
-        [postgres, clerk, github, cloudflare, push].map((each) => each.stop()),
+        [postgres, clerk, github, cloudflare, push, t3Code].map((each) =>
+          each.stop(),
+        ),
       );
       rmSync(folder, { recursive: true });
     },

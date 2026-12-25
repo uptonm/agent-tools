@@ -31,6 +31,7 @@ import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
+import { effortOf } from "./effort";
 import { listIssues, type PlanIssue, putBack, start } from "./linear";
 import {
   askToGoOn,
@@ -82,7 +83,8 @@ async function send(
   if (repo === undefined || !(await mayStart(run))) return;
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
-  const job = { requestId, text, model, repo };
+  const effort = effortOf(await readSettings(userId), model);
+  const job = { requestId, text, model, effort, repo };
   const workerRun = await workers.start(job).catch(async (error) => {
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.

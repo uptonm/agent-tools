@@ -27,6 +27,11 @@ export const queueSettings = pgTable("queue_settings", {
   workers: integer("workers").notNull(),
   /** The models' IDs, in the order that they're tried in. */
   models: json("models").$type<readonly string[]>().notNull(),
+  /** How hard a model thinks, by its ID, where they picked something else than high. */
+  efforts: json("efforts")
+    .$type<Readonly<Record<string, string>>>()
+    .notNull()
+    .default({}),
   projects: json("projects").$type<readonly Picked[]>().notNull(),
   /** When they were told that the queue runs low. Emptied once there's work again. */
   toldLowAt: time("told_low_at"),

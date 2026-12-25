@@ -8,11 +8,11 @@ A worker is an agent that does one task on a machine of yours. Today T3 Code run
 
 | | |
 | --- | --- |
-| **Start** | Gives it a text, a model and a repo. It works in a copy of its own, from the default branch. The text is all that it gets |
+| **Start** | Gives it a text, a model with how hard that thinks, and a repo. It works in a copy of its own, from the default branch. The text is all that it gets |
 | **Look** | Says that it works, asks, is done, failed, was stopped, is out of usage or is gone, with its last message and a link that opens it |
 | **Write** | Reaches it in the middle of its work. One that has ended goes on, and still knows all that it did |
 | **Stop** | Ends what it's doing. You can still write to it after |
-| **Models** | Lists what a worker can run on right now |
+| **Models** | Lists what a worker can run on right now, whose each one is, and how hard it can think |
 
 - **No start makes two workers.** When the answer to one gets lost, Agent Tools sends it again with the same ID and gets the same worker.
 - **"Done" only means that it stopped by itself.** Whether the task is done is for the queue to find out.
@@ -34,6 +34,7 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.
 - **A repo needs exactly one project there.** Otherwise nothing starts, and the message says what to do.
 - **A worker's copy of the repo has no packages in it.** T3 Code skips a project's set-up command on Auto, so the queue's text tells the worker to install them itself, the way the repo says.
+- **How hard a model thinks is an option of T3 Code's,** with another name at each provider. One that a model doesn't have is left out, and it starts with T3 Code's default.
 - **Out of usage is read from T3 Code's words.** With words that are new to us, the worker counts as failed.
 - **Helpers that a worker starts by itself aren't seen,** and don't count for how many work at once.
 

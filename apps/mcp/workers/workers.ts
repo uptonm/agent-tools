@@ -27,6 +27,8 @@ export interface Job {
   readonly text: string;
   /** The ID of one of `models`. */
   readonly model: string;
+  /** How hard it thinks: one of that model's `efforts`. One that it doesn't have is left out, and it starts with its own default. */
+  readonly effort?: string;
   /** Such as `github.com/acme/web`. Without one, it starts in an empty folder. */
   readonly repo?: string;
 }
@@ -34,6 +36,10 @@ export interface Job {
 export interface WorkerModel {
   readonly id: string;
   readonly name: string;
+  /** Whose it is where it runs, such as "Claude". Two of them can have a model with the same name. */
+  readonly provider: string;
+  /** How hard it can think, from the least to the most, such as "high". Empty when there's no choice. */
+  readonly efforts: readonly string[];
 }
 
 export interface WorkerNow {
