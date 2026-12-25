@@ -134,7 +134,7 @@ Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves ea
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.
 
-To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`. An older version also doesn't know what came after it: one from before all agents could be paused lets them go on, and gives Home Connection's own sign-in every tool. Revoke that one on the Machines page first if that matters.
+To go back, open the last good one in Vercel's [deployments](https://vercel.com/mike-uptons-projects/agent-tools/deployments) and select **Instant Rollback**. It takes seconds, and that deployment still has the settings it was built with. **From then on, merges look fine and don't go live**, until a newer deployment is made live with `vercel promote`. An older version also doesn't know what came after it: one from before all agents could be paused lets them go on, and gives Home Connection's own sign-in every tool. Revoke that one on the Machines page first if that matters. One from before the switches for GitHub's repos doesn't know them, so the tools reach every repo again that the App sees. GitHub's own list still counts.
 
 ### When GitHub's minutes are used up
 

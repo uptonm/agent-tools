@@ -62,6 +62,8 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 
 Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
 
+**On a spec's page, neither button stands out** when it was changed or deleted, so that you don't accept a change by mistake. For a new spec, "Accept it" is blue.
+
 **One press accepts all that waits in a repo:** what's new, changed or deleted. It's on top of the list. In the list, each one says in how many places it changed, and opens to show them.
 
 - **It only counts for the versions that the page showed you.** If one has changed since, it still waits, and the page says so. The others are accepted.
