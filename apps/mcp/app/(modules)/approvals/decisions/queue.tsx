@@ -90,11 +90,13 @@ const WHY: Record<PausedPlan["why"], string> = {
   "taken back":
     "They failed twice, so the queue took the merge back with a revert. The task is tried again once you go on.",
   "red before":
-    "They hadn't passed on the commit before it either, so nothing was taken back.",
+    "They hadn't passed on the commit before it, or it had none, so nothing was taken back.",
   "merged after":
     "They failed twice, and something else was merged after it, so nothing was taken back.",
   "not run again":
     "The queue couldn't run them again, so nothing was taken back.",
+  "only yours":
+    "They failed twice. This pull request changes files in .github, or more files than GitHub lists, so the queue doesn't take it back either. Only you can, on GitHub.",
   "no revert":
     "They failed twice, and GitHub couldn't make the revert, mostly because of a conflict. Nothing was taken back.",
   "not known":
@@ -118,21 +120,36 @@ export function PausedDetails({ details }: { details: PausedPlan }) {
   );
 }
 
-/** A pull request that the queue never merges by itself: it changes what decides over the checks and the deploy. */
+/** A pull request that the queue never merges by itself: it changes the workflows or the rest of .github, or a worker added its task. */
 export function MergeDetails({ details }: { details: ToMerge }) {
-  const { task, pullRequest } = details;
+  const { task, pullRequest, added } = details;
   return (
     <div className={request.action}>
       <span>
         {task}: <Address text={pullRequest} />
       </span>
-      <p className={request.note}>
-        This pull request changes files in .github, which decide what the repo's
-        checks do and how it deploys, or it changes more files than GitHub
-        lists. A second reader found it fine and its checks passed, but the
-        queue never merges that by itself. If it's right, merge it on GitHub,
-        and the task goes on from there.
-      </p>
+      {added === undefined ? (
+        <p className={request.note}>
+          This pull request changes files in .github, which decide what the
+          repo's checks do and how it deploys, or it changes more files than
+          GitHub lists. A second reader found it fine and its checks passed, but
+          the queue never merges that by itself. If it's right, merge it on
+          GitHub, and the task goes on from there.
+        </p>
+      ) : (
+        <>
+          <p className={request.note}>
+            A worker added this task while it was on another one, and you
+            haven't read it yet. This is its text. A second reader found its
+            pull request fine and its checks passed, but the queue never merges
+            such a task by itself. If the task and the pull request are right,
+            merge it on GitHub, and the task goes on from there.
+          </p>
+          <div className={request.text}>
+            <Untrusted text={added} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -288,8 +288,13 @@ function answerRest(
           (!commit || run.head_sha === commit) &&
           (!status || run.status === status || run.conclusion === status),
       );
-      const workflow_runs = found.slice(0, limit);
-      return json({ total_count: found.length, workflow_runs });
+      // A commit that has checks got them from a workflow run, unless a test says otherwise.
+      const { checks = [], hasNoRun } = data.commits[commit ?? ""] ?? {};
+      const [, passed] = data.runs;
+      const isMade = found.length === 0 && checks.length > 0 && !hasNoRun;
+      const all = isMade && passed ? [{ ...passed, head_sha: commit }] : found;
+      const workflow_runs = all.slice(0, limit);
+      return json({ total_count: all.length, workflow_runs });
     });
   }
   if (rest === "releases") {
@@ -308,12 +313,9 @@ function answerRest(
   if (isDiff && rest === "pulls/2") {
     return json({ message: "SECRET-DETAIL" }, 406);
   }
-  const [, listed] = rest.match(/^pulls\/(\d+)\/files$/) ?? [];
-  const files =
-    data.changed[Number(listed)] ?? (listed === "3" ? data.files : undefined);
-  if (files) {
+  if (rest === "pulls/3/files") {
     return answers("pull_requests", () =>
-      json(files.slice((pageNumber - 1) * limit, pageNumber * limit)),
+      json(data.files.slice((pageNumber - 1) * limit, pageNumber * limit)),
     );
   }
   return (

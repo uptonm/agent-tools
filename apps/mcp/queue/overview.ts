@@ -6,6 +6,7 @@ import {
   findRun,
   listRuns,
   type Picked,
+  type Run,
   readSettings,
   saveSettings,
   takeBack,
@@ -14,14 +15,15 @@ import {
 import { workersOf } from "../workers";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, OPEN } from "./runs";
+import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
  * Where a task stands. The first six are of its run: `starts` has its place
  * and no worker yet, `asks` waits for the owner's answer, `read` for a second
  * reader, `merging` for its pull request's checks, and `merged` for the main
- * branch's. `no yes` could start, and waits for the owner's yes to the
+ * branch's. `your merge` waits for the owner to merge its pull request
+ * themselves, because it touches `.github`. `no yes` could start, and waits for the owner's yes to the
  * text that it has now. `failed twice` waits for them too: try again, or
  * leave it. `too long` can't get a yes: its text is longer than the owner's
  * page shows. `not ready` isn't the queue's: it's an idea, somebody has it,
@@ -31,7 +33,7 @@ export type Standing =
   | "starts"
   | "works"
   | "asks"
-  | ("read" | "merging" | "merged")
+  | ("read" | "merging" | "merged" | "your merge")
   | "in line"
   | "blocked"
   | "no yes"
@@ -68,20 +70,10 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
   ]);
   // A task stands where its own run does, and never where that run's reader does.
   const own = runs.filter(({ reads }) => !reads);
-  const running = new Map(own.map(({ issueId, state }) => [issueId, state]));
+  const running = new Map(own.map((run) => [run.issueId, standOf(run)]));
   const standingOf = (issue: (typeof issues)[number]): Standing => {
-    const state = running.get(issue.id);
-    if (state === "waits") return "starts";
-    // It's on the main branch until the revert is.
-    if (state === "reverting") return "merged";
-    if (
-      state &&
-      state !== "done" &&
-      state !== "failed" &&
-      state !== "stopped"
-    ) {
-      return state;
-    }
+    const stands = running.get(issue.id);
+    if (stands) return stands;
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
     if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
@@ -121,11 +113,26 @@ export const plansForAgents = async (userId: string) =>
 export interface RunLine {
   readonly id: string;
   readonly task: string;
-  readonly state: "starts" | "works" | "asks" | "read" | "merging" | "merged";
+  readonly state:
+    | ("starts" | "works" | "asks")
+    | ("read" | "merging" | "merged" | "your merge");
   /** Whether it reads another run's pull request. */
   readonly isReader: boolean;
   readonly model: string;
   readonly since: Date;
+}
+
+/** Where a run stands that isn't over, as the page says it. */
+function standOf(run: Run): RunLine["state"] | undefined {
+  const { state, lastWords, commit } = run;
+  if (state === "waits") return "starts";
+  // It's on the main branch, or about to be, until the revert is.
+  if (state === "landing" || state === "reverting") return "merged";
+  const isTheirs = state === "merging" && lastWords === ownersMerge(commit);
+  if (isTheirs) return "your merge";
+  return state === "done" || state === "failed" || state === "stopped"
+    ? undefined
+    : state;
 }
 
 /** What the Tasks page shows. Each part that couldn't be read is left out, and the rest stands. */
@@ -142,9 +149,8 @@ export async function overview(userId: string) {
   ]);
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
-    const shown = run.state === "reverting" ? "merged" : run.state;
-    const state = shown === "waits" ? "starts" : shown;
-    return state === "done" || state === "failed" || state === "stopped"
+    const state = standOf(run);
+    return state === undefined
       ? []
       : [{ id, task, state, isReader: run.reads !== null, model, since }];
   });
@@ -153,20 +159,26 @@ export async function overview(userId: string) {
 
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
+/** What Stop ends. A merge that's noted or made is the queue's to finish. */
+const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
+
 /**
  * The owner stops a run. Which worker that is, comes from our own row, and
  * never from the page. The task then only starts again with a new yes. A
- * reader's stop is the task's: its author's run ends too.
+ * reader's stop is the task's: its author's run ends too. From the note of
+ * its merge on, a run isn't stopped: it would be on the main branch with
+ * nobody watching its checks.
  */
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
+  if (!STOPPABLE.includes(run.state)) return;
   // When this fails, nobody knows. The next look sees whether it still runs.
   if (run.workerRun) await workersOf(userId).stop(run.workerRun);
   await takeBack(userId, run.issueId);
-  await end(run, "stopped", new Date(), {}, OPEN);
+  await end(run, "stopped", new Date(), {}, STOPPABLE);
   const author = run.reads && (await findRun(userId, run.reads));
-  if (author) await end(author, "stopped", new Date(), {}, OPEN);
+  if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
 }
 
 const REPO =

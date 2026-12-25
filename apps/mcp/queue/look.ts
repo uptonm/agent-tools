@@ -33,6 +33,7 @@ import { workersOf } from "../workers";
 import { listIssues, type PlanIssue, putBack, start } from "./linear";
 import {
   askToGoOn,
+  lookAtLanding,
   lookAtMain,
   lookAtMerge,
   lookAtRead,
@@ -200,7 +201,7 @@ async function begin(
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
     text: textFor(issue, picked, id, left),
-    version: yes.version,
+    ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.
   if (!(await addRun(userId, run))) return false;
@@ -303,6 +304,7 @@ export async function look(userId: string, now: Date): Promise<void> {
         listed.state === "read" && (await findRun(userId, listed.id));
       const run = read || listed;
       if (run.state === "works") await lookAtWorker(run, now);
+      if (run.state === "landing") await lookAtLanding(run, now);
       if (run.state === "merged") await lookAtMain(run, now);
       if (run.state === "reverting") await lookAtRevert(run, now);
       if (run.state === "merging" && !(await isHeld(userId, run.plan))) {

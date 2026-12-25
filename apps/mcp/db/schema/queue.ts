@@ -61,23 +61,27 @@ export const tasks = pgTable(
  * no worker: `asks` waits for the owner's answer, `read` for a second reader,
  * `merging` for the checks of the commit that the reader found fine, and
  * `merged` for the checks of the main branch after the queue's merge.
- * `reverting` is noted before GitHub is asked to take that merge back: the one
- * look that noted it asks, and no other ever does.
+ * `landing` is noted before GitHub is asked to merge, and `reverting` before
+ * it's asked to take that merge back: the one look that noted it asks, and no
+ * other ever does. From `landing` on, a run is the queue's to finish, and no
+ * Stop ends it.
  */
 export type RunState =
-  | ("waits" | "works" | "asks" | "read" | "merging" | "merged" | "reverting")
+  | ("waits" | "works" | "asks" | "read" | "merging")
+  | ("landing" | "merged" | "reverting")
   | ("done" | "failed" | "stopped");
 
 /**
  * What became of a run's merge, which keeps its plan paused until the owner
  * says to go on. The main branch's checks failed after it, and the queue took it back, or didn't:
  * they hadn't passed before it, something was merged after it, they couldn't
- * be run again, or GitHub couldn't make the revert. Or nobody knows, because
- * the look that asked for the revert never noted its end.
+ * be run again, it touches `.github`, so only the owner takes it back, or
+ * GitHub couldn't make the revert. Or nobody knows, because the look that
+ * asked for the revert never noted its end.
  */
 export type Stops =
-  | ("taken back" | "red before" | "merged after")
-  | ("not run again" | "no revert" | "not known");
+  | ("taken back" | "red before" | "merged after" | "not run again")
+  | ("only yours" | "no revert" | "not known");
 
 /** One try of one worker at one task, or one read of that try's pull request. */
 export const runs = pgTable(
@@ -109,6 +113,12 @@ export const runs = pgTable(
     /** With a second reader: the run whose pull request it reads. Null for the task's own worker. */
     reads: uuid("reads"),
     /**
+     * The run whose worker added this task, when the owner never said yes to
+     * its text themselves. Noted at the start: by the merge, that yes can be
+     * gone or replaced. The queue doesn't merge such a task by itself.
+     */
+    addedBy: uuid("added_by"),
+    /**
      * The queue's own note, from GitHub and never from a worker. A reader's:
      * the head that it was started on. Its "fine" counts for that one only.
      * While `merging`: that same commit, and the merge names it. While
@@ -124,8 +134,8 @@ export const runs = pgTable(
     /**
      * Stands for what the worker wrote last, and when that was first seen. An
      * hour of the same is silence. While `merging`: for GitHub's last no to
-     * the merge, and since when it waits. While `merged` and `reverting`:
-     * when that began.
+     * the merge, and since when it waits. While `landing`, `merged` and
+     * `reverting`: when that began.
      */
     lastWords: text("last_words"),
     heardAt: time("heard_at"),

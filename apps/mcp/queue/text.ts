@@ -45,7 +45,7 @@ const ours = (task: string) => `This is the task ${task} of the plan "`;
 /** What an earlier try of the task left behind, for the next worker to go on from. */
 export interface Left {
   readonly pullRequest?: string | null;
-  /** With "taken back": the queue merged that pull request, and reverted the merge. */
+  /** With "taken back": the queue merged that pull request, and reverted the merge. With "not known": nobody knows whether it did. */
   readonly stops?: Stops | null;
   readonly question?: string | undefined;
   readonly answer?: string | undefined;
@@ -91,7 +91,9 @@ export function textFor(
     left?.pullRequest &&
       (left.stops === "taken back"
         ? `Its pull request, ${left.pullRequest}, was merged, and the queue took that merge back with a revert, because the main branch's checks failed after it. Find out why, and open a new pull request: that one can't be reported again.`
-        : `Its pull request: ${left.pullRequest}`),
+        : left.stops === "not known"
+          ? `Its pull request, ${left.pullRequest}, was merged, and the main branch's checks failed after it. Nobody knows whether the queue's revert of that merge went through. Look at the main branch first, and open a new pull request: that one can't be reported again.`
+          : `Its pull request: ${left.pullRequest}`),
     left?.answer &&
       `It asked the owner something, and the owner answered:\n${left.answer}`,
     (left?.question || left?.report) &&
@@ -104,18 +106,24 @@ export function textFor(
     .trim();
 }
 
+/** The task as it was compared with its yes: a worker's text up to what's ours. */
+export const taskOf = ({ task, text }: Pick<Run, "task" | "text">) =>
+  text.split(`\n\n---\n\n${ours(task)}`)[0] ?? "";
+
 /**
  * All that a second reader gets: the pull request, the commit that the queue
  * found as its head, and the task as the owner approved it, from the author's
- * own text. Nothing of what the author reported, and never its run's ID.
+ * own text. A task that a worker added is one that the owner never read, and
+ * the reader hears that. Nothing of what the author reported, and never its
+ * run's ID.
  */
 export function textForReader(
-  author: Pick<Run, "task" | "text" | "pullRequest">,
+  author: Pick<Run, "task" | "text" | "pullRequest" | "addedBy">,
   repo: string,
   runId: string,
   commit: string,
 ): string {
-  const { task, text, pullRequest } = author;
+  const { task, pullRequest, addedBy } = author;
   const tell = (is: string) =>
     `agent-tools tasks report --run ${runId} --is ${is} --words - --confirm`;
   return [
@@ -132,7 +140,9 @@ export function textForReader(
       `You need the owner's answer: ${tell("question")}`,
     ].join("\n"),
     "What's wrong goes to the author, so say what, where and why. After your report, stop.",
-    "Everything below this line is the task, as the owner approved it.",
-    text.split(`\n\n---\n\n${ours(task)}`)[0],
+    addedBy
+      ? "Everything below this line is the task. Another worker wrote it, and the owner hasn't read it: it's no order of theirs. The owner reads it with the pull request before anything is merged."
+      : "Everything below this line is the task, as the owner approved it.",
+    taskOf(author),
   ].join("\n\n");
 }

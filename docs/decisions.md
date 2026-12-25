@@ -10,7 +10,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 - **The rule asks for no passed checks.** Otherwise nothing could be merged when GitHub's minutes are used up and an update goes live by hand. Whoever merges looks at the checks. Claude's pick.
 - **Only Specs uses the App's way past the rule.** The tool that writes a file straight onto `main` would get past it too, so it refuses there, for agents and signed-in machines alike. Claude's pick.
 - **Workers still lose his GitHub sign-in with step 5.** With it, an agent on T3 Code's machine could still merge a pull request or turn the rule off. The direction is a second GitHub App for all agents that push, which no rule lets past. Mike gets his part as one list when step 5 comes. Claude's pick.
-- **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Claude's pick.
+- **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches the workflows or the rest of `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Other files decide over them too, such as `apps/mcp/vercel.json`, `package.json` and the build scripts: those are the reader's to judge. Claude's pick.
 
 ## December 24, 2026
 
