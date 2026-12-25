@@ -147,11 +147,13 @@ jobs:
 
   # Vercel's build runs the migrations: see apps/mcp/vercel.json.
   deploy:
-    needs: [tested, check]
+    # The CLI first: the site and the CLI go out together, or neither does.
+    needs: [tested, check, build-cli]
     # A job that was left out counts as "skipped", and so does everything after
     # it, unless it says itself when it runs.
     if: >-
-      ${{ !cancelled() && github.event_name == 'push' && (needs.check.result == 'success'
+      ${{ !cancelled() && github.event_name == 'push' && needs['build-cli'].result == 'success'
+      && (needs.check.result == 'success'
       || (needs.check.result == 'skipped' && needs.tested.outputs.already == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
