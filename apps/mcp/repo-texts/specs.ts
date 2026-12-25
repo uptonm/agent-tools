@@ -1,7 +1,7 @@
 import { mayCallNow } from "../calls/may-call-now";
 import { readPause } from "../db/pause";
 import { type Shelf, SPECS } from "../db/repo-texts";
-import type { Suggester } from "../db/suggestions";
+import type { Rules } from "../suggestions/in-line";
 import { suggestionsFor } from "../suggestions/suggestions";
 import { repoHome } from "./home";
 import { type LookOptions, look } from "./look";
@@ -10,7 +10,7 @@ import { type PutBack, putBack } from "./save";
 import { suggestToolOn } from "./tools";
 
 /** Whether this agent has the tool that changes a spec on Allow. Only its own setting counts, and never what the agent may do at GitHub. */
-async function mayChange(userId: string, by: Suggester) {
+const mayChange: Rules["mayChange"] = async (userId, by) => {
   // Nobody knows yet who's behind a machine, so it always asks.
   if ("machineId" in by) return "asks";
   // As in `toolboxes.ts`, which can't be imported here because it loads this file.
@@ -23,7 +23,7 @@ async function mayChange(userId: string, by: Suggester) {
   const verdict = await mayCallNow({ userId, agentId }, toolbox, tool);
   if (verdict === "gone") return "gone";
   return verdict === "run" ? "allowed" : "asks";
-}
+};
 
 /** Suggested changes to the specs in every repo. */
 export const specs = suggestionsFor(
