@@ -713,7 +713,8 @@ test.each(["SIGINT", "SIGHUP"] as const)(
     let stdout = "";
     for await (const chunk of child.stdout) {
       stdout += Buffer.from(chunk).toString();
-      if (codeIn(stdout)) child.kill(signal);
+      // A closed terminal can say it more than once.
+      if (codeIn(stdout)) for (let i = 0; i < 3; i++) child.kill(signal);
     }
     expect(await child.exited).toBe(130);
     expect(await readdir(dirname(machine.loginFile))).toEqual([]);
