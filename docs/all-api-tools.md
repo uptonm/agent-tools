@@ -37,7 +37,7 @@ Counted by script on December 25, 2026, from the descriptions as they were that 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GitHub | 1,307 | 667 | 8 | 6 | 163 | 9 | 16 |
 | Vercel | 554 | 234 | 1 | 12 | 42 | 11 | 23 |
-| Cloudflare | 4,159 | 2,006 | 23 | 104 | 179 | 27 | 109 |
+| Cloudflare | 4,159 | 2,006 | 23 | 104 | 179 | 26 | 109 |
 | Discord | 250 | 107 | 0 | 0 | 10 | 3 | 5 |
 | Google, five documents | 201 | 72 | 2 | 5 | 23 | 0 | 0 |
 | Linear | 517 | 166 | 0 | 0 | 15 | 12 | 0 |
@@ -45,7 +45,7 @@ Counted by script on December 25, 2026, from the descriptions as they were that 
 | UniFi Protect | 83 | 41 | 0 | 0 | 0 | 0 | 0 |
 | Spotify | 55 | 37 | 0 | 0 | 0 | 0 | 0 |
 | Clerk | 271 | 89 | 1 | 2 | 48 | 15 | 13 |
-| **All ten** | **7,476** | **3,462** | **35** | **129** | **483** | **78** | **166** |
+| **All ten** | **7,476** | **3,462** | **35** | **129** | **483** | **77** | **166** |
 
 - **3,979 calls change something:** 1,877 POST, 653 PUT, 518 PATCH and 931 DELETE. 458 calls are marked as old.
 - **679 calls don't say what their answer holds.** So a filter that only trusts the description would miss them: see [secrets](#secrets).
@@ -155,6 +155,7 @@ Never one list of thousands. The most that a page shows is about 60 rows.
 
 - **Cut them by what somebody would be trusted with,** not by how the service sorts its docs. Mike, the same day: "we will eventually have multiple tiers of workers in terms of permission levels … splitting up sudo level auth across multiple slim scoped identities." A group should fit such a narrow identity: "DNS", "A repo's rules", "Values that a live site reads", "Who gets into a repo".
 - **What's strong gets a group of its own,** and never shares one with something harmless.
+- **A group can name careful words** for all its Writes that no rule has words for: see [the rules](#reads-writes-and-careful-words).
 - **The areas in [the research](research/connectors/) are the start:** 36 for GitHub, 31 for Cloudflare, 31 for Vercel. Cloudflare's own sorting has 618 tags, GitHub's has 51 and Vercel's 46.
 - **A group's name never changes,** because settings are saved under it. A call that moves to another group counts as changed, so it's Off there.
 - **A call without a group stops the generator.** The one who takes in an update places it.
@@ -177,26 +178,35 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 - **The verb counts only as the first word of the title.** The last part of a path also holds nouns: "List issue fields" and "Get a domain's transfer status" are Reads.
 - **`effect`:** DELETE, PUT and PATCH are `destructive`. POST is `write`, unless its title starts with a verb that replaces or removes, such as "Reset", "Revoke" or "Cancel". For GraphQL, the verb in the field's name decides.
 
-**The careful words,** one for each tool that isn't a Read, the first that fits:
+**The careful words.** Every API tool that isn't a Read has some, the first that fits:
 
-1. **Makes a key:** it isn't a GET, its answer has a field that's named like a secret, and its title or path names a key or says that one is made new: token, key, secret, credential, password, rotate, regenerate, reset. The field alone isn't enough: on GitHub, every answer that holds a repo has `temp_clone_token`.
+1. **Makes a key:** it isn't a GET, its answer has a field that's named like a secret, and its title or path names one: token, key, secret, credential, password. The field alone isn't enough: on GitHub, every answer that holds a repo has `temp_clone_token`.
 2. **Can cost money**
 3. **Changes who gets in**
 4. **Changes protection:** firewalls, rulesets, the rules of a branch.
 5. **Deletes:** every DELETE.
 6. **Sends to other people**
-7. **May go live**
+7. **May go live:** also when the title starts with "Merge", "Rerun", "Start", "Trigger", "Promote", "Roll back" or "Unpause".
+8. **Stops or turns off:** the title starts with "Cancel", "Stop", "Pause", "Disable", "Restart", "Purge" or "Disarm".
+9. **Its group's words,** when `groups.ts` gives the group some: see below.
+10. **Not checked by hand,** for every other one.
 
-Only the title and the last two fixed parts of the path are looked at. Otherwise `users/{userId}` makes every call of Gmail "Changes who gets in". A Write that fits none has no words, as with a tool made by hand. The words decide nothing.
+- **Only the title and the last two fixed parts of the path are looked at.** Otherwise `users/{userId}` makes every call of Gmail "Changes who gets in".
+- **No API tool is ever without words.** For a tool made by hand, no words mean that a person found nothing to say. Here they'd only mean that the rule found nothing, and that's not the same: see the first check.
+- **A group can have words for all its Writes.** What a call does to the world is often not in its title: "Execute port action" cuts the power, and "Patch chime settings" can mute the doorbell. Whoever cuts the groups knows it: "Others see it" for Discord's channels, "Can break a site" for the values that a live site reads, "Can take the network offline" for UniFi's devices.
+- The words decide nothing.
 
 **How it's checked:**
 
-1. **The runner holds the rule.** A tool that's a Read is sent as GET or HEAD, or it's on the printed list of POSTs. Anything else is refused before it's sent.
-2. **Our own tools are the answer key.** A script recorded which calls our 511 tools make, and each of those has an effect and careful words that a person chose. For none of them may the rule say less. That list is `ours` in `docs/research/connectors/all-tools.json`, on the branch `connector-coverage`.
-3. **The commit's text has the short lists:** every GET that became a Write, every POST that became a Read, every "Makes a key", every call that was left out and why, and how many tools got each of the careful words. For Cloudflare, the longest, that's about 23, 104 and 27 lines.
-4. **`calls.json` is in the diff,** one line for each call. A later update shows which calls came, went or changed.
-5. **On GitHub, a Read runs with a key that can only read,** as the tools made by hand do. So GitHub itself refuses a change.
-6. **For GitHub, Vercel and Cloudflare,** the reviewer checks 50 calls picked by chance against the service's own pages. A miss becomes a rule, and the generator runs again.
+1. **Our own tools are the answer key.** A script recorded which calls our 511 tools make, and each of those has an effect and careful words that a person chose. It's `ours` in `docs/research/connectors/all-tools.json`, on the branch `connector-coverage`. Two things must hold for each of those calls, and the loop fails otherwise:
+   - **The column is never weaker.** A call that our tool makes as a change is never a Read.
+   - **Where our tool has careful words, the rule has some of its own,** and not "Not checked by hand".
+2. **What that key showed on its first run:** for 97 calls the rule's words differed from ours. For 41 it had other words, such as "Deletes" where we say "Can't be undone", and that's fine. For 56 it had none: merging a pull request, pausing a project, restarting a device, arming the alarm, changing an event that others are invited to. That's why rules 7 to 10 are there. Each connector's commit brings its own misses to none, mostly with words on a group, and lists any that it leaves, with the reason.
+3. **The runner holds the column.** A tool that's a Read is sent as GET or HEAD, or it's on the printed list of POSTs. Anything else is refused before it's sent.
+4. **The commit's text has the short lists:** every GET that became a Write, every POST that became a Read, every "Makes a key", every call that was left out and why, and how many tools got each of the careful words. For Cloudflare, the longest, the first three are about 23, 104 and 26 lines.
+5. **`calls.json` is in the diff,** one line for each call. A later update shows which calls came, went or changed.
+6. **On GitHub, a Read runs with a key that can only read,** as the tools made by hand do. So GitHub itself refuses a change.
+7. **For GitHub, Vercel and Cloudflare,** the reviewer checks 50 calls picked by chance against the service's own pages. A miss becomes a rule, and the generator runs again.
 
 A wrong line can only do harm once Mike has turned its group on. Until then it's Off.
 
@@ -241,7 +251,7 @@ What Mike sees for an API tool, top to bottom. Nothing is cut: a request over th
 
 ## What must not exist
 
-Not Off: not generated. Each connector has the calls that fit in `api/never.ts`, the commit's text lists them, and the runner refuses their paths as well.
+Not Off: not generated. Each connector has the calls that fit in `api/never.ts`, the commit's text lists them, and the runner of API tools refuses their paths as well. A tool made by hand has its own client, and nothing here touches it.
 
 | What | Why | Would "Off, and never on Allow" do? |
 | --- | --- | --- |
@@ -255,7 +265,18 @@ Not Off: not generated. Each connector has the calls that fit in `api/never.ts`,
 - **For what's ours, the path often doesn't say it.** A call that deletes a Vercel project is fine, unless it's the project that Agent Tools runs in. So a connector can have `api/own.ts`, which says for a call with its values whether it's about Agent Tools itself. Such a call is refused for everybody, as `context.ownHosts()` does today.
 - **What one of our tools makes already** stands in `api/ours.json`: the method and path, and our tool's name. It's made once by script, from `ours` in `docs/research/connectors/all-tools.json` on the branch `connector-coverage`. The big list itself doesn't go to `main`.
 
-By first patterns, which each connector's commit makes exact: 40 of GitHub's calls, 28 of Cloudflare's, 8 of Discord's and 7 of Vercel's. Clerk has [a list of its own](#all-17).
+**A call that only looks stays in,** unless its title or path names a key. Its answer goes through the filter like every other. So Discord's `GET /users/@me` is a tool, and `GET /user/tokens` at Cloudflare isn't.
+
+By first patterns, which each connector's commit makes exact:
+
+| Service | Fit one of the three lines | Left out | Of those, change something |
+| --- | --- | --- | --- |
+| GitHub | 40 | 32 | 24 |
+| Cloudflare | 28 | 21 | 13 |
+| Vercel | 7 | 6 | 4 |
+| Discord | 8 | 3 | 2 |
+
+Cloudflare's are its two kinds of `/tokens` and every path with `/oauth`. His own `/user` and the identity providers of Access are in, with "Changes who gets in". Clerk has [a list of its own](#all-17).
 
 ## Rights
 
@@ -355,13 +376,13 @@ What every one of them has:
 | | Connector | Calls | Its description | What's special |
 | --- | --- | --- | --- | --- |
 | 1 | **Spotify** | 55 | OpenAPI 1.0.0, from its developer site | With the ground |
-| 2 | **Discord** | 250 | OpenAPI 10, `discord/discord-api-spec` | It has no summaries, so every title comes from the operation's name. The bot's key reaches every server that it's in, so `api/send.ts` checks each server and channel ID against the connection, as `check-channel.ts` does. Never: the bot's own application and its sign-in, 8 calls |
+| 2 | **Discord** | 250 | OpenAPI 10, `discord/discord-api-spec` | It has no summaries, so every title comes from the operation's name. The bot's key reaches every server that it's in, so `api/send.ts` checks each server and channel ID against the connection, as `check-channel.ts` does. Never: changes to the bot's own application and user, 3 calls |
 | 3 | **UniFi** | 79 | OpenAPI 11.1.65, from developer.ui.com | Local, so it needs the small runner in `serve`, and the CLI's one release. Its console may run an older version with fewer calls. `api/own.ts` refuses what cuts off the machine at home, with `ownAddresses` |
 | 4 | **UniFi Protect** | 83 | OpenAPI 7.4.119, from developer.ui.com | Local. No call has a name of its own, so names come from method and path. Its Reads show the cameras, and its groups say so |
 | 5 | **Linear** | 517 | GraphQL schema, from its SDK's public repo | The generator's second reader. A query is a Read, a mutation a Write. The tool asks for the fields of the first level, and for two levels where the first is only a wrapper. 12 mutations make a key. Never: keys for his whole workspace, and the app that Agent Tools signs in with |
 | 6 | **Google** | 201 | Five discovery documents: Gmail 79, Calendar 38, Drive 64, Docs 3, Sheets 17 | The generator's third reader. Three rows, so the groups hang under Gmail, Calendar and Drive, and Docs and Sheets go under Drive. Gmail and Drive are off as a whole in Standard, which changes nothing: API tools are Off anyway. Google's own servers for agents have no such document, so nothing comes from there |
-| 7 | **Vercel** | 554 | OpenAPI, from `openapi.vercel.sh`. It has no real version, so the day and the hash say which | `api/own.ts` refuses the project that Agent Tools runs in. Never: his own keys and the sign-in exchange, 7 calls. 42 answers have a secret, 11 calls make a key, and the value of a variable is hidden by `api/secrets.ts`. The description names no rights |
-| 8 | **GitHub** | 1,307 | OpenAPI 1.1.4, `github/rest-api-description`, and the list of rights behind GitHub's docs | Each call's key has only its own right and the repos that are on. 348 calls aren't open to an App: they're in, and GitHub's refusal says so. "A repo's rules" is a group of its own. Never: the App itself and its keys, and the keys and mail addresses of his own account, 40 calls. GraphQL's 286 changes aren't in this description, and stay by hand |
+| 7 | **Vercel** | 554 | OpenAPI, from `openapi.vercel.sh`. It has no real version, so the day and the hash say which | `api/own.ts` refuses the project that Agent Tools runs in. Never: his own keys and the sign-in exchange, 6 calls. 42 answers have a secret, 11 calls make a key, and the value of a variable is hidden by `api/secrets.ts`. The description names no rights |
+| 8 | **GitHub** | 1,307 | OpenAPI 1.1.4, `github/rest-api-description`, and the list of rights behind GitHub's docs | Each call's key has only its own right and the repos that are on. 348 calls aren't open to an App: they're in, and GitHub's refusal says so. "A repo's rules" is a group of its own. Never: changes to the App itself, its keys, and the keys and mail addresses of his own account, 32 calls. GraphQL's 286 changes aren't in this description, and stay by hand |
 | 9 | **Cloudflare** | 4,159 | OpenAPI 4.0.0, `cloudflare/api-schemas` | See below |
 | 10 | **Clerk** | 271 | OpenAPI 2026-11-18, `clerk/openapi-specs` | **Waits.** It has no connector yet, and [its own spec](https://github.com/uptonm/agent-tools/blob/clerk-connector/docs/specs/clerk.md) isn't agreed. Its list of what never becomes a tool fits 174 of the 271 by first patterns |
 | 11 | **Sonos** | 207 | None from Sonos. But every speaker serves a description of itself, and `svrooij/sonos-api-docs` has those of 18 | We write one file in OpenAPI's form from those, with the script that counted them, and the same generator does the rest. An action whose name starts with "Get" is a Read. No single model takes all 207 |
@@ -383,7 +404,7 @@ What every one of them has:
 - **The site stays fast.** Its file is 3.7 MB, 0.4 MB zipped, and reads in 4.9 ms. It's only loaded when somebody asks for a Cloudflare API tool, or opens its page.
 - **The page stays fast.** It shows about 31 groups, never 4,159 rows. A group's tools come 50 at a time, and the search runs on the server.
 - **The work is the groups:** 618 tags into about 31, by what somebody would be trusted with. "DNS", "Tunnels", "Access: who may open an address", "Buying domains" and "Money" each stand alone.
-- **The rest by rule:** 23 GETs that may change something, 104 POSTs that may only look, 27 calls that make a key, 179 answers with a secret, and 219 rights that we don't ask for.
+- **The rest by rule:** 23 GETs that may change something, 104 POSTs that may only look, 26 calls that make a key, 179 answers with a secret, and 219 rights that we don't ask for.
 - **`api/own.ts`** refuses a DNS record or a tunnel's address of Agent Tools' own hosts, with `ownHosts()`.
 
 ## Taking in an update
@@ -409,7 +430,7 @@ Not in these pull requests. Each needs Mike's yes first.
 - **Three throwaway scripts,** in the folder of the thread that wrote this, and not in the repo: one counts the calls and what's in them, one the rights, names and previews, and one runs the search.
 - **"Clearly only look"** is a GET or a GraphQL query without a changing verb in its title or in the last part of its path. That check is the stricter one that this page replaced, so the 35 are too many rather than too few.
 - **"Named like a secret"** looks at the last word of each field of an answer, at every depth, and leaves out numbers and yes-or-no values.
-- **"Made to hand out a key"** is such an answer to a call that isn't a GET, with a word for a key in its path or title.
+- **"Made to hand out a key"** is such an answer to a call that isn't a GET, with a word for a key in its path or title: token, key, secret, credential, password, PSK or passphrase.
 - **The search** ran `findTools` from `apps/mcp/calls/find-tools.ts` over the 500 tools of our connectors and all 7,476 calls as stand-in tools, with the title and the first line of the service's text.
 - **The sizes** are of those stand-ins: name, title, text, effect, method, path and flat inputs.
 - **GitHub's 271** is from the list behind its docs, for API version 2022-11-28, with the rights in [setup](setup.md). The research counted 274, by the same list on the same day. The difference wasn't looked into.
