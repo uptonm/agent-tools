@@ -236,7 +236,7 @@ function ModelRow({
     options.unshift({ value: "", label: "Its own default" });
   }
   return (
-    <div className={styles.one}>
+    <div className={`${styles.one} ${styles.model}`}>
       <span>
         {number}. <Name text={model ? modelName(model) : id} />
       </span>

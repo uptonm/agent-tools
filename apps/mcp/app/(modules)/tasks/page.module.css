@@ -127,7 +127,16 @@
   font: var(--text-body);
 }
 
-/* What there is to press for one model. */
+/* One model: its name on the line of its list and buttons, below the list's label. */
+.model {
+  align-items: flex-end;
+  margin-bottom: var(--space-12);
+}
+
+.model > span {
+  padding-bottom: var(--space-4);
+}
+
 .presses {
   display: flex;
   flex: none;
@@ -139,6 +148,11 @@
   display: flex;
   align-items: flex-end;
   gap: var(--space-8);
+}
+
+/* By itself, the list is only as wide as its arrow. */
+.effort > :not(button) {
+  width: 160px;
 }
 
 /* A phone has no room for the button next to the words. */
