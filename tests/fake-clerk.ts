@@ -81,7 +81,8 @@ export function startFakeClerk(
   const newKeys = () => generateKeyPairSync("rsa", { modulusLength: 2048 });
   const { publicKey, privateKey } = newKeys();
   const strangerKey = newKeys().privateKey;
-  let isDown = false;
+  /** How many more answers it gives before it's down. */
+  let answersLeft = Number.POSITIVE_INFINITY;
   const opaqueTokens = new Map<
     string,
     {
@@ -239,7 +240,8 @@ export function startFakeClerk(
         wrongKeys++;
         return reply({ errors: [{ code: "clerk_key_invalid" }] }, 401);
       }
-      if (isDown) return reply({ errors: [] }, 500);
+      if (answersLeft <= 0) return reply({ errors: [] }, 500);
+      answersLeft--;
       const { pathname, searchParams } = new URL(request.url);
       if (pathname === "/v1/oauth_applications") {
         return reply(agents.listClients(searchParams));
@@ -297,8 +299,8 @@ export function startFakeClerk(
     sessionCookies,
     agents,
     /** Makes Clerk's API fail, or work again. */
-    setDown(value: boolean) {
-      isDown = value;
+    setDown(value: boolean, afterAnswers = 0) {
+      answersLeft = value ? afterAnswers : Number.POSITIVE_INFINITY;
     },
     async stop() {
       await Promise.all([clerk.stop(true), backend.stop(true)]);

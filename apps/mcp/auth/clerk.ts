@@ -142,11 +142,13 @@ export interface AgentToken {
 }
 
 /** Clerk couldn't say, which is no reason to make an agent throw its sign-in away. */
+export class NoAnswerFromClerk extends Error {}
+
 function checkAnswered(reason: string | null, message: string): void {
   const isDown =
     ["unexpected-error", "jwk-remote-failed-to-load"].includes(reason ?? "") ||
     /^(Error loading Clerk JWKS|fetch failed)/.test(message);
-  if (isDown) throw new Error(`Clerk can't check tokens now. ${message}`);
+  if (isDown) throw new NoAnswerFromClerk(message);
 }
 
 /** Clerk's client ID, if the token is valid and the owner gave it to an agent. */
@@ -184,8 +186,13 @@ function claimsOf(token: string): { aud?: unknown } | undefined {
 async function isPassedOn(token: string): Promise<boolean> {
   const claims = claimsOf(token);
   if (claims) return isMarked(claims);
-  const clerk = await clerkClient();
-  return Boolean((await clerk.idPOAuthAccessToken.verify(token)).act);
+  const { idPOAuthAccessToken } = await clerkClient();
+  try {
+    return Boolean((await idPOAuthAccessToken.verify(token)).act);
+  } catch (error) {
+    // It was valid a moment ago. If it isn't any more, the next try says so.
+    throw new NoAnswerFromClerk("Who uses this token?", { cause: error });
+  }
 }
 
 /** The agent's token in a request. Undefined for one that's invalid, somebody else's, passed on, or the CLI's. */
