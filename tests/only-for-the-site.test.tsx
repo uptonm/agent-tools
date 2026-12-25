@@ -169,6 +169,7 @@ test("its pages say that no agent can use it, before and after it's connected", 
   );
   expect(before).not.toContain("What agents can do");
   expect(before).toContain("Pick Auto.");
+  expect(before).toContain("a worker could merge too");
   expect(before).toContain("without asking you");
 
   await app.connectT3Code(fake.signIn());
