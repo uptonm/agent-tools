@@ -64,7 +64,7 @@ interface Launch {
   title: string;
   message: string;
   clientRequestId: string;
-  modelSelection: { instanceId: string; model: string; options: object[] };
+  modelSelection: { instanceId: string; model: string; options?: unknown };
   runtimeMode: Level;
   projectId?: string;
   scratch?: boolean;
@@ -73,6 +73,29 @@ interface Launch {
 }
 
 const SCRATCH = "scratch-project";
+
+interface KnownModel {
+  id: string;
+  options?: { id: string; values: (string | boolean)[] }[];
+}
+
+/**
+ * mcp/OrchestratorMcpService.ts, `validateModelOptions`. The real one also takes
+ * a list. This one doesn't, because T3 Code only announces an object.
+ */
+function wrongOptions({ options = [] }: KnownModel, asked: unknown): string[] {
+  if (Array.isArray(asked)) return ["That's a list, and not an object."];
+  return Object.entries(asked ?? {}).flatMap(([id, value]) => {
+    const known = options.find((option) => option.id === id);
+    if (!known) {
+      const names = options.map((option) => option.id).join(", ");
+      return `Unknown option ${id}; supported options: ${names || "none"}.`;
+    }
+    return known.values.includes(value)
+      ? []
+      : `Option ${id} must be one of: ${known.values.join(", ")}.`;
+  });
+}
 
 /** mcp/toolkits/project/handlers.ts, `launchesThread`, in the order that it checks. */
 const launch = changes((input, caller) => {
@@ -134,10 +157,18 @@ const launch = changes((input, caller) => {
       `Provider ${instanceId} does not offer runtime mode ${asked.runtimeMode}, so it would run as approval-required. Use one of: ${runtimeModes.join(", ")}.`,
     );
   }
-  if (!provider.models.some((known) => known.id === model)) {
+  const known = provider.models.find(({ id }) => id === model);
+  if (!known) {
     return refuse(
       "model_unavailable",
-      `Model ${model} is not advertised by provider ${instanceId}. Advertised: ${provider.models.map((known) => known.id).join(", ")}.`,
+      `Model ${model} is not advertised by provider ${instanceId}. Advertised: ${provider.models.map(({ id }) => id).join(", ")}.`,
+    );
+  }
+  const wrong = wrongOptions(known, asked.modelSelection.options);
+  if (wrong.length > 0) {
+    return refuse(
+      "invalid_request",
+      `Model ${model} on provider ${instanceId} rejected options: ${wrong.join(" ")}`,
     );
   }
   const thread: FakeThread = {

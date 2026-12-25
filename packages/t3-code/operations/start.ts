@@ -91,6 +91,9 @@ export async function startThread(
   { requestId, title, text, choice, project, result }: NewThread,
 ): Promise<StartedThread> {
   const { provider, model, options, level } = choice;
+  // Without a branch, T3 Code takes the project's default one at its host, as
+  // the project's folder knows it. A folder that never heard of it, such as one
+  // that wasn't cloned, gives the branch that's checked out there.
   const strategy = project?.ownCopy
     ? { type: "worktree", startFromOrigin: true }
     : { type: "root" };
@@ -99,7 +102,14 @@ export async function startThread(
     {
       title: short(title.replace(/\s+/g, " ").trim()),
       message: checkText(text),
-      modelSelection: { instanceId: provider, model, options },
+      modelSelection: {
+        ...{ instanceId: provider, model },
+        // The form that T3 Code announces. It takes a list as well today, and
+        // says so nowhere.
+        options: Object.fromEntries(
+          options.map(({ id, value }) => [id, value]),
+        ),
+      },
       runtimeMode: level,
       interactionMode: "default",
       clientRequestId: requestId,

@@ -50,7 +50,10 @@ const START: NewThread = {
   choice: {
     provider: "claudeAgent",
     model: "claude-opus-5-6",
-    options: [{ id: "effort", value: "high" }],
+    options: [
+      { id: "effort", value: "high" },
+      { id: "fastMode", value: true },
+    ],
     level: "auto",
   },
 };
@@ -98,7 +101,7 @@ test("starts a thread with exactly the text and the choice", async () => {
         modelSelection: {
           instanceId: "claudeAgent",
           model: "claude-opus-5-6",
-          options: [{ id: "effort", value: "high" }],
+          options: { effort: "high", fastMode: true },
         },
         runtimeMode: "auto",
         interactionMode: "default",
@@ -137,6 +140,20 @@ test("starts it where the owner picked, and with another provider", async () => 
     });
     expect(input).not.toHaveProperty("scratch");
   }
+});
+
+test("an option that the model doesn't have starts nothing", async () => {
+  const { context, signInId } = await signedIn();
+  for (const option of [
+    { id: "effort", value: "endless" },
+    { id: "speed", value: "high" },
+  ]) {
+    const choice = { ...START.choice, options: [option] };
+    expect(
+      await errorOf(t3CodeStart(context, { ...START, choice, signInId })),
+    ).toBe("invalid_input: T3 Code didn't accept this request.");
+  }
+  expect(countStarted()).toBe(0);
 });
 
 test("a thread never gets more than was picked, whatever the sign-in may do", async () => {
