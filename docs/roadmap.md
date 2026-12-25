@@ -9,8 +9,7 @@ The thick lines are the main loop: a plan becomes work, work asks Mike, and his 
 ```mermaid
 flowchart LR
   Specs == "his yes makes tasks of it" ==> Queue
-  Queue == "next ready task" ==> Dispatch
-  Dispatch == "starts a worker" ==> T3[T3 Bridge]
+  Queue == "gives out the next ready task" ==> T3[T3 Bridge]
   T3 == "needs a yes" ==> Approvals
   T3 == "needs an answer" ==> Messages
   Approvals == "waits for him" ==> Notify
@@ -19,7 +18,7 @@ flowchart LR
   Mike == "yes, no or answer" ==> Events
   Events == "the answer is in" ==> Wake
   Wake == "same worker goes on" ==> T3
-  Wake == "or a new one takes over" ==> Dispatch
+  Wake == "or a new one takes over" ==> Queue
   T3 -- "ended or stuck" --> Events
   Events -- "a time or an alert adds a task" --> Queue
   Identity -- "signs in as itself" --> T3
@@ -35,23 +34,25 @@ flowchart LR
 
 ## The order
 
-|     | Part                                       | What Mike can do then                                                                  | Spec                                                                 |
-| --- | ------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | **Notify**                                 | Gets a notification when an approval waits                                             | [messages](specs/messages.md)                                        |
-| 2   | **Messages** to him                        | Gets tasks and questions from agents, and answers with a tap                           | [messages](specs/messages.md)                                        |
-| 3   | **Wake**                                   | Answers, and the agent goes on without being told                                      | [messages](specs/messages.md)                                        |
-| 4   | **Specs** and **Queue**                    | Approves plans, and sees all work in one place                                         | [specs](specs/specs-and-artifacts.md), [tasks](specs/tasks.md)       |
-| 5   | **Dispatch** and **T3 Bridge**             | Starts all tasks of a plan with one press. **The whole loop works for the first time** | [starting work](specs/starting-work.md)                              |
-| 6   | **Identity**                               | Agents on his machines stop counting as him                                            | [CLI identities](specs/cli-identities.md)                            |
-| 7   | **Messages** between agents, with advisors | Gets fewer questions, and can use simpler models for the work                          | [messages](specs/messages.md)                                        |
-| 8   | **Review Gate**                            | Another model reads each pull request                                                  | Not written yet                                                      |
-| 9   | Security audit, then the queue by itself   | Approves plans, and the work goes on day and night without a press                     | [starting work](specs/starting-work.md)                              |
-| 10  | **Events**                                 | A time, an alert or a webhook makes a task                                             | [starting work](specs/starting-work.md)                              |
-| 11  | **Memory**, **Skills**, **Artifacts**      | Agents remember, share how-tos, and hand over files                                    | [memory](specs/memory.md), [artifacts](specs/specs-and-artifacts.md) |
+**Notify is live** since December 24, 2026: a notification when an approval waits.
 
-- **After 5, Mike tries the whole loop on a small, real plan** and says what's off. That may change everything below it.
-- **Runners** are built and stay off, until he decides about a GitHub organization.
-- **Not proven yet:** starting a T3 thread from outside, waking a Claude chat with an answer, and T3 Code's webhooks in the version on Boris. Each is tried before anything is built on it.
+|     | Part                                       | What Mike can do then                                                           | Spec                                                                 |
+| --- | ------------------------------------------ | ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1   | **Messages** to him                        | Gets tasks and questions from agents, and answers with a tap                    | [messages](specs/messages.md)                                        |
+| 2   | **Wake,** only the try                     | Nothing new yet. It shows whether Claude Code goes on by itself                 | [messages](specs/messages.md)                                        |
+| 3   | **Specs,** and a thin **Queue**            | Approves plans, and sees all work in one place                                  | [specs](specs/specs-and-artifacts.md), [tasks](specs/tasks.md)       |
+| 4   | **The first full loop,** with a press      | Starts all tasks of a plan. A second model reads each change before it's merged | [starting work](specs/starting-work.md)                              |
+| 5   | **Morning brief**                          | Reads what matters today, and what got merged or failed at night                | Not written yet                                                      |
+| 6   | **Identity**                               | Agents on his machines stop counting as him                                     | [CLI identities](specs/cli-identities.md)                            |
+| 7   | **Messages** between agents, with advisors | Gets fewer questions, and can use simpler models for the work                   | [messages](specs/messages.md)                                        |
+| 8   | Security audit, then the queue by itself   | Approves plans, and the work goes on day and night without a press              | [tasks](specs/tasks.md)                                              |
+| 9   | **Events**                                 | A time, an alert or a webhook makes a task                                      | [starting work](specs/starting-work.md)                              |
+| 10  | **Skills**, **Memory**, **Artifacts**      | Agents share how-tos, remember, and hand over files                             | [memory](specs/memory.md), [artifacts](specs/specs-and-artifacts.md) |
+
+- **After 4, Mike tries the whole loop on a small, real plan** and says what's off. That may change everything below it.
+- **A merge that breaks the site gets taken back by itself,** from 4 on. That and the second model are the simplest piece of the Review Gate. The rest of it waits until they aren't enough.
+- **Runners** for builds are done as far as they can be and stay off, until he decides about a GitHub organization.
+- **Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer. Each is tried before anything is built on it.
 
 ## Later
 

@@ -18,16 +18,19 @@ One line for each decision, the newest day first. His own words are in quotes. A
 ### Queue and Dispatch
 
 - **The queue is ours, and T3 Code only runs the workers.** "I don't want to use a system like T3 to manage my workflow. … T3 should be a system that is loosely coupled and just is kind of like our orchestration layer. If down the line I decide that T3 isn't the approach I want to use and I want to use a different system, I'd like to be able to replace it. So I'm wary about using it for too many things." So nothing about the workflow lives there: not the queue, its order, schedules, tries, approvals or questions. This replaced Claude's idea from an hour before, to use T3 Code's own workflows as the engine.
+- **The line to T3 Code is four calls:** start a worker, look at it, write to it, stop it. Claude's pick. The question to ask each time: if T3 Code were gone tomorrow, would only its adapter have to be written again?
+- **The queue gives out the work, and stays thin.** Agents don't take tasks themselves. Which one is ready stays in Linear. Claude's pick, and it replaced claims, the match by needs, 30 minutes of silence, 24 hours of waiting for another agent, and the stop when a plan had grown by half.
+- **A run gets one more try by itself, then it's his.** Silence only sends him a notification, and nothing gets stopped. Claude's pick.
 - **One number for how many workers run at once,** which he sets: "a parallelism cap is all we need". It starts at 2. That number is Claude's pick, and it was 5 for a few hours. At the cap, work waits in line.
 - **A worker that waits for him frees its place.** Claude's pick.
-- **Agents are only offered tasks from the Linear projects that he picks.**
+- **The queue only takes tasks from the Linear projects that he picks.**
 - **When a model is out of usage, the next one in his order takes over.** When all are out, the queue goes on at the first reset. This replaced "Agent Tools never switches by itself". Never several accounts of one provider.
 - **He hears about it when the queue runs low.** Claude's pick.
 - **When T3 Code was off, a schedule's missed times become one run.** Claude's pick.
 
 ### T3 Bridge
 
-- **T3 Code is a connector like the others,** with tools for agents. "Agents only have to onboard to us and then they get T3 for free." This replaced "no tools for agents".
+- **Agents get T3 Code through Agent Tools.** "Agents only have to onboard to us and then they get T3 for free." This replaced "no tools for agents". The tools are named for what they do, such as "start a worker", and never after T3 Code. So agents don't notice when something else runs the workers. The names are Claude's pick.
 - **The T3 sign-in may be one that could also merge pull requests.** T3 Code has no smaller one.
 - **Agents may get around their own settings through a T3 thread.** He isn't concerned, because T3 Code's machine gets locked down in a security audit after the build. The audit comes before the queue runs by itself.
 
@@ -43,22 +46,26 @@ One line for each decision, the newest day first. His own words are in quotes. A
 ### Specs
 
 - **On Allow, an agent's change to a spec is saved at once,** and he can press "Put it back". On Ask, it waits for him.
-- **A spec is a rendered Markdown file.** Later, our own page for specs is where all of this lives.
+- **A spec is a rendered Markdown file.** The file in the repo counts, and the page shows it, for now. He wants to own the system on top of it and shape it.
 
 ### Identity and permissions
 
 - **Off, Ask or Allow for each tool and each agent,** in two columns, Reads and Writes. Nothing asks in secret behind Allow.
-- **No agent gets more through another than it has itself.** That's Claude's rule. Only Mike can make an exception, on Allow, and the row says what it means. There are two so far: Writes for Specs, and Writes for T3 Code.
+- **No agent gets more through another than it has itself.** That's Claude's rule. Only Mike can make an exception, on Allow, and the row says what it means. There are two so far: Writes for Specs, and starting or writing to a worker.
 - **Every connector reads and writes.** Agent Tools is the layer that decides who may do what.
 - **Presets, never roles.** A preset is a start that he can change.
 - **Every CLI counts as him** until agents on machines have sign-ins of their own. One exception, Claude's pick: a change to a spec through the CLI waits for his press until then, because nobody knows which agent is behind it.
 - **Claude Code on Boris, through his tunnel, is him** and no agent. "It's more a tunnel through which I can run Claude code as me on the host."
 
+### Assistant
+
+- **A morning brief,** after the first full loop: mail, calendar, home, and what got merged or failed at night. Claude's pick.
+
 ### Runners, Review Gate and Events
 
 - **All builds of private repos are meant to run on Boris,** each in a fresh machine. iOS builds stay on GitHub's Macs for now.
 - **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. GitHub's free minutes are enough for one or two updates a day.
-- **The code reviewer is built on GitHub, Linear and T3 Code together.**
+- **The code reviewer is built on GitHub, Linear and T3 Code together.** Its simplest piece comes with the first full loop: a second model reads each change before it's merged, and a merge that breaks the site gets taken back by itself. Moving that up is Claude's pick.
 - **Webhooks are the way for events in the long run.** Looking every 15 minutes comes first and stays as a safety net.
 
 ### How we work
