@@ -2,7 +2,7 @@
 
 **What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, and the agent asks with a tool what came of them.
 
-**Not built yet:** that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages.
+**Not built yet:** that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
 
 Agents that work on the same task write to each other, and to you. Only what needs you comes to you.
 

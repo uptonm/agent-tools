@@ -158,7 +158,7 @@ The settings of a new part need no migration: they have a name of their own in t
 
 ## Order
 
-What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them.**
+What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and why is in [his decisions](decisions.md). Notify is live. **Only these six are built by hand. The queue builds everything after them,** once it's more than [an idea](roadmap.md#ideas).
 
 |     | Step                                       | What goes live                                                                                                         | Who builds it                  |
 | --- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -169,10 +169,11 @@ What Mike can do after each step is in [the roadmap](roadmap.md#the-order), and 
 | 5   | Identity, and a check of T3 Code's machine | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities, the lead           |
 | 6   | The press goes away                        | A yes to a plan starts its tasks, in Linear's order                                                                    | Tasks                          |
 
-- **Each thread finishes what's in these six and starts nothing else.** Whatever it would do next is an issue in Linear, for the queue.
+- **Each thread finishes what's in these six and starts nothing else.** Whatever it would do next is an issue in Linear: for the queue when it's clear, and otherwise an idea.
 - **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
 - **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
 - **Until step 6, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5, which is why 5 comes first. The worker gets the text he saw, and not a link to look it up.
+- **The queue never starts an idea,** also when somebody marks it as ready by mistake. That's one check in `queue`, and the only code for it.
 - **What a worker adds inside its own plan may start,** when he has approved that plan. Anything else that an agent adds waits for his yes. So `queue` notes which run added a task.
 - **His answer reaches a worker through `write`.** It goes to the run that asked, and nowhere else. An agent that could name any thread could have his words sent to one that may do more than itself.
 - **When a worker's request ends after 24 hours,** the task waits for Mike, and that's no failed try.

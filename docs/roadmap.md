@@ -51,17 +51,13 @@ The queue builds most of this. So the question for each part is: does the queue 
 
 After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 
-### Through the queue, as its first real work
+### Through the queue
 
-Linear has the order. Each gets a spec that Mike has agreed to before it's ready.
+Only what's clear without a design, or has one that Mike agreed to. Linear has the list and the order.
 
-- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
-- **Messages between agents, with advisors.** See [messages](specs/messages.md).
-- **Tools for agents to start a worker and write to it.**
-- **Events:** a time, an alert or a webhook makes a task.
-- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
-- **Google's new rules,** by February 1, 2027.
-- **The small things** below, and what's on the list for January.
+- **Saving an agent's change to a spec at once,** on Allow, with "Put it back". See [specs](specs/specs-and-artifacts.md).
+- **Pause every agent with one button.**
+- **What's on the list for January,** as far as it's clear.
 
 **An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
 
@@ -69,22 +65,25 @@ Linear has the order. Each gets a spec that Mike has agreed to before it's ready
 
 **Not proven yet:** starting a T3 thread from outside, and waking a Claude chat with an answer.
 
-## Later
+## Ideas
 
+Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
+
+- **Google's new rules for agents.** This one has a date: February 1, 2027.
+- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
+- **Messages between agents, with advisors.** See [messages](specs/messages.md).
+- **Tools for agents to start a worker and write to it.**
+- **Events:** a time, an alert or a webhook makes a task.
+- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
 - **iOS App,** to answer from the lock screen.
 - **Monorepo:** all of Mike's repos in one.
 - **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
-
-## Small things that fit in along the way
-
-- Pause every agent with one button.
-- Undo, where the service can.
-- Finer rules, such as "may write, but only in this repo".
-- Hand a secret to an agent's machine without showing it to the agent.
-- Let an agent make a Cloudflare service token, whose secret Cloudflare shows only once:
+- **Undo,** where the service can.
+- **Finer rules,** such as "may write, but only in this repo".
+- **Hand a secret to an agent's machine** without showing it to the agent.
+- **Let an agent make a Cloudflare service token,** whose secret Cloudflare shows only once:
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
-- Skills that every agent shares.
 
 ## To decide when we get there
 
