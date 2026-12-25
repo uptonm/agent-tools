@@ -31,17 +31,17 @@ All in `apps/mcp`, except where it says `packages`.
 
 ### For the parts
 
-| Module       | Its one job                                                                         | Page              | May import                                |
-| ------------ | ----------------------------------------------------------------------------------- | ----------------- | ----------------------------------------- |
-| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit | Specs, Skills     | `packages/github`, `suggestions`, `texts` |
-| `work`       | Knows who holds a Linear task, what it needs, its tries and what it made            | Tasks             | `packages/linear`, `decisions`            |
-| `schedules`  | Turns a time or an event into one open task                                         | Tasks, second tab | `work`, the adapters it looks with        |
-| `starts`     | Picks who does a task, and starts them                                              | Tasks             | `work`, `wake`                            |
-| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress  | Messages          | `work`, `wake`, `decisions`               |
-| `rules`      | Keeps Mike's rules, and hands them to agents                                        | Memory            | `suggestions`                             |
-| `notes`      | Keeps facts: who may read one, and when it ends                                     | Memory            | nothing                                   |
-| `files`      | Keeps files by version, within our limits                                           | Artifacts         | `packages/file-store`                     |
-| `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is      | Machines, Agents  | nothing                                   |
+| Module       | Its one job                                                                         | Page              | May import                                                                                    |
+| ------------ | ----------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------- |
+| `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit | Specs, Skills     | `packages/github`, `suggestions`, `texts`                                                     |
+| `work`       | Knows who holds a Linear task, what it needs, its tries and what it made            | Tasks             | `packages/linear`, `decisions`, `clock`, and from `approvals` whether an agent waits for Mike |
+| `schedules`  | Turns a time or an event into one open task                                         | Tasks, second tab | `work`, the adapters it looks with                                                            |
+| `starts`     | Picks who does a task, and starts them                                              | Tasks             | `work`, `wake`                                                                                |
+| `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress  | Messages          | `work`, `wake`, `decisions`                                                                   |
+| `rules`      | Keeps Mike's rules, and hands them to agents                                        | Memory            | `suggestions`                                                                                 |
+| `notes`      | Keeps facts: who may read one, and when it ends                                     | Memory            | nothing                                                                                       |
+| `files`      | Keeps files by version, within our limits                                           | Artifacts         | `packages/file-store`                                                                         |
+| `sign-ins`   | Says which sign-in on a machine is which agent, and what kind of machine it is      | Machines, Agents  | nothing                                                                                       |
 
 New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
 

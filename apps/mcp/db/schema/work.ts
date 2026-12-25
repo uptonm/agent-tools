@@ -1,6 +1,16 @@
 import type { Column, PartId } from "@agent-tools/internal";
-import { json, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { isNull, sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  json,
+  pgTable,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { agents } from "./agents";
+import { machines } from "./machines";
 import { time } from "./time";
 
 /** What an agent has to be allowed, to take a task. Each part is a need of its own. */
@@ -27,15 +37,104 @@ export const tasks = pgTable(
     /** Linear's own ID of the issue, which stays when it moves to another team. */
     issueId: text("issue_id").notNull(),
     needs: json("needs").$type<Needs>().notNull(),
-    /** Set when only this agent may take it. */
-    forAgentId: uuid("for_agent_id").references(() => agents.id, {
-      onDelete: "set null",
-    }),
-    /** The agent that added it. Null when it was anybody else. */
-    addedByAgentId: uuid("added_by_agent_id").references(() => agents.id, {
-      onDelete: "set null",
-    }),
+    /**
+     * Set when only this agent may take it. An agent's row can't be deleted
+     * while a task is for it: without it, the task would be for everyone.
+     */
+    forAgentId: uuid("for_agent_id").references(() => agents.id),
+    /** The agent that added it. Null when it was no agent, so this is never emptied either. */
+    addedByAgentId: uuid("added_by_agent_id").references(() => agents.id),
+    /** Tries that ended before this don't count toward its two: the owner said to try again. */
+    triesFrom: time("tries_from"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [uniqueIndex().on(table.userId, table.issueId)],
+);
+
+/**
+ * How a try ended. `stopped` when it wasn't the taker's doing: the owner
+ * changed the task in Linear, disconnected the agent, or no longer allows what
+ * the task needs.
+ */
+export type Ending =
+  "done" | "failed" | "given back" | "gone quiet" | "stopped";
+
+/**
+ * One claim of a task, by an agent or a machine. The open one is who holds the
+ * task: there's no second place that says so. Postgres itself makes sure that a
+ * task has one open try, and an agent too.
+ */
+export const tries = pgTable(
+  "tries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id),
+    userId: text("user_id").notNull(),
+    agentId: uuid("agent_id").references(() => agents.id),
+    machineId: uuid("machine_id").references(() => machines.id),
+    startedAt: time("started_at").notNull(),
+    /** When the taker last said how it goes. Its 30 minutes of silence count from here. */
+    heardAt: time("heard_at").notNull(),
+    /** Null while it holds the task. */
+    endedAt: time("ended_at"),
+    ending: text("ending").$type<Ending>(),
+    /**
+     * When Linear was brought in line with how it ended: done there, or ready
+     * again. Null until then, and while it's open. Until it's set, the issue is
+     * still started in Linear, so nobody is offered the task.
+     */
+    settledAt: time("settled_at"),
+    /** The taker's last line about where it is. */
+    encryptedWhere: text("encrypted_where"),
+    /** What it said at the end, for the owner and for whoever tries next. */
+    encryptedReport: text("encrypted_report"),
+  },
+  (table) => [
+    check(
+      "tries_one_taker",
+      sql`(${table.agentId} is null) <> (${table.machineId} is null)`,
+    ),
+    check(
+      "tries_ended_whole",
+      sql`(${table.endedAt} is null) = (${table.ending} is null)`,
+    ),
+    // One claim wins.
+    uniqueIndex("tries_open_task")
+      .on(table.taskId)
+      .where(isNull(table.endedAt)),
+    // An agent holds one task at a time. A machine can hold several: more than one person or program can sit behind it.
+    uniqueIndex("tries_open_agent")
+      .on(table.agentId)
+      .where(isNull(table.endedAt)),
+    index().on(table.userId, table.endedAt),
+  ],
+);
+
+/** What a made thing is. A `link` is anything else with an address, such as a file. */
+export type MadeKind = "pull request" | "link" | "part" | "task";
+
+/**
+ * That a try made something, and nothing about it: its link and its title are
+ * in Linear, on the issue. What the owner removes there is gone here too.
+ */
+export const made = pgTable(
+  "made",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id),
+    tryId: uuid("try_id")
+      .notNull()
+      .references(() => tries.id),
+    userId: text("user_id").notNull(),
+    kind: text("kind").$type<MadeKind>().notNull(),
+    /** Of the link, or of Linear's ID for a part or a task. It only says whether this is new. */
+    digest: text("digest").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  // The same thing twice is one thing.
+  (table) => [uniqueIndex().on(table.taskId, table.digest)],
 );

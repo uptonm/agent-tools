@@ -1,7 +1,12 @@
 import { linear } from "@agent-tools/linear";
 import {
   isReady,
+  linkToTask,
+  moveTask,
+  newTaskIssue,
   readyIssues,
+  relateTasks,
+  type StateType,
   type TaskIssue,
   taskIssue,
 } from "@agent-tools/linear/tasks";
@@ -15,6 +20,9 @@ import { toolContext } from "../calls/tool-context";
 export type { TaskIssue };
 export { isReady };
 
+/** An issue with its text. */
+export type TaskText = Awaited<ReturnType<typeof taskIssue>>;
+
 const connection = (userId: string) => toolContext(userId, linear);
 
 /**
@@ -27,3 +35,45 @@ export const listReady = (userId: string) => readyIssues(connection(userId));
 /** One issue by its identifier or Linear's ID, with its text. Throws `not_found` when Linear has none. */
 export const readIssue = (userId: string, ref: string) =>
   taskIssue(connection(userId), ref);
+
+const move = (from: StateType, to: StateType) => (userId: string, id: string) =>
+  moveTask(connection(userId), id, { from, to });
+
+// Each returns false, and changes nothing, when the issue isn't where it's
+// moved from. Then somebody changed it in Linear, and that counts.
+
+/** Somebody holds it now. */
+export const start = move("unstarted", "started");
+/** It's ready again for whoever comes next. */
+export const putBack = move("started", "unstarted");
+/** Its holder says that it's done. */
+export const complete = move("started", "completed");
+/** The owner dropped it. */
+export const drop = move("unstarted", "canceled");
+
+/** Puts a link on an issue. Twice is the same as once. */
+export const addLink = (userId: string, issueId: string, url: string) =>
+  linkToTask(connection(userId), issueId, url);
+
+/** Where a new issue goes: where no agent sees it, or to what's ready. */
+export type Place = "backlog" | "unstarted";
+
+/** Makes an issue. Without a team, it's the default team of the owner's Linear connection. */
+export const addIssue = (
+  userId: string,
+  issue: {
+    title: string;
+    description: string;
+    team: string | undefined;
+    place: Place;
+    parentId?: string;
+  },
+) => newTaskIssue(connection(userId), issue);
+
+/** Says that the first one has to be done before the second, or only that the second came from the first. */
+export const relate = (
+  userId: string,
+  issueId: string,
+  otherId: string,
+  how: "blocks" | "related",
+) => relateTasks(connection(userId), issueId, otherId, how);

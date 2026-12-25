@@ -65,8 +65,85 @@ test("the CLI has commands for Tasks, and a machine sees what's ready in the own
     task: { task: issue.identifier, doneWhen: "Fix the gate" },
   });
   const help = await machine.run("tasks", "--help");
-  expect(help.stdout).toContain("list-tasks");
-  expect(help.stdout).toContain("get-task");
+  for (const command of [
+    "list-tasks",
+    "get-task",
+    "take-task",
+    "say-where-it-is",
+    "finish-task",
+    "give-back-task",
+    "add-task",
+  ]) {
+    expect(help.stdout).toContain(command);
+  }
+});
+
+/** The tries so far, as the database has them. */
+async function tries() {
+  const { rows } = await database.query(
+    `select t.ending, t.settled_at is not null as "isSettled", t.machine_id is not null as "byMachine"
+     from tries t order by t.started_at`,
+  );
+  return rows;
+}
+
+test("a machine takes a task, says where it is and finishes it, and Linear follows each time", async () => {
+  const { tasks } = await run("tasks", "list-tasks");
+  const [{ task }] = tasks;
+  // Nothing changes without its confirm.
+  const unconfirmed = await machine.run("tasks", "take-task", "--task", task);
+  expect(unconfirmed.exitCode).not.toBe(0);
+  expect(await tries()).toEqual([]);
+
+  expect(
+    await run("tasks", "take-task", "--task", task, "--confirm"),
+  ).toMatchObject({ task: { task }, youHoldIt: true });
+  const stateOf = async () =>
+    (await run("linear", "get-issue", "--issue", task)).issue.state.name;
+  expect(await stateOf()).toBe("In Progress");
+  expect(await run("tasks", "list-tasks")).toMatchObject({
+    holding: [{ task, title: "Fix the gate" }],
+    tasks: [],
+  });
+  expect(
+    await run(
+      "tasks",
+      "say-where-it-is",
+      ...["--where", "The hinge is off", "--confirm"],
+    ),
+  ).toMatchObject({ task, heard: true });
+  expect(
+    await run(
+      "tasks",
+      "finish-task",
+      ...["--report", "It closes by itself."],
+      ...["--links", "https://github.com/acme/gate/pull/7", "--confirm"],
+    ),
+  ).toMatchObject({ task, done: true });
+  expect(await stateOf()).toBe("Done");
+  expect(await tries()).toEqual([
+    { ending: "done", isSettled: true, byMachine: true },
+  ]);
+  // What it said is sealed, and the link is only in Linear.
+  const { rows } = await database.query(
+    "select * from tries, activity where activity.tool like 'tasks_%'",
+  );
+  for (const text of ["hinge", "closes by itself", "github.com"]) {
+    expect(JSON.stringify(rows)).not.toContain(text);
+  }
+  // A machine counts as the owner, so what it adds is ready at once.
+  const added = await run(
+    "tasks",
+    "add-task",
+    ...["--title", "Paint the fence", "--team", "ENG"],
+    ...["--done-when", "it's green", "--confirm"],
+  );
+  expect((await run("tasks", "list-tasks")).tasks).toMatchObject([
+    { task: added.task, title: "Paint the fence" },
+  ]);
+  expect(
+    (await run("tasks", "get-task", "--task", added.task)).task.doneWhen,
+  ).toBe("it's green");
 });
 
 test("an agent has a row Tasks that starts off, and sees the tasks once the owner turns Reads on", async () => {
@@ -107,8 +184,9 @@ test("an agent has a row Tasks that starts off, and sees the tasks once the owne
   });
   const [{ text }] = content as unknown as [{ text: string }];
   expect(isError).toBeFalsy();
-  expect(JSON.parse(text)).toMatchObject({
-    tasks: [{ title: "Fix the gate", priority: "High" }],
+  const listed = JSON.parse(text);
+  expect(listed).toMatchObject({
+    tasks: [{ title: "Paint the fence" }],
     hasMore: false,
   });
   const { rows: logged } = await database.query(
@@ -118,4 +196,46 @@ test("an agent has a row Tasks that starts off, and sees the tasks once the owne
   expect(logged).toEqual([
     { tool: "tasks_list_tasks", via: "mcp", error_code: null },
   ]);
+
+  // With Writes, it can claim one and give it back.
+  await owner().submit(page, 'name="writes:tasks"', {
+    "writes:tasks": "allow",
+  });
+  expect(
+    (await names()).filter((name) => name.startsWith("tasks_")),
+  ).toHaveLength(7);
+  const call = async (name: string, input: object) => {
+    const answer = await (await agent.connect()).callTool({
+      name,
+      arguments: { ...input, confirm: true },
+    });
+    const [first] = answer.content as unknown as [{ text: string }];
+    return { isError: answer.isError, ...JSON.parse(first.text) };
+  };
+  const taken = await call("tasks_take_task", { task: listed.tasks[0].task });
+  expect(taken).toMatchObject({ youHoldIt: true });
+  expect(taken.isError).toBeFalsy();
+  expect(
+    await call("tasks_give_back_task", { report: "No paint.", failed: true }),
+  ).toMatchObject({ task: listed.tasks[0].task, givenBack: true });
+  expect((await tries()).at(-1)).toEqual({
+    ending: "failed",
+    isSettled: true,
+    byMachine: false,
+  });
+  // Nobody else is there, so its second try is this agent's again.
+  expect(
+    JSON.parse(
+      (
+        (
+          await (
+            await agent.connect()
+          ).callTool({
+            name: "tasks_list_tasks",
+            arguments: {},
+          })
+        ).content as unknown as [{ text: string }]
+      )[0].text,
+    ).tasks,
+  ).toHaveLength(1);
 });

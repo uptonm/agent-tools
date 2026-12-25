@@ -43,6 +43,7 @@ import {
 } from "./schema/agents";
 import { approvals } from "./schema/approvals";
 import { cancelSuggestions, type OneRequest } from "./suggestions";
+import { stopTriesOf } from "./work";
 
 /** For each user. Only one that was approved at Clerk gets this far, so they're rarely more than one. */
 const MOST_WAITING = 20;
@@ -388,13 +389,16 @@ export async function disconnectAgent(
   agentId: string,
 ): Promise<OneRequest[]> {
   return db().transaction(async (transaction) => {
+    const now = new Date();
     const disconnected = await transaction
       .update(agents)
-      .set({ disconnectedAt: new Date() })
+      .set({ disconnectedAt: now })
       .where(connected(userId, agentId))
       .returning({ id: agents.id });
     if (disconnected.length === 0) return [];
     await cancelRequests(transaction, agentId);
+    // Its task is free again. Linear hears of it when `quiet-tasks` next runs.
+    await stopTriesOf(transaction, agentId, now);
     return cancelSuggestions(transaction, agentId);
   });
 }

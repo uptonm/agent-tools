@@ -1,11 +1,41 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { seal, unseal } from "@agent-tools/internal";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+} from "drizzle-orm";
+import { settings } from "../server/settings";
 import { db } from "./client";
-import { type Needs, tasks } from "./schema/work";
+import { agents } from "./schema/agents";
+import {
+  type Ending,
+  type MadeKind,
+  made,
+  type Needs,
+  tasks,
+  tries,
+} from "./schema/work";
 
-export type { Needs };
+export type { Ending, MadeKind, Needs };
+
+/** For whoever ends tries together with something of their own. */
+export type Transaction = Parameters<
+  Parameters<ReturnType<typeof db>["transaction"]>[0]
+>[0];
 
 /** What a task without a row has. */
 export const NO_NEEDS: Needs = { columns: [], tools: [] };
+
+/** Who holds a task, or tried it. */
+export type Taker =
+  { readonly agentId: string } | { readonly machineId: string };
 
 /** What Agent Tools knows about a task, next to what Linear says. */
 export interface KnownTask {
@@ -14,13 +44,47 @@ export interface KnownTask {
   readonly forAgentId: string | null;
 }
 
-export const UNKNOWN_TASK: KnownTask = { needs: NO_NEEDS, forAgentId: null };
+/** The same, with its tries. */
+export interface TaskNow extends KnownTask {
+  /** Who holds it now. */
+  readonly heldBy: Taker | undefined;
+  /**
+   * Who tried it and didn't hold on, the first one first. Only the tries that
+   * count toward its two: not one that was stopped from outside, and none from
+   * before the owner said to try again. One that ended as done counts when the
+   * task is ready again, because then it wasn't.
+   */
+  readonly tried: readonly Taker[];
+  /** While a try has ended here and Linear doesn't say so yet. */
+  readonly isSettling: boolean;
+}
+
+export const UNKNOWN_TASK: TaskNow = {
+  needs: NO_NEEDS,
+  forAgentId: null,
+  heldBy: undefined,
+  tried: [],
+  isSettling: false,
+};
+
+const takerOf = ({
+  agentId,
+  machineId,
+}: {
+  agentId: string | null;
+  machineId: string | null;
+}): Taker => (agentId !== null ? { agentId } : { machineId: machineId ?? "" });
+
+const isTaker = (taker: Taker) =>
+  "agentId" in taker
+    ? eq(tries.agentId, taker.agentId)
+    : eq(tries.machineId, taker.machineId);
 
 /** What's known about these issues of this owner, by Linear's ID. One without a row isn't in it. */
 export async function knownTasks(
   userId: string,
   issueIds: readonly string[],
-): Promise<ReadonlyMap<string, KnownTask>> {
+): Promise<ReadonlyMap<string, TaskNow>> {
   if (issueIds.length === 0) return new Map();
   const rows = await db()
     .select()
@@ -28,12 +92,59 @@ export async function knownTasks(
     .where(
       and(eq(tasks.userId, userId), inArray(tasks.issueId, [...issueIds])),
     );
+  if (rows.length === 0) return new Map();
+  const all = await db()
+    .select()
+    .from(tries)
+    .where(
+      inArray(
+        tries.taskId,
+        rows.map(({ id }) => id),
+      ),
+    )
+    .orderBy(asc(tries.startedAt));
   return new Map(
-    rows.map(({ issueId, needs, forAgentId }) => [
-      issueId,
-      { needs, forAgentId },
-    ]),
+    rows.map(({ id, issueId, needs, forAgentId, triesFrom }) => {
+      const own = all.filter(({ taskId }) => taskId === id);
+      const open = own.find(({ endedAt }) => endedAt === null);
+      const counted = own.filter(
+        ({ endedAt, ending }) =>
+          endedAt !== null &&
+          ending !== "stopped" &&
+          (triesFrom === null || endedAt > triesFrom),
+      );
+      return [
+        issueId,
+        {
+          needs,
+          forAgentId,
+          heldBy: open && takerOf(open),
+          tried: counted.map(takerOf),
+          isSettling: own.some(
+            ({ endedAt, settledAt }) => endedAt !== null && settledAt === null,
+          ),
+        },
+      ];
+    }),
   );
+}
+
+/** The row of a task, made if there's none. Returns its ID. */
+async function rowOf(
+  userId: string,
+  issueId: string,
+  database: Pick<Transaction, "insert" | "select"> = db(),
+): Promise<string> {
+  await database
+    .insert(tasks)
+    .values({ userId, issueId, needs: NO_NEEDS })
+    .onConflictDoNothing();
+  const [row] = await database
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)));
+  if (!row) throw new Error("The task's row is gone.");
+  return row.id;
 }
 
 /** Says what a task needs and whom it's for. Whatever was there before is replaced. */
@@ -41,12 +152,413 @@ export async function describeTask(
   userId: string,
   issueId: string,
   { needs, forAgentId }: KnownTask,
+  addedByAgentId?: string,
 ): Promise<void> {
   await db()
     .insert(tasks)
-    .values({ userId, issueId, needs, forAgentId })
+    .values({
+      ...{ userId, issueId, needs, forAgentId },
+      addedByAgentId: addedByAgentId ?? null,
+    })
     .onConflictDoUpdate({
       target: [tasks.userId, tasks.issueId],
       set: { needs, forAgentId },
     });
+}
+
+/** From now on, the task needs this too. */
+export async function addNeeds(
+  userId: string,
+  issueId: string,
+  more: Needs,
+): Promise<void> {
+  await db().transaction(async (transaction) => {
+    const id = await rowOf(userId, issueId, transaction);
+    const [row] = await transaction
+      .select({ needs: tasks.needs })
+      .from(tasks)
+      .where(eq(tasks.id, id))
+      .for("update");
+    const before = row?.needs ?? NO_NEEDS;
+    const isNew = ({ part, column }: Needs["columns"][number]) =>
+      !before.columns.some(
+        (each) => each.part === part && each.column === column,
+      );
+    const needs: Needs = {
+      columns: [...before.columns, ...more.columns.filter(isNew)],
+      tools: [...new Set([...before.tools, ...more.tools])],
+    };
+    await transaction.update(tasks).set({ needs }).where(eq(tasks.id, id));
+  });
+}
+
+/** One try, as far as anybody may read it without its words. */
+export interface Try {
+  readonly id: string;
+  readonly userId: string;
+  readonly taskId: string;
+  /** Linear's ID of the issue. */
+  readonly issueId: string;
+  readonly taker: Taker;
+  readonly startedAt: Date;
+  readonly heardAt: Date;
+  readonly endedAt: Date | null;
+  readonly ending: Ending | null;
+}
+
+const tryColumns = {
+  id: tries.id,
+  userId: tries.userId,
+  taskId: tries.taskId,
+  issueId: tasks.issueId,
+  agentId: tries.agentId,
+  machineId: tries.machineId,
+  startedAt: tries.startedAt,
+  heardAt: tries.heardAt,
+  endedAt: tries.endedAt,
+  ending: tries.ending,
+};
+
+type TryRow = Pick<
+  typeof tries.$inferSelect,
+  | "id"
+  | "userId"
+  | "taskId"
+  | "agentId"
+  | "machineId"
+  | "startedAt"
+  | "heardAt"
+  | "endedAt"
+  | "ending"
+> & { issueId: string };
+
+const toTry = ({ agentId, machineId, ...row }: TryRow): Try => ({
+  ...row,
+  taker: takerOf({ agentId, machineId }),
+});
+
+const selectTries = (database: Pick<Transaction, "select"> = db()) =>
+  database
+    .select(tryColumns)
+    .from(tries)
+    .innerJoin(tasks, eq(tasks.id, tries.taskId));
+
+/**
+ * Claims a task: one open try for it, and for an agent one at a time. `taken`
+ * when somebody else holds the task, and `busy` when this agent holds another
+ * one. Postgres decides both, so two claims at once can't both win.
+ *
+ * `disconnected` for an agent that the owner disconnected. Its row is locked
+ * while the claim is made, so a disconnect comes before this or after it, and
+ * `stopTriesOf` never misses a try.
+ */
+export async function claim(
+  userId: string,
+  issueId: string,
+  taker: Taker,
+  now: Date,
+): Promise<Try | "taken" | "busy" | "disconnected"> {
+  const taskId = await rowOf(userId, issueId);
+  return db().transaction(async (transaction) => {
+    if ("agentId" in taker) {
+      const [agent] = await transaction
+        .select({ disconnectedAt: agents.disconnectedAt })
+        .from(agents)
+        .where(and(eq(agents.id, taker.agentId), eq(agents.userId, userId)))
+        .for("share");
+      if (!agent || agent.disconnectedAt !== null) return "disconnected";
+    }
+    const [made] = await transaction
+      .insert(tries)
+      .values({
+        id: randomUUID(),
+        ...{ taskId, userId, startedAt: now, heardAt: now },
+        agentId: "agentId" in taker ? taker.agentId : null,
+        machineId: "machineId" in taker ? taker.machineId : null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: tries.id });
+    if (made) {
+      const id = made.id;
+      return {
+        ...{ id, userId, taskId, issueId, taker },
+        ...{ startedAt: now, heardAt: now, endedAt: null, ending: null },
+      };
+    }
+    const [open] = await transaction
+      .select({ id: tries.id })
+      .from(tries)
+      .where(and(eq(tries.taskId, taskId), isNull(tries.endedAt)));
+    return open ? "taken" : "busy";
+  });
+}
+
+/** Takes a claim back as if it had never been, such as when Linear didn't follow. It's no try then. */
+export async function unclaim(id: string): Promise<void> {
+  await db()
+    .delete(tries)
+    .where(and(eq(tries.id, id), isNull(tries.endedAt)));
+}
+
+/** What this taker holds now, the oldest first. An agent holds one at most. */
+export async function heldBy(userId: string, taker: Taker): Promise<Try[]> {
+  const rows = await selectTries()
+    .where(and(eq(tries.userId, userId), isTaker(taker), isNull(tries.endedAt)))
+    .orderBy(asc(tries.startedAt));
+  return rows.map(toTry);
+}
+
+/** Every task that somebody holds, for this owner. */
+export async function allHeld(userId: string): Promise<Try[]> {
+  const rows = await selectTries()
+    .where(and(eq(tries.userId, userId), isNull(tries.endedAt)))
+    .orderBy(asc(tries.startedAt));
+  return rows.map(toTry);
+}
+
+const key = () => settings().KEY_ENCRYPTION_KEY;
+
+/** Whose try it is, is part of the seal: words that were moved to another row don't open. */
+const labelOf = (
+  { userId, id }: Pick<Try, "userId" | "id">,
+  what: "where" | "report",
+) => `${userId}/try/${id}/${what}`;
+
+/** The taker said how it goes. False when it no longer holds the task. */
+export async function hear(
+  held: Pick<Try, "userId" | "id">,
+  where: string,
+  now: Date,
+): Promise<boolean> {
+  const heard = await db()
+    .update(tries)
+    .set({
+      heardAt: now,
+      encryptedWhere: seal(key(), labelOf(held, "where"), where),
+    })
+    .where(and(eq(tries.id, held.id), isNull(tries.endedAt)))
+    .returning({ id: tries.id });
+  return heard.length > 0;
+}
+
+/**
+ * Every agent of this owner that holds a task counts as heard at `now`. For
+ * when the owner lets them go on after a pause, in which none could speak up.
+ */
+export async function hearAgents(userId: string, now: Date): Promise<void> {
+  await db()
+    .update(tries)
+    .set({ heardAt: now })
+    .where(
+      and(
+        eq(tries.userId, userId),
+        isNotNull(tries.agentId),
+        isNull(tries.endedAt),
+        lt(tries.heardAt, now),
+      ),
+    );
+}
+
+/**
+ * Ends a try. False when it had ended already, so that two who end it at once
+ * don't both go on. Linear doesn't know yet: `settle` says when it does.
+ *
+ * With `ifLastHeardAt`, only when that's still its last word: the same
+ * statement looks and ends, so a taker that speaks up meanwhile keeps its task.
+ */
+export async function endTry(
+  held: Pick<Try, "userId" | "id">,
+  ending: Ending,
+  now: Date,
+  { report, ifLastHeardAt }: { report?: string; ifLastHeardAt?: Date } = {},
+  database: Pick<Transaction, "update"> = db(),
+): Promise<boolean> {
+  const ended = await database
+    .update(tries)
+    .set({
+      endedAt: now,
+      ending,
+      ...(report !== undefined && {
+        encryptedReport: seal(key(), labelOf(held, "report"), report),
+      }),
+    })
+    .where(
+      and(
+        eq(tries.id, held.id),
+        isNull(tries.endedAt),
+        ifLastHeardAt && eq(tries.heardAt, ifLastHeardAt),
+      ),
+    )
+    .returning({ id: tries.id });
+  return ended.length > 0;
+}
+
+/**
+ * Ends what an agent holds, because it's disconnected. Part of the caller's
+ * transaction, which has changed the agent's row. `claim` locks that row, so
+ * no claim of this agent is under way: one that comes later finds it
+ * disconnected.
+ */
+export async function stopTriesOf(
+  transaction: Transaction,
+  agentId: string,
+  now: Date,
+): Promise<void> {
+  await transaction
+    .update(tries)
+    .set({ endedAt: now, ending: "stopped" })
+    .where(and(eq(tries.agentId, agentId), isNull(tries.endedAt)));
+}
+
+/** Linear says by now how this try ended. */
+export async function settle(id: string, now: Date): Promise<void> {
+  await db()
+    .update(tries)
+    .set({ settledAt: now })
+    .where(and(eq(tries.id, id), isNotNull(tries.endedAt)));
+}
+
+/**
+ * The tries that have ended, and that Linear doesn't know about yet. The
+ * oldest first. Of every owner, or of one, or of one of their issues.
+ */
+export async function unsettled(
+  limit: number,
+  of: { userId?: string; issueId?: string } = {},
+): Promise<Try[]> {
+  const rows = await selectTries()
+    .where(
+      and(
+        isNotNull(tries.endedAt),
+        isNull(tries.settledAt),
+        of.userId === undefined ? undefined : eq(tries.userId, of.userId),
+        of.issueId === undefined ? undefined : eq(tasks.issueId, of.issueId),
+      ),
+    )
+    .orderBy(asc(tries.endedAt))
+    .limit(limit);
+  return rows.map(toTry);
+}
+
+/**
+ * What anybody holds, for every owner, the quietest first. They're few: an
+ * agent holds one task at a time.
+ */
+export async function openTries(limit: number): Promise<Try[]> {
+  const rows = await selectTries()
+    .where(isNull(tries.endedAt))
+    .orderBy(asc(tries.heardAt))
+    .limit(limit);
+  return rows.map(toTry);
+}
+
+/** Notes that a try made something. False when the task had it already: then it isn't new. */
+export async function noteMade(
+  { id, taskId, userId }: Pick<Try, "id" | "taskId" | "userId">,
+  kind: MadeKind,
+  digest: string,
+): Promise<boolean> {
+  const noted = await db()
+    .insert(made)
+    .values({ taskId, tryId: id, userId, kind, digest })
+    .onConflictDoNothing()
+    .returning({ id: made.id });
+  return noted.length > 0;
+}
+
+/** How many things a try made. */
+export async function countMade(tryId: string): Promise<number> {
+  return db().$count(made, eq(made.tryId, tryId));
+}
+
+/** A try with what its taker said. */
+export interface TryWithWords extends Try {
+  readonly where: string | undefined;
+  readonly report: string | undefined;
+  readonly made: readonly MadeKind[];
+}
+
+/** Every try of a task with its words, the first one first. */
+export async function triesOf(
+  userId: string,
+  issueId: string,
+): Promise<TryWithWords[]> {
+  const rows = await db()
+    .select({
+      ...tryColumns,
+      encryptedWhere: tries.encryptedWhere,
+      encryptedReport: tries.encryptedReport,
+    })
+    .from(tries)
+    .innerJoin(tasks, eq(tasks.id, tries.taskId))
+    .where(and(eq(tries.userId, userId), eq(tasks.issueId, issueId)))
+    .orderBy(asc(tries.startedAt));
+  if (rows.length === 0) return [];
+  const things = await db()
+    .select({ tryId: made.tryId, kind: made.kind })
+    .from(made)
+    .where(
+      inArray(
+        made.tryId,
+        rows.map(({ id }) => id),
+      ),
+    )
+    .orderBy(asc(made.createdAt));
+  return rows.map(({ encryptedWhere, encryptedReport, ...row }) => {
+    const open = (what: "where" | "report", sealed: string | null) =>
+      sealed === null ? undefined : unseal(key(), labelOf(row, what), sealed);
+    return {
+      ...toTry(row),
+      where: open("where", encryptedWhere),
+      report: open("report", encryptedReport),
+      made: things
+        .filter(({ tryId }) => tryId === row.id)
+        .map(({ kind }) => kind),
+    };
+  });
+}
+
+/** A task by its own ID, for what only knows that. Undefined when it's another owner's, or gone. */
+export async function findTask(
+  userId: string,
+  id: string,
+): Promise<{ issueId: string; triesFrom: Date | null } | undefined> {
+  const [row] = await db()
+    .select({ issueId: tasks.issueId, triesFrom: tasks.triesFrom })
+    .from(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.id, id)));
+  return row;
+}
+
+/** The ID of a task's row, or undefined when it has none. */
+export async function taskIdOf(
+  userId: string,
+  issueId: string,
+): Promise<string | undefined> {
+  const [row] = await db()
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.issueId, issueId)));
+  return row?.id;
+}
+
+/**
+ * The owner said to try again: what was tried until `asOf` no longer counts.
+ * Only when nothing was said since, so doing it twice gives no third pair.
+ */
+export async function forgetTries(
+  userId: string,
+  id: string,
+  asOf: Date,
+): Promise<void> {
+  await db()
+    .update(tasks)
+    .set({ triesFrom: asOf })
+    .where(
+      and(
+        eq(tasks.userId, userId),
+        eq(tasks.id, id),
+        or(isNull(tasks.triesFrom), lte(tasks.triesFrom, asOf)),
+      ),
+    );
 }

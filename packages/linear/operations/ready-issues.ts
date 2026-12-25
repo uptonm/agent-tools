@@ -1,15 +1,17 @@
 import { z } from "zod";
 import type { LinearClient } from "../client";
 import { collect, EVERYTHING, pageOf } from "../pages";
+import { CLOSED } from "./actionable-order";
 
 /** What Tasks needs to know about an issue to offer it. */
 const TASK = `
   id identifier title url priority priorityLabel archivedAt trashed
   state { name type }
   assignee { id }
-  team { key }
+  team { id key }
   project { name }
   parent { identifier title }
+  inverseRelations(first: 25) { nodes { type issue { identifier state { type } } } }
 `;
 
 const taskSchema = z.object({
@@ -23,9 +25,20 @@ const taskSchema = z.object({
   trashed: z.boolean().nullable(),
   state: z.object({ name: z.string(), type: z.string() }),
   assignee: z.object({ id: z.string() }).nullable(),
-  team: z.object({ key: z.string() }),
+  team: z.object({ id: z.string(), key: z.string() }),
   project: z.object({ name: z.string() }).nullable(),
   parent: z.object({ identifier: z.string(), title: z.string() }).nullable(),
+  inverseRelations: z.object({
+    nodes: z.array(
+      z.object({
+        type: z.string(),
+        issue: z.object({
+          identifier: z.string(),
+          state: z.object({ type: z.string() }),
+        }),
+      }),
+    ),
+  }),
 });
 
 type Task = z.output<typeof taskSchema>;
@@ -35,6 +48,7 @@ function toTaskIssue({
   trashed,
   assignee,
   project,
+  inverseRelations,
   ...rest
 }: Task) {
   return {
@@ -43,6 +57,13 @@ function toTaskIssue({
     /** Whether a person has it. Tasks never says who. */
     hasPerson: assignee !== null,
     isGone: archivedAt !== null || trashed === true,
+    /** The issues that block this one and aren't closed. It comes after them. */
+    waitsFor: inverseRelations.nodes
+      .filter(
+        ({ type, issue }) =>
+          type === "blocks" && !CLOSED.includes(issue.state.type),
+      )
+      .map(({ issue }) => issue.identifier),
   };
 }
 

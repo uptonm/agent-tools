@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import type { SuggestionDetails } from "../../../../suggestions/suggestions";
+import { FAILED_TWICE, type FailedTwice } from "../../../../work/failed-twice";
+import { FailedTwiceDetails } from "./failed-twice";
 import { Suggested } from "./suggested";
 
 /** What a kind says instead of Approve and Deny. */
@@ -69,6 +71,24 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     icon: "file",
     theirs: "the new text after each plus",
     Details: Suggested,
+  }),
+  [FAILED_TWICE]: view<FailedTwice>({
+    group: "Failed twice",
+    name: "Task that failed twice",
+    icon: "checklist",
+    words: {
+      yes: "Try again",
+      no: "Drop it",
+      saidYes: "You said to try again",
+      saidNo: "You dropped the task",
+      why: {
+        title: "Drop the task?",
+        about:
+          "It's canceled in Linear, where you can bring it back. You can note why.",
+      },
+    },
+    theirs: "the name in the line of each try",
+    Details: FailedTwiceDetails,
   }),
 };
 

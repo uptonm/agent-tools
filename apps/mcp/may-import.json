@@ -41,7 +41,7 @@
     "server",
     "toolboxes"
   ],
-  "decision-kinds": ["decisions/kind", "repo-texts/specs"],
+  "decision-kinds": ["decisions/kind", "repo-texts/specs", "work/failed-twice"],
   "decisions": [
     "clock/tell",
     "db/decisions",
@@ -76,7 +76,8 @@
     "db",
     "db/decisions",
     "decisions/carry-out",
-    "repo-texts/daily"
+    "repo-texts/daily",
+    "work/quiet"
   ],
   "next.config": [],
   "notify": ["db", "server"],
@@ -103,9 +104,14 @@
   "toolboxes": ["packages/catalog", "work/tools"],
   "work": [
     "access/permissions",
+    "approvals/asked-by",
     "calls/tool-context",
+    "clock/tell",
     "db/agents",
+    "db/pause",
     "db/work",
+    "decisions/ask",
+    "decisions/kind",
     "packages/linear",
     "toolboxes"
   ]

@@ -35,6 +35,10 @@ function toolIsOn(permissions: Permissions, name: string): boolean {
   return settingOf(permissions, place.part, place.column, name) !== "off";
 }
 
+/** Whether an agent may claim anything at all: taking a task isn't Off for it. */
+export const mayClaim = (taker: Taker) =>
+  "machineId" in taker || toolIsOn(taker.permissions, "tasks_take_task");
+
 /**
  * An agent could take a task if nothing that the task needs is Off for it. Ask
  * is enough: it can start, and its requests wait for the owner as always. A

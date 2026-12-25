@@ -1,4 +1,5 @@
 import {
+  attachments,
   briefly,
   cycles,
   documents,
@@ -198,6 +199,14 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     ),
   }),
   TaskIssue: ({ id }) => ({ issue: find("Issue", issues, id) }),
+  TaskState: ({ id }) => ({ issue: find("Issue", issues, id) }),
+  // In the order of the board, which is the order of the list here.
+  TaskStates: (variables) => ({
+    workflowStates: page(
+      states.map((state, position) => ({ ...state, position })),
+      variables,
+    ),
+  }),
   MyIssues: (variables) => ({
     viewer: { assignedIssues: page(mine(), variables) },
   }),
@@ -263,8 +272,13 @@ const OPERATIONS: Record<string, (variables: Variables) => Data> = {
     issueDelete: move(id, { archivedAt: ARCHIVED_AT, trashed: true }),
   }),
   AttachLink: ({ issueId, url, title }) => {
-    find("Issue", issues, issueId);
+    const issue = find("Issue", issues, issueId);
     const attachment = { id: newId(), title: title ?? url, url };
+    // One for each address, as Linear keeps them.
+    const before = (attachments.get(issue.id) ?? []).filter(
+      (each) => each.url !== url,
+    );
+    attachments.set(issue.id, [...before, attachment]);
     return { attachmentLinkURL: { success: true, attachment } };
   },
   CreateIssue: ({ input }) => {

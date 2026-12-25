@@ -28,3 +28,38 @@ export async function somethingIsDue(
   if (note.next !== null && note.next <= at.getTime()) return;
   await writeNote(store, { ...note, next: at.getTime() });
 }
+
+/**
+ * Says when one job next has something to do, as its `due` would answer now:
+ * sooner or later than the note has it, and null when nothing waits. It's for
+ * a job whose time moves away again, such as a claim that an agent keeps by
+ * speaking up. With `somethingIsDue` alone, a look at the old time would wake
+ * the database and find nothing.
+ *
+ * So the time has to be that of the whole job, and not of one thing in it: the
+ * earliest of everything that it has. Like `somethingIsDue`, it never throws,
+ * never touches the database, and a time can get lost when two write at once.
+ *
+ * After a job failed, no look runs it for an hour, and until then this can't
+ * bring one back for it: that would wake the database for nothing, each time.
+ */
+export async function jobIsDue(
+  name: string,
+  at: Date | null,
+  store: NoteStore = runtimeCache(),
+): Promise<void> {
+  const told = at === null ? null : at.getTime();
+  if (Number.isNaN(told)) {
+    console.error("clock was told a time that isn't one, and left it out.");
+    return;
+  }
+  const note = await readNote(store);
+  // Without a note, the next look that may ask the database finds it there.
+  if (!note) return;
+  const { jobs = {}, notBefore = {} } = note;
+  const least = Object.hasOwn(notBefore, name) ? notBefore[name] : undefined;
+  const time =
+    told !== null && least !== undefined ? Math.max(told, least) : told;
+  if (Object.hasOwn(jobs, name) && jobs[name] === time) return;
+  await writeNote(store, { ...note, jobs: { ...jobs, [name]: time } });
+}
