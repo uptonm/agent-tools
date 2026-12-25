@@ -14,6 +14,14 @@ const description = "One set of tools for every agent.";
 export const metadata: Metadata = {
   title: { default: NAME, template: `%s · ${NAME}` },
   description,
+  // Otherwise an iPhone turns a number that an agent wrote into something to tap.
+  formatDetection: {
+    telephone: false,
+    date: false,
+    address: false,
+    email: false,
+    url: false,
+  },
   openGraph: { type: "website", siteName: NAME, title: NAME, description },
 };
 

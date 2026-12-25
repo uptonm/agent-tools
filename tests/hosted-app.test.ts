@@ -90,12 +90,15 @@ test("sign in, call Linear through the hosted app, log it, revoke, refused", asy
   expect(JSON.parse(mcp.text)).toEqual(output);
   const hintsOf = (name: string) =>
     mcp.tools.find((tool) => tool.name === name)?.annotations;
-  // Every tool but those of the services that this server has no app for.
-  expect(mcp.tools.map(({ name }) => name)).toEqual(
-    catalog
+  // Every tool but those of the services that this server has no app for, and
+  // then those of Agent Tools itself.
+  expect(mcp.tools.map(({ name }) => name)).toEqual([
+    ...catalog
       .map(({ name }) => name)
       .filter((name) => !/^(google|github|cloudflare)_/.test(name)),
-  );
+    "messages_ask_owner",
+    "messages_list_sent",
+  ]);
   expect(hintsOf("linear_list_my_issues")).toEqual({
     readOnlyHint: true,
     destructiveHint: false,

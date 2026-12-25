@@ -29,6 +29,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
   inbox/           everything that waits for the owner, in one order and as one number
+  messages/        what agents ask the owner to do or to answer, and what came of it
   notify/          notifications on the owner's devices
   public/logos/    one file for each service
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment

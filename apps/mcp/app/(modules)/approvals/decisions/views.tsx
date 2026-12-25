@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
+  /** Over the agent's words: "Why it asks". */
+  readonly heading: string;
   readonly yes: string;
   readonly no: string;
   /** For the chosen one of several, and for none of so many. */
@@ -15,6 +17,7 @@ export interface Words {
 }
 
 export const WORDS: Words = {
+  heading: "Why it asks",
   yes: "Approve",
   no: "Deny",
   choose: "Approve this one",
@@ -43,6 +46,14 @@ export interface DecisionView<Details = unknown> {
    */
   readonly theirs?: string;
   /**
+   * For a kind whose answers only tell the agent something. It says so in Agent
+   * Tools' own words, right over the buttons: "It approves nothing." Then no
+   * button is blue, because blue means that something happens, and each of
+   * `Shown.choices` is a button of its own, with the agent's words on it in
+   * quotes.
+   */
+  readonly onlyTells?: string;
+  /**
    * What only this kind has, between who asks and the buttons. With a `choice`,
    * it's for the card of that one. It shows nothing that isn't in `details`,
    * because the owner's answer only counts for what `show` returned. With
@@ -60,7 +71,37 @@ export const view = <Details,>(own: DecisionView<Details>): DecisionView =>
   own as DecisionView;
 
 /** One for each of `decision-kinds.ts`, by the same name. A test compares them. */
-export const decisionViews: Readonly<Record<string, DecisionView>> = {};
+export const decisionViews: Readonly<Record<string, DecisionView>> = {
+  "message-question": {
+    group: "Questions",
+    name: "Question",
+    icon: "message",
+    words: {
+      heading: "What it asks",
+      none: () => "Something else",
+      saidYes: "You answered",
+      saidNo: "You picked none of its answers",
+      why: {
+        title: "Something else?",
+        about: "You can write what. The agent reads it.",
+      },
+    },
+    onlyTells:
+      "The agent wrote the answers in quotes. What you pick only goes to this agent. It approves nothing, whatever a button says.",
+  },
+  "message-task": {
+    group: "Tasks",
+    name: "Task",
+    icon: "check",
+    words: {
+      heading: "What it asks",
+      yes: "Done",
+      saidYes: "You marked it as done",
+    },
+    onlyTells:
+      "Done only tells this agent that you pressed it. It approves nothing.",
+  },
+};
 
 /** For a kind without one, which a test doesn't let in. */
 const PLAIN: DecisionView = {

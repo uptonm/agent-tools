@@ -6,8 +6,15 @@ import { OneOf } from "../../../../design/one-of";
 import { Stack } from "../../../../design/page";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
+import { quoted } from "../../../../notify/quoted";
 import { ago } from "../../../../server/time";
-import { Address, isFolded, Name, Untrusted } from "../../../untrusted";
+import {
+  Address,
+  ButtonWords,
+  isFolded,
+  Name,
+  Untrusted,
+} from "../../../untrusted";
 import { Decision as Deciding } from "../decision";
 import request from "../request.module.css";
 import { choose, dropIt, sayYes, tryItAgain } from "./actions";
@@ -22,6 +29,9 @@ import {
 import { KindTile, TimeToAnswer } from "./rows";
 import { SayNo } from "./say-no";
 import { viewOf, wordsOf } from "./views";
+
+/** More than any button needs. */
+const ANSWER_CHARACTERS = 200;
 
 /** One decision: everything the owner has to know about it, and then what they can do. */
 export function OneDecision({
@@ -39,7 +49,8 @@ export function OneDecision({
   const formId = useId();
   const { id, kind, title, shown, createdAt } = decision;
   const { from, line, words, choices, details } = shown ?? {};
-  const { Details, name } = viewOf(kind);
+  const { Details, name, onlyTells } = viewOf(kind);
+  const { heading } = wordsOf(kind);
   const Title = isAlone ? "h1" : "h2";
   const buttons = <Buttons decision={decision} formId={formId} />;
   const canPress = Object.values(decision.can).some(Boolean);
@@ -83,7 +94,7 @@ export function OneDecision({
       </Title>
       {words !== undefined && (
         <div className={request.action}>
-          Why it asks
+          {heading}
           <div className={`${request.text} ${styles.words}`}>
             <Untrusted text={words} />
           </div>
@@ -95,7 +106,7 @@ export function OneDecision({
         )}
         <HowItIs decision={decision} />
         {shown && Details && <Details details={details} />}
-        {choices && shown && decision.can.choose && (
+        {choices && shown && decision.can.choose && !onlyTells && (
           <Choices formId={formId} choices={choices}>
             {(choice) =>
               Details && <Details details={details} choice={choice} />
@@ -108,10 +119,20 @@ export function OneDecision({
         <Deciding key={id} isAlone={isAlone}>
           {isOutOfSight && (
             <InlineAlert tone="warning">
-              Not shown in full above: why it asks. Open it before you answer.
+              Not shown in full above: {heading.toLowerCase()}. Open it before
+              you answer.
             </InlineAlert>
           )}
-          <div className={request.buttons}>
+          {onlyTells && decision.status === "waiting" && (
+            <p className="ls-help">{onlyTells}</p>
+          )}
+          <div
+            className={
+              onlyTells
+                ? `${request.buttons} ${request.choices}`
+                : request.buttons
+            }
+          >
             <OneOf>{buttons}</OneOf>
           </div>
         </Deciding>
@@ -151,12 +172,14 @@ function Why({ problem }: Pick<LookedUp, "problem">) {
 
 /** At the end of the first line. */
 function State({ decision }: { decision: LookedUp }) {
-  const { status, endsAt, changedAt } = decision;
+  const { kind, status, endsAt, changedAt } = decision;
   if (status === "waiting") {
     return endsAt ? (
       <TimeToAnswer endsAt={endsAt} prefix="Expires in" />
     ) : (
-      <span className="ls-time">Waits until you decide</span>
+      <span className="ls-time">
+        {viewOf(kind).onlyTells ? "Waits for you" : "Waits until you decide"}
+      </span>
     );
   }
   return (
@@ -245,7 +268,9 @@ function Buttons({
   formId: string;
 }) {
   const words = wordsOf(kind);
-  const many = shown?.choices?.length ?? 0;
+  const { onlyTells } = viewOf(kind);
+  const choices = shown?.choices ?? [];
+  const main = onlyTells ? {} : ({ variant: "primary" } as const);
   const own = <input type="hidden" name="id" value={id} />;
   const both = (
     <>
@@ -253,27 +278,41 @@ function Buttons({
       <input type="hidden" name="seen" value={seen} />
     </>
   );
+  const sayNo = can.no && (
+    <SayNo
+      key={seen}
+      id={id}
+      seen={seen}
+      label={can.choose ? words.none(choices.length) : words.no}
+      why={words.why}
+      longest={LONGEST_SENTENCE}
+      main={main}
+    />
+  );
   return (
     <>
-      {can.no && (
-        <SayNo
-          key={seen}
-          id={id}
-          seen={seen}
-          label={can.choose ? words.none(many) : words.no}
-          why={words.why}
-          longest={LONGEST_SENTENCE}
-        />
-      )}
+      {!onlyTells && sayNo}
       {can.yes && (
         <form action={sayYes}>
           {both}
-          <SubmitButton size="lg" variant="primary" working="Saving…">
+          <SubmitButton size="lg" {...main} working="Saving…">
             {words.yes}
           </SubmitButton>
         </form>
       )}
-      {can.choose && (
+      {can.choose &&
+        onlyTells &&
+        choices.map(({ value, words: answer = "" }) => (
+          <form key={value} action={choose}>
+            {both}
+            <input type="hidden" name="choice" value={value} />
+            <SubmitButton size="lg" working="Saving…">
+              <ButtonWords text={quoted(answer, ANSWER_CHARACTERS)} />
+            </SubmitButton>
+          </form>
+        ))}
+      {onlyTells && sayNo}
+      {can.choose && !onlyTells && (
         <form action={choose} id={formId}>
           {both}
           <SubmitButton size="lg" variant="primary" working="Saving…">

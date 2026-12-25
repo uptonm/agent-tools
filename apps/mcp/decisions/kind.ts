@@ -36,7 +36,7 @@ export type Choice = {
    * that's what the page sends when nothing is picked.
    */
   readonly value: string;
-  /** Why, in the agent's words. */
+  /** Why, in the agent's words. Where an answer only tells the agent something, the answer itself. */
   readonly words?: string;
 } & (
   | {
@@ -205,7 +205,7 @@ export interface NewDecision {
    * It also stands on the page when that can't show the decision, or when it's
    * over, and has no word of an agent in it.
    */
-  readonly notice: Pick<Notice, "title" | "from" | "text">;
+  readonly notice: Pick<Notice, "title" | "from" | "text" | "isMessage">;
   /** What an agent called it, such as the name of a new text. On the page, it stands after that title in quotes. It isn't in this notification. */
   readonly named?: string;
   /** When its time is over. Without one, it waits for as long as it takes. */
