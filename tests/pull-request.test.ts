@@ -3,7 +3,13 @@ import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
-import { layOut, pageOf, withAddresses } from "../scripts/pull-request/blocks";
+import {
+  ANY_ATTACHMENT,
+  filesIn,
+  layOut,
+  nameRest,
+  withAddresses,
+} from "../scripts/pull-request/blocks";
 import { withoutChance, withoutPaths } from "../scripts/pull-request/chance";
 import { problemsOf } from "../scripts/pull-request/check";
 import {
@@ -13,8 +19,7 @@ import {
 import { countIn } from "../scripts/pull-request/coverage/count";
 import { joinRuns, linesOf } from "../scripts/pull-request/coverage/lines";
 import { readLog, TEST } from "../scripts/pull-request/coverage/measure";
-import { rangesOf } from "../scripts/pull-request/coverage/write";
-import { addressIn, type Kept } from "../scripts/pull-request/keep";
+import { nameFiles, rangesOf } from "../scripts/pull-request/coverage/write";
 import {
   anchorOf,
   findSection,
@@ -116,6 +121,33 @@ test("the check notices when the proof is for an older commit", () => {
   const problems = problemsOf(writeText(complete()), LATER);
   expect(problems).toHaveLength(3);
   expect(problems[0]).toContain("was made for 1111111, and this is 2222222");
+});
+
+test("the check wants pictures that show for everybody who may see them", () => {
+  const withPictures = (pictures: string) =>
+    problemsOf(writeText({ ...complete(), pictures }), COMMIT).join("\n");
+  const kept = `https://github.com/uptonm/agent-tools/blob/${COMMIT}/a.webp?raw=true`;
+  const good = `<table><tr><td><img src="${ANY_ATTACHMENT}" alt="Agents" width="440"></td></tr></table>\n\n![Agents](${ANY_ATTACHMENT})`;
+  expect(withPictures(good)).toBe("");
+  for (const bad of [
+    `<img src="${kept}" alt="Agents" width="440">`,
+    `<img alt="Agents"\n src='${kept}'>`,
+    `![Agents](${kept})`,
+    `![Agents](${kept} "Agents")`,
+    // GitHub leaves both of these without an address that works for everybody.
+    `<picture><source srcset="${ANY_ATTACHMENT}"><img src="${ANY_ATTACHMENT}"></picture>`,
+    `![Agents](${ANY_ATTACHMENT}#gh-dark-mode-only)`,
+  ]) {
+    expect(withPictures(`${good}\n\n${bad}`)).toContain("A picture only shows");
+  }
+  expect(withPictures(`![a](${kept}) ![b](${kept}&b)`)).toContain(
+    `${kept}, and 1 more. Each`,
+  );
+  // A link to a file is fine, and so is a text about pictures.
+  expect(withPictures(`[The page](${kept})`)).toBe("");
+  expect(
+    withPictures(`\`![a](b.png)\`\n\n~~~~diff\n- <img src="b.png">\n~~~~`),
+  ).toBe("");
 });
 
 test("the step in CI fails without a part, before anything is installed", async () => {
@@ -370,18 +402,28 @@ test("marks next to each other become one, and the cut has them all", () => {
   expect(cutFor({ marks: [], near: [] }, page, "phone")?.height).toBe(900);
 });
 
-test("what doesn't fit goes on a page of its own", () => {
+test("what doesn't fit is only named", () => {
   const blocks = ["a", "b", "c"].map((title) => ({
     title,
     text: `![](kept:${title}.webp)`,
   }));
-  const { text, rest } = layOut(blocks, { open: 1, most: 400 });
+  const { text, rest } = layOut(blocks, { open: 1, most: 260 });
   expect(text).toStartWith("#### a");
   expect(text).toContain("<summary>b</summary>");
   expect(rest.map(({ title }) => title)).toEqual(["c"]);
-  expect(pageOf(rest)).toContain("![](c.webp)");
+  // Only these have to be on GitHub.
+  expect(filesIn(`${text}\n${text}`)).toEqual(["a.webp", "b.webp"]);
   expect(withAddresses(text, (file) => `https://x/${file}`)).toContain(
     "![](https://x/a.webp)",
+  );
+  expect(nameRest([])).toBe("");
+  expect(nameRest(["Agents", "Runs"])).toBe(
+    "**Different too, but not shown here:** Agents; Runs.",
+  );
+  const many = Array.from({ length: 52 }, (_, index) => `Page ${index + 1}`);
+  expect(nameRest(many)).toEndWith("; Page 50; and 2 more.");
+  expect(nameFiles(2, 84)).toBe(
+    "Not listed here: 74 other changed files, with the fewest untested lines.",
   );
 });
 
@@ -437,7 +479,7 @@ test("only changed lines of code count for the first number", () => {
   ]);
 });
 
-/** Two repos: one that stands for GitHub, and a clone. And a `gh` that says what it's told. */
+/** Two repos: one that stands for GitHub, and a clone. And a `gh` that's this shell script. */
 async function withRepos(
   gh: string,
   work: (place: {
@@ -456,14 +498,18 @@ async function withRepos(
   await $`git clone --quiet ${origin} ${repo}`.quiet();
   await $`git -C ${repo} config user.name Test && git -C ${repo} config user.email test@example.com`;
   await mkdir(bin);
-  await Bun.write(join(bin, "gh"), `#!/bin/sh\necho '${gh}'\n`);
+  await Bun.write(join(bin, "gh"), `#!/bin/sh\n${gh}\n`);
   await chmod(join(bin, "gh"), 0o755);
   const run = (module: string, code: string) => {
     const path = JSON.stringify(join(REPO, "scripts/pull-request", module));
     const text = `const it = await import(${path}); console.log(JSON.stringify(await (${code}).catch(({ message }) => message)) ?? "null");`;
     return $`bun -e ${text}`
       .cwd(repo)
-      .env({ ...process.env, PATH: `${bin}:${process.env.PATH}` })
+      .env({
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        HOME: folder,
+      })
       .json();
   };
   try {
@@ -473,51 +519,77 @@ async function withRepos(
   }
 }
 
-test("pictures are kept next to the branches, and old ones go", async () => {
-  // Says of each branch when its pull request was closed.
-  const requests = [
-    { headRefName: "old", closedAt: "2026-01-01T00:00:00Z" },
-    { headRefName: "open", closedAt: null },
-    { headRefName: "open", closedAt: "2026-01-01T00:00:00Z" },
-  ];
-  await withRepos(JSON.stringify(requests), async ({ folder, origin, run }) => {
-    const files = join(folder, "files");
-    await mkdir(files);
-    const commit = () =>
-      run("keep.ts", `it.commitFiles(${JSON.stringify(files)}, "Pictures")`);
-    expect(await commit()).toEqual({ files: 0, bytes: 0 });
-    const keepFor = async (branch: string) => {
-      const kept = (await commit()) as Kept;
-      await run("keep.ts", `it.sendFiles("${kept.at}", "${branch}")`);
-      return kept;
-    };
-    await Bun.write(join(files, "a.webp"), "first");
-    const { at = "", ...size } = await keepFor("open");
-    expect(size).toEqual({ files: 1, bytes: 5 });
-    expect(await $`git -C ${origin} show ${at}:a.webp`.text()).toBe("first");
-    expect(addressIn(at, "a.webp")).toEndWith(`/blob/${at}/a.webp?raw=true`);
-    expect(addressIn(at, "more.md")).toEndWith(`/blob/${at}/more.md`);
+test("each picture goes up once, however often it's asked for", async () => {
+  // Answers with the next file, and fails like the real one unless GitHub took it.
+  const gh = `case "$*" in *"--jq .id"*) echo 7; exit;; esac
+echo "$*" >> "$HOME/calls"
+answer="$HOME/answers/$(wc -l < "$HOME/calls" | tr -d ' ')"
+cat "$answer"
+head -1 "$answer" | grep -q ' 201 ' || { echo "gh: refused" >&2; exit 1; }`;
+  await withRepos(gh, async ({ folder, run }) => {
+    const path = (name: string) => join(folder, name);
+    const answer = (status: string, body: object, header = "X: y") =>
+      `HTTP/2.0 ${status}\r\n${header}\r\n\r\n${JSON.stringify(body)}`;
+    const urlOf = (name: string) =>
+      `https://github.com/user-attachments/assets/${name}`;
+    const answers = [
+      answer("201 Created", { url: urlOf("one") }),
+      answer(
+        "429 Too Many Requests",
+        { message: "You have exceeded a secondary rate limit" },
+        "Retry-After: 0",
+      ),
+      answer("201 Created", { url: urlOf("two") }),
+      answer("422 Unprocessable Entity", { message: "Not a picture" }),
+      answer("201 Created", { url: "https://example.com/three" }),
+      answer("201 Created", { url: urlOf("three") }),
+    ];
+    for (const [index, text] of answers.entries()) {
+      await Bun.write(path(`answers/${index + 1}`), text);
+    }
+    for (const name of ["one.webp", "two.png", "three.svg"]) {
+      await Bun.write(path(name), name);
+    }
+    await Bun.write(path("same as one.webp"), "one.webp");
+    await Bun.write(path("new.webp"), "new");
+    await Bun.write(path("big.png"), new Uint8Array(10_000_001));
+    const attach = (...names: string[]) =>
+      run(
+        "attachments.ts",
+        `it.attach(${JSON.stringify(names.map(path))}).then((all) => [...all.values()])`,
+      );
+    const calls = async () =>
+      (await Bun.file(path("calls")).text()).trim().split("\n");
 
-    await Bun.write(join(files, "a.webp"), "second");
-    for (const branch of ["open", "old", "nobody"]) await keepFor(branch);
-    const refs = () =>
-      $`git -C ${origin} for-each-ref --format=${"%(refname:lstrip=2)"}`.text();
-    expect(await refs()).toBe("nobody\nold\nopen\n");
-    // Without the first ones, or a branch would carry all it ever had.
-    expect(
-      await $`git -C ${origin} rev-list --count refs/pictures/open`.text(),
-    ).toBe("1\n");
-    const clone = join(folder, "clone");
-    await $`git clone --quiet ${origin} ${clone}`.quiet();
-    expect(await $`git -C ${clone} for-each-ref`.text()).toBe("");
+    // It waits when GitHub says so, and stops at anything else.
+    expect(await attach("one.webp", "two.png", "three.svg")).toContain(
+      "GitHub didn't take three.svg: gh: refused",
+    );
+    expect(await calls()).toHaveLength(4);
+    expect((await calls())[1]).toContain(
+      "assets?name=two.png&content_type=image%2Fpng&repository_id=7",
+    );
+    expect(await attach("three.svg")).toContain("gave it no address");
+    // What's up by now isn't sent again.
+    const all = ["one.webp", "two.png", "same as one.webp", "three.svg"];
+    const addresses = ["one", "two", "one", "three"].map(urlOf);
+    expect(await attach(...all)).toEqual(addresses);
+    expect(await attach(...all)).toEqual(addresses);
+    expect(await calls()).toHaveLength(6);
 
-    expect(await run("keep.ts", "it.removeOld()")).toEqual(["old"]);
-    expect(await refs()).toBe("nobody\nopen\n");
+    // It finds these before it sends anything.
+    expect(await attach("new.webp", "big.png")).toContain(
+      "more than the 10 MB",
+    );
+    expect(await attach("new.webp", "notes.txt")).toContain(
+      "doesn't show such a file",
+    );
+    expect(await calls()).toHaveLength(6);
   });
 });
 
 test("it never pushes to a branch that others build on, and only the commit it's about", async () => {
-  await withRepos("[]", async ({ origin, repo, run }) => {
+  await withRepos("echo []", async ({ origin, repo, run }) => {
     const commit = async (text: string) => {
       await $`git -C ${repo} commit --quiet --allow-empty -m ${text}`;
       return (await $`git -C ${repo} rev-parse HEAD`.text()).trim();
