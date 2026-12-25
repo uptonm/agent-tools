@@ -78,7 +78,7 @@ Today GitHub takes 271 of the 959 calls open to an App, Cloudflare 1,292 of 3,66
 3. **The ones at home:** UniFi, Protect, Sonos, Beszel, Home Assistant and Uptime Kuma. The last four publish no description, so we write one from what's known.
 4. **Cloudflare last, alone.** It has 4,159 calls. The site stays fast: nothing loads until it's asked for, and a page shows groups, not calls.
 
-**These wait:** Clerk, for its own spec. T3 Code, because on Allow there an agent can do what you can. Graphite and text to speech, because they run inside the CLI.
+**These wait:** Clerk, for its own spec. T3 Code, because it first becomes a connector like any other, which is being planned. Graphite and text to speech, because they run inside the CLI.
 
 ## Not decided yet
 

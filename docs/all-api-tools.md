@@ -368,7 +368,7 @@ What every one of them has:
 | 12 | **Beszel** | 64 | None. Counted in the source of 0.21.2: 21 calls of its own, and 43 on its 17 tables | Its tables all work the same way, so the file we write is short |
 | 13 | **Home Assistant** | 20 documented | Its page for the REST API. Each install lists its own services at `/api/services` | Our own file for the 20. The hundreds of unofficial commands stay out: 34 of them make keys or end sign-ins. What an install can do is reached by the tool that calls any service, which is there |
 | 14 | **Uptime Kuma** | 100 | None. 87 commands over a socket and 13 addresses, counted in the source of 2.5.13 | The 13 addresses through our own file. The 87 commands need an open socket and change with each version, so they stay by hand, and the commit lists them |
-| 15 | **T3 Code** | 104 | None to download. Its own list of tools | **Not in this round.** Only `queue` may reach it, through `workers`. On Allow there, an agent can do what Mike can on that machine. Tools for agents to start a worker are an idea on the roadmap, and need his yes |
+| 15 | **T3 Code** | 104 | None to download. Its own list of tools | **Comes with its own work,** on the branch `platform-agent`: T3 Code becomes a connector like any other, by Mike's word, and the queue goes through `mayCall` like every agent. Until then only `queue` reaches it, through `workers`. On Allow there, an agent can do what Mike can on that machine, and its row says so |
 | 16 | **Graphite** | 54 commands | The reference of its program | **After UPT-118.** It runs inside the CLI, where Off doesn't hold |
 | 17 | **Text to speech** | 39 options | The program's own help | **After UPT-118,** for the same reason |
 
