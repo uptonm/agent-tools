@@ -9,10 +9,10 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 STATE=/run/runners-root
 
 # Home's own address on the internet. From inside, the router answers there
-# itself, so it counts as home. It can change, so it's asked for every hour.
+# itself, so it counts as home. It can change, so it's asked for every ten minutes.
 own_address() {
   file=$STATE/own-address
-  if [ -z "$(find "$file" -mmin -60 2>/dev/null)" ]; then
+  if [ -z "$(find "$file" -mmin -10 2>/dev/null)" ]; then
     found=$(curl -4 -s --max-time 5 https://1.1.1.1/cdn-cgi/trace | sed -n 's/^ip=//p') || found=
     if printf %s "$found" | grep -qxE '([0-9]{1,3}\.){3}[0-9]{1,3}'; then
       printf '%s\n' "$found" > "$file"
