@@ -96,6 +96,10 @@
     margin-top: calc(var(--space-12) * -1);
   }
 
+  .problem:not(:empty) ~ .search {
+    margin-top: 0;
+  }
+
   .repo {
     flex-basis: 132px;
   }
