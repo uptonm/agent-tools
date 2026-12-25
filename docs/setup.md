@@ -261,7 +261,14 @@ A **default team** is optional, under **Settings** on the same page: the tools u
 
 The tools act as a GitHub App of their own, never as you: what they write, GitHub shows as the App's. What an agent may do with them is up to you, under [Agents](#agents). `home` has nothing to copy: it used the login of the `gh` command.
 
-**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+**Connect:** open https://tools.uptonm.dev/connectors/github and select **Connect GitHub**. If the App isn't installed yet, GitHub asks which repos it may use. Pick **Only select repositories**, and only the ones that Agent Tools should work with. If GitHub doesn't send you back afterwards, open that page again in the same browser, within an hour. It finds the installation by itself.
+
+**To add a repo or take one away later,** open https://github.com/settings/installations and select **Configure** next to the App. Under **Repository access**, change the list, then select **Save**. GitHub enforces that list for every tool at once, so Agent Tools has none of its own. Two things to know:
+
+- **A new repo isn't on it by itself.** Until you add it, Agent Tools doesn't see it.
+- **Keep `uptonm/agent-tools` on it.** The site gets the CLI's releases from there, for `agent-tools upgrade` and for install commands.
+
+When you take a repo away, its specs that you never approved leave the page with the next look. The ones that you approved stay readable for you for 30 days, and agents get none of them. If you add it again, what you approved still counts.
 
 A **default repo** is optional, under **Settings** on the same page. `home` may have it: `defaultRepo`, under `github`.
 
