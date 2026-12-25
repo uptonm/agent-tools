@@ -9,7 +9,7 @@ For whoever builds it. What Mike gets is in [the spec](specs/all-api-tools.md). 
 | | A tool made by hand | An API tool |
 | --- | --- | --- |
 | Made from | Our code, one file each | One line of data, made by the generator |
-| For a new or a present agent | Follows its column | **Off. It never follows a column** |
+| For a new or a present agent | Those of today follow their column. [A new one is Off](#tools-made-by-hand-that-start-off) | **Off. It never follows a column** |
 | Who gets it | Agents and the CLI | **Agents through MCP only,** until [UPT-118](specs/cli-identities.md) |
 | Agents find it | In their list, or with `find_tools` | Only with `find_tools`, after the ones made by hand |
 | Its answer | Checked field by field | Passed on, with every secret taken out |
@@ -253,7 +253,6 @@ Not Off: not generated. Each connector has the calls that fit in `api/never.ts`,
 - **What protects `main` is in,** in a group of its own, Off. Mike's point about tiers: something strong can belong to one narrow identity in place of nobody. Its row says what Allow means there.
 - **Everything else is in:** what costs money, deletes, lets somebody in or locks him out. Off, with careful words.
 - **For what's ours, the path often doesn't say it.** A call that deletes a Vercel project is fine, unless it's the project that Agent Tools runs in. So a connector can have `api/own.ts`, which says for a call with its values whether it's about Agent Tools itself. Such a call is refused for everybody, as `context.ownHosts()` does today.
-
 - **What one of our tools makes already** stands in `api/ours.json`: the method and path, and our tool's name. It's made once by script, from `ours` in `docs/research/connectors/all-tools.json` on the branch `connector-coverage`. The big list itself doesn't go to `main`.
 
 By first patterns, which each connector's commit makes exact: 40 of GitHub's calls, 28 of Cloudflare's, 8 of Discord's and 7 of Vercel's. Clerk has [a list of its own](#all-17).
