@@ -7,7 +7,8 @@ import type {
   ApiRoute,
 } from "@agent-tools/internal/api";
 import { classify, namesKey, routeKey, routeShape, safeRead } from "./classify";
-import { type Operation, readOpenApi } from "./read/openapi";
+import { readDescription } from "./read";
+import type { Operation } from "./read/openapi";
 
 export interface Description {
   readonly url: string;
@@ -102,7 +103,7 @@ export function generate(
   }
   const revision = (previous?.description.update ?? 0) + 1;
 
-  const { version, operations } = readOpenApi(source);
+  const { version, operations } = readDescription(source);
   const history = new Map(
     previous?.calls.map((call) => [routeShape(call), call]),
   );
