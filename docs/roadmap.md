@@ -68,22 +68,25 @@ What's clear without a design, what has one that Mike agreed to, and what has a 
 
 Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
 
-- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
-- **Messages between agents, with advisors:** parked. [The decision](decisions.md#december-25-2026) says when to look at it again.
 - **Tools for agents to start a worker and write to it.**
 - **Events:** a time, an alert or a webhook starts a run, which can open tasks. Security triage is the first one, once the queue runs by itself. See [the decision](decisions.md#december-25-2026).
 - **Rules and skills,** which are added to the text of every run. See [the decision](decisions.md#december-25-2026).
 - **Memory,** which agents store and recall. It comes after rules and skills, and [its spec](specs/memory.md) still has both in one.
 - **Artifacts:** HTML and Markdown files that agents make, in the repo. See [the decision](decisions.md#december-25-2026). [Their spec](specs/specs-and-artifacts.md) still says it the old way.
-- **iOS App,** to answer from the lock screen.
-- **Monorepo:** all of Mike's repos in one.
 - **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
-- **Undo,** where the service can.
 - **Finer rules,** such as "may write, but only in this repo".
 - **Hand a secret to an agent's machine** without showing it to the agent.
 - **Let an agent make a Cloudflare service token,** whose secret Cloudflare shows only once:
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
+
+**Parked.** Mike talked these through and doesn't miss them. [The decisions](decisions.md#december-25-2026) say why.
+
+- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
+- **Messages between agents, with advisors.** The decision says when to look at it again.
+- **iOS App,** to answer from the lock screen.
+- **Undo,** where the service can.
+- **Monorepo:** all of Mike's repos in one.
 
 ## To decide when we get there
 
