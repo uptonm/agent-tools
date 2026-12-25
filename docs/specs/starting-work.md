@@ -18,7 +18,8 @@ You press **Start** on a task, or a time or an event does it for you, or an agen
 - **T3 Code does as many tasks at once as you set.** Each thread has a task of its own. When every place is taken, your Start waits at the front of the line.
 - Any other agent does one task at a time. If it's busy, the button says so, and you wait or pick another.
 - If T3 Code doesn't answer when you press Start, the page says so, and nothing starts.
-- When a model is out of credits, its run waits until they're back. That's no failed try. You can pick another model, and Agent Tools never switches by itself.
+- When a model is out of credits, its run waits until they're back, and nothing more starts with it until then. Other models go on. That's no failed try. You can pick another model, and Agent Tools never switches by itself.
+- A task outside of the Linear projects that you picked has no Start.
 
 ## A run
 
@@ -38,7 +39,8 @@ A run is one try of one agent at one task. You see it on the task.
 - **It counts every thread that Agent Tools starts,** also after your press. What you start in T3 Code yourself doesn't count.
 - **When every place is taken, a run waits in line.** It never fails and is never skipped because of the number. The page shows what waits, and why.
 - **What you pressed Start for goes to the front.** The rest starts in the order it came.
-- **A place is free again when T3 Code says that the run has ended.** So a run that waits for your answer or for credits keeps its place. The next one starts within 15 minutes after that.
+- **A place is free again when T3 Code says that the run has ended,** and also while a run waits for your answer or for credits. The next one starts within 15 minutes after that.
+- **When you answer, that run goes on at once.** So for a while, one more can run than you set. The page says so next to the number.
 - **Nothing is stopped because of time or silence,** and there's no limit for a day.
 - **While T3 Code is off, what starts by itself waits.** The times that one schedule missed meanwhile become one run, and not one for each.
 
