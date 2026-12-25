@@ -14,7 +14,13 @@ export interface Site {
   signInPage: string;
 }
 
-const pathOf = ({ pathname, search }: URL) => pathname + search;
+/** With one slash at its start: with two, a browser takes what follows for another site. */
+const pathOf = ({ pathname, search }: URL) =>
+  pathname.replace(/^\/+/, "/") + search;
+
+/** Any site can point a name of its own at this machine, and its page could then use the sample. */
+const isHere = ({ url }: Request) =>
+  ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
 
 /** The same place as a path in the sample, for a browser that knows the sample by this host. */
 function placeIn(
@@ -46,6 +52,7 @@ const ACTION = "x-action-redirect";
 /** Passes everything on to the site, for whoever comes to this socket. */
 export function openDoor(site: Site, socket: string) {
   async function pass(request: Request): Promise<Response> {
+    if (!isHere(request)) return new Response("Not here", { status: 403 });
     const url = new URL(request.url);
     const answer = await fetch(site.app + pathOf(url), {
       method: request.method,
@@ -69,6 +76,7 @@ export function openDoor(site: Site, socket: string) {
     idleTimeout: 120,
     routes: {
       [SIGN_IN]: (request) => {
+        if (!isHere(request)) return pass(request);
         const { host, searchParams } = new URL(request.url);
         const to = searchParams.get("to") ?? "/";
         const headers = new Headers({ location: placeIn(site, to, host) });

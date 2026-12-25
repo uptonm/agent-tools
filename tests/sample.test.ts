@@ -60,6 +60,17 @@ test("the sample signs a browser in, and never leads out of itself", async () =>
     await leadsTo(`https://localhost:1/sign-in?redirect_url=${back}`),
   ).toBe("/sample/sign-in?to=%2Ftasks");
 
+  // Nor does an address that looks like a path of its own.
+  const twice = await open(
+    "/sample/sign-in?to=http://localhost:4321//a.example",
+  );
+  expect(twice.headers.get("location")).toBe("/a.example");
+  // Another site can give this machine a name of its own, and gets nothing.
+  for (const path of ["/sample/sign-in", "/agents"]) {
+    const other = await fetch(`http://a.example${path}`, { unix });
+    expect([other.status, other.headers.getSetCookie()]).toEqual([403, []]);
+  }
+
   const outside = "/sample/outside?to=https%3A%2F%2Flinear.app";
   const linear = "https://linear.app/oauth/authorize?client_id=made-up";
   expect(await leadsTo(linear)).toBe(outside);
