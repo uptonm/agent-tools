@@ -1,6 +1,6 @@
 # Starting work
 
-**Not built yet.** The line to T3 Code is written, and only tested against a copy of it that we made. Nobody has tried it with the real one, and nothing on the site uses it.
+**Nobody has tried it yet.** The line to T3 Code is written, and only tested against a copy of it that we made. The queue would start its workers with it, but T3 Code can't be connected on the site before the first real try has worked.
 
 A worker is an agent that does one task on a machine of yours. Today T3 Code runs it there. This page says what Agent Tools can do with a worker. Which task comes next, how many work at once and what happens after a failed try is in [Tasks](tasks.md).
 

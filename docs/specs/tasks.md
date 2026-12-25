@@ -1,6 +1,6 @@
 # Tasks
 
-**Not built yet:** all of it runs only against pretend workers, a fake Linear and a fake GitHub. Nobody has tried it with T3 Code, and it isn't live. Also not built: a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
+**Nobody has tried it with a real worker yet.** It's on the site, and it was only tested against pretend workers, a fake Linear and a fake GitHub. It starts nothing until T3 Code is connected and you've picked a project and a model. **Not built yet:** a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
 
 The queue gives out the work. Agents don't take it themselves. The work is issues in Linear, in the projects you picked, and a worker does one task on a machine of yours: see [Starting work](starting-work.md).
 
