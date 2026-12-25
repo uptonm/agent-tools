@@ -4,6 +4,7 @@ import {
   Badge,
   BottomSheet,
   Button,
+  Combobox,
   DropdownMenu,
   Field,
   IconButton,
@@ -477,6 +478,31 @@ function RemoveProject({
   );
 }
 
+/** More than this is a list to search in, as the kit has it. */
+const MOST_IN_A_LIST = 10;
+
+/** One of them. `Field` adds what ties it to its label and help. */
+function PickOne({
+  options,
+  onChange,
+  ...choice
+}: {
+  options: readonly { value: string; label: string }[];
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  return options.length > MOST_IN_A_LIST ? (
+    <Combobox
+      {...choice}
+      options={[...options]}
+      onChange={(value) => onChange(String(value))}
+    />
+  ) : (
+    <Select {...choice} options={[...options]} onChange={onChange} />
+  );
+}
+
 /** The project and its repo next to each other. The repo that fits its name is picked already. */
 function NewProject({
   projects,
@@ -494,7 +520,9 @@ function NewProject({
   const [own, setOwn] = useState<string>();
   const choices = useRef<HTMLDivElement>(null);
   // The focus goes to what just came.
-  useEffect(() => choices.current?.querySelector("button")?.focus(), []);
+  useEffect(() => {
+    choices.current?.querySelector<HTMLElement>("button, input")?.focus();
+  }, []);
   const name = projects.find(({ id }) => id === project)?.name ?? "";
   const repo = own ?? likelyRepo(name, repos) ?? "";
   return (
@@ -502,7 +530,7 @@ function NewProject({
       <input type="hidden" name="project" value={project} />
       <div ref={choices} className={styles.choices}>
         <Field label="Project in Linear">
-          <Select
+          <PickOne
             options={projects.map(({ id, name }) => ({
               value: id,
               label: name,
@@ -513,8 +541,8 @@ function NewProject({
         </Field>
         {repos.length > 0 ? (
           <Field label="Its repo" help="Its workers start there.">
-            <Select
-              options={[...repos]}
+            <PickOne
+              options={repos.map((repo) => ({ value: repo, label: repo }))}
               value={repo}
               placeholder="Pick a repo"
               onChange={setOwn}
