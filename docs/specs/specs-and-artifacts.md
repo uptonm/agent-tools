@@ -21,6 +21,8 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 - On a phone, a bar on top says which section you're in. Tap it for the contents.
 - Every section has its own link, for a task or a message.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
+- **An agent only gets what you approved last.** If the repo has something else, it hears that, and not what.
+- **A repo starts with nothing approved.** You accept its specs with one press the first time, and each new one by itself after that.
 
 ### A suggestion
 
