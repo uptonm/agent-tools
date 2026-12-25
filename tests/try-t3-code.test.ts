@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { type Access, startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
 import { ENVIRONMENT, PROJECT, THREADS } from "./fake-t3-code-data";
 import {
+  CODEX_TEXT,
   FIRST_TEXT,
   LONG_TEXT,
   SECOND_TEXT,
@@ -19,6 +20,11 @@ const MAY_STILL_WORK =
 let fake: ReturnType<typeof startFakeT3Code>;
 beforeEach(() => {
   fake = startFakeT3Code();
+  // Both are signed in there.
+  fake.state.providers = fake.state.providers.map((provider) => ({
+    ...provider,
+    constraints: [],
+  }));
 });
 afterEach(async () => {
   expect(fake.elsewhere).toEqual([]);
@@ -29,13 +35,17 @@ const newThreads = () => fake.state.threads.slice(THREADS.length);
 const usedFor = (tool: string) =>
   fake.state.used.filter((used) => used.tool === tool);
 
+const CLI = "/home/somebody/.local/bin/agent-tools";
+const inCodex = () => newThreads().find(({ provider }) => provider === "codex");
+
 /** What the agent does while the try waits: all but the end of the long answer. */
-function answerThreads() {
+function answerThreads(cli = CLI) {
   for (const thread of newThreads()) {
     const { text } =
       thread.items.findLast(({ type }) => type === "user_message") ?? {};
     if (thread.status !== "running" || text === LONG_TEXT) continue;
-    const word = text === SECOND_TEXT ? "again" : "Ready.";
+    const word =
+      text === CODEX_TEXT ? cli : text === SECOND_TEXT ? "again" : "Ready.";
     thread.items.push({ type: "assistant_message", text: word });
     thread.status = "completed";
   }
@@ -49,7 +59,11 @@ interface Way {
   whileWaiting?: (stop: () => void) => void;
 }
 
-async function run({ access, first, whileWaiting = answerThreads }: Way = {}) {
+async function run({
+  access,
+  first,
+  whileWaiting = () => answerThreads(),
+}: Way = {}) {
   const said: string[] = [];
   const stop = new AbortController();
   /** Everything that must never be said. */
@@ -81,9 +95,9 @@ async function run({ access, first, whileWaiting = answerThreads }: Way = {}) {
   return { isFine, said: said.slice(3), stop };
 }
 
-test("does everything once, in two threads, and ends the sign-in", async () => {
+test("does everything once, in three threads, and ends the sign-in", async () => {
   const { isFine, said } = await run();
-  const [thread, inRepo, ...others] = newThreads();
+  const [thread, inRepo, codex, ...others] = newThreads();
   expect(others).toEqual([]);
   const linkTo = (id = "") =>
     `https://app.t3.codes/threads/${ENVIRONMENT}/${encodeURIComponent(id)}`;
@@ -96,6 +110,8 @@ test("does everything once, in two threads, and ends the sign-in", async () => {
     "Works: stopping it in the middle of an answer",
     `The thread in a repo: ${linkTo(inRepo?.id)}`,
     "Works: starting one in a repo",
+    `The thread in Codex: ${linkTo(codex?.id)}`,
+    "Works: Codex finds agent-tools",
     ENDED,
   ]);
   expect(isFine).toBe(true);
@@ -108,16 +124,73 @@ test("does everything once, in two threads, and ends the sign-in", async () => {
   };
   expect(thread).toMatchObject({ ...same, status: "interrupted" });
   expect(inRepo).toMatchObject({ ...same, project: PROJECT });
+  expect(codex).toMatchObject({
+    ...{ provider: "codex", level: "approval-required", project: PROJECT },
+  });
   const sentTo = (to = thread) =>
     to?.items
       .filter(({ type }) => type === "user_message")
       .map(({ text }) => text);
   expect(sentTo()).toEqual([FIRST_TEXT, SECOND_TEXT, LONG_TEXT]);
   expect(sentTo(inRepo)).toEqual([FIRST_TEXT]);
+  expect(sentTo(codex)).toEqual([CODEX_TEXT]);
+});
+
+test("waits for the user when Codex asks before it looks for the CLI", async () => {
+  let asks = 0;
+  const { isFine, said } = await run({
+    whileWaiting() {
+      const thread = inCodex();
+      if (thread) thread.pendingRequests = asks++ < 3 ? 1 : 0;
+      if (!thread?.pendingRequests) answerThreads();
+    },
+  });
+  expect(isFine).toBe(true);
+  expect(said.slice(-3)).toEqual([
+    "It asks first. Approve there, if it's only: command -v agent-tools",
+    "Works: Codex finds agent-tools",
+    ENDED,
+  ]);
+});
+
+test("the try still counts when Codex doesn't find the CLI, or can't be asked", async () => {
+  for (const answer of ["missing", "It's in /usr/bin, I think."]) {
+    const { isFine, said } = await run({
+      whileWaiting: () => answerThreads(answer),
+    });
+    expect(isFine).toBe(true);
+    expect(said.at(-2)).toBe(
+      "Look out: Codex didn't find agent-tools. Its thread says more.",
+    );
+    // What a thread says is never repeated.
+    expect(said.join("\n")).not.toContain(answer);
+    fake.state.threads.splice(THREADS.length);
+  }
+  const unknown = "Look out: nobody knows whether Codex finds agent-tools.";
+  const failed = await run({
+    whileWaiting() {
+      answerThreads();
+      const thread = inCodex();
+      if (thread) thread.status = "failed";
+    },
+  });
+  expect(failed.isFine).toBe(true);
+  expect(failed.said.at(-2)).toBe(
+    `${unknown} The thread should be done, and it's "failed".`,
+  );
+  fake.state.providers = fake.state.providers.slice(0, 1);
+  const without = await run();
+  expect(without.isFine).toBe(true);
+  expect(without.said.at(-2)).toBe(`${unknown} T3 Code can't use Codex now.`);
 });
 
 test("its texts are the ones that the user was shown", () => {
-  expect([FIRST_TEXT, SECOND_TEXT, LONG_TEXT]).toMatchInlineSnapshot(`
+  expect([
+    FIRST_TEXT,
+    SECOND_TEXT,
+    LONG_TEXT,
+    CODEX_TEXT,
+  ]).toMatchInlineSnapshot(`
     [
       
     "Agent Tools test, you can delete it
@@ -126,6 +199,12 @@ test("its texts are the ones that the user was shown", () => {
     ,
       "That worked. Answer once more, with this one word: again",
       "This is the last part. Don't use any tools, and don't read, change or run anything. Write the numbers from 1 to 500 in words, one on each line, and leave none out. You'll be stopped in the middle, and that's part of the test.",
+      
+    "Agent Tools test, you can delete it
+
+    This is a test of whether you find the command of Agent Tools. Run this one command and nothing else: command -v agent-tools
+    Then answer with only the line that it printed. If it printed nothing, answer with this one word: missing"
+    ,
     ]
   `);
 });

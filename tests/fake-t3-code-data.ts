@@ -259,7 +259,7 @@ export const TOOLS: Record<string, FakeTool> = {
   // mcp/OrchestratorMcpService.ts, `capabilities`
   orchestrator_capabilities: {
     takes: ["environmentId", "search", "refresh"],
-    answer: ({ search }, { access }) => {
+    answer: ({ search }, { access, state }) => {
       const matches = ({ id = "", label = "" }) =>
         `${id} ${label}`.toLowerCase().includes(String(search).toLowerCase());
       return {
@@ -270,7 +270,7 @@ export const TOOLS: Record<string, FakeTool> = {
           // A sign-in that may only read is told the lowest one, too.
           runtimeMode: access === "read-only" ? "approval-required" : access,
           interactionMode: "default",
-          providers: PROVIDERS.map((provider) =>
+          providers: state.providers.map((provider) =>
             search
               ? {
                   ...provider,

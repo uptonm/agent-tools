@@ -82,6 +82,7 @@ const newState = () => ({
     providerInstanceId: string;
     models: readonly { id: string }[];
     runtimeModes?: readonly string[];
+    constraints?: readonly string[];
   }[],
   linkTo,
   hasProject: (projectId: string) =>
