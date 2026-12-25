@@ -11,6 +11,7 @@ import {
   readSettings,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
+import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
 import { hubOf, isIn, isSamePull, repoPath } from "./github";
 import { aboutPlan, waitingIn } from "./kinds";
@@ -223,13 +224,21 @@ async function projectNamed(
   return found;
 }
 
-/** How the notification says how many there are, and what one press does. */
-function noticeOf(tasks: number, repo: string) {
+/** Longer than most names. */
+const NAME_CHARACTERS = 60;
+
+/**
+ * What the notification says: which plan, where, how many tasks, and what one
+ * press does. The name is Linear's, and an agent can have written it, so it's
+ * in quotes that it can't end.
+ */
+function noticeOf(tasks: number, name: string, repo: string) {
   const [them, each] =
     tasks === 1
       ? ["1 task", "starts it, and it's"]
       : [`${tasks} tasks`, "starts them, and each is"];
-  return `${them} in ${repo.replace("github.com/", "")}. One press ${each} merged by itself once a second reader and its checks pass.`;
+  const where = `${quoted(name, NAME_CHARACTERS)}, in ${repo.replace("github.com/", "")}`;
+  return `${them} of ${where}. One press ${each} merged by itself once a second reader and its checks pass.`;
 }
 
 /**
@@ -280,7 +289,7 @@ export async function askToStart(
     about: picked ? id : aboutPlan(id, inRepo),
     notice: {
       title: "Plan to start",
-      text: noticeOf(waiting.length, inRepo),
+      text: noticeOf(waiting.length, name, inRepo),
     },
   });
 }

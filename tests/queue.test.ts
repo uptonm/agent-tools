@@ -113,8 +113,9 @@ const sameName = (one: string, other: string) =>
   one.toLowerCase() === other.toLowerCase();
 /** What the site does after it answered. A test waits for it with `settle`. */
 const later: Promise<unknown>[] = [];
-/** The words of every notification so far. */
+/** The words of every notification so far, and the title of each. */
 let notices: string[] = [];
+let titles: string[] = [];
 
 async function settle() {
   while (later.length > 0) await Promise.all(later.splice(0));
@@ -170,12 +171,15 @@ async function loadApp() {
       seen.find((repo) => sameName(repo, name)),
   }));
   const notifying = await import("../apps/mcp/notify/notify");
-  type Write = () => Promise<{ text: string } | undefined>;
+  type Write = () => Promise<{ title: string; text: string } | undefined>;
   await mock.module("../apps/mcp/notify/notify", () => ({
     ...notifying,
     notify: (_: string, write: Write) =>
       void later.push(
-        write().then((notice) => notices.push(notice?.text ?? "")),
+        write().then((notice) => {
+          notices.push(notice?.text ?? "");
+          titles.push(notice?.title ?? "");
+        }),
       ),
   }));
   const agents = await import("../apps/mcp/db/agents");
@@ -225,6 +229,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await settle();
   notices = [];
+  titles = [];
   issues.splice(0, issues.length, ...issues.filter((each) => steady.has(each)));
   prs.forEach((pr, index) => {
     const state = prStates[index] ?? "OPEN";
@@ -463,8 +468,11 @@ test("an agent asks to start a plan, twice makes one request, and it shows every
   expect(await runs()).toEqual([]);
   // The notification says what the one press does.
   await settle();
-  expect(notices).toEqual([
-    `2 tasks in ${REPO}. One press starts them, and each is merged by itself once a second reader and its checks pass.`,
+  expect([titles, notices]).toEqual([
+    ["Plan to start"],
+    [
+      `2 tasks of “Launch”, in ${REPO}. One press starts them, and each is merged by itself once a second reader and its checks pass.`,
+    ],
   ]);
   // A project that isn't in the queue needs its repo, and one that Linear doesn't have is nobody's plan.
   const bare = await asMuse(ASK, { plan: twin.id });
@@ -494,8 +502,11 @@ test("one press puts a project that isn't in the queue into it, with the repo th
   expect((await settings()).projects).toEqual([PICKED]);
   expect([(await app.approvals(OWNER)).size, await runs()]).toEqual([0, []]);
   await settle();
-  expect(notices).toEqual([
-    `1 task in ${REPO}. One press starts it, and it's merged by itself once a second reader and its checks pass.`,
+  expect([titles, notices]).toEqual([
+    ["Plan to start"],
+    [
+      `1 task of “Twin”, in ${REPO}. One press starts it, and it's merged by itself once a second reader and its checks pass.`,
+    ],
   ]);
   // The page has the project as Linear names it, the repo as our App has it, and the rest as for any plan.
   const { shown, can } = await decisionOf(asked?.id);
@@ -527,6 +538,27 @@ test("one press puts a project that isn't in the queue into it, with the repo th
   issue("Paint the fence", { project: twin });
   ok(await asMuse(ASK, { plan: "Twin" }));
   expect(await waiting(START_PLAN)).toMatchObject([{ about: twin.id }]);
+});
+
+test("an agent can only ask: with Writes off it's refused, on Ask the owner approves the call first, and asking again answers nothing", async () => {
+  issue("Fix the gate", { project: twin });
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "off"));
+  expect(errorOf(await asMuse(ASK, NEW))).toBe("not_allowed");
+  expect(await waiting(START_PLAN)).toEqual([]);
+  // On Allow it asks, and that's all that any tool of Tasks does with a request: the project isn't picked by it.
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "allow"));
+  ok(await asMuse(ASK, NEW));
+  ok(await asMuse(ASK, NEW));
+  ok(await asMuse(LIST));
+  expect(await waiting(START_PLAN)).toMatchObject([{ about: ABOUT_NEW }]);
+  // On Ask the call itself waits for the owner, as with any write.
+  await app.changePermissions(OWNER, muse, ...tasks("allow", "ask"));
+  // Spelled as no other test does: a call that waits is remembered by its inputs.
+  const waits = await asMuse(ASK, { plan: "Twin", repo: `${REPO}.git` });
+  expect(errorOf(waits)).toBe("approval_required");
+  expect(await waiting(START_PLAN)).toHaveLength(1);
+  expect((await settings()).projects).toEqual([PICKED]);
+  expect((await app.approvals(OWNER)).size).toBe(0);
 });
 
 test("Not yet leaves nothing behind: no project in the queue, no yes, and nothing to look at", async () => {
