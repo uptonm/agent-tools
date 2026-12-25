@@ -87,7 +87,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
           "It's canceled in Linear, where you can bring it back. You can note why.",
       },
     },
-    theirs: "the name in the line of each try",
+    theirs: "the name in the line of each try, and the project's name",
     Details: FailedTwiceDetails,
   }),
 };

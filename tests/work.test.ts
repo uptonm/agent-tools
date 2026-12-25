@@ -18,6 +18,7 @@ import {
   people,
   projects,
   states,
+  teams,
 } from "./fake-linear-data";
 import { codeIn, importsOf } from "./imports";
 
@@ -648,7 +649,7 @@ test("who could take a task is decided by its needs and the agent's permissions 
 // Claims and tries.
 
 const YES = { confirm: true };
-const [, , , done] = states;
+const [, , , done, duplicate] = states;
 
 /** An agent that may read and claim tasks, like Muse. */
 async function another(name = "Claude") {
@@ -1732,6 +1733,20 @@ test("the second try goes to a different agent, if there's one that could take i
   // On Ask it can, with the owner's yes.
   await set(claude, { tool: TAKE, setting: "ask" });
   expect(await offeredTo(muse)).toEqual([]);
+  // It waits a day for the other one, counted from the end of the first try.
+  // After that the other one may never come, and whoever could take it may.
+  const endedAgo = (hours: number) =>
+    database.query(
+      "update tries set started_at = now() - $1 * interval '1 hour' - interval '1 minute', ended_at = now() - $1 * interval '1 hour'",
+      [hours],
+    );
+  await endedAgo(23);
+  expect(await offeredTo(muse)).toEqual([]);
+  await endedAgo(25);
+  expect(await offeredTo(muse)).toEqual([task.identifier]);
+  expect(await offeredTo(claude)).toEqual([task.identifier]);
+  await endedAgo(0);
+  expect(await offeredTo(muse)).toEqual([]);
   // One that the owner disconnected doesn't count.
   await app.disconnectAgent(OWNER, claude);
   expect(await offeredTo(muse)).toEqual([task.identifier]);
@@ -1793,10 +1808,11 @@ test("after two tries the owner decides, and sees what each of them said", async
     can: { yes: true, no: true, choose: false },
     shown: {
       title: `${task.identifier} failed twice`,
-      line: "Task in Launch",
+      line: "Task",
       details: {
         task: task.identifier,
         title: "Fix the gate",
+        project: "Launch",
         url: task.url,
         tries: [
           { by: "Muse", ending: "failed", report: "The hinge is rusted in." },
@@ -2131,7 +2147,14 @@ test("what the owner changes in Linear counts at the holder's next call, and is 
       "moved it to the backlog",
       (task) => Object.assign(task, { state: backlog }),
     ],
-    ["finished it by hand", (task) => Object.assign(task, { state: done })],
+    [
+      "marked it as a duplicate",
+      (task) => Object.assign(task, { state: duplicate }),
+    ],
+    [
+      "finished it under a person's name",
+      (task) => Object.assign(task, { state: done, assignee: people[0] }),
+    ],
     [
       "archived it",
       (task) => Object.assign(task, { archivedAt: "2026-04-01T00:00:00.000Z" }),
@@ -2351,6 +2374,12 @@ test("an agent's new task waits in the backlog until the owner moves it to what'
       addedBy: muse,
     },
   ]);
+  // The log has how long its words were, and none of them.
+  const log = await database.query("select * from activity");
+  expect(log.rows).toHaveLength(1);
+  for (const words of ["squeaks", "quiet"]) {
+    expect(JSON.stringify(log.rows)).not.toContain(words);
+  }
   // Nobody sees it, and nobody was asked anything.
   for (const agent of [muse, claude]) {
     expect(await offeredTo(agent)).toEqual([]);
@@ -2501,4 +2530,500 @@ test("a new task can come after another one, and only names tasks that the agent
   const [blocker] = second.inverseRelations.nodes;
   if (blocker) blocker.issue.state.type = "completed";
   expect(await offeredTo(muse)).toEqual([second.identifier]);
+});
+
+// What the review of the first two steps found.
+
+/** Does something the first time that Linear is asked for this, and never again. */
+const once = (work: () => Promise<unknown>): Meanwhile => {
+  let isDone = false;
+  return async () => {
+    if (isDone) return undefined;
+    isDone = true;
+    await work();
+    return undefined;
+  };
+};
+
+const GITHUB_WRITES = {
+  columns: [{ part: "github", column: "writes" }],
+} as const;
+
+const FINISH_IT =
+  "It's done in Linear. Finish it with tasks_finish_task, and show what you made.";
+
+test("a second call of the same agent while it takes a task leaves the new claim alone", async () => {
+  const task = issue("Fix the gate");
+  // The claim is saved, and Linear hasn't heard of it: the issue still looks
+  // as if the owner had moved it back.
+  let listed: Record<string, unknown> = {};
+  const taken = await meanwhile(
+    {
+      UpdateIssue: once(async () => {
+        expect(typeOf(task)).toBe("unstarted");
+        listed = ok(await callAs(muse, LIST));
+      }),
+    },
+    () => take(muse, task),
+  );
+  expect(ok(taken)).toMatchObject({ youHoldIt: true });
+  expect(listed.changed).toBeUndefined();
+  expect(listed.holding).toMatchObject([{ task: task.identifier }]);
+  expect(await triesOf(task)).toMatchObject([{ agentId: muse, ending: null }]);
+  expect(typeOf(task)).toBe("started");
+  expect(ok(await callAs(muse, SAY, { where: "Halfway", ...YES }))).toEqual({
+    task: task.identifier,
+    heard: true,
+    notice: NOTICE,
+  });
+
+  // The same for a machine with two programs: one takes a second task while
+  // the other says where the first one is.
+  const laptop = await machine();
+  const callLaptop = (tool: string, input: object) =>
+    app.callTool(laptop, "cli", tool, { ...input, ...YES });
+  const [first, second] = [issue("Paint the fence"), issue("Oil the hinge")];
+  ok(await callLaptop(TAKE, { task: first.identifier }));
+  let said: ToolResult | undefined;
+  ok(
+    await meanwhile(
+      {
+        UpdateIssue: once(async () => {
+          said = await callLaptop(SAY, {
+            task: first.identifier,
+            where: "Halfway",
+          });
+        }),
+      },
+      () => callLaptop(TAKE, { task: second.identifier }),
+    ),
+  );
+  expect(said).toMatchObject({ ok: true, output: { heard: true } });
+  expect(await endingsOf(first)).toEqual([null]);
+  expect(await endingsOf(second)).toEqual([null]);
+  expect(typeOf(second)).toBe("started");
+});
+
+test("a claim is only left alone for a minute: one that never reached Linear ends at its holder's next call", async () => {
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  // As if the claim had been saved and Linear had never been told.
+  task.state = todo;
+  expect(ok(await callAs(muse, LIST)).changed).toBeUndefined();
+  expect(await endingsOf(task)).toEqual([null]);
+  // The job leaves it alone too: nobody is quiet after a minute.
+  await app.endQuiet(new Date());
+  expect(await endingsOf(task)).toEqual([null]);
+  await database.query(
+    "update tries set started_at = started_at - interval '61 seconds'",
+  );
+  expect(ok(await callAs(muse, LIST)).changed).toEqual([
+    `You no longer hold ${task.identifier}: the owner changed it in Linear.`,
+  ]);
+  expect(await triesOf(task)).toMatchObject([
+    { ending: "stopped", isSettled: true },
+  ]);
+  expect(typeOf(task)).toBe("unstarted");
+});
+
+test("a claim that's ended while Linear is told doesn't leave the task started with nobody on it", async () => {
+  // The owner disconnects the agent between its claim and Linear's answer.
+  const claude = await another();
+  const task = issue("Fix the gate");
+  const taken = await meanwhile(
+    { UpdateIssue: once(() => app.disconnectAgent(OWNER, claude)) },
+    async () => {
+      const answer = await take(claude, task);
+      return { answer, moves: asked.UpdateIssue };
+    },
+  );
+  expect(taken.answer).toEqual({
+    ok: false,
+    error: {
+      code: "not_found",
+      message: `You don't hold ${task.identifier}: your claim was ended while you took it. Ask with tasks_list_tasks what's ready for you.`,
+    },
+  });
+  // Linear started it, and was told to put it back.
+  expect(taken.moves).toBe(2);
+  expect(typeOf(task)).toBe("unstarted");
+  expect(await triesOf(task)).toMatchObject([
+    { agentId: claude, ending: "stopped", isSettled: true },
+  ]);
+  expect(await triedOf(task)).toBe(0);
+  expect(await offeredTo(muse)).toEqual([task.identifier]);
+
+  // Whoever ended it, and whatever they found in Linear then: here somebody
+  // who took the issue for one that the owner had moved back. And Linear
+  // doesn't take the repair now.
+  const other = issue("Paint the fence");
+  const endIt = () =>
+    database.query(
+      "update tries set ended_at = now(), ending = 'stopped', settled_at = now() where ended_at is null",
+    );
+  const before = new Date();
+  const again = await meanwhile(
+    { UpdateIssue: (nth) => (nth === 1 ? endIt().then(() => {}) : refuse()) },
+    () => take(muse, other),
+  );
+  expect(again).toMatchObject({ error: { code: "not_found" } });
+  expect(typeOf(other)).toBe("started");
+  // So it isn't settled any more, and the job is due at once.
+  expect(await triesOf(other)).toMatchObject([
+    { ending: "stopped", isSettled: false },
+  ]);
+  const due = await app.nextQuiet(new Date());
+  expect(due?.getTime()).toBeGreaterThanOrEqual(before.getTime());
+  expect(await offeredTo(muse)).toContain(other.identifier);
+  expect(typeOf(other)).toBe("unstarted");
+  expect(await triesOf(other)).toMatchObject([{ isSettled: true }]);
+});
+
+test("the owner isn't asked about a task a second time while their answer is on its way, or got stuck", async () => {
+  await withCanceled(async () => {
+    const task = issue("Fix the gate");
+    const claude = await failTwice(task);
+    ok(await giveBack(claude, "I ran out of ideas."));
+    const statuses = async () =>
+      (
+        await database.query("select status from decisions order by created_at")
+      ).rows.map(({ status }) => status);
+    expect(await statuses()).toEqual(["waiting"]);
+    // They say Drop it, and Linear doesn't take the move now. That's tried
+    // again later, and until then the task is ready with no try left.
+    await meanwhile({ UpdateIssue: refuse }, () => press(task, "no"));
+    expect(await statuses()).toEqual(["answered"]);
+    expect(typeOf(task)).toBe("unstarted");
+    expect(await offeredTo(muse)).toEqual([]);
+    expect(await statuses()).toEqual(["answered"]);
+    // The same when it got stuck: that's in front of them already.
+    await database.query("update decisions set status = 'stuck'");
+    expect(await offeredTo(claude)).toEqual([]);
+    expect(await statuses()).toEqual(["stuck"]);
+    // Once it's over and the task is still ready, it waits for them again.
+    await database.query("update decisions set status = 'done'");
+    expect(await offeredTo(muse)).toEqual([]);
+    expect(await statuses()).toEqual(["done", "waiting"]);
+  });
+});
+
+test("a task that's done in Linear is still its holder's to finish, and nothing is moved there", async () => {
+  // Linear's GitHub automation moves the issue to Done when the pull request
+  // is merged, before the agent that merged it says a word.
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  task.state = done;
+  const listed = ok(await callAs(muse, LIST));
+  expect(listed.changed).toBeUndefined();
+  expect(listed.holding).toMatchObject([
+    { task: task.identifier, next: FINISH_IT },
+  ]);
+  expect(ok(await callAs(muse, SAY, { where: "Merged", ...YES }))).toEqual({
+    task: task.identifier,
+    heard: true,
+    next: FINISH_IT,
+    notice: NOTICE,
+  });
+  const finished = await meanwhile({}, async () => {
+    const answer = await callAs(muse, FINISH, {
+      report: "It closes by itself.",
+      links: PULL_REQUEST,
+      ...YES,
+    });
+    return { answer, moves: asked.UpdateIssue ?? 0 };
+  });
+  expect(ok(finished.answer)).toMatchObject({
+    task: task.identifier,
+    done: true,
+  });
+  expect(finished.moves).toBe(0);
+  expect(task.state).toBe(done);
+  expect(await triesOf(task)).toMatchObject([
+    { ending: "done", isSettled: true },
+  ]);
+  // Its report and its link aren't lost.
+  expect((await app.triesOf(OWNER, task.id))[0]).toMatchObject({
+    report: "It closes by itself.",
+    made: ["pull request"],
+  });
+  expect(attachments.get(task.id)).toHaveLength(1);
+
+  // A holder that never says so and goes quiet: that's done too, and no try
+  // that failed.
+  const other = issue("Paint the fence");
+  ok(await take(muse, other));
+  other.state = done;
+  await silentFor(29);
+  await app.endQuiet(new Date());
+  expect(await endingsOf(other)).toEqual([null]);
+  await silentFor(2);
+  await app.endQuiet(new Date());
+  expect(await triesOf(other)).toMatchObject([
+    { ending: "done", isSettled: true },
+  ]);
+  expect((await app.triesOf(OWNER, other.id))[0]?.report).toBeUndefined();
+  expect(other.state).toBe(done);
+  expect(await countOf("decisions")).toBe(0);
+});
+
+test("silence that isn't the holder's doing is no try", async () => {
+  const github = columnsOf("github", "off", "allow");
+  const cases: [string, () => Promise<unknown>][] = [
+    ["it may no longer take tasks", () => set(muse, tasks("allow"))],
+    [
+      "it may no longer do what the task needs",
+      () => set(muse, columnsOf("github", "off", "off")),
+    ],
+  ];
+  for (const [what, change] of cases) {
+    await set(muse, tasks("allow", "allow"), github);
+    const task = issue(`Open a pull request, and ${what}`);
+    await describe(task, GITHUB_WRITES);
+    ok(await take(muse, task));
+    await change();
+    await silentFor(31);
+    await app.endQuiet(new Date());
+    expect([what, await triesOf(task)]).toMatchObject([
+      what,
+      [{ ending: "stopped", isSettled: true }],
+    ]);
+    expect(typeOf(task)).toBe("unstarted");
+    expect(await triedOf(task)).toBe(0);
+  }
+  // A machine that's signed out can't speak for itself either.
+  const laptop = await machine();
+  const [mine, kept] = [issue("Paint the fence"), issue("Oil the hinge")];
+  const still = await machine();
+  for (const [who, task] of [
+    [laptop, mine],
+    [still, kept],
+  ] as const) {
+    ok(await app.callTool(who, "cli", TAKE, { task: task.identifier, ...YES }));
+  }
+  await database.query("update machines set revoked_at = now() where id = $1", [
+    laptop.machineId,
+  ]);
+  await silentFor(31);
+  await app.endQuiet(new Date());
+  expect(await endingsOf(mine)).toEqual(["stopped"]);
+  // One that's signed in and says nothing has used a try.
+  expect(await endingsOf(kept)).toEqual(["gone quiet"]);
+});
+
+test("holders that wait for the owner's answer don't stand in front of one that's quiet", async () => {
+  // More of them than the job looks at in one run.
+  const waiting: Issue[] = [];
+  for (let n = 0; n < 21; n++) {
+    const agent = await another(`Waits ${n}`);
+    const task = issue(`Wait for the owner ${n}`);
+    ok(await take(agent, task));
+    await askOwner(agent);
+    waiting.push(task);
+  }
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  await silentFor(40);
+  // The quiet one was heard of last, so it comes after all the others.
+  await database.query(
+    "update tries set heard_at = heard_at + interval '5 minutes' where agent_id = $1",
+    [muse],
+  );
+  await app.endQuiet(new Date());
+  expect(await endingsOf(task)).toEqual(["gone quiet"]);
+  for (const each of waiting) expect(await endingsOf(each)).toEqual([null]);
+}, 60_000);
+
+test("two that settle the same try don't put back a task that somebody has taken since", async () => {
+  const claude = await another();
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  await meanwhile({ UpdateIssue: refuse }, () => giveBack(muse, "Not mine."));
+  expect(await triesOf(task)).toMatchObject([{ isSettled: false }]);
+  expect(typeOf(task)).toBe("started");
+  // One run of the job has the try in its hands. Before Linear answers it,
+  // another run settles the try, and Claude takes the task.
+  const now = new Date();
+  await meanwhile(
+    {
+      TaskIssue: once(async () => {
+        await app.endQuiet(now);
+        expect(typeOf(task)).toBe("unstarted");
+        ok(await take(claude, task));
+      }),
+    },
+    () => app.endQuiet(now),
+  );
+  expect(typeOf(task)).toBe("started");
+  expect(await triesOf(task)).toMatchObject([
+    { agentId: muse, ending: "given back", isSettled: true },
+    { agentId: claude, ending: null },
+  ]);
+  expect(ok(await callAs(claude, LIST)).changed).toBeUndefined();
+});
+
+/** The clock's note, with a time for the job of Tasks that a call can change. */
+async function noteOfClock() {
+  const store = app.runtimeCache();
+  const now = new Date();
+  await store.set(
+    "note",
+    {
+      next: null,
+      jobs: { "quiet-tasks": null },
+      askedAt: now.getTime(),
+      day: now.toISOString().slice(0, 10),
+      wakes: 1,
+    },
+    { ttl: 600 },
+  );
+  /** The time that the note has for the job, once a call's note is written. */
+  return async function told(): Promise<number | null | undefined> {
+    await Bun.sleep(50);
+    const note = (await store.get("note")) as {
+      jobs: Record<string, number | null>;
+    };
+    return note.jobs["quiet-tasks"];
+  };
+}
+
+test("a list or a get that ends a try tells the clock, so it doesn't come for that one", async () => {
+  const told = await noteOfClock();
+  const claude = await another();
+  for (const [tool, input] of [
+    [LIST, {}],
+    [GET, { task: "ENG-12" }],
+  ] as const) {
+    const task = issue("Fix the gate");
+    ok(await take(muse, task));
+    expect([tool, await told()]).toEqual([tool, expect.any(Number)]);
+    // The owner moves it away, and the holder's next call finds that out.
+    task.state = backlog;
+    await callAs(muse, tool, input);
+    expect(await endingsOf(task)).toEqual(["stopped"]);
+    expect([tool, await told()]).toEqual([tool, null]);
+  }
+  // And when somebody else's list takes a task back from a quiet holder.
+  const task = issue("Paint the fence");
+  ok(await take(muse, task));
+  await silentFor(31);
+  expect(await told()).toEqual(expect.any(Number));
+  expect(await offeredTo(claude)).toEqual([task.identifier]);
+  expect(await endingsOf(task)).toEqual(["gone quiet"]);
+  expect(await told()).toBeNull();
+});
+
+test("an agent that names its task while Linear can't be reached is heard: it holds only one", async () => {
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  await silentFor(20);
+  const before = (await openTry(task)).heardAt;
+  const said = await meanwhile({ TaskIssue: refuse }, () =>
+    callAs(muse, SAY, { task: task.identifier, where: "Halfway", ...YES }),
+  );
+  expect(said).toEqual({
+    ok: true,
+    output: {
+      heard: true,
+      note: "Linear can't be reached now. You keep the task.",
+      notice: NOTICE,
+    },
+  });
+  expect((await openTry(task)).heardAt > before).toBe(true);
+  // A machine may hold several, so Linear has to say which one it names.
+  const laptop = await machine();
+  const other = issue("Paint the fence");
+  const callLaptop = (tool: string, input: object) =>
+    app.callTool(laptop, "cli", tool, { ...input, ...YES });
+  ok(await callLaptop(TAKE, { task: other.identifier }));
+  await silentFor(20);
+  const heard = (await openTry(other)).heardAt;
+  expect(
+    await meanwhile({ TaskIssue: refuse }, () =>
+      callLaptop(SAY, { task: other.identifier, where: "Halfway" }),
+    ),
+  ).toMatchObject({ ok: false, error: { code: "rate_limited" } });
+  expect((await openTry(other)).heardAt).toEqual(heard);
+});
+
+test("a new task whose link fails is there, and the answer says so, so nobody adds it twice", async () => {
+  const first = issue("Dig the hole");
+  ok(await take(muse, first));
+  const before = issues.length;
+  const answer = await meanwhile({ LinkIssues: refuse }, () =>
+    callAs(muse, ADD, {
+      title: "Set the post",
+      team: "ENG",
+      after: first.identifier,
+      needs: "writes:github",
+      ...YES,
+    }),
+  );
+  const output = ok(answer);
+  const added = addedIssue(output);
+  expect(issues).toHaveLength(before + 1);
+  expect(output.note).toBe(
+    `It waits in the backlog of the owner's Linear. No agent can take it until the owner moves it to what's ready. ${added.identifier} is there, so don't add it again. Linear didn't take that it comes after ${first.identifier}, or where it came from. Say so in your report.`,
+  );
+  // What it needs is saved, and its holder made it.
+  expect(
+    (await app.knownTasks(OWNER, [added.id])).get(added.id)?.needs,
+  ).toEqual(needs({ columns: [{ part: "github", column: "writes" }] }));
+  expect((await app.triesOf(OWNER, first.id))[0]?.made).toEqual(["task"]);
+  expect(added.inverseRelations.nodes).toEqual([]);
+});
+
+test("a holder keeps its task in any started state, and a task that's given back goes to the team's first unstarted one", async () => {
+  // A team with two started states. Linear's own automation moves an issue to
+  // the second one when a pull request is opened, and the owner can drag it.
+  const [, ops] = teams;
+  const [, , , , , inProgress, review, ready] = states;
+  if (!ops || !review || !ready) throw new Error("The fake has that team.");
+  const task = issue("Rotate the keys again", { team: ops, state: ready });
+  ok(await take(muse, task));
+  expect(task.state).toBe(inProgress as never);
+  task.state = review;
+  const listed = ok(await callAs(muse, LIST));
+  expect(listed.changed).toBeUndefined();
+  expect(listed.holding).toMatchObject([{ task: task.identifier }]);
+  expect(listed.holding).not.toMatchObject([{ next: expect.anything() }]);
+  ok(await callAs(muse, SAY, { where: "In review", ...YES }));
+  ok(await giveBack(muse, "Somebody else should merge it."));
+  expect(task.state).toBe(ready);
+  expect(await endingsOf(task)).toEqual(["given back"]);
+});
+
+test("a task isn't offered while Linear hasn't heard how its last try ended, though it's ready there", async () => {
+  const claude = await another();
+  const task = issue("Fix the gate");
+  ok(await take(muse, task));
+  await meanwhile({ UpdateIssue: refuse }, () => giveBack(muse, "Not mine."));
+  // The owner moves it back by hand. Linear can't be asked about one issue now.
+  task.state = todo;
+  const offered = await meanwhile({ TaskIssue: refuse }, () =>
+    offeredTo(claude),
+  );
+  expect(await triesOf(task)).toMatchObject([{ isSettled: false }]);
+  expect(offered).toEqual([]);
+  expect(await offeredTo(claude)).toEqual([task.identifier]);
+});
+
+test("a second try that's stopped from outside asks the owner nothing", async () => {
+  const task = issue("Open a pull request");
+  await describe(task, GITHUB_WRITES);
+  const github = columnsOf("github", "off", "allow");
+  await set(muse, github);
+  const claude = await another();
+  await set(claude, github);
+  ok(await take(muse, task));
+  ok(await giveBack(muse, "It didn't work.", { failed: true }));
+  ok(await take(claude, task));
+  // The owner no longer allows Claude what the task needs.
+  await set(claude, columnsOf("github", "off", "off"));
+  expect(ok(await callAs(claude, LIST)).changed).toEqual([
+    `You no longer hold ${task.identifier}: the owner no longer allows you what it needs.`,
+  ]);
+  expect(await endingsOf(task)).toEqual(["failed", "stopped"]);
+  expect(await triedOf(task)).toBe(1);
+  expect(await countOf("decisions")).toBe(0);
+  expect(typeOf(task)).toBe("unstarted");
 });

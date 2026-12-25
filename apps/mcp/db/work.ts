@@ -14,6 +14,7 @@ import {
 import { settings } from "../server/settings";
 import { db } from "./client";
 import { agents } from "./schema/agents";
+import { machines } from "./schema/machines";
 import {
   type Ending,
   type MadeKind,
@@ -49,12 +50,12 @@ export interface TaskNow extends KnownTask {
   /** Who holds it now. */
   readonly heldBy: Taker | undefined;
   /**
-   * Who tried it and didn't hold on, the first one first. Only the tries that
-   * count toward its two: not one that was stopped from outside, and none from
-   * before the owner said to try again. One that ended as done counts when the
-   * task is ready again, because then it wasn't.
+   * Who tried it and didn't hold on, and when that try ended, the first one
+   * first. Only the tries that count toward its two: not one that was stopped
+   * from outside, and none from before the owner said to try again. One that
+   * ended as done counts when the task is ready again, because then it wasn't.
    */
-  readonly tried: readonly Taker[];
+  readonly tried: readonly (Taker & { readonly endedAt: Date })[];
   /** While a try has ended here and Linear doesn't say so yet. */
   readonly isSettling: boolean;
 }
@@ -107,19 +108,21 @@ export async function knownTasks(
     rows.map(({ id, issueId, needs, forAgentId, triesFrom }) => {
       const own = all.filter(({ taskId }) => taskId === id);
       const open = own.find(({ endedAt }) => endedAt === null);
-      const counted = own.filter(
-        ({ endedAt, ending }) =>
+      const counted = own.flatMap((each) => {
+        const { endedAt, ending } = each;
+        const counts =
           endedAt !== null &&
           ending !== "stopped" &&
-          (triesFrom === null || endedAt > triesFrom),
-      );
+          (triesFrom === null || endedAt > triesFrom);
+        return counts ? [{ ...takerOf(each), endedAt }] : [];
+      });
       return [
         issueId,
         {
           needs,
           forAgentId,
           heldBy: open && takerOf(open),
-          tried: counted.map(takerOf),
+          tried: counted,
           isSettling: own.some(
             ({ endedAt, settledAt }) => endedAt !== null && settledAt === null,
           ),
@@ -300,6 +303,12 @@ export async function unclaim(id: string): Promise<void> {
     .where(and(eq(tries.id, id), isNull(tries.endedAt)));
 }
 
+/** A try as it is now, whoever has changed it since. Undefined when it's gone. */
+export async function findTry(id: string): Promise<Try | undefined> {
+  const [row] = await selectTries().where(eq(tries.id, id));
+  return row && toTry(row);
+}
+
 /** What this taker holds now, the oldest first. An agent holds one at most. */
 export async function heldBy(userId: string, taker: Taker): Promise<Try[]> {
   const rows = await selectTries()
@@ -416,6 +425,26 @@ export async function settle(id: string, now: Date): Promise<void> {
     .update(tries)
     .set({ settledAt: now })
     .where(and(eq(tries.id, id), isNotNull(tries.endedAt)));
+}
+
+/**
+ * Linear doesn't say after all how this try ended, though somebody found it
+ * so: it was looked at while a change was on its way there.
+ */
+export async function unsettle(id: string): Promise<void> {
+  await db()
+    .update(tries)
+    .set({ settledAt: null })
+    .where(and(eq(tries.id, id), isNotNull(tries.endedAt)));
+}
+
+/** Whether a machine is signed out, or gone. Then nothing can speak for it. */
+export async function isSignedOut(machineId: string): Promise<boolean> {
+  const [machine] = await db()
+    .select({ revokedAt: machines.revokedAt })
+    .from(machines)
+    .where(eq(machines.id, machineId));
+  return !machine || machine.revokedAt !== null;
 }
 
 /**

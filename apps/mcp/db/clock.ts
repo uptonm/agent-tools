@@ -8,7 +8,10 @@ const MINUTES_HELD = 10;
 export interface HeldJob {
   /** Until when this look has it. Giving it back takes this, so no look frees what another one holds. */
   readonly heldUntil: Date;
+  /** Set while its last run failed. */
   readonly failedAt: Date | null;
+  /** When it last ran to its end. Null for one that never did. */
+  readonly ranAt: Date | null;
 }
 
 /**
@@ -29,8 +32,8 @@ export async function holdJob(
       set: { heldUntil },
       setWhere: or(isNull(jobs.heldUntil), lte(jobs.heldUntil, now)),
     })
-    .returning({ failedAt: jobs.failedAt });
-  return held && { heldUntil, failedAt: held.failedAt };
+    .returning({ failedAt: jobs.failedAt, ranAt: jobs.ranAt });
+  return held && { heldUntil, ...held };
 }
 
 /**

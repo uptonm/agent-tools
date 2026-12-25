@@ -20,6 +20,8 @@ export interface FailedTwice {
   readonly task: string;
   /** Its title in Linear, which an agent may have written. */
   readonly title: string;
+  /** The name of its project in Linear, which anybody there may have written. */
+  readonly project: string | undefined;
   readonly url: string;
   readonly tries: readonly {
     /** The agent's own name for itself, or undefined for a machine. */
@@ -52,17 +54,20 @@ async function standing({ userId, about }: Pick<Asked, "userId" | "about">) {
 }
 
 /**
- * The tries that the owner is asked about, and the title that they read.
- * Another try since makes it another question. A try's own words never change.
+ * The tries that the owner is asked about, and the title and the project that
+ * they read. Another try since makes it another question. A try's own words
+ * never change.
  */
 const versionOf = (
   about: string,
-  { title }: Pick<TaskText, "title">,
+  { title, project }: Pick<TaskText, "title" | "project">,
   tries: readonly { id: string }[],
 ) =>
   JSON.stringify([
     about,
-    createHash("sha256").update(title).digest("hex"),
+    createHash("sha256")
+      .update(JSON.stringify([title, project ?? null]))
+      .digest("hex"),
     ...tries.map(({ id }) => id),
   ]);
 
@@ -98,11 +103,13 @@ export const failedTwice: DecisionKind<FailedTwice> = {
         : undefined;
     return {
       title: `${issue.identifier} failed twice`,
-      line: issue.project ? `Task in ${issue.project}` : "Task",
+      // The project's name is Linear's, so it's in the details and not here.
+      line: "Task",
       version: versionOf(asked.about, issue, tries),
       details: {
         task: issue.identifier,
         title: issue.title,
+        project: issue.project,
         url: issue.url,
         tries: tries.map(({ taker, ending, report }) => ({
           by: nameOf(taker),

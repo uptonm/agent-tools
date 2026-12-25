@@ -174,7 +174,7 @@ const addTaskTool = defineTool({
         "The team's key in Linear, such as ENG. Defaults to the team of the task that it's a part of, and then to the default team on the Connectors page.",
       ),
   }),
-  privateInputs: ["description"],
+  privateInputs: ["description", "doneWhen"],
   action: ({ title }) => `add the task "${title}"`,
   run: (task, context) =>
     addTask(whoCalls(context), {

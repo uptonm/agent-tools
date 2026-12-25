@@ -275,6 +275,7 @@ test("a task that failed twice shows what each try said, in boxes, and only link
   const details = {
     task: "ENG-12",
     title: "Fix the gate",
+    project: "Launch",
     url: "https://linear.app/example/issue/ENG-12",
     tries: [
       { by: "Muse", ending: "failed", report: "The hinge is rusted in." },
@@ -284,7 +285,7 @@ test("a task that failed twice shows what each try said, in boxes, and only link
   kinds[FAILED] = {
     show: async () => ({
       title: "ENG-12 failed twice",
-      line: "Task in Launch",
+      line: "Task",
       version: "v1",
       details,
     }),
@@ -303,8 +304,10 @@ test("a task that failed twice shows what each try said, in boxes, and only link
     const words = text.replaceAll("|", " ").replace(/\s+/g, " ");
     expect(text).toContain("|Failed twice|");
     expect(text).toContain("|ENG-12 failed twice|");
-    expect(text).toContain("|Task in Launch|");
-    expect(words).toContain("ENG-12 in Linear");
+    expect(text).toContain("|Task|");
+    // The project's name is Linear's, and anybody there may have written it.
+    expect(words).toContain("ENG-12 in Linear, in Launch");
+    expect(html).toMatch(/class="own-name"[^>]*>Launch</);
     expect(html).toMatch(/class="untrusted"[^>]*>Fix the gate/);
     expect(words).toMatch(/First try ?: Muse said that it can.{1,6}t be done/);
     expect(html).toMatch(/class="untrusted"[^>]*>The hinge is rusted in\./);
@@ -315,7 +318,7 @@ test("a task that failed twice shows what each try said, in boxes, and only link
     expect(html).toContain('href="https://linear.app/example/issue/ENG-12"');
     expect(text).toContain("|Open in Linear|");
     expect(text).toContain(
-      `|${IN_A_BOX} An agent also wrote the name in the line of each try.|`,
+      `|${IN_A_BOX} An agent also wrote the name in the line of each try, and the project's name.|`,
     );
     // An address from a service could lead anywhere. Then there's no link.
     for (const url of [

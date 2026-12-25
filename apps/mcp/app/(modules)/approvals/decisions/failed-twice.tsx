@@ -25,12 +25,19 @@ function linkToLinear(link: string): string | undefined {
 
 /** A task that failed twice: what it is, and what each try said at its end. */
 export function FailedTwiceDetails({ details }: { details: FailedTwice }) {
-  const { task, title, url, tries } = details;
+  const { task, title, project, url, tries } = details;
   const link = linkToLinear(url);
   return (
     <>
       <div className={request.action}>
-        {task} in Linear
+        <span>
+          {task} in Linear
+          {project !== undefined && (
+            <>
+              , in <Name text={project} />
+            </>
+          )}
+        </span>
         <div className={request.text}>
           <Untrusted text={title} />
         </div>
