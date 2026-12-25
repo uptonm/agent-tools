@@ -36,7 +36,8 @@ const usedFor = (tool: string) =>
   fake.state.used.filter((used) => used.tool === tool);
 
 const CLI = "/home/somebody/.local/bin/agent-tools";
-const inCodex = () => newThreads().find(({ provider }) => provider === "codex");
+const inCodex = () =>
+  newThreads().find(({ provider }) => provider === "codex-workers");
 
 /** What the agent does while the try waits: all but the end of the long answer. */
 function answerThreads(cli = CLI) {
@@ -125,7 +126,11 @@ test("does everything once, in three threads, and ends the sign-in", async () =>
   expect(thread).toMatchObject({ ...same, status: "interrupted" });
   expect(inRepo).toMatchObject({ ...same, project: PROJECT });
   expect(codex).toMatchObject({
-    ...{ provider: "codex", level: "approval-required", project: PROJECT },
+    ...{
+      provider: "codex-workers",
+      level: "approval-required",
+      project: PROJECT,
+    },
   });
   const sentTo = (to = thread) =>
     to?.items
@@ -178,7 +183,7 @@ test("the try still counts when Codex doesn't find the CLI, or can't be asked", 
   expect(failed.said.at(-2)).toBe(
     `${unknown} The thread should be done, and it's "failed".`,
   );
-  fake.state.providers = fake.state.providers.slice(0, 1);
+  fake.state.providers = fake.state.providers.slice(0, 2);
   const without = await run();
   expect(without.isFine).toBe(true);
   expect(without.said.at(-2)).toBe(`${unknown} T3 Code can't use Codex now.`);

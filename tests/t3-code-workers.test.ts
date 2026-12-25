@@ -86,7 +86,7 @@ test("starts a thread with exactly the text, the model and what the sign-in allo
         message: TEXT,
         scratch: true,
         modelSelection: {
-          ...{ instanceId: "claudeAgent", model: "claude-haiku-5-5" },
+          ...{ instanceId: "claudeAgent-workers", model: "claude-haiku-5-5" },
         },
         runtimeMode: "approval-required",
         interactionMode: "default",
@@ -116,7 +116,7 @@ test("says how hard to think only where the model has that", async () => {
   const options = usedFor("t3_thread_launch").map(
     ({ input }) => (input as { modelSelection: object }).modelSelection,
   );
-  const claude = { instanceId: "claudeAgent" };
+  const claude = { instanceId: "claudeAgent-workers" };
   // With anything else, T3 Code takes its own default.
   expect(options).toEqual([
     { ...claude, model: "claude-opus-5-6", options: { effort: "high" } },
@@ -174,6 +174,39 @@ test("lists only models that a thread can start with now", async () => {
   expect(started()).toEqual([]);
 });
 
+test("never starts on the user's own entry, which brings the connectors of their account", async () => {
+  const { providers } = fake.state;
+  const isOwn = ({ providerInstanceId: id }: (typeof providers)[number]) =>
+    !id.endsWith("-workers");
+  const workers = signedIn();
+  // As it was before anybody added one for workers.
+  fake.state.providers = providers.filter(isOwn);
+  expect(await workers.models()).toEqual([]);
+  // Not a clear no for the queue: the task waits, and has no failed try.
+  expect(await errorOf(workers.start(JOB))).toStartWith(
+    "upstream: T3 Code has no entry for workers next to yours",
+  );
+  // The own one's model isn't taken for it either, when only that has it.
+  fake.state.providers = providers.map((provider) =>
+    isOwn(provider) ? provider : { ...provider, models: [] },
+  );
+  expect(await workers.models()).toEqual([]);
+  expect(await errorOf(workers.start(JOB))).toStartWith(
+    "invalid_input: T3 Code can't use this model right now.",
+  );
+  // Nor does its ID work when somebody asks for it by its whole name.
+  fake.state.providers = providers;
+  const job = { ...JOB, model: "claudeAgent-workers/claude-haiku-5-5" };
+  expect(await errorOf(workers.start(job))).toStartWith("upstream:");
+  expect(started()).toEqual([]);
+  // The user can switch their own off, and workers still run.
+  fake.state.providers = providers.filter((provider) => !isOwn(provider));
+  await workers.start(JOB);
+  expect(started().map(({ provider }) => provider)).toEqual([
+    "claudeAgent-workers",
+  ]);
+});
+
 test("a provider that allows less than the sign-in gets the most that it allows", async () => {
   answerWith(["orchestrator_capabilities"], () =>
     Response.json({
@@ -182,7 +215,7 @@ test("a provider that allows less than the sign-in gets the most that it allows"
           runtimeMode: "full-access",
           providers: [
             {
-              providerInstanceId: "codex",
+              providerInstanceId: "codex-workers",
               models: [
                 {
                   id: "openai/gpt-5.5",
@@ -215,7 +248,7 @@ test("a provider that allows less than the sign-in gets the most that it allows"
   expect(usedFor("t3_thread_launch")[0]?.input).toMatchObject({
     runtimeMode: "auto",
     modelSelection: {
-      ...{ instanceId: "codex", model: "openai/gpt-5.5" },
+      ...{ instanceId: "codex-workers", model: "openai/gpt-5.5" },
       options: { reasoningEffort: "high" },
     },
   });
