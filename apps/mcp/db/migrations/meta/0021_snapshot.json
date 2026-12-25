@@ -1,6 +1,6 @@
 {
-  "id": "60694273-b15a-4a4c-b94b-9fbcf89d0dc3",
-  "prevId": "f8f05106-f0b2-4a1d-802a-d22d641cabde",
+  "id": "7cff4ae8-02cd-4c9b-b722-9ed8485186b6",
+  "prevId": "ae059f5d-3af8-4f5a-b92e-5bfa0eed771f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1025,6 +1025,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "message_sounded_at": {
+          "name": "message_sounded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_path": {
           "name": "last_path",
           "type": "text",
@@ -1473,6 +1479,114 @@
         }
       },
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.messages_to_owner": {
+      "name": "messages_to_owner",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digest": {
+          "name": "digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'waiting'"
+        },
+        "encrypted_words": {
+          "name": "encrypted_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "encrypted_answer": {
+          "name": "encrypted_answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "messages_to_owner_agent_id_created_at_index": {
+          "name": "messages_to_owner_agent_id_created_at_index",
+          "columns": [
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "messages_to_owner_agent_id_agents_id_fk": {
+          "name": "messages_to_owner_agent_id_agents_id_fk",
+          "tableFrom": "messages_to_owner",
+          "tableTo": "agents",
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

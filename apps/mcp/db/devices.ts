@@ -37,7 +37,7 @@ const one = (userId: string, id: string) =>
   and(eq(devices.id, id), eq(devices.userId, userId));
 
 const nothingWrong = { failures: 0, failedSince: null };
-const nothingUnseen = { unseen: 0, soundedAt: null };
+const nothingUnseen = { unseen: 0, soundedAt: null, messageSoundedAt: null };
 
 /**
  * Turns notifications on for a browser. When it had another address before,
@@ -177,29 +177,42 @@ export async function listTargets(userId: string): Promise<Target[]> {
   return rows.map((row) => targetOf(userId, row));
 }
 
-const isQuiet = sql`${devices.soundedAt} > now() - ${QUIET_HOURS} * interval '1 hour'`;
+const isLately = (
+  at: typeof devices.soundedAt | typeof devices.messageSoundedAt,
+) => sql`coalesce(${at} > now() - ${QUIET_HOURS} * interval '1 hour', false)`;
+
+/** Of the two times that a sound is noted in, the one that this notification has. */
+const soundOf = (isMessage: boolean) =>
+  isMessage ? "messageSoundedAt" : "soundedAt";
 
 /**
  * Counts a notification for every device that is on, before it's sent, and says
- * whether it makes a sound there. So of two at the same time, only one does.
+ * whether it makes a sound there. So of two at the same time, only one does. An
+ * agent's message is silent after any sound, and everything else only after one
+ * that wasn't a message. So agents can't use up the sound of an approval.
  */
 export async function countUnseen(
   userId: string,
   path: string,
+  isMessage: boolean,
 ): Promise<(Target & { readonly isLoud: boolean })[]> {
+  const own = soundOf(isMessage);
+  const isQuiet = isMessage
+    ? or(isLately(devices.soundedAt), isLately(devices.messageSoundedAt))
+    : isLately(devices.soundedAt);
   const rows = await db()
     .update(devices)
     .set({
       unseen: sql`${devices.unseen} + 1`,
       lastPath: path,
       lastAt: sql`now()`,
-      soundedAt: sql`case when ${isQuiet} then ${devices.soundedAt} else now() end`,
+      [own]: sql`case when ${isQuiet} then ${devices[own]} else now() end`,
     })
     .where(reachable(userId))
     .returning({
       id: devices.id,
       sealed: devices.encryptedSubscription,
-      isLoud: sql<boolean>`${devices.soundedAt} = now()`,
+      isLoud: sql<boolean>`coalesce(${devices[own]} = now(), false)`,
     });
   return rows.map((row) => ({ ...targetOf(userId, row), isLoud: row.isLoud }));
 }
@@ -219,7 +232,13 @@ export async function recordFailure(
     hasEnded,
     wasCounted,
     wasSilent,
-  }: { hasEnded: boolean; wasCounted: boolean; wasSilent: boolean },
+    isMessage,
+  }: {
+    hasEnded: boolean;
+    wasCounted: boolean;
+    wasSilent: boolean;
+    isMessage: boolean;
+  },
 ): Promise<void> {
   await db()
     .update(devices)
@@ -227,7 +246,7 @@ export async function recordFailure(
       failures: sql`${devices.failures} + 1`,
       failedSince: sql`coalesce(${devices.failedSince}, now())`,
       ...(wasCounted && { unseen: sql`greatest(${devices.unseen} - 1, 0)` }),
-      ...(wasCounted && !wasSilent && { soundedAt: null }),
+      ...(wasCounted && !wasSilent && { [soundOf(isMessage)]: null }),
       ...(hasEnded && { encryptedSubscription: null }),
     })
     .where(one(userId, id));
@@ -241,7 +260,11 @@ export async function markSeen(userId: string): Promise<void> {
     .where(
       and(
         eq(devices.userId, userId),
-        or(gt(devices.unseen, 0), isNotNull(devices.soundedAt)),
+        or(
+          gt(devices.unseen, 0),
+          isNotNull(devices.soundedAt),
+          isNotNull(devices.messageSoundedAt),
+        ),
       ),
     );
 }

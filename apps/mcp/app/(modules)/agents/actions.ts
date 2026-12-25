@@ -32,7 +32,9 @@ export async function choose(form: FormData) {
   const agentId = idIn(form);
   const changes = readChanges(form);
   const toolList = readToolList(form);
-  if (changes.length > 0) await changePermissions(userId, agentId, ...changes);
+  if (changes.length > 0) {
+    await withdrawEmpty(await changePermissions(userId, agentId, ...changes));
+  }
   if (toolList) await setToolList(userId, agentId, toolList);
   show();
 }
@@ -46,7 +48,8 @@ export async function allow(form: FormData) {
   const agentId = idIn(form);
   const changes = readChanges(form);
   if (changes.length === 0) throw new Error("The form has no settings.");
-  await allowAgent(userId, agentId, change(NOTHING, ...changes));
+  const permissions = change(NOTHING, ...changes);
+  await withdrawEmpty(await allowAgent(userId, agentId, permissions));
   show();
 }
 
@@ -58,7 +61,8 @@ export async function startOver(form: FormData): Promise<boolean> {
   if (preset) {
     // What the page doesn't show stays off, as when an agent is let in.
     const shown = (await offeredToolboxes(userId)).flatMap(partsOf);
-    await resetPermissions(userId, agentId, onlyFor(shown, preset.permissions));
+    const permissions = onlyFor(shown, preset.permissions);
+    await withdrawEmpty(await resetPermissions(userId, agentId, permissions));
   }
   show();
   return preset !== undefined;

@@ -36,6 +36,7 @@ CREATE TABLE "tries" (
 	CONSTRAINT "tries_ended_whole" CHECK (("tries"."ended_at" is null) = ("tries"."ending" is null))
 );
 --> statement-breakpoint
+ALTER TABLE "decisions" ADD COLUMN "encrypted_ending" text;--> statement-breakpoint
 ALTER TABLE "made" ADD CONSTRAINT "made_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "made" ADD CONSTRAINT "made_try_id_tries_id_fk" FOREIGN KEY ("try_id") REFERENCES "public"."tries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tasks" ADD CONSTRAINT "tasks_for_agent_id_agents_id_fk" FOREIGN KEY ("for_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

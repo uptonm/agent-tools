@@ -36,7 +36,7 @@ export type Choice = {
    * that's what the page sends when nothing is picked.
    */
   readonly value: string;
-  /** Why, in the agent's words. */
+  /** Why, in the agent's words. Where an answer only tells the agent something, the answer itself. */
   readonly words?: string;
 } & (
   | {
@@ -251,7 +251,7 @@ export interface NewDecision {
    * notes or rules, leaves the name out: "Suggestion: a note". `Shown.title`
    * can have it, because only the page shows that.
    */
-  readonly notice: Pick<Notice, "title" | "from" | "text">;
+  readonly notice: Pick<Notice, "title" | "from" | "text" | "isMessage">;
   /**
    * What an agent called it, such as the name of a new text. On the page, it
    * stands after that title in quotes. It isn't in this notification, but it's

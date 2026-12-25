@@ -29,6 +29,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   home-box/        Home Connection: sends local calls through a Cloudflare Tunnel to `agent-tools serve`
     setup/         sets that tunnel up, for the owner only
   inbox/           everything that waits for the owner, in one order and as one number
+  messages/        what agents ask the owner to do or to answer, and what came of it
   notify/          notifications on the owner's devices
   public/logos/    one file for each service
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
@@ -120,7 +121,7 @@ Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves ea
 
 [`ci.yml`](.github/workflows/ci.yml) runs everything that `bun run check` does, in four parts at the same time, and builds the CLI on every pull request. On `main` it goes on, one step after the other:
 
-1. **Deploy**, only if the checks passed. Vercel builds the app, runs new migrations and then goes live. If the build or a migration fails, the old version stays up.
+1. **Deploy**, only if the checks passed. They don't run again when `main` has exactly the files that the pull request passed with. Vercel builds the app, runs new migrations and then goes live. If the build or a migration fails, the old version stays up.
 2. **Release**, only if the CLI changed: CI builds the last release's number again and compares the bytes. It's numbered `v1`, `v2` and so on, and holds the three binaries and `SHA256SUMS`. Each binary knows its number. [AGENTS.md](AGENTS.md) says what counts as a change.
 
 The old version keeps serving while a migration runs, so write migrations that it can live with: add first, remove in a later merge.

@@ -4,6 +4,7 @@ import { renewSignIns } from "./connect/renew";
 import { tidyRequests } from "./db/approvals";
 import { tidyDecisions } from "./db/decisions";
 import { tidyMachineRequests } from "./db/machine-requests";
+import { tidyMessages } from "./db/messages";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
 import { endQuiet, nextQuiet, QUIET_TASKS } from "./work/quiet";
@@ -21,6 +22,7 @@ export const jobs: readonly Job[] = [
   daily("renew-sign-ins", renewSignIns),
   daily("tidy-decisions", tidyDecisions),
   daily("tidy-suggestions", tidySuggestions),
+  daily("tidy-messages", tidyMessages),
   { name: "decisions", due: nextTime, run: runDue },
   // Takes a task back from a holder that went quiet for 30 minutes.
   { name: QUIET_TASKS, due: nextQuiet, run: endQuiet },

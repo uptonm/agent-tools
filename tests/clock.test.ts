@@ -992,6 +992,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-suggestions",
+    "tidy-messages",
     "decisions",
     "quiet-tasks",
   ]);
@@ -1008,6 +1009,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-machine-requests",
+    "tidy-messages",
     "tidy-requests",
     "tidy-suggestions",
   ]);

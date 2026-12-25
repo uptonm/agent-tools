@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { messageTools } from "./messages/tools";
 import { taskTools } from "./work/tools";
 
 /**
@@ -68,6 +69,13 @@ const ownToolbox = ({ tools, ...entry }: OwnEntry): OwnToolbox => ({
 
 /** The parts of Agent Tools itself that have tools. A new one goes here, and nowhere else. */
 const entries: readonly OwnEntry[] = [
+  {
+    service: "messages",
+    label: "Messages",
+    about: "Ask the owner to do something or to answer a question",
+    icon: "message",
+    tools: () => messageTools,
+  },
   {
     service: "tasks",
     label: "Tasks",
