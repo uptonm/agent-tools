@@ -1,6 +1,6 @@
 # Agent Tools as an agent
 
-Plan for approval. The inventory is from `api-tools` at `d8ba710`.
+Approved plan. The inventory is from `api-tools` at `d8ba710`.
 
 ## What runs outside the tool gate today
 
@@ -10,9 +10,8 @@ Plan for approval. The inventory is from `api-tools` at `d8ba710`.
 | Queue ticks, daily reconciliation, Tasks views, plan approvals and worker follow-ups. [queue/linear.ts:20](../apps/mcp/queue/linear.ts#L20), [queue/look.ts:452](../apps/mcp/queue/look.ts#L452), [queue/runs.ts:95](../apps/mcp/queue/runs.ts#L95), [queue/report.ts:165](../apps/mcp/queue/report.ts#L165) | Linear Reads open and selected projects and their issues. Writes create a follow-up issue and move a task between unstarted, started and completed. |
 | Report validation and the queue’s reader, merge and main-branch checks. [queue/github.ts:43](../apps/mcp/queue/github.ts#L43), [queue/report.ts:120](../apps/mcp/queue/report.ts#L120), [queue/merge.ts:251](../apps/mcp/queue/merge.ts#L251), [queue/merge.ts:433](../apps/mcp/queue/merge.ts#L433) | GitHub Reads PRs, workflows, checks and changed paths. Writes rerun failed checks, merge the checked head and revert the queue’s own merge. Keep repo-scoped GitHub permissions. |
 | Daily Specs scan, refresh before worker start and on-demand reads, plus retries of saved Specs decisions. [repo-texts/daily.ts:13](../apps/mcp/repo-texts/daily.ts#L13), [repo-texts/for-agents.ts:19](../apps/mcp/repo-texts/for-agents.ts#L19), [repo-texts/look.ts:245](../apps/mcp/repo-texts/look.ts#L245), [repo-texts/home.ts:84](../apps/mcp/repo-texts/home.ts#L84), [repo-texts/save.ts:109](../apps/mcp/repo-texts/save.ts#L109), [decisions/carry-out.ts:197](../apps/mcp/decisions/carry-out.ts#L197) | GitHub Reads repos, trees, blobs, heads and proposal status. Writes save or propose a spec under the existing Specs authorization. Other decision retries use the specific effect of the saved answer. Tool approvals still run for the requesting agent. |
-| Daily renewal, background notifications and expiry jobs. [connect/renew.ts:10](../apps/mcp/connect/renew.ts#L10), [notify/notify.ts:124](../apps/mcp/notify/notify.ts#L124), [jobs.ts:26](../apps/mcp/jobs.ts#L26) | Renew a due password connection, send a saved event to subscribed owner devices, and expire due app records. Each operation owns its inputs and scope. |
 
-Connection setup, status probes and CLI release delivery are request or deploy plumbing. The release lookup is fixed to the app’s own repo. [calls/check-connector.ts:11](../apps/mcp/calls/check-connector.ts#L11), [home-box/setup/run.ts:100](../apps/mcp/home-box/setup/run.ts#L100), [connect/check-apps.ts:36](../apps/mcp/connect/check-apps.ts#L36), [connect/cli-release.ts:8](../apps/mcp/connect/cli-release.ts#L8)
+Fixed rights cover calls to connected services in the owner’s name. Expiring rows, renewing a sign-in and sending owner notices are app housekeeping. Connection setup, status probes and CLI release delivery are request or deploy plumbing. The release lookup is fixed to the app’s own repo. [calls/check-connector.ts:11](../apps/mcp/calls/check-connector.ts#L11), [home-box/setup/run.ts:100](../apps/mcp/home-box/setup/run.ts#L100), [connect/check-apps.ts:36](../apps/mcp/connect/check-apps.ts#L36), [connect/cli-release.ts:8](../apps/mcp/connect/cli-release.ts#L8)
 
 ## Identity, pause and Activity
 
@@ -22,11 +21,11 @@ Upgrades and rollbacks load the grants from their deployed version. Keep ordinar
 
 **Pause all agents** holds autonomous queue work, including starts, messages, merges, reruns and reverts. Check the saved pause in the shared gate at dispatch, immediately before outbound effects. A held operation stays retryable and in-flight calls can finish. Preserve saved answers and let the owner explicitly stop a worker through the gate while paused. Resume picks up the same work. Sign-in maintenance and owner notices can continue while paused.
 
-Show **Agent Tools** in Activity. Keep every outcome under the usual retention, with inputs and errors scrubbed. Collapse successful polling reads by job and time window before the feed limit, with a count and drill-down. Show changes, failures and unfinished writes individually.
+Show **Agent Tools** in Activity. Log each change, failure and unfinished call with the usual retention and scrub its inputs and errors. A successful clock Read increments a stored count for that day and service. Activity shows that count as one line.
 
 ## T3 Code’s tools
 
-Feed the shared generator a pinned external MCP `tools/list` fixture from the upstream registry or a supplied capture. The research counted 67 external tools. Include every tool on the supported external list except `request_secret`, which is excluded at generation and dispatch. Bind each wrapper to one upstream name and validate its schema. Reuse API-tool confirmation, approvals and secret filtering. Each tool starts Off for existing and new agents and presets. New or changed tools stay Off under enabled groups. Ask waits for Mike, and Allow runs with the usual confirmation for Writes. [Connector research on `connector-coverage`](https://github.com/uptonm/agent-tools/blob/connector-coverage/docs/research/connectors/t3-code.md)
+Generate 66 tools from the external MCP registry at one commit in T3 Code’s public source. Exclude `request_secret` at generation and dispatch. Check every effect against its implementation. Bind each wrapper to one upstream name and validate its schema. Reuse API-tool confirmation, approvals and secret filtering. Each tool starts Off for existing and new agents and presets. New or changed tools stay Off under enabled groups. Ask waits for Mike, and Allow runs with the usual confirmation for Writes. [Connector research on `connector-coverage`](https://github.com/uptonm/agent-tools/blob/connector-coverage/docs/research/connectors/t3-code.md)
 
 | Column | Examples and careful words |
 | --- | --- |
@@ -37,5 +36,6 @@ Show this on the T3 Code row. **T3 Code has one sign-in. Allowing this agent to 
 
 ## Pull requests, in order
 
-1. **Platform identity and non-T3 work.** Land after `next-sign-ins` (`e1ee998`) and the access groundwork in `api-tools-ground` (`1099487`). Both change `db/agents.ts`, `may-call.ts`, `call-tool.ts`, CLI/MCP discovery and the migration journal. Both claim migration 0025. Generate ours after their final order. Keep named CLI and Unnamed access from sign-ins and the Off and version rules from ground. Route machine preflight and the worker report/add-task caller check through shared policy. Per-run sign-ins still need to bind reports to their own run when they ship. **Done when** fakes prove scoped grants, isolation, pause/resume, Activity attribution and mixed-version reads.
-2. **T3 connector and queue cutover.** After 1 and the shared generator and Agents/Approvals controls in [the API tools build](all-api-tools.md#the-pull-requests). The ground commit provides `fromApi` and `startsOff` metadata, settings and initial Agents controls. **Done when** fake MCP proves Off/Ask/Allow, reset on updates, the password tool excluded, and all eight queue calls using the same gate. Remove the `onlyFor` field, copy and tests, and rename the preset helper. Update the identities, Tasks and Starting work specs with the code.
+1. **A · T3 Code for agents.** Base `platform-agent` on `origin/api-tools-ground` once its shared generator lands. Keep the queue’s current path. **Done when** all 66 tools are generated, fake MCP proves Off/Ask/Allow and reset on updates, `request_secret` cannot dispatch, and `onlyFor` and its copy are gone. Update the specs and `docs/setup.md`. Record which test fails when each security check is deliberately broken.
+2. **B · Platform identity and queue.** After A and `next-sign-ins`, whose CLI identities overlap ground in `db/agents.ts`, `may-call.ts`, `call-tool.ts`, discovery and migration 0025. **Done when** all queue calls to T3 Code, Linear and GitHub use the shared gate and fakes prove scoped grants, isolation, pause/resume, Activity attribution and mixed-version reads.
+3. **C · Specs and remaining connected-service calls.** After B. **Done when** daily and on-demand Specs work and saved-decision retries use narrowly scoped grants. Verify owner approval, original caller attribution for tool approvals and the daily Activity counts.
