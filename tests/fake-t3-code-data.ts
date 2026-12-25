@@ -1,4 +1,5 @@
 import type { Access, FakeState } from "./fake-t3-code";
+import { CHANGE_TOOLS } from "./fake-t3-code-changes";
 
 /**
  * The threads, projects and models of the fake T3 Code, with every field that
@@ -7,7 +8,7 @@ import type { Access, FakeState } from "./fake-t3-code";
  */
 
 export const ENVIRONMENT = "be570947-7a7d-4737-a706-fd85aaad4e7f";
-const PROJECT = "6d0e2f7b-28f1-4c50-a5a4-3e2c3f0d1a11";
+export const PROJECT = "6d0e2f7b-28f1-4c50-a5a4-3e2c3f0d1a11";
 const AT = "2026-12-24T20:00:00.000Z";
 
 interface Item {
@@ -24,6 +25,13 @@ export interface FakeThread {
   level: Exclude<Access, "read-only">;
   pendingRequests: number;
   items: Item[];
+  project: string;
+  runs: string[];
+  isArchived?: boolean;
+  /** What an agent that it started runs with. */
+  helperLevel?: FakeThread["level"];
+  /** What its last run handed back as data. */
+  output?: unknown;
 }
 
 const thread = (
@@ -37,6 +45,8 @@ const thread = (
   provider: "claudeAgent",
   level: "auto",
   pendingRequests: 0,
+  project: PROJECT,
+  runs: ["run-1"],
   ...more,
 });
 
@@ -118,8 +128,12 @@ const project = (id: string, title: string, more = {}) => ({
   ...more,
 });
 
+export const PROVIDERS = [CLAUDE, CODEX];
+export const linkTo = (threadId: string) =>
+  `https://app.t3.codes/threads/${ENVIRONMENT}/${threadId}`;
+
 /** More than fit on one page of 100. */
-const PROJECTS = [
+export const PROJECTS = [
   project(PROJECT, "agent-tools", {
     repositoryIdentity: {
       canonicalKey: "github.com/uptonm/agent-tools",
@@ -141,13 +155,21 @@ const PROJECTS = [
 ];
 
 type Input = Record<string, unknown>;
-interface Outcome {
+export interface Outcome {
   success?: unknown;
   failure?: { code: string; message: string };
 }
+/** Who asks. */
+export interface Caller {
+  state: FakeState;
+  token: string;
+  access: Access;
+  /** The most that this one request may do. */
+  limit: Exclude<Access, "read-only">;
+}
 export interface FakeTool {
   takes: string[];
-  answer(input: Input, by: { state: FakeState; access: Access }): Outcome;
+  answer(input: Input, by: Caller): Outcome;
 }
 
 /** mcp/OrchestratorMcpService.ts, `readThread` */
@@ -180,7 +202,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
     success: {
       thread: {
         ...{ threadId: id, projectId: PROJECT, title: found.title },
-        link: `https://app.t3.codes/threads/${ENVIRONMENT}/${id}`,
+        link: linkTo(id),
         createdBy: "agent",
         creationSource: "mcp",
         status: found.status,
@@ -211,6 +233,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
 }
 
 export const TOOLS: Record<string, FakeTool> = {
+  ...CHANGE_TOOLS,
   // mcp/toolkits/environment/handlers.ts
   t3_environment_read: {
     takes: ["environmentId"],
@@ -238,7 +261,7 @@ export const TOOLS: Record<string, FakeTool> = {
           // A sign-in that may only read is told the lowest one, too.
           runtimeMode: access === "read-only" ? "approval-required" : access,
           interactionMode: "default",
-          providers: [CLAUDE, CODEX].map((provider) =>
+          providers: PROVIDERS.map((provider) =>
             search
               ? {
                   ...provider,

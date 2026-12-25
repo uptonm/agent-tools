@@ -77,7 +77,7 @@ export interface Thread {
 const T3_CODE_APP = "https://app.t3.codes/threads/";
 
 /** T3 Code sends the link, and somebody will press it. So it's only ever one to T3 Code's own app. */
-const safeLink = (link: string | undefined) => {
+export const safeLink = (link: string | undefined) => {
   const url = URL.parse(link ?? "")?.href;
   return url?.startsWith(T3_CODE_APP) ? url : undefined;
 };
