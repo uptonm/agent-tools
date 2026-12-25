@@ -40,6 +40,16 @@ A spec says how something is, and the code does it. When they differ, one of the
 - **Before each go-live,** somebody who didn't write that part reads its spec next to the code and lists what differs. Only for the parts in it, and it's no long round. Each difference is fixed in the code or in the spec, or it gets an issue.
 - **A spec for something that isn't built says so at the top.** Then nobody takes a plan for what's live.
 
+## Test it without waiting twice
+
+All tests take 15 minutes on T3 Code's machine and 6 at GitHub, which runs them on every pull request anyway. A small task should take under 40 minutes from its start to the merge. So nothing big runs twice:
+
+1. **Before the pull request,** run `bun run check:quick`: types, lint, and the test files that your change can reach, without those that take over half a minute. That's a few minutes. When one of the long ones is about what you changed, run it too: `bun test --isolate tests/install.test.ts`.
+2. **Run all of them first,** with `bun run check`, only when half the tests depend on what you changed: the database's tables, signing in, or the local stack in `tests`.
+3. **Open the pull request with its pictures,** and leave the coverage for later: `--skip coverage="It follows"`.
+4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn: it wakes you. A task is only done when they passed, so a worker reports it after that. Look at why something failed before you run it again: each full run takes about 30 of the 3,000 minutes that we have in a month.
+5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It takes about 15 minutes, runs every test once more, and works after the merge too.
+
 ## What every pull request has
 
 Mike reviews by these texts, often several in a row and weeks later. So half a minute has to be enough to see what changed, what it looks like and how well it's tested. Each text has these parts, in this order. [The template](.github/pull_request_template.md) has them too, and says what goes in each.
@@ -65,7 +75,7 @@ bun run pull-request --title "Let an agent in with a preset" --what what.md \
 `--base` is the branch that the pull request goes into, and the text compares with that one and names it. Once it's open, the command reads it from there. It pushes only the commit that it's about, and never to `main` or `next`.
 
 - **Look at it first** with `--try <folder>`. It then only writes the text there, with the pictures of all pages that look different. The same command without it is quick after that, because the pictures and the coverage of a commit are kept.
-- **After a new commit,** run `bun run pull-request` again, without the rest. Only `--pictures` and `--show` have to be there again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
+- **After a new commit,** run `bun run pull-request` again, without the rest. Let it push that commit: when you do, CI finds the text for the one before, and stops. Only `--pictures` and `--show` have to be there again. It replaces only what it made itself. What somebody wrote there stays, also while it ran. This also works after the merge, for a proof that wasn't ready in time.
 - **Name the pages that the change is about** with `--show "Agents"`, and again for more. Without it, the text shows the new pages and those that differ most, up to twelve. It only names the others. More than 100 pictures are never in a text, because nobody looks at that many.
 - **On a machine that others use too,** the heavy work waits for its turn by itself. `--queue <command>` names another way to wait.
 - **Stop it** whenever you like. Everything that it started ends with it.

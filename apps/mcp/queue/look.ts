@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { daily } from "../clock/daily";
@@ -41,6 +42,7 @@ import {
   lookAtRead,
   lookAtRevert,
 } from "./merge";
+import { patience } from "./patience";
 import {
   CLEAR_NO,
   end,
@@ -344,10 +346,33 @@ async function ownersDue(): Promise<string[]> {
   return [...new Set([...(await ownersWithRuns()), ...going])];
 }
 
+/**
+ * After a merge, the main branch's checks mostly take two minutes: the same
+ * files were tested in the pull request already. So the look stays for them,
+ * and what the task blocked starts right after, and not with the net. Checks
+ * that take longer are the net's.
+ */
+async function stayForMain(userId: string, until: number): Promise<void> {
+  const listMerged = async () =>
+    (await listRuns(userId, new Date())).filter(
+      ({ state }) => state === "merged",
+    );
+  let merged = await listMerged();
+  if (merged.length === 0) return;
+  while (Date.now() + patience.everyMs < until) {
+    await sleep(patience.everyMs);
+    for (const run of merged) await lookAtMain(run, new Date());
+    merged = await listMerged();
+    if (merged.length === 0) return look(userId, new Date());
+  }
+}
+
 async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
+  const until = Date.now() + patience.stayMs;
   for (const userId of owners) {
     try {
       await look(userId, now);
+      await stayForMain(userId, until);
     } catch (error) {
       console.error(`The queue couldn't look: ${codeOf(error)}`);
     }

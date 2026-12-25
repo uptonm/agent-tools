@@ -59,6 +59,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 
 - **Done means merged, and the queue merges.** A report with a pull request doesn't complete the issue: see [from a pull request to the main branch](#from-a-pull-request-to-the-main-branch). A task without a pull request is done with its report. A pull request that the run named before counts too, also when "done" leaves it out.
 - **A worker never merges, and never pushes to the main branch.** Its text says so, and each answer you write to it says it again.
+- **A worker waits for GitHub's checks before it reports,** and puts right what they find. Its text says so. So a failure is no failed try, the second reader reads a pull request that works, and after its "fine" the queue merges at once.
 - **A worker's copy of the repo is new, with nothing installed.** Its text says to install what the repo needs first, the way the repo says it.
 - **It builds by the specs that you approved,** also when the repo has another text by now. Right before each start, the queue looks at the specs of the plan's repo. The text then names each one that was changed or deleted there since you approved it, with the command that reads what you approved. It also says how many you never approved, and that only the task itself can point to one of those. A worker doesn't change back what's on the main branch already, unless the task asks for it. The task starts either way: every merge that changes a spec together with its code leaves that spec for you to accept, and waiting for that would stop each next task.
 - **A strange file name never gets into that text.** Whoever pushed the file picked its name. One with anything but letters, digits, dots, dashes, underscores and slashes is only counted, and the text says how to list them all.
@@ -83,6 +84,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 - **The queue looks when something happens:** a worker reports or adds a task, you answer, you set a model, or your agents go on. Nobody waits for that look.
 - **The net looks every 15 minutes, and only while something can happen by itself:** a run has a worker, waits for one, for a reader, for its checks or for the main branch's, or a yes is left that could start something. It doesn't look while the queue is low or has no model, or while your agents are paused. So the database sleeps when nothing runs.
 - Once a day it looks at every plan that has a yes, for what somebody changed in Linear by hand.
+- **A look that merged something stays for the main branch's checks,** up to about three minutes. They mostly take two, because the same files were tested in the pull request. Then the task is completed, and what it blocked starts at once. Checks that take longer are the net's.
 - The net's look goes on after its job is done: two starts can take longer than the 60 seconds that a job has.
 
 ## From a pull request to the main branch

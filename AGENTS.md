@@ -1,6 +1,6 @@
 # Working on agent-tools
 
-`bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
+`bun run check:quick` before a pull request: types, lint, and the tests that your change can reach. GitHub runs all of them, and they must pass. [CONTRIBUTING.md](CONTRIBUTING.md#test-it-without-waiting-twice) says when to run all of them first. The README covers the layout and how to run everything.
 
 Every pull request shows what it changes and that it works. `bun run pull-request` makes its text, and [CONTRIBUTING.md](CONTRIBUTING.md) says what's in it.
 

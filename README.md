@@ -61,11 +61,12 @@ tests              end-to-end tests, and the local stack they run on
 
 ```sh
 bun install
-bun run check    # types, lint, tests
-bun run local    # builds the CLI, starts the hosted app, prints how to sign in
+bun run check          # types, lint, tests
+bun run check:quick    # types, lint, and the tests that your change can reach
+bun run local          # builds the CLI, starts the hosted app, prints how to sign in
 ```
 
-Both use the production build and a real Postgres. Clerk and the services behind the tools are fakes. They need `node` and `openssl`.
+All of them use the production build and a real Postgres. Clerk and the services behind the tools are fakes. They need `node` and `openssl`.
 
 ## Set up the real thing
 

@@ -93,7 +93,7 @@ export function textFor(
     `Your branch is ${branch}, the same for every try of this task. Push there early and often, so nothing is lost when you stop. If it has commits already, look at them first and go on from them: they're an earlier worker's work, and no part of the task.`,
     "Your copy of the repo is new, and nothing is installed in it. Before you run a test or a check there, install what the repo needs, the way its README or AGENTS.md says.",
     specs,
-    `When the task is done, open a pull request in ${repo} from that branch and report it. Never merge it yourself: the task counts as done once somebody else merged it.`,
+    `When the task is done, open a pull request in ${repo} from that branch. If GitHub runs checks on it, wait until they passed, and put right what they find. Then report it. Never merge it yourself: the task counts as done once somebody else merged it.`,
     "Report with the CLI on the machine where you run. A connector's tools are refused. Each command takes its text from what you pipe in, on as many lines as you want:",
     [
       `Done: ${tell("report", `--is done --pull-request https://${repo}/pull/NUMBER --words -`)}`,

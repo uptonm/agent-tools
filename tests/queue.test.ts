@@ -193,6 +193,7 @@ async function loadApp() {
   const { answer } = await import("../apps/mcp/decisions/decide");
   const { findDecision } = await import("../apps/mcp/decisions/look");
   const { look, queueJob, dailyLook } = await import("../apps/mcp/queue/look");
+  const { patience } = await import("../apps/mcp/queue/patience");
   const kinds = await import("../apps/mcp/queue/kinds");
   const { askToStart } = await import("../apps/mcp/queue/report");
   const page = await import("../apps/mcp/queue/overview");
@@ -201,6 +202,7 @@ async function loadApp() {
     ...{ ...agents, ...queue, ...pause, ...kinds, ...page },
     ...{ changeFields, saveConnection, callTool, answer, findDecision },
     ...{ look, queueJob, dailyLook, askToStart, ownToolboxes, savePlan },
+    patience,
   };
 }
 
@@ -253,6 +255,7 @@ beforeEach(async () => {
   builds.splice(steadyBuilds);
   workflows.splice(0, workflows.length, ...steadyWorkflows);
   fake.made.length = 0;
+  app.patience.stayMs = 0;
   during = {};
   isGithubDown = false;
   pretend = pretendWorkers();
@@ -2193,6 +2196,10 @@ const MANY = Array.from({ length: 100 }, (_, index) => ({
 /** As many as GitHub lists of a comparison, so there may be more. */
 const TOO_MANY = [...MANY, ...MANY, ...MANY];
 const MINUTE = 60_000;
+const blockedBy = ({ identifier, title }: ReturnType<typeof issue>) => ({
+  type: "blocks",
+  issue: { identifier, title, state: { type: "unstarted" } },
+});
 
 /** The one workflow run of a commit: it failed, unless a test says more. */
 function build(commit: string, more: object = {}) {
@@ -2768,6 +2775,37 @@ test.each([
     expect([waited(), merges()]).toEqual([[], []]);
   },
 );
+
+test("the look that merged stays for the main branch's checks, and what the task blocked starts right after them", async () => {
+  Object.assign(app.patience, { stayMs: 10_000, everyMs: 20 });
+  const { task, report, reader } = await reported();
+  const next = issue("Paint the gate", { blockers: [blockedBy(task)] });
+  expect(await startPlan()).toBe("done");
+  expect(await firstOf(next)).toBeUndefined();
+  commits[HEAD] = PASSED;
+  commits[MERGED] = { parent: BEFORE, ...RUNNING };
+  // They pass while the look is still there. Nothing else looks in this test.
+  setTimeout(() => {
+    commits[MERGED] = { parent: BEFORE, ...PASSED };
+    next.inverseRelations = { nodes: [] };
+  }, 200);
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("done");
+  expect(stateOf(task)).toBe("completed");
+  expect((await runOf(next)).state).toBe("works");
+});
+
+test("checks of the main branch that take longer than a look can stay are left to the net", async () => {
+  Object.assign(app.patience, { stayMs: 200, everyMs: 20 });
+  const { task, report, reader } = await reported();
+  commits[HEAD] = PASSED;
+  commits[MERGED] = { parent: BEFORE, ...RUNNING };
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("merged");
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  await look();
+  expect((await runOf(task)).state).toBe("done");
+});
 
 test("a main branch that shows no checks half an hour after the merge has none for that change, and the task is done", async () => {
   // Such as ours, which runs nothing for a spec alone. The commit before has checks.
