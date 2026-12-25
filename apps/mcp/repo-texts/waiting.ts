@@ -108,10 +108,12 @@ export async function acceptSeen(
   seen: readonly Seen[],
 ): Promise<number> {
   const waiting = await listWaiting(shelf, await list(shelf, "owner"));
-  const ready = new Set(
-    waiting.filter(({ problem }) => !problem).map(({ spec }) => spec.place),
+  const ready = new Map(
+    waiting
+      .filter(({ problem }) => !problem)
+      .map(({ spec }) => [spec.place, spec.blob]),
   );
-  const asked = seen.filter(({ place }) => ready.has(place));
+  const asked = seen.filter(({ place, blob }) => ready.get(place) === blob);
   // Only this knows what's there at that moment. Whatever comes in between stays.
   await eachOf(asked, AT_ONCE, async ({ place, blob }) => {
     await accept(shelf, place, blob);
