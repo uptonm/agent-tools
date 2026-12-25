@@ -69,6 +69,8 @@ async function loadApp() {
   const { saveConnection } = await import("../apps/mcp/db/connections");
   const { withTokens } = await import("../apps/mcp/connect/oauth-tokens");
   const { oauth } = await import("../apps/mcp/connect/oauth");
+  const { connect } = await import(`${PAGES}/connectors/actions`);
+  const callback = await import(`${PAGES}/connectors/[service]/callback/route`);
   const { workersOf } = await import("../apps/mcp/workers");
   const saveAddress = () =>
     changeFields(OWNER, "t3-code", () => ({ address: T3_CODE_ADDRESS }));
@@ -91,6 +93,12 @@ async function loadApp() {
     ...{ Connectors, Add, One, Agent, Preset, toolboxes, firstPresets },
     ...{ AppRouterContext, findAgent: agents.findAgent },
     ...{ connectDiscord, connectT3Code, saveAddress, oauth, workersOf },
+    /** What the button on its page does. */
+    pressConnect: connect as (form: FormData) => Promise<void>,
+    comeBack: (from: URL): Promise<Response> =>
+      callback.GET(new Request(from), {
+        params: Promise.resolve({ service: "t3-code" }),
+      }),
   };
 }
 
@@ -192,6 +200,49 @@ test("the list says who uses it, and nothing about calls that Activity doesn't h
   // there, because nothing answers for Discord here.
   expect(text.match(/Not lately/g)).toHaveLength(1);
   expect(text).toMatch(/\|(No agents|\d+ agents?)\|/);
+});
+
+/** Where the browser goes next. Next says it with an error. */
+async function goingOn(run: () => Promise<unknown>): Promise<URL> {
+  const error = await run().then(
+    () => undefined,
+    (thrown: { digest?: string }) => thrown,
+  );
+  const [, , to = ""] = error?.digest?.split(";") ?? [];
+  return new URL(to, "https://tools.example.com");
+}
+
+/** A press on Connect, with this typed in. */
+function pressConnect(address: string): Promise<URL> {
+  const form = new FormData();
+  form.set("service", "t3-code");
+  form.set("address", address);
+  return goingOn(() => app.pressConnect(form));
+}
+
+test("the owner types its address in and presses Connect, and nothing at home is asked for it", async () => {
+  const before = await showOne("t3-code");
+  expect(before).toContain("|Connect T3 Code|");
+  expect(before).toContain("MCP URL. It starts with https://");
+  expect(before).not.toMatch(/Find|Check\||network|Where it is/);
+
+  const refused = await pressConnect("192.168.1.20:3773");
+  expect(refused.pathname).toBe("/connectors/t3-code");
+  const text = await render(
+    app.One({
+      params: Promise.resolve({ service: "t3-code" }),
+      searchParams: Promise.resolve(Object.fromEntries(refused.searchParams)),
+    }),
+  );
+  expect(text).toContain("It starts with https:// and ends in /mcp.");
+  expect(text).toContain("This isn't an address that T3 Code can have");
+
+  const page = await pressConnect(T3_CODE_ADDRESS);
+  expect(page.origin).toBe(new URL(T3_CODE_ADDRESS).origin);
+  const done = await goingOn(() => app.comeBack(fake.approve(page)));
+  expect(done.pathname).toBe("/connectors/t3-code");
+  expect(await app.workersOf(OWNER).models()).not.toBeEmpty();
+  expect(await showOne("t3-code")).toContain("|boris|");
 });
 
 test("the owner connects it, the queue gets its workers, and Disconnect ends it at T3 Code", async () => {
