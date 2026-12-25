@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 /** What a kind says instead of Approve and Deny. */
 export interface Words {
+  /** Over the agent's words: "Why it asks". */
+  readonly heading: string;
   readonly yes: string;
   readonly no: string;
   /** For the chosen one of several, and for none of so many. */
@@ -15,6 +17,7 @@ export interface Words {
 }
 
 export const WORDS: Words = {
+  heading: "Why it asks",
   yes: "Approve",
   no: "Deny",
   choose: "Approve this one",
@@ -42,6 +45,14 @@ export interface DecisionView<Details = unknown> {
    * a place that this can name.
    */
   readonly theirs?: string;
+  /**
+   * For a kind whose answers only tell the agent something. It says so in Agent
+   * Tools' own words, right over the buttons: "It approves nothing." Then no
+   * button is blue, because blue means that something happens, and each of
+   * `Shown.choices` is a button of its own, with the agent's words on it in
+   * quotes.
+   */
+  readonly onlyTells?: string;
   /**
    * What only this kind has, between who asks and the buttons. With a `choice`,
    * it's for the card of that one. It shows nothing that isn't in `details`,

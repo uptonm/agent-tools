@@ -1,7 +1,7 @@
 import type { InlineAlertProps } from "@agent-tools/design-kit";
 import type { Decision } from "../../../../decisions/look";
 import { lengthOf } from "../../../../server/time";
-import { wordsOf } from "./views";
+import { viewOf, wordsOf } from "./views";
 
 /** What the owner said, at the start of a sentence: "You approved". */
 export function saidOf({ kind, saved }: Pick<Decision, "kind" | "saved">) {
@@ -23,7 +23,7 @@ export function outcomeOf(decision: Decision): Outcome {
   const said = saidOf(decision);
   switch (decision.status) {
     case "done":
-      return decision.saved?.answer === "no"
+      return decision.saved?.answer === "no" || viewOf(decision.kind).onlyTells
         ? { text: `${said}.`, tone: "neutral", short: said }
         : { text: `${said}, and it's done.`, tone: "success", short: said };
     case "dropped":

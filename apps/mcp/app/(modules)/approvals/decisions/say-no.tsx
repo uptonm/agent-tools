@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@agent-tools/design-kit";
+import { Button, type ButtonProps } from "@agent-tools/design-kit";
 import { useState } from "react";
 import { TextAreaField } from "../../../../design/field";
 import { Over } from "../../../../design/over";
@@ -14,6 +14,7 @@ export function SayNo({
   label,
   why,
   longest,
+  main,
 }: {
   id: string;
   seen: string;
@@ -21,6 +22,8 @@ export function SayNo({
   why: { title: string; about: string };
   /** How many characters there's room for. */
   longest: number;
+  /** What its last button looks like. */
+  main: Pick<ButtonProps, "variant">;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
@@ -48,7 +51,7 @@ export function SayNo({
               <Button size="lg" onClick={close}>
                 Cancel
               </Button>
-              <SubmitButton size="lg" variant="primary" working="Saving…">
+              <SubmitButton size="lg" {...main} working="Saving…">
                 {label}
               </SubmitButton>
             </>
