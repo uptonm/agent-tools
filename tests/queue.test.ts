@@ -2361,8 +2361,15 @@ test("when the main branch's checks fail twice after the merge, the queue takes 
   expect(next.text).not.toContain("Its pull request: ");
   Object.assign(pr(3), { state: "MERGED", mergeCommit: { oid: MERGED } });
   const same = { run: next.id, is: "done", words: "It was fine." };
-  const refused = await report(REPORT, { ...same, pullRequest: pull(3) });
-  expect(errorOf(refused)).toBe("invalid_input");
+  // However it writes the address: GitHub opens the same page for all of these.
+  for (const pullRequest of [
+    pull(3),
+    pull(3).replace(REPO, REPO.toUpperCase()),
+    pull(3).replace("/pull/3", "/pull/003"),
+  ]) {
+    const refused = await report(REPORT, { ...same, pullRequest });
+    expect(errorOf(refused)).toBe("invalid_input");
+  }
   expect((await runOf(task)).state).toBe("works");
 });
 
