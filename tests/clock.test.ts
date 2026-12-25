@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import type { Pool } from "pg";
-import type { Job } from "../apps/mcp/clock/job";
+import type { Followed, Job } from "../apps/mcp/clock/job";
 import type { NoteStore } from "../apps/mcp/clock/note";
 import { startInProcess } from "./app-in-process";
 
@@ -15,7 +15,9 @@ let clock: Awaited<ReturnType<typeof loadClock>>;
 /** After the settings are in place. */
 async function loadClock() {
   const { look } = await import("../apps/mcp/clock/look");
-  const { jobIsDue, somethingIsDue } = await import("../apps/mcp/clock/tell");
+  const { jobFollows, jobIsDue, somethingIsDue } = await import(
+    "../apps/mcp/clock/tell"
+  );
   const { daily } = await import("../apps/mcp/clock/daily");
   const { holdJob } = await import("../apps/mcp/db/clock");
   const { jobs } = await import("../apps/mcp/jobs");
@@ -24,6 +26,7 @@ async function loadClock() {
   const oldRoute = await import("../apps/mcp/app/api/clean-up/route");
   return {
     look,
+    jobFollows,
     jobIsDue,
     somethingIsDue,
     daily,
@@ -133,6 +136,33 @@ function neverDone(job: ReturnType<typeof inventJob>) {
     job.runs.push(now);
   };
   return job;
+}
+
+/**
+ * A job that follows threads outside, as the one for T3 Code will. `outside` is
+ * how they are there, and `saved` what the database knows of them.
+ */
+function inventFollower(saved: Record<string, string> = {}) {
+  const job = {
+    ...inventJob("follower"),
+    saved,
+    outside: { ...saved },
+    looks: 0,
+    runs: [] as Date[],
+    async run(now: Date) {
+      job.runs.push(now);
+      job.saved = { ...job.outside };
+    },
+    follows: {
+      state: async (): Promise<Followed> =>
+        Object.keys(job.saved).length > 0 ? job.saved : null,
+      async hasChanged(state: Followed) {
+        job.looks++;
+        return JSON.stringify(state) !== JSON.stringify(job.outside);
+      },
+    },
+  };
+  return job satisfies Job;
 }
 
 /** The two counts of the note, as somebody who reads the cache finds them. */
@@ -619,7 +649,7 @@ test("a look that has no time left for a job that keeps failing leaves it its lo
     slow.dueAt = after(90 * MINUTE);
     await clock.jobIsDue("slow", slow.dueAt, store);
     slow.whileRunning = () => new Promise(() => {});
-    const patience = { jobMs: 50, lookMs: 30 };
+    const patience = { jobMs: 50, lookMs: 30, outsideMs: 50 };
     expect(await clock.look(jobs, after(90 * MINUTE), store, patience)).toBe(
       true,
     );
@@ -982,7 +1012,7 @@ test("a job has a time limit, and the ones after it still run", async () => {
     const slow = inventJob("slow", NOON);
     slow.whileRunning = () => new Promise(() => {});
     const last = inventJob("last", NOON);
-    const patience = { jobMs: 50, lookMs: 10_000 };
+    const patience = { jobMs: 50, lookMs: 10_000, outsideMs: 50 };
     await clock.look([slow, last], NOON, cacheThatKeeps(), patience);
     expect(last.runs).toEqual([NOON]);
     expect(errors.mock.calls.flat()).toEqual([
@@ -1007,7 +1037,11 @@ test("a look that has run for too long starts no more jobs, and the next look ru
     const second = inventJob("second", NOON);
     const third = inventJob("third", NOON);
     const jobs = [slow, second, third];
-    await clock.look(jobs, NOON, store, { jobMs: 50, lookMs: 30 });
+    await clock.look(jobs, NOON, store, {
+      jobMs: 50,
+      lookMs: 30,
+      outsideMs: 50,
+    });
     expect([second.runs, third.runs]).toEqual([[], []]);
 
     slow.whileRunning = undefined;
@@ -1117,6 +1151,199 @@ test("a look that dies before it asked every job forgets none, also when the not
   dying.whileRunning = undefined;
   await clock.look(jobs, after(6 * HOUR + 15 * MINUTE), store);
   expect(other.runs).toEqual([after(6 * HOUR + 15 * MINUTE)]);
+});
+
+test("something outside is looked at every 15 minutes, and wakes the database only when it changed", async () => {
+  const store = cacheThatKeeps();
+  const job = inventFollower({ a: "works", b: "works" });
+  // The first look has no note, so it doesn't know yet, and runs the job.
+  expect(await lookFor(3, [job], store)).toEqual([NOON]);
+  expect(job.runs).toEqual([NOON]);
+  expect(job.looks).toBe(11);
+  expect(await store.get("note")).toHaveProperty("follows", {
+    follower: { a: "works", b: "works" },
+  });
+
+  job.outside.a = "done";
+  expect(await lookFor(2, [job], store, after(3 * HOUR))).toEqual([
+    after(3 * HOUR),
+  ]);
+  expect(job.runs).toEqual([NOON, after(3 * HOUR)]);
+  // Now that the job has seen it, it's no news any more.
+  expect(job.saved).toEqual({ a: "done", b: "works" });
+  expect(job.looks).toBe(19);
+});
+
+test("somebody who calls every second has nobody asked outside more often", async () => {
+  const store = cacheThatKeeps();
+  const job = inventFollower({ a: "works" });
+  for (let second = 0; second < 60 * 60; second++) {
+    await clock.look([job], after(second * 1_000), store);
+  }
+  expect(job.looks).toBe(4);
+  expect(job.runs).toEqual([NOON]);
+  expect(await countsOf(store)).toEqual({ ours: 1, owners: 0 });
+});
+
+test("while there's nothing to follow, nobody is asked, and the cache only once", async () => {
+  const store = cacheThatKeeps();
+  const job = inventFollower();
+  await clock.look([job], NOON, store);
+  store.reads = 0;
+  expect(await lookFor(5, [job], store, after(15 * MINUTE))).toEqual([]);
+  expect([store.reads, job.looks]).toEqual([20, 0]);
+});
+
+test("a change outside is seen however much else is due, and with our 40 used up", async () => {
+  const store = cacheThatKeeps();
+  const busy = neverDone(inventJob("busy"));
+  const tidy = neverDone(inventOurJob("tidy"));
+  const job = inventFollower({ a: "works" });
+  await clock.look([busy, tidy, job], NOON, store);
+  job.outside.a = "done";
+  await clock.look([busy, tidy, job], after(15 * MINUTE), store);
+  expect(job.runs).toEqual([NOON, after(15 * MINUTE)]);
+
+  const note = (await store.get("note")) as object;
+  await store.set("note", { ...note, wakes: 40 });
+  job.outside.a = "works";
+  expect(await clock.look([tidy, job], after(30 * MINUTE), store)).toBe(true);
+  expect(job.runs).toHaveLength(3);
+  expect(await countsOf(store)).toMatchObject({ ours: 40 });
+});
+
+test("when nobody answers outside, the database sleeps on, and the next look asks again", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const job = inventFollower({ a: "works" });
+    await clock.look([job], NOON, store);
+    job.outside.a = "done";
+    const { hasChanged } = job.follows;
+    job.follows.hasChanged = async () => {
+      throw new Error("Nobody knows the thread Taxes.");
+    };
+    const looks = (at: number) =>
+      clock.look([job], after(at * MINUTE), store, {
+        ...{ jobMs: 1_000, lookMs: 10_000, outsideMs: 50 },
+      });
+    expect(await looks(15)).toBe(false);
+    job.follows.hasChanged = () => new Promise(() => {});
+    expect(await looks(30)).toBe(false);
+    expect(errors.mock.calls.flat()).toEqual([
+      "clock couldn't look at what follower follows. Error: no code.",
+      "clock couldn't look at what follower follows. Error: TOOK_TOO_LONG.",
+    ]);
+    job.follows.hasChanged = hasChanged;
+    expect(await looks(45)).toBe(true);
+    expect(job.saved).toEqual({ a: "done" });
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a cache that forgets what is followed costs a look at the database, and never a run", async () => {
+  const job = inventFollower({ a: "works" });
+  // Nothing is ever kept: each look that may ask the database runs it.
+  expect(await lookFor(3, [job], cacheThatForgets)).toHaveLength(3);
+  expect(job.runs).toEqual([NOON, after(HOUR), after(2 * HOUR)]);
+
+  // The version before writes a note without it.
+  const store = cacheThatKeeps();
+  await clock.look([job], NOON, store);
+  const { follows: _, ...old } = (await store.get("note")) as {
+    follows: unknown;
+  };
+  await store.set("note", old);
+  job.runs = [];
+  job.outside.a = "done";
+  expect(await lookFor(7, [job], store, after(15 * MINUTE))).toEqual([
+    after(6 * HOUR),
+  ]);
+  expect(job.saved).toEqual({ a: "done" });
+});
+
+test("what was just started is followed from the next look on, and until nothing is left", async () => {
+  const store = cacheThatKeeps();
+  const other = inventJob("other", after(5 * HOUR));
+  const job = inventFollower();
+  await clock.look([other, job], NOON, store);
+  job.saved = { a: "works" };
+  await clock.jobFollows("follower", job.saved, store);
+  job.outside = { a: "done" };
+  // Somebody else who says something doesn't undo it.
+  await clock.jobIsDue("other", after(4 * HOUR), store);
+  expect(await clock.look([other, job], after(15 * MINUTE), store)).toBe(true);
+  expect(job.runs).toEqual([NOON, after(15 * MINUTE)]);
+
+  await clock.jobFollows("follower", null, store);
+  job.outside = { a: "stopped" };
+  expect(await clock.look([other, job], after(30 * MINUTE), store)).toBe(false);
+  expect(job.looks).toBe(1);
+
+  // Without a note there's nothing to add it to, and nobody has to be told.
+  const empty = cacheThatKeeps();
+  await clock.jobFollows("follower", { a: "works" }, empty);
+  expect(empty.writes).toBe(0);
+});
+
+test("a job that failed isn't asked for news before it may run again", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const job = inventFollower({ a: "works" });
+    await clock.look([job], NOON, store);
+    job.outside.a = "done";
+    const { run } = job;
+    job.run = async (now) => {
+      job.runs.push(now);
+      throw new Error("No.");
+    };
+    expect(await lookFor(1.25, [job], store, after(15 * MINUTE))).toEqual([
+      after(15 * MINUTE),
+      after(HOUR + 15 * MINUTE),
+    ]);
+    expect(job.runs).toHaveLength(3);
+    // The hour in between asked nobody.
+    expect(job.looks).toBe(2);
+    job.run = run;
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a look that can't read what is followed keeps what it was, and so does one that dies", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const job = inventFollower({ a: "works" });
+    await clock.look([job], NOON, store);
+    const { state } = job.follows;
+    job.follows.state = async () => {
+      throw new Error("The database is gone.");
+    };
+    const followed = async () =>
+      ((await store.get("note")) as { follows: unknown }).follows;
+    const due = inventJob("due", after(15 * MINUTE));
+    await clock.jobIsDue("due", due.dueAt, store);
+    expect(await clock.look([job, due], after(15 * MINUTE), store)).toBe(true);
+    expect(await followed()).toEqual({ follower: { a: "works" } });
+
+    job.follows.state = state;
+    due.dueAt = after(30 * MINUTE);
+    await clock.jobIsDue("due", due.dueAt, store);
+    const died = new Promise<void>((resolve) => {
+      due.whileRunning = () => {
+        resolve();
+        return new Promise(() => {});
+      };
+    });
+    clock.look([job, due], after(30 * MINUTE), store);
+    await died;
+    expect(await followed()).toEqual({ follower: { a: "works" } });
+  } finally {
+    errors.mockRestore();
+  }
 });
 
 test("each look that wakes the database says so in one line, and the others say nothing", async () => {

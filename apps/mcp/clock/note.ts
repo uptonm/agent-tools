@@ -3,6 +3,7 @@ import { getCache } from "@vercel/functions";
 import { z } from "zod";
 import { note as save } from "../server/note";
 import { codeOf } from "../server/trace";
+import { type Followed, followedSchema } from "./job";
 
 /**
  * What a look reads instead of asking the database: when the next job is due.
@@ -30,6 +31,12 @@ export interface Note {
    * brings runs it sooner, once an hour has passed since it failed.
    */
   readonly notBefore?: Readonly<Record<string, number>> | undefined;
+  /**
+   * What each job follows outside, by its name, as the last look found it in
+   * the database. Null when there's nothing. A job that isn't here hasn't been
+   * asked, so the next look that wakes the database runs it.
+   */
+  readonly follows?: Readonly<Record<string, Followed>> | undefined;
   /** When the database was last asked. A note counts for 6 hours from then. */
   readonly askedAt: number;
   /** The UTC day that the two counts are for, such as "2026-12-24". */
@@ -52,6 +59,8 @@ export interface NoteStore {
 }
 
 const KEY = "note";
+/** When a look last asked outside. It's apart from the note, so that writing it can't undo what somebody just said there. */
+const LOOKED_OUTSIDE = "looked-outside";
 /** A look must not hang on a cache that doesn't answer. */
 const PATIENCE_MS = 2_000;
 /** A day, so the count of wake-ups outlasts the 6 hours that `next` counts for. */
@@ -61,6 +70,7 @@ const noteSchema = z.object({
   next: z.number().nullable(),
   jobs: z.record(z.string(), z.number().nullable()).optional(),
   notBefore: z.record(z.string(), z.number()).optional(),
+  follows: z.record(z.string(), followedSchema).optional(),
   askedAt: z.number(),
   day: z.string(),
   wakes: z.number().int().min(0),
@@ -70,16 +80,15 @@ const noteSchema = z.object({
 /** Vercel's cache for this project. Outside of Vercel, it's kept in memory. */
 export const runtimeCache = (): NoteStore => getCache({ namespace: "clock" });
 
-/** Undefined when there's none, when it isn't a note, and when the cache fails or takes too long. */
-export async function readNote(store: NoteStore): Promise<Note | undefined> {
+/** Undefined when there's none, when the cache fails, and when it takes too long. */
+async function read(store: NoteStore, key: string): Promise<unknown> {
   const stop = new AbortController();
   const tooSlow = sleep(PATIENCE_MS, undefined, { signal: stop.signal }).then(
     () => undefined,
     () => undefined,
   );
   try {
-    return noteSchema.safeParse(await Promise.race([store.get(KEY), tooSlow]))
-      .data;
+    return await Promise.race([store.get(key), tooSlow]);
   } catch (error) {
     console.error(`clock couldn't read its note. Error: ${codeOf(error)}.`);
     return undefined;
@@ -87,6 +96,25 @@ export async function readNote(store: NoteStore): Promise<Note | undefined> {
     stop.abort();
   }
 }
+
+/** Undefined as well when it isn't a note. */
+export const readNote = async (store: NoteStore): Promise<Note | undefined> =>
+  noteSchema.safeParse(await read(store, KEY)).data;
+
+export const readLookedOutside = async (
+  store: NoteStore,
+): Promise<number | undefined> =>
+  z.number().safeParse(await read(store, LOOKED_OUTSIDE)).data;
+
+export const writeLookedOutside = (
+  store: NoteStore,
+  at: number,
+): Promise<void> =>
+  save(
+    "when clock last looked outside",
+    () => store.set(LOOKED_OUTSIDE, at, { ttl: SECONDS_KEPT }),
+    { patienceMs: PATIENCE_MS },
+  );
 
 /** Never throws, and gives up after 2 seconds. A note that isn't saved only costs a look that asks the database. */
 export const writeNote = (store: NoteStore, note: Note): Promise<void> =>

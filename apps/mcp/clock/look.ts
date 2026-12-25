@@ -6,9 +6,11 @@ import {
   dueIn,
   type Note,
   type NoteStore,
+  readLookedOutside,
   readNote,
   runtimeCache,
   withJobs,
+  writeLookedOutside,
   writeNote,
 } from "./note";
 
@@ -35,9 +37,15 @@ export interface Patience {
   readonly jobMs: number;
   /** After this, a look starts no more jobs: Vercel ends it at 5 minutes. */
   readonly lookMs: number;
+  /** For what one job follows outside. After that, the next look asks again. */
+  readonly outsideMs: number;
 }
 
-const PATIENCE: Patience = { jobMs: 60_000, lookMs: 240_000 };
+const PATIENCE: Patience = {
+  jobMs: 60_000,
+  lookMs: 240_000,
+  outsideMs: 20_000,
+};
 
 const minutes = (count: number) => count * 60_000;
 
@@ -92,13 +100,16 @@ async function dueOf(job: Job, now: Date): Promise<Date | null> {
 }
 
 /** A run can't be stopped from outside. So it's left alone, and counts as failed. */
-async function within(ms: number, run: Promise<void>): Promise<void> {
+async function within<Result>(
+  ms: number,
+  run: Promise<Result>,
+): Promise<Result> {
   const stop = new AbortController();
   const tooLong = sleep(ms, undefined, { signal: stop.signal }).then(() => {
     throw failure("TOOK_TOO_LONG");
   });
   try {
-    await Promise.race([run, tooLong]);
+    return await Promise.race([run, tooLong]);
   } finally {
     stop.abort();
     run.catch(() => {});
@@ -111,15 +122,18 @@ async function within(ms: number, run: Promise<void>): Promise<void> {
  * it failed or another look has it, and nothing otherwise. Never throws, so
  * one job that fails doesn't stop the others.
  *
- * `waitsUntil` is the wait that the note had for it, when it had one.
+ * `waitsUntil` is the wait that the note had for it, when it had one. And
+ * `hasNews` says that what it follows has changed, so it's due whatever it says
+ * itself.
  */
 async function runIfDue(
   job: Job,
   now: Date,
   jobMs: number,
-  waitsUntil: number | undefined,
+  { waitsUntil, hasNews }: { waitsUntil: number | undefined; hasNews: boolean },
 ): Promise<Date | undefined> {
   const isDue = async () => {
+    if (hasNews) return true;
     const due = await dueOf(job, now);
     return due !== null && due <= now;
   };
@@ -166,10 +180,61 @@ async function nextOf(job: Job, now: Date): Promise<Date | null> {
   }
 }
 
+/** What a record from the cache has under this name, and never what every object has. */
+const own = <Value>(
+  record: Readonly<Record<string, Value>> | undefined,
+  name: string,
+): Value | undefined =>
+  record && Object.hasOwn(record, name) ? record[name] : undefined;
+
 /** Whether a note still says what's due. After 6 hours, or from a clock that ran ahead, it doesn't. */
 function stillCounts(note: Note, now: Date): boolean {
   const age = now.getTime() - note.askedAt;
   return age >= 0 && age < minutes(60 * HOURS_A_NOTE_COUNTS);
+}
+
+/**
+ * The jobs for which something outside has changed. It never wakes the
+ * database, and asks once in 15 minutes at most, whoever calls: a stranger must
+ * not have T3 Code asked again and again with the owner's sign-in.
+ */
+async function newsFor(
+  jobs: readonly Job[],
+  note: Note | undefined,
+  now: Date,
+  store: NoteStore,
+  patience: Patience,
+): Promise<ReadonlySet<string>> {
+  const news = new Set<string>();
+  const following = jobs.flatMap(({ name, follows }) => {
+    const state = own(note?.follows, name) ?? null;
+    // A job that failed waits, whatever is new.
+    const waits = (own(note?.notBefore, name) ?? 0) > now.getTime();
+    return follows && state !== null && !waits
+      ? [{ name, follows, state }]
+      : [];
+  });
+  if (following.length === 0) return news;
+  const last = await readLookedOutside(store);
+  const isTooSoon =
+    last !== undefined &&
+    last <= now.getTime() &&
+    later(new Date(last), MINUTES_BETWEEN_LOOKS) > now;
+  if (isTooSoon) return news;
+  await writeLookedOutside(store, now.getTime());
+  await Promise.all(
+    following.map(async ({ name, follows, state }) => {
+      try {
+        const asked = follows.hasChanged(state, now);
+        if (await within(patience.outsideMs, asked)) news.add(name);
+      } catch (error) {
+        console.error(
+          `clock couldn't look at what ${name} follows. Error: ${codeOf(error)}.`,
+        );
+      }
+    }),
+  );
+  return news;
 }
 
 interface Reason {
@@ -234,11 +299,15 @@ export async function look(
   const ours = jobs.filter((job) => job.isOurs);
   const owners = jobs.filter((job) => !job.isOurs);
   const note = await readNote(store);
-  const reason = reasonToWake(
-    note,
-    (name) => ours.some((job) => job.name === name),
-    now,
-  );
+  const news = await newsFor(jobs, note, now, store, patience);
+  const reason: Reason | undefined =
+    news.size > 0
+      ? { why: "something changed outside", isOurs: false }
+      : reasonToWake(
+          note,
+          (name) => ours.some((job) => job.name === name),
+          now,
+        );
   if (!reason) return false;
   const today = dayOf(now);
   const before = note?.day === today ? note : undefined;
@@ -261,8 +330,8 @@ export async function look(
   // What the next note says. Until this look has asked a job, it's what the
   // last note knew: a job that was due then, or that nobody knows about, comes
   // back at the next look.
-  const known = note && stillCounts(note, now) ? note.jobs : undefined;
-  const had = new Map(Object.entries(known ?? {}));
+  const known = note && stillCounts(note, now) ? note : undefined;
+  const had = new Map(Object.entries(known?.jobs ?? {}));
   const due = new Map(
     jobs.map(({ name }) => {
       const time = had.get(name);
@@ -270,6 +339,7 @@ export async function look(
     }),
   );
   const waits = new Map(Object.entries(note?.notBefore ?? {}));
+  const follows = new Map(Object.entries(note?.follows ?? {}));
   const save = () =>
     writeNote(store, {
       ...withJobs({ ...counted, next: null }, Object.fromEntries(due)),
@@ -277,14 +347,24 @@ export async function look(
       notBefore: Object.fromEntries(
         [...waits].filter(([name]) => due.has(name)),
       ),
+      follows: Object.fromEntries(
+        [...follows].filter(([name]) => due.has(name)),
+      ),
     });
 
   const run = async (some: readonly Job[]) => {
     for (const job of some) {
       const waitsUntil = waits.get(job.name);
       const hasTime = performance.now() - started < patience.lookMs;
+      // Without a note that counts, nobody knows whether what it follows has changed.
+      const isUnknown =
+        job.follows !== undefined &&
+        own(known?.follows, job.name) === undefined;
       const wait = hasTime
-        ? await runIfDue(job, now, patience.jobMs, waitsUntil)
+        ? await runIfDue(job, now, patience.jobMs, {
+            waitsUntil,
+            hasNews: news.has(job.name) || isUnknown,
+          })
         : // The next look runs it, unless it waits for longer than that.
           longer(nextLook, waitsUntil);
       if (wait) waits.set(job.name, notSooner(wait.getTime()));
@@ -296,6 +376,13 @@ export async function look(
     for (const job of some) {
       const time = waits.get(job.name) ?? (await nextOf(job, now))?.getTime();
       due.set(job.name, time === undefined ? null : notSooner(time));
+      if (!job.follows) continue;
+      try {
+        follows.set(job.name, await job.follows.state(now));
+      } catch (error) {
+        // What it followed until now is still the best that anybody knows.
+        failed(job, error);
+      }
     }
   };
 

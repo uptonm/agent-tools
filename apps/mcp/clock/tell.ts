@@ -1,3 +1,4 @@
+import type { Followed } from "./job";
 import {
   type Note,
   type NoteStore,
@@ -99,4 +100,26 @@ export async function jobIsDue(
   const time = told === null ? null : notBefore(note, name, told);
   if (Object.hasOwn(jobs, name) && jobs[name] === time) return;
   await writeNote(store, withJobs(note, { ...jobs, [name]: time }));
+}
+
+/**
+ * Says what one job follows outside from now on, as its `state` would answer:
+ * after something new was started, and saved. The next look then compares it.
+ * Null when there's nothing left.
+ *
+ * It never throws and never touches the database. It can get lost like a time
+ * can, and then the job runs when the note is too old, 6 hours later at most.
+ */
+export async function jobFollows(
+  name: string,
+  state: Followed,
+  store: NoteStore = runtimeCache(),
+): Promise<void> {
+  const note = await readNote(store);
+  // Without a note, the next look that may ask the database finds it there.
+  if (!note) return;
+  await writeNote(store, {
+    ...note,
+    follows: { ...note.follows, [name]: state },
+  });
 }
