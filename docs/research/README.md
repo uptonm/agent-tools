@@ -4,6 +4,8 @@ What workers need, and tools by others that could become a part of Agent Tools. 
 
 **Start with [what workers need](what-workers-need.md).** It says why work came to Mike so far, and what takes that away.
 
+**[Access that follows the task](worker-tiers.md)** is about what a worker may do, and not about a tool: each task says what it needs beyond everyday work, and that ends with the task.
+
 **A tool fits when**
 
 1. it runs on Boris, and our data stays there
