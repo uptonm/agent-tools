@@ -22,16 +22,16 @@ It remembers nothing. GitHub's list of runners and LXD's list of machines say ev
 
 ## Every day
 
-| What                     | How                                                                                                                                      |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| How is it doing?         | `runners` on Boris                                                                                                                       |
-| Add a repo               | One line under `[repos]` in `/etc/runners/runners.conf`, and let the app into it: GitHub > Settings > Applications > the app > Configure |
-| Let its jobs use Boris   | `runs-on: ${{ vars.LINUX_RUNNER \|\| 'ubuntu-24.04' }}` in its workflow, and its variable `LINUX_RUNNER` on `home-linux-x64`             |
-| Give runners more memory | `memory_gb` in the same file. Nothing has to restart                                                                                     |
-| A job misses a program   | Add it in `image/build.sh`, then `setup.sh files` and `setup.sh image`                                                                   |
-| Take it all away         | `setup.sh undo`, then delete the app on GitHub                                                                                           |
+| What                     | How                                                                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How is it doing?         | `runners` on Boris                                                                                                                                                   |
+| Add a repo               | One line under `[repos]` in `/etc/runners/runners.conf`, and let the app into it: GitHub > Settings > Applications > the app > Configure                             |
+| Let its jobs use Boris   | `runs-on: ${{ vars.LINUX_RUNNER == 'home-linux-x64' && 'home-linux-x64' \|\| 'ubuntu-24.04' }}` in its workflow, and its variable `LINUX_RUNNER` on `home-linux-x64` |
+| Give runners more memory | `memory_gb` in the same file. Nothing has to restart                                                                                                                 |
+| A job misses a program   | Add it in `image/build.sh`, then `setup.sh files` and `setup.sh image`                                                                                               |
+| Take it all away         | `setup.sh undo`, then delete the app on GitHub                                                                                                                       |
 
-A public repo is refused, and one that becomes public is no longer served from the next look on. Its running job is stopped.
+A public repo is refused, and one that becomes public is no longer served from the next look on.
 
 ## Back to GitHub's machines
 
@@ -60,14 +60,32 @@ Only Linux jobs ask for this variable. A Mac job says `runs-on: macos-…` by it
 
 The service isn't root. Whoever takes it over has the app's key, and can start and stop machines for jobs. It can't choose what kind of machine, reach another machine, or get to LXD.
 
+## A personal account or an organization
+
+GitHub has a small right for runners only in organizations. Both ways work, and `organization =` in `runners.conf` decides. **Nothing is set up yet: Mike decides later which one it is.**
+
+|                            | Personal account: `organization =`                         | Organization: `organization = its-name`                                                                          |
+| -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Rights of the app          | "Administration" of its repos, to change. Actions, to read | "Self-hosted runners" of the organization, to change. Actions of its repos, to read                              |
+| Runners belong to          | One repo each                                              | The organization. Every private repo in it that asks for the label can get one, also if it isn't under `[repos]` |
+| Public repos               | The service refuses them                                   | GitHub refuses them too. If its setting for that is ever turned on, the service starts nothing                   |
+| A repo becomes public      | Its running job is stopped                                 | Its running job may finish, for 3 hours at most                                                                  |
+| Where the app is on GitHub | Settings > Developer settings > GitHub Apps                | The same, in the organization's settings                                                                         |
+
+A repo that moves into an organization gets another name. Whatever trusts the old one has to change with it, such as the rule that lets Agent Tools' deploy in.
+
+To change later: delete the app on GitHub, change `organization` and the lines under `[repos]`, take `/var/lib/runners/app.key` and `app.json` away, then `setup.sh app` and `setup.sh start`.
+
 ## The app's key
 
-GitHub has no smaller right for this on a personal account: registering a runner needs "Administration" of the repo. So **with the key, somebody can do almost everything to the repos that the app is let into:** delete them, make them public, or add a key of their own that can push to `main`. For Agent Tools, that also puts something live. It can't do anything to other repos or to the account.
+It's in `/var/lib/runners/app.key`, readable only by the user `runners`, and nowhere else. It comes straight from GitHub: see `lib/app_page.py`. No job ever sees it. A job's machine gets a key for that one job.
 
-- It's in `/var/lib/runners/app.key`, readable only by the user `runners`, and nowhere else. It comes straight from GitHub: see `lib/app_page.py`.
-- No job ever sees it. A job's machine gets a key for that one job.
-- If it may have leaked: GitHub > Settings > Developer settings > GitHub Apps > the app > delete it. Then `setup.sh undo`, or make a new one.
-- In a GitHub organization, a much smaller right would do, which can only manage runners. That would mean moving the private repos into one.
+**What somebody could do with it:**
+
+- **On a personal account, almost everything to the repos that the app is let into:** delete them, make them public, or add a key of their own that can push to `main`. For Agent Tools, that also puts something live.
+- **In an organization, much less:** read what its jobs did, and add runners of their own. Such a runner can catch a job, and then do what that job may. So a deploy on `main` is still in reach, but it can't delete a repo, make it public or push by itself.
+
+If it may have leaked: delete the app on GitHub, which ends the key at once. Then `setup.sh undo`, or make a new one.
 
 ## How many jobs at once
 
@@ -89,14 +107,14 @@ With 96 GB, give each job more instead: `job_memory_gb = 8` and `memory_gb = 68`
 
 ## Files
 
-| Where                                                          | What                                                |
-| -------------------------------------------------------------- | --------------------------------------------------- |
-| `runners.conf`                                                 | The settings as they come                           |
-| `setup.sh`                                                     | Sets it up in steps, and takes it away              |
-| `prompt.txt`                                                   | What Mike gives to the agent that has sudo on Boris |
-| `lib/service.py`, `plan.py`, `github.py`                       | The service                                         |
-| `lib/helper.py`, `vms.py`, `lxd.py`, `image.py`, `firewall.sh` | What runs as root                                   |
-| `image/`                                                       | What goes into the image for jobs                   |
-| `tests/`                                                       | `python3 -m unittest discover runners/tests`        |
+| Where                                                          | What                                         |
+| -------------------------------------------------------------- | -------------------------------------------- |
+| `runners.conf`                                                 | The settings as they come                    |
+| `setup.sh`                                                     | Sets it up in steps, and takes it away       |
+| `prompt.txt`                                                   | What Mike gives to Claude Code on Boris      |
+| `lib/service.py`, `plan.py`, `github.py`                       | The service                                  |
+| `lib/helper.py`, `vms.py`, `lxd.py`, `image.py`, `firewall.sh` | What runs as root                            |
+| `image/`                                                       | What goes into the image for jobs            |
+| `tests/`                                                       | `python3 -m unittest discover runners/tests` |
 
 It needs Python 3.9 and nothing that has to be installed. `tests` use a stand-in for GitHub. The rest was tried on a whole Ubuntu with a real LXD.

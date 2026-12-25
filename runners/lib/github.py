@@ -1,4 +1,8 @@
-"""GitHub, as the app: what waits, a runner for one job, and taking it away."""
+"""GitHub, as the app: what waits, a runner for one job, and taking it away.
+
+Runners belong to a place. On a personal account that's a repo, "owner/name".
+In an organization it's the organization itself, "name", for all of its repos.
+"""
 
 import base64
 import json
@@ -9,6 +13,8 @@ import urllib.error
 import urllib.request
 
 API = "https://api.github.com"
+
+READ = {"actions": "read", "metadata": "read"}
 
 
 class GitHubError(Exception):
@@ -24,8 +30,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _path(place):
+    return f"/repos/{place}" if "/" in place else f"/orgs/{place}"
+
+
 class GitHub:
-    def __init__(self, client_id, key_path, api=API):
+    def __init__(self, client_id, key_path, organization="", api=API):
+        self.organization = organization
         self._client_id = client_id
         self._key_path = key_path
         self._api = api
@@ -83,68 +94,81 @@ class GitHub:
         except (OSError, ValueError) as error:
             raise GitHubError(0, f"GitHub can't be reached: {error}") from None
 
-    def _token(self, repo):
-        """A token for this one repo, with only what's needed. It lasts an hour."""
-        token, until = self._tokens.get(repo, (None, 0))
+    def _rights(self, place):
+        """What a token for this place may do, and nothing more."""
+        if "/" not in place:
+            return {"permissions": {"organization_self_hosted_runners": "write"}}
+        rights = READ if self.organization else {**READ, "administration": "write"}
+        return {"repositories": [place.split("/")[1]], "permissions": rights}
+
+    def _token(self, place):
+        """A token for this one place, with only what's needed. It lasts an hour."""
+        token, until = self._tokens.get(place, (None, 0))
         if time.time() < until:
             return token
         signed = self._signed()
-        _, _, found = self._send("GET", f"/repos/{repo}/installation", signed)
+        _, _, found = self._send("GET", f"{_path(place)}/installation", signed)
         _, _, made = self._send(
             "POST",
             f"/app/installations/{found['id']}/access_tokens",
             signed,
-            {
-                "repositories": [repo.split("/")[1]],
-                "permissions": {
-                    "actions": "read",
-                    "administration": "write",
-                    "metadata": "read",
-                },
-            },
+            self._rights(place),
         )
-        self._tokens[repo] = (made["token"], time.time() + 50 * 60)
+        self._tokens[place] = (made["token"], time.time() + 50 * 60)
         return made["token"]
 
-    def _ask(self, method, repo, path, body=None):
+    def _ask(self, method, place, path, body=None):
         try:
-            return self._send(method, f"/repos/{repo}{path}", self._token(repo), body)
+            return self._send(method, _path(place) + path, self._token(place), body)
         except GitHubError as error:
             if error.status == 401:
-                self._tokens.pop(repo, None)
+                self._tokens.pop(place, None)
             raise
 
-    def _get(self, repo, path):
+    def _get(self, place, path):
         """What hasn't changed since the last time doesn't count against the limit."""
-        etag, before = self._seen.get((repo, path), (None, None))
+        etag, before = self._seen.get((place, path), (None, None))
         try:
             status, headers, found = self._send(
-                "GET", f"/repos/{repo}{path}", self._token(repo), etag=etag
+                "GET", _path(place) + path, self._token(place), etag=etag
             )
         except GitHubError as error:
-            self._seen.pop((repo, path), None)
+            self._seen.pop((place, path), None)
             if error.status == 401:
-                self._tokens.pop(repo, None)
+                self._tokens.pop(place, None)
             raise
         if status == 304:
             return before
-        self._seen[(repo, path)] = (headers.get("ETag"), found)
+        self._seen[(place, path)] = (headers.get("ETag"), found)
         return found
 
-    def _all(self, repo, path, key):
+    def _all(self, place, path, key):
         found = []
         for page in range(1, 11):
             joint = "&" if "?" in path else "?"
-            part = self._get(repo, f"{path}{joint}per_page=100&page={page}")[key]
+            part = self._get(place, f"{path}{joint}per_page=100&page={page}")[key]
             found += part
             if len(part) < 100:
                 break
         return found
 
-    def why_not(self, repo):
-        """Why this repo may not run here, or None. Only a clear "private" counts."""
-        found = self._get(repo, "")
-        if found.get("full_name", "").lower() != repo.lower():
+    def _group(self, organization):
+        """The group that new runners of the organization go into."""
+        groups = self._all(organization, "/actions/runner-groups", "runner_groups")
+        for group in groups:
+            if group.get("default") is True:
+                return group
+        raise GitHubError(0, "the organization shows no group for runners")
+
+    def why_not(self, place):
+        """Why this place may not run here, or None. Only a clear "private" counts."""
+        if "/" not in place:
+            # GitHub itself keeps public repos away from the runners, if this is off.
+            if self._group(place).get("allows_public_repositories") is not False:
+                return "lets public repos use its runners, and only private ones may"
+            return None
+        found = self._get(place, "")
+        if found.get("full_name", "").lower() != place.lower():
             return "has another name now"
         if found.get("private") is not True or found.get("visibility") != "private":
             return "is public, and only private repos may run here"
@@ -175,30 +199,30 @@ class GitHub:
             if kept_repo == repo and match and int(match.group(1)) not in runs:
                 del self._seen[(kept_repo, path)]
 
-    def runners(self, repo, label):
+    def runners(self, place, label):
         return [
             {"id": each["id"], "name": each["name"], "busy": bool(each["busy"])}
-            for each in self._all(repo, "/actions/runners", "runners")
+            for each in self._all(place, "/actions/runners", "runners")
             if label in {given["name"] for given in each["labels"]}
         ]
 
-    def make_runner(self, repo, name, label):
+    def make_runner(self, place, name, label):
         """Returns what a machine needs to take one job. It works only once."""
         body = {
             "name": name,
-            "runner_group_id": 1,
+            "runner_group_id": 1 if "/" in place else self._group(place)["id"],
             "labels": [label],
             "work_folder": "_work",
         }
         _, _, made = self._ask(
-            "POST", repo, "/actions/runners/generate-jitconfig", body
+            "POST", place, "/actions/runners/generate-jitconfig", body
         )
         return made["runner"]["id"], made["encoded_jit_config"]
 
-    def remove_runner(self, repo, runner_id):
+    def remove_runner(self, place, runner_id):
         """False: it has a job, so it stays."""
         try:
-            self._ask("DELETE", repo, f"/actions/runners/{int(runner_id)}")
+            self._ask("DELETE", place, f"/actions/runners/{int(runner_id)}")
         except GitHubError as error:
             if error.status == 422:
                 return False

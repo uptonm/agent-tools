@@ -17,6 +17,8 @@ import threading
 import urllib.parse
 import urllib.request
 
+import config
+
 GITHUB = "https://github.com"
 API = "https://api.github.com"
 FOLDER = pathlib.Path("/var/lib/runners")
@@ -30,22 +32,27 @@ background:#1f6feb;color:#fff;text-decoration:none;display:inline-block}}</style
 <h1>{title}</h1>{body}</html>"""
 
 
-def manifest(computer, back):
+def manifest(settings, back):
     """Everything about the app. GitHub shows it before it's made."""
+    rights = {"actions": "read", "metadata": "read"}
+    if settings.organization:
+        rights["organization_self_hosted_runners"] = "write"
+    else:
+        rights["administration"] = "write"
     return {
-        "name": f"{computer.capitalize()} runners {secrets.token_hex(2)}",
-        "url": "https://github.com/uptonm",
+        "name": f"{settings.name.capitalize()} runners {secrets.token_hex(2)}",
+        "url": GITHUB,
         "description": "Starts a fresh machine at home for each job of a private repo.",
         "public": False,
         "redirect_url": back,
         # Nothing is ever sent to it: it's off.
         "hook_attributes": {"url": "https://example.com/", "active": False},
-        "default_permissions": {"administration": "write", "actions": "read"},
+        "default_permissions": rights,
         "default_events": [],
     }
 
 
-def save(made, folder=FOLDER):
+def save(made, organization, folder=FOLDER):
     """The key first, and readable for this user only from its first byte."""
 
     def write(name, text):
@@ -56,7 +63,8 @@ def save(made, folder=FOLDER):
         os.replace(new, folder / name)
 
     write("app.key", made["pem"])
-    about = {"client_id": made["client_id"], "id": made["id"], "slug": made["slug"]}
+    about = {key: made[key] for key in ("client_id", "id", "slug")}
+    about["organization"] = organization
     write("app.json", json.dumps(about))
 
 
@@ -71,7 +79,10 @@ def swap(code, api=API):
         return json.loads(answer.read())
 
 
-def handler(computer, address, path, state, folder=FOLDER, api=API, done=None):
+def handler(settings, address, path, state, folder=FOLDER, api=API, done=None):
+    account = f"organizations/{settings.organization}/" if settings.organization else ""
+    repos = ", ".join(repo.split("/")[1] for repo in settings.repos)
+
     class Page(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             where = urllib.parse.urlsplit(self.path)
@@ -82,13 +93,13 @@ def handler(computer, address, path, state, folder=FOLDER, api=API, done=None):
             return self._show(404, "Not here", "")
 
         def _first(self):
-            text = json.dumps(manifest(computer, f"http://{address}{path}/made"))
+            text = json.dumps(manifest(settings, f"http://{address}{path}/made"))
             self._show(
                 200,
                 "1 of 2: make the app",
                 f"""<p>GitHub shows a name on the next page. Leave it, and press the
 green button. The key goes straight to this computer.</p>
-<form method="post" action="{GITHUB}/settings/apps/new?state={state}">
+<form method="post" action="{GITHUB}/{account}settings/apps/new?state={state}">
 <input type="hidden" name="manifest" value="{html.escape(text, quote=True)}">
 <button>Go to GitHub</button></form>""",
             )
@@ -100,7 +111,7 @@ green button. The key goes straight to this computer.</p>
                 return self._show(400, "That isn't from here", "<p>Start again.</p>")
             try:
                 made = swap(code, api)
-                save(made, folder)
+                save(made, settings.organization, folder)
             except (OSError, ValueError, KeyError):
                 return self._show(502, "That didn't work", "<p>Start again.</p>")
             link = f"{GITHUB}/apps/{urllib.parse.quote(made['slug'])}/installations/new"
@@ -108,7 +119,7 @@ green button. The key goes straight to this computer.</p>
                 200,
                 "2 of 2: choose the repos",
                 f"""<p>The key is saved. Now choose <b>Only select repositories</b>, and
-pick <b>agent-tools</b>.</p><p><a class="go" href="{link}">Choose on GitHub</a></p>""",
+pick <b>{repos}</b>.</p><p><a class="go" href="{link}">Choose on GitHub</a></p>""",
             )
             if done:
                 done()
@@ -130,13 +141,14 @@ pick <b>agent-tools</b>.</p><p><a class="go" href="{link}">Choose on GitHub</a><
 
 
 def main():
-    computer, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    host, port = sys.argv[1], int(sys.argv[2])
+    settings = config.read()
     if (FOLDER / "app.key").exists():
         sys.exit("There's a key already. To make a new one, take the old one away first.")
     path, state = f"/{secrets.token_urlsafe(12)}", secrets.token_urlsafe(24)
     address = f"{host}:{port}"
     ended = threading.Event()
-    page = handler(computer, address, path, state, done=ended.set)
+    page = handler(settings, address, path, state, done=ended.set)
     server = http.server.ThreadingHTTPServer((host, port), page)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     where = pathlib.Path("/run/runners-app/address")

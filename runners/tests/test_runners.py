@@ -82,6 +82,8 @@ class Settings(unittest.TestCase):
             ("name = boris", "name = bo ris"),
             ("uptonm/agent-tools", "uptonm/../agent-tools/x"),
             ("uptonm/agent-tools", "uptonm/a\nuptonm/A"),
+            ("organization =", "organization = mike/upton"),
+            ("organization =", "organization = somebody-else"),
             ("[repos]", "[other]"),
             ("uptime_kuma =", "uptime_kuma = file:///etc/passwd"),
         ):
@@ -92,7 +94,7 @@ class Settings(unittest.TestCase):
 class Planning(unittest.TestCase):
     def test_one_machine_for_each_job_until_its_full(self):
         jobs = ["2026-01-01T00:00:01Z", "2026-01-01T00:00:03Z"]
-        repos = {A: plan.Repo(jobs), B: plan.Repo(["2026-01-01T00:00:02Z"])}
+        repos = {A: plan.Place(jobs), B: plan.Place(["2026-01-01T00:00:02Z"])}
         self.assertEqual(decide(repos).start, [A, B, A])
         self.assertEqual(decide(repos, slots=2).start, [A, B])
         self.assertEqual(decide(repos, slots=0).start, [])
@@ -100,34 +102,34 @@ class Planning(unittest.TestCase):
 
     def test_a_machine_that_boots_counts_for_a_waiting_job(self):
         booting = name(20)
-        repos = {A: plan.Repo(["x"], [runner(booting)])}
+        repos = {A: plan.Place(["x"], [runner(booting)])}
         self.assertEqual(decide(repos, [booting]).start, [])
 
     def test_another_computers_machine_counts_too(self):
-        repos = {A: plan.Repo(["x"], [runner(name(20, "studio"))])}
+        repos = {A: plan.Place(["x"], [runner(name(20, "studio"))])}
         self.assertEqual(decide(repos).start, [])
         # But not for ever: that computer may be off.
-        repos = {A: plan.Repo(["x"], [runner(name(900, "studio"))])}
+        repos = {A: plan.Place(["x"], [runner(name(900, "studio"))])}
         self.assertEqual(decide(repos), plan.Plan(start=[A]))
 
     def test_one_thats_on_its_way_counts_before_github_shows_it(self):
         mine = name(2)
-        repos = {A: plan.Repo(["x", "y"])}
+        repos = {A: plan.Place(["x", "y"])}
         self.assertEqual(decide(repos, starting={mine: A}).start, [A])
-        repos = {A: plan.Repo(["x", "y"], [runner(mine)])}
+        repos = {A: plan.Place(["x", "y"], [runner(mine)])}
         self.assertEqual(decide(repos, [mine], starting={mine: A}).start, [A])
 
     def test_a_busy_one_is_left_alone_until_its_too_old(self):
         busy = name(3000)
-        repos = {A: plan.Repo([], [runner(busy, busy=True)])}
+        repos = {A: plan.Place([], [runner(busy, busy=True)])}
         self.assertEqual(decide(repos, [busy]).stop, [])
         old = name(4000)
-        repos = {A: plan.Repo([], [runner(old, busy=True)])}
+        repos = {A: plan.Place([], [runner(old, busy=True)])}
         self.assertEqual(decide(repos, [old]).stop, [(old, None, None, "it's too old")])
 
     def test_what_nobody_needs_is_stopped(self):
         idle, done, off = name(300), name(100), name(100)
-        repos = {A: plan.Repo([], [runner(idle, runner_id=9)])}
+        repos = {A: plan.Place([], [runner(idle, runner_id=9)])}
         found = decide(repos, {idle: "Running", done: "Running", off: "Stopped"}).stop
         self.assertEqual(
             sorted(why for *_, why in found), ["it's off", "its job is done", "no job came"]
@@ -140,13 +142,13 @@ class Planning(unittest.TestCase):
 
     def test_a_machine_that_isnt_a_runner_only_takes_room(self):
         building = names.make("image", NOW - 900)
-        repos = {A: plan.Repo(["x", "y"])}
+        repos = {A: plan.Place(["x", "y"])}
         decided = decide(repos, [building], slots=2)
         self.assertEqual((decided.start, len(decided.stop)), ([A], 0))
 
     def test_a_left_over_runner_is_taken_off_github(self):
         gone, theirs = name(500), name(500, "studio")
-        repos = {A: plan.Repo([], [runner(gone, runner_id=4), runner(theirs)])}
+        repos = {A: plan.Place([], [runner(gone, runner_id=4), runner(theirs)])}
         self.assertEqual(decide(repos).remove, [(A, 4, gone)])
 
 
@@ -195,12 +197,17 @@ class Whole(unittest.TestCase):
         silent = contextlib.redirect_stdout(self.quiet)
         silent.__enter__()
         self.addCleanup(silent.__exit__, None, None, None)
-        self.hub = GitHub("Iv23fake", self.key, self.github.address)
+        self.organization = ""
+        self.serve()
+
+    def serve(self):
+        self.hub = GitHub("Iv23fake", self.key, self.organization, self.github.address)
         self.service = service.Service(self.hub, self.machines, self.read)
 
     def read(self):
         rest = dict(job_memory_gb=4, job_cpus=4, job_disk_gb=30, job_hours=3)
         kuma = {"uptime_kuma": "", "label": LABEL, "repos": self.repos}
+        rest["organization"] = self.organization
         return config.Config(name="boris", memory_gb=9, **rest, **kuma)
 
     def turn(self):
@@ -252,7 +259,7 @@ class Whole(unittest.TestCase):
     def test_a_token_is_for_one_repo_and_two_rights(self):
         self.hub.why_not(A)
         rights = {"actions": "read", "administration": "write", "metadata": "read"}
-        self.assertEqual(self.github.wanted, {"repositories": ["a"], "permissions": rights})
+        self.assertEqual(self.github.wanted, [{"repositories": ["a"], "permissions": rights}])
 
     def test_looking_again_costs_nothing(self):
         self.turn()
@@ -318,6 +325,58 @@ class Whole(unittest.TestCase):
             self.assertNotIn(secret, self.quiet.getvalue())
 
 
+class WholeInAnOrganization(Whole):
+    """The same again, where the runners belong to an organization."""
+
+    def setUp(self):
+        super().setUp()
+        self.github.add_organization("uptonm")
+        # The tests above look at a repo's runners. Here they're all in one place.
+        self.github.runners[A] = self.github.runners["uptonm"]
+        self.organization = "uptonm"
+        self.serve()
+
+    def test_a_token_is_for_one_repo_and_two_rights(self):
+        self.github.add_job(A, LABEL)
+        self.turn()
+        reads = {"actions": "read", "metadata": "read"}
+        runs = {"organization_self_hosted_runners": "write"}
+        self.assertEqual(
+            self.github.wanted,
+            [{"permissions": runs}, {"repositories": ["a"], "permissions": reads}],
+        )
+        self.assertEqual(self.github.runners[A][0]["runner_group_id"], 3)
+
+    def test_two_repos_share_the_runners(self):
+        self.github.add_repo(B)
+        self.repos = (A, B)
+        self.machines.slots = 5
+        self.github.add_job(A, LABEL)
+        self.github.add_job(B, LABEL, run=2)
+        self.turn()
+        self.turn()
+        self.assertEqual(len(self.machines.there), 2)
+
+    def test_a_public_repo_is_refused_and_one_that_becomes_public_stops(self):
+        self.github.add_repo(B, private=False)
+        self.github.add_job(B, LABEL)
+        self.repos = (A, B)
+        self.assertIn("is public", self.turn()["problems"][0])
+        self.assertEqual(self.machines.there, {})
+
+    def test_nothing_starts_if_public_repos_could_use_the_runners(self):
+        for odd in (True, None):
+            self.github.groups["uptonm"][1]["allows_public_repositories"] = odd
+            self.github.add_job(A, LABEL)
+            self.assertIn("lets public repos", self.turn()["problems"][0])
+            self.assertEqual(self.machines.there, {})
+
+    def test_an_app_for_somebody_else_is_an_error(self):
+        self.organization = ""
+        with self.assertRaises(config.ConfigError):
+            self.service.turn()
+
+
 class Door(unittest.TestCase):
     """What the service may ask root for."""
 
@@ -333,7 +392,7 @@ class Door(unittest.TestCase):
 
     def ask(self, request):
         machines = self.Machines()
-        settings = Whole.read(type("S", (), {"repos": (A,)}))
+        settings = Whole.read(type("S", (), {"repos": (A,), "organization": ""}))
         try:
             helper.answer(request, settings, machines)
         except vms.Refused:
@@ -406,6 +465,10 @@ class MakingTheImage(unittest.TestCase):
 
 
 class MakingTheApp(unittest.TestCase):
+    organization = ""
+    action = "https://github.com/settings/apps/new?state=state"
+    right = "administration"
+
     def setUp(self):
         self.github = FakeGitHub()
         self.addCleanup(self.github.close)
@@ -414,14 +477,17 @@ class MakingTheApp(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = pathlib.Path(self.folder.name)
+        settings = Whole.read(self)
         page = app_page.handler(
-            "boris", "10.0.0.1:8765", "/secret", "state", self.path, self.github.address
+            settings, "10.0.0.1:8765", "/secret", "state", self.path, self.github.address
         )
         server = app_page.http.server.ThreadingHTTPServer(("127.0.0.1", 0), page)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.address = f"http://127.0.0.1:{server.server_port}"
+
+    repos = (A, B)
 
     def get(self, path):
         try:
@@ -435,9 +501,9 @@ class MakingTheApp(unittest.TestCase):
         self.assertEqual(status_code, 200)
         form = re.search(r'name="manifest" value="([^"]*)"', text)[1]
         sent = json.loads(app_page.html.unescape(form))
-        self.assertEqual(
-            sent["default_permissions"], {"administration": "write", "actions": "read"}
-        )
+        rights = {self.right: "write", "actions": "read", "metadata": "read"}
+        self.assertEqual(sent["default_permissions"], rights)
+        self.assertIn(f'action="{self.action}"', text)
         self.assertIs(sent["public"], False)
         self.assertIs(sent["hook_attributes"]["active"], False)
         self.assertEqual(sent["redirect_url"], "http://10.0.0.1:8765/secret/made")
@@ -447,7 +513,9 @@ class MakingTheApp(unittest.TestCase):
         self.assertNotIn("THE KEY", text)
         key = self.path / "app.key"
         self.assertEqual((key.read_text(), key.stat().st_mode & 0o777), ("THE KEY", 0o400))
-        self.assertEqual(json.loads((self.path / "app.json").read_text())["client_id"], "Iv23")
+        about = json.loads((self.path / "app.json").read_text())
+        self.assertEqual((about["client_id"], about["organization"]), ("Iv23", self.organization))
+        self.assertIn("<b>a, b</b>", text)
 
     def test_nobody_else_gets_in(self):
         for path, expected in (
@@ -487,6 +555,13 @@ class Rules(unittest.TestCase):
     def test_shell_scripts_are_whole(self):
         for file in ("setup.sh", "lib/firewall.sh", "image/build.sh", "image/start-job.sh"):
             subprocess.run(["bash", "-n", str(HERE.parent / file)], check=True)
+
+
+
+class MakingTheAppForAnOrganization(MakingTheApp):
+    organization = "uptonm"
+    action = "https://github.com/organizations/uptonm/settings/apps/new?state=state"
+    right = "organization_self_hosted_runners"
 
 
 if __name__ == "__main__":

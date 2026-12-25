@@ -20,6 +20,7 @@ class ConfigError(Exception):
 @dataclass(frozen=True)
 class Config:
     name: str
+    organization: str
     memory_gb: float
     job_memory_gb: float
     job_cpus: int
@@ -70,8 +71,13 @@ def read(path=PATH):
             raise ConfigError(f"{repo!r} isn't a repo: write owner/name")
     if len({repo.lower() for repo in repos}) != len(repos):
         raise ConfigError("a repo is in there twice")
+    organization = _matching(machine, "organization", r"|[A-Za-z0-9-]{1,39}")
+    for repo in repos:
+        if organization and repo.split("/")[0].lower() != organization.lower():
+            raise ConfigError(f"{repo} doesn't belong to {organization}")
     return Config(
         name=_matching(machine, "name", r"[a-z][a-z0-9]{0,15}"),
+        organization=organization,
         memory_gb=_number(machine, "memory_gb", 0, 1024),
         job_memory_gb=_number(machine, "job_memory_gb", 1, 256),
         job_cpus=_number(machine, "job_cpus", 1, 64, int),

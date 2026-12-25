@@ -143,8 +143,7 @@ app() {
   address=${1:?the address of this computer that Mike\'s phone can open}
   ip -4 -o addr | grep -qF " $address/" || stop "$address isn't an address of this computer"
   [ ! -e /var/lib/runners/app.key ] || stop "there's a key already. See: setup.sh app-check"
-  computer=$(sed -n 's/^name *= *//p' /etc/runners/runners.conf)
-  printf 'COMPUTER=%s\nADDRESS=%s\nPORT=%s\n' "$computer" "$address" 8765 > /run/runners-app.env
+  printf 'ADDRESS=%s\nPORT=%s\n' "$address" 8765 > /run/runners-app.env
   systemctl restart runners-app.service
   for _ in $(seq 50); do [ -s /run/runners-app/address ] && break; sleep 0.2; done
   say "For Mike, for half an hour: $(cat /run/runners-app/address)"
@@ -156,16 +155,23 @@ app_check() {
   runuser -u runners -- env PYTHONPATH=$lib python3 -s -B - << 'PYTHON'
 import json, config, github, sys
 app = json.load(open("/var/lib/runners/app.json"))
-hub = github.GitHub(app["client_id"], "/var/lib/runners/app.key")
+settings = config.read()
+if settings.organization != app["organization"]:
+    sys.exit("The app was made for another `organization` than the one in runners.conf")
+hub = github.GitHub(app["client_id"], "/var/lib/runners/app.key", settings.organization)
 wrong = 0
-for repo in config.read().repos:
+for one in filter(None, (settings.organization, *settings.repos)):
     try:
-        why = hub.why_not(repo)
-        hub.runners(repo, "none")
+        why = hub.why_not(one)
+        if not why and one != settings.organization:
+            hub.waiting_jobs(one, settings.label)
+        if not why and one == (settings.organization or one):
+            hub.runners(one, settings.label)
     except github.GitHubError as error:
         why = "can't be used: " + str(error)
     wrong += bool(why)
-    print(repo, why or "is private, and the app is let in")
+    print(one, why or ("is private, and the app is let in" if "/" in one else
+                       "keeps public repos away from its runners, and the app is let in"))
 sys.exit(1 if wrong else 0)
 PYTHON
 }

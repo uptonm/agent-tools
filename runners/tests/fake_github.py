@@ -11,6 +11,8 @@ class FakeGitHub:
         self.repos = {}
         self.jobs = {}
         self.runners = {}
+        self.groups = {}
+        self.wanted = []
         self.asked = []
         self.down = False
         self.codes = {}
@@ -57,6 +59,13 @@ class FakeGitHub:
         self.jobs[name] = []
         self.runners[name] = []
 
+    def add_organization(self, name):
+        self.groups[name] = [
+            {"id": 5, "name": "Other", "default": False, "allows_public_repositories": True},
+            {"id": 3, "name": "Default", "default": True, "allows_public_repositories": False},
+        ]
+        self.runners[name] = []
+
     def add_job(self, repo, label, made="2026-12-25T00:00:00Z", run=1, status="queued"):
         self._next += 1
         job = {
@@ -83,14 +92,20 @@ class FakeGitHub:
             return 401, {"message": "Requires authentication"}
         token = re.fullmatch(r"/app/installations/(\d+)/access_tokens", path)
         if token:
-            self.wanted = body
+            self.wanted.append(body)
             return 201, {"token": "ghs_fake"}
-        match = re.fullmatch(r"/repos/([^/]+/[^/]+)(/.*)?", path)
-        if not match or match[1] not in self.repos:
+        organization = re.fullmatch(r"/orgs/([^/]+)(/.*)", path)
+        match = organization or re.fullmatch(r"/repos/([^/]+/[^/]+)(/.*)?", path)
+        if not match or match[1] not in {**self.repos, **self.groups}:
             return 404, {"message": "Not Found"}
         repo, rest = match[1], match[2] or ""
         if rest == "/installation":
             return 200, {"id": 7}
+        if rest == "/actions/runner-groups" and organization:
+            found = self.groups[repo]
+            return 200, {"total_count": len(found), "runner_groups": found[cut]}
+        if not organization and self.groups and rest.startswith("/actions/runners"):
+            return 403, {"message": "Resource not accessible by integration"}
         if rest == "":
             return 200, self.repos[repo]
         if rest == "/actions/runs":
@@ -120,6 +135,7 @@ class FakeGitHub:
                 "busy": False,
                 "status": "offline",
                 "labels": [{"name": label} for label in body["labels"]],
+                "runner_group_id": body["runner_group_id"],
             }
             self.runners[repo].append(runner)
             return 201, {"runner": runner, "encoded_jit_config": "QUJD" * 40}

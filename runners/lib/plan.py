@@ -18,8 +18,11 @@ GRACE = 90
 
 
 @dataclass
-class Repo:
-    """What GitHub says about a repo that may run here."""
+class Place:
+    """What GitHub says about one place that runners belong to.
+
+    That's a repo, or the organization with all of its repos.
+    """
 
     waiting: list = field(default_factory=list)
     runners: list = field(default_factory=list)
@@ -28,43 +31,43 @@ class Repo:
 @dataclass
 class Plan:
     start: list = field(default_factory=list)
-    # (machine, repo or None, runner's id or None, why)
+    # (machine, place or None, runner's id or None, why)
     stop: list = field(default_factory=list)
-    # (repo, runner's id, name)
+    # (place, runner's id, name)
     remove: list = field(default_factory=list)
 
 
-def make(now, computer, slots, oldest, repos, machines, starting, complete):
+def make(now, computer, slots, oldest, places, machines, starting, complete):
     """`machines`: name to status. `starting`: names that are on their way.
 
-    `complete`: every repo answered. If one didn't, a machine that nobody
+    `complete`: every place and repo answered. If one didn't, a machine that nobody
     knows may be busy for that one, so it stays.
     """
     plan = Plan()
     known = {}
-    for repo, seen in repos.items():
+    for place, seen in places.items():
         for runner in seen.runners:
-            known[runner["name"]] = (repo, runner)
+            known[runner["name"]] = (place, runner)
 
     for name, status in machines.items():
         age = names.age_of(name, now)
-        repo, runner = known.get(name, (None, None))
+        place, runner = known.get(name, (None, None))
         runner_id = runner["id"] if runner else None
         # The machine that builds the image isn't a runner, and only takes room.
         if names.computer_of(name) != computer or name in starting:
             continue
         if status == "Stopped":
-            plan.stop.append((name, repo, runner_id, "it's off"))
+            plan.stop.append((name, place, runner_id, "it's off"))
         elif age > oldest:
             plan.stop.append((name, None, None, "it's too old"))
         elif runner is None and complete and age > GRACE:
             plan.stop.append((name, None, None, "its job is done"))
         elif runner and not runner["busy"] and age > PATIENCE:
-            plan.stop.append((name, repo, runner_id, "no job came"))
+            plan.stop.append((name, place, runner_id, "no job came"))
 
     stopping = {name for name, *_ in plan.stop}
     wanted = []
-    for repo, seen in repos.items():
+    for place, seen in places.items():
         ready = 0
         for runner in seen.runners:
             name, age = runner["name"], names.age_of(runner["name"], now)
@@ -73,13 +76,13 @@ def make(now, computer, slots, oldest, repos, machines, starting, complete):
             if age <= PATIENCE:
                 ready += 1
             elif names.computer_of(name) == computer and name not in machines:
-                plan.remove.append((repo, runner["id"], name))
+                plan.remove.append((place, runner["id"], name))
         # GitHub may not show a runner yet that's on its way.
         shown = {runner["name"] for runner in seen.runners}
-        ready += sum(1 for name, its in starting.items() if its == repo and name not in shown)
-        wanted += [(made, repo) for made in seen.waiting[ready:]]
+        ready += sum(1 for name, its in starting.items() if its == place and name not in shown)
+        wanted += [(made, place) for made in seen.waiting[ready:]]
 
     taken = len(set(machines) | set(starting))
     free = max(0, slots - taken)
-    plan.start = [repo for _, repo in sorted(wanted)[:free]]
+    plan.start = [place for _, place in sorted(wanted)[:free]]
     return plan

@@ -70,9 +70,13 @@ class Service:
         """One look at everything. Returns what's going on, for people to read."""
         problems = []
         settings = self._read()
+        if settings.organization != self._github.organization:
+            raise config.ConfigError(
+                "The app was made for another `organization` than the one in runners.conf"
+            )
         seen = self._helper({"do": "look"})
         machines = {each["name"]: each["status"] for each in seen["machines"]}
-        repos, complete = self._look_at_repos(settings, problems)
+        places, served, complete = self._look_at_github(settings, problems)
         now = self._now()
 
         made = seen["image_made"]
@@ -96,72 +100,81 @@ class Service:
             settings.name,
             slots,
             settings.job_hours * 3600,
-            repos,
+            places,
             machines,
             starting,
             complete,
         )
         self._carry_out(decided, settings, problems)
 
-        waiting = sorted(made for repo in repos.values() for made in repo.waiting)
+        waiting = sorted(made for place in places.values() for made in place.waiting)
         taken = len(set(machines) | set(starting))
         if waiting and taken < seen["slots"] and now - _time(waiting[0]) > WAITS_TOO_LONG:
             problems.append("A job has waited for half an hour, though there's room")
         return {
             "at": int(now),
             "problems": problems,
-            "repos": sorted(repos),
+            "repos": sorted(served),
             "waiting": len(waiting),
             "machines": sorted(machines),
             "slots": seen["slots"],
             "image_made": made,
         }
 
-    def _look_at_repos(self, settings, problems):
-        repos, complete = {}, True
-        for repo in settings.repos:
+    def _look_at_github(self, settings, problems):
+        """What waits and what's there, by place. And which repos are served."""
+        organization = settings.organization
+        places, served, complete = {}, [], True
+        for one in filter(None, (organization, *settings.repos)):
             try:
-                why = self._github.why_not(repo)
+                why = self._github.why_not(one)
                 if why:
-                    problems.append(f"{repo} {why}. Nothing of it runs here")
-                    continue
-                repos[repo] = planning.Repo(
-                    waiting=self._github.waiting_jobs(repo, settings.label),
-                    runners=self._github.runners(repo, settings.label),
-                )
+                    problems.append(f"{one} {why}. Nothing of it runs here")
+                elif one == organization:
+                    places[one] = planning.Place([], self._github.runners(one, settings.label))
+                else:
+                    waiting = self._github.waiting_jobs(one, settings.label)
+                    if organization:
+                        places[organization].waiting += waiting
+                    else:
+                        runners = self._github.runners(one, settings.label)
+                        places[one] = planning.Place(waiting, runners)
+                    served.append(one)
             except GitHubError as error:
                 if error.status == 404:
-                    problems.append(f"The app on GitHub isn't let into {repo}")
+                    problems.append(f"The app on GitHub isn't let into {one}")
                 else:
-                    problems.append(f"{repo}: {error}")
+                    problems.append(f"{one}: {error}")
                     complete = False
-        return repos, complete
+            if organization and organization not in places:
+                break  # Without it, there's nothing to do for its repos.
+        return places, served, complete
 
     def _carry_out(self, decided, settings, problems):
-        for repo, runner_id, name in decided.remove:
+        for place, runner_id, name in decided.remove:
             try:
-                self._github.remove_runner(repo, runner_id)
+                self._github.remove_runner(place, runner_id)
                 say(f"{name}: taken off GitHub, because its machine is gone")
             except GitHubError as error:
                 problems.append(str(error))
-        for name, repo, runner_id, why in decided.stop:
+        for name, place, runner_id, why in decided.stop:
             if name not in self._stopping:
                 self._stopping.add(name)
-                self._in_background(self._stop, name, repo, runner_id, why)
-        for repo in decided.start:
+                self._in_background(self._stop, name, place, runner_id, why)
+        for place in decided.start:
             name = names.make(settings.name, self._now())
             with self._lock:
-                self._starting[name] = repo
-            self._in_background(self._start, name, repo, settings.label)
+                self._starting[name] = place
+            self._in_background(self._start, name, place, settings.label)
 
     @staticmethod
     def _in_background(what, *values):
         threading.Thread(target=what, args=values, daemon=True).start()
 
-    def _stop(self, name, repo, runner_id, why):
+    def _stop(self, name, place, runner_id, why):
         try:
             # GitHub decides whether it's idle. If it just got a job, it stays.
-            if runner_id and not self._github.remove_runner(repo, runner_id):
+            if runner_id and not self._github.remove_runner(place, runner_id):
                 return
             self._helper({"do": "stop", "name": name}, timeout=300)
             say(f"{name}: stopped, because {why}")
@@ -170,28 +183,28 @@ class Service:
         finally:
             self._stopping.discard(name)
 
-    def _start(self, name, repo, label):
+    def _start(self, name, place, label):
         runner_id = None
         try:
             # Once more, right before: it may have become public since.
-            if self._github.why_not(repo):
+            if self._github.why_not(place):
                 return
-            runner_id, jit = self._github.make_runner(repo, name, label)
+            runner_id, jit = self._github.make_runner(place, name, label)
             self._helper({"do": "start", "name": name, "jit": jit}, timeout=1200)
             self._failed = None
-            say(f"{name}: started for {repo}")
+            say(f"{name}: started for {place}")
         except (GitHubError, HelperError) as error:
-            say(f"{name}: didn't start for {repo}: {error}")
+            say(f"{name}: didn't start for {place}: {error}")
             self._failed = (f"A machine didn't start: {error}", self._now() + 60)
             if runner_id:
-                self._take_back(repo, runner_id)
+                self._take_back(place, runner_id)
         finally:
             with self._lock:
                 self._starting.pop(name, None)
 
-    def _take_back(self, repo, runner_id):
+    def _take_back(self, place, runner_id):
         try:
-            self._github.remove_runner(repo, runner_id)
+            self._github.remove_runner(place, runner_id)
         except GitHubError as error:
             say(f"A runner is left on GitHub: {error}")
 
@@ -227,7 +240,7 @@ def main():
         say("There's no app on GitHub yet: see setup.sh app")
         time.sleep(60)
     app = json.loads(APP.read_text(encoding="utf-8"))
-    service = Service(GitHub(app["client_id"], KEY))
+    service = Service(GitHub(app["client_id"], KEY, app["organization"]))
     address = ""
     while True:
         try:
