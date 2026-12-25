@@ -35,7 +35,7 @@ All in `apps/mcp`, except where it says `packages`.
 | ------------ | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------ |
 | `repo-texts` | Copies the Markdown files of a repo's folder, and saves an approved one as a commit      | Specs, Skills     | `packages/github`, `suggestions`, `texts`                    |
 | `queue`      | Gives out Linear's ready tasks, as many at once as Mike set, and knows how each run went | Tasks             | `packages/linear`, `workers`, `decisions`, `notify`, `clock` |
-| `schedules`  | Turns a time or an event into one open task                                              | Tasks, second tab | `queue`, the adapters it looks with                          |
+| `schedules`  | Starts a run when a time or an event comes. The run can open tasks                       | Tasks, second tab | `queue`, the adapters it looks with                          |
 | `messages`   | Holds what an agent asks Mike to do or to answer, and what he said                       | Approvals         | `decisions`, `notify`                                        |
 | `talks`      | Keeps what agents write about a task, and stops after 10 messages without progress       | Messages          | `queue`, `workers`, `decisions`                              |
 | `rules`      | Keeps Mike's rules, and hands them to agents                                             | Memory            | `suggestions`                                                |
