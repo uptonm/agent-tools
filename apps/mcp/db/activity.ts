@@ -4,6 +4,8 @@ import {
   desc,
   eq,
   gt,
+  gte,
+  inArray,
   isNull,
   lt,
   max,
@@ -15,7 +17,7 @@ import {
 import { db } from "./client";
 import { activity, type Via } from "./schema/activity";
 import { agents } from "./schema/agents";
-import { approvals } from "./schema/approvals";
+import { type ApprovalStatus, approvals } from "./schema/approvals";
 import { machines } from "./schema/machines";
 
 const KEPT_DAYS = 30;
@@ -100,25 +102,66 @@ export async function countWeek(userId: string, agentId: string) {
   return { calls, asked: requests?.asked ?? 0, denied: requests?.denied ?? 0 };
 }
 
+/**
+ * Where a call stands. `waiting` waits for the owner's approval. `approved` is
+ * a request that the owner said yes to: the call that ran then has a row of
+ * its own, which says how it went. `unfinished` is a change without an end.
+ */
+export const OUTCOMES = [
+  "done",
+  "failed",
+  "waiting",
+  "approved",
+  "unfinished",
+] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+/** Of the request that a call made: it ran, or it's about to. */
+const APPROVED: ApprovalStatus[] = ["running", "done", "unknown"];
+
+/** A request that was denied, ran out of time or was cancelled never ran, so it failed. */
+const outcome = sql<Outcome>`case
+  when ${activity.errorCode} is null then 'done'
+  when ${activity.errorCode} = 'unfinished' then 'unfinished'
+  when ${activity.errorCode} = 'approval_required' and ${approvals.status} = 'waiting' then 'waiting'
+  when ${activity.errorCode} = 'approval_required' and ${inArray(approvals.status, APPROVED)} then 'approved'
+  else 'failed'
+end`;
+
 /** Which calls to list. */
 export interface Wanted {
   /** Only those that came in this way. */
   via?: Via | undefined;
   /** Only those of other tools, and none that only heard what would change. For finding changes among many reads. */
   notOf?: readonly string[] | undefined;
+  /** Only those of these tools. */
+  of?: readonly string[] | undefined;
+  /** Only those of this agent. */
+  agentId?: string | undefined;
+  outcome?: Outcome | undefined;
+  /** Only those from then on. */
+  since?: Date | undefined;
+  /** Only those up to then, with the ones in that same millisecond. */
+  until?: Date | undefined;
+  most?: number | undefined;
 }
 
-/** The last 100 calls that are wanted. */
-export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
+/** The last calls that are wanted, 100 of them unless `most` says otherwise. */
+export function listCalls(
+  userId: string,
+  { via, notOf, of, agentId, since, until, most = 100, ...wanted }: Wanted = {},
+) {
   return db()
     .select({
       id: activity.id,
       machine: machines.name,
+      agentId: activity.agentId,
       agent: agents.name,
       agentReturnsTo: agents.returnsTo,
       via: activity.via,
       tool: activity.tool,
       input: activity.input,
+      outcome,
       errorCode: activity.errorCode,
       errorMessage: activity.errorMessage,
       approvalId: activity.approvalId,
@@ -140,10 +183,16 @@ export function listCalls(userId: string, { via, notOf }: Wanted = {}) {
             isNull(activity.errorCode),
             ne(activity.errorCode, "confirmation_required"),
           ),
+        of && inArray(activity.tool, [...of]),
+        agentId === undefined ? undefined : eq(activity.agentId, agentId),
+        wanted.outcome && eq(outcome, wanted.outcome),
+        since && gte(activity.createdAt, since),
+        // The database counts smaller steps than a millisecond, and a caller only sees those.
+        until && lt(activity.createdAt, new Date(until.getTime() + 1)),
       ),
     )
     .orderBy(desc(activity.createdAt))
-    .limit(100);
+    .limit(most);
 }
 
 /** The changes that agents began and that have no end yet. One that can't be running any more is left out. */

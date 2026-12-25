@@ -325,6 +325,7 @@ test("the site's own parts keep the rules, and its list is the connectors and th
     "messages",
     "tasks",
     "specs",
+    "activity",
   ]);
   expect(real.all).toEqual([...forAgents, ...real.own]);
   expect(problemsIn(real.own)).toEqual([]);

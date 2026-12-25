@@ -86,12 +86,23 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 ## Rules that always hold
 
 - An agent can't change permissions, its own or another's, and can't approve anything. That means there is no tool for it, and nothing more: **an agent that may merge on GitHub can merge a change to Agent Tools itself.** Mike accepted that on December 24, 2026.
-- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are two: on Allow for Writes in Specs, an agent's change counts as approved, and every agent builds by it. On Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. No preset comes with either.
+- **No agent gets more through another than it has itself.** What another agent can have written waits for your yes in Agent Tools, or the agent that reads it asks you. Only you can make an exception, on Allow, and the row says what it means. There are three: on Allow for Writes in Specs, an agent's change counts as approved, and every agent builds by it. On Allow for Writes in T3 Code, an agent can start others there, and those can do what you can on that machine. On Allow for Reads in Activity, an agent reads the words that others sent to change something, which you may not have read: see [Activity](#activity). No preset comes with any of them.
 - A change counts from the agent's next call. Requests it may no longer make are cancelled.
 - A new connector is off for every agent that's already in, until you turn it on.
 - When a connector gets a new tool, that follows its column: Reads or Writes, as you set it.
 - A disconnected agent stays out. If you let it back in, it starts over with a preset.
 - Activity keeps every call that an agent or a machine makes: who, through MCP or the CLI, which tool, and what came of it. Secrets are never in it.
+
+## Activity
+
+Activity keeps every call for 30 days. Its page shows them to you, and one tool shows them to an agent that you allow it: an orchestrator that looks every hour at what's new, what failed and what waits. It's called `activity_list_activity`, and it's off for every agent and in every preset until you turn it on.
+
+- **It lists the calls of all your agents and machines,** the newest first: who, which tool, when, and what came of it. An agent can ask for one agent, one service, one outcome, and only what came since a time.
+- **What came of it** is done, failed, or waiting for you. A request that you approved says so, and the call that then ran stands there by itself. A change without a known end is unfinished, because it may have happened.
+- **What a change was made with is there as the page shows it.** Private and long text is only a length, and passwords and keys are never in it. A read only says which tool it was.
+- **It gets less than the page in three places.** Of an error it only hears the kind, because the text can quote a service that's off for it. It doesn't hear what a call was made with that was refused because the agent may not use that tool. And it doesn't hear a name that isn't a tool's.
+- **On Allow, it reads what other agents wrote,** such as the title of an issue or of a task that a worker added, without your yes to those words. The row says so. They're marked as data, but that's a request to a model and no protection. So give it only to an agent that you'd let read all of that.
+- **It only looks.** No tool changes or deletes what Activity keeps.
 
 ## Later: identities for the CLI
 

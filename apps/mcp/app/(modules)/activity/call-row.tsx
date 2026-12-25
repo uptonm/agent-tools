@@ -4,6 +4,7 @@ import {
   ListRow,
   StatusIndicator,
 } from "@agent-tools/design-kit";
+import { shownInput } from "../../../activity/shown-input";
 import { findToolIn } from "../../../calls/run-tool";
 import { type listCalls, NO_END } from "../../../db/activity";
 import type { Via } from "../../../db/schema/activity";
@@ -48,9 +49,8 @@ const Text = ({ text }: { text: string }) => (
 );
 
 /** "Repo: example/app, Number: 12". What was private is only a length in the log. */
-const describeInput = (input: unknown): string =>
-  Object.entries(Object(input))
-    .filter(([name]) => name !== "confirm")
+const describeInput = (input: Record<string, unknown>): string =>
+  Object.entries(input)
     .map(([name, value]) => `${wordsOf(name)}: ${value}`)
     .join(", ");
 
@@ -62,8 +62,7 @@ export function CallRow({ call }: { call: Call }) {
   const failure = asked ? null : errorMessage;
   const isUnfinished = errorCode === "unfinished";
   const { toolbox, tool } = findToolIn(toolboxes, call.tool) ?? {};
-  // Which one was read says little, and which one was changed says it all.
-  const given = tool && tool.effect !== "read" ? describeInput(call.input) : "";
+  const given = describeInput(shownInput(tool, call.input));
   const deed = toolbox
     ? deedOf(toolbox.service, call.tool)
     : { verb: "call", past: "called", what: "an unknown tool" };

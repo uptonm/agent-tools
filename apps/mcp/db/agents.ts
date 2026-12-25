@@ -363,6 +363,19 @@ export async function listAgents(userId: string) {
   }));
 }
 
+/** Those with exactly this name or this ID, also one that's disconnected. */
+export const findAgentsBy = (userId: string, nameOrId: string) =>
+  db()
+    .select({ id: agents.id, returnsTo: agents.returnsTo })
+    .from(agents)
+    .where(
+      and(
+        eq(agents.userId, userId),
+        or(eq(agents.name, nameOrId), sql`${agents.id}::text = ${nameOrId}`),
+      ),
+    )
+    .orderBy(desc(agents.approvedAt));
+
 /** The owner approved this agent, but its sign-in names another address, or none. */
 export async function recordRefusal(
   userId: string,

@@ -1,5 +1,6 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
+import { activityTools } from "./activity/tools";
 import { messageTools } from "./messages/tools";
 import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
@@ -100,6 +101,16 @@ const entries: readonly OwnEntry[] = [
     icon: "file",
     readsShow: "the specs you approved in every repo, also while GitHub is off",
     tools: () => specTools,
+  },
+  {
+    service: "activity",
+    label: "Activity",
+    about:
+      "what the owner's agents and machines did, what failed and what waits",
+    icon: "activity",
+    readsShow:
+      "what all your agents and machines did, and the words they sent to change something, which you may not have read, also in services that are off here",
+    tools: () => activityTools,
   },
 ];
 

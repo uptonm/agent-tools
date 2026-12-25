@@ -1,5 +1,12 @@
 {
   "access": ["auth/caller", "auth/mcp-address", "toolboxes"],
+  "activity": [
+    "calls/run-tool",
+    "db/activity",
+    "db/agents",
+    "db/approvals",
+    "toolboxes"
+  ],
   "approvals": [
     "access",
     "auth/caller",
@@ -131,6 +138,7 @@
   ],
   "texts": ["server"],
   "toolboxes": [
+    "activity/tools",
     "messages/tools",
     "packages/catalog",
     "queue/tools",

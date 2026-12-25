@@ -14,6 +14,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
     may-call.ts      the one place that says whether a call runs, has to be approved, or is refused
     permissions.ts   Off, Ask or Allow, for each column and for a tool by itself
     older-levels.ts  what the version before this one had, so that a rollback lets no agent do more
+  activity/        what an agent gets of the activity log, and which inputs the Activity page shows too
   app/             pages, and the API the CLI and MCP clients call. Those in (modules) are inside the frame
   approvals/       what an agent has to ask first: saving the call, the owner's decision, the agent's answer
   auth/            clerk.ts (the only file that asks Clerk who someone is), machine tokens
