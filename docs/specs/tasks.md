@@ -161,6 +161,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | `tasks_add_task` | Only a worker, with the CLI | A task in the plan of its own run |
 
 - **An agent gets a task's title and link only where your own yes stands for that text.** Any other title can be any agent's words, also one that a worker added. For those it gets the task's name, where it stands and what it waits for. Your page shows everything.
+- **An agent with Approvals' Reads on Allow gets more:** every plan that waits for your yes with the text of each task, and what workers ask you. That's [an exception that only you can make](agent-identities.md#an-agent-that-reads-approvals).
 - **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for done, failed, a question and a new task, each with its run in it. Claude Code there has Agent Tools as a connector too, signed in as an agent, and that's refused with the same advice.
 - When two of your plans have the same name, an agent has to name the one it means by its ID.
 

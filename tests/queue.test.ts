@@ -311,7 +311,8 @@ async function asMuse(tool: string, input: object = {}) {
   const agent = await app.findAgent(OWNER, muse);
   if (!agent) throw new Error("It's disconnected.");
   // A read takes no confirm.
-  const confirm = tool === LIST ? {} : YES;
+  const isRead = tool === LIST || tool.startsWith("approvals_");
+  const confirm = isRead ? {} : YES;
   return app.callTool(agent, "mcp", tool, { ...input, ...confirm });
 }
 
@@ -1144,6 +1145,48 @@ test("what a worker writes is never a yes, and is shown as somebody else's words
   expect((shown.details as RunWords).tries).toEqual([
     { model: "big", words: lastMessage },
   ]);
+});
+
+/** What an agent reads in the list of all that waits, and in full, once the owner lets it. */
+async function toldOf(id = "") {
+  await app.changePermissions(OWNER, muse, {
+    ...{ part: "approvals", column: "reads", setting: "allow" },
+  });
+  const { pending } = ok(await asMuse("approvals_list_pending")) as {
+    pending: Record<string, unknown>[];
+  };
+  const { approval } = ok(await asMuse("approvals_get_approval", { id })) as {
+    approval: Record<string, unknown>;
+  };
+  const inList = pending.find((each) => each.id === id);
+  expect(approval).toMatchObject(inList ?? { isMissing: true });
+  return approval;
+}
+
+test("with Approvals on Allow, an agent reads the plan to start and what a worker asks, and nobody else's run ID", async () => {
+  const gate = issue("Fix the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [plan] = await waiting(START_PLAN);
+  expect(await toldOf(plan?.id)).toMatchObject({
+    ...{ kind: START_PLAN, state: "waiting" },
+    summary: `Start the plan “Launch” in ${IN_REPO}, with 1 task.`,
+    details: { tasks: [{ title: "Fix the gate", text: gate.description }] },
+  });
+  expect(await say(plan?.id, "yes")).toBe("done");
+  const { id: run } = await runOf(gate);
+  const report = await machine();
+  const words = "Blue or green?";
+  ok(await report(REPORT, { run, is: "question", words }));
+  const [asked] = await waiting(RUN_ASKS);
+  const told = await toldOf(asked?.id);
+  expect(told).toMatchObject({
+    kind: RUN_ASKS,
+    askedBy: [{ name: "A worker of the queue, on big" }],
+    summary: `${gate.identifier} waits for your answer: “${words}”`,
+    details: { tries: [{ model: "big", words }] },
+  });
+  // With it, somebody could report for that run.
+  expect(JSON.stringify(told)).not.toContain(run);
 });
 
 test("a worker adds a task to the plan of its own run, and it starts by itself", async () => {

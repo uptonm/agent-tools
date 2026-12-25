@@ -25,7 +25,7 @@ All in `apps/mcp`, except where it says `packages`.
 | `notify`      | Sends one notification to Mike's devices, and knows whether he has looked since       | Approvals, decisions                                                        | nothing                  |
 | `texts`       | Splits a text at its headings, shows it safely, marks the words that changed          | Specs, skills, rules, artifacts                                             | nothing                  |
 | `decisions`   | Holds what waits for Mike and isn't a tool call, and takes his answer once            | Plans to start, suggestions, tasks that failed twice, stopped conversations | `notify`, `clock`        |
-| `inbox`       | Puts everything that waits for Mike in one order, and counts it                       | Approvals page, the number in the navigation                                | `approvals`, `decisions` |
+| `inbox`       | Puts everything that waits for Mike in one order, counts it, and shows it to an agent that he lets | Approvals page, the number in the navigation                                | `approvals`, `decisions`, `repo-texts`. Never what answers |
 | `suggestions` | Holds a suggested change to a text, and knows whether it still fits                   | Specs, skills, rules                                                        | `decisions`, `texts`     |
 | `workers`     | The line to whatever runs a worker: start, look, write, stop. T3 Code is the only one | The queue, Messages                                                         | `packages/t3-code`       |
 
