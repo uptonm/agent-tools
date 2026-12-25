@@ -70,13 +70,14 @@ One line for each decision, the newest day first. His own words are in quotes. A
 ### Runners, Review Gate and Events
 
 - **All builds of private repos are meant to run on Boris,** each in a fresh machine. iOS builds stay on GitHub's Macs for now.
-- **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. GitHub's free minutes are enough for one or two updates a day. A queue that never stands still needs more, so this has to be decided before it runs around the clock.
+- **Postponed: a GitHub organization for the private repos.** It decides how strong the key on Boris has to be, so the runners are built and stay off until then. The queue doesn't have to wait for it, because updates can go live without GitHub's minutes: see [How we work](#how-we-work). Runners are the better answer once the queue runs a lot. Tests then get a machine of their own, and don't share memory with the workers.
 - **The code reviewer is built on GitHub, Linear and T3 Code together.** Its simplest piece comes with the first full loop: a second model reads each change before it's merged, and a merge that breaks the site gets taken back by itself. Moving that up is Claude's pick.
 - **Webhooks are the way for events in the long run.** Looking every 15 minutes comes first and stays as a safety net.
 
 ### How we work
 
 - **Merge and deploy without asking him,** when tests and reviews pass. "Just keep merging as you go."
+- **When GitHub's minutes are used up, updates go live from our own machine.** He wants to be sure that the minutes never block us. Until then, GitHub does it. The same tests run first, on exactly the commit that goes live, and the order is the same as in CI. One update at a time. [The README](../README.md#when-githubs-minutes-are-used-up) has the steps. There's no script for it until it was done twice. The rules are Claude's pick.
 - **Everything is tracked in Linear,** always, and written down here.
 - **These still wait for him:** money, new terms, new keys, DNS, deleting his data, and weakening a security check.
 - **Secrets of the site are set for all environments.** "all secrets should be for all environments tho". Clerk's keys are the exception, because the production ones only work there.

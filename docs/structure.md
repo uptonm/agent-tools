@@ -202,13 +202,13 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 
 ## Going live
 
-- **GitHub's minutes are the limit.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
+- **GitHub's minutes are what runs short first.** There are 2,000 a month, and a step takes about 42: around 20 for the pull request, and 22 for `main` with its deploy. About 19 of each are the same tests. That's about 47 pull requests a month, so one or two a day.
 - **Never test the same files twice.** When `main` gets exactly the files that the pull request was tested with, the second run adds nothing. It then only has to look that up, build and deploy. That brings a pull request down to about 25 minutes, which is 80 a month. When `main` has moved since, everything runs again, as today.
 - **Leaving out tests that a change doesn't touch isn't worth it.** Then `main` would have to run everything after the merge, so it saves no more, and a mistake shows up after the merge instead of before it.
 - **Several finished tasks go up in one pull request.** That's what saves the most. The queue collects them on one branch, with one commit for each. They stay apart on `main` too, so one can be taken back alone.
 - **A change that only touches a spec runs nothing** on `main`. The next pull request checks it with everything else.
 - **Everything else goes to a branch without a pull request.** Pushing there costs nothing, because the checks only run on a pull request and on `main`. The full tests run here first, so GitHub's rarely find something new.
-- **In December, what's left is for steps 1 and 2,** in as few updates as make sense, with enough kept for one repair. A queue that never stands still needs more than 2,000 a month: see UPT-163.
+- **In December, what's left is for steps 1 and 2,** in as few updates as make sense, with enough kept for one repair. When they're used up, updates [go live from our own machine](../README.md#when-githubs-minutes-are-used-up).
 - **Each pull request shows what it changes:** pictures and coverage before and after, and links to its spec and its Linear issues. All of that is made here on this machine, so it costs no minutes.
 - **Before each merge, Mike gets the few things that only he can test,** as steps for his phone.
 - **What decides who may do what, or handles keys, gets a review by a fresh Claude Fable 5.2** before it's merged. The lead reads everything else.
