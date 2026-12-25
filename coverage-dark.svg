@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="132" viewBox="0 0 720 132" role="img" font-family="-apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14">
+<title>92% of the changed code is tested. Of all code, it was 90.6% and is 90.8%.</title>
+<text x="0" y="58" fill="#f0f6fc" font-size="52" font-weight="600">92%</text>
+<text x="2" y="86" fill="#f0f6fc">of the changed code is tested</text>
+<text x="2" y="106" fill="#9198a1">2,829 of 3,050 lines</text>
+<text x="330" y="26" fill="#f0f6fc" font-weight="600">All code</text>
+<text x="316" y="56" fill="#9198a1" text-anchor="end">Before</text><rect x="330" y="46" height="10" rx="5" width="300" fill="#0f2f5c"/><rect x="330" y="46" height="10" rx="5" width="271.9" fill="#1b64be"/><text x="644" y="56" fill="#f0f6fc" font-weight="600">90.6%</text>
+<text x="316" y="84" fill="#9198a1" text-anchor="end">After</text><rect x="330" y="74" height="10" rx="5" width="300" fill="#0f2f5c"/><rect x="330" y="74" height="10" rx="5" width="272.6" fill="#338ced"/><text x="644" y="84" fill="#f0f6fc" font-weight="600">90.8%</text>
+<text x="330" y="106" fill="#9198a1">33,793 of 37,196 lines</text>
+</svg>
