@@ -84,7 +84,7 @@ Also on Allow, and from a signed-in machine:
 - **Banning somebody.** That needs Clerk's Pro plan.
 - **A second Clerk app.** Your sites share one.
 
-## Not decided yet
+## Decided
 
-1. **Do you turn off the two switches in Clerk that let somebody else sign in as you?** They're [User impersonation](https://clerk.com/docs/guides/users/impersonation), which is on by default, and the browser sessions under [Personal Agent Protocol](https://dashboard.clerk.com/~/agents/personal-agent-protocol). Claude's pick: both off, for all your sites.
-2. **Should an approval need something that Clerk can't give,** such as a passkey that only Agent Tools knows? Then even a stolen Clerk key couldn't approve anything. Claude's pick: yes, but later, and this doesn't wait for it.
+- **"User impersonation" and "Personal Agent Protocol" stay on in Clerk.** You said so on December 25, 2026: Clerk is only there to keep strangers out. Agent Tools refuses a sign-in that somebody else made for you.
+- **An approval needs nothing besides your sign-in,** such as a passkey, unless you ask for one.

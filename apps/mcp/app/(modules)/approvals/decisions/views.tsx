@@ -18,6 +18,7 @@ import {
   MergeDetails,
   PausedDetails,
   PlanDetails,
+  PlanLine,
   ReadDetails,
   RunDetails,
 } from "./queue";
@@ -87,6 +88,12 @@ export interface DecisionView<Details = unknown> {
     readonly details: Details;
     readonly choice?: string;
   }): ReactNode;
+  /**
+   * Its line in the list while it isn't over, in place of `Shown.line`: for a
+   * kind whose rows would otherwise all read the same. From `details` alone,
+   * as `Details` is.
+   */
+  Line?(props: { readonly details: Details }): ReactNode;
 }
 
 /** Keeps the type of its details, which is the one that its `show` returns. */
@@ -154,6 +161,7 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
     },
     theirs: "the project's name",
     Details: PlanDetails,
+    Line: PlanLine,
   }),
   [RUN_ASKS]: view<RunWords>({
     group: "Workers that wait for you",
