@@ -33,6 +33,9 @@ const commit = (sha: string, message: string) => ({
 });
 
 /** By name. `ahead` is how many commits aren't in `main`. */
+/** The kinds of rules on each branch. A test that adds some takes them away again. */
+export const rules: Record<string, string[]> = {};
+
 export const branches: Record<
   string,
   { sha: string; message: string; ahead: number; protected?: true }
@@ -190,6 +193,12 @@ const LOOKS: Look[] = [
         },
       );
     },
+  ],
+  // GitHub lists them all, also those that let the App past.
+  [
+    /^rules\/branches\/([^/]+)$/,
+    "metadata",
+    ([name = ""]) => json((rules[name] ?? []).map((type) => ({ type }))),
   ],
   [
     /^contents\/(.+)$/,

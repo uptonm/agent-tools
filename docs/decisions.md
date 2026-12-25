@@ -8,7 +8,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 - **Mike took GitHub Pro, so that `main` can be protected.** It only changes through a pull request now, for him as the admin too. Only our own GitHub App gets past that, because Specs saves there after his yes. How it's set is in [setup](setup.md#the-rule-for-main). It replaced a guard in git on T3 Code's machine, which was built hours before and never used.
 - **The rule asks for no passed checks.** Otherwise nothing could be merged when GitHub's minutes are used up and an update goes live by hand. Whoever merges looks at the checks. Claude's pick.
-- **Workers still lose his GitHub sign-in with step 5.** With it, an agent on T3 Code's machine could still merge a pull request or turn the rule off. Claude's pick.
+- **Only Specs uses the App's way past the rule.** The tool that writes a file straight onto `main` would get past it too, so it refuses there, for agents and signed-in machines alike. Claude's pick.
+- **Workers still lose his GitHub sign-in with step 5.** With it, an agent on T3 Code's machine could still merge a pull request or turn the rule off. The direction is a second GitHub App for all agents that push, which no rule lets past. Mike gets his part as one list when step 5 comes. Claude's pick.
 
 ## December 24, 2026
 

@@ -199,7 +199,7 @@ This is done too, for `uptonm/agent-tools`. It's under [Rules, Rulesets](https:/
 **Only the App is on its bypass list,** because Specs saves on `main` after your yes. Two things follow:
 
 - **With a new App, put that one on the list** in place of the old one. Until then, Specs opens a pull request instead.
-- **Write file to the default branch gets past the rule too,** because it also runs as the App. Leave that tool on **Ask** or **Off** for every agent. A signed-in CLI has it without being asked, like every other tool.
+- **The App could go around the rule with any commit.** So **Write file to the default branch** looks up the rules first and refuses, whoever calls it. Only Specs uses the way past.
 
 ### Register Vercel
 
