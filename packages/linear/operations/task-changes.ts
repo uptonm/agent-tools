@@ -2,6 +2,7 @@ import { ToolError } from "@agent-tools/internal";
 import { z } from "zod";
 import type { LinearClient } from "../client";
 import { collect, EVERYTHING, pageOf } from "../pages";
+import { PLAN_ISSUE, planIssueSchema, toPlanIssue } from "./plan-issues";
 import { save } from "./save";
 
 /** The kinds of state that Linear has, by its own names. A team can have several of a kind. */
@@ -95,110 +96,48 @@ export async function moveIssue(
   return true;
 }
 
-/** `skipLinkback`, or Linear writes a comment on a GitHub pull request that it links, for everyone there. */
-const ATTACH_LINK = `
-  mutation AttachLink($issueId: String!, $url: String!, $title: String) {
-    attachmentLinkURL(issueId: $issueId, url: $url, title: $title, skipLinkback: true) {
-      success
-      attachment { id }
-    }
-  }
-`;
-
-/** Puts a link on an issue. Linear keeps one for each address, so twice is the same as once. */
-export async function attachLink(
-  client: LinearClient,
-  issueId: string,
-  url: string,
-): Promise<void> {
-  await save(client, {
-    document: ATTACH_LINK,
-    field: "attachmentLinkURL",
-    variables: { issueId, url },
-    result: z.object({ attachment: z.object({ id: z.string() }) }),
-    toDo: "attach the link",
-  });
-}
-
 const CREATE = `
   mutation CreateIssue($input: IssueCreateInput!) {
     issueCreate(input: $input) {
       success
-      issue { id identifier title url }
+      issue { ${PLAN_ISSUE} }
     }
   }
 `;
 
-const createdSchema = z.object({
-  issue: z.object({
-    id: z.string(),
-    identifier: z.string(),
-    title: z.string(),
-    url: z.url(),
-  }),
-});
-
 export interface NewTaskIssue {
-  /** The ID that the issue gets, as a UUID. Linear takes the caller's own. */
-  readonly id: string;
   readonly title: string;
   readonly description: string;
   /** The team's ID. */
   readonly teamId: string;
-  /** The kind of state that it starts in. */
-  readonly place: StateType;
-  /** Linear's ID of the issue that this one is a part of. */
-  readonly parentId?: string | undefined;
+  /** Linear's ID of the project that it's a task of. */
+  readonly projectId: string;
 }
 
 /**
- * Makes an issue in the team's first state of a kind, such as its backlog.
- * Refuses a team without one: Linear would put it wherever that team starts.
+ * Makes an issue in the team's first unstarted state, and returns it as
+ * Linear has it now: its text can differ a little from what was sent. Refuses
+ * a team without such a state: Linear would put it wherever that team starts.
  */
 export async function createIssueIn(
   client: LinearClient,
-  { id, title, description, teamId, place, parentId }: NewTaskIssue,
+  { title, description, teamId, projectId }: NewTaskIssue,
 ) {
-  const state = await firstState(client, teamId, place);
+  const state = await firstState(client, teamId, "unstarted");
   if (!state) {
     throw new ToolError(
       "upstream",
-      `This team has no ${place} state in Linear, so a new task has no place there.`,
+      "This team has no unstarted state in Linear, so a new task has no place there.",
     );
   }
   const { issue } = await save(client, {
     document: CREATE,
     field: "issueCreate",
     variables: {
-      input: { id, title, description, teamId, stateId: state.id, parentId },
+      input: { title, description, teamId, projectId, stateId: state.id },
     },
-    result: createdSchema,
+    result: z.object({ issue: planIssueSchema }),
     toDo: "create the issue",
   });
-  return issue;
-}
-
-const RELATE = `
-  mutation LinkIssues($input: IssueRelationCreateInput!) {
-    issueRelationCreate(input: $input) {
-      success
-      issueRelation { id }
-    }
-  }
-`;
-
-/** Says that one issue blocks another, or only that they belong together. */
-export async function relateIssues(
-  client: LinearClient,
-  issueId: string,
-  relatedIssueId: string,
-  type: "blocks" | "related",
-): Promise<void> {
-  await save(client, {
-    document: RELATE,
-    field: "issueRelationCreate",
-    variables: { input: { issueId, relatedIssueId, type } },
-    result: z.object({ issueRelation: z.object({ id: z.string() }) }),
-    toDo: "link the issues",
-  });
+  return toPlanIssue(issue);
 }
