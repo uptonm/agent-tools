@@ -231,7 +231,9 @@ function Settings({
     const model = models?.find((model) => model.id === id);
     const name = model?.name ?? id;
     return {
-      ...{ id, name, shown: <Name text={name} /> },
+      // With its provider where only the name is said, because two of them can have a model with the same name.
+      ...{ id, name: model ? `${name} (${model.provider})` : name },
+      shown: <Name text={name} />,
       ...(model && { provider: <Name text={model.provider} /> }),
       ...{ efforts: model?.efforts ?? [], effort: effortOf(settings, id) },
       ...(out.has(id) && { backAt: out.get(id)?.toISOString() }),

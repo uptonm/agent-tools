@@ -81,9 +81,11 @@ export async function addTasks(place: Place) {
   await insert(place, "queue_settings", [
     {
       ...{ user_id: OWNER, workers: 2 },
-      models: JSON.stringify(
-        ["claudeAgent", "cursor"].map((id) => `${id}/claude-opus-5-6`),
-      ),
+      // The first one is out of usage: `runs.ts` has the run that says so.
+      models: JSON.stringify([
+        ...["claudeAgent", "cursor"].map((id) => `${id}/claude-opus-5-6`),
+        "claudeAgent/claude-haiku-5-5",
+      ]),
       projects: JSON.stringify([
         { id: LAUNCH, name: "Launch", repo: "github.com/acme/web" },
       ]),

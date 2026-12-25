@@ -133,10 +133,6 @@
     gap: var(--space-20);
   }
 
-  .presses:last-child {
-    margin-right: var(--space-8);
-  }
-
   .effort + .presses {
     margin-left: auto;
   }

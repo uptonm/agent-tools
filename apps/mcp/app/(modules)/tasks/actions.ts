@@ -1,5 +1,7 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { requireOwner } from "../../../auth/clerk";
@@ -29,6 +31,19 @@ async function press(act: () => Promise<unknown>): Promise<never> {
   redirect(ok ? "/tasks" : "/tasks?notSaved=1");
 }
 
+/**
+ * Does what the owner set on the card "Queue". The page then shows what's
+ * saved, where it is: a row that moved keeps the focus, which a new page would
+ * take away. Only a page that says "that didn't work" is opened anew.
+ */
+async function save(act: () => Promise<unknown>): Promise<void> {
+  const { ok } = await attempt(act, "A press on the Tasks page");
+  if (!ok) redirect("/tasks?notSaved=1");
+  const from = (await headers()).get("referer") ?? "";
+  if (from.includes("notSaved")) redirect("/tasks");
+  revalidatePath("/tasks");
+}
+
 /** Puts the plan in front of the owner, with every task's text, and opens it. */
 export async function lookAtPlan(form: FormData) {
   const userId = await requireOwner();
@@ -49,26 +64,26 @@ export async function stop(form: FormData) {
 export async function setWorkers(form: FormData) {
   const userId = await requireOwner();
   const workers = read(form, "workers", z.coerce.number().int().min(1).max(8));
-  await press(() => set.workers(userId, workers));
+  await save(() => set.workers(userId, workers));
 }
 
 export async function pickProject(form: FormData) {
   const userId = await requireOwner();
   const project = read(form, "project", id);
   const repo = read(form, "repo", z.string().max(200));
-  await press(() => set.pick(userId, project, repo));
+  await save(() => set.pick(userId, project, repo));
 }
 
 export async function unpickProject(form: FormData) {
   const userId = await requireOwner();
   const project = read(form, "project", id);
-  await press(() => set.unpick(userId, project));
+  await save(() => set.unpick(userId, project));
 }
 
 export async function addModel(form: FormData) {
   const userId = await requireOwner();
   const model = read(form, "model", id);
-  await press(() => set.model(userId, model, true));
+  await save(() => set.model(userId, model, true));
 }
 
 /** One place up or down. The model goes by its ID, so it moves in the order that's saved, whatever the page showed. */
@@ -76,18 +91,18 @@ export async function moveModel(form: FormData) {
   const userId = await requireOwner();
   const model = read(form, "model", id);
   const to = read(form, "to", z.enum(["up", "down"]));
-  await press(() => set.move(userId, model, to));
+  await save(() => set.move(userId, model, to));
 }
 
 export async function setEffort(form: FormData) {
   const userId = await requireOwner();
   const model = read(form, "model", id);
   const effort = read(form, "effort", z.string().max(50));
-  await press(() => set.effort(userId, model, effort));
+  await save(() => set.effort(userId, model, effort));
 }
 
 export async function removeModel(form: FormData) {
   const userId = await requireOwner();
   const model = read(form, "model", id);
-  await press(() => set.model(userId, model, false));
+  await save(() => set.model(userId, model, false));
 }

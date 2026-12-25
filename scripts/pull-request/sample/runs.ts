@@ -132,4 +132,24 @@ export async function addRuns(
     ...{ last_words: stamp(MERGE_YOURSELF, COMMIT), heard_at: ago("1 minute") },
   });
   await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
+
+  // What the card "Queue" says about a model and a plan: the first model ran
+  // out of usage on a task, and the next one finished it. Linear has that
+  // issue as done, so only its runs are here.
+  const done = {
+    ...{ issueId: randomUUID(), task: "ENG-100", version: "done" },
+    pull_request: pull(36),
+  };
+  await add({
+    ...{ ...done, id: randomUUID(), state: "stopped", asked: "2 hours" },
+    model: "claudeAgent/claude-opus-5-6",
+    ended_at: ago("100 minutes"),
+    // In the afternoon of the day that the pictures show.
+    model_back_at: ago("-4 hours 40 minutes"),
+  });
+  await add({
+    ...{ ...done, id: randomUUID(), state: "done", asked: "100 minutes" },
+    ...{ attempt: 2, model: "cursor/claude-opus-5-6", commit: COMMIT },
+    ended_at: ago("40 minutes"),
+  });
 }

@@ -844,6 +844,8 @@ test("done means merged: the run waits for its pull request, in the plan's own r
   expect(await readerOf(gate)).toMatchObject({ state: "stopped" });
   expect(jobs().at(-1)).toBe(yard.identifier);
   expect(stateOf(gate)).toBe("completed");
+  // The page counts it for its plan: once, however many runs and readers it took.
+  expect((await app.overview(OWNER)).done).toEqual(new Map([[launch.id, 1]]));
   // A task that's done needs no yes any more.
   expect((await app.approvals(OWNER)).has(gate.id)).toBe(false);
 });
@@ -976,9 +978,13 @@ test("when a model is out of usage, the next one in the owner's order takes over
   const onSmall = await runOf(gate);
   expect(await statesOf()).toEqual(["stopped", "works"]);
   expect(onSmall).toMatchObject({ model: "small", attempt: 1 });
+  // The page says which one is out, and until when.
+  expect((await app.overview(OWNER)).out).toEqual(new Map([["big", backAt]]));
   // When every model is out, nothing starts until the first one is back.
   pretend.set(onSmall.workerRun ?? "", { state: "out-of-usage" });
   await look();
+  const { out } = await app.overview(OWNER);
+  expect([...out.keys()].sort()).toEqual(["big", "small"]);
   await look(0.9 * HOUR);
   expect(await statesOf()).toEqual(["stopped", "stopped"]);
   expect(stateOf(gate)).toBe("unstarted");
@@ -1012,6 +1018,52 @@ test("a worker thinks hard, until the owner picks something else for its model",
     await expect(saved).rejects.toThrow("That model has no such effort.");
   }
   expect((await app.readSettings(OWNER)).efforts).toEqual({ big: "xhigh" });
+});
+
+test("a model moves by its ID in the order that's saved, and presses at once all count", async () => {
+  const order = async () => (await app.readSettings(OWNER)).models;
+  const start = ["big", "b", "c", "d", "e", "f"];
+  await app.saveSettings(OWNER, { models: start });
+  await app.set.move(OWNER, "c", "up");
+  expect(await order()).toEqual(["big", "c", "b", "d", "e", "f"]);
+  await app.set.move(OWNER, "c", "down");
+  expect(await order()).toEqual(start);
+  // At an end of the order, and gone from it, nothing changes.
+  await app.set.move(OWNER, "big", "up");
+  await app.set.move(OWNER, "f", "down");
+  await app.set.move(OWNER, "gone", "up");
+  expect(await order()).toEqual(start);
+  // A page that's older than what's saved showed "f" last. It's first by now, so "up" leaves it there.
+  await app.saveSettings(OWNER, { models: ["f", "big", "b", "c", "d", "e"] });
+  await app.set.move(OWNER, "f", "up");
+  await app.set.move(OWNER, "c", "up");
+  expect(await order()).toEqual(["f", "big", "c", "b", "d", "e"]);
+  // One that's in already keeps its place, when that page adds it again.
+  await app.set.model(OWNER, "big", true);
+  expect(await order()).toEqual(["f", "big", "c", "b", "d", "e"]);
+  // Presses at once: each sees what the one before did, so none is lost and no model is there twice.
+  await app.saveSettings(OWNER, { models: start, efforts: {} });
+  await Promise.all([
+    app.set.move(OWNER, "b", "up"),
+    app.set.move(OWNER, "d", "up"),
+    app.set.move(OWNER, "f", "up"),
+    app.set.model(OWNER, "small", true),
+    app.set.effort(OWNER, "big", "xhigh"),
+    app.set.workers(OWNER, 5),
+  ]);
+  await settle();
+  expect(await app.readSettings(OWNER)).toMatchObject({
+    ...{ workers: 5, efforts: { big: "xhigh" } },
+    models: ["b", "big", "d", "c", "f", "e", "small"],
+  });
+  // The same for projects: one that's taken out while another is added.
+  const other = { id: "p2", name: "Other", repo: "github.com/acme/other" };
+  await app.saveSettings(OWNER, { projects: [other] });
+  await Promise.all([
+    app.set.unpick(OWNER, other.id),
+    app.set.pick(OWNER, PICKED.id, REPO),
+  ]);
+  expect((await app.readSettings(OWNER)).projects).toEqual([PICKED]);
 });
 
 test("silence only tells the owner, once, and nothing gets stopped", async () => {
