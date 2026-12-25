@@ -296,13 +296,16 @@ function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
         return (
           <li key={id}>
             {href ? (
-              <TextLink href={href} external inline>
+              <TextLink href={href} external>
                 {shown}
               </TextLink>
             ) : (
               shown
             )}
-            . {count(tasks, "task")} done, {agoAfter(doneAt)}
+            <span>
+              <span className="ls-sr">. </span>
+              {count(tasks, "task")} done, {agoAfter(doneAt)}
+            </span>
           </li>
         );
       })}

@@ -103,6 +103,17 @@
   list-style: none;
 }
 
+/* One line: a long name gives way with "…", and what stands after it stays. */
+.finished > li {
+  display: flex;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+
+.finished :global(.ls-link) {
+  min-width: 0;
+}
+
 .queue {
   margin-top: var(--space-24);
 }

@@ -297,9 +297,9 @@ test("a finished plan stays below the plans in one quiet line, with how many tas
   ];
   const { text, html } = await see({ ...IN_USE, finished });
   expect(text).toContain(
-    "|&lt;b&gt;First tasks&lt;/b&gt;|. 3 tasks done, 3h ago|",
+    "|&lt;b&gt;First tasks&lt;/b&gt;|.|3 tasks done, 3h ago|",
   );
-  expect(text).toContain("|One more|. 1 task done, 2d ago|");
+  expect(text).toContain("|One more|.|1 task done, 2d ago|");
   expect(html).toContain('href="https://linear.app/example/project/2"');
   expect(html).not.toContain("evil.example");
   expect(html).not.toContain("<b>First tasks</b>");
