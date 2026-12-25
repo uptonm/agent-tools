@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January. Three threads build at once.
+**In short:** 7 shared modules, 9 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Five go-lives, in January, and Start with a press between them. Three threads build at once, next to the adapter for T3 Code, which is light work.
 
 ## Rules
 
@@ -114,7 +114,7 @@ Claims don't add to this. One only runs out while an agent works, and then the d
 
 ## Migrations
 
-All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number.
+All of them only add. One for each go-live, made by the lead after the branches are together, so two threads never make the same number. From 0021 on, the number is whatever comes next on the day: Start may go live before the sign-ins, or with Tasks.
 
 | Number       | Adds                                                                             | After a rollback                                                         |
 | ------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -122,27 +122,32 @@ All of them only add. One for each go-live, made by the lead after the branches 
 | 0018         | What each agent may do with each tool: Reads, Writes, and the custom tools       | No agent may do more than before the update                              |
 | 0019         | `decisions`, `suggestions`, `devices`, `jobs`                                    | What waits stays saved. Nobody can answer it until we're back            |
 | 0020         | `repo_texts`, `tasks`, `tries`, `made`                                           | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| 0021         | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
-| 0022         | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
-| 0023         | `schedules`, `starts`, `who_does_what`                                           | Nothing starts by itself                                                 |
+| With Start   | `starts`, `who_does_what`                                                        | What runs in T3 Code goes on there. Nobody can start more                |
+| Sign-ins     | `agent_sign_ins`, and the kind of a machine                                      | An agent with such a sign-in is signed out. It never becomes Mike        |
+| Go-live 4    | `talks`, `messages`, `message_reads`, `rules`, `notes`, `files`, `file_versions` | Agents get no rules and no notes. Files stay stored                      |
+| Go-live 5    | `schedules`                                                                      | Nothing starts by itself                                                 |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
-**One thing a rollback of 0021 does undo:** on a Guarded machine, a call without a name counts as Mike again, as it does today. Starting work comes later, so nothing starts by itself in such a version.
+**A rollback of the sign-ins signs a Guarded machine out.** The version before doesn't know that its sign-in stopped being Mike, so that sign-in is marked as signed out as well. It never becomes Mike again.
 
 ## Order
 
-| Go-live                        | What                                                                    | Who builds, at the same time                                                                                     |
-| ------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 1. Shared                      | First the folders and lists, by the lead alone. Then the shared modules | Messages: `notify`, `decisions`, `inbox`. Specs and Artifacts: `texts`, `suggestions`. Tasks: toolboxes, `clock` |
-| 2. Specs and Tasks             | `repo-texts` with its page, `work` with its page                        | Specs and Artifacts. Tasks                                                                                       |
-| 3. Identities for the CLI      | `sign-ins`, by itself, so a rollback takes nothing else along           | Identities, at the same time as 2                                                                                |
-| 4. Messages, Memory, Artifacts | `talks`, `rules`, `notes`, `files`. Skills                              | One thread each                                                                                                  |
-| 5. Starting work               | `starts`, `schedules`, and Claude on Boris last                         | Starting work                                                                                                    |
+| Go-live                        | What                                                                                                                                           | Who builds, at the same time                                                                                     |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1. Shared                      | First the folders and lists, by the lead alone. Then the shared modules                                                                        | Messages: `notify`, `decisions`, `inbox`. Specs and Artifacts: `texts`, `suggestions`. Tasks: toolboxes, `clock` |
+| 2. Specs and Tasks             | `repo-texts` with its page, `work` with its page                                                                                               | Specs and Artifacts. Tasks                                                                                       |
+| Start with a press             | `packages/t3-code`, the part of `wake` that starts one, and `starts` with its button on a task. With 2 if it's ready, otherwise right after it | Starting work                                                                                                    |
+| 3. Identities for the CLI      | `sign-ins`, by itself, so a rollback takes nothing else along                                                                                  | Identities, at the same time as 2                                                                                |
+| 4. Messages, Memory, Artifacts | `talks`, `rules`, `notes`, `files`. Skills                                                                                                     | One thread each                                                                                                  |
+| 5. What starts by itself       | `schedules` with triggers and limits, and Claude on Boris last                                                                                 | Starting work                                                                                                    |
 
 - **What Mike notices first is go-live 1:** notifications on his phone for the approvals he has today.
-- **`wake` is built next to 2 and 3,** by the thread for Starting work, and goes live with 4.
-- **`wake` itself refuses to start what Mike didn't press** on a machine where the CLI still counts as him. That's one check in one place, for Messages and Starting work alike.
+- **Start comes earlier than planned.** Mike decided on December 24 that T3 Code does the work, started from here. The adapter is written now, on `next-t3-code`: first what only reads, against a fake. When memory gets tight, go-live 1, the fixes for Tasks and Specs, and the runners on Boris go first.
+- **`wake` goes live in two parts,** both by the thread for Starting work: starting and stopping what Mike pressed with Start, and writing to an agent with 4.
+- **A press on Start counts for the text that Mike saw,** like every yes. What T3 Code does there counts as him until the identities are live, so words that an agent wrote or changed since may never start with it. The new thread gets the text that he saw, and not a link to look it up.
+- **What an agent added or changed can't be started before his yes** under "Suggested by agents".
+- **`wake` itself refuses to start what Mike didn't press** on a machine where the CLI still counts as him. So whatever starts by itself waits for 3. That's one check in one place, for Messages and Starting work alike.
 - **Home Connection's narrow sign-in,** the first step in the spec for the CLI, is live already.
 
 ## How many can work at once
@@ -169,5 +174,5 @@ This container has 12 GB since today. T3 Code, all sleeping threads and `/tmp` t
 ## To find out before anyone builds on it
 
 1. **That a look really leaves the database asleep.** One day with `clock` and nothing due, and Neon's page has to show about 4 wake-ups. If Vercel's cache forgets the note more often, each time costs one more. That's part of go-live 1.
-2. **Starting a thread in T3 Code from outside.** Nobody has tried it. One try with a real sign-in, before `packages/t3-code` is written.
+2. **Starting a thread in T3 Code from outside.** Nobody has tried it. The adapter is written against a fake first. One try with a real sign-in comes before anything is built on what it answers, and before it goes live. That sign-in is Mike's to give.
 3. **Mike's one line in Claude, ChatGPT and Muse.** It needs no code, so it can be tried now. If they don't follow it, Memory changes.
