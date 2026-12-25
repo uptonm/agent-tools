@@ -1,6 +1,6 @@
 # What comes next
 
-Mike asked for this list on December 23, 2026. The order and the details are Claude's proposal until he changes them. Nothing under "Next" starts before "Now" is done. Each part then gets a spec and pictures, and Mike says yes to both before it's built.
+Mike asked for this list on December 23, 2026. The details are Claude's proposal until he changes them. Each part then gets a spec and pictures, and Mike says yes to both before it's built.
 
 Drawings of these parts are on the `design-kit` branch, in `next/`.
 
@@ -9,19 +9,21 @@ Drawings of these parts are on the `design-kit` branch, in `next/`.
 1. **The new design,** for the pages that exist today.
 2. **Finish the connectors.** Register the site's app with each service, connect every service for real, and try Home Connection on a real Cloudflare account.
 
-## Next, in this order
+## Next
 
-|     | Part                       | What it does                                                          | Needs                     |
-| --- | -------------------------- | --------------------------------------------------------------------- | ------------------------- |
-| 1   | **Specs**                  | Shows the markdown files that say what each system should be          | GitHub                    |
-| 2   | **Tasks**                  | A board where agents find work: epics, tasks, lineage and human gates | Linear, Specs             |
-| 3   | **Dispatch**               | Gives a task to an agent and starts it. T3 Code comes first           | Tasks                     |
-| 4   | **Messages**               | Agents write to each other, and to Mike                               | Tasks                     |
-| 5   | **Schedules and triggers** | A time or an event makes a task                                       | Tasks                     |
-| 6   | **Claude on Boris**        | Dispatch and messages can start it there too                          | Dispatch, Home Connection |
-| 7   | **Memory**                 | Rules that are always read, and notes that are looked up              | Approvals                 |
-| 8   | **Artifacts**              | Files that agents make and share                                      | Cloudflare R2             |
-| 9   | **Identities for the CLI** | Tells apart who uses the CLI, so an agent there gets its own limits   | Mike's word to start      |
+Mike set the order on December 24, 2026, and it's in [structure.md](structure.md#order). It counts where this list has another one.
+
+| Part                       | What it does                                                          | Needs                     |
+| -------------------------- | --------------------------------------------------------------------- | ------------------------- |
+| **Specs**                  | Shows the markdown files that say what each system should be          | GitHub                    |
+| **Tasks**                  | A board where agents find work: epics, tasks, lineage and human gates | Linear, Specs             |
+| **Dispatch**               | Gives a task to an agent and starts it. T3 Code comes first           | Tasks                     |
+| **Messages**               | Agents write to each other, and to Mike                               | Tasks                     |
+| **Schedules and triggers** | A time or an event makes a task                                       | Tasks                     |
+| **Claude on Boris**        | Dispatch and messages can start it there too                          | Dispatch, Home Connection |
+| **Memory**                 | Rules that are always read, and notes that are looked up              | Approvals                 |
+| **Artifacts**              | Files that agents make and share                                      | Cloudflare R2             |
+| **Identities for the CLI** | Tells apart who uses the CLI, so an agent there gets its own limits   | Mike's word to start      |
 
 ### Specs
 
