@@ -35,6 +35,7 @@ export function Shell({
   toolbar,
   under,
   isUncovered,
+  corner,
   children,
 }: {
   /** How many requests wait in Approvals. */
@@ -46,10 +47,13 @@ export function Shell({
   under?: ReactNode;
   /** Whether the card has moved left off it. */
   isUncovered?: boolean;
+  /** Stays at the top right of the window, whatever the card does. */
+  corner?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className={isUncovered ? "sk-shell uncovered" : "sk-shell"}>
+      {corner && <div className="sk-corner">{corner}</div>}
       {under && (
         <aside
           className="sk-under"

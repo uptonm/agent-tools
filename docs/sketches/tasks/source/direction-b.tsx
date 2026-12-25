@@ -1,7 +1,6 @@
 import {
   Button,
   EmptyState,
-  IconButton,
   Popover,
   SearchField,
   Switch,
@@ -98,7 +97,7 @@ export function DirectionB({ scene }: { scene: Scene }) {
   return (
     <Shell
       waiting={needsYou(all).length}
-      actions={
+      corner={
         <Button
           size="sm"
           icon="sliders"
@@ -113,11 +112,6 @@ export function DirectionB({ scene }: { scene: Scene }) {
         <>
           <div className="top">
             <h2>Queue settings</h2>
-            <IconButton
-              icon="x"
-              label="Close"
-              onClick={() => setSettings(false)}
-            />
           </div>
           <div className="scroll">
             <SettingsBody />

@@ -850,12 +850,18 @@
   }
 }
 
-.sk-b {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 388px);
-}
-
-.sk-shell.uncovered .sk-b {
-  grid-template-columns: minmax(0, 1fr) 300px;
+/*
+ * Over the card's header while it's closed, and over the settings while it's
+ * open. The same place both times.
+ */
+.sk-corner {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-20);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: var(--bar);
 }
 
 /* Nothing in a narrower card is cut off. */
