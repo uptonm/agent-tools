@@ -312,6 +312,7 @@ function Buttons({
       blob={blob ?? ""}
       canPutBack={canPutBack}
       canAccept={canAccept}
+      isNew={mark === "new"}
       note={notes.filter(Boolean).join(" ")}
     />
   );
