@@ -11,7 +11,6 @@ import {
 } from "../checks";
 import { runSchema } from "../list-runs";
 import { listWorkflows } from "../list-workflows";
-import { takeItems } from "../pages";
 import { planMerge } from "./pull-requests";
 
 // What merging a pull request with no person there needs. Nothing here asks
@@ -62,7 +61,7 @@ export async function readPull(
     /** `UNKNOWN` until GitHub has worked it out, which it starts when it's asked. */
     mergeable: pull.mergeable,
     mergeCommit: pull.mergeCommit?.oid,
-    mainHead: main.target.oid,
+    ...{ main: main.name, mainHead: main.target.oid },
   };
 }
 
@@ -117,8 +116,11 @@ async function runsOf(client: GithubClient, repo: Repo, commit: string) {
  * `passed` only when none failed, none was cancelled, none still runs and at
  * least one passed. Skipped ones count neither way. A workflow run that isn't
  * over still runs: GitHub only lists the check of a job once the jobs that it
- * needs are over, and until then all that's listed has passed. `none` says
- * nothing about the repo: right after a push, no commit has any.
+ * needs are over, and until then all that's listed has passed. So the runs
+ * are read first: a job that fails after that is in the checks. In a repo
+ * that has workflows, a commit without any run of them has `none`, whatever
+ * else passed on it, such as a preview: `[skip ci]` makes such a commit.
+ * `none` says nothing about the repo: right after a push, no commit has any.
  */
 export type Checks = "passed" | "failed" | "running" | "none";
 
@@ -128,6 +130,7 @@ export async function checksOf(
   repo: Repo,
   commit: string,
 ): Promise<{ verdict: Checks; parent: string | undefined }> {
+  const { runs, areOver } = await runsOf(client, repo, commit);
   const checks: z.output<typeof checkSchema>[] = [];
   let parent: string | undefined;
   let after: string | null = null;
@@ -146,18 +149,14 @@ export async function checksOf(
     if (!after) break;
   }
   const { pass, fail, cancelled, pending } = summarizeChecks(checks);
-  const { areOver } = await runsOf(client, repo, commit);
   // With more checks than were read, nobody knows.
-  const runs = pending > 0 || after !== null || !areOver;
-  const failed = fail + cancelled > 0;
-  const verdict = runs
-    ? "running"
-    : failed
-      ? "failed"
-      : pass > 0
-        ? "passed"
-        : "none";
-  return { verdict, parent };
+  if (pending > 0 || after !== null || !areOver) {
+    return { verdict: "running", parent };
+  }
+  if (fail + cancelled > 0) return { verdict: "failed", parent };
+  const isChecked =
+    pass > 0 && (runs.length > 0 || !(await hasWorkflows(client, repo)));
+  return { verdict: isChecked ? "passed" : "none", parent };
 }
 
 /** Whether a repo has checks at all is a fact about the repo, such as this one, and never about one commit. */
@@ -166,52 +165,36 @@ export const hasWorkflows = async (client: GithubClient, repo: Repo) =>
     ({ state }) => state === "active",
   );
 
-/** GitHub lists no more files of a pull request. */
-const MAX_FILES = 3000;
+/** GitHub lists no more files of a comparison. */
+const MAX_FILES = 300;
 
-const sizeSchema = z.object({
-  head: z.object({ sha: z.string() }),
-  changed_files: z.int(),
+const comparedSchema = z.object({
+  files: z
+    .array(changedFileSchema.pick({ filename: true, previous_filename: true }))
+    .optional(),
 });
-const pathsSchema = z.array(
-  changedFileSchema.pick({ filename: true, previous_filename: true }),
-);
 
 /**
- * Every path that a pull request touches, a renamed file's old one too, and
- * the head that this is the list of. GitHub's list names no commit, so the
- * head is read before and after: undefined when somebody pushed meanwhile.
- * The paths are undefined when they aren't all of them, by the number of files
- * that GitHub says the pull request changes.
+ * Every path that a commit changes against a base, a renamed file's old one
+ * too: what a merge of that commit into the base puts there. The list names
+ * the commit, so no push can change what it's the list of. Undefined when it
+ * isn't all of them: GitHub lists 300 files and doesn't say that there are more.
  */
 export async function changedPaths(
   client: GithubClient,
-  { repo, number }: ItemRef,
-): Promise<{ head: string | undefined; paths: string[] | undefined }> {
-  const path = `${pathOf(repo)}/pulls/${number}`;
-  const what = `pull request ${nameOf(repo)}#${number}`;
-  const size = () => client.get({ path, what, response: sizeSchema });
-  const before = await size();
-  const { items, hasMore } = await takeItems(MAX_FILES, (page) =>
-    client.get({
-      path: `${path}/files?${new URLSearchParams(page)}`,
-      what,
-      response: pathsSchema,
-    }),
+  repo: Repo,
+  base: string,
+  commit: string,
+): Promise<string[] | undefined> {
+  const { files } = await client.get({
+    path: `${pathOf(repo)}/compare/${pathPart(base)}...${pathPart(commit)}?per_page=1`,
+    what: `commit ${commit} in ${nameOf(repo)}`,
+    response: comparedSchema,
+  });
+  if (!files || files.length >= MAX_FILES) return undefined;
+  return files.flatMap(({ filename, previous_filename: old }) =>
+    old === undefined ? [filename] : [filename, old],
   );
-  const after = await size();
-  const isAll =
-    !hasMore &&
-    before.changed_files === items.length &&
-    after.changed_files === items.length;
-  return {
-    head: before.head.sha === after.head.sha ? after.head.sha : undefined,
-    paths: isAll
-      ? items.flatMap(({ filename, previous_filename: old }) =>
-          old === undefined ? [filename] : [filename, old],
-        )
-      : undefined,
-  };
 }
 
 /**

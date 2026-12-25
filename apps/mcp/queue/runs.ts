@@ -45,8 +45,15 @@ export const LOOK_MS = 300_000;
 /** With these, a run isn't over. Only `waits` and `works` take a worker's place. */
 export const OPEN: readonly RunState[] = [
   ...(["waits", "works", "asks"] as const),
-  ...(["read", "merging", "merged", "reverting"] as const),
+  ...(["read", "merging", "landing", "merged", "reverting"] as const),
 ];
+
+/**
+ * With these, a merge is noted or made, and the run is the queue's to finish:
+ * the main branch's checks say what becomes of it. Stop and taking its plan
+ * out leave it alone, or it would be on the main branch with nobody watching.
+ */
+export const SETTLING: readonly RunState[] = ["landing", "merged", "reverting"];
 
 /** The plans that a merge keeps paused, until the owner says to go on. */
 export const pausedPlans = async (userId: string) =>

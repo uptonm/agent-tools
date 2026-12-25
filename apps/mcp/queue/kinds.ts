@@ -22,7 +22,14 @@ import { workersOf } from "../workers";
 import { listIssues, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge } from "./runs";
-import { couldStart, NEVER, NEVER_MAIN, stamp, versionOf } from "./text";
+import {
+  couldStart,
+  NEVER,
+  NEVER_MAIN,
+  stamp,
+  taskOf,
+  versionOf,
+} from "./text";
 
 // What the queue puts in front of the owner. No tool answers any of them: only
 // the page does, with the owner's own sign-in.
@@ -298,13 +305,17 @@ export const planPaused: DecisionKind<PausedPlan> = {
 };
 
 /** What the owner sees of a pull request that only they merge. */
-export type ToMerge = Readonly<Record<"task" | "pullRequest", string>>;
+export type ToMerge = Readonly<Record<"task" | "pullRequest", string>> & {
+  /** With a task that a worker added: its text, which the owner reads here for the first time. A worker's words. */
+  readonly added?: string;
+};
 
 /**
  * A pull request that changes what decides over the repo's checks and its
- * deploy. A reader found it fine and its checks passed, and the queue never
- * merges it. The owner's yes is their own merge on GitHub, which the next
- * look finds. No ends the run: the task only starts again with a new yes.
+ * deploy, or one for a task that a worker added. A reader found it fine and
+ * its checks passed, and the queue never merges it. The owner's yes is their
+ * own merge on GitHub, which the next look finds. No ends the run: the task
+ * only starts again with a new yes.
  */
 export const mergeYourself: DecisionKind<ToMerge> = {
   async show({ userId, about }) {
@@ -317,7 +328,10 @@ export const mergeYourself: DecisionKind<ToMerge> = {
       title: `${task}: only you can merge it`,
       line: "Task",
       version: stamp(about, commit),
-      details: { task, pullRequest },
+      details: {
+        ...{ task, pullRequest },
+        ...(run.addedBy && { added: taskOf(run) }),
+      },
     };
   },
 

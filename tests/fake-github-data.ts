@@ -106,15 +106,20 @@ export const main = {
   /** What GitHub says to a merge instead of making it, with a 405. */
   refuses: undefined as string | undefined,
 };
-export const commits: Record<string, { parent?: string; checks?: string[] }> =
-  {};
-/** The files that a pull request changes, by its number, where a test says so. Otherwise 3 has `files`, and the others have no list. */
+export const commits: Record<
+  string,
+  {
+    parent?: string;
+    checks?: string[];
+    /** Its checks came from something else than a workflow, such as a preview. */
+    hasNoRun?: boolean;
+  }
+> = {};
+/** The files that a commit changes against any base, by the commit, as a comparison lists them. */
 export const changed: Record<
-  number,
+  string,
   { filename: string; previous_filename?: string }[]
 > = {};
-/** How many files GitHub says that a pull request changes, where that isn't 3. */
-export const sizes: Record<number, number> = {};
 /** The pull request that a revert makes, or undefined when GitHub can't make one. */
 export const revert = { makes: 7 as number | undefined, made: 0 };
 

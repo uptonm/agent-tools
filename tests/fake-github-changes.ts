@@ -106,8 +106,7 @@ function prOf(number: number) {
       sha: listed?.headRefOid ?? SHA(String(number)),
     },
     base: { ref: base, sha: SHA("a") },
-    ...{ commits: 2, additions: 40, deletions: 1 },
-    changed_files: data.sizes[number] ?? 3,
+    ...{ commits: 2, changed_files: 3, additions: 40, deletions: 1 },
     html_url: `${REPO_URL}/pull/${number}`,
     ...fields,
   };
@@ -171,6 +170,9 @@ const LOOKS: Look[] = [
     /^compare\/([^/]+)\.\.\.([^/]+)$/,
     "contents",
     ([base = "", head = ""]) => {
+      // GitHub lists 300 files, and doesn't say that there are more.
+      const listed = data.changed[head]?.slice(0, 300);
+      if (listed) return json({ ahead_by: 1, files: listed });
       const found = Object.entries(branches).find(
         ([name, { sha }]) => name === head || sha === head,
       );

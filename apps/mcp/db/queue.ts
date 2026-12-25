@@ -170,7 +170,9 @@ export type NewRun = Pick<
   Run,
   "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
 > &
-  Partial<Pick<Run, "reads" | "commit" | "pullRequest" | "startedAt">>;
+  Partial<
+    Pick<Run, "reads" | "commit" | "pullRequest" | "startedAt" | "addedBy">
+  >;
 
 /** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over, or that run a reader. */
 export async function addRun(
@@ -367,7 +369,7 @@ export async function ownersWithRuns(): Promise<string[]> {
     .where(
       inArray(runs.state, [
         ...(["waits", "works", "read"] as const),
-        ...(["merging", "merged", "reverting"] as const),
+        ...(["merging", "landing", "merged", "reverting"] as const),
       ]),
     );
   return rows.map(({ userId }) => userId);

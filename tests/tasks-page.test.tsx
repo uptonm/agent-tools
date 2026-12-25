@@ -55,6 +55,10 @@ const IN_USE: Overview = {
       ...{ state: "merging", isReader: false, model: "big", since: new Date() },
     },
     {
+      ...{ id: "00000000-0000-4000-8000-000000000003", task: "ENG-3" },
+      ...{ state: "merged", isReader: false, model: "big", since: new Date() },
+    },
+    {
       ...{ id: "00000000-0000-4000-8000-000000000009", task: "ENG-9" },
       ...{ state: "your merge", isReader: false, model: "big" },
       since: new Date(),
@@ -102,6 +106,9 @@ test("a queue in use: what runs, what waits for the owner, and one button for a 
   expect(text).toContain("Failed twice. Try again or leave it, in Approvals");
   // It can wait for good, with a wrong number for one. So it has a Stop too.
   expect(html).toContain('value="00000000-0000-4000-8000-000000000007"');
+  // Not once it's merged: it's on the main branch, and the queue watches it to its end.
+  expect(text).toContain("Merged. Waits for the checks on the main branch");
+  expect(html).not.toContain('value="00000000-0000-4000-8000-000000000003"');
   for (const words of [
     "A worker is on it",
     "Its worker waits for your answer",

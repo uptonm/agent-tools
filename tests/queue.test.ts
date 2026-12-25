@@ -31,7 +31,6 @@ import {
   prs,
   REPO,
   revert,
-  sizes,
 } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
@@ -203,10 +202,10 @@ beforeEach(async () => {
     Object.assign(pr, { mergeable: "MERGEABLE", mergeCommit: null });
   });
   for (const commit of Object.keys(commits)) delete commits[commit];
-  // Each pull request changes one file, and GitHub says so.
-  for (const number of [1, 3, 4]) {
-    changed[number] = [{ filename: "gate.ts" }];
-    sizes[number] = 1;
+  // Each pull request's commit changes one file, and GitHub says so.
+  for (const commit of Object.keys(changed)) delete changed[commit];
+  for (const commit of [FIRST, HEAD, FOURTH, MOVED]) {
+    changed[commit] = [{ filename: "gate.ts" }];
   }
   Object.assign(main, { head: BEFORE, refuses: undefined });
   githubSays = undefined;
@@ -1633,6 +1632,11 @@ const RUNNING = { checks: ["IN_PROGRESS"] };
 const HALF_HOUR = HOUR / 2;
 /** A file that decides what the repo's checks do. */
 const CHECKS = { filename: ".github/workflows/ci.yml" };
+const MANY = Array.from({ length: 100 }, (_, index) => ({
+  filename: `file-${index}.ts`,
+}));
+/** As many as GitHub lists of a comparison, so there may be more. */
+const TOO_MANY = [...MANY, ...MANY, ...MANY];
 const MINUTE = 60_000;
 
 /** The one workflow run of a commit: it failed, unless a test says more. */
@@ -1913,10 +1917,10 @@ test("a pull request with a conflict is a failed try, and one that GitHub hasn't
   expect(merges()).toEqual([]);
 });
 
-test("two looks at once: a merge that the other look made is no failed try of this one", async () => {
+test("a pull request that somebody merged while the queue asked GitHub to is no failed try: the next look reads it", async () => {
   const { task, report, reader } = await reported();
   commits[HEAD] = PASSED;
-  // This look read the pull request as open. By its merge, the other look has merged it.
+  // This look read the pull request as open. By its merge, the owner has merged it by hand.
   githubSays = (request: Request) => {
     const isPull = new URL(request.url).pathname.endsWith("/pulls/3");
     if (request.method !== "GET" || !isPull) return;
@@ -1925,12 +1929,157 @@ test("two looks at once: a merge that the other look made is no failed try of th
   ok(await report(REPORT, fine(reader.id)));
   // It's left to the next look, with no "no" noted against it.
   expect(await runOf(task)).toMatchObject({
-    ...{ state: "merging", lastWords: null },
+    ...{ state: "landing", lastWords: null },
   });
   expect(merges()).toEqual([]);
   githubSays = undefined;
   await look();
   expect(await runOf(task)).toMatchObject({ state: "merged", commit: MERGED });
+});
+
+test.each([
+  ["Stop", (run: string) => app.stopRun(OWNER, run)],
+  ["Taking its plan out", () => app.set.unpick(OWNER, launch.id)],
+])(
+  "%s right before the queue notes a merge ends the run, and nothing is merged",
+  async (_, press) => {
+    const { task, report, author, reader } = await reported();
+    commits[HEAD] = PASSED;
+    // The list of files is the last that GitHub is asked before the note.
+    let tried = 0;
+    githubSays = async ({ method, url }: Request) => {
+      if (method === "PUT") tried++;
+      if (url.includes("/compare/")) await press(author.id);
+    };
+    ok(await report(REPORT, fine(reader.id)));
+    githubSays = undefined;
+    // GitHub isn't even asked to merge it.
+    expect([(await runOf(task)).state, tried]).toEqual(["stopped", 0]);
+    expect([merges(), stateOf(task)]).toEqual([[], "unstarted"]);
+    expect((await app.approvals(OWNER)).has(task.id)).toBe(false);
+    commits[MERGED] = { parent: BEFORE, ...PASSED };
+    await look();
+    expect([(await runOf(task)).state, merges()]).toEqual(["stopped", []]);
+  },
+);
+
+test.each([
+  ["Stop", (run: string) => app.stopRun(OWNER, run)],
+  ["Taking its plan out", () => app.set.unpick(OWNER, launch.id)],
+])(
+  "%s right after that note leaves the run alone, and its merge is watched to its end",
+  async (_, press) => {
+    const { task, report, author, reader } = await reported();
+    commits[HEAD] = PASSED;
+    // The note is made before GitHub is asked to merge.
+    githubSays = async ({ method }: Request) => {
+      if (method !== "PUT") return;
+      expect((await runOf(task)).state).toBe("landing");
+      await press(author.id);
+    };
+    ok(await report(REPORT, fine(reader.id)));
+    githubSays = undefined;
+    expect(await runOf(task)).toMatchObject({
+      state: "merged",
+      commit: MERGED,
+    });
+    expect(merges()).toHaveLength(1);
+    // The same once it's merged: it's on the main branch, and somebody has to watch its checks.
+    await press(author.id);
+    expect((await runOf(task)).state).toBe("merged");
+    commits[MERGED] = { parent: BEFORE, ...PASSED };
+    await look();
+    expect([(await runOf(task)).state, stateOf(task)]).toEqual([
+      ...["done", "completed"],
+    ]);
+  },
+);
+
+test("a merge whose answer got lost is read from GitHub by the next look: one that's still open waits again, and one that was made goes on", async () => {
+  const { task, report, reader } = await reported();
+  commits[HEAD] = PASSED;
+  // GitHub made no merge, and its answer never arrived.
+  githubSays = noAnswer;
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("landing");
+  // While that look can still be at it, no other touches it, and nothing is asked twice.
+  await look(MINUTE);
+  expect((await runOf(task)).state).toBe("landing");
+  await look(6 * MINUTE);
+  expect((await runOf(task)).state).toBe("merging");
+  // This time GitHub made it, and its answer never arrived.
+  githubSays = ({ method }: Request) => {
+    if (method !== "PUT") return;
+    Object.assign(pr(3), { state: "MERGED", mergeCommit: { oid: MERGED } });
+    return new Response("", { status: 502 });
+  };
+  await look(7 * MINUTE);
+  githubSays = undefined;
+  expect((await runOf(task)).state).toBe("landing");
+  await look(8 * MINUTE);
+  expect(await runOf(task)).toMatchObject({ state: "merged", commit: MERGED });
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  await look(9 * MINUTE);
+  expect(stateOf(task)).toBe("completed");
+});
+
+test("a task that a worker added is never merged by the queue: its reader hears that the owner hasn't read it, and the owner gets its text with the pull request", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const call = await machine();
+  const { id: run } = await runOf(gate);
+  const words = { title: "Oil the hinge", description: "With the good oil." };
+  const added = ok(await call(ADD, { run, ...words })) as { task: string };
+  const hinge = issues.find(({ identifier }) => identifier === added.task);
+  if (!hinge) throw new Error("Linear doesn't have it.");
+  const worker = await runOf(hinge);
+  expect(worker).toMatchObject({ state: "works", addedBy: run });
+  // Who added it is kept with the run: by the merge, that yes can be gone or replaced.
+  await database.query("delete from tasks where issue_id = $1", [hinge.id]);
+  const done = { run: worker.id, is: "done", words: "Oiled." };
+  ok(await call(REPORT, { ...done, pullRequest: pull(3) }));
+  const reader = await readerOf(hinge);
+  expect(reader.text).toContain(
+    "Another worker wrote it, and the owner hasn't read it",
+  );
+  expect(reader.text).not.toContain("as the owner approved it");
+  // Found fine, with all checks passed and one harmless file.
+  commits[HEAD] = PASSED;
+  ok(await call(REPORT, fine(reader.id)));
+  await look();
+  expect([(await runOf(hinge)).state, merges()]).toEqual(["merging", []]);
+  const [asked, ...more] = await waiting(MERGE_YOURSELF);
+  expect(more).toEqual([]);
+  // The owner reads the task here for the first time.
+  expect((await decisionOf(asked?.id)).shown.details).toEqual({
+    ...{ task: hinge.identifier, pullRequest: pull(3) },
+    added: `${hinge.identifier} Oil the hinge\n\nWith the good oil.`,
+  });
+  const { runs: shown } = await app.overview(OWNER);
+  expect(shown).toContainEqual(
+    expect.objectContaining({ task: hinge.identifier, state: "your merge" }),
+  );
+  // Their own merge is their yes, and the run goes on from there.
+  Object.assign(pr(3), { state: "MERGED", mergeCommit: { oid: MERGED } });
+  await look();
+  expect(await runOf(hinge)).toMatchObject({ state: "merged", commit: MERGED });
+});
+
+test("in a repo that has workflows, a commit without a run of them has no checks, whatever else passed on it", async () => {
+  const { task, report, reader } = await reported();
+  // Such as a commit with [skip ci], on which a preview passed.
+  commits[HEAD] = { ...PASSED, hasNoRun: true };
+  ok(await report(REPORT, fine(reader.id)));
+  await look();
+  expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+  await look(61 * MINUTE);
+  expect(waited()).toEqual([
+    `${AN_HOUR} It has no checks, so the queue doesn't merge it.`,
+  ]);
+  // In a repo without workflows, that one is all there is.
+  workflows.splice(0);
+  await look(62 * MINUTE);
+  expect((await runOf(task)).state).toBe("merged");
 });
 
 test("only a pull request into the main branch is taken, at the report and at the merge", async () => {
@@ -2014,12 +2163,18 @@ test.each([
     "checks that still run",
     () => void Object.assign(commits, { [HEAD]: RUNNING }),
   ],
-  ["the owner's own merge", () => void Object.assign(changed, { 3: [CHECKS] })],
-  // GitHub is down, which passes by itself.
+  [
+    "the owner's own merge",
+    () => void Object.assign(changed, { [HEAD]: [CHECKS] }),
+  ],
+  // GitHub is down when it's asked for the list of files, which passes by itself.
   [
     "GitHub's answer",
     () => {
-      githubSays = noAnswer;
+      githubSays = ({ url }: Request) =>
+        url.includes("/compare/")
+          ? new Response("", { status: 502 })
+          : undefined;
     },
   ],
 ])(
@@ -2031,8 +2186,9 @@ test.each([
     ok(await report(REPORT, fine(reader.id)));
     await look(61 * MINUTE);
     await look(3 * HOUR);
-    expect([(await runOf(task)).state, waited()]).toEqual(["merging", []]);
-    expect(await runOf(task)).toMatchObject({ toldAt: null });
+    const { state, toldAt } = await runOf(task);
+    expect([state, toldAt]).toEqual(["merging", null]);
+    expect([waited(), merges()]).toEqual([[], []]);
   },
 );
 
@@ -2197,8 +2353,8 @@ test.each([
   ["no revert", () => void Object.assign(revert, { makes: undefined })],
   ["not run again", () => void builds.splice(steadyBuilds)],
   // What touches `.github` is the owner's to take back, as it was theirs to merge. So is a list that isn't all of it.
-  ["only yours", () => void Object.assign(changed, { 3: [CHECKS] })],
-  ["only yours", () => void Object.assign(sizes, { 3: 2 })],
+  ["only yours", () => void Object.assign(changed, { [HEAD]: [CHECKS] })],
+  ["only yours", () => void Object.assign(changed, { [HEAD]: TOO_MANY })],
 ])("nothing is taken back and the plan pauses: %s", async (why, change) => {
   const { task } = await merged();
   breakMain(2);
@@ -2228,6 +2384,60 @@ test("while the commit before the merge still runs its checks, nothing is decide
   commits[BEFORE] = PASSED;
   await look();
   expect(await firstOf(task)).toMatchObject({ stops: "taken back" });
+});
+
+test.each([
+  [4, "taken back"],
+  [5, "red before"],
+])(
+  "when the commit before the merge has no checks, the queue goes back to the nearest one that has: with %i without any, %s",
+  async (without, why) => {
+    const { task } = await merged();
+    breakMain(2);
+    // Such as specs that were saved on the main branch. The one before them passed.
+    const earlier = ["b", "c", "d", "f", "0"].map((each) => each.repeat(40));
+    const chain = [BEFORE, ...earlier].slice(0, without + 1);
+    chain.forEach((commit, index) => {
+      const parent = chain[index + 1];
+      commits[commit] = parent ? { parent } : PASSED;
+    });
+    await look();
+    expect(await firstOf(task)).toMatchObject({ stops: why });
+    expect(revert.made).toBe(why === "taken back" ? 1 : 0);
+  },
+);
+
+test("the owner's Pause also holds the second run of the main branch's checks, and the revert", async () => {
+  const { task } = await merged();
+  const again = () =>
+    fake.made.filter(({ path }) => path.endsWith("/rerun-failed-jobs"));
+  breakMain(1);
+  await app.pauseAgents(OWNER);
+  await look();
+  expect(again()).toEqual([]);
+  // It goes on once the agents do.
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(again()).toHaveLength(1);
+  breakMain(2);
+  await app.pauseAgents(OWNER);
+  await look();
+  expect([(await runOf(task)).state, revert.made]).toEqual(["merged", 0]);
+  expect(await waiting(PLAN_PAUSED)).toEqual([]);
+  // Pressed while the look asks GitHub what the merge changed: it's asked once more right before the revert.
+  await app.resumeAgents(OWNER);
+  githubSays = async ({ url }: Request) => {
+    if (url.includes("/compare/")) await app.pauseAgents(OWNER);
+  };
+  await look();
+  githubSays = undefined;
+  expect([(await runOf(task)).state, revert.made]).toEqual(["merged", 0]);
+  await app.resumeAgents(OWNER);
+  await look();
+  expect(revert.made).toBe(1);
+  expect(await firstOf(task)).toMatchObject({
+    ...{ state: "failed", stops: "taken back" },
+  });
 });
 
 test("a revert whose answer got lost: nobody knows, so nothing is completed, no second one is made, and the owner hears it", async () => {
@@ -2437,30 +2647,22 @@ test("a reader that broke off or couldn't start found nothing: the next one read
 
 // What decides over the checks and the deploy is the owner's to merge.
 
-const MANY = Array.from({ length: 100 }, (_, index) => ({
-  filename: `file-${index}.ts`,
-}));
-
 test.each([
   [
     "a file that was moved out of it",
     [{ filename: "ci.yml", previous_filename: CHECKS.filename }],
-    1,
   ],
-  ["a file on the second page", [...MANY, CHECKS], 101],
+  ["a file far down the list", [...MANY, ...MANY, CHECKS]],
   [
     "a file or link of that name, in another spelling",
     [{ filename: "docs/.GitHub" }],
-    1,
   ],
-  ["a list that's too short", [{ filename: "gate.ts" }], 2],
-  ["more files than GitHub lists", [...MANY, ...MANY], 3001],
+  ["as many files as GitHub lists, so there may be more", TOO_MANY],
 ])(
   "the queue never merges what touches .github, and asks the owner to: %s",
-  async (_, files, size) => {
+  async (_, files) => {
     const { task, report, reader } = await reported();
-    Object.assign(changed, { 3: files });
-    sizes[3] = size;
+    changed[HEAD] = files;
     commits[HEAD] = PASSED;
     ok(await report(REPORT, fine(reader.id)));
     await look();
@@ -2478,8 +2680,8 @@ test.each([
 test("after the owner's own merge the run goes on like any other merged one, and after a no nothing starts by itself", async () => {
   const fence = issue("Paint the fence");
   const { task, report, reader } = await reported();
-  changed[3] = [CHECKS];
-  changed[4] = [{ filename: ".github/CODEOWNERS" }];
+  changed[HEAD] = [CHECKS];
+  changed[FOURTH] = [{ filename: ".github/CODEOWNERS" }];
   commits[HEAD] = PASSED;
   commits[FOURTH] = PASSED;
   ok(await report(REPORT, fine(reader.id)));
@@ -2518,46 +2720,33 @@ test("after the owner's own merge the run goes on like any other merged one, and
   expect(merges()).toEqual([]);
 });
 
-test("the list of files is the one of the commit that gets merged: a push while it's read, or between it and the merge, merges nothing", async () => {
+test("the list of files is asked for by the commit that gets merged, so no push can change what it's the list of", async () => {
   const { task, report, reader } = await reported();
   commits[HEAD] = PASSED;
   commits[MOVED] = PASSED;
-  const at = (ends: string) => (request: Request) =>
-    new URL(request.url).pathname.endsWith(ends);
-  // While the list is read: it's nobody's list, and the next look sees the new head.
-  const during = at("/pulls/3/files");
-  let tried = 0;
-  githubSays = (request: Request) => {
-    if (during(request)) pr(3).headRefOid = MOVED;
-    if (request.method === "PUT") tried++;
+  // A push between the list and the merge: GitHub refuses the commit that was read, and the new head is read anew.
+  githubSays = ({ url }: Request) => {
+    if (url.endsWith("/pulls/3/merge")) pr(3).headRefOid = MOVED;
   };
   ok(await report(REPORT, fine(reader.id)));
   githubSays = undefined;
-  // GitHub isn't even asked to merge it.
-  expect([(await runOf(task)).state, tried]).toEqual(["merging", 0]);
-  expect(merges()).toEqual([]);
-  expect(await waiting(MERGE_YOURSELF)).toEqual([]);
+  expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
   await look();
   await look();
   const second = await readerOf(task);
   expect(second).toMatchObject({ attempt: 2, commit: MOVED });
-  // Between the list and the merge, with a change to the checks: GitHub refuses the commit that was read.
-  const merge = at("/pulls/3/merge");
-  githubSays = (request: Request) => {
-    if (!merge(request)) return;
-    pr(3).headRefOid = HEAD;
-    changed[3] = [CHECKS];
+  // That commit changes the checks. While the list is read, the head is another commit that doesn't, and then it's this one again.
+  changed[MOVED] = [CHECKS];
+  const asked: string[] = [];
+  githubSays = ({ url }: Request) => {
+    const [, compared] = new URL(url).pathname.split("/compare/");
+    if (compared) asked.push(compared);
+    pr(3).headRefOid = compared ? HEAD : MOVED;
   };
   ok(await report(REPORT, fine(second.id)));
   githubSays = undefined;
+  // The list names the commit, and the main branch that it would go into.
+  expect(asked).toEqual([`main...${MOVED}`]);
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
-  // The new head is read anew, and what it touches is the owner's.
-  await look();
-  await look();
-  const third = await readerOf(task);
-  expect(third).toMatchObject({ attempt: 3, commit: HEAD });
-  ok(await report(REPORT, fine(third.id)));
-  await look();
-  expect(merges()).toEqual([]);
   expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
 });

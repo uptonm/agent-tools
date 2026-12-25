@@ -15,7 +15,7 @@ import {
 import { workersOf } from "../workers";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, OPEN, ownersMerge } from "./runs";
+import { end, MOST_TRIES, OPEN, ownersMerge, SETTLING } from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
@@ -126,8 +126,8 @@ export interface RunLine {
 function standOf(run: Run): RunLine["state"] | undefined {
   const { state, lastWords, commit } = run;
   if (state === "waits") return "starts";
-  // It's on the main branch until the revert is.
-  if (state === "reverting") return "merged";
+  // It's on the main branch, or about to be, until the revert is.
+  if (state === "landing" || state === "reverting") return "merged";
   const isTheirs = state === "merging" && lastWords === ownersMerge(commit);
   if (isTheirs) return "your merge";
   return state === "done" || state === "failed" || state === "stopped"
@@ -159,20 +159,26 @@ export async function overview(userId: string) {
 
 export type Overview = Awaited<ReturnType<typeof overview>>;
 
+/** What Stop ends. A merge that's noted or made is the queue's to finish. */
+const STOPPABLE = OPEN.filter((state) => !SETTLING.includes(state));
+
 /**
  * The owner stops a run. Which worker that is, comes from our own row, and
  * never from the page. The task then only starts again with a new yes. A
- * reader's stop is the task's: its author's run ends too.
+ * reader's stop is the task's: its author's run ends too. From the note of
+ * its merge on, a run isn't stopped: it would be on the main branch with
+ * nobody watching its checks.
  */
 export async function stopRun(userId: string, id: string): Promise<void> {
   const run = await findRun(userId, id);
   if (!run || run.endedAt !== null) return;
+  if (!STOPPABLE.includes(run.state)) return;
   // When this fails, nobody knows. The next look sees whether it still runs.
   if (run.workerRun) await workersOf(userId).stop(run.workerRun);
   await takeBack(userId, run.issueId);
-  await end(run, "stopped", new Date(), {}, OPEN);
+  await end(run, "stopped", new Date(), {}, STOPPABLE);
   const author = run.reads && (await findRun(userId, run.reads));
-  if (author) await end(author, "stopped", new Date(), {}, OPEN);
+  if (author) await end(author, "stopped", new Date(), {}, STOPPABLE);
 }
 
 const REPO =

@@ -120,21 +120,36 @@ export function PausedDetails({ details }: { details: PausedPlan }) {
   );
 }
 
-/** A pull request that the queue never merges by itself: it changes what decides over the checks and the deploy. */
+/** A pull request that the queue never merges by itself: it changes the workflows or the rest of .github, or a worker added its task. */
 export function MergeDetails({ details }: { details: ToMerge }) {
-  const { task, pullRequest } = details;
+  const { task, pullRequest, added } = details;
   return (
     <div className={request.action}>
       <span>
         {task}: <Address text={pullRequest} />
       </span>
-      <p className={request.note}>
-        This pull request changes files in .github, which decide what the repo's
-        checks do and how it deploys, or it changes more files than GitHub
-        lists. A second reader found it fine and its checks passed, but the
-        queue never merges that by itself. If it's right, merge it on GitHub,
-        and the task goes on from there.
-      </p>
+      {added === undefined ? (
+        <p className={request.note}>
+          This pull request changes files in .github, which decide what the
+          repo's checks do and how it deploys, or it changes more files than
+          GitHub lists. A second reader found it fine and its checks passed, but
+          the queue never merges that by itself. If it's right, merge it on
+          GitHub, and the task goes on from there.
+        </p>
+      ) : (
+        <>
+          <p className={request.note}>
+            A worker added this task while it was on another one, and you
+            haven't read it yet. This is its text. A second reader found its
+            pull request fine and its checks passed, but the queue never merges
+            such a task by itself. If the task and the pull request are right,
+            merge it on GitHub, and the task goes on from there.
+          </p>
+          <div className={request.text}>
+            <Untrusted text={added} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

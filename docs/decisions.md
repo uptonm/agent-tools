@@ -6,7 +6,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ## December 25, 2026
 
-- **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Claude's pick.
+- **The queue never merges by itself what decides over the checks and the deploy.** When a pull request touches the workflows or the rest of `.github`, the queue asks him in Approvals with the link, and he merges it on GitHub himself or says no. No button of ours merges it. The second reader's text says the same, but a reader is a model and can be talked into it, so this is a fact in code. Other files decide over them too, such as `apps/mcp/vercel.json`, `package.json` and the build scripts: those are the reader's to judge. Claude's pick.
 
 ## December 24, 2026
 

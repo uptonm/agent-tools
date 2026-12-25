@@ -38,6 +38,7 @@ import {
   ownersMerge,
   PLAN_PAUSED,
   READ_TWICE,
+  SETTLING,
   TASKS,
 } from "./runs";
 import { NEVER_MAIN, stamp, textForReader } from "./text";
@@ -183,14 +184,20 @@ async function newReader(
 }
 
 /**
- * What decides over a repo's checks and its deploy is in `.github`, as a
- * folder, a file or a link, however it's spelled. The queue never merges a
- * change to that by itself: a reader is a model, and can be talked into it.
+ * The workflows and the rest of `.github` decide over a repo's checks and its
+ * deploy, as a folder, a file or a link, however it's spelled. The queue never
+ * merges a change to that by itself: a reader is a model, and can be talked
+ * into it. Other files that do, such as a build script, are the reader's to judge.
  */
 const decidesChecks = (path: string) =>
   path.toLowerCase().split("/").includes(".github");
 
-/** One request in Approvals with the link. The owner's yes is their own merge on GitHub, and no button of ours merges it. */
+/**
+ * One request in Approvals with the link, for a pull request that the queue
+ * never merges by itself: it touches `.github`, or a worker added its task
+ * and the owner never read that. The owner's yes is their own merge on
+ * GitHub, and no button of ours merges it.
+ */
 async function askToMerge(run: Run): Promise<void> {
   const { userId, id, task, commit } = run;
   const asked = ownersMerge(commit);
@@ -198,21 +205,22 @@ async function askToMerge(run: Run): Promise<void> {
     await changeRun(run, ["merging"], { lastWords: asked });
   }
   if (await isUnfinished(userId, MERGE_YOURSELF, id)) return;
-  const text =
-    "Its pull request changes the repo's checks or its deploy. Only you can merge it.";
+  const text = run.addedBy
+    ? "A worker added this task, and you haven't read it. Only you can merge its pull request."
+    : "Its pull request changes the repo's checks or its deploy. Only you can merge it.";
   const notice = { title: `Task: ${task}`, text };
   await ask(userId, { kind: MERGE_YOURSELF, about: id, notice });
 }
-
-/** With these, a merge of the queue's isn't settled: the main branch's checks haven't said whether it stays. */
-const UNSETTLED = ["merged", "reverting"];
 
 /**
  * A reader found its commit fine. The queue merges that one once its checks
  * passed, and no other, and one at a time for each repo: while a merge isn't
  * settled, something merged after it would keep it from being taken back.
- * What the owner merged themselves at that commit goes on like the queue's own.
- * Returns why it isn't merged, where that stays so until the owner does something.
+ * That it merges is noted before GitHub is asked, and only from `merging`:
+ * a Stop before that note ends the run and nothing is merged, and after it
+ * the run is the queue's to finish. What the owner merged themselves at that
+ * commit goes on like the queue's own. Returns why it isn't merged, where
+ * that stays so until the owner does something.
  */
 async function merge(run: Run, now: Date): Promise<string | undefined> {
   const { userId, pullRequest: url, commit } = run;
@@ -220,19 +228,10 @@ async function merge(run: Run, now: Date): Promise<string | undefined> {
   const { client, repo, number } = await hubOf(userId, url);
   const ref = { repo, number };
   const pull = await readPull(client, ref);
-  const watch = (merged: string) =>
-    changeRun(run, ["merging"], {
-      ...{ state: "merged", commit: merged },
-      ...{ heardAt: now, toldAt: null },
-    });
-  const fail = async (report: string) => {
-    await end(run, "failed", now, { report });
-    return undefined;
-  };
   const conflict = "Its pull request has a conflict with the main branch.";
-  // Our own merge, whose answer got lost: it has the commit that was read.
+  // The owner's own merge: it has the commit that was read.
   if (pull.state === "MERGED" && pull.head === commit && pull.mergeCommit) {
-    await watch(pull.mergeCommit);
+    await watch(run, pull.mergeCommit, now);
     return undefined;
   }
   if (await isOver(run, pull, now)) return undefined;
@@ -241,7 +240,7 @@ async function merge(run: Run, now: Date): Promise<string | undefined> {
     await changeRun(run, ["merging"], { state: "read", commit: null });
     return undefined;
   }
-  if (pull.mergeable === "CONFLICTING") return fail(conflict);
+  if (pull.mergeable === "CONFLICTING") return fail(run, conflict, now);
   const { verdict } = await checksOf(client, repo, commit);
   // GitHub doesn't know yet whether it can be merged: asking made it find out.
   if (verdict === "running" || pull.mergeable === "UNKNOWN") return undefined;
@@ -249,46 +248,88 @@ async function merge(run: Run, now: Date): Promise<string | undefined> {
   if (verdict === "failed") {
     // Once more first: a test can fail by its own timing.
     const again = await runFailedAgain(changing.client, repo, commit);
-    return again === "again" ? undefined : fail(FAILED_CHECKS);
+    return again === "again" ? undefined : fail(run, FAILED_CHECKS, now);
   }
   // No checks yet isn't a repo without checks: only there, the reader's word is enough.
   if (verdict === "none" && (await hasWorkflows(client, repo))) {
     return "It has no checks, so the queue doesn't merge it.";
   }
-  // The list of exactly this commit, and all of it. Otherwise it counts as touched.
-  const list = await changedPaths(client, ref);
-  // Somebody pushed meanwhile: the next look sees the new head.
-  if (list.head !== commit) return undefined;
-  if (!list.paths || list.paths.some(decidesChecks)) {
+  // A task that a worker added is one that the owner never read. And GitHub's
+  // list for exactly this commit says what it would change on the main branch.
+  const paths = run.addedBy
+    ? undefined
+    : await changedPaths(client, repo, pull.main, commit);
+  if (!paths || paths.some(decidesChecks)) {
     await askToMerge(run);
     return undefined;
   }
   const others = await listRuns(userId, now);
   const isBusy = others.some(
     ({ state, pullRequest }) =>
-      UNSETTLED.includes(state) && repoOf(pullRequest) === repoOf(url),
+      SETTLING.includes(state) && repoOf(pullRequest) === repoOf(url),
   );
   // Pause once more, right before the merge: several calls to GitHub lie behind.
   if (isBusy || (await isHeld(userId, run.plan))) return undefined;
+  const noted = { state: "landing", heardAt: new Date() } as const;
+  if (!(await changeRun(run, ["merging"], noted))) return undefined;
+  const landing = { ...run, ...noted };
   try {
     const title = titleOf(run, number);
     const merged = await mergeCommit(changing.client, ref, commit, title);
-    if (verdict === "none") await end(run, "done", now);
-    else await watch(merged);
+    if (verdict === "none") await end(landing, "done", now);
+    else await watch(landing, merged, now);
   } catch (error) {
-    // After anything but a clear no, the next look sees what became of it.
-    const isClear = error instanceof ToolError && CLEAR_NO.includes(error.code);
-    if (!isClear) throw error;
-    // Another look can have merged it meanwhile: then it's that look's.
+    // Only GitHub's own no says that nothing was merged. After anything else, the next look reads what became of it.
+    const isNo = error instanceof ToolError && error.code !== "upstream";
+    if (!isNo) throw error;
+    // It waits again, since when it did before.
+    const waits = { state: "merging", heardAt: run.heardAt } as const;
+    if (!CLEAR_NO.includes(error.code)) {
+      // Not for good, such as a rule of the repo: no failed try.
+      await changeRun(landing, ["landing"], waits);
+      throw error;
+    }
+    // Somebody can have merged or closed it meanwhile: the next look reads that too.
     const after = await readPull(client, ref);
     if (after.state !== "OPEN") return undefined;
-    if (after.mergeable === "CONFLICTING") return fail(conflict);
+    if (after.mergeable === "CONFLICTING") return fail(landing, conflict, now);
     // GitHub also says no right after another merge, and means "not yet". Only the same no twice is a failed try.
     const no = stamp(commit, error.message, error.preview);
-    if (run.lastWords === no) return fail(error.message);
-    await changeRun(run, ["merging"], { lastWords: no });
+    if (run.lastWords === no) return fail(landing, error.message, now);
+    await changeRun(landing, ["landing"], { ...waits, lastWords: no });
   }
   return undefined;
+}
+
+/** After a merge, the main branch's checks say whether the task is done. */
+const watch = (run: Run, merged: string, now: Date) =>
+  changeRun(run, [run.state], {
+    ...{ state: "merged", commit: merged },
+    ...{ heardAt: now, toldAt: null },
+  });
+
+async function fail(run: Run, report: string, now: Date) {
+  await end(run, "failed", now, { report });
+  return undefined;
+}
+
+/**
+ * A merge that a look noted and never said the end of. GitHub says what
+ * became of it: merged at that commit, it goes on like any merge. Still open
+ * once no look can be at it any more, it waits for its merge again.
+ */
+export async function lookAtLanding(run: Run, now: Date): Promise<void> {
+  const { userId, pullRequest: url, commit } = run;
+  if (!url || !commit) return;
+  const { client, repo, number } = await hubOf(userId, url);
+  const pull = await readPull(client, { repo, number });
+  if (pull.state === "MERGED" && pull.head === commit && pull.mergeCommit) {
+    await watch(run, pull.mergeCommit, now);
+    return;
+  }
+  if (await isOver(run, pull, now)) return;
+  const since = now.getTime() - (run.heardAt ?? now).getTime();
+  if (since > LOOK_MS) await changeRun(run, ["landing"], { state: "merging" });
 }
 
 const FAILED_CHECKS = "Its pull request's checks failed.";
@@ -336,19 +377,42 @@ async function stopPlan(run: Run, stops: Stops, now: Date): Promise<void> {
   await askToGoOn(run);
 }
 
+/** How far back the queue goes for a commit that has checks. */
+const STEPS_BACK = 5;
+
+/**
+ * The checks of the nearest commit before a merge that has any, along the
+ * first parents. One that was saved on the main branch without checks, such
+ * as a spec, says nothing about the ones before it.
+ */
+async function checksBefore(
+  { client, repo }: Awaited<ReturnType<typeof hubOf>>,
+  parent: string | undefined,
+) {
+  let commit = parent;
+  for (let step = 0; step < STEPS_BACK && commit; step++) {
+    const before = await checksOf(client, repo, commit);
+    if (before.verdict !== "none") return before.verdict;
+    commit = before.parent;
+  }
+  return "none";
+}
+
 /**
  * Merged by the queue, and the main branch's checks say whether the task is
  * done. When they failed, they run again once. The merge is only taken back
  * when it alone can have broken them: they passed on the commit before, and
  * nothing was merged after it. One that touches `.github` is the owner's to
  * take back, as it was theirs to merge. That it's being taken back is noted
- * before GitHub is asked, so one look asks, once.
+ * before GitHub is asked, so one look asks, once. The owner's Pause holds
+ * the second run of the checks, and the revert.
  */
 export async function lookAtMain(run: Run, now: Date): Promise<void> {
   const { userId, pullRequest: url, commit } = run;
   if (!url || !commit) return;
   if (run.stops) return stopPlan(run, run.stops, now);
-  const { client, repo, number } = await hubOf(userId, url);
+  const hub = await hubOf(userId, url);
+  const { client, repo, number } = hub;
   const { verdict, parent } = await checksOf(client, repo, commit);
   const since = now.getTime() - (run.heardAt ?? now).getTime();
   // With none after half an hour, the main branch has none for this change.
@@ -356,23 +420,28 @@ export async function lookAtMain(run: Run, now: Date): Promise<void> {
     return;
   }
   if (verdict !== "failed") return end(run, "done", now);
-  const before = parent
-    ? (await checksOf(client, repo, parent)).verdict
-    : "none";
+  const before = await checksBefore(hub, parent);
   if (before === "running") return;
   if (before !== "passed") return stopPlan(run, "red before", now);
+  if (await readPause(userId)) return;
   const changing = await hubOf(userId, url, true);
   const again = await runFailedAgain(changing.client, repo, commit);
   if (again === "again") return;
   if (again === "none") return stopPlan(run, "not run again", now);
   const pull = await readPull(client, { repo, number });
   if (pull.mainHead !== commit) return stopPlan(run, "merged after", now);
-  // A revert of what decides over the checks would put such a change on the main branch too.
-  const list = await changedPaths(client, { repo, number });
-  if (!list.head || !list.paths || list.paths.some(decidesChecks)) {
+  // A revert of what decides over the checks would put such a change on the
+  // main branch too. The list is the one of the commit that was merged,
+  // against the main branch as it was before.
+  const paths = parent
+    ? await changedPaths(client, repo, parent, pull.head)
+    : undefined;
+  if (!paths || paths.some(decidesChecks)) {
     return stopPlan(run, "only yours", now);
   }
-  const noted = { state: "reverting", heardAt: now } as const;
+  // Pause once more, right before the revert.
+  if (await readPause(userId)) return;
+  const noted = { state: "reverting", heardAt: new Date() } as const;
   if (!(await changeRun(run, ["merged"], noted))) return;
   const title = `Revert ${titleOf(run, number)}`;
   const stops = await revertPull(

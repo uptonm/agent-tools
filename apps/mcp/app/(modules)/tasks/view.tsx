@@ -95,7 +95,11 @@ function TaskRow({ line }: { line: TaskLine }) {
   );
 }
 
-/** A run that has a worker, or waits for the owner. Stop ends it, and its task waits for a new yes. */
+/**
+ * A run that has a worker, or waits for the owner. Stop ends it, and its task
+ * waits for a new yes. Not after its merge: that's on the main branch, and
+ * the queue watches it to its end.
+ */
 function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
   const { id, task, state, isReader, model, since } = run;
   return (
@@ -112,7 +116,8 @@ function RunRow({ run, press }: { run: RunLine; press: Presses | undefined }) {
         </>
       }
       actions={
-        press && (
+        press &&
+        state !== "merged" && (
           <form action={press.stop}>
             <input type="hidden" name="run" value={id} />
             <SubmitButton size="sm" variant="danger" working="Stopping">
