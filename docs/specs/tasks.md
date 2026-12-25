@@ -26,7 +26,7 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 The queue may take an issue when all of this is true:
 
-1. It's in a project that you picked. No label replaces that.
+1. It's in a project that's in your queue: you picked it on Tasks, or you started it with one press from a request that named it. No label replaces that.
 2. Its state is of the kind "unstarted", nobody is assigned, and no open issue blocks it.
 3. It doesn't have the label `Idea`.
 4. Your yes stands for the text that it has now.
@@ -37,14 +37,18 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
 
 ## Your yes
 
-- **A plan is a project that you picked.** An agent asks you to start it, or you press the button under it. It reaches you in Approvals as "Start this plan?", with a notification.
-- **It shows every task's exact text,** and how many workers run at once. One yes is for all of them.
+- **A plan is a project in your Linear.** An agent asks you to start it, or you press the button under it on Tasks. It reaches you in Approvals as "Start this plan?", with a notification that says which plan, in which repo, how many tasks, and what one press does.
+- **One press starts a plan that isn't in your queue yet.** The agent names the project and its repo. "Start it" puts the project into the queue with that repo and says yes to its tasks, in one step, also when you press twice. You fill in nothing on Tasks, and the form there stays for when you want to. Until that press, nothing of it is in what you set, and the queue doesn't look at it. "Not yet" leaves nothing behind.
+- **The project and the repo aren't the agent's words.** The project is one that's open in your Linear, by its exact name or its ID. The repo is one that our GitHub App sees and that isn't archived, as GitHub spells it. Otherwise the agent gets a no that says why, and you aren't asked: also when two projects have that name, or when nothing of it waits for a yes. When GitHub can't be asked, the agent hears that, and you aren't asked either: an older copy of your repos isn't enough to send workers by. That the two belong together is what the agent says, and the request says that an agent picked the repo. It shows the whole name and the whole repo, on as many lines as they take.
+- **No agent moves a plan to another repo.** For a project that's in the queue, another repo is refused, and the agent hears which one it has. When you pick a project on Tasks yourself, what waits in Approvals about starting it is over, whichever repo it named.
+- **It shows** the repo where its workers write and the queue merges, how many workers run at once, your models in their order with whose each is and how hard it thinks, and every task's exact text. One yes is for all of them.
+- **That yes counts for exactly what you saw:** the project's name, the repo, how many workers, the models with their efforts, and each text. When one of them changes while it waits, your press doesn't count, and you see it again. The same when the queue isn't as you saw it any more: the project came into it with another repo, or you took it out.
 - **Your yes counts for the exact text:** the issue's title, its text and its project. A task starts only while Linear still has exactly that. Anything else waits for a new yes, whoever changed it, you included.
 - **The worker gets the very text that was compared.** Nothing is read a second time.
-- When a text changes while the plan waits, your press doesn't count for the new one. You see it again.
+- **A project's name can't give a worker orders.** Where the queue's own words name the plan, they have one line of its name, at most 60 characters, in quotes that it can't end. That's so for a project that you picked yourself too. Nothing is refused because of a long or odd name.
 - No agent can answer it. An agent that asks twice for the same plan makes one request.
 - What comes later waits for a new yes, unless a worker of that plan added it. Such a task starts by itself, and you read it before anything of it is merged: see [the merge](#from-a-pull-request-to-the-main-branch).
-- **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for a reader or for their merge: the queue merges nothing for a plan that's gone. Those that work go on. A merge that the queue has noted or made is left alone, and the main branch is watched to the end. Their workers can't add tasks to it any more. A pause of that plan ends with it, and its request leaves Approvals: "Go on" would start nothing there. Picked again, nothing of it starts without a new yes.
+- **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for a reader or for their merge: the queue merges nothing for a plan that's gone. Those that work go on. A merge that the queue has noted or made is left alone, and the main branch is watched to the end. Their workers can't add tasks to it any more. A pause of that plan ends with it, and its request leaves Approvals: "Go on" would start nothing there. What waits there about starting it ends too, with a repo and without. Picked again, nothing of it starts without a new yes.
 - **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
@@ -133,7 +137,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 | Tool | Who | What |
 | --- | --- | --- |
 | `tasks_list_tasks` | Any agent with Reads | The plans with their tasks and where each stands |
-| `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you |
+| `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you, with its repo when it isn't in your queue yet |
 | `tasks_report` | Only a worker, with the CLI | Done, failed, or a question |
 | `tasks_add_task` | Only a worker, with the CLI | A task in the plan of its own run |
 
@@ -179,6 +183,10 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - While GitHub can't be read at all for a run that was merged, such as after the App was taken off that repo, it stays there and holds every other merge in that repo. Nobody tells you.
   - When a worker adds a task whose text has the queue's own line between a task and its instructions, you and the reader only see what's before that line. It would have to guess the task's name for that. The pull request shows everything.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
+  - With Tasks' Writes on Ask, an agent's request to start a plan takes two presses: one for its call, and one for the plan. On Allow it's one. Ask means that you're asked, and no rule stands behind that.
+  - When you said yes to a plan that wasn't in your queue, that try failed on Linear, and you pick the same project and take it out before the next try, the next try still starts it. You said yes to exactly that.
+  - GitHub is asked at most once a minute, also after it didn't answer. So for the rest of such a minute, the copy of your repos says which ones the App sees, as it does after a look that worked.
+  - From the no that it gets, an agent with Tasks' Reads and Writes on Allow can tell whether an open project of a name is in your Linear, and whether our GitHub App sees a repo of a name, also when Linear or GitHub are off for it.
 - **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
 - Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.

@@ -6,13 +6,16 @@ import {
   changeRun,
   endedRuns,
   findRun,
+  type Picked,
   type Run,
   readSettings,
 } from "../db/queue";
 import { ask } from "../decisions/ask";
-import { hubOf, isIn, isSamePull } from "./github";
-import { waitingIn } from "./kinds";
-import { addIssue, listIssues } from "./linear";
+import { quoted } from "../notify/quoted";
+import { repoNamed } from "../repo-texts/for-agents";
+import { hubOf, isIn, isSamePull, repoPath } from "./github";
+import { aboutPlan, waitingIn } from "./kinds";
+import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
 import { end, needsOwner, START_PLAN } from "./runs";
 import { versionOf } from "./text";
@@ -189,37 +192,104 @@ export async function addTask(
   return { task: issue.identifier, url: issue.url, next };
 }
 
+const refuse = (message: string) => new ToolError("invalid_input", message);
+
+/** The one project that's meant, by its ID or its exact name: among those in the queue and those that are open in Linear. */
+async function projectNamed(
+  userId: string,
+  plan: string,
+  inQueue: readonly Picked[],
+): Promise<Pick<Picked, "id" | "name">> {
+  const byId = inQueue.find(({ id }) => id === plan);
+  if (byId) return byId;
+  // One in the queue comes first, with the name that the owner picked it under.
+  const known = [...inQueue, ...(await listProjects(userId))];
+  const named = new Map(
+    known.filter(({ name }) => name === plan).map((one) => [one.id, one]),
+  );
+  const open = known.find(({ id }) => id === plan);
+  if (open) return open;
+  const [found] = named.values();
+  if (named.size > 1) {
+    throw refuse(
+      "Two of the owner's projects have that name. Say which one by its ID, from Linear or from tasks_list_tasks.",
+    );
+  }
+  if (!found) {
+    throw new ToolError(
+      "not_found",
+      "The owner's Linear has no open project with that name or ID.",
+    );
+  }
+  return found;
+}
+
+/** Longer than most names. */
+const NAME_CHARACTERS = 60;
+
+/**
+ * What the notification says: which plan, where, how many tasks, and what one
+ * press does. The name is Linear's, and an agent can have written it, so it's
+ * in quotes that it can't end.
+ */
+function noticeOf(tasks: number, name: string, repo: string) {
+  const [them, each] =
+    tasks === 1
+      ? ["1 task", "starts it, and it's"]
+      : [`${tasks} tasks`, "starts them, and each is"];
+  const where = `${quoted(name, NAME_CHARACTERS)}, in ${repo.replace("github.com/", "")}`;
+  return `${them} of ${where}. One press ${each} merged by itself once a second reader and its checks pass.`;
+}
+
 /**
  * Puts a plan in front of the owner, as a request in Approvals. Asking twice
  * for the same plan makes one request, and no agent can answer it.
+ *
+ * With a repo, the project doesn't have to be in the queue: the owner's yes
+ * then puts it there. Until then nothing of it is saved in their settings.
+ * The project is one of their Linear and the repo one that our App sees,
+ * each matched exactly, or the owner isn't asked at all. No agent moves a
+ * plan that's in the queue to another repo.
  */
 export async function askToStart(
   userId: string,
   plan: string,
+  repo?: string,
 ): Promise<string> {
   const { projects } = await readSettings(userId);
-  const named = projects.filter(({ name }) => name === plan);
-  if (named.length > 1) {
-    throw new ToolError(
-      "invalid_input",
-      "Two of the owner's plans have that name. Say which one by its ID, from tasks_list_tasks.",
+  const { id, name } = await projectNamed(userId, plan, projects);
+  const picked = projects.find((one) => one.id === id);
+  const path = repo === undefined ? undefined : repoPath(repo);
+  if (repo !== undefined && !path) {
+    throw refuse("Say the repo as owner/name, such as acme/web.");
+  }
+  if (!picked && !path) {
+    throw refuse(
+      "That project isn't in the owner's queue yet. Say its repo too, as owner/name: their yes then puts it there.",
     );
   }
-  const picked = projects.find(({ id }) => id === plan) ?? named[0];
-  if (!picked) {
-    throw new ToolError(
-      "not_found",
-      "The owner hasn't picked that project for the queue. They do that on the Tasks page.",
+  const isElsewhere =
+    picked &&
+    path &&
+    picked.repo.toLowerCase() !== `github.com/${path}`.toLowerCase();
+  if (isElsewhere) {
+    throw refuse(
+      `That plan is in the queue already, with the repo ${picked.repo}. Only the owner moves a plan to another repo, on the Tasks page.`,
     );
   }
-  if ((await waitingIn(userId, picked)).length === 0) {
-    throw new ToolError(
-      "invalid_input",
-      "No task of that plan waits for the owner's yes.",
-    );
+  // GitHub is asked before the owner is: a repo that our App doesn't see is refused here.
+  const inRepo =
+    picked?.repo ?? `github.com/${await repoNamed(userId, path ?? "")}`;
+  const waiting = await waitingIn(userId, { id });
+  if (waiting.length === 0) {
+    throw refuse("No task of that plan waits for the owner's yes.");
   }
   return ask(userId, {
-    ...{ kind: START_PLAN, about: picked.id },
-    notice: { title: "Approval: a plan", text: "Its tasks wait for your yes." },
+    ...{ kind: START_PLAN, named: name },
+    about: picked ? id : aboutPlan(id, inRepo),
+    notice: {
+      title: "Plan to start",
+      text: noticeOf(waiting.length, name, inRepo),
+    },
   });
 }
