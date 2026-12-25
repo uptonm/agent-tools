@@ -30,6 +30,12 @@ These are the tools from [the research](README.md) that are made by hand. Each t
 
 None of these is a task. Each takes one call or two.
 
+**None of them can be tried from T3 Code's machine.** We looked on December 25, 2026, after pull request 85. The keys of our own apps at Vercel, Discord and GitHub are secret settings of the live site, and Vercel gives them to nobody else. UniFi's last backup needs a call that the machine at home doesn't know yet. So the first call of each new tool is the try:
+
+- Vercel's logs and Discord's search come with the API tools of those connectors. They're Off, somebody turns on the one, and one call answers it.
+- The four for GitHub get built Off, and are tried in one pull request in `uptonm/agent-tools-test`. Mike said yes to that one.
+- A service's no takes the tool out again.
+
 1. **Vercel's logs of a live site, and errors and speed over time.** Vercel names no right for either. Somebody whose integration had every right [still got a no for the logs](https://community.vercel.com/t/403-forbidden-on-runtime-logs-endpoint-via-vercel-integration-despite-having-all-scopes/31201) in January 2026, and nobody solved it there. So I expect a no. Then only an access token of Mike's opens them, and that one can do all that he can.
    - Try: `GET /v1/projects/{projectId}/deployments/{deploymentId}/runtime-logs` and `GET /v1/observability/metrics/schema`, with our integration's sign-in.
 2. **GitHub, in `uptonm/agent-tools-test`, with our App:**
