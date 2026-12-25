@@ -45,6 +45,11 @@
   font-weight: 450;
 }
 
+/* Ours, in front of what an agent says about itself. */
+.own-says {
+  font-weight: 400;
+}
+
 /* In a button, which takes the height that they need. */
 .ls-btn:has(.own-words) {
   height: auto;

@@ -2,7 +2,8 @@ import { Avatar } from "@agent-tools/design-kit";
 import type { Connector } from "@agent-tools/internal";
 import { listAgents } from "../../../../db/agents";
 import { TitledCard } from "../../../../design/titled-card";
-import { Address, Name } from "../../../untrusted";
+import { AgentPlace } from "../../../agent-place";
+import { Name } from "../../../untrusted";
 import { ConnectorPermissions } from "../../agents/agent-permissions";
 import { isIn, itemsFor } from "../../agents/permissions";
 import styles from "./who-may-use-it.module.css";
@@ -28,8 +29,7 @@ export async function WhoMayUseIt({
           title: (
             <span className={styles.who}>
               <Name text={name} />
-              <span className="ls-sr">at</span>
-              <Address text={returnsTo} />
+              <AgentPlace text={returnsTo} />
             </span>
           ),
         }))}

@@ -13,14 +13,13 @@ import { countWeek } from "../../../../db/activity";
 import { isCliClient, listAgents } from "../../../../db/agents";
 import { readPause } from "../../../../db/pause";
 import { listPresets, type Preset } from "../../../../db/presets";
-import { isCliPlace } from "../../../../db/sign-ins";
 import { Choice } from "../../../../design/choice";
 import { Page, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
 import { SubmitButton } from "../../../../design/submit-button";
 import { TitledCard } from "../../../../design/titled-card";
 import { ago, agoAfter, dayOf } from "../../../../server/time";
-import { Address } from "../../../untrusted";
+import { placeRow } from "../../../agent-place";
 import { type Entry, listEntries } from "../../connectors/entries";
 import { choose, disconnect } from "../actions";
 import { AgentPermissions } from "../agent-permissions";
@@ -28,7 +27,6 @@ import { SaveAsPreset, StartOver } from "../agent-presets";
 import { LetIn } from "../let-in";
 import { Legend } from "../permission-rows";
 import { type Agent, isIn, itemsOf, TOOL_LISTS } from "../permissions";
-import { SAYS_IT_IS } from "../returns-to";
 import { Section, Sections } from "../sections";
 import { Title } from "../title";
 import styles from "./page.module.css";
@@ -238,10 +236,7 @@ async function Allowed({
               labelWidth={88}
               items={[
                 { label: "Status", value: status },
-                {
-                  label: isCliPlace(returnsTo) ? SAYS_IT_IS : "Returns to",
-                  value: <Address text={returnsTo} isWhole />,
-                },
+                placeRow(returnsTo),
                 {
                   label: "Allowed",
                   value: allowedAt ? dayOf(allowedAt) : "Never",

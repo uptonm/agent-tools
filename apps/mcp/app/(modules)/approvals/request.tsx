@@ -22,7 +22,8 @@ import { ago, lengthOf } from "../../../server/time";
 import { iconOf, ToolboxTile } from "../../../services/toolbox-tile";
 import { titleOf } from "../../../services/words";
 import { type AnyToolbox, isOwn, toolboxes } from "../../../toolboxes";
-import { Address, isFolded, Name, Untrusted } from "../../untrusted";
+import { AgentPlace } from "../../agent-place";
+import { isFolded, Name, Untrusted } from "../../untrusted";
 import { labelOf } from "../agents/permission-words";
 import { alwaysAllowRequest, approveRequest } from "./actions";
 import { Decision } from "./decision";
@@ -227,8 +228,7 @@ function Frame({
         <Avatar name="Agent" bot size={24} />
         <div className={styles.agent}>
           <Name text={agentName} />
-          <span className="ls-sr">at</span>
-          <Address text={agentReturnsTo} isWhole />
+          <AgentPlace text={agentReturnsTo} isWhole />
         </div>
         <div className={styles.end}>{end}</div>
       </div>

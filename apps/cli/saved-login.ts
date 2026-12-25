@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { agentNameSchema, ToolError } from "@agent-tools/internal";
 import { z } from "zod";
+import { isAgentToken } from "./agent-token";
 import { namedAgent } from "./named-agent";
 
 /** Where a user's sign-in is saved, given their home folder. */
@@ -45,6 +46,14 @@ const codeOf = (error: unknown) =>
   error instanceof Error && "code" in error ? String(error.code) : "unknown";
 
 /**
+ * Whether a saved sign-in is that agent's own. The name in the file isn't
+ * enough: the token has to be an agent's too. So a file that has an agent's
+ * name next to the owner's token, however it got there, is nobody's.
+ */
+export const isSignInOf = (saved: SavedLogin, agent: string): boolean =>
+  saved.agent === agent && isAgentToken(saved.token);
+
+/**
  * The sign-in for this call. A call that names an agent gets that agent's own,
  * or ends here. It never gets another one that's saved on this machine, such as
  * the owner's: a missing or broken sign-in must not turn into a stronger one.
@@ -54,7 +63,7 @@ export async function readLogin(): Promise<SavedLogin | undefined> {
   if (!named) return readSaved();
   // One that can't be read is as good as none.
   const saved = await readSaved().catch(() => undefined);
-  if (saved?.agent === named) return saved;
+  if (saved && isSignInOf(saved, named)) return saved;
   throw new ToolError("signed_out", signedOut(named));
 }
 

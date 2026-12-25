@@ -20,6 +20,7 @@ import { PageHeader } from "../../../design/page-header";
 import { SubmitButton } from "../../../design/submit-button";
 import { TitledCard } from "../../../design/titled-card";
 import { ago } from "../../../server/time";
+import { placeRow } from "../../agent-place";
 import { Address, Name } from "../../untrusted";
 import { listEntries } from "../connectors/entries";
 import { disconnect, pause } from "./actions";
@@ -236,7 +237,7 @@ function Refused({
         labelWidth={88}
         items={[
           { label: "Name", value: <Name text={name} /> },
-          { label: "Returns to", value: <Address text={returnsTo} isWhole /> },
+          placeRow(returnsTo),
           { label: "Client ID", value: <Address text={clientId} isWhole /> },
           { label: "Tried", value: ago(lastTriedAt) },
           {

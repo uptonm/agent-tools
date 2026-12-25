@@ -35,21 +35,9 @@ beforeAll(async () => {
   database = new Pool({ connectionString: stack.databaseUrl });
   await clients.connectLinear(clients.createBrowser(OWNER));
   standIns = {
-    asks: join(stack.folder, "sudo-asks"),
-    asksNothing: join(stack.folder, "sudo-asks-nothing"),
+    asks: await clients.standInSudo(),
+    asksNothing: await clients.standInSudo(true),
   };
-  for (const [folder, exit] of [
-    [standIns.asks, 1],
-    [standIns.asksNothing, 0],
-  ] as const) {
-    await mkdir(folder);
-    // It only answers `sudo -n true`, and says that it was asked.
-    await writeFile(
-      join(folder, "sudo"),
-      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${folder}/asked"\nexit ${exit}\n`,
-    );
-    await chmod(join(folder, "sudo"), 0o755);
-  }
 }, 120_000);
 
 afterAll(async () => {
@@ -135,22 +123,8 @@ async function add(
   answer: (code: string) => unknown = (code) => allow(code),
   flags = ["--machine", "boris", "--app", stack.app],
 ) {
-  const child = machine.start(["agent", "add", name, ...flags]);
-  let stdout = "";
-  let isAnswered = false;
-  for await (const chunk of child.stdout) {
-    stdout += Buffer.from(chunk).toString();
-    const code = codeIn(stdout);
-    if (!code || isAnswered) continue;
-    isAnswered = true;
-    await answer(code);
-  }
-  return {
-    stdout,
-    code: codeIn(stdout) ?? "",
-    exitCode: await child.exited,
-    stderr: await new Response(child.stderr).text(),
-  };
+  const added = await machine.addAgent(name, answer, flags);
+  return { ...added, code: codeIn(added.stdout) ?? "" };
 }
 
 /** An agent that's in, on a machine of its own, with Linear's reads on Allow and its writes on Ask. */
@@ -430,6 +404,31 @@ test("a call that names an agent never uses the owner's sign-in, whatever is wro
       ]);
     }
   }
+  // A file that has claude's name next to the owner's token. This CLI never
+  // writes one, and a named call doesn't take it either: the token isn't an agent's.
+  await writeFile(
+    machine.loginFile,
+    JSON.stringify({ ...JSON.parse(owners), agent: "claude" }),
+  );
+  for (const command of commands) {
+    for (const ran of [
+      await machine.run("--as", "claude", ...command),
+      await named.run(...command),
+    ]) {
+      expect([command, ran]).toEqual([
+        command,
+        { exitCode: 1, stdout: "", stderr: AS_CLAUDE },
+      ]);
+    }
+  }
+  // Without a name it's whose the token is, and the CLI says that the file is wrong.
+  const marked = await machine.run("who");
+  expect(marked.stdout).toStartWith("This call is from the owner, on ");
+  expect(marked.stdout).toEndWith(
+    "It isn't from claude: the sign-in here is the owner's.\n",
+  );
+  await writeFile(machine.loginFile, owners);
+
   // It says its release, and then the same.
   const version = await named.run("version");
   expect(version.stderr).toBe(AS_CLAUDE);
@@ -626,6 +625,11 @@ test("a call on Ask waits for the owner, says how to get the answer later, and r
   const approvals = wordsOf(await see("/approvals"));
   expect(approvals).toContain("claude-code");
   expect(approvals).toContain("Hello Ada");
+  // Where they decide, what the agent says about itself is marked as that: in
+  // the list and on the request. An agent of Clerk's has a proven address there.
+  const SAYS = `claude-code Says it's the CLI on boris, as ${ME}`;
+  expect(approvals.split(SAYS).length - 1).toBe(2);
+  expect(wordsOf(await see(`/approvals/${request}`))).toContain(SAYS);
   await press("Approve", request);
 
   const stdout = await new Response(child.stdout).text();
@@ -642,6 +646,21 @@ test("a call on Ask waits for the owner, says how to get the answer later, and r
   });
   expect(await commentsOn(machine, "ENG-18")).toBe(1);
   expect(await statuses()).toEqual(["done"]);
+  // The same in Activity, and where a connector says who may use it.
+  for (const path of ["/activity", "/connectors/linear"]) {
+    const words = wordsOf(await see(path));
+    // In Activity the name is in the line above it.
+    expect([path, words.includes(SAYS.replace("claude-code ", ""))]).toEqual([
+      path,
+      true,
+    ]);
+    // Never bare.
+    const times = (text: string) => words.split(text).length - 1;
+    expect([path, times("the CLI on boris")]).toEqual([
+      path,
+      times("Says it's the CLI on boris"),
+    ]);
+  }
 }, 60_000);
 
 test("Ctrl-C while it waits loses nothing: the request stays, and the answer is there later", async () => {

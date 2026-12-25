@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { ToolError } from "@agent-tools/internal";
+import { isAgentToken } from "./agent-token";
 import { readFlags } from "./args";
 import { namedAgent } from "./named-agent";
 import { readSaved } from "./saved-login";
@@ -47,9 +48,9 @@ export async function login(argv: string[]): Promise<void> {
   const saved = await readSaved().catch(() => undefined);
   const app = chooseApp(flags.app, saved?.app, "login");
   const name = hostname();
-  if (saved?.agent) {
+  if (saved && isAgentToken(saved.token)) {
     console.log(
-      `${saved.agent}'s sign-in is saved here. This asks for the owner's own in its place, which gives everything.`,
+      `${saved.agent ?? "An agent"}'s sign-in is saved here. This asks for the owner's own in its place, which gives everything.`,
     );
   }
   await signIn(app, name, (link, code) => {

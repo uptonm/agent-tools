@@ -5,7 +5,7 @@ import { isAgentToken } from "./agent-token";
 import { chooseApp } from "./login";
 import { type Looked, look } from "./look";
 import { checked, namedAgent } from "./named-agent";
-import { FILE, readSaved, type SavedLogin } from "./saved-login";
+import { FILE, isSignInOf, readSaved, type SavedLogin } from "./saved-login";
 import { signInAgent, visibleName } from "./sign-in";
 import { installSkill } from "./skill";
 
@@ -54,7 +54,7 @@ const note = (...lines: string[]) =>
 /** What's saved here now, and what becomes of it. Said before anything is asked. */
 function aboutSaved(name: string, saved: SavedLogin | undefined): string[] {
   if (!saved) return [];
-  if (saved.agent === name) {
+  if (isSignInOf(saved, name)) {
     return [
       note(
         `${name} has a sign-in here already. It works until the owner allows`,
@@ -62,7 +62,8 @@ function aboutSaved(name: string, saved: SavedLogin | undefined): string[] {
       ),
     ];
   }
-  if (saved.agent || isAgentToken(saved.token)) {
+  // By the token, whatever name the file has next to it.
+  if (isAgentToken(saved.token)) {
     return [
       note(
         `${saved.agent ?? "Another agent"}'s sign-in is saved here, in ${FILE}.`,
@@ -118,7 +119,7 @@ async function add(argv: string[]): Promise<void> {
   });
 
   console.log(`${name} on ${machine} is in.`);
-  if (saved && !saved.agent && !isAgentToken(saved.token)) {
+  if (saved && !isAgentToken(saved.token)) {
     console.log(
       `The owner's sign-in that was saved here still works. To end it: ${saved.app}/machines`,
     );

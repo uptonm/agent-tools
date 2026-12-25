@@ -12,7 +12,10 @@ import { time } from "./time";
  *
  * A row is only ever made by the owner's Allow. Until then, one that asks is
  * in `machine_requests`. There is one row per agent, and one agent per name on
- * a machine: allowing the same name again gives this row a new token.
+ * a machine: allowing the same name again makes a new agent with a row of its
+ * own, and the old agent is disconnected in the same step. Disconnecting one
+ * deletes its row, so a token never works again and no row is ever given
+ * another token.
  */
 export const agentSignIns = pgTable(
   "agent_sign_ins",

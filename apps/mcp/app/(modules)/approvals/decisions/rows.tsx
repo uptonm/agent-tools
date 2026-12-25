@@ -13,7 +13,8 @@ import {
   type Unreadable,
 } from "../../../../decisions/look";
 import { agoAfter } from "../../../../server/time";
-import { Address, Name, UntrustedLine } from "../../../untrusted";
+import { AgentPlace } from "../../../agent-place";
+import { Name, UntrustedLine } from "../../../untrusted";
 import styles from "../inbox.module.css";
 import { outcomeOf } from "./outcome";
 import { viewOf } from "./views";
@@ -68,8 +69,8 @@ function Row({
           <span className={`ls-trunc ${styles.about}`}>{subtitle}</span>
           {from && (
             <span className={styles.from}>
-              From <Name text={from.name} /> <span className="ls-sr">at</span>{" "}
-              <Address text={from.returnsTo} />
+              From <Name text={from.name} />{" "}
+              <AgentPlace text={from.returnsTo} />
             </span>
           )}
         </>

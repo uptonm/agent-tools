@@ -108,11 +108,13 @@ dist/agent-tools status
 dist/agent-tools linear list-my-issues --limit 5
 ```
 
+That sign-in counts as you. An agent that runs on the machine gets one of its own with `agent-tools agent add <name>`: you open the link it prints and pick what it may do. `agent-tools who` says who a call is from. [docs/setup.md](docs/setup.md#an-agent-on-a-machine) has the rest.
+
 Commands that change something need `--confirm`. A flag set to `-` takes its text from what you pipe in: `cat body.md | agent-tools linear comment-on-issue --issue ENG-1 --body - --confirm`.
 
 `graphite` and `tts` run on your machine, without a login. [docs/setup.md](docs/setup.md#graphite-and-text-to-speech) says which programs they need.
 
-Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the settings of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means.
+Agents connect to `/api/mcp`. They sign in at Clerk, where the owner approves each one. It then waits until the owner lets it in on `/agents`, with the settings of a preset or others. Each agent has a page of its own there, which changes what it may do. One button there pauses them all. `docs/setup.md` has the steps. A machine's token works there too, as the bearer. It has no limits there or in the CLI: [Machines](docs/setup.md#machines) says what that means. The token of an agent on a machine works there as well, with what the owner picked for it.
 
 ## What happens on a merge
 

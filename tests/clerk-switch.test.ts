@@ -27,6 +27,8 @@ let cloudflare: ReturnType<typeof startFakeCloudflare>;
 let assistant: ReturnType<typeof startFakeHomeAssistant>;
 let serve: Awaited<ReturnType<typeof startServe>>;
 let laptop: Awaited<ReturnType<typeof clients.createSignedInMachine>>;
+/** An agent on a machine, with a sign-in of its own. */
+let codex: Awaited<ReturnType<typeof clients.createSignedInAgent>>;
 let registered: ReturnType<typeof createAgent>;
 let described: ReturnType<typeof createAgent>;
 let muse: Awaited<ReturnType<Awaited<ReturnType<typeof createAgents>>>>;
@@ -104,6 +106,11 @@ beforeAll(async () => {
   await clients.saveSettings(browser, "assistant", { address });
   await clients.connect(browser, "Home Assistant", signIn.approve);
   muse = await (await createAgents(stack, database, apps))(["linear"]);
+  // An agent that asked from a machine, and that the owner allowed. It only reads.
+  codex = await clients.createSignedInAgent("codex", {
+    "reads:linear": "allow",
+    "writes:linear": "off",
+  });
 
   // Two agents that signed in at Clerk, and that the owner allowed. By
   // default they'd change things in Linear without asking. These only read.
@@ -155,6 +162,7 @@ async function checkEverythingWorks() {
     const { exitCode, stderr } = await laptop.run(...command);
     expect({ command, exitCode, stderr }).toMatchObject({ exitCode: 0 });
   }
+  await checkTheAgentOnAMachine();
 
   for (const [service, button] of [
     ["linear", "Disconnect Linear"],
@@ -179,13 +187,43 @@ async function checkEverythingWorks() {
   const { rows: tables } = await database.query(
     "select table_name from information_schema.columns where column_name = 'user_id' and table_schema = 'public'",
   );
-  expect(tables).toHaveLength(17);
+  // With `agent_sign_ins`, which has that agent's row.
+  expect(tables.map(({ table_name }) => table_name)).toContain(
+    "agent_sign_ins",
+  );
+  expect(tables).toHaveLength(18);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,
     );
     expect(rows.every(({ user_id }) => user_id === OWNER)).toBe(true);
   }
+  const { rows: signIns } = await database.query(
+    "select user_id, name from agent_sign_ins",
+  );
+  expect(signIns).toEqual([{ user_id: OWNER, name: "codex" }]);
+}
+
+/**
+ * Its sign-in is its own token, and nothing about it asks Clerk. So it calls
+ * what it may, as itself and with what the owner picked, wherever Clerk is.
+ */
+async function checkTheAgentOnAMachine() {
+  expect(await codex.run("who")).toMatchObject({
+    exitCode: 0,
+    stdout: expect.stringMatching(
+      /^This call is from codex on boris, as .+\.\n$/,
+    ),
+  });
+  const list = await codex.run("linear", "list-teams");
+  expect(list).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(JSON.parse(list.stdout).teams.length).toBeGreaterThan(0);
+  const change = await codex.run(
+    ...["linear", "create-issue", "--title", "From the agent on a machine"],
+    ...["--team", "ENG", "--confirm"],
+  );
+  expect(change.exitCode).toBe(1);
+  expect(change.stdout).toBe("");
 }
 
 /** The machines don't notice, but no one can sign in, or connect another machine. */
@@ -198,6 +236,7 @@ async function checkNobodyGetsIn() {
     }
   }
   expect((await laptop.run("linear", "list-teams")).exitCode).toBe(0);
+  await checkTheAgentOnAMachine();
 }
 
 /** Whoever comes new: a machine that the owner connects, and an agent, which asks Clerk. */

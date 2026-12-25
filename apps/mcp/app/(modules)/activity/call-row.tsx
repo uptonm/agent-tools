@@ -12,7 +12,8 @@ import { ago, durationOf } from "../../../server/time";
 import { ToolboxTile } from "../../../services/toolbox-tile";
 import { deedOf, wordsOf } from "../../../services/words";
 import { toolboxes } from "../../../toolboxes";
-import { Address, Name, Untrusted } from "../../untrusted";
+import { AgentPlace } from "../../agent-place";
+import { Name, Untrusted } from "../../untrusted";
 import styles from "./call-row.module.css";
 
 export type Call = Awaited<ReturnType<typeof listCalls>>[number];
@@ -97,8 +98,7 @@ export function CallRow({ call }: { call: Call }) {
           <span className={styles.line}>
             {call.agentReturnsTo !== null && (
               <>
-                <span className="ls-sr">at</span>{" "}
-                <Address text={call.agentReturnsTo} />{" "}
+                <AgentPlace text={call.agentReturnsTo} />{" "}
               </>
             )}
             {via && <Badge icon={VIA[via].icon}>{VIA[via].label}</Badge>}

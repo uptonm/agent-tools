@@ -1552,6 +1552,68 @@ test("nothing outside auth/caller.ts looks up whose a token is", async () => {
   ]);
 });
 
+test("what an agent says about itself never stands where a proven address does, on any page", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { AgentPlace, placeRow } = await import("../apps/mcp/app/agent-place");
+  const { placeOf, isCliPlace } = await import("../apps/mcp/db/sign-ins");
+  const show = (props: Parameters<typeof AgentPlace>[0]) =>
+    renderToStaticMarkup(createElement(AgentPlace, props));
+
+  // Whatever it says, it starts as a claim. So no name makes it look proven.
+  const claim = placeOf({ machineName: "boris", runsAs: "mike" });
+  expect(claim).toBe("the CLI on boris, as mike");
+  for (const machineName of ["", "https://claude.ai/callback", " boris"]) {
+    expect(isCliPlace(placeOf({ machineName, runsAs: "" }))).toBe(true);
+  }
+  // Our words are in the same box as the claim, so the two are cut together.
+  const said =
+    '<span class="own-says">Says it&#x27;s </span>the CLI on boris, as mike</span>';
+  for (const isWhole of [false, true]) {
+    for (const isLabelled of [false, true]) {
+      const shown = show({ text: claim, isWhole, isLabelled });
+      expect(shown).toStartWith('<span class="own-address');
+      expect(shown).toEndWith(said);
+      expect(shown).not.toContain("Returns to");
+      expect(shown).not.toContain(">at<");
+    }
+  }
+  // An address that the owner's approval went to has no such words.
+  const proven = "https://claude.ai/api/mcp/auth_callback";
+  expect(show({ text: proven })).toBe(
+    `<span class="ls-sr">at</span> <span class="own-address" dir="ltr">${proven}</span>`,
+  );
+  expect(show({ text: proven, isLabelled: true })).toBe(
+    `<span>Returns to</span> <span class="own-address" dir="ltr">${proven}</span>`,
+  );
+  expect(placeRow(claim).label).toBe("Says it's");
+  expect(placeRow(proven).label).toBe("Returns to");
+
+  // No page shows where an agent is by itself: all take it from that one file.
+  const bare = [];
+  const users = [];
+  for (const file of filesIn("apps/mcp/app")) {
+    if (!file.endsWith(".tsx")) continue;
+    const code = await readFile(join(HOSTED_APP, "app", file), "utf8");
+    if (/<Address\b[^>]*returnsTo/is.test(code)) bare.push(file);
+    if (/<AgentPlace\b|\bplaceRow\(/.test(code)) users.push(file);
+  }
+  expect(bare).toEqual([]);
+  // Approvals, a request, a decision, Activity, who may use a connector, and the agents' own pages.
+  expect(users.sort()).toEqual([
+    "(modules)/activity/call-row.tsx",
+    "(modules)/agents/[id]/page.tsx",
+    "(modules)/agents/page.tsx",
+    "(modules)/agents/paused.tsx",
+    "(modules)/agents/returns-to.tsx",
+    "(modules)/approvals/decisions/one.tsx",
+    "(modules)/approvals/decisions/rows.tsx",
+    "(modules)/approvals/inbox.tsx",
+    "(modules)/approvals/request.tsx",
+    "(modules)/connectors/[service]/who-may-use-it.tsx",
+  ]);
+});
+
 /** Never called: the compiler reads it. A route only gets a caller that its row lets in. */
 export function onlyForTheCompiler(
   tools: SignedInAt<"POST /api/tools/[name]">,
