@@ -37,7 +37,10 @@ export const t3CodeWorkers = (context: ToolContext) => ({
   },
   async models() {
     const { models } = await readModels(await connect(context));
-    return models.map(({ id, name }) => ({ id, name }));
+    return models.map(({ id, name, providerName: provider, effort }) => ({
+      ...{ id, name, provider },
+      efforts: effort.values,
+    }));
   },
 });
 

@@ -31,6 +31,7 @@ import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
+import { effortOf } from "./effort";
 import { listIssues, type PlanIssue, putBack, start } from "./linear";
 import {
   askToGoOn,
@@ -52,6 +53,7 @@ import {
   pausedPlans,
   TASKS,
 } from "./runs";
+import { noteOnSpecs } from "./specs";
 import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
 
 const HOUR_MS = 3_600_000;
@@ -82,7 +84,8 @@ async function send(
   if (repo === undefined || !(await mayStart(run))) return;
   const { userId, id: requestId, text, model } = run;
   const workers = workersOf(userId);
-  const job = { requestId, text, model, repo };
+  const effort = effortOf(await readSettings(userId), model);
+  const job = { requestId, text, model, effort, repo };
   const workerRun = await workers.start(job).catch(async (error) => {
     // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
     // A reader has no tries: it waits, and the owner hears of it.
@@ -197,11 +200,12 @@ async function begin(
   const left = before.find(
     ({ pullRequest, report, question }) => pullRequest || report || question,
   );
+  const specs = await noteOnSpecs(userId, picked.repo);
   const run = {
     ...{ userId, id, issueId: issue.id, task: issue.identifier },
     ...{ plan: picked.id, attempt: failed.length + 1, model },
     // The very text that the owner's yes was just compared with.
-    text: textFor(issue, picked, id, left),
+    text: textFor(issue, picked, id, left, specs),
     ...{ version: yes.version, addedBy: yes.addedByRunId },
   };
   // The run is saved before anything starts, and Linear says no to a second taker.

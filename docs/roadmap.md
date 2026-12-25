@@ -40,14 +40,14 @@ The queue builds most of this. So the question for each part is: does the queue 
 
 ### By hand, in this order
 
-|     | Part                                | What Mike can do then                                                                                         | Spec                                                           |
-| --- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 1   | **Messages** to him                 | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
-| 2   | The thin **Queue,** and **Specs**   | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
-| 3   | A real try with T3 Code: **worked** | Connects T3 Code on the site                                                                                  | [starting work](specs/starting-work.md)                        |
-| 4   | **The first full loop**             | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
-| 5   | **Identity,** and a security check  | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
-| 6   | The queue runs without him watching | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
+|     | Part                                           | What Mike can do then                                                                                         | Spec                                                           |
+| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 1   | **Messages** to him                            | Gets tasks and questions from agents, and answers with a tap                                                  | [messages](specs/messages.md)                                  |
+| 2   | The thin **Queue,** and **Specs**              | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
+| 3   | A real try with T3 Code: **worked**            | Connects T3 Code on the site                                                                                  | [starting work](specs/starting-work.md)                        |
+| 4   | The first full loop: **worked** in a test repo | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 5   | **Identity,** and a security check             | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
+| 6   | The queue runs without him watching            | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
 
 After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 

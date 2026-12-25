@@ -12,6 +12,7 @@ import { PERMISSIONS } from "../../../tests/fake-github-server";
 import { approve, GOOGLE_CLIENT } from "../../../tests/fake-google-sign-in";
 import { LINEAR_APP } from "../../../tests/fake-linear-sign-in";
 import { makePushKeys } from "../../../tests/fake-push-server";
+import { T3_CODE_ADDRESS } from "../../../tests/fake-t3-code";
 import { HOME_LAB_CASES } from "../../../tests/home-lab-cases";
 import { startLocalStack, toSettings } from "../../../tests/local-stack";
 import { freePort } from "../../../tests/postgres";
@@ -138,6 +139,14 @@ export async function startSample(repo: string) {
     await attempt("Connecting Cloudflare", () =>
       clients.connect(newBrowser(), "Cloudflare", stack.cloudflare.approve),
     );
+    const { approve: approveT3Code } = stack.t3Code;
+    await connect({
+      service: "t3-code",
+      fields: { address: T3_CODE_ADDRESS },
+      connect: {
+        approve: (page) => Object.fromEntries(approveT3Code(page).searchParams),
+      },
+    });
   }
 
   let tunnel: ReturnType<typeof startFakeCloudflare> | undefined;

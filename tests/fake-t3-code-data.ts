@@ -249,7 +249,7 @@ export const TOOLS: Record<string, FakeTool> = {
     answer: () => ({
       success: {
         environmentId: ENVIRONMENT,
-        label: "boris",
+        label: "workshop",
         serverVersion: "0.1.17",
         platform: { os: "linux", arch: "x64" },
         preferences: {},

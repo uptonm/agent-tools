@@ -7,6 +7,7 @@ import {
   THREADS,
   TOOLS,
 } from "./fake-t3-code-data";
+import { T3_CODE } from "./fake-t3-code-route";
 
 /**
  * Stands in for a T3 Code with T3 Connect on, at an address of its own. What
@@ -14,7 +15,7 @@ import {
  * each part names: https://github.com/pingdotgg/t3code/tree/v0.1.17/apps/server/src
  */
 
-export const T3_CODE = "https://prod-mike.t3-connect.example.com";
+export { T3_CODE };
 /** What T3 Code copies for its user. */
 export const T3_CODE_ADDRESS = `${T3_CODE}/mcp`;
 
@@ -356,14 +357,9 @@ export const authorizationServer = () => ({
   authorization_response_iss_parameter_supported: true,
 });
 
-/**
- * Starts it, and sends everything meant for its address there. Whatever else
- * is asked for on the web fails, so a test sees when something leaves for
- * another place.
- */
-export function startFakeT3Code() {
+/** Only the server, for an app that runs in another process. `fake-t3-code-route.ts` sends that one's requests here. */
+export function serveFakeT3Code() {
   const state = newState();
-  const elsewhere: string[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(request) {
@@ -376,29 +372,9 @@ export function startFakeT3Code() {
       );
     },
   });
-  const realFetch = globalThis.fetch;
-  const inits: RequestInit[] = [];
-  const reroute = async (
-    input: string | URL | Request,
-    init: RequestInit = {},
-  ) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (url.origin === T3_CODE) {
-      inits.push(init);
-      return realFetch(new URL(url.pathname + url.search, server.url), init);
-    }
-    if (url.protocol !== "https:") return realFetch(input, init);
-    elsewhere.push(url.href);
-    throw new TypeError("fetch failed");
-  };
-  globalThis.fetch = Object.assign(reroute, realFetch);
-
   return {
     state,
-    /** What was asked for at any other address on the web. */
-    elsewhere,
-    /** How each request was sent. */
-    inits,
+    url: server.url.href,
     /** Approves on T3 Code's page, which checks all of it first. Returns where the browser goes then. */
     approve(page: URL, access: Access = "auto"): URL {
       const asked = Object.fromEntries(page.searchParams);
@@ -430,9 +406,44 @@ export function startFakeT3Code() {
       state.sessions.set(token, { access, until });
       return token;
     },
+    stop: () => server.stop(true),
+  };
+}
+
+/**
+ * Starts it, and sends everything meant for its address there. Whatever else
+ * is asked for on the web fails, so a test sees when something leaves for
+ * another place.
+ */
+export function startFakeT3Code() {
+  const { stop, ...fake } = serveFakeT3Code();
+  const elsewhere: string[] = [];
+  const realFetch = globalThis.fetch;
+  const inits: RequestInit[] = [];
+  const reroute = async (
+    input: string | URL | Request,
+    init: RequestInit = {},
+  ) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin === T3_CODE) {
+      inits.push(init);
+      return realFetch(new URL(url.pathname + url.search, fake.url), init);
+    }
+    if (url.protocol !== "https:") return realFetch(input, init);
+    elsewhere.push(url.href);
+    throw new TypeError("fetch failed");
+  };
+  globalThis.fetch = Object.assign(reroute, realFetch);
+
+  return {
+    ...fake,
+    /** What was asked for at any other address on the web. */
+    elsewhere,
+    /** How each request was sent. */
+    inits,
     stop() {
       globalThis.fetch = realFetch;
-      return server.stop(true);
+      return stop();
     },
   };
 }

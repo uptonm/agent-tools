@@ -107,6 +107,7 @@
     "notify/notify",
     "packages/github",
     "packages/linear",
+    "repo-texts/for-agents",
     "server/trace",
     "workers"
   ],

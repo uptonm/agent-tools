@@ -28,6 +28,7 @@ export type { Picked, RunState, Stops };
 export interface Settings {
   readonly workers: number;
   readonly models: readonly string[];
+  readonly efforts: Readonly<Record<string, string>>;
   readonly projects: readonly Picked[];
   readonly toldLowAt: Date | null;
   readonly restsSince: Date | null;
@@ -35,7 +36,7 @@ export interface Settings {
 
 /** Until the owner sets something: two workers, and nothing to work on. */
 const START: Settings = {
-  ...{ workers: 2, models: [] },
+  ...{ workers: 2, models: [], efforts: {} },
   ...{ projects: [], toldLowAt: null, restsSince: null },
 };
 
@@ -55,6 +56,35 @@ export async function saveSettings(
     .insert(queueSettings)
     .values({ ...START, ...change, userId })
     .onConflictDoUpdate({ target: queueSettings.userId, set: change });
+}
+
+/**
+ * Changes what's saved by what's saved at that moment. The row is held from
+ * the read to the write, so of two presses at once the second one sees what
+ * the first one did, and neither is lost.
+ */
+export async function changeSettings(
+  userId: string,
+  change: (saved: Settings) => Partial<Settings>,
+): Promise<void> {
+  await db().transaction(async (transaction) => {
+    // So that there's a row to hold.
+    await transaction
+      .insert(queueSettings)
+      .values({ ...START, userId })
+      .onConflictDoNothing();
+    const [saved] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    const next = change(saved ?? START);
+    if (Object.keys(next).length === 0) return;
+    await transaction
+      .update(queueSettings)
+      .set(next)
+      .where(eq(queueSettings.userId, userId));
+  });
 }
 
 /** The owner's yes for one task. */
@@ -287,6 +317,24 @@ export async function stopping(userId: string): Promise<Run[]> {
 }
 
 /**
+ * Ends the pause that a plan's merges keep, without the owner's "Go on": the
+ * plan left the queue, so that press would start nothing.
+ */
+export async function endPauses(userId: string, plan: string, now: Date) {
+  await db()
+    .update(runs)
+    .set({ wentOnAt: now })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.plan, plan),
+        isNotNull(runs.stops),
+        isNull(runs.wentOnAt),
+      ),
+    );
+}
+
+/**
  * Which place a run has among those that have or wait for a worker, from 1.
  * Asked right before each start: with more workers than the owner set, it waits.
  */
@@ -318,6 +366,21 @@ export async function modelsOut(
     .where(and(eq(runs.userId, userId), gt(runs.modelBackAt, now)))
     .groupBy(runs.model);
   return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
+}
+
+/** How many tasks of each plan are done, by Linear's ID of the project. */
+export async function doneByPlan(userId: string): Promise<Map<string, number>> {
+  const rows = await db()
+    .select({
+      plan: runs.plan,
+      count: sql<number>`count(distinct ${runs.issueId})::int`,
+    })
+    .from(runs)
+    .where(
+      and(eq(runs.userId, userId), eq(runs.state, "done"), isNull(runs.reads)),
+    )
+    .groupBy(runs.plan);
+  return new Map(rows.map(({ plan, count }) => [plan, count]));
 }
 
 /** What changes in a run. Its words are sealed here, and null empties them. */
