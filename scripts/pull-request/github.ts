@@ -114,3 +114,39 @@ export async function pushBranch(push: Push): Promise<void> {
   const { commit, branch } = push;
   await git("push", "--quiet", "origin", `${commit}:refs/heads/${branch}`);
 }
+
+/** CI's step that reads the text. A test holds this to ci.yml. */
+export const READS_THE_TEXT =
+  "Check that the pull request shows what it changes";
+
+/**
+ * Starts CI again where it stopped at the text and nowhere else: somebody
+ * pushed this commit before its text was there, and it's there now. Any other
+ * failure is for a person to look at. True when it was started.
+ */
+export async function checkAgain(commit: string): Promise<boolean> {
+  const actions = "repos/{owner}/{repo}/actions/runs";
+  const read = async (path: string) =>
+    JSON.parse(await ask(["gh", "api", `${actions}${path}`]));
+  const { workflow_runs: runs } = await read(
+    `?head_sha=${commit}&event=pull_request&status=failure`,
+  );
+  let isStarted = false;
+  for (const { id } of runs) {
+    const { jobs }: { jobs: Job[] } = await read(`/${id}/jobs`);
+    const failed = jobs.flatMap(({ steps }) =>
+      steps.filter(({ conclusion }) => conclusion === "failure"),
+    );
+    const isOnlyTheText =
+      failed.length > 0 && failed.every(({ name }) => name === READS_THE_TEXT);
+    if (!isOnlyTheText) continue;
+    const again = `${actions}/${id}/rerun-failed-jobs`;
+    await ask(["gh", "api", "--method", "POST", again]);
+    isStarted = true;
+  }
+  return isStarted;
+}
+
+interface Job {
+  steps: { name: string; conclusion: string | null }[];
+}
