@@ -8,6 +8,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ### The aim
 
+- **What this is:** "a highly adaptable connector system and hub for agents, and more specifically a software factory". It's as much an assistant for his day: "The whole goal of this system is to make my life easier."
+- **Why specs, skills and artifacts are our own, though plain files could do it:** "The whole goal of building our own system around it is so that we can mold it to what I want over time. On day one, it's probably going to be at parallel or less powerful than what we get for free, but it'll be consistent across multiple agent interfaces, and we can shape it into exactly what I need." So these parts start thin, on top of files in a repo, with one page and one way in for every agent. What's more than that waits until he misses it.
 - **A queue of work that never stands still.** "I'd much rather have a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." Few workers that never stop, not many at once.
 - **How it should feel:** he writes a plan with any agent. It becomes specs and tasks. Workers in T3 Code go through them, and ask when they need him. After his answer, the same worker goes on, or a new one takes over with the work so far. Any model can be the worker.
 - **He doesn't fully trust his own description of the end state.** So each step goes out as small as it's useful, he uses it, and what he says changes the next one.
