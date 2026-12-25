@@ -3305,6 +3305,33 @@ test("a reader takes a worker's place, and with one model it's the same one in a
   expect(jobs()).toEqual([task.identifier, "Read", fence.identifier]);
 });
 
+test("a reader goes before a task that waited for a place longer, and what runs already keeps its own", async () => {
+  await app.saveSettings(OWNER, { workers: 2 });
+  const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
+  expect(await startPlan()).toBe("done");
+  // A third one has begun, and there's no place for it any more.
+  const yard = issue("Sweep the yard");
+  expect(await startPlan()).toBe("done");
+  await app.saveSettings(OWNER, { workers: 3 });
+  pretend.state.losesAnswers = true;
+  await look();
+  pretend.state.losesAnswers = false;
+  await app.saveSettings(OWNER, { workers: 2 });
+  await look();
+  const states = async () =>
+    Promise.all([gate, fence, yard].map(async (t) => (await runOf(t)).state));
+  expect(await states()).toEqual(["works", "works", "waits"]);
+  const report = await machine();
+  const done = { run: (await runOf(gate)).id, is: "done", words: "Oiled it." };
+  ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
+  const reader = await readerOf(gate);
+  expect(reader.state).toBe("works");
+  expect(await states()).toEqual(["read", "works", "waits"]);
+  // Its place is the next one's as soon as it's done.
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await states()).slice(1)).toEqual(["works", "works"]);
+});
+
 test("a reader that broke off or couldn't start found nothing: the next one reads, an hour later at the earliest", async () => {
   const { task, report, author, reader } = await reported();
   const there = (run: { id: string }) =>
