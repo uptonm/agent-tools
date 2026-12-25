@@ -68,7 +68,7 @@ Some reads use GitHub's second way in too, GraphQL: 10 ready-made questions, suc
 | Find the pull request that brought a commit       | Reads  | none                  | nothing            |
 | See what a branch asks for                        | Reads  | none                  | nothing            |
 | Search issues and pull requests, also public ones | Reads  | none                  | nothing            |
-| Mark a draft as ready, or back                    | Writes | Tells other people    | nothing            |
+| Mark a draft as ready, or back                    | Writes | Tells other people    | one try, see below |
 | Bring the newest `main` into a pull request       | Writes | none                  | one try, see below |
 | Comment on a line of code                         | Writes | Sends to other people | nothing            |
 | Answer a comment on a line of code                | Writes | Sends to other people | one try, see below |
@@ -82,7 +82,7 @@ Some reads use GitHub's second way in too, GraphQL: 10 ready-made questions, suc
 
 **When:** Tools that only look can come now. What changes something comes once workers have sign-ins of their own, [step 5](../../roadmap.md#by-hand-in-this-order). That's in [the decisions](../../decisions.md#december-25-2026), as Claude's pick.
 
-**One try first:** for bringing in `main` and for answering on a line, GitHub's two lists disagree about whether an App may do it. For resolving, GitHub doesn't say which right it takes. `uptonm/agent-tools-test` is the place to find out.
+**One try first:** for bringing in `main` and for answering on a line, GitHub's two lists disagree about whether an App may do it. For resolving and for marking a draft as ready, GitHub doesn't say which right it takes. `uptonm/agent-tools-test` is the place to find out.
 
 ## The five that would help runners most
 

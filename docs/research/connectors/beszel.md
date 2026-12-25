@@ -38,7 +38,7 @@ The log of a container is there already. The log of a service isn't.
 | Read the log of a service                                | Reads  | none          | the same                  |
 | List the updates that wait on a machine                  | Reads  | none          | the same                  |
 
-**Version:** our connector was written for Beszel 0.18. These three were looked up in 0.21.2, from November 12, 2026. An older one at his home may not have all of them, and the small program on each machine has to be new enough too.
+**Version:** our connector was written for Beszel 0.18. These three were looked up in 0.21.2, from November 12, 2026. The list of services came with 0.16, and the logs and updates with 0.21.0. An older one at his home doesn't have these, and the small program on each machine has to be new enough too.
 
 **What to know:** a log can hold private things or a key, like the log of a container today. `readsShow` has to say that. What sees private things comes after step 5, so only the two lists can come now.
 

@@ -38,7 +38,7 @@ Mike asked for it on December 25, 2026: for each connector, the tools that we ha
 - **27 of the 55 can come now.** They only look.
 - **The other 28 come later:** the 24 that change something, and 4 that see private things, such as logs. Those wait until workers have sign-ins of their own, [step 5](../../roadmap.md#by-hand-in-this-order). Google's wait until after February 1, 2027.
 - **Only one needs a new right from him:** testing how Cloudflare treats a request.
-- **Seven need one real try first:** three for GitHub, two for Vercel, one for Discord and one for UniFi. The pages say why.
+- **Eight need one real try first:** four for GitHub, two for Vercel, one for Discord and one for UniFi. The pages say why.
 
 ## What to know
 
