@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { exists, mkdir, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { linkPostgres } from "../../tests/postgres";
 import type { Printed } from "./output/run";
 import { findBrowser } from "./pictures/browser";
 import { NO_PAGE, type Shot } from "./pictures/shot";
@@ -73,6 +74,8 @@ export async function runHeavy(
   for (const name of ["home", "tmp"]) {
     await mkdir(join(work, name), { recursive: true });
   }
+  // In a new copy of the repo nobody has made them yet, and in there nobody can.
+  await linkPostgres();
   return runLogged([...queue, ...sandbox(work), ...argv], { log, cwd });
 }
 
