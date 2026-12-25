@@ -12,8 +12,16 @@ export const PROJECT = "6d0e2f7b-28f1-4c50-a5a4-3e2c3f0d1a11";
 const AT = "2026-12-24T20:00:00.000Z";
 
 interface Item {
-  type: "user_message" | "assistant_message";
+  type:
+    | "user_message"
+    | "assistant_message"
+    | "command_execution"
+    | "system_notice"
+    | "error";
   text: string;
+  /** Its thread's only one, if it isn't said. */
+  run?: string;
+  at?: string;
 }
 
 export interface FakeThread {
@@ -171,6 +179,9 @@ export interface FakeTool {
   answer(input: Input, by: Caller): Outcome;
 }
 
+/** orchestration-v2/ProjectionStore.ts, `getTimelinePage`. Without a view, it's the messages. */
+const MESSAGES: readonly string[] = ["user_message", "assistant_message"];
+
 /** mcp/OrchestratorMcpService.ts, `readThread` */
 function readThread(input: Input, threads: FakeThread[]): Outcome {
   const { threadId, limit = 10, maxCharsPerItem = 500 } = input;
@@ -180,12 +191,15 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
     return { failure: { code: "thread_not_found", message } };
   }
   const { id, items } = found;
-  const all = items.map(({ type, text }, position) => {
+  const seen = items.filter(
+    ({ type }) => input.view === "activity" || MESSAGES.includes(type),
+  );
+  const all = seen.map(({ type, text, run = "run-1", at = AT }, position) => {
     const isCut = text.length > Number(maxCharsPerItem);
     return {
       ...{ position, visibility: "local", sourceThreadId: id },
       itemId: `item-${position}`,
-      runId: "run-1",
+      runId: run,
       messageId: `message-${position}`,
       createdBy: type === "user_message" ? "user" : "agent",
       creationSource: "web",
@@ -193,7 +207,7 @@ function readThread(input: Input, threads: FakeThread[]): Outcome {
       text: text.slice(0, Number(maxCharsPerItem)),
       textTruncated: isCut,
       ...(isCut && { nextTextOffset: Number(maxCharsPerItem) }),
-      updatedAt: AT,
+      updatedAt: at,
     };
   });
   const run = found.status === "idle" ? null : "run-1";

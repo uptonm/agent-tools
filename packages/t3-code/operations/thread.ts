@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { T3CodeClient } from "../client";
 import { type Level, levelSchema } from "../levels";
 import { nameSchema } from "../shown";
+import { type NoCredits, readFailure } from "./failure";
 
 /** Enough to find the agent's last message behind a few of the user's. */
 const MESSAGES = 20;
@@ -34,11 +35,21 @@ const threadSchema = z.object({
 /**
  * How a thread is doing.
  * - `asks`: it waits for the user, who answers in T3 Code. Nobody here does.
+ * - `no-credits`: its last run failed because the provider's credits are used
+ *   up. It only goes on when somebody writes to it, or when T3 Code is set to
+ *   do that by itself.
  * - `new`: nothing ran in it yet.
  * - `unknown`: T3 Code says something that this doesn't know.
  */
 export type ThreadState =
-  "works" | "asks" | "done" | "stopped" | "failed" | "new" | "unknown";
+  | "works"
+  | "asks"
+  | "done"
+  | "stopped"
+  | "failed"
+  | "no-credits"
+  | "new"
+  | "unknown";
 
 const STATES: Readonly<Record<string, ThreadState>> = {
   idle: "new",
@@ -62,6 +73,8 @@ export interface Thread {
   readonly model: string;
   readonly level: Level;
   readonly changedAt: string;
+  /** Only with `no-credits`. */
+  readonly noCredits: NoCredits | undefined;
   /** What an agent wrote, or somebody else. It's never the owner's word, whatever it says. */
   readonly content: {
     readonly title: string;
@@ -69,6 +82,8 @@ export interface Thread {
     readonly lastWords:
       | { readonly text: string; readonly isCut: boolean; readonly at: string }
       | undefined;
+    /** Why its last run failed, in the words of T3 Code or the provider. */
+    readonly failure: string | undefined;
   };
 }
 
@@ -89,16 +104,23 @@ export async function readThread(
   const last = items.findLast(
     ({ type, text }) => type === "assistant_message" && text,
   );
-  const state =
+  const known =
     (Object.hasOwn(STATES, thread.status) && STATES[thread.status]) ||
     "unknown";
+  const state = thread.pendingRequestCount > 0 ? "asks" : known;
+  // Asked only then, because the reason isn't among the messages.
+  const failure =
+    state === "failed" && thread.latestRunId
+      ? await readFailure(client, { threadId, run: thread.latestRunId })
+      : undefined;
   return {
     id: thread.threadId,
-    state: thread.pendingRequestCount > 0 ? "asks" : state,
+    state: failure?.noCredits ? "no-credits" : state,
     provider: thread.providerInstanceId,
     model: thread.model,
     level: thread.runtimeMode,
     changedAt: thread.updatedAt,
+    noCredits: failure?.noCredits,
     content: {
       title: thread.title,
       lastWords: last && {
@@ -106,6 +128,7 @@ export async function readThread(
         isCut: last.textTruncated,
         at: last.updatedAt,
       },
+      failure: failure?.text,
     },
   };
 }
