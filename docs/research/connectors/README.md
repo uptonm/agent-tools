@@ -35,29 +35,44 @@ Mike asked for it on December 25, 2026: for each connector, the tools that we ha
 
 ## The full list
 
-Mike asked for it on December 25, 2026, at 4:08 PM ET: every tool that we could add, for every connector. It's in [all-tools.json](all-tools.json), one entry for each call of a service. **Seven services are still missing:** T3 Code, Graphite, Home Assistant, Beszel, Uptime Kuma, Sonos and text to speech.
+Mike asked for it on December 25, 2026, at 4:08 PM ET: every tool that we could add, for every connector. It's in [all-tools.json](all-tools.json), one entry for each call of a service, or for each command where there are no calls.
 
-| Service       | Have    | New       | Never  | Needs a right | Not clear | All       |
-| ------------- | ------- | --------- | ------ | ------------- | --------- | --------- |
-| GitHub        | 44      | 1,239     | 24     | 915           | 71        | 1,307     |
-| Vercel        | 26      | 525       | 3      | 15            | 411       | 554       |
-| Linear        | 33      | 471       | 13     | 16            | 0         | 517       |
-| Cloudflare    | 52      | 4,093     | 14     | 2,355         | 497       | 4,159     |
-| Google        | 48      | 157       | 0      | 28            | 0         | 205       |
-| Discord       | 20      | 230       | 0      | 78            | 23        | 250       |
-| Clerk         | 0       | 239       | 32     | 239           | 0         | 271       |
-| UniFi         | 80      | 50        | 0      | 0             | 0         | 130       |
-| UniFi Protect | 32      | 60        | 0      | 0             | 0         | 92        |
-| Spotify       | 28      | 27        | 0      | 3             | 0         | 55        |
-| **Together**  | **363** | **7,091** | **86** | **3,649**     | **1,002** | **7,540** |
+| Service        | Have    | New       | Never   | Needs a right | Not clear | All       |
+| -------------- | ------- | --------- | ------- | ------------- | --------- | --------- |
+| GitHub         | 44      | 1,239     | 24      | 915           | 71        | 1,307     |
+| Vercel         | 26      | 525       | 3       | 15            | 411       | 554       |
+| Linear         | 33      | 471       | 13      | 16            | 0         | 517       |
+| Cloudflare     | 52      | 4,093     | 14      | 2,355         | 497       | 4,159     |
+| Google         | 48      | 157       | 0       | 28            | 0         | 205       |
+| Discord        | 20      | 230       | 0       | 78            | 23        | 250       |
+| Clerk          | 0       | 259       | 12      | 259           | 0         | 271       |
+| T3 Code        | 0       | 101       | 3       | 36            | 0         | 104       |
+| Graphite       | 10      | 46        | 1       | 0             | 0         | 57        |
+| Home Assistant | 15      | 603       | 30      | 0             | 0         | 648       |
+| Beszel         | 16      | 45        | 3       | 0             | 0         | 64        |
+| Uptime Kuma    | 22      | 71        | 10      | 0             | 0         | 103       |
+| UniFi          | 80      | 210       | 0       | 0             | 0         | 290       |
+| UniFi Protect  | 32      | 74        | 1       | 0             | 0         | 107       |
+| Sonos          | 46      | 160       | 1       | 0             | 0         | 207       |
+| Spotify        | 28      | 27        | 0       | 3             | 0         | 55        |
+| Text to speech | 1       | 3         | 0       | 0             | 0         | 4         |
+| **Together**   | **473** | **8,314** | **115** | **3,705**     | **1,002** | **8,902** |
 
-- **Have:** a tool of ours does this today. `ours` says which one.
+- **Have:** a tool of ours does this today. `ours` says which one. These are calls and not tools: one of our tools can use several.
 - **New:** no tool does it yet. That includes what the pages above call "Better not": Mike wants those too, turned off for every agent.
-- **Never:** it doesn't exist on purpose. Only what signs somebody in as him, changes how he signs in, or changes what Agent Tools itself may do. `why` says which.
+- **Never:** it doesn't exist on purpose. Only what signs somebody in as him, changes how he signs in, hands out a key, or changes what Agent Tools and the workers may do. `why` says which. For Clerk it's the 12 calls that exist in neither half in the draft on `clerk-wider` (`aa41cdd6`), which isn't agreed yet. 22 more are marked as only for test users, and no change works on his own user.
 - **Needs a right:** part of "New". He hasn't given that right, or the service doesn't open the call to an app like ours. `needs` says what's missing.
 - **Not clear:** part of "New" too. The service doesn't say which right it takes, so only a try shows it.
 
-**Titles, columns and careful words come from one rule,** and nobody read all of them. What isn't clearly a read is under Writes. `byHand` marks what [a task text](next-tasks.md) makes by hand. `old` marks what the service itself calls outdated.
+`why`, `area` and the titles speak to him, because he reads them on a page.
+
+**Titles, columns and careful words come from one rule,** and nobody read all of them. What isn't clearly a read is under Writes. `byHand` marks what [a task text](next-tasks.md) makes by hand. `old` marks what the service itself calls outdated. For the seven services without a description, a script took the calls from their source or their docs. Most of those titles are written by hand.
+
+**What the list leaves out:**
+
+- **Home Assistant's 1,160 actions,** such as "turn on a light". One tool of ours can call each of them, so they'd be the same tool again and again. Also 34 addresses that its code only builds while it runs.
+- **Text to speech:** the 39 options of its program are settings of one tool and not tools.
+- **UniFi and UniFi Protect:** 26 calls that others found in their apps, because a tool of ours does the same already. The others are in, marked as not documented.
 
 ## When
 
