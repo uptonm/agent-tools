@@ -52,7 +52,8 @@ export interface Left {
  * owner's yes was compared with, and nothing is read again for them. Then
  * what's ours, with the owner's answer to an earlier try. A worker's own words
  * come last, under a line that says whose they are: whatever they claim, the
- * next worker can tell that it isn't the owner's.
+ * next worker can tell that it isn't the owner's. They can end in a new line,
+ * and a start refuses a text that does, so the end is trimmed.
  */
 export function textFor(
   { identifier, title, description }: PlanIssue,
@@ -91,5 +92,6 @@ export function textFor(
     left?.report && `Its last report:\n${left.report}`,
   ]
     .filter(Boolean)
-    .join("\n\n");
+    .join("\n\n")
+    .trim();
 }

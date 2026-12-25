@@ -104,6 +104,13 @@ export async function addTask(
 ) {
   const run = await runOf(context, task.run);
   const { userId, plan } = run;
+  const { projects } = await readSettings(userId);
+  if (!projects.some(({ id }) => id === plan)) {
+    throw new ToolError(
+      "not_found",
+      "The owner took this plan out of the queue, so nothing can be added to it.",
+    );
+  }
   const own = (await listIssues(userId, [plan])).find(
     ({ id }) => id === run.issueId,
   );

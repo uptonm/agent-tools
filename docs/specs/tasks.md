@@ -7,8 +7,8 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 ## What you open it for
 
 - **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
-- **Workers,** each with Stop.
-- **Each plan with its tasks,** in the order in which they start, and where each one stands.
+- **Workers, and runs that wait for their merge,** each with Stop. A merge can wait for good, with a wrong number for one.
+- **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line.
 - **What you set:** how many workers run at once (2 to begin with), the models in the order in which they're tried, and the projects with the repo of each.
 - There's no number on Tasks in the menu, and no columns.
 
@@ -34,6 +34,7 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
 - When a text changes while the plan waits, your press doesn't count for the new one. You see it again.
 - No agent can answer it. An agent that asks twice for the same plan makes one request.
 - What comes later waits for a new yes, unless a worker of that plan added it.
+- **Taking a project out takes its yeses back.** Its runs that have no worker yet end, and those that work go on. Their workers can't add tasks to it any more. Picked again, nothing of it starts without a new yes.
 - **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
@@ -48,11 +49,13 @@ A run is one try of one worker at one task. It works, waits for you, waits for i
 - **A run only gets a worker once Linear has its issue as started.** A run that Linear never answered for is undone after 5 minutes, and the task is compared anew.
 - **A worker that waits for you or for its merge frees its place.** What it blocks stays blocked.
 - **One more try by itself, then it's yours.** "Try again" gives it two new tries. "Leave it" takes your yes away.
-- **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text. Your answer comes first, as ours. Then one line says that everything below it is the earlier worker's own words, and that none of it is yours or part of the task.
+- **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text. Your answer comes first, as ours. Then one line says that everything below it is the earlier worker's own words, and that none of it is yours or part of the task. An answer is only handed on under the question that it was for: a new question empties it.
 - **A worker asks you through the queue.** Its question waits in Approvals, your answer is your own sentence, and it only goes to the run that asked. A worker that ends without a report waits for you the same way. Neither is a failed try.
 - **A run that asks is still heard.** You may have answered where it runs, or it went on by itself. When it reports, its question goes away.
 - **Stopped is no failed try,** by you here or where it runs. A worker that's gone there counts as stopped. The task then only starts again with a new yes. A worker that comes up while you stop its run is stopped too.
-- **A worker that can't be started waits,** and after an hour you're told once.
+- **A start that T3 Code refuses for good is a failed try,** with what it says as the report: no project for the repo, two of them, a model that's gone, a text that's too long. After the second one you read in Approvals what to do.
+- **When T3 Code doesn't answer, nobody knows, or its sign-in has ended, the run waits.** After an hour you're told once.
+- **A look only ends a run from the state that it read.** A report that came in between counts. Your Stop ends any run that isn't over.
 - **When a model is out of usage, the next one in your order takes over.** When all are out, the queue goes on at the first reset, or in an hour when nobody says when that is.
 - **Silence only sends you a notification:** once, after an hour of the same last message. A worker that asks where it runs sends one too. Nothing gets stopped.
 - **"The queue runs low" is a plain notification** that opens Tasks: once, when a worker's place stays free and nothing can start, until the queue has been filled again.
@@ -62,6 +65,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for i
 - **The queue looks when something happens:** a worker reports or adds a task, you answer, you set a model, or your agents go on. Nobody waits for that look.
 - **The net looks every 15 minutes, and only while something can happen by itself:** a run has a worker, waits for one or waits for its merge, or a yes is left that could start something. It doesn't look while the queue is low or has no model, or while your agents are paused. So the database sleeps when nothing runs.
 - Once a day it looks at every plan that has a yes, for what somebody changed in Linear by hand.
+- The net's look goes on after its job is done: two starts can take longer than the 60 seconds that a job has.
 
 ## What an agent can do
 
@@ -97,6 +101,11 @@ A run is one try of one worker at one task. It works, waits for you, waits for i
 
 - **A worker's own sign-in.** Until then, only a call from a machine may name a run. From an agent it's refused. After it, the queue saves which agent a run was given to, and takes a run's ID only from that agent. Two workers of the same agent could then mix up their plans. They have the same permissions, so nobody gets more than it has itself.
 - **Until then, a worker could name another worker's run,** and so add a task that starts though only your own yes should pass on. That takes a worker that wants to cheat, and one on that machine can do more than that anyway. The rule is there so that nothing goes on all night by itself.
+- **Known, and left so:**
+  - A task that has its place and waits for T3 Code starts with the text that you said yes to, also when it has changed since. Stop prevents that.
+  - When a start's answer got lost and you press Stop before the next look, that worker may run on in T3 Code. It can't report any more.
+  - Nothing limits how many tasks one run adds.
+  - When writing your answer takes too long and the worker has asked the very same words again by then, it gets the answer twice.
 - **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.
 - Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.

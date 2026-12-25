@@ -2,26 +2,29 @@ import { ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
   approvals,
+  failedTries,
   findRun,
   listRuns,
   type Picked,
   readSettings,
   saveSettings,
   takeBack,
+  takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { end } from "./runs";
+import { end, MOST_TRIES, OPEN } from "./runs";
 import { couldStart, isBlocked, isTooLong, versionOf } from "./text";
 
 /**
  * Where a task stands. The first four are of its run: `starts` has its place
  * and no worker yet, `asks` waits for the owner's answer, and `merging` for
  * its pull request. `no yes` could start, and waits for the owner's yes to the
- * text that it has now. `too long` can't get one: its text is longer than the
- * owner's page shows. `not ready` isn't the queue's: it's an idea, somebody
- * has it, or Linear doesn't have it as ready.
+ * text that it has now. `failed twice` waits for them too: try again, or
+ * leave it. `too long` can't get a yes: its text is longer than the owner's
+ * page shows. `not ready` isn't the queue's: it's an idea, somebody has it,
+ * or Linear doesn't have it as ready.
  */
 export type Standing =
   | "starts"
@@ -31,6 +34,7 @@ export type Standing =
   | "in line"
   | "blocked"
   | "no yes"
+  | "failed twice"
   | "too long"
   | "not ready";
 
@@ -55,10 +59,11 @@ export interface PlanLine extends Picked {
 export async function plansOf(userId: string): Promise<PlanLine[]> {
   const { projects } = await readSettings(userId);
   const ids = projects.map(({ id }) => id);
-  const [issues, yeses, runs] = await Promise.all([
+  const [issues, yeses, runs, failed] = await Promise.all([
     listIssues(userId, ids),
     approvals(userId),
     listRuns(userId, new Date()),
+    failedTries(userId),
   ]);
   const running = new Map(runs.map(({ issueId, state }) => [issueId, state]));
   const standingOf = (issue: (typeof issues)[number]): Standing => {
@@ -70,6 +75,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     if (isTooLong(issue)) return "too long";
     if (!couldStart(issue)) return "not ready";
     if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
+    if ((failed.get(issue.id) ?? 0) >= MOST_TRIES) return "failed twice";
     return isBlocked(issue) ? "blocked" : "in line";
   };
   return projects.map((picked) => ({
@@ -105,7 +111,7 @@ export const plansForAgents = async (userId: string) =>
 export interface RunLine {
   readonly id: string;
   readonly task: string;
-  readonly state: "starts" | "works" | "asks";
+  readonly state: "starts" | "works" | "asks" | "merging";
   readonly model: string;
   readonly since: Date;
 }
@@ -125,9 +131,9 @@ export async function overview(userId: string) {
   const stoppable = runs.flatMap((run): RunLine[] => {
     const { id, task, model, createdAt: since } = run;
     const state = run.state === "waits" ? "starts" : run.state;
-    return state === "starts" || state === "works" || state === "asks"
-      ? [{ id, task, state, model, since }]
-      : [];
+    return state === "done" || state === "failed" || state === "stopped"
+      ? []
+      : [{ id, task, state, model, since }];
   });
   return { settings, isPaused, plans, models, projects, runs: stoppable };
 }
@@ -144,7 +150,7 @@ export async function stopRun(userId: string, id: string): Promise<void> {
   // When this fails, nobody knows. The next look sees whether it still runs.
   if (run.workerRun) await workersOf(userId).stop(run.workerRun);
   await takeBack(userId, run.issueId);
-  await end(run, "stopped", new Date());
+  await end(run, "stopped", new Date(), {}, OPEN);
 }
 
 const REPO =
@@ -174,11 +180,19 @@ export const set = {
     await saveSettings(userId, { projects: [...others, picked] });
   },
 
+  /** Picked again, nothing of it starts without a new yes. Its runs that have no worker yet end here, and those that work go on. */
   async unpick(userId: string, id: string) {
     const { projects } = await readSettings(userId);
     await saveSettings(userId, {
       projects: projects.filter((picked) => picked.id !== id),
     });
+    await takeBackPlan(userId, id);
+    const now = new Date();
+    for (const run of await listRuns(userId, now)) {
+      if (run.plan === id && run.state === "waits") {
+        await end(run, "stopped", now);
+      }
+    }
   },
 
   /** Puts a model last in the order, or takes it out. */

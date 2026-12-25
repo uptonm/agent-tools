@@ -1,5 +1,6 @@
 import {
   changeRun,
+  findRun,
   type Run,
   type RunChange,
   type RunState,
@@ -23,30 +24,37 @@ export const TASKS = "/tasks";
 export const OPEN: readonly RunState[] = ["waits", "works", "asks", "merging"];
 
 /**
- * Ends a run. Linear hears of it first: a look that breaks off after that
+ * Ends a run, and only from the state that it was read in: a report that came
+ * in since then counts, and this doesn't. Only the owner's stop ends any run
+ * that isn't over. Linear hears of it first: a look that breaks off after that
  * does it again, and an issue that's already where it goes stays there.
  * `stopped` is no failed try.
  */
 export async function end(
-  run: Run,
+  run: Pick<Run, "userId" | "id" | "issueId" | "state">,
   state: "done" | "failed" | "stopped",
   now: Date,
   more: RunChange = {},
+  from: readonly RunState[] = [run.state],
 ): Promise<void> {
+  const { userId, id, issueId } = run;
+  const still = await findRun(userId, id);
+  if (!still || !from.includes(still.state)) return;
   const move = state === "done" ? complete : putBack;
-  await move(run.userId, run.issueId);
+  await move(userId, issueId);
+  const ended = await changeRun(run, from, { ...more, state, endedAt: now });
   // A task that's done needs no yes any more.
-  if (state === "done") await takeBack(run.userId, run.issueId);
-  await changeRun(run, OPEN, { ...more, state, endedAt: now });
+  if (ended && state === "done") await takeBack(userId, issueId);
 }
 
 /**
  * A worker waits for the owner: it asked, or it ended without a report. Its
  * place is free, and the task is no failed try. The words are the worker's.
+ * An answer to an earlier question goes: it was never one to this.
  */
 export async function needsOwner(run: Run, words: string): Promise<void> {
   const { userId, id, task } = run;
-  const asks = { state: "asks", question: words } as const;
+  const asks = { state: "asks", question: words, answer: null } as const;
   if (!(await changeRun(run, ["works", "asks"], asks))) return;
   await ask(userId, {
     ...{ kind: RUN_ASKS, about: id },

@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import type { Setting, ToolResult } from "@agent-tools/internal";
+import {
+  type Setting,
+  ToolError,
+  type ToolResult,
+} from "@agent-tools/internal";
 import type { Pool } from "pg";
 import { type Change, NOTHING } from "../apps/mcp/access/permissions";
 import type { PlanToStart, RunWords } from "../apps/mcp/queue/kinds";
@@ -836,6 +840,12 @@ test("one more try by itself, then the task is the owner's", async () => {
   expect(pretend.state.runs.size).toBe(2);
   const [asked] = await waiting(FAILED_TWICE);
   expect(await waiting(FAILED_TWICE)).toHaveLength(1);
+  // On the page and for an agent it stands as the owner's, and not as in line.
+  const standing = { task: gate.identifier, is: "failed twice" };
+  expect((await app.plansOf(OWNER))[0]?.tasks).toContainEqual(
+    expect.objectContaining(standing),
+  );
+  expect(JSON.stringify(ok(await asMuse(LIST)))).toContain('"failed twice"');
   const { shown } = await decisionOf(asked?.id);
   expect(shown.title).toBe(`${gate.identifier} failed twice`);
   expect((shown.details as RunWords).tries).toEqual([
@@ -864,15 +874,20 @@ test("a worker that failed where it runs is a failed try, and one that somebody 
   const [gate, fence] = [issue("Fix the gate"), issue("Paint the fence")];
   expect(await startPlan()).toBe("done");
   const [failing, stopped] = [await runOf(gate), await runOf(fence)];
+  // Its last words end in a new line, as a worker's can.
   pretend.set(failing.workerRun ?? "", {
-    ...{ state: "failed", lastMessage: "It broke." },
+    ...{ state: "failed", lastMessage: "It broke.\n" },
   });
   pretend.set(stopped.workerRun ?? "", { state: "stopped" });
   await look();
   // The failed one gets its second try in the same look. The stopped one waits for a new yes.
   expect(await statesOf()).toEqual(["failed", "stopped", "works"]);
   expect(await runOf(gate)).toMatchObject({ attempt: 2 });
-  expect((await runs())[0]?.report).toBe("It broke.");
+  expect((await runs())[0]?.report).toBe("It broke.\n");
+  // The next worker's text doesn't: a start refuses one that ends in a space.
+  expect((await runOf(gate)).text.endsWith("Its last report:\nIt broke.")).toBe(
+    true,
+  );
   expect(stateOf(fence)).toBe("unstarted");
   expect((await app.approvals(OWNER)).has(fence.id)).toBe(false);
   // A run that the runner doesn't know any more counts as stopped too.
@@ -975,7 +990,11 @@ test("the net only looks while something can happen by itself", async () => {
   if (open) open.state = "MERGED";
   // The job looks for every owner, and what fails for one never throws.
   during = { PlanIssues: () => new Response("", { status: 500 }) };
+  // The job is done at once: its look can take longer than a job has, so it goes on after it.
   await app.queueJob.run(now);
+  expect(later).toHaveLength(1);
+  expect(await statesOf()).toEqual(["merging"]);
+  await settle();
   during = {};
   expect([await statesOf(), await due()]).toEqual([["done"], null]);
   // A yes to a task that's blocked: the queue is low, and the net doesn't look.
@@ -998,6 +1017,7 @@ test("the net only looks while something can happen by itself", async () => {
   if (blocker) blocker.issue.state = { type: "completed" };
   expect(await due()).toBeNull();
   await app.dailyLook.run(now);
+  await settle();
   expect(jobs()).toContain(after.identifier);
   expect([await due(), await rests()]).toEqual([now, true]);
   // Without a model nothing can start either, until the owner sets one.
@@ -1244,4 +1264,209 @@ test("a worker that can't be started for an hour: the owner hears it once", asyn
   pretend.state.losesAnswers = false;
   await look(2 * HOUR);
   expect(await runOf(gate)).toMatchObject({ state: "works", toldAt: null });
+});
+
+test("an answer is only handed on under the question that it was for", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(gate);
+  const report = await machine();
+  const asks = { run, is: "question", words: "May I delete the old tests?" };
+  ok(await report(REPORT, asks));
+  const [asked] = await waiting(RUN_ASKS);
+  expect(await say(asked?.id, "no", "Yes, do that.")).toBe("done");
+  // It asks something else, and the owner stops it instead of answering.
+  ok(await report(REPORT, { ...asks, words: "May I force-push to main?" }));
+  expect((await runOf(gate)).answer).toBeUndefined();
+  await app.stopRun(OWNER, run);
+  expect(await startPlan()).toBe("done");
+  const { text } = await runOf(gate);
+  expect(text).toContain("It asked:\nMay I force-push to main?");
+  expect(text).not.toContain("Yes, do that.");
+  expect(text).not.toContain("the owner answered");
+});
+
+test("an answer only counts for the question that the owner saw, and none is written while the agents are paused", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  const report = await machine();
+  const asks = { run: run.id, is: "question", words: "Blue or green?" };
+  ok(await report(REPORT, asks));
+  const [asked] = await waiting(RUN_ASKS);
+  const before = await decisionOf(asked?.id);
+  ok(await report(REPORT, { ...asks, words: "May I take the fence down?" }));
+  // The owner's press was for the first question.
+  const press = { userId: OWNER, id: asked?.id ?? "", about: run.id };
+  const first = { ...press, version: before.shown.version };
+  await expect(app.runAsks.no?.(first, "Blue.")).rejects.toThrow(
+    "has changed since",
+  );
+  const { shown } = await decisionOf(asked?.id);
+  const second = { ...press, version: shown.version };
+  await app.pauseAgents(OWNER);
+  await expect(app.runAsks.no?.(second, "No.")).rejects.toThrow(
+    "Your agents are paused",
+  );
+  const written = () => pretend.state.runs.get(run.workerRun ?? "")?.written;
+  expect(written()).toEqual([]);
+  expect(await runOf(gate)).toMatchObject({ state: "asks" });
+  expect((await runOf(gate)).answer).toBeUndefined();
+  await app.resumeAgents(OWNER);
+  await app.runAsks.no?.(second, "No.");
+  await settle();
+  expect(written()).toEqual([`The owner answered:\n\nNo.\n\n${NEVER_MAIN}`]);
+});
+
+test("a plan that's taken out keeps no yes, ends its runs without a worker, and takes no new tasks", async () => {
+  const [gate, fence, yard] = [
+    issue("Fix the gate"),
+    issue("Paint the fence"),
+    issue("Sweep the yard"),
+  ];
+  // The first has a worker, the second has its place and no worker yet, the third is in line.
+  pretend.state.losesAnswers = true;
+  expect(await startPlan()).toBe("done");
+  pretend.state.losesAnswers = false;
+  await app.saveSettings(OWNER, { workers: 1 });
+  await look();
+  expect(await statesOf()).toEqual(["works", "waits"]);
+  await app.set.unpick(OWNER, launch.id);
+  expect((await app.approvals(OWNER)).size).toBe(0);
+  expect(await statesOf()).toEqual(["works", "stopped"]);
+  expect([gate, fence, yard].map(stateOf)).toEqual([
+    ...["started", "unstarted"],
+    "unstarted",
+  ]);
+  // The worker that goes on can't add to a plan that's out, and may still finish.
+  const call = await machine();
+  const { id: run } = await runOf(gate);
+  const more = { run, title: "Oil the hinge", description: "More." };
+  expect(errorOf(await call(ADD, more))).toBe("not_found");
+  expect(issues.some(({ title }) => title === "Oil the hinge")).toBe(false);
+  ok(await call(REPORT, { run, is: "done", words: "Done." }));
+  // Picked again, nothing of it starts without a new yes.
+  await app.saveSettings(OWNER, { projects: [PICKED], workers: 2 });
+  await look();
+  expect(await statesOf()).toEqual(["done", "stopped"]);
+  expect(await app.waitingIn(OWNER, launch)).toHaveLength(2);
+});
+
+test("a worker whose own task left the plan can't add to it", async () => {
+  const gate = issue("Fix the gate");
+  const other = { id: twin.id, name: "Twin", repo: IN_REPO };
+  await app.saveSettings(OWNER, { projects: [PICKED, other] });
+  expect(await startPlan()).toBe("done");
+  gate.project = twin;
+  const call = await machine();
+  const { id: run } = await runOf(gate);
+  const more = { run, title: "Oil the hinge", description: "More." };
+  expect(errorOf(await call(ADD, more))).toBe("not_found");
+  expect(issues.some(({ title }) => title === "Oil the hinge")).toBe(false);
+});
+
+test("a start that's refused for good is a failed try, and after the second the owner reads why", async () => {
+  const gate = issue("Fix the gate");
+  const NO =
+    "T3 Code has no project for this repo, so nothing was started. Add it there first.";
+  const { start } = pretend.workers;
+  let refusal: Error | undefined = new ToolError("not_found", NO);
+  Object.assign(pretend.workers, {
+    async start(job: Parameters<typeof start>[0]) {
+      if (refusal) throw refusal;
+      return start(job);
+    },
+  });
+  expect(await startPlan()).toBe("done");
+  await look();
+  await look();
+  expect(await statesOf()).toEqual(["failed", "failed"]);
+  expect(stateOf(gate)).toBe("unstarted");
+  const [asked] = await waiting(FAILED_TWICE);
+  const { shown } = await decisionOf(asked?.id);
+  expect((shown.details as RunWords).tries).toEqual([
+    { model: "big", words: NO },
+    { model: "big", words: NO },
+  ]);
+  // When it doesn't answer or the sign-in has ended, nobody knows: the run keeps its place and waits.
+  refusal = new ToolError("unauthorized", "The sign-in at T3 Code has ended.");
+  expect(await say(asked?.id, "yes")).toBe("done");
+  await look();
+  expect(await statesOf()).toEqual(["failed", "failed", "waits"]);
+  refusal = undefined;
+  await look();
+  expect((await runOf(gate)).state).toBe("works");
+});
+
+test("a run that waits for its merge can be stopped", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(gate);
+  const report = await machine();
+  // A number that GitHub doesn't have: it would wait for good.
+  const said = { run, is: "done", words: "Done.", pullRequest: pull(987654) };
+  ok(await report(REPORT, said));
+  await look(3 * 24 * HOUR);
+  expect((await app.overview(OWNER)).runs).toMatchObject([
+    { id: run, task: gate.identifier, state: "merging" },
+  ]);
+  await app.stopRun(OWNER, run);
+  expect(await statesOf()).toEqual(["stopped"]);
+  expect(stateOf(gate)).toBe("unstarted");
+  expect((await app.approvals(OWNER)).has(gate.id)).toBe(false);
+});
+
+test("a look only ends a run from the state that it read: a report that came in between counts", async () => {
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const { id: run } = await runOf(gate);
+  const report = await machine();
+  const { look: lookThere } = pretend.workers;
+  let meanwhile: (() => Promise<unknown>) | undefined = () =>
+    report(REPORT, { run, is: "done", words: "Done.", pullRequest: pull(4) });
+  Object.assign(pretend.workers, {
+    async look(id: string) {
+      const now = meanwhile;
+      meanwhile = undefined;
+      // The worker reports, and then it's gone where it ran.
+      await now?.();
+      return { ...(await lookThere(id)), state: now ? "gone" : "works" };
+    },
+  });
+  await look();
+  expect(meanwhile).toBeUndefined();
+  expect(await runOf(gate)).toMatchObject({
+    ...{ state: "merging", report: "Done.", endedAt: null },
+  });
+  expect(stateOf(gate)).toBe("started");
+});
+
+test("another owner's yeses, runs and words stay theirs", async () => {
+  const OTHER = "user_somebody_else";
+  const gate = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const run = await runOf(gate);
+  expect((await app.approvals(OTHER)).size).toBe(0);
+  expect(await app.listRuns(OTHER, new Date(0))).toEqual([]);
+  expect(await app.endedRuns(OTHER, gate.id)).toEqual([]);
+  // Words that are moved into another owner's row don't open there.
+  await database.query("update runs set user_id = $1 where id = $2", [
+    ...[OTHER, run.id],
+  ]);
+  await expect(app.findRun(OTHER, run.id)).rejects.toThrow();
+});
+
+test("an issue that somebody started in Linear meanwhile isn't taken", async () => {
+  const gate = issue("Fix the gate");
+  // Between the queue's read and its move, somebody starts it by hand.
+  during = {
+    TaskState() {
+      gate.state = states[2] ?? todo;
+    },
+  };
+  expect(await startPlan()).toBe("done");
+  during = {};
+  expect(await runs()).toEqual([]);
+  expect(pretend.state.runs.size).toBe(0);
+  expect(stateOf(gate)).toBe("started");
 });

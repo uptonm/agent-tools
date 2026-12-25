@@ -56,6 +56,7 @@ const STANDS: Record<Standing, string> = {
   "in line": "In line",
   blocked: "Waits for",
   "no yes": "Waits for your yes",
+  "failed twice": "Failed twice. Try again or leave it, in Approvals",
   "too long": "Too long to show you, so it can't start. Shorten it in Linear",
   "not ready": "Not ready in Linear",
 };
@@ -68,6 +69,7 @@ const ICONS: Record<Standing, ReactNode> = {
   "in line": <StatusIcon status="todo" label="In line" />,
   blocked: <StatusIcon status="todo" label="Waits" />,
   "no yes": <Icon name="user" size={16} color="var(--accent)" />,
+  "failed twice": <Icon name="user" size={16} color="var(--accent)" />,
   "too long": <StatusIcon status="backlog" label="Too long" />,
   "not ready": <StatusIcon status="backlog" label="Not ready" />,
 };
@@ -120,8 +122,10 @@ function FirstLine({ overview }: { overview: Overview }) {
   const { settings, isPaused, plans = [], runs } = overview;
   const tasks = plans.flatMap(({ tasks }) => tasks);
   const of = (is: Standing) => tasks.filter((task) => task.is === is).length;
-  const working = runs.filter(({ state }) => state !== "asks").length;
-  const yours = of("asks") + of("no yes");
+  const working = runs.filter(
+    ({ state }) => state === "starts" || state === "works",
+  ).length;
+  const yours = of("asks") + of("no yes") + of("failed twice");
   const [tone, icon, title] = isPaused
     ? ([
         "warning",
@@ -148,7 +152,7 @@ function FirstLine({ overview }: { overview: Overview }) {
           merge
         </p>
       </div>
-      {of("asks") > 0 && (
+      {of("asks") + of("failed twice") > 0 && (
         <Button href="/approvals" variant="primary">
           Open Approvals
         </Button>

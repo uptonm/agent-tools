@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ToolError } from "@agent-tools/internal";
 import { waitUntil } from "@vercel/functions";
 import { daily } from "../clock/daily";
 import type { Job } from "../clock/job";
@@ -36,6 +37,8 @@ import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
 const HOUR_MS = 3_600_000;
 /** Longer than any look lasts. */
 const LOOK_MS = 300_000;
+/** With these, whatever runs the workers said a clear no, and says the same next time. Anything else may pass. */
+const CLEAR_NO = ["invalid_input", "not_found", "ambiguous", "not_allowed"];
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -54,8 +57,8 @@ async function mayStart(run: Pick<Run, "userId" | "id">): Promise<boolean> {
  * second worker. The text is the one in our own row, and nobody else's.
  */
 async function send(
-  run: Pick<Run, "userId" | "id" | "task" | "text" | "model"> &
-    Pick<Run, "startedAt" | "toldAt">,
+  run: Pick<Run, "userId" | "id" | "issueId" | "task" | "text" | "model"> &
+    Pick<Run, "state" | "startedAt" | "toldAt">,
   repo: string | undefined,
   now: Date,
 ): Promise<void> {
@@ -64,6 +67,11 @@ async function send(
   const workers = workersOf(userId);
   const job = { requestId, text, model, repo };
   const workerRun = await workers.start(job).catch(async (error) => {
+    // A clear no is a failed try with what it says as the report, so after the second one the owner reads what to do.
+    if (error instanceof ToolError && CLEAR_NO.includes(error.code)) {
+      await end(run, "failed", now, { report: error.message });
+      return undefined;
+    }
     const since = run.startedAt?.getTime() ?? now.getTime();
     if (!run.toldAt && now.getTime() - since >= HOUR_MS) {
       await changeRun(run, ["waits"], { toldAt: now });
@@ -75,6 +83,7 @@ async function send(
     }
     throw error;
   });
+  if (workerRun === undefined) return;
   const works = { state: "works", workerRun, heardAt: now, toldAt: null };
   if (await changeRun(run, ["waits"], works as RunChange)) return;
   // The owner stopped it while it started: then this worker is nobody's. After
@@ -198,9 +207,9 @@ async function begin(
     return false;
   }
   // It has its place, and the next look sends it again.
-  await send({ ...run, startedAt: now, toldAt: null }, picked.repo, now).catch(
-    (error) =>
-      console.error(`The queue couldn't start a worker: ${codeOf(error)}`),
+  const saved = { ...run, startedAt: now, toldAt: null };
+  await send({ ...saved, state: "waits" }, picked.repo, now).catch((error) =>
+    console.error(`The queue couldn't start a worker: ${codeOf(error)}`),
   );
   return true;
 }
@@ -302,16 +311,20 @@ async function lookAtAll(owners: readonly string[], now: Date): Promise<void> {
   }
 }
 
-/** The net, every 15 minutes while a run has or waits for a worker or a merge, or a yes is left that could start something. */
+/**
+ * The net, every 15 minutes while a run has or waits for a worker or a merge,
+ * or a yes is left that could start something. Two starts can take longer
+ * than a job has, so the look goes on after the job is done.
+ */
 export const queueJob: Job = {
   name: "queue",
   due: async (now) => ((await ownersDue()).length > 0 ? now : null),
-  run: async (now) => lookAtAll(await ownersDue(), now),
+  run: async (now) => waitUntil(lookAtAll(await ownersDue(), now)),
 };
 
 /** Once a day, for what somebody changed in Linear by hand while the queue was low or paused. */
 export const dailyLook = daily("queue-daily", async () =>
-  lookAtAll(await ownersWithAYes(true), new Date()),
+  waitUntil(lookAtAll(await ownersWithAYes(true), new Date())),
 );
 
 /**

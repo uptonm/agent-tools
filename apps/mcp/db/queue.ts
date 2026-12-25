@@ -88,6 +88,35 @@ export async function approve(
     });
 }
 
+/** Takes every yes of a plan back: the owner took it out of the queue. */
+export async function takeBackPlan(userId: string, plan: string) {
+  await db()
+    .delete(tasks)
+    .where(and(eq(tasks.userId, userId), eq(tasks.plan, plan)));
+}
+
+/** How many tries of each task failed since its yes, by Linear's ID of the issue. */
+export async function failedTries(
+  userId: string,
+): Promise<Map<string, number>> {
+  const rows = await db()
+    .select({ issueId: runs.issueId, count: sql<number>`count(*)::int` })
+    .from(runs)
+    .innerJoin(
+      tasks,
+      and(eq(tasks.userId, runs.userId), eq(tasks.issueId, runs.issueId)),
+    )
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.state, "failed"),
+        gt(runs.endedAt, tasks.approvedAt),
+      ),
+    )
+    .groupBy(runs.issueId);
+  return new Map(rows.map(({ issueId, count }) => [issueId, count]));
+}
+
 /** Takes a yes back: the task is done, or it starts only with the next yes. */
 export async function takeBack(userId: string, issueId: string): Promise<void> {
   await db()
@@ -249,10 +278,10 @@ export async function modelsOut(
   return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
 }
 
-/** What changes in a run. Its words are sealed here. */
+/** What changes in a run. Its words are sealed here, and null empties them. */
 export type RunChange = Partial<
   Omit<Row, "id" | "userId" | (typeof WORDS)[Words]>
-> & { readonly [What in Exclude<Words, "text">]?: string };
+> & { readonly [What in Exclude<Words, "text">]?: string | null };
 
 /**
  * Changes a run that's still in one of these states, in one step. False, and
@@ -270,7 +299,9 @@ export async function changeRun(
         : [
             [
               WORDS[what as Words],
-              seal(key(), labelOf(userId, id, what as Words), words),
+              words === null
+                ? null
+                : seal(key(), labelOf(userId, id, what as Words), words),
             ],
           ],
   );

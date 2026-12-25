@@ -124,7 +124,8 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       saidNo: "You didn't start it",
       why: {
         title: "Not yet?",
-        about: "Nothing starts. Its tasks wait until somebody asks again.",
+        about:
+          "These tasks wait until somebody asks again. Tasks of this plan that have your yes already go on.",
       },
     },
     theirs: "the project's name",
@@ -139,7 +140,8 @@ export const decisionViews: Readonly<Record<string, DecisionView>> = {
       saidNo: "You answered",
       why: {
         title: "Your answer",
-        about: "Only this worker gets it, and then goes on.",
+        about:
+          "This worker gets it and goes on. If the task is tried again, its next worker gets it too.",
       },
     },
     Details: RunDetails,
