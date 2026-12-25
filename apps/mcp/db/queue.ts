@@ -98,16 +98,20 @@ export async function approvals(
   return new Map(rows.map((row) => [row.issueId, row]));
 }
 
+/** The text that a yes is for. */
+type Text = Pick<Approved, "issueId" | "version" | "plan">;
+
 /** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
   userId: string,
-  texts: readonly Pick<Approved, "issueId" | "version" | "plan">[],
+  texts: readonly Text[],
   approvedAt: Date,
   addedByRunId: string | null = null,
+  within: Pick<ReturnType<typeof db>, "insert"> = db(),
 ): Promise<void> {
   if (texts.length === 0) return;
   const said = { approvedAt, addedByRunId };
-  await db()
+  await within
     .insert(tasks)
     .values(texts.map((text) => ({ ...text, ...said, userId })))
     .onConflictDoUpdate({
@@ -118,6 +122,43 @@ export async function approve(
         plan: sql`excluded.plan`,
       },
     });
+}
+
+/**
+ * The owner's yes to a plan, in one step: a yes for each of these texts, and
+ * with `adds`, the project goes into the queue first. All of it or nothing.
+ * False, and nothing changes, when the queue isn't as the owner saw it any
+ * more: the project is in it with another repo, or they took it out.
+ */
+export async function startPlan(
+  userId: string,
+  { id, name, repo, adds }: Picked & { readonly adds: boolean },
+  texts: readonly Text[],
+  approvedAt: Date,
+): Promise<boolean> {
+  const picked: Picked = { id, name, repo };
+  return db().transaction(async (transaction) => {
+    // So that there's a row to hold: of two presses at once, the second one sees what the first one did.
+    await transaction
+      .insert(queueSettings)
+      .values({ ...START, userId })
+      .onConflictDoNothing();
+    const [saved = START] = await transaction
+      .select()
+      .from(queueSettings)
+      .where(eq(queueSettings.userId, userId))
+      .for("update");
+    const inQueue = saved.projects.find((one) => one.id === id);
+    if (inQueue ? inQueue.repo !== repo : !adds) return false;
+    if (!inQueue) {
+      await transaction
+        .update(queueSettings)
+        .set({ projects: [...saved.projects, picked] })
+        .where(eq(queueSettings.userId, userId));
+    }
+    await approve(userId, texts, approvedAt, null, transaction);
+    return true;
+  });
 }
 
 /** Takes every yes of a plan back: the owner took it out of the queue. */

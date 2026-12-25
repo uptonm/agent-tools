@@ -54,9 +54,16 @@ export const ButtonWords = ({ text }: { text: string }) => (
  * be anything, "Approved by you" as well. So its weight shows where it starts and
  * ends, and an agent's Address always goes next to it.
  */
-export const Name = ({ text }: { text: string }) => (
-  <span className="own-name" dir="auto">
-    {lineOf(text)}
+export const Name = ({
+  text,
+  isWhole,
+}: {
+  text: string;
+  /** For where the owner decides by it: all of it, on as many lines as it takes. */
+  isWhole?: boolean;
+}) => (
+  <span className={isWhole ? "own-name whole" : "own-name"} dir="auto">
+    {isWhole ? markUp(text) : lineOf(text)}
   </span>
 );
 
