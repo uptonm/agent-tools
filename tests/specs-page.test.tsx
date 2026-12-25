@@ -758,6 +758,25 @@ test("a new spec can only be accepted", async () => {
   expect(await app.titleOf({ params })).toEqual({ title: "Free money" });
 });
 
+test("a new spec says when the owner approved the same text somewhere else", async () => {
+  const moved = "docs/specs/copies.md";
+  await push({ [BACKUPS]: null, [moved]: FIRST, "docs/specs/b.md": "B.\n" });
+  const same =
+    "It has the same text as|docs/specs/backups.md|, which you approved.";
+  expect(await seeSpec(moved)).toContain(same);
+  expect(await seeSpec("docs/specs/b.md")).not.toContain("the same text");
+  expect(buttonsOn(await specPage(moved))).toEqual(["Accept it"]);
+  // Not the one that they approved, nor one that nobody approved, nor in another repo.
+  expect(await seeSpec()).not.toContain("the same text");
+  await push({ "docs/specs/c.md": "B.\n" });
+  expect(await seeSpec("docs/specs/c.md")).not.toContain("the same text");
+  const other = fake.repos.add("octo/attic", { [moved]: FIRST });
+  await later();
+  await listPage();
+  expect(await seeSpec(moved, other)).toContain("|New in the repo|");
+  expect(await seeSpec(moved, other)).not.toContain("the same text");
+});
+
 test("a deleted spec shows what was approved, and is gone once that's accepted", async () => {
   await push({ [BACKUPS]: null }, { by: "dana-dev" });
   const html = await specPage();

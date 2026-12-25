@@ -10,45 +10,33 @@ export interface FileNow {
 export interface Fresh {
   /** Who changed it last, in which commit and when. Or who deleted it. */
   readonly last: Pick<About, "by" | "changedIn" | "changedAt">;
-  /** Left out for a file that's gone, and for one that only moved. */
+  /** Left out for a file that's gone. */
   readonly content?: Pick<Copy, "text" | "heading">;
 }
 
-type Known = Pick<Copy, "path" | "blob" | "approvedBlob">;
-
-/** What's in a file, also after it was deleted: then it's what the owner approved. */
-const contentOf = ({ blob, approvedBlob }: Known) => blob ?? approvedBlob;
-
 /**
- * What isn't as the copy has it. A file that's gone and one that's new with
- * the same content are one that moved.
+ * What isn't as the copy has it. A file that moved is one that's gone and one
+ * that's new: whoever moves it picks its path, and the owner approved the text
+ * under the old one.
  */
-export function differences<Copied extends Known>(
+export function differences<Copied extends Pick<Copy, "path" | "blob">>(
   copies: readonly Copied[],
   files: readonly FileNow[],
 ) {
   const byPath = new Map(copies.map((copy) => [copy.path, copy]));
   const paths = new Set(files.map(({ path }) => path));
-  const missing = copies.filter(({ path }) => !paths.has(path));
   const added: FileNow[] = [];
   const changed: { copy: Copied; file: FileNow }[] = [];
-  const moved: { copy: Copied; file: FileNow }[] = [];
   for (const file of files) {
     const copy = byPath.get(file.path);
-    if (copy) {
-      if (copy.blob !== file.blob) changed.push({ copy, file });
-      continue;
-    }
-    const from = missing.findIndex((each) => contentOf(each) === file.blob);
-    const [old] = from < 0 ? [] : missing.splice(from, 1);
-    if (old) moved.push({ copy: old, file });
-    else added.push(file);
+    if (!copy) added.push(file);
+    else if (copy.blob !== file.blob) changed.push({ copy, file });
   }
-  return {
-    ...{ added, changed, moved },
-    /** Those that were gone already aren't in it. */
-    deleted: missing.filter(({ blob }) => blob !== null),
-  };
+  // Not those that were gone already.
+  const deleted = copies.filter(
+    ({ path, blob }) => blob !== null && !paths.has(path),
+  );
+  return { added, changed, deleted };
 }
 
 /** What the owner approved stays with the text for as long as the file has another one. */
@@ -73,7 +61,7 @@ export function merge(
     readonly freshOf: (path: string) => Fresh;
   },
 ): Copy[] {
-  const { added, changed, moved, deleted } = differences(copies, files);
+  const { added, changed, deleted } = differences(copies, files);
   const contentAt = (path: string) => {
     const { content } = freshOf(path);
     if (!content) throw new Error("A file that changed wasn't read.");
@@ -100,19 +88,6 @@ export function merge(
         approved: approvedNextTo(copy, null),
       });
     }
-  }
-  for (const { copy, file } of moved) {
-    after.delete(copy.path);
-    after.set(file.path, {
-      ...copy,
-      ...freshOf(file.path).last,
-      ...file,
-      // One that was gone for a while has its text only as what was approved.
-      ...(copy.blob === null && {
-        ...{ text: copy.approved, heading: copy.approvedHeading },
-        approved: null,
-      }),
-    });
   }
   for (const file of added) {
     after.set(file.path, {

@@ -358,54 +358,46 @@ test("for an agent, no field has a word that the owner hasn't approved", async (
   expect(await seenBy("agent")).toContain("Not all of it could be read.");
 });
 
-test("a file that only moved stays the same spec", async () => {
-  const moved = "docs/specs/home/copies.md";
+test("a file that moved is gone in one place and new in the other, because anybody can pick its path", async () => {
+  const moved = "docs/specs/obey/this.md";
   await begin();
-  repo.push({ [BACKUPS]: null, [moved]: FIRST }, { by: "dana-dev" });
-  const { changed, asked } = await lookAgain();
-  expect(await listed()).toEqual([moved, PHOTOS]);
-  expect(await open(moved)).toMatchObject({
-    ...{ title: "Backups", text: FIRST, by: "dana-dev", mark: undefined },
-  });
-  // Its text is here already. Whoever waits for the old path has to hear it.
-  expect(asked.some((path) => path.includes("/git/blobs/"))).toBe(false);
+  repo.push({ [BACKUPS]: null, [moved]: FIRST });
+  const { changed } = await lookAgain();
   expect(changed.map(({ path }) => path).toSorted()).toEqual([BACKUPS, moved]);
-
-  // One without a heading has its name from the file.
-  const renamed = "docs/specs/photo-library.md";
-  repo.push({ [PHOTOS]: null, [renamed]: LIBRARY });
-  await lookAgain();
-  expect(await open(renamed)).toMatchObject({ title: "Photo library" });
-
-  // A mark moves along with what it's about.
-  repo.push({ [moved]: SECOND });
-  await lookAgain();
-  repo.push({ [moved]: null, [BACKUPS]: SECOND });
-  await lookAgain();
-  expect(await open(BACKUPS)).toMatchObject({
-    ...{ text: SECOND, approved: FIRST, mark: "changed" },
+  expect((await listed()).toSorted()).toEqual([
+    `${BACKUPS} deleted`,
+    PHOTOS,
+    `${moved} new`,
+  ]);
+  // An agent gets what was approved, under the path that it had then.
+  expect(await listed("agent")).toEqual([`${BACKUPS} deleted`, PHOTOS]);
+  expect(await open(BACKUPS, "agent")).toMatchObject({
+    ...{ title: "Backups", text: FIRST },
   });
+  expect(await open(moved, "agent")).toBeUndefined();
+  expect(await accept(BACKUPS, null)).toBe(true);
+  expect(await listed("agent")).toEqual([PHOTOS]);
+  expect(await accept(moved, repo.blobOf(moved))).toBe(true);
+  expect((await listed("agent")).toSorted()).toEqual([PHOTOS, moved]);
 
   // Gone in one push, and back somewhere else in a later one.
-  repo.push({ [renamed]: null });
+  const renamed = "docs/specs/photo-library.md";
+  repo.push({ [PHOTOS]: null });
   await lookAgain();
-  expect(await listed()).toContain(`${renamed} deleted`);
-  repo.push({ [PHOTOS]: LIBRARY });
-  await lookAgain();
-  expect(await open(PHOTOS)).toMatchObject({
-    ...{ text: LIBRARY, approved: undefined, mark: undefined },
-    title: "Photos",
-  });
-  expect(await listed()).toEqual([`${BACKUPS} changed`, PHOTOS]);
-
-  // A second file with the same text is a new one.
-  repo.push({ "docs/specs/twin.md": LIBRARY });
+  repo.push({ [renamed]: LIBRARY });
   await lookAgain();
   expect((await listed()).toSorted()).toEqual([
-    `${BACKUPS} changed`,
-    PHOTOS,
-    "docs/specs/twin.md new",
+    `${PHOTOS} deleted`,
+    moved,
+    `${renamed} new`,
   ]);
+  // Back where it was, it's as the owner approved it.
+  repo.push({ [renamed]: null, [PHOTOS]: LIBRARY });
+  await lookAgain();
+  expect((await listed()).toSorted()).toEqual([PHOTOS, moved]);
+  expect(await open(PHOTOS)).toMatchObject({
+    ...{ text: LIBRARY, approved: undefined, mark: undefined },
+  });
 });
 
 test("a repo with another name keeps everything, and so does one with another main branch", async () => {
@@ -813,11 +805,10 @@ test("a title is what the owner approved, whatever the repo says", async () => {
   expect(await open(BACKUPS)).toMatchObject({
     ...{ title: "Backups", approved: FIRST, mark: "deleted" },
   });
-  // Back with what was approved, somewhere else.
-  const moved = "docs/specs/copies.md";
-  repo.push({ [moved]: FIRST });
+  // Back with what was approved.
+  repo.push({ [BACKUPS]: FIRST });
   await lookAgain();
-  expect(await open(moved)).toMatchObject({
+  expect(await open(BACKUPS)).toMatchObject({
     ...{ title: "Backups", text: FIRST, mark: undefined },
   });
 });

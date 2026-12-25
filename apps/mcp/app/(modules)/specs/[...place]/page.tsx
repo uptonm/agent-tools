@@ -5,7 +5,12 @@ import { requireOwner } from "../../../../auth/clerk";
 import { DAYS_GONE } from "../../../../db/repo-texts";
 import { PageTitle, PageWithRail } from "../../../../design/page";
 import { PageHeader } from "../../../../design/page-header";
-import { list, type Opened, open } from "../../../../repo-texts/read";
+import {
+  type Listed,
+  list,
+  type Opened,
+  open,
+} from "../../../../repo-texts/read";
 import { specsOf } from "../../../../repo-texts/specs";
 import { agoAfter, dayOf } from "../../../../server/time";
 import { Changes } from "../../../../texts/changes";
@@ -56,7 +61,8 @@ export default async function SpecPage({ params }: Props) {
     spec = await open(specsOf(userId), "owner", place);
   }
   if (!spec) notFound();
-  const linkTo = linksIn(spec, await list(specsOf(userId), "owner"));
+  const all = await list(specsOf(userId), "owner");
+  const linkTo = linksIn(spec, all);
   const { text, approved, mark } = spec;
   const difference =
     mark === "changed" && text !== undefined && approved !== undefined
@@ -83,7 +89,7 @@ export default async function SpecPage({ params }: Props) {
                 </div>
               </Suspense>
             )}
-            <Why spec={spec} difference={difference} />
+            <Why spec={spec} difference={difference} twin={twinOf(spec, all)} />
             {!hasTitle(shown) && <PageTitle title={name} />}
             <About spec={spec} />
             {shown === undefined ? (
@@ -190,13 +196,21 @@ function whenOf(date: Date): string {
   return /(?:ago|now)$/.test(when) ? when : `on ${when}`;
 }
 
+/** For a new one: another one in its repo with exactly this text, which the owner approved. Mostly it's where this one was before. */
+const twinOf = ({ mark, repoId, blob }: Opened, all: readonly Listed[]) =>
+  mark === "new"
+    ? all.find((one) => one.repoId === repoId && one.approvedBlob === blob)
+    : undefined;
+
 /** What's the matter with it, if anything is. */
 function Why({
   spec,
   difference,
+  twin,
 }: {
   spec: Opened;
   difference: Difference | undefined;
+  twin: Listed | undefined;
 }) {
   const { repo, mark } = spec;
   if (repo.goneSince) {
@@ -222,6 +236,13 @@ function Why({
       <Alert title="New in the repo">
         <Happened spec={spec} what="added">
           You haven't approved it yet.
+          {twin && (
+            <>
+              {" "}
+              It has the same text as{" "}
+              <span dir="auto">{markUp(twin.path)}</span>, which you approved.
+            </>
+          )}
         </Happened>
       </Alert>
     );

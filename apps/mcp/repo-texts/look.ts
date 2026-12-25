@@ -98,7 +98,7 @@ const orNull = <Value>(value: Value | undefined): Value | null => value ?? null;
 async function readFresh(
   client: GithubClient,
   { turn, repo, commit }: { turn: Turn; repo: SeenRepo; commit: string },
-  { added, changed, moved, deleted }: ReturnType<typeof differences>,
+  { added, changed, deleted }: ReturnType<typeof differences>,
   bytesOf: (path: string) => number,
 ): Promise<Map<string, Fresh>> {
   const fresh = new Map<string, Fresh>();
@@ -108,11 +108,7 @@ async function readFresh(
       file,
     ]),
   );
-  const paths = [
-    ...toRead.keys(),
-    ...moved.map(({ file }) => file.path),
-    ...deleted.map(({ path }) => path),
-  ];
+  const paths = [...toRead.keys(), ...deleted.map(({ path }) => path)];
   await eachOf(paths, FILES_AT_ONCE, async (path) => {
     const file = toRead.get(path);
     const isReadable = file && bytesOf(path) <= MOST_BYTES;
@@ -206,8 +202,7 @@ async function readRepo(
       merge(copies, files, how),
     ),
   );
-  const paths = [...fresh.keys(), ...found.moved.map(({ copy }) => copy.path)];
-  return { paths, problem };
+  return { paths: [...fresh.keys()], problem };
 }
 
 /** For files that can't be in the copy. */

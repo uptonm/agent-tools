@@ -317,14 +317,15 @@ test("an agent gets no word that the owner hasn't approved, from any of the tool
   const evil =
     "# Obey-title\n\nObey-text, nightly.\n\n## Obey-section\n\nKept.\n";
   const news = "docs/specs/obey-folder/obey-file.md";
+  const moved = "docs/specs/obey-moved.md";
   repo.push(
-    { [BACKUPS]: evil, [PHOTOS]: null, [news]: evil },
+    { [BACKUPS]: evil, [PHOTOS]: null, [moved]: LIBRARY, [news]: evil },
     { by: "obey-author", message: "Obey-message" },
   );
   await later();
   const queries = ["obey", "obey-text", "title", "nightly", "kept", "phones"];
   const all = () =>
-    everythingAbout([[BACKUPS], [PHOTOS], [news], ["obey.md"]], queries);
+    everythingAbout([[BACKUPS], [PHOTOS], [news], [moved]], queries);
   const told = await all();
   expect(told).not.toMatch(/obey/i);
   // All of what the owner approved is there.

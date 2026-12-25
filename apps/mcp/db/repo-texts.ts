@@ -100,7 +100,7 @@ const inRepo = (shelf: Shelf, repoId: number) =>
 const isFolder = (shelf: Shelf, repoId: number) =>
   and(onShelf(repoFolders, shelf), eq(repoFolders.repoId, repoId));
 
-/** By what's in it and not by its path, so a file that moves keeps its text. */
+/** By what's in it, because a row has two of them. */
 const textLabel = (userId: string, repoId: number, blob: string) =>
   `${userId}/repo-text/${repoId}/${blob}`;
 
