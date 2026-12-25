@@ -74,6 +74,9 @@ const NEW_ISSUES = [
   },
 ];
 
+/** A project whose tasks are all done. It left the queue by itself, and Tasks still shows it in one line. */
+const FINISHED_PLAN = "Faster start page";
+
 /** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
 export async function addTasks(place: Place) {
   const { database, unfit, stack } = place;
@@ -149,7 +152,12 @@ export async function addTasks(place: Place) {
     const version = versionOf({ id: issue, title, description, plan: LAUNCH });
     started.push({ id: issue, name, version });
   }
-  await addRuns(place, LAUNCH, started);
+  const made = await call("linear_create_project", {
+    ...{ name: FINISHED_PLAN, team: "ENG" },
+  });
+  const [, finished] = made.match(/"id": ?"([^"]+)"/) ?? [];
+  if (!finished) throw new Error(`${FINISHED_PLAN} wasn't made: ${made}`);
+  await addRuns(place, LAUNCH, started, finished);
   // The agent asks the owner to start the plan. That waits in Approvals.
   await call("tasks_ask_to_start", { plan: "Launch" });
   // And to start one that isn't in the queue, with its repo. That waits there too.

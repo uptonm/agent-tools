@@ -3415,9 +3415,9 @@ test("the list of files is asked for by the commit that gets merged, so no push 
   expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
 });
 
-/** The owner hears this once when a plan leaves the queue because it's finished. */
-const left = (name: string, tasks: string) =>
-  `“${name}” is finished, so it left your queue. The queue did ${tasks} of it.`;
+/** The plans that Tasks shows as finished, without when. */
+const finished = async () =>
+  (await app.overview(OWNER)).finished.map(({ doneAt, ...plan }) => plan);
 
 /** Runs with a Launch that has only the issues that the test gives it: the fake's own are closed for that long. */
 async function withLaunchAlone(run: () => Promise<void>) {
@@ -3458,14 +3458,23 @@ test("a finished plan leaves the queue by itself, as when the owner takes it out
   await finish(gate);
   expect((await settings()).projects).toEqual(both);
   expect((await app.approvals(OWNER)).size).toBe(2);
-  // The last one is done: it's out, with the yes that was left, and the owner hears it once.
+  expect(await finished()).toEqual([]);
+  // The last one is done: it's out, with the yes that was left. The owner gets no message about it.
+  const told = notices.length;
   await finish(door);
   expect((await settings()).projects).toEqual([PICKED]);
   expect((await app.approvals(OWNER)).size).toBe(0);
   await look();
-  expect(notices.filter((text) => text.includes("left your queue"))).toEqual([
-    left("Twin", "2 tasks"),
-  ]);
+  expect(notices.slice(told)).toEqual([]);
+  // Tasks still shows it, with how many tasks were done and its page in Linear.
+  const twinDone = { id: twin.id, name: "Twin", url: twin.url, tasks: 2 };
+  expect(await finished()).toEqual([twinDone]);
+  // While Linear can't be read, the page leaves that line out, and the rest stands.
+  during.TaskProjects = () => new Response("", { status: 502 });
+  expect(await app.overview(OWNER)).toMatchObject({
+    ...{ finished: [], projects: undefined, done: new Map([[twin.id, 2]]) },
+  });
+  during = {};
   // The other request doesn't come back to offer the project with another repo.
   expect(await waiting(START_PLAN)).toEqual([]);
   // Launch never had a task done, so it stays, with or without open issues.
@@ -3475,6 +3484,8 @@ test("a finished plan leaves the queue by itself, as when the owner takes it out
   yard.state = todo;
   await look();
   expect(jobs()).toHaveLength(2);
+  // And it isn't finished any more.
+  expect(await finished()).toEqual([]);
   // One press starts it again, and what was done before still counts on Tasks.
   ok(await asMuse(ASK, NEW));
   const [again] = await waiting(START_PLAN);
@@ -3482,6 +3493,7 @@ test("a finished plan leaves the queue by itself, as when the owner takes it out
   expect((await settings()).projects).toEqual(both);
   expect(jobs()).toHaveLength(3);
   expect((await app.overview(OWNER)).done.get(twin.id)).toBe(2);
+  expect(await finished()).toEqual([]);
 });
 
 test("a plan stays in the queue while a run of it isn't over, and while Linear has more issues than it gives at once", async () => {
@@ -3511,7 +3523,7 @@ test("a plan stays in the queue while a run of it isn't over, and while Linear h
     });
     await finish(fence);
     expect((await settings()).projects).toHaveLength(2);
-    expect(notices.join()).not.toContain("left your queue");
+    expect(await finished()).toEqual([]);
     // With all of them read, it leaves. Twin stays: nothing of it was ever done.
     issues.splice(
       0,
@@ -3522,7 +3534,7 @@ test("a plan stays in the queue while a run of it isn't over, and while Linear h
     expect((await settings()).projects).toEqual([
       { id: twin.id, name: "Twin", repo: IN_REPO },
     ]);
-    expect(notices).toContain(left("Launch", "2 tasks"));
+    expect(await finished()).toMatchObject([{ name: "Launch", tasks: 2 }]);
   });
 });
 
@@ -3547,13 +3559,74 @@ test("a paused plan stays in the queue, also when nothing of it is open, until t
     await finish(fence);
     await look();
     expect((await settings()).projects).toEqual([PICKED]);
-    expect(notices.join()).not.toContain("left your queue");
+    expect(await finished()).toEqual([]);
     // "Go on": now it's finished, and it leaves.
     expect(await say(paused?.id, "yes")).toBe("done");
     await look();
     expect((await settings()).projects).toEqual([]);
-    expect(notices).toContain(left("Launch", "2 tasks"));
+    expect(await finished()).toMatchObject([{ name: "Launch", tasks: 2 }]);
   });
+});
+
+test("Tasks shows a plan as finished for seven days: when it's not in the queue, Linear has nothing open of it, and Linear's list is all of it", async () => {
+  const now = new Date();
+  const [, archive] = projects;
+  if (!archive) throw new Error("The fake has it.");
+  const did = ({ id }: { id: string }, days: number, tasks = 1) =>
+    [
+      id,
+      { tasks, lastAt: new Date(now.getTime() - days * 24 * HOUR) },
+    ] as const;
+  const shown = async (
+    done: readonly ReturnType<typeof did>[],
+    picked: readonly (typeof PICKED)[] = [],
+  ) =>
+    (await app.finishedPlans(OWNER, picked, new Map(done), now)).map(
+      ({ name, tasks }) => `${name} ${tasks}`,
+    );
+  // Twin has no issue. Launch has the fake's own, which are open. One that's completed in Linear is found too.
+  expect(
+    await shown([did(twin, 1, 3), did(launch, 0), did(archive, 2)]),
+  ).toEqual(["Twin 3", "Archive 1"]);
+  expect(
+    await app.finishedPlans(OWNER, [], new Map([did(twin, 1, 3)]), now),
+  ).toEqual([
+    {
+      ...{ id: twin.id, name: "Twin", url: twin.url, tasks: 3 },
+      doneAt: new Date(now.getTime() - 24 * HOUR),
+    },
+  ]);
+  // For seven days after its last task.
+  expect(await shown([did(twin, 6.9)])).toEqual(["Twin 1"]);
+  expect(await shown([did(twin, 7)])).toEqual([]);
+  // Not while it's in the queue, and not one that Linear doesn't have.
+  expect(await shown([did(twin, 1)], [{ ...PICKED, id: twin.id }])).toEqual([]);
+  expect(await shown([did({ id: "gone" }, 1)])).toEqual([]);
+  // The last one first. Taken out by the owner with nothing open, it's finished as well.
+  await withLaunchAlone(async () => {
+    expect(await shown([did(twin, 2), did(launch, 1)])).toEqual([
+      "Launch 1",
+      "Twin 1",
+    ]);
+  });
+  // More issues than Linear gives at once, and Twin's open one is past them: nobody can say, so nothing is shown.
+  const many = Array.from({ length: 251 }, (_, index) =>
+    issue(`One of many ${index}`, { state: backlog }),
+  );
+  const late = issue("One more", { project: twin });
+  expect(await shown([did(twin, 1), did(launch, 1)])).toEqual([]);
+  issues.splice(
+    0,
+    issues.length,
+    ...issues.filter((each) => !many.includes(each)),
+  );
+  expect(await shown([did(twin, 1), did(launch, 1)])).toEqual([]);
+  // Without that new task, it's finished again.
+  late.state = done;
+  expect(await shown([did(twin, 1), did(launch, 1)])).toEqual(["Twin 1"]);
+  // While Linear can't be read, nobody can say.
+  during.TaskProjects = () => new Response("", { status: 502 });
+  await expect(shown([did(twin, 1)])).rejects.toThrow();
 });
 
 test("a plan doesn't leave when a yes for it came while the queue looked, and what the owner sets in that moment isn't lost", async () => {

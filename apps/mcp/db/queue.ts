@@ -444,19 +444,31 @@ export async function modelsOut(
   return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
 }
 
-/** How many tasks of each plan are done, by Linear's ID of the project. */
-export async function doneByPlan(userId: string): Promise<Map<string, number>> {
+/** How many tasks of a plan the queue did, and when the last one was done. */
+export interface Done {
+  readonly tasks: number;
+  readonly lastAt: Date;
+}
+
+/** What's done of each plan, by Linear's ID of the project. A plan without a task that's done isn't in it. */
+export async function doneByPlan(userId: string): Promise<Map<string, Done>> {
   const rows = await db()
     .select({
       plan: runs.plan,
-      count: sql<number>`count(distinct ${runs.issueId})::int`,
+      tasks: sql<number>`count(distinct ${runs.issueId})::int`,
+      lastAt: sql<string>`max(${runs.endedAt})`,
     })
     .from(runs)
     .where(
       and(eq(runs.userId, userId), eq(runs.state, "done"), isNull(runs.reads)),
     )
     .groupBy(runs.plan);
-  return new Map(rows.map(({ plan, count }) => [plan, count]));
+  return new Map(
+    rows.map(({ plan, tasks, lastAt }) => [
+      plan,
+      { tasks, lastAt: new Date(lastAt) },
+    ]),
+  );
 }
 
 /** What changes in a run. Its words are sealed here, and null empties them. */

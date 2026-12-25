@@ -31,7 +31,6 @@ import {
 } from "../db/queue";
 import { ask, isUnfinished } from "../decisions/ask";
 import { notify } from "../notify/notify";
-import { quoted } from "../notify/quoted";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
@@ -231,16 +230,14 @@ async function begin(
   return true;
 }
 
-/** Longer than most names. */
-const NAME_CHARACTERS = 60;
-
 /**
  * A plan that's finished leaves the queue by itself, so that the owner never
  * has to clean up: the queue did at least one task of it, Linear has no open
  * issue of it, no run of it is still open, and it isn't paused. A project
  * that never had a task done stays: it may be one that's still being filled.
  * It leaves as when the owner takes it out, so nothing of it starts again
- * without a new yes, and the owner is told once.
+ * without a new yes. Nobody is told: the Tasks page shows it for a week,
+ * which `finishedPlans` works out from what's done.
  */
 async function letGo(
   userId: string,
@@ -253,20 +250,14 @@ async function letGo(
   since: Date,
 ): Promise<void> {
   const done = await doneByPlan(userId);
-  for (const { id, name } of projects) {
-    const tasks = done.get(id) ?? 0;
+  for (const { id } of projects) {
     const isFinished =
-      tasks > 0 &&
+      done.has(id) &&
       !now.paused.has(id) &&
       !now.issues.some(({ plan }) => plan === id) &&
       !now.open.some(({ plan }) => plan === id);
     if (!isFinished || !(await leavePlan(userId, id, since))) continue;
     await endRequests(userId, id);
-    notify(userId, async () => ({
-      title: "Tasks",
-      text: `${quoted(name, NAME_CHARACTERS)} is finished, so it left your queue. The queue did ${tasks === 1 ? "1 task" : `${tasks} tasks`} of it.`,
-      path: TASKS,
-    }));
   }
 }
 
