@@ -217,6 +217,27 @@ export async function saveDecision(
   });
 }
 
+/**
+ * Whether the owner still has a decision about this in front of them, or one
+ * that isn't over: it waits, its answer isn't carried out yet, or it got stuck.
+ */
+export async function hasUnfinished(
+  userId: string,
+  kind: string,
+  about: string,
+): Promise<boolean> {
+  const count = await db().$count(
+    decisions,
+    and(
+      eq(decisions.userId, userId),
+      eq(decisions.kind, kind),
+      eq(decisions.about, about),
+      inArray(decisions.status, ["waiting", "answered", "stuck"]),
+    ),
+  );
+  return count > 0;
+}
+
 /** Ends an open decision because there's nothing left to decide. One that's being carried out goes on. */
 export async function withdrawDecision(
   userId: string,

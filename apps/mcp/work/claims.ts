@@ -5,6 +5,7 @@ import {
   claim,
   countMade,
   endTry,
+  findTry,
   hear,
   heldBy,
   knownTasks,
@@ -12,18 +13,20 @@ import {
   noteMade,
   UNKNOWN_TASK,
   unclaim,
+  unsettle,
 } from "../db/work";
 import {
   endHeld,
   heldOne,
   holderOf,
+  isDoneThere,
   issueOrNone,
   settleOrLeave,
   type Who,
 } from "./held";
 import { addLink, isReady, readIssue, start } from "./linear";
 import { readNeeds } from "./needs";
-import { noSuchTask, offering, takerOf, wholeTask } from "./offered";
+import { FINISH_IT, noSuchTask, offering, takerOf, wholeTask } from "./offered";
 import { endQuietOf } from "./quiet";
 import { tellClock } from "./silence";
 
@@ -39,11 +42,17 @@ const KEEP_IT =
  * knows whether Linear made it and only its answer got lost. Then the claim
  * ends as stopped, and the job puts the task back if it has started. Neither
  * is one of the task's tries.
+ *
+ * Between the claim and Linear's answer, the claim can end in another way:
+ * the owner disconnects the agent, or takes away what the task needs. Whoever
+ * ended it looked at Linear before the issue had started, and left it alone.
+ * So after Linear has started it, this looks at the claim once more. If it has
+ * ended, Linear is put right again, and the caller hears that it holds nothing.
  */
 export async function take(who: Who, ref: string, now = new Date()) {
   // A task that a quiet holder still has is free for this one.
   await endQuietOf(who.userId, now);
-  const { isOffered } = await offering(who);
+  const { isOffered } = await offering(who, now);
   const issue = await issueOrNone(who.userId, ref);
   if (!issue) throw noSuchTask();
   const known = async () =>
@@ -78,6 +87,19 @@ export async function take(who: Who, ref: string, now = new Date()) {
     await tellClock(now);
     throw error;
   }
+  const after = await findTry(tried.id);
+  if (!after || after.ending !== null) {
+    // Linear didn't hear how it ended after all: the issue has started since.
+    if (after?.ending) {
+      await unsettle(after.id);
+      await settleOrLeave(after, after.ending, now);
+    }
+    await tellClock(now);
+    throw new ToolError(
+      "not_found",
+      `You don't hold ${issue.identifier}: your claim was ended while you took it. Ask with tasks_list_tasks what's ready for you.`,
+    );
+  }
   await tellClock(now);
   return {
     task: await wholeTask(who.userId, issue, await known()),
@@ -106,8 +128,11 @@ export async function sayWhere(
   const taker = await takerOf(who);
   const open = await heldBy(who.userId, holderOf(who));
   const [only] = open;
-  // With several, Linear has to say which one is meant.
-  const heardFirst = ref === undefined && open.length === 1 ? only : undefined;
+  // With several, Linear has to say which one is meant. An agent holds one at
+  // most, so that's the one it means, whether it names it or not. A machine
+  // that names one may hold another by the time Linear answers.
+  const isTheOne = ref === undefined || "agentId" in who;
+  const heardFirst = isTheOne && open.length === 1 ? only : undefined;
   if (heardFirst) await hear(heardFirst, where, now);
   try {
     return await heardOrLost();
@@ -120,7 +145,11 @@ export async function sayWhere(
     try {
       const { tried, issue } = await heldOne(who, taker, ref, now);
       if (!heardFirst) await hear(tried, where, now);
-      return { task: issue.identifier, heard: true };
+      return {
+        task: issue.identifier,
+        heard: true,
+        ...(isDoneThere(issue) && { next: FINISH_IT }),
+      };
     } catch (error) {
       if (!heardFirst || !isUnreachable(error)) throw error;
       return {
@@ -160,6 +189,10 @@ export const digestOf = (text: string) =>
  * The holder says that its task is done, and shows what it made. Each link is
  * put on the issue in Linear first, and then noted here, so doing it again
  * changes nothing.
+ *
+ * Linear may say that it's done already: with its GitHub automation, merging
+ * the pull request does that. Then this is still how the holder says what it
+ * made, and nothing is moved there.
  */
 export async function finish(
   who: Who,

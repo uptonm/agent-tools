@@ -432,6 +432,42 @@ test("a disconnected agent is out, also when its requests can't be taken away", 
   ]);
 });
 
+test("disconnecting an agent that holds a task tells the clock, so Linear hears of it at the next look", async () => {
+  const id = await signIn();
+  const { claim } = await import("../apps/mcp/db/work");
+  const { runtimeCache } = await import("../apps/mcp/clock/note");
+  const store = runtimeCache();
+  const now = new Date();
+  await store.set(
+    "note",
+    {
+      next: null,
+      jobs: { "quiet-tasks": null },
+      askedAt: now.getTime(),
+      day: now.toISOString().slice(0, 10),
+      wakes: 1,
+    },
+    { ttl: 600 },
+  );
+  await claim(me(), randomUUID(), { agentId: id }, now);
+  await app.actions.disconnect(formOf({ id }));
+  const { rows } = await database.query(
+    "select ending, settled_at from tries where agent_id = $1",
+    [id],
+  );
+  expect(rows).toEqual([{ ending: "stopped", settled_at: null }]);
+  // The note is written after the answer, so it takes a moment.
+  await Bun.sleep(50);
+  const note = (await store.get("note")) as {
+    next: number | null;
+    jobs: Record<string, number | null>;
+  };
+  // Linear doesn't know yet, so the job is due at once.
+  expect(note.jobs["quiet-tasks"]).toBeGreaterThanOrEqual(now.getTime());
+  expect(note.jobs["quiet-tasks"]).toBeLessThanOrEqual(Date.now());
+  expect(note.next).toBe(note.jobs["quiet-tasks"] ?? null);
+});
+
 test("one press pauses, and one resumes", async () => {
   // An agent holds a task, and was last heard of 40 minutes ago.
   const id = await signIn();

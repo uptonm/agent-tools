@@ -11,6 +11,7 @@ import { couldTake, mayClaim, type Taker } from "./could-take";
 import {
   askAgain,
   holderOf,
+  isDoneThere,
   issueOrNone,
   MOST_TRIES,
   stillHeld,
@@ -19,6 +20,18 @@ import {
 import { isReady, listReady, type TaskIssue, type TaskText } from "./linear";
 import { needsInWords } from "./needs";
 import { endQuietOf } from "./quiet";
+import { tellClock } from "./silence";
+
+/**
+ * How long a task's second try waits for a different agent than the one that
+ * tried it first. After that, whoever could take it may: the other one may
+ * never come.
+ */
+const WAIT_FOR_ANOTHER_MS = 24 * 60 * 60_000;
+
+/** What a holder hears about a task that Linear says is done already. */
+export const FINISH_IT =
+  "It's done in Linear. Finish it with tasks_finish_task, and show what you made.";
 
 /** What an agent may do is read again for each call, so a changed setting counts at once. */
 export async function takerOf(who: Who): Promise<Taker> {
@@ -40,9 +53,10 @@ const isSame = (one: Holder, other: Holder) =>
  * Says for each task whether this caller is offered it: it's ready in Linear,
  * comes after nothing that's still open, nobody holds it, it has a try left,
  * and the caller could take it. A second try goes to a different agent if
- * there is one that could.
+ * there is one that could, for a day after the first try ended. That's read
+ * when somebody asks, and nothing wakes for it.
  */
-export async function offering(who: Who) {
+export async function offering(who: Who, now: Date) {
   const taker = await takerOf(who);
   const me = holderOf(who);
   let agents: ReturnType<typeof listAgents> | undefined;
@@ -72,7 +86,10 @@ export async function offering(who: Who) {
       couldTake(taker, task);
     if (!isFree) return false;
     const [first] = task.tried;
-    return !(first && isSame(first, me) && (await anotherCould(task)));
+    const isMine = first !== undefined && isSame(first, me);
+    const waits =
+      isMine && now.getTime() - first.endedAt.getTime() < WAIT_FOR_ANOTHER_MS;
+    return !(waits && (await anotherCould(task)));
   }
   return { taker, isOffered };
 }
@@ -134,8 +151,10 @@ export async function wholeTask(
 export async function listOffered(who: Who, limit: number, now = new Date()) {
   // What a quiet holder still has is ready for this one.
   await endQuietOf(who.userId, now);
-  const { taker, isOffered } = await offering(who);
+  const { taker, isOffered } = await offering(who, now);
   const { held, lost } = await stillHeld(who, taker, now);
+  // A try that this ended is one that `clock` no longer has to come for.
+  if (lost.length > 0) await tellClock(now);
   const { issues, hasMore } = await listReady(who.userId);
   const known = await knownTasks(
     who.userId,
@@ -155,6 +174,7 @@ export async function listOffered(who: Who, limit: number, now = new Date()) {
         title: issue.title,
         since: tried.startedAt.toISOString(),
         lastHeard: tried.heardAt.toISOString(),
+        ...(isDoneThere(issue) && { next: FINISH_IT }),
       })),
     }),
     ...(lost.length > 0 && { changed: lost.map(({ why }) => why) }),
@@ -170,8 +190,9 @@ export const noSuchTask = () =>
 
 /** One task with its text, if this caller holds it, or it's ready and the caller could take it. */
 export async function readOffered(who: Who, ref: string, now = new Date()) {
-  const { taker, isOffered } = await offering(who);
-  const { held } = await stillHeld(who, taker, now);
+  const { taker, isOffered } = await offering(who, now);
+  const { held, lost } = await stillHeld(who, taker, now);
+  if (lost.length > 0) await tellClock(now);
   const issue = await issueOrNone(who.userId, ref);
   if (!issue) throw noSuchTask();
   const task =

@@ -319,11 +319,10 @@ test("a module that says something is due gets it run at the next look", async (
   const store = cacheThatKeeps();
   const job = inventJob("later", after(5 * HOUR));
   await clock.look([job], NOON, store);
-  // A later time than somebody said before changes nothing.
+  // A later time than the note has changes nothing.
   await clock.somethingIsDue(after(9 * HOUR), store);
-  expect(store.writes).toBe(3);
   await clock.somethingIsDue(after(10 * HOUR), store);
-  expect(store.writes).toBe(3);
+  expect(store.writes).toBe(2);
 
   // It saved something for 12:20, and says so.
   job.dueAt = after(20 * MINUTE);
@@ -426,15 +425,15 @@ test("a job that failed can't call a look back before it may run again", async (
     expect(woke).toEqual([after(HOUR)]);
     expect(claims.runs).toEqual([NOON, after(HOUR)]);
 
-    // Another job comes back whenever it says so.
+    // Another job comes back whenever it says so. The one that failed twice
+    // waits longer than an hour now, and runs when the database is awake anyway.
     other.dueAt = after(125 * MINUTE);
     await clock.jobIsDue("other", other.dueAt, store);
     claims.failsWith = undefined;
     expect(await lookFor(0.5, jobs, store, after(2 * HOUR))).toEqual([
-      after(2 * HOUR),
       after(135 * MINUTE),
     ]);
-    expect(claims.runs).toHaveLength(3);
+    expect(claims.runs).toEqual([NOON, after(HOUR), after(135 * MINUTE)]);
     expect(other.runs).toEqual([after(135 * MINUTE)]);
     // It worked, so it can say a time again.
     claims.dueAt = after(140 * MINUTE);
@@ -445,6 +444,111 @@ test("a job that failed can't call a look back before it may run again", async (
   } finally {
     errors.mockRestore();
   }
+});
+
+test("a job that keeps failing waits as long as it hasn't worked, and 6 hours at most", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const job = inventJob("claims", NOON);
+    expect(await clock.look([job], NOON, store)).toBe(true);
+    // From 12:15 on, whatever it works with refuses.
+    job.dueAt = after(15 * MINUTE);
+    await clock.jobIsDue("claims", job.dueAt, store);
+    job.failsWith = new Error("Linear refuses the key");
+    const woke = await lookFor(47.5, [job], store, after(15 * MINUTE));
+    const hours = (count: number) => after(count * HOUR + 15 * MINUTE);
+    expect(woke).toEqual([
+      // An hour after the first time, because most failures are over by then.
+      ...[hours(0), hours(1)],
+      // Then as long as it has been since it worked: 1:15, 2:30 and 5 hours.
+      ...[hours(2.25), hours(4.75), hours(9.75)],
+      // And every 6 hours from then on, which is 4 times a day.
+      ...[hours(15.75), hours(21.75), hours(27.75), hours(33.75)],
+      ...[hours(39.75), hours(45.75)],
+    ]);
+    expect(job.runs.slice(1)).toEqual(woke);
+    // Once it works, it's as before: the next failure waits an hour.
+    job.failsWith = undefined;
+    expect(await lookFor(6, [job], store, hours(47.5))).toEqual([hours(51.75)]);
+    job.dueAt = hours(52);
+    await clock.jobIsDue("claims", job.dueAt, store);
+    job.failsWith = new Error("Again");
+    expect(await lookFor(1.5, [job], store, hours(52))).toEqual([
+      hours(52),
+      hours(53),
+    ]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a job that never worked waits an hour after its first failure, and 6 after that", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const job = inventJob("claims", NOON);
+    job.failsWith = new Error("Linear isn't connected");
+    expect(await lookFor(24, [job], store)).toEqual(
+      [0, 1, 7, 13, 19].map((hours) => after(hours * HOUR)),
+    );
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+/** As the version before this one reads a note: it knows `next`, and no time of a single job. */
+const dueForVersionBefore = async (store: NoteStore, now: Date) => {
+  const { next } = (await store.get("note")) as { next: number | null };
+  return next !== null && next <= now.getTime();
+};
+
+test("the note also has the earliest time of all jobs as the version before knows it, so a rollback loses none", async () => {
+  const store = cacheThatKeeps();
+  const claims = inventJob("claims", after(20 * MINUTE));
+  const other = inventJob("other", after(3 * HOUR));
+  const idle = inventJob("idle");
+  const jobs = [claims, other, idle];
+  expect(await clock.look(jobs, NOON, store)).toBe(true);
+  const note = async () =>
+    (await store.get("note")) as {
+      next: number | null;
+      jobs: Record<string, number | null>;
+    };
+  expect(await note()).toMatchObject({
+    next: after(20 * MINUTE).getTime(),
+    jobs: {
+      claims: after(20 * MINUTE).getTime(),
+      other: after(3 * HOUR).getTime(),
+      idle: null,
+    },
+  });
+  // The version before finds the job due at the first look after 12:20.
+  expect(await dueForVersionBefore(store, after(15 * MINUTE))).toBe(false);
+  expect(await dueForVersionBefore(store, after(30 * MINUTE))).toBe(true);
+
+  // A job that moves its time takes that one along, later and sooner.
+  await clock.jobIsDue("claims", after(5 * HOUR), store);
+  expect((await note()).next).toBe(after(3 * HOUR).getTime());
+  await clock.jobIsDue("claims", after(HOUR), store);
+  expect((await note()).next).toBe(after(HOUR).getTime());
+  await clock.jobIsDue("claims", null, store);
+  await clock.jobIsDue("other", null, store);
+  expect((await note()).next).toBeNull();
+  // What somebody says without a name is for every job, and for the version before.
+  await clock.somethingIsDue(after(40 * MINUTE), store);
+  expect(await note()).toMatchObject({
+    next: after(40 * MINUTE).getTime(),
+    jobs: {
+      claims: after(40 * MINUTE).getTime(),
+      other: after(40 * MINUTE).getTime(),
+      idle: after(40 * MINUTE).getTime(),
+    },
+  });
+  // This version reads the jobs' own times, so `next` alone wakes nothing.
+  await store.set("note", { ...(await note()), next: NOON.getTime() });
+  expect(await clock.look(jobs, after(30 * MINUTE), store)).toBe(false);
+  expect(await clock.look(jobs, after(45 * MINUTE), store)).toBe(true);
 });
 
 test("a job that says its time changes nothing without a note, and never throws", async () => {

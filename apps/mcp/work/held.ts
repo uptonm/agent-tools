@@ -10,9 +10,9 @@ import {
   taskIdOf,
   UNKNOWN_TASK,
 } from "../db/work";
-import { ask } from "../decisions/ask";
+import { ask, isUnfinished } from "../decisions/ask";
 import { couldTake, type Taker } from "./could-take";
-import { complete, putBack, readIssue, type TaskText } from "./linear";
+import { complete, isReady, putBack, readIssue, type TaskText } from "./linear";
 
 // What a caller holds, and how a try ends. A try ends here first, and Linear
 // follows: until it does, the try isn't settled, and `quiet.ts` tries again.
@@ -39,15 +39,51 @@ export async function issueOrNone(userId: string, ref: string) {
   }
 }
 
-/** Whether a task in Linear is still its holder's: started, with no person on it, and not removed. */
+/**
+ * Whether a task in Linear is still its holder's: started, with no person on
+ * it, and not removed.
+ *
+ * Any started state counts, and that's meant: Linear's own automation moves an
+ * issue to In Review when a pull request is opened for it, and whoever opened
+ * it still holds the task. So a holder keeps its task wherever the owner drags
+ * it among the started states, and a task that's given back goes to the team's
+ * first unstarted state, wherever it was.
+ */
 export const isStillHeld = (issue: TaskText): boolean =>
   issue.state.type === "started" && !issue.hasPerson && !issue.isGone;
+
+/**
+ * Whether Linear says that a task is done, with nobody on it. Linear's GitHub
+ * automation does that when the pull request is merged, so for a task that
+ * somebody holds it means that their work is done. It's still theirs to
+ * finish, with what they made, and nothing is moved in Linear any more.
+ * Canceled is something else: that was the owner.
+ */
+export const isDoneThere = (issue: TaskText): boolean =>
+  issue.state.type === "completed" && !issue.hasPerson && !issue.isGone;
+
+/** Longer than a take needs between its claim and Linear's answer. */
+const TAKING_MS = 60_000;
+
+/**
+ * Whether a claim is so new that Linear may not have heard of it: `take`
+ * saves the claim first and tells Linear then. Until it has, the issue looks
+ * as if the owner had moved it back, to anybody else who looks. Only for a
+ * minute: a claim that never reached Linear is ended after that.
+ */
+const isBeingTaken = ({ startedAt }: Try, issue: TaskText, now: Date) =>
+  isReady(issue) && now.getTime() - startedAt.getTime() < TAKING_MS;
+
+/** Whether somebody holds this task now. */
+const isHeldNow = async (userId: string, issueId: string) =>
+  (await knownTasks(userId, [issueId])).get(issueId)?.heldBy !== undefined;
 
 /**
  * Brings Linear in line with how a try ended: done there, or ready again.
  * Then it's settled. Only while the issue is as its holder left it: when the
  * owner moved it, put a person on it or removed it meanwhile, that counts, and
- * nothing is changed there.
+ * nothing is changed there. The same when somebody else holds the task by now:
+ * then it's started for them.
  */
 export async function settleTry(
   { id, userId, issueId }: Pick<Try, "id" | "userId" | "issueId">,
@@ -55,7 +91,9 @@ export async function settleTry(
   now: Date,
 ): Promise<void> {
   const issue = await issueOrNone(userId, issueId);
-  if (issue && isStillHeld(issue)) {
+  // Asked after Linear, right before anything moves: two can settle the same
+  // try, and the task may have been taken again since the first one did.
+  if (issue && isStillHeld(issue) && !(await isHeldNow(userId, issueId))) {
     // Linear can't look and change in one step, so this looks a second time.
     if (ending === "done") await complete(userId, issueId);
     else await putBack(userId, issueId);
@@ -100,13 +138,18 @@ const askOwner = (
  * For a task that's ready in Linear and has no try left. It waits for the
  * owner, whatever became of their last answer: they may have dropped it and
  * brought it back in Linear, or moved it away while they were asked.
+ *
+ * Not while their answer is still being carried out, or got stuck on the way:
+ * then the task is ready only until that's through, and a second question next
+ * to the first would ask them what they've just said.
  */
 export async function askAgain(
   userId: string,
   { id, identifier }: Pick<TaskText, "id" | "identifier">,
 ): Promise<void> {
   const taskId = await taskIdOf(userId, id);
-  if (taskId) await askOwner(userId, taskId, identifier);
+  if (!taskId || (await isUnfinished(userId, FAILED_TWICE, taskId))) return;
+  await askOwner(userId, taskId, identifier);
 }
 
 /** Thrown inside the owner's question, so that it isn't asked about a try that didn't end. */
@@ -153,6 +196,21 @@ export async function stopChanged(tried: Try, now: Date): Promise<void> {
   if (await endTry(tried, "stopped", now)) await settle(tried.id, now);
 }
 
+/**
+ * Linear says that it's done, and its holder never said so: the try ends as
+ * done, without a report. Nothing is moved in Linear. Only when its holder
+ * wasn't heard of since `ifLastHeardAt`.
+ */
+export async function endDoneThere(
+  tried: Try,
+  now: Date,
+  ifLastHeardAt: Date,
+): Promise<void> {
+  if (await endTry(tried, "done", now, { ifLastHeardAt })) {
+    await settle(tried.id, now);
+  }
+}
+
 /** What a caller holds, as it is in Linear now. */
 export interface Held {
   readonly tried: Try;
@@ -172,6 +230,10 @@ export interface Lost {
  * no longer held, and neither is one that the agent may no longer do. `lost`
  * says so, for the caller. Throws when Linear can't be reached, and then
  * nothing has changed.
+ *
+ * Two things in Linear are no change of the owner's. A claim that's a moment
+ * old may not have arrived there, so it's left alone. And a task that's done
+ * there is still its holder's, to finish.
  */
 export async function stillHeld(
   who: Who,
@@ -182,7 +244,11 @@ export async function stillHeld(
   const lost: Lost[] = [];
   for (const tried of await heldBy(who.userId, holderOf(who))) {
     const issue = await issueOrNone(who.userId, tried.issueId);
-    if (!issue || !isStillHeld(issue)) {
+    if (issue && isBeingTaken(tried, issue, now)) {
+      held.push({ tried, issue });
+      continue;
+    }
+    if (!issue || !(isStillHeld(issue) || isDoneThere(issue))) {
       await stopChanged(tried, now);
       lost.push({
         task: issue?.identifier,

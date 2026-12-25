@@ -44,10 +44,10 @@ const textOf = ({ description, doneWhen }: NewTask) =>
  * the caller holds or is offered: nothing else is there for it. What the
  * caller holds is noted as having made this one.
  */
-export async function addTask(who: Who, task: NewTask) {
+export async function addTask(who: Who, task: NewTask, now = new Date()) {
   const { userId } = who;
   const needs = task.needs === undefined ? NO_NEEDS : readNeeds(task.needs);
-  const { isOffered } = await offering(who);
+  const { isOffered } = await offering(who, now);
   const held = await heldBy(userId, holderOf(who));
 
   /** A task that this caller gets to see. */
@@ -79,24 +79,48 @@ export async function addTask(who: Who, task: NewTask) {
     place,
     ...(parent && { parentId: parent.id }),
   });
-  if (before) await relate(userId, before.id, issue.id, "blocks");
+  // First what only this knows. From here on the task is there, so nothing
+  // that fails may sound as if it weren't: a second one would be made.
   await describeTask(
     userId,
     issue.id,
     { needs, forAgentId: null },
     "agentId" in who ? who.agentId : undefined,
   );
+  /** What Linear didn't take, in words for the caller. */
+  const missing: string[] = [];
+  const link = async (say: string, relating: () => Promise<unknown>) => {
+    try {
+      await relating();
+    } catch (error) {
+      if (!(error instanceof ToolError)) throw error;
+      missing.push(say);
+    }
+  };
+  if (before) {
+    await link(`that it comes after ${before.identifier}`, () =>
+      relate(userId, before.id, issue.id, "blocks"),
+    );
+  }
   // An agent holds one task, and that's where this one came from.
   const [from] = held.length === 1 ? held : [];
   if (from) {
-    if (!parent) await relate(userId, from.issueId, issue.id, "related");
+    if (!parent) {
+      await link("where it came from", () =>
+        relate(userId, from.issueId, issue.id, "related"),
+      );
+    }
     await noteMade(from, parent ? "part" : "task", digestOf(issue.id));
   }
+  const notes = [
+    place === "backlog" &&
+      "It waits in the backlog of the owner's Linear. No agent can take it until the owner moves it to what's ready.",
+    missing.length > 0 &&
+      `${issue.identifier} is there, so don't add it again. Linear didn't take ${missing.join(", or ")}. Say so in your report.`,
+  ].filter((each) => each !== false);
   return {
     task: issue.identifier,
     url: issue.url,
-    ...(place === "backlog" && {
-      note: "It waits in the backlog of the owner's Linear. No agent can take it until the owner moves it to what's ready.",
-    }),
+    ...(notes.length > 0 && { note: notes.join(" ") }),
   };
 }

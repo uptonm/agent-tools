@@ -11,14 +11,17 @@ import { codeOf } from "../server/trace";
  */
 export interface Note {
   /**
-   * The earliest time that somebody said something is due, without saying for
-   * which job, in milliseconds. Null when nobody did since the last look.
+   * The earliest time that anything is due, in milliseconds. Null when nothing
+   * waits. With `jobs`, it's the earliest of those and says nothing more: it's
+   * there for the version before this one, which knows no `jobs`, so that a
+   * rollback loses no time. This version reads `jobs` then.
    */
   readonly next: number | null;
   /**
    * When each job is next due, by its name: as the last look found it, or as
-   * the job itself said since. Null when nothing waits for it. A note from
-   * before this has none, and then `next` is for all of them.
+   * somebody said since. Null when nothing waits for it. Only a note from the
+   * version before, and the one that a look writes before it runs the jobs,
+   * have none. Then `next` is for all of them.
    */
   readonly jobs?: Readonly<Record<string, number | null>> | undefined;
   /**
@@ -82,8 +85,18 @@ export const writeNote = (store: NoteStore, note: Note): Promise<void> =>
     patienceMs: PATIENCE_MS,
   });
 
-/** The earliest time in a note that anything is due. Null when nothing waits. */
-export function dueIn({ next, jobs = {} }: Note): number | null {
-  const times = [next, ...Object.values(jobs)].filter((time) => time !== null);
-  return times.length > 0 ? Math.min(...times) : null;
+/** The earliest of some times. Null when none of them is one. */
+export function earliest(times: readonly (number | null)[]): number | null {
+  const set = times.filter((time) => time !== null);
+  return set.length > 0 ? Math.min(...set) : null;
 }
+
+/** The earliest time in a note that anything is due. Null when nothing waits. */
+export const dueIn = ({ next, jobs }: Note): number | null =>
+  jobs === undefined ? next : earliest(Object.values(jobs));
+
+/** A note with these times for its jobs, and `next` in step with them. */
+export const withJobs = (
+  note: Note,
+  jobs: Readonly<Record<string, number | null>>,
+): Note => ({ ...note, jobs, next: earliest(Object.values(jobs)) });
