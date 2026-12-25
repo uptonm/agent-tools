@@ -1,5 +1,7 @@
 # Memory
 
+**Not built yet.** This is the plan. It comes last, and starts thinner than this: see [the roadmap](../roadmap.md).
+
 What all your agents know, whichever app they come from. One page with two halves. On a phone, it's under More.
 
 | | Rules | Notes |

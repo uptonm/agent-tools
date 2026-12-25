@@ -48,15 +48,16 @@ New adapters: `packages/t3-code`, and `packages/file-store` for Vercel Blob.
 
 The queue is ours, and T3 Code only runs the workers. Mike wants to be able to replace it. So `workers` has one small interface. It isn't called "runners", because those are the machines that run the builds:
 
-| Call      | It takes                      | It gives back                                                                             |
-| --------- | ----------------------------- | ----------------------------------------------------------------------------------------- |
-| **start** | request ID, text, model, repo | the run's ID                                                                              |
-| **look**  | the run's ID                  | works, asks, done, failed, out of usage or gone, with the last message and a link to open |
-| **write** | the run's ID, text            | nothing                                                                                   |
-| **stop**  | the run's ID                  | nothing                                                                                   |
+| Call       | It takes                      | It gives back                                                                                                                                              |
+| ---------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **start**  | request ID, text, model, repo | the run's ID                                                                                                                                               |
+| **look**   | the run's ID                  | works, asks, done, failed, stopped, out of usage or gone, with the last message and a link to open. Out of usage also says when it's back, if that's known |
+| **write**  | the run's ID, text            | nothing                                                                                                                                                    |
+| **stop**   | the run's ID                  | nothing                                                                                                                                                    |
+| **models** | nothing                       | what it can run, each with its ID and name, for the page where Mike sets the order                                                                         |
 
 - **Nothing of T3 Code's own is in it.** Which level, worktree and project a worker gets is settled inside `packages/t3-code`, from its own settings.
-- **Only `workers` may import `packages/t3-code`,** and only in the one file that lists them. The test for `may-import.json` holds that.
+- **Only `workers` may import `packages/t3-code`,** and only in the one file that lists them. Only `queue` may import `workers`, because it's the one that knows what Mike pressed, and later `talks`. The test for `may-import.json` holds both.
 - **The queue is tested against a small pretend runner,** which isn't T3 Code's fake. That proves that another one fits. A second real one is built when Mike wants one.
 - **Never in T3 Code:** the queue, its order, how many work at once, tries, which model comes next, schedules, approvals, questions to Mike, and the state of a task. Workers ask through Messages. If one asks inside T3 Code anyway, Mike gets a notification with the link, and that's all we do with it.
 - **Tools for agents are named for what they do,** such as "start a worker", never after T3 Code.
@@ -118,7 +119,7 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 - **Only our own work has a limit:** 40 wake-ups a day for the clean-up and for a note that's missing or too old. They have a count of their own, so neither can use up what the other needs. When it's reached, our work waits for a look that something else brings, or for midnight UTC. A job is Mike's unless it says that it's ours, so forgetting to say it holds nothing back.
 - **Today it's one count for everything,** and at 40 nothing runs by itself until midnight. That's fine while nothing of his repeats. It has to be changed before the queue goes live, because work waits in line there, and not only before schedules do.
 - **Anybody can call the address, and it does nothing but what's due.** With a note, a look only wakes the database when something is due, and a job that has just run isn't due again for 15 minutes. So a stranger can only bring forward what would have run anyway. Vercel's new Schedules can call a private function without a key. They're in beta, so `clock` moves to them once they're out of it.
-- **How a run goes is looked up without the database.** The last state of each open run is kept next to the note, and so is what's needed to ask T3 Code: its address, and its sign-in, encrypted as in the database, for 6 hours at most. The database only hears of it when the state has changed. Disconnect removes the sign-in there first, and says so if that fails.
+- **While a worker runs, each look wakes the database.** The sign-in for T3 Code stays there and nowhere else. That's about 20 of the 100 hours a month for 8 hours of work each night, and 61 around the clock. It's fine until step 7, and gets measured before.
 - **When the month's hours get tight, the page for schedules says so early,** with about how many of the 100 are used and the day they'd run out at this pace. Nothing is skipped because of it. The number is worked out from the calls in Activity and the looks of `clock`, so it's an estimate. Neon knows the exact one, but asking it takes a key, and a new key waits for Mike.
 
 |                                                | A day                                        | Compute hours a month |
@@ -130,7 +131,7 @@ The plan is made as if Neon is on the free plan. That has 100 compute hours a mo
 | The worst that `clock` can do                  | 96, so every look wakes it                   | 61                    |
 | Left for Mike and his agents, on the worst day | awake for 5 hours                            | 39                    |
 
-The queue isn't in this yet. While work waits in line or runs, it's looked at every 15 minutes, and how often that wakes the database gets measured with the first full loop.
+The queue isn't in this yet: see above.
 
 **What this doesn't solve:** agents that call tools for more than 13 hours a day, every day, use up the free plan without any clock. When all 100 hours are gone, Neon stops the database until the next month, and with it the site. Neon's page shows how much is used, and I look there one week after step 3.
 
@@ -173,7 +174,7 @@ From Mike and Claude, on December 24, 2026. What Mike can do after each step is 
 - **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
 - **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
 - **Until step 7, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5. The worker gets the text he saw, and not a link to look it up.
-- **What an agent adds inside a plan that he approved may start. Anything else waits for his yes.**
+- **What a worker adds inside its own plan may start,** when he has approved that plan. Anything else that an agent adds waits for his yes. So `queue` notes which run added a task.
 - **An answer goes to the conversation that asked, and nowhere else.** An agent that could name any thread could have his words sent to one that may do more than itself.
 - **A deep security review is only for what decides who may do what, or handles keys.** The same goes for tests that break something on purpose. For the rest, normal tests and one read by the lead.
 - **Home Connection's narrow sign-in,** the first step in the spec for the CLI, is live already.
