@@ -8,6 +8,8 @@ The queue gives out the work. Agents don't take it themselves. The work is issue
 
 ## What you open it for
 
+**This page gets redone** (UPT-337): a list of all your tasks, and not only of those in the queue. See [the decision](../decisions.md#december-25-2026). Below is how it is until then.
+
 - **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
 - **Workers, readers, and runs that wait for a reader, for their checks or for the main branch's,** each with Stop. A run that's merged has none: it's on the main branch, and the queue watches it to its end.
 - **Each plan with its tasks,** in the order in which they start, and where each one stands. A task that failed twice stands as yours, here and for agents, and not as in line. So does one whose pull request only you can merge: the first line counts it, and its row leads to Approvals.
@@ -30,7 +32,7 @@ The queue may take an issue when all of this is true:
 1. It's in a project that's in your queue: you picked it on Tasks, or you started it with one press from a request that named it. No label replaces that.
 2. Its state is of the kind "unstarted", nobody is assigned, and no open issue blocks it.
 3. It doesn't have the label `Idea`.
-4. Your yes stands for the text that it has now.
+4. Your yes stands for the text that it has now. An issue that the security check itself opened is the exception: see [A standing security plan](#a-standing-security-plan).
 
 Priority first, then the number, smallest first. No other label counts.
 
@@ -38,7 +40,7 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
 
 ## Your yes
 
-- **A plan is a project in your Linear.** An agent asks you to start it, or you press the button under it on Tasks. It reaches you in Approvals as "Start this plan?", with a notification that says which plan, in which repo, how many tasks, and what one press does. Its row in Approvals' list says how many tasks of which plan, so two that wait are told apart.
+- **A plan is a project in your Linear,** with exactly one repo. An agent asks you to start it, or you press the button under it on Tasks. It reaches you in Approvals as "Start this plan?", with a notification that says which plan, in which repo, how many tasks, and what one press does. Its row in Approvals' list says how many tasks of which plan, so two that wait are told apart.
 - **One press starts a plan that isn't in your queue yet.** The agent names the project and its repo. "Start it" puts the project into the queue with that repo and says yes to its tasks, in one step, also when you press twice. You fill in nothing on Tasks, and the form there stays for when you want to. Until that press, nothing of it is in what you set, and the queue doesn't look at it. "Not yet" leaves nothing behind.
 - **The project and the repo aren't the agent's words.** The project is one that's open in your Linear, by its exact name or its ID. The repo is one that our GitHub App sees and that isn't archived, as GitHub spells it. Otherwise the agent gets a no that says why, and you aren't asked: also when two projects have that name, or when nothing of it waits for a yes. When GitHub can't be asked, the agent hears that, and you aren't asked either: an older copy of your repos isn't enough to send workers by. That the two belong together is what the agent says, and the request says that an agent picked the repo. It shows the whole name and the whole repo, on as many lines as they take.
 - **No agent moves a plan to another repo.** For a project that's in the queue, another repo is refused, and the agent hears which one it has. When you pick a project on Tasks yourself, what waits in Approvals about starting it is over, whichever repo it named.
@@ -50,10 +52,21 @@ A text that's longer than your page shows, 20,000 characters, can't get a yes: y
 - No agent can answer it. An agent that asks twice for the same plan makes one request.
 - What comes later waits for a new yes, unless a worker of that plan added it. Such a task starts by itself, and you read it before anything of it is merged: see [the merge](#from-a-pull-request-to-the-main-branch).
 - **Taking a project out takes its yeses back.** Its runs that have no worker end, also those that wait for a reader or for their merge: the queue merges nothing for a plan that's gone. Those that work go on. A merge that the queue has noted or made is left alone, and the main branch is watched to the end. Their workers can't add tasks to it any more. A pause of that plan ends with it, and its request leaves Approvals: "Go on" would start nothing there. What waits there about starting it ends too, with a repo and without. Picked again, nothing of it starts without a new yes.
-- **A finished plan leaves the queue by itself,** so you never have to clean up. That's when the queue did at least one task of it, Linear has no open issue of it, no run of it is still open, and it isn't paused. It goes as when you take it out: a yes that's left goes with it, and what waits in Approvals about starting it ends. You get no message about it, and it doesn't vanish without a word either: for seven days after its last task, Tasks shows it below your plans in one quiet line, such as "Launch. 3 tasks done, 2d ago", which leads to the project in Linear. A project that never had a task done stays, because it may be one that's still being filled. A paused one stays until you say to go on. When it gets new tasks later, one press starts it again, and Tasks counts on from what was done, such as "9 of 12 done".
+- **A finished plan leaves the queue by itself,** so you never have to clean up. That's when the queue did at least one task of it, Linear has no open issue of it, no run of it is still open, and it isn't paused. It goes as when you take it out: a yes that's left goes with it, and what waits in Approvals about starting it ends. You get no message about it, and it doesn't vanish without a word either: for seven days after its last task, Tasks shows it below your plans in one quiet line, such as "Launch. 3 tasks done, 2d ago", which leads to the project in Linear. A project that never had a task done stays, because it may be one that's still being filled. So does [a standing security plan](#a-standing-security-plan). A paused one stays until you say to go on. When it gets new tasks later, one press starts it again, and Tasks counts on from what was done, such as "9 of 12 done".
 - **Only your own yes passes on.** What a worker adds while it's on a task that a worker added waits for your yes, and the worker hears that. "Try again" is no yes to a text, so it changes nothing here.
 
 What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
+
+## A standing security plan
+
+A standing security plan is a plan like any other, with these differences. See [Events](events.md#the-first-one-security-triage).
+
+- **You start it once, with one press.** It's never finished when it's empty, so it doesn't leave the queue by itself.
+- **While nothing is in it, the queue looks at it only as it looks at any plan that has a yes:** once a day, for what somebody changed in Linear by hand. An empty plan starts nothing, so the 15-minute look doesn't run for it. Claude's pick.
+- **Only an issue that the check itself opened starts without your yes,** and only while Linear still has the exact text that Agent Tools noted at the creation, with which run opened it. Anything else in that plan waits for your yes. A text longer than 20,000 characters still waits: nobody can have seen all of it. Claude's pick.
+- **Taking it out** takes its yeses back, like any plan. The check then opens no issue there until you start it again. Claude's pick.
+- **A pause** holds it like any plan: nothing of it starts. The check can still open issues. They wait until you say "Go on". Claude's pick.
+- **The queue never merges its pull requests.** You merge them. You get a message when one waits for your merge.
 
 ## Runs
 
@@ -117,6 +130,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **No checks yet isn't a repo without checks.** Only in a repo that has no active workflow, the reader's word is enough. In a repo that has checks, a pull request that shows none isn't merged.
 - **The queue never merges what touches the workflows or the rest of `.github`.** That decides over a repo's checks and its deploy, and a reader is a model that can be talked into it. It counts as a folder, a file or a link, in any spelling, and as the old name of a file that was moved. Approvals asks you, with the link. Your yes is that you merge it on GitHub yourself: no button of ours merges it. After that the run goes on like any other merged one, the main branch's checks included. After your no the run ends, and the task only starts again with a new yes.
 - **The queue never merges a task that a worker added.** It started without your yes to its text, which was decided when a person still merged. Approvals asks you the same way, with the task's text and the link, because you see both for the first time there. Who added a task is kept with its run, since the yes can be gone or replaced by then.
+- **The queue never merges a pull request of a standing security plan.** That issue started without your yes to its text. You merge it on GitHub yourself. You get a message when one waits for your merge.
 - **The list of files is the one of the commit that gets merged.** GitHub is asked what that commit changes against the main branch, by the commit's own name, so no push can change what it's the list of. GitHub lists 300 files at most and doesn't say when there are more, so 300 or more count as touched. So does a list that may miss a file: when the main branch got a merge commit, or more than 100 commits, that the pull request's branch doesn't have. A branch that has them again is fine.
 - **Pause and the plan's own pause are asked once more right before the merge.**
 - **When a run has waited for its merge for an hour, you're told once, with the reason:** its pull request has no checks, or GitHub doesn't let the App merge it, mostly because of a rule of the repo. That's no failed try, and it's merged once GitHub lets it through. You're not told when it waits for Pause, for another merge in that repo, for checks that still run, or for your own merge: those you know of. The reason is in our words, and never in GitHub's.

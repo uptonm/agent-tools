@@ -60,11 +60,14 @@ const dropped = async (asked: Asked) => endMessage(await find(asked), "ended");
 // else. So nothing here compares versions: the words are what the owner saw.
 // `endMessage` notes it once, however often it's tried.
 
-/** Something for the owner to do. */
+/** Something for the owner to do. A no is that they won't, with a sentence if they wrote one. */
 export const taskKind = {
   show: showAs(TASK),
   async yes(asked) {
     await endMessage(await find(asked), "done");
+  },
+  async no(asked, wrote) {
+    await endMessage(await find(asked), "declined", wrote ? { wrote } : {});
   },
   dropped,
 } satisfies DecisionKind;
