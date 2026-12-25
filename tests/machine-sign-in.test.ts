@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname } from "node:path";
+import { machineNameOf } from "@agent-tools/internal";
 import { Pool } from "pg";
 import { codeIn, createClients, findForm, visible } from "./clients";
 import { CLI_CLIENT_ID, OWNER } from "./fake-clerk";
@@ -117,6 +118,8 @@ A call from here counts as you, with no limits.
   }
   expect(stack.log()).not.toContain(code);
   expect(await readdir(dirname(machine.loginFile))).toEqual(["login.json"]);
+  const { rows } = await database.query("select name from machines");
+  expect(rows).toEqual([{ name: machineNameOf(hostname()) }]);
 }, 20_000);
 
 test("neither the code nor any answer gives a stranger something to use", async () => {

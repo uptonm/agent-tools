@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { platform } from "node:os";
 import { setTimeout } from "node:timers/promises";
-import { type NewAgent, ToolError } from "@agent-tools/internal";
+import { machineNameOf, type NewAgent, ToolError } from "@agent-tools/internal";
 import { AGENT_TOKEN_START } from "./agent-token";
 import {
   askToConnect,
@@ -140,7 +140,7 @@ export function signIn(
     ask: (tokenHash) =>
       askToConnect(app, {
         tokenHash,
-        name: visibleName(name),
+        name: visibleName(machineNameOf(visibleName(name))),
         system: platform(),
       }),
     getAnswer: async () => {
