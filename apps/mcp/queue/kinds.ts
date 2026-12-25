@@ -14,7 +14,7 @@ import {
   takeBack,
   wrongsOf,
 } from "../db/queue";
-import { withdraw, withdrawFrom } from "../decisions/ask";
+import { withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import {
   type Asked,
   type DecisionKind,
@@ -24,6 +24,7 @@ import {
 import { knownRepo } from "../repo-texts/for-agents";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
+import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
 import { end, MOST_TRIES, ownersMerge, START_PLAN } from "./runs";
@@ -63,10 +64,13 @@ export interface PlanToStart {
   readonly repo: string;
   /**
    * Whether the yes also puts the project into the queue, with this repo. An
-   * agent named both. The name is Linear's and the repo is one that our App
-   * sees, so neither is the agent's word, but that they belong together is.
+   * agent named both. The name is Linear's and the repo is one that the owner
+   * switched on, so neither is the agent's word, but that they belong together
+   * is.
    */
   readonly adds: boolean;
+  /** Its repo was switched off while this waited. The yes counts, and nothing starts before it's on again. */
+  readonly isRepoOff?: boolean;
   /** How many workers run at once. */
   readonly workers: number;
   /** In the owner's order: the first one with usage left writes, and the next one reads. */
@@ -110,6 +114,16 @@ export async function endRequests(userId: string, id: string) {
   await withdraw(userId, START_PLAN, id);
   await withdrawFrom(userId, START_PLAN, aboutPlan(id, ""));
 }
+
+/**
+ * Ends what waits in Approvals about putting a project into the queue with
+ * this repo, such as `acme/web`, which the owner just switched off. It ends
+ * right then and not at the next look, or one that nobody looked at would come
+ * back with the repo. A plan that's in the queue keeps its request: that repo
+ * is the owner's own pick, and the page says that it's off.
+ */
+export const endRequestsIn = (userId: string, repo: string) =>
+  withdrawTo(userId, START_PLAN, aboutPlan("", `github.com/${repo}`));
 
 /**
  * A project that isn't in the queue, with the repo that an agent named for
@@ -187,8 +201,10 @@ export const startPlan: DecisionKind<PlanToStart> = {
       ...{ task: issue.identifier, title: issue.title },
       ...{ text: issue.description, after: issue.waitsFor },
     }));
+    const isOff = (await reposOff(asked.userId))(picked.repo);
     const details = {
       ...{ plan: picked.name, repo: picked.repo, adds },
+      ...(isOff && { isRepoOff: true }),
       ...{ workers: settings.workers, tasks },
       models: await modelsOf(asked.userId, settings),
     };

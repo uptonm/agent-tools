@@ -67,6 +67,9 @@ async function loadApp() {
   const { saveSettings } = await import("../apps/mcp/db/queue");
   const { lookAtSpecs, specsOf } = await import("../apps/mcp/repo-texts/specs");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
+  const { ask } = await import("../apps/mcp/decisions/ask");
+  const { aboutPlan } = await import("../apps/mcp/queue/kinds");
+  const { START_PLAN } = await import("../apps/mcp/queue/runs");
   return {
     flip: flipPick as (
       service: unknown,
@@ -79,7 +82,7 @@ async function loadApp() {
       userId: string;
     }) => ReactNode,
     ...{ ...connections, listReposOn, listAbout, saveSettings },
-    ...{ lookAtSpecs, specsOf, callTool },
+    ...{ lookAtSpecs, specsOf, callTool, ask, aboutPlan, START_PLAN },
   };
 }
 
@@ -106,7 +109,7 @@ beforeEach(async () => {
   owner = OWNER;
   fake.repos.clear();
   await database.query(
-    "delete from connections; delete from repo_looks; delete from repo_folders; delete from kept_approvals; delete from queue_settings",
+    "delete from connections; delete from repo_looks; delete from repo_folders; delete from kept_approvals; delete from queue_settings; delete from decisions",
   );
   await connect();
   fake.asked.length = 0;
@@ -192,6 +195,34 @@ test("a switch saves itself, and the next call goes by it", async () => {
   expect(await flip(String(widgets.id), false)).toEqual({});
   expect(await asks()).toMatchObject({ error: { code: "not_allowed" } });
   expect(await on()).toEqual([]);
+});
+
+test("switching a repo off ends the requests that would put a project into the queue with it, at once", async () => {
+  await flip(String(widgets.id), true);
+  await flip(String(first.id), true);
+  const abouts = [
+    app.aboutPlan("a", `github.com/${REPO}`),
+    app.aboutPlan("b", `github.com/${first.full_name}`),
+    // A plan that's in the queue already, and a repo whose name only ends like that one.
+    app.aboutPlan("c"),
+    app.aboutPlan("d", `github.com/x${REPO}`),
+  ];
+  for (const about of abouts) {
+    const notice = { title: "Plan to start", text: "One press starts it." };
+    await app.ask(OWNER, { kind: app.START_PLAN, about, notice });
+  }
+  const waiting = async () => {
+    const { rows } = await database.query(
+      "select about from decisions where status = 'waiting' order by about",
+    );
+    return rows.map(({ about }) => about);
+  };
+  expect(await waiting()).toEqual(abouts);
+  await flip(String(widgets.id), false);
+  expect(await waiting()).toEqual(abouts.slice(1));
+  // Nor do they come back with the repo.
+  await flip(String(widgets.id), true);
+  expect(await waiting()).toEqual(abouts.slice(1));
 });
 
 test("only the owner's own sign-in switches something", async () => {

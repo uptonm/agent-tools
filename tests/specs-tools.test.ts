@@ -759,8 +759,8 @@ test("whoever starts an agent in a repo hears at once what isn't as the owner ap
 });
 
 test("whoever sends workers to a repo gets it as GitHub spells it, and a clear no for one that our App doesn't see or that's archived", async () => {
-  const recipes = fake.repos.add("octo/recipes");
-  const old = fake.repos.add("octo/old");
+  const recipes = await addRepo("octo/recipes");
+  const old = await addRepo("octo/old");
   old.isArchived = true;
   // GitHub is asked first, so a repo that nobody has looked into yet is found.
   expect(await app.repoNamed(OWNER, "Octo/Recipes")).toBe("octo/recipes");
@@ -770,20 +770,28 @@ test("whoever sends workers to a repo gets it as GitHub spells it, and a clear n
       () => "It's there.",
       (error) => `${error.code}: ${error.message}`,
     );
-  expect(await refusal("octo/nope")).toBe(
-    "not_found: Agent Tools' GitHub App sees no repo octo/nope.",
-  );
+  const isOffOrGone = (name: string) =>
+    `not_found: ${name} isn't switched on for Agent Tools, or its GitHub App can't see it. The owner switches repos on on the Connectors page, under GitHub.`;
+  expect(await refusal("octo/nope")).toBe(isOffOrGone("octo/nope"));
   expect(await refusal("octo/old")).toBe(
     "not_found: Agent Tools' GitHub App sees no repo octo/old that isn't archived.",
   );
   expect(await app.knownRepo(OWNER, "octo/old")).toBeUndefined();
   expect(await app.knownRepo(OWNER, "octo/nope")).toBeUndefined();
+  // One that's off sounds like one that isn't there, right after the press and with nothing on too.
+  for (const off of [recipes, old, repo]) {
+    await database.query("delete from connection_picks where item_id = $1", [
+      String(off.id),
+    ]);
+    expect(await refusal(off.name)).toBe(isOffOrGone(off.name));
+    expect(await app.knownRepo(OWNER, off.name)).toBeUndefined();
+  }
+  await switchReposOn(database, OWNER, recipes, old, repo);
+  expect(await app.repoNamed(OWNER, "octo/recipes")).toBe("octo/recipes");
   // One that our App saw and doesn't see any more is none, for both.
   recipes.isListed = false;
   await later();
-  expect(await refusal("octo/recipes")).toBe(
-    "not_found: Agent Tools' GitHub App sees no repo octo/recipes.",
-  );
+  expect(await refusal("octo/recipes")).toBe(isOffOrGone("octo/recipes"));
   expect(await app.knownRepo(OWNER, "octo/recipes")).toBeUndefined();
   // When GitHub doesn't answer, nobody can say: not that there's none, and not that the one in the copy is still there.
   await later();

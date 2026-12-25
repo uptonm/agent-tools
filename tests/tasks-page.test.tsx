@@ -312,7 +312,10 @@ test("a plan whose repo is off says what that means, and where to turn it on", a
     "The queue starts and merges nothing in github.com/acme/web until you turn that repo on. A worker that's on a task goes on, and its pull request waits.",
   );
   expect(off.html).toContain('href="/connectors/github"');
-  // The tasks are still there.
+  // The tasks are still there, and there's nothing to start.
   expect(off.text).toContain("|Fix the gate|");
-  expect((await see(IN_USE)).text).not.toContain("repo is off");
+  expect(off.text).not.toContain("and start");
+  const { text } = await see(IN_USE);
+  expect(text).toContain("and start");
+  expect(text).not.toContain("repo is off");
 });

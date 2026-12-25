@@ -18,7 +18,7 @@ import {
   takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
-import { repoPath, reposOff } from "./github";
+import { refuseOff, repoPath, reposOff } from "./github";
 import { endRequests } from "./kinds";
 import { listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
@@ -228,12 +228,7 @@ export const set = {
       );
     }
     const picked = { id, name, repo: `github.com/${path}` };
-    if ((await reposOff(userId))(picked.repo)) {
-      throw new ToolError(
-        "not_allowed",
-        `${path} isn't switched on for Agent Tools. Its switch is on the Connectors page, under GitHub.`,
-      );
-    }
+    await refuseOff(userId, picked.repo);
     await changeSettings(userId, ({ projects }) => ({
       projects: [...projects.filter((other) => other.id !== id), picked],
     }));

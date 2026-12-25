@@ -36,7 +36,7 @@ const askToStartTool = defineTool({
       .max(200)
       .optional()
       .describe(
-        "Only for a project that isn't in the queue yet: its repo as owner/name, one that Agent Tools' GitHub App sees. Its workers write there, and the queue merges there.",
+        "Only for a project that isn't in the queue yet: its repo as owner/name, one that the owner switched on for Agent Tools. Its workers write there, and the queue merges there.",
       ),
   }),
   action: ({ plan, repo }) =>

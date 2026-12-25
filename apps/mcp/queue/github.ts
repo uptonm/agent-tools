@@ -1,4 +1,5 @@
 import { connect, github } from "@agent-tools/github";
+import { ToolError } from "@agent-tools/internal";
 import { toolContext } from "../calls/tool-context";
 import { listReposOn } from "../db/repos-on";
 
@@ -49,6 +50,15 @@ export async function reposOff(
     repos.map(({ name }) => `github.com/${name}`.toLowerCase()),
   );
   return (repo) => !on.has(repo.toLowerCase());
+}
+
+/** Refuses a repo that's off, and says where its switch is. */
+export async function refuseOff(userId: string, repo: string): Promise<void> {
+  if (!(await reposOff(userId))(repo)) return;
+  throw new ToolError(
+    "not_allowed",
+    `${repo.replace("github.com/", "")} isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.`,
+  );
 }
 
 /** What a merge, a revert and running checks again need. */

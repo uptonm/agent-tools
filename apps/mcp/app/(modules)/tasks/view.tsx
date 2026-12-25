@@ -204,7 +204,7 @@ function planGroup(plan: PlanLine, press: Presses | undefined) {
         {tasks.length === 0 && (
           <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
         )}
-        {waiting > 0 && press && (
+        {waiting > 0 && press && !isRepoOff && (
           <form action={press.lookAtPlan} className={styles.start}>
             <input type="hidden" name="plan" value={id} />
             <SubmitButton variant="primary" working="Opening">

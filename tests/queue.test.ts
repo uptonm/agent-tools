@@ -114,6 +114,15 @@ let specsOf: string[] = [];
 let seen = [REPO];
 const sameName = (one: string, other: string) =>
   one.toLowerCase() === other.toLowerCase();
+/** The one of this name that our App sees, unless the owner switched it off. */
+async function seenAndOn(name: string) {
+  const found = seen.find((repo) => sameName(repo, name));
+  const { rows } = await database.query(
+    "select item_id from connection_picks where item_id = $1",
+    [String(widgets.id)],
+  );
+  return found === REPO && rows.length === 0 ? undefined : found;
+}
 /** What the site does after it answered. A test waits for it with `settle`. */
 const later: Promise<unknown>[] = [];
 /** The words of every notification so far, and the title of each. */
@@ -165,13 +174,12 @@ async function loadApp() {
     },
     // The real ones are in `specs-tools.test.ts`.
     repoNamed: async (_: string, name: string) => {
-      const found = seen.find((repo) => sameName(repo, name));
+      const found = await seenAndOn(name);
       if (found) return found;
       const none = `Agent Tools' GitHub App sees no repo ${name} that isn't archived.`;
       throw new ToolError("not_found", none);
     },
-    knownRepo: async (_: string, name: string) =>
-      seen.find((repo) => sameName(repo, name)),
+    knownRepo: async (_: string, name: string) => seenAndOn(name),
   }));
   const notifying = await import("../apps/mcp/notify/notify");
   type Write = () => Promise<{ title: string; text: string } | undefined>;
@@ -3426,6 +3434,8 @@ async function flipRepo(isOn: boolean) {
   ]);
 }
 
+const WIDGETS_ARE_OFF = `${REPO} isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.`;
+
 /** What GitHub was asked for since the last time. */
 const askedGithub = () => fake.asked.splice(0);
 
@@ -3533,10 +3543,126 @@ test("a repo that's off can't be picked for a project, and the refusal names the
     await expect(app.set.pick(OWNER, twin.id, repo)).rejects.toMatchObject({
       code: "not_allowed",
       message:
-        "octo/nope isn't switched on for Agent Tools. Its switch is on the Connectors page, under GitHub.",
+        "octo/nope isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.",
     });
   }
   expect((await app.readSettings(OWNER)).projects).toEqual(before.projects);
   await app.set.pick(OWNER, twin.id, "OCTO/Widgets");
   expect((await app.readSettings(OWNER)).projects).toHaveLength(2);
+});
+
+test("nobody is asked to start a plan in a repo that's off, whether or not the project is in the queue", async () => {
+  issue("Fix the gate");
+  issue("Fix the door", { project: twin });
+  await flipRepo(false);
+  try {
+    // In the queue, also when the agent names the repo.
+    for (const input of [{ plan: "Launch" }, { plan: "Launch", repo: REPO }]) {
+      expect(await asMuse(ASK, input)).toMatchObject({
+        ok: false,
+        error: { code: "not_allowed", message: WIDGETS_ARE_OFF },
+      });
+    }
+    // The owner's own button isn't on the page then. A page from before still has it.
+    await expect(app.askToStart(OWNER, launch.id)).rejects.toThrow(
+      WIDGETS_ARE_OFF,
+    );
+    // Not in the queue: what the agent hears then is in `specs-tools.test.ts`.
+    expect(errorOf(await asMuse(ASK, NEW))).toBe("not_found");
+    await settle();
+    expect([await waiting(START_PLAN), notices]).toEqual([[], []]);
+    expect((await settings()).projects).toEqual([PICKED]);
+  } finally {
+    await flipRepo(true);
+  }
+  // Both can be asked for once it's on.
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  ok(await asMuse(ASK, NEW));
+  expect(await waiting(START_PLAN)).toHaveLength(2);
+});
+
+test("a yes to a new project does nothing when its repo was switched off meanwhile", async () => {
+  issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const { seen: page = "", shown } = await decisionOf(id);
+  await flipRepo(false);
+  try {
+    // At the very moment of the press: the answer is being carried out, and the repo is off by then.
+    const pressed = { userId: OWNER, id, about: ABOUT_NEW };
+    await app.startPlan.yes?.({ ...pressed, version: shown.version });
+    // A press on a page from before.
+    expect(await app.answer(OWNER, id, page, { answer: "yes" })).not.toBe(
+      "done",
+    );
+    await look();
+    expect((await settings()).projects).toEqual([PICKED]);
+    expect((await app.approvals(OWNER)).size).toBe(0);
+    expect([await runs(), jobs()]).toEqual([[], []]);
+    expect(await app.findDecision(OWNER, id)).toMatchObject({
+      ...{ status: "gone", shown: undefined },
+    });
+  } finally {
+    await flipRepo(true);
+  }
+});
+
+test("a request for a new project is over when its repo is switched off, and doesn't come back with it", async () => {
+  issue("Fix the gate", { project: twin });
+  issue("Paint the fence");
+  seen = [REPO, "octo/other"];
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  ok(await asMuse(ASK, NEW));
+  ok(await asMuse(ASK, { plan: "Twin", repo: "octo/other" }));
+  const abouts = async () =>
+    (await waiting(START_PLAN)).map(({ about }) => about);
+  const other = `${twin.id} github.com/octo/other`;
+  expect(await abouts()).toEqual([launch.id, ABOUT_NEW, other]);
+  // Nobody opened Approvals between the two presses. One in another repo stays, and so does the plan that's in the queue.
+  await flipRepo(false);
+  await app.endRequestsIn(OWNER, REPO);
+  await flipRepo(true);
+  expect(await abouts()).toEqual([launch.id, other]);
+  // Anybody can ask again, and that one counts.
+  ok(await asMuse(ASK, NEW));
+  const again = (await waiting(START_PLAN)).find(
+    ({ about }) => about === ABOUT_NEW,
+  );
+  expect(await say(again?.id, "yes")).toBe("done");
+  expect((await settings()).projects).toHaveLength(2);
+});
+
+test("a plan in the queue keeps its request while its repo is off, which says so, and a yes counts once it's on", async () => {
+  const task = issue("Fix the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const isRepoOff = async () =>
+    ((await decisionOf(id)).shown.details as PlanToStart).isRepoOff;
+  const { seen: page = "" } = await decisionOf(id);
+  expect(await isRepoOff()).toBeUndefined();
+  await flipRepo(false);
+  try {
+    await app.endRequestsIn(OWNER, REPO);
+    expect(await isRepoOff()).toBe(true);
+    // A page from before didn't say that, so its press doesn't count.
+    expect(await app.answer(OWNER, id, page, { answer: "yes" })).toBe(
+      "changed",
+    );
+    expect((await app.approvals(OWNER)).size).toBe(0);
+    // On again before the owner answered: it's the same question as at first.
+    await flipRepo(true);
+    expect((await decisionOf(id)).seen).toBe(page);
+    await flipRepo(false);
+    // The yes is saved, and no worker starts.
+    expect(await say(id, "yes")).toBe("done");
+    expect([...(await app.approvals(OWNER)).keys()]).toEqual([task.id]);
+    await look();
+    expect(jobs()).toEqual([]);
+  } finally {
+    await flipRepo(true);
+  }
+  await look();
+  expect(jobs()).toEqual([task.identifier]);
 });
