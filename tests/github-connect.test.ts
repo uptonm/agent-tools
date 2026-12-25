@@ -226,6 +226,38 @@ test("a spec opens at its address, whatever its file is called, and its buttons 
   repos.clear();
 });
 
+test("the CLI and MCP have the tools for specs, and a changed one says what was approved", async () => {
+  await clients.setUpGithub(createBrowser());
+  await database.query("delete from repo_looks; delete from repo_folders");
+  const { repos } = stack.github;
+  const path = "docs/specs/backups.md";
+  const repo = repos.add("octo/basement", { [path]: "# Backups\n\nDaily.\n" });
+  const machine = await clients.createSignedInMachine();
+  const listed = await machine.run("specs", "list-specs");
+  const { specs } = JSON.parse(listed.stdout);
+  expect(specs).toMatchObject([{ title: "Backups", status: "approved" }]);
+
+  repo.push({ [path]: "# Backups\n\nNever.\n" });
+  await database.query("update repo_looks set looked_at = '2026-01-01'");
+  const input = { spec: specs[0].spec };
+  const { stdout } = await machine.run(
+    "specs",
+    "get-spec",
+    "--spec",
+    input.spec,
+  );
+  const told = JSON.parse(stdout);
+  expect(told.spec).toMatchObject({
+    status: "changed",
+    approvedText: "# Backups\n\nDaily.\n",
+    repoText: "# Backups\n\nNever.\n",
+  });
+  const token = await machine.token();
+  const { text } = await clients.callMcp(token, "specs_get_spec", input);
+  expect(JSON.parse(text)).toEqual(told);
+  repos.clear();
+});
+
 test("every tool gives the same answer in the compiled CLI and over MCP", async () => {
   const browser = createBrowser();
   await clients.setUpGithub(browser);

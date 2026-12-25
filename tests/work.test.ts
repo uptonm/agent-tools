@@ -223,8 +223,7 @@ const describe = (
 // The list, and how it loads.
 
 test("Tasks is in the list, off to start with, and its tools are there when somebody asks", () => {
-  const [toolbox] = app.ownToolboxes;
-  expect(app.ownToolboxes).toHaveLength(1);
+  const toolbox = app.ownToolboxes.find(({ service }) => service === "tasks");
   expect(toolbox).toMatchObject({
     service: "tasks",
     label: "Tasks",
@@ -246,7 +245,7 @@ test("Tasks is in the list, off to start with, and its tools are there when some
   ]);
   // A copy has them too, and so has the list of everything.
   expect({ ...toolbox }.tools).toBe(toolbox?.tools as never);
-  expect(app.toolboxes.at(-1)).toBe(toolbox as never);
+  expect(app.toolboxes).toContain(toolbox as never);
 });
 
 test("whichever file of Tasks loads first, in a process of its own, the list has its tools", async () => {

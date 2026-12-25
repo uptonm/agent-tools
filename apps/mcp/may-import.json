@@ -101,7 +101,7 @@
     "texts/paragraphs"
   ],
   "texts": ["server"],
-  "toolboxes": ["packages/catalog", "work/tools"],
+  "toolboxes": ["packages/catalog", "repo-texts/tools", "work/tools"],
   "work": [
     "access/permissions",
     "approvals/asked-by",
