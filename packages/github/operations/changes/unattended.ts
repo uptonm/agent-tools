@@ -1,6 +1,6 @@
 import { pathPart, refuse } from "@agent-tools/internal";
 import { z } from "zod";
-import type { GithubClient } from "../../client";
+import type { GithubClient, Variables } from "../../client";
 import { type ItemRef, nameOf, pathOf, type Repo } from "../../refs";
 import { changedFileSchema } from "../changed-files";
 import {
@@ -135,7 +135,7 @@ export async function checksOf(
   let parent: string | undefined;
   let after: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const variables: object = { ...repo, oid: commit, after };
+    const variables: Variables = { ...repo, oid: commit, after };
     const { repository }: z.output<typeof commitSchema> = await client.query(
       COMMIT_CHECKS,
       variables,
@@ -306,7 +306,7 @@ export async function revertPull(
 ): Promise<void> {
   const what = `pull request ${nameOf(repo)}#${number}`;
   const { data } = await client.change({
-    ...{ method: "POST", path: "/graphql", what },
+    ...{ method: "POST", path: "/graphql", repo, what },
     body: { query: REVERT, variables: { id } },
     response: revertSchema,
   });

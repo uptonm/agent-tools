@@ -6,7 +6,8 @@ import {
 } from "@agent-tools/internal";
 import type { AppCredential } from "./app-jwt";
 import { type AppClient, createAppClient } from "./client";
-import { appFields } from "./connect";
+import { appFields, REPOS_ON } from "./connect";
+import { MOST_REPOS_ON } from "./repos-on";
 
 export function credentialOf({ appId, privateKey }: Values): AppCredential {
   if (!appId || !privateKey) throw new Error("The GitHub App isn't complete.");
@@ -65,4 +66,19 @@ export const connection: InstalledApp = {
   },
 
   managePage: "https://github.com/settings/installations",
+
+  picks: {
+    noun: "repo",
+    field: REPOS_ON,
+    most: MOST_REPOS_ON,
+    async list(app, { installationId }) {
+      if (!installationId) throw new Error("GitHub isn't connected.");
+      const repos = await clientOf(app).listReachable(installationId);
+      return repos.map((repo) => ({
+        id: String(repo.id),
+        name: repo.full_name,
+        marks: repo.archived ? ["Archived"] : [],
+      }));
+    },
+  },
 };

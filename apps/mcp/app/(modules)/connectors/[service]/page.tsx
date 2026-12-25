@@ -42,6 +42,7 @@ import { FieldsForm } from "./fields-form";
 import { isGuided } from "./guide";
 import { JustConnected } from "./just-connected";
 import styles from "./page.module.css";
+import { Picks } from "./picks";
 import { SignInCard } from "./sign-in";
 import { Again, Problem, State } from "./state";
 import { WhoMayUseIt } from "./who-may-use-it";
@@ -319,6 +320,13 @@ async function Connected({
         }
       >
         <Stack>
+          {connection?.kind === "installed" && connectedAt && (
+            <Picks
+              connector={connector}
+              connection={connection}
+              userId={userId}
+            />
+          )}
           {byPassword && !connectedAt && (
             <SignInCard
               title={hasOldPassword ? "Sign in once more" : "Sign in"}

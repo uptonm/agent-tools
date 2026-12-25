@@ -38,6 +38,7 @@ import { notify } from "../notify/notify";
 import { codeOf } from "../server/trace";
 import { workersOf } from "../workers";
 import { effortOf } from "./effort";
+import { repoOf, reposOff } from "./github";
 import { type PlanIssue, putBack, readIssues, start } from "./linear";
 import {
   askToGoOn,
@@ -332,11 +333,13 @@ async function letGo(
   }
 }
 
-/** Starts what's ready where a place is free, in Linear's order. Then notes whether anything more can start by itself. */
+/** Starts what's ready where a place is free, in Linear's order, and nothing in a repo that's off. Then notes whether anything more can start by itself. */
 async function fill(userId: string, now: Date): Promise<void> {
   const paused = await pausedPlans(userId);
   const settings = await readSettings(userId);
-  const { workers, models, projects, toldLowAt, restsSince } = settings;
+  const { workers, models, toldLowAt, restsSince } = settings;
+  const isOff = await reposOff(userId);
+  const projects = settings.projects.filter(({ repo }) => !isOff(repo));
   const day = new Date(now.getTime() - 24 * HOUR_MS);
   const runs = await listRuns(userId, day);
   const open = runs.filter(({ endedAt }) => endedAt === null);
@@ -377,7 +380,9 @@ async function fill(userId: string, now: Date): Promise<void> {
   // nothing to look for then.
   const isLow = free > 0 && line.every(isBlocked);
   const rests = isLow || models.length === 0;
-  const tells = isLow && !toldLowAt && runs.length > 0;
+  // They know why nothing starts where they switched all of the repos off.
+  const isAllOff = projects.length === 0 && settings.projects.length > 0;
+  const tells = isLow && !toldLowAt && runs.length > 0 && !isAllOff;
   const change = {
     ...(rests !== (restsSince !== null) && { restsSince: rests ? now : null }),
     ...(toldLowAt && !isLow && { toldLowAt: null }),
@@ -385,6 +390,7 @@ async function fill(userId: string, now: Date): Promise<void> {
   };
   if (Object.keys(change).length > 0) await saveSettings(userId, change);
   // Only by a list that's all of Linear's: otherwise a project without an issue here may still have some.
+  // One whose repo is off isn't in `projects`, because nothing of it was read. It stays in the queue.
   if (!hasMore) await letGo(userId, projects, { issues, open, paused }, now);
   if (!tells) return;
   notify(userId, async () => ({
@@ -402,6 +408,7 @@ export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
   // Asked again here when the request got lost: a plan is never paused in silence.
   for (const run of await stopping(userId)) await askToGoOn(run);
+  const isOff = await reposOff(userId);
   for (const listed of await listRuns(userId, now)) {
     try {
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
@@ -412,6 +419,11 @@ export async function look(userId: string, now: Date): Promise<void> {
         // Or the version before this one took its "fine" for a task's own, and nothing of a reader's is ever merged.
         if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
         await end(listed, "stopped", now, {}, OPEN);
+        continue;
+      }
+      if (repo !== undefined && isOff(repo)) {
+        // A worker that's there goes on. All else waits, and is no failed try.
+        if (listed.state === "works") await lookAtWorker(listed, now);
         continue;
       }
       const reader = listed.state === "read" && (await lookAtRead(listed, now));
@@ -460,13 +472,16 @@ async function ownersDue(): Promise<string[]> {
  * After a merge, the main branch's checks mostly take two minutes: the same
  * files were tested in the pull request already. So the look stays for them,
  * and what the task blocked starts right after, and not with the net. Checks
- * that take longer are the net's.
+ * that take longer are the net's, and so is a merge in a repo that's off now.
  */
 async function stayForMain(userId: string, until: number): Promise<void> {
-  const listMerged = async () =>
-    (await listRuns(userId, new Date())).filter(
-      ({ state }) => state === "merged",
+  const listMerged = async () => {
+    const isOff = await reposOff(userId);
+    return (await listRuns(userId, new Date())).filter(
+      ({ state, pullRequest }) =>
+        state === "merged" && !isOff(repoOf(pullRequest) ?? ""),
     );
+  };
   let merged = await listMerged();
   if (merged.length === 0) return;
   while (Date.now() + patience.everyMs < until) {

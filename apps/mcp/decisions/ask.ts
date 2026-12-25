@@ -7,6 +7,7 @@ import {
   type Transaction,
   withdrawDecision,
   withdrawDecisionsFrom,
+  withdrawDecisionsTo,
 } from "../db/decisions";
 import { notify } from "../notify/notify";
 import { quoted } from "../notify/quoted";
@@ -84,3 +85,10 @@ export const withdrawFrom = (
   kind: string,
   begins: string,
 ): Promise<void> => withdrawDecisionsFrom(userId, kind, begins);
+
+/** The same for all of a kind whose `about` ends like this. */
+export const withdrawTo = (
+  userId: string,
+  kind: string,
+  ends: string,
+): Promise<void> => withdrawDecisionsTo(userId, kind, ends);

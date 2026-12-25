@@ -5,6 +5,7 @@ import {
   expect,
   mock,
   setSystemTime,
+  spyOn,
   test,
 } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
@@ -34,6 +35,7 @@ import {
   prs,
   REPO,
   revert,
+  repo as widgets,
 } from "./fake-github-data";
 import { PERMISSIONS, startFakeGithub } from "./fake-github-server";
 import { FAKE_KEY } from "./fake-linear";
@@ -46,6 +48,7 @@ import {
   states,
 } from "./fake-linear-data";
 import { pretendWorkers } from "./pretend-workers";
+import { switchAllOn, switchReposOn } from "./switch-repos-on";
 
 // The queue, on the site's own code in this process: a real Postgres, the
 // fake Linear, the fake GitHub, and workers that nobody runs.
@@ -113,6 +116,15 @@ let specsOf: string[] = [];
 let seen = [REPO];
 const sameName = (one: string, other: string) =>
   one.toLowerCase() === other.toLowerCase();
+/** The one of this name that our App sees, unless the owner switched it off. */
+async function seenAndOn(name: string) {
+  const found = seen.find((repo) => sameName(repo, name));
+  const { rows } = await database.query(
+    "select item_id from connection_picks where item_id = $1",
+    [String(widgets.id)],
+  );
+  return found === REPO && rows.length === 0 ? undefined : found;
+}
 /** What the site does after it answered. A test waits for it with `settle`. */
 const later: Promise<unknown>[] = [];
 /** The words of every notification so far, and the title of each. */
@@ -164,13 +176,12 @@ async function loadApp() {
     },
     // The real ones are in `specs-tools.test.ts`.
     repoNamed: async (_: string, name: string) => {
-      const found = seen.find((repo) => sameName(repo, name));
+      const found = await seenAndOn(name);
       if (found) return found;
       const none = `Agent Tools' GitHub App sees no repo ${name} that isn't archived.`;
       throw new ToolError("not_found", none);
     },
-    knownRepo: async (_: string, name: string) =>
-      seen.find((repo) => sameName(repo, name)),
+    knownRepo: async (_: string, name: string) => seenAndOn(name),
   }));
   const notifying = await import("../apps/mcp/notify/notify");
   type Write = () => Promise<{ title: string; text: string } | undefined>;
@@ -202,6 +213,7 @@ async function loadApp() {
   const { POST: postTool } = await import(
     "../apps/mcp/app/api/tools/[name]/route"
   );
+  const { endRequestsIn } = await import("../apps/mcp/queue/runs");
   const page = await import("../apps/mcp/queue/overview");
   const { ownToolboxes } = await import("../apps/mcp/toolboxes");
   return {
@@ -216,7 +228,7 @@ async function loadApp() {
       ownToolboxes,
       savePlan,
     },
-    ...{ patience, requests, readRequest },
+    ...{ patience, requests, readRequest, endRequestsIn },
     postTool,
   };
 }
@@ -235,6 +247,7 @@ beforeAll(async () => {
   await app.saveConnection(OWNER, "github", {
     installationId: String(githubApp.id * 10),
   });
+  await switchAllOn(database, OWNER);
 }, 60_000);
 
 afterAll(async () => {
@@ -2860,7 +2873,7 @@ test("a second reader reads the pull request, and then the queue merges exactly 
   };
   expect(merges()).toEqual([{ method: "PUT", path: "pulls/3/merge", body }]);
   // With a key for that one repo.
-  expect(fake.givenFor.at(-1)).toEqual(["widgets"]);
+  expect(fake.givenTo.at(-1)).toEqual([widgets.id]);
   expect(await runOf(task)).toMatchObject({ state: "merged", commit: MERGED });
   expect(stateOf(task)).toBe("started");
   // Done once the main branch's checks passed after it.
@@ -4082,6 +4095,287 @@ test("the list of files is asked for by the commit that gets merged, so no push 
   expect(asked).toEqual([`${main.head}...${MOVED}`, `${MOVED}...${main.head}`]);
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
   expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
+});
+
+/** The owner switches the plan's repo off on GitHub's page, or on again. */
+async function flipRepo(isOn: boolean) {
+  if (isOn) return switchReposOn(database, OWNER, widgets);
+  await database.query("delete from connection_picks where item_id = $1", [
+    String(widgets.id),
+  ]);
+}
+
+const WIDGETS_ARE_OFF = `${REPO} isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.`;
+
+/** What GitHub was asked for since the last time. */
+const askedGithub = () => fake.asked.splice(0);
+
+test("in a repo that's off the queue starts nothing and merges nothing, its worker goes on, and nothing is a failed try", async () => {
+  const [gate, fence, yard] = [
+    issue("Fix the gate"),
+    issue("Paint the fence"),
+    issue("Sweep the yard"),
+  ];
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  expect(jobs()).toHaveLength(2);
+  await flipRepo(false);
+  try {
+    askedGithub();
+    const { id: run } = await runOf(gate);
+    // The report of a worker that was on it is taken, though GitHub can't be asked about it.
+    const done = { run, is: "done", words: "Oiled it." };
+    ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
+    const working = await runOf(fence);
+    const asks = { run: working.id, is: "question", words: "Which colour?" };
+    ok(await report(REPORT, asks));
+    await look();
+    await look(61 * MINUTE);
+    // No reader, no third task in the free place, and no word to the owner about it.
+    expect(await runOf(gate)).toMatchObject({ state: "read" });
+    expect(await readers()).toEqual([]);
+    expect(await firstOf(yard)).toBeUndefined();
+    expect(jobs()).toHaveLength(2);
+    expect(notices).not.toContain("The queue runs low.");
+    expect((await app.failedTries(OWNER)).size).toBe(0);
+    expect(askedGithub()).toEqual([]);
+    expect(stateOf(gate)).toBe("started");
+    // The page says why.
+    expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: true }]);
+  } finally {
+    await flipRepo(true);
+  }
+  // Then it goes on where it was.
+  await look();
+  expect(await app.plansOf(OWNER)).toMatchObject([{ isRepoOff: false }]);
+  expect(await readerOf(gate)).toMatchObject({ state: "works", commit: HEAD });
+  expect((await app.failedTries(OWNER)).size).toBe(0);
+});
+
+test("a pull request that's read and fine is merged once its repo is on again, and a merged one is done then", async () => {
+  const { task, report, reader } = await reported();
+  ok(await report(REPORT, fine(reader.id)));
+  expect((await runOf(task)).state).toBe("merging");
+  commits[HEAD] = PASSED;
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await look();
+    await look(61 * MINUTE);
+    expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+    expect([waited(), askedGithub()]).toEqual([[], []]);
+  } finally {
+    await flipRepo(true);
+  }
+  await look();
+  expect((await runOf(task)).state).toBe("merged");
+  expect(merges()).toHaveLength(1);
+
+  // The same after the merge: what the main branch's checks say is read later.
+  Object.assign(main, { head: MERGED });
+  commits[BEFORE] = PASSED;
+  breakMain(1);
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await look();
+    expect([(await runOf(task)).state, askedGithub()]).toEqual(["merged", []]);
+    expect(fake.made).toHaveLength(1);
+  } finally {
+    await flipRepo(true);
+  }
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  build(MERGED, { conclusion: "success" });
+  await look();
+  expect((await runOf(task)).state).toBe("done");
+  expect(stateOf(task)).toBe("completed");
+});
+
+test("no look stays for the main branch's checks in a repo that's off", async () => {
+  const { task } = await merged();
+  Object.assign(app.patience, { stayMs: 10_000, everyMs: 20 });
+  const wrong = spyOn(console, "error").mockImplementation(() => {});
+  await flipRepo(false);
+  try {
+    askedGithub();
+    await app.queueJob.run(new Date());
+    await settle();
+    expect(wrong).not.toHaveBeenCalled();
+    expect([(await runOf(task)).state, askedGithub()]).toEqual(["merged", []]);
+  } finally {
+    wrong.mockRestore();
+    await flipRepo(true);
+  }
+  commits[MERGED] = { parent: BEFORE, ...PASSED };
+  await look();
+  expect((await runOf(task)).state).toBe("done");
+});
+
+test("a plan whose repo is off isn't taken for finished: nothing of it is read, so it leaves the queue once the repo is on again", async () => {
+  await withLaunchAlone(async () => {
+    const gate = issue("Fix the gate");
+    expect(await startPlan()).toBe("done");
+    const report = await machine();
+    await flipRepo(false);
+    try {
+      const { id: run } = await runOf(gate);
+      ok(await report(REPORT, { run, is: "done", words: "Done." }));
+      await look();
+      expect((await runOf(gate)).state).toBe("done");
+      expect((await settings()).projects).toEqual([PICKED]);
+    } finally {
+      await flipRepo(true);
+    }
+    await look();
+    expect((await settings()).projects).toEqual([]);
+  });
+});
+
+test("a merge that's under way when its repo is switched off isn't made, and it's no failed try", async () => {
+  const { task, report, reader } = await reported();
+  commits[HEAD] = PASSED;
+  // Right after the queue saw that the repo is on.
+  githubSays = async (request: Request) => {
+    if (await asksFor(request, "PullToMerge")) await flipRepo(false);
+    return undefined;
+  };
+  ok(await report(REPORT, fine(reader.id)));
+  githubSays = undefined;
+  expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+  expect((await app.failedTries(OWNER)).size).toBe(0);
+  await flipRepo(true);
+  await look();
+  expect(merges()).toHaveLength(1);
+});
+
+test("a repo that's off can't be picked for a project, and the refusal names the page", async () => {
+  const before = await app.readSettings(OWNER);
+  for (const repo of ["octo/nope", "https://github.com/octo/nope"]) {
+    await expect(app.set.pick(OWNER, twin.id, repo)).rejects.toMatchObject({
+      code: "not_allowed",
+      message:
+        "octo/nope isn't switched on for Agent Tools. The owner does that on the Connectors page, under GitHub.",
+    });
+  }
+  expect((await app.readSettings(OWNER)).projects).toEqual(before.projects);
+  await app.set.pick(OWNER, twin.id, "OCTO/Widgets");
+  expect((await app.readSettings(OWNER)).projects).toHaveLength(2);
+});
+
+test("nobody is asked to start a plan in a repo that's off, whether or not the project is in the queue", async () => {
+  issue("Fix the gate");
+  issue("Fix the door", { project: twin });
+  await flipRepo(false);
+  try {
+    // In the queue, also when the agent names the repo.
+    for (const input of [{ plan: "Launch" }, { plan: "Launch", repo: REPO }]) {
+      expect(await asMuse(ASK, input)).toMatchObject({
+        ok: false,
+        error: { code: "not_allowed", message: WIDGETS_ARE_OFF },
+      });
+    }
+    // The owner's own button isn't on the page then. A page from before still has it.
+    await expect(app.askToStart(OWNER, launch.id)).rejects.toThrow(
+      WIDGETS_ARE_OFF,
+    );
+    // Not in the queue: what the agent hears then is in `specs-tools.test.ts`.
+    expect(errorOf(await asMuse(ASK, NEW))).toBe("not_found");
+    await settle();
+    expect([await waiting(START_PLAN), notices]).toEqual([[], []]);
+    expect((await settings()).projects).toEqual([PICKED]);
+  } finally {
+    await flipRepo(true);
+  }
+  // Both can be asked for once it's on.
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  ok(await asMuse(ASK, NEW));
+  expect(await waiting(START_PLAN)).toHaveLength(2);
+});
+
+test("a yes to a new project does nothing when its repo was switched off meanwhile", async () => {
+  issue("Fix the gate", { project: twin });
+  ok(await asMuse(ASK, NEW));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const { seen: page = "", shown } = await decisionOf(id);
+  await flipRepo(false);
+  try {
+    // At the very moment of the press: the answer is being carried out, and the repo is off by then.
+    const pressed = { userId: OWNER, id, about: ABOUT_NEW };
+    await app.startPlan.yes?.({ ...pressed, version: shown.version });
+    // A press on a page from before.
+    expect(await app.answer(OWNER, id, page, { answer: "yes" })).not.toBe(
+      "done",
+    );
+    await look();
+    expect((await settings()).projects).toEqual([PICKED]);
+    expect((await app.approvals(OWNER)).size).toBe(0);
+    expect([await runs(), jobs()]).toEqual([[], []]);
+    expect(await app.findDecision(OWNER, id)).toMatchObject({
+      ...{ status: "gone", shown: undefined },
+    });
+  } finally {
+    await flipRepo(true);
+  }
+});
+
+test("a request for a new project is over when its repo is switched off, and doesn't come back with it", async () => {
+  issue("Fix the gate", { project: twin });
+  issue("Paint the fence");
+  seen = [REPO, "octo/other"];
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  ok(await asMuse(ASK, NEW));
+  ok(await asMuse(ASK, { plan: "Twin", repo: "octo/other" }));
+  const abouts = async () =>
+    (await waiting(START_PLAN)).map(({ about }) => about);
+  const other = `${twin.id} github.com/octo/other`;
+  expect(await abouts()).toEqual([launch.id, ABOUT_NEW, other]);
+  // Nobody opened Approvals between the two presses. One in another repo stays, and so does the plan that's in the queue.
+  await flipRepo(false);
+  await app.endRequestsIn(OWNER, REPO);
+  await flipRepo(true);
+  expect(await abouts()).toEqual([launch.id, other]);
+  // Anybody can ask again, and that one counts.
+  ok(await asMuse(ASK, NEW));
+  const again = (await waiting(START_PLAN)).find(
+    ({ about }) => about === ABOUT_NEW,
+  );
+  expect(await say(again?.id, "yes")).toBe("done");
+  expect((await settings()).projects).toHaveLength(2);
+});
+
+test("a plan in the queue keeps its request while its repo is off, which says so, and a yes counts once it's on", async () => {
+  const task = issue("Fix the gate");
+  ok(await asMuse(ASK, { plan: "Launch" }));
+  const [asked] = await waiting(START_PLAN);
+  const id = asked?.id ?? "";
+  const isRepoOff = async () =>
+    ((await decisionOf(id)).shown.details as PlanToStart).isRepoOff;
+  const { seen: page = "" } = await decisionOf(id);
+  expect(await isRepoOff()).toBeUndefined();
+  await flipRepo(false);
+  try {
+    await app.endRequestsIn(OWNER, REPO);
+    expect(await isRepoOff()).toBe(true);
+    // A page from before didn't say that, so its press doesn't count.
+    expect(await app.answer(OWNER, id, page, { answer: "yes" })).toBe(
+      "changed",
+    );
+    expect((await app.approvals(OWNER)).size).toBe(0);
+    // On again before the owner answered: it's the same question as at first.
+    await flipRepo(true);
+    expect((await decisionOf(id)).seen).toBe(page);
+    await flipRepo(false);
+    // The yes is saved, and no worker starts.
+    expect(await say(id, "yes")).toBe("done");
+    expect([...(await app.approvals(OWNER)).keys()]).toEqual([task.id]);
+    await look();
+    expect(jobs()).toEqual([]);
+  } finally {
+    await flipRepo(true);
+  }
+  await look();
+  expect(jobs()).toEqual([task.identifier]);
 });
 
 /** The plans that Tasks shows as finished, without when. */

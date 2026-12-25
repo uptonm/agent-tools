@@ -16,7 +16,14 @@ import {
 import { ask, withdraw } from "../decisions/ask";
 import { quoted } from "../notify/quoted";
 import { repoNamed } from "../repo-texts/for-agents";
-import { hubOf, isIn, isSamePull, repoPath } from "./github";
+import {
+  hubOf,
+  isIn,
+  isSamePull,
+  refuseOff,
+  repoPath,
+  reposOff,
+} from "./github";
 import { waitingIn } from "./kinds";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
@@ -186,7 +193,10 @@ export async function report(
     );
   }
   // The queue only merges into the repo's main branch, so nothing else is taken.
-  const hub = is === "done" && merges && (await hubOf(userId, merges));
+  // While the repo is off, that can't be looked up. The queue looks before it merges in any case, and no report gets lost.
+  const isOff = repo !== undefined && (await reposOff(userId))(repo);
+  const hub =
+    is === "done" && merges && !isOff && (await hubOf(userId, merges));
   if (hub && !(await readPull(hub.client, hub)).isIntoMain) {
     throw new ToolError(
       "invalid_input",
@@ -328,9 +338,10 @@ function noticeOf(tasks: number, name: string, repo: string) {
  *
  * With a repo, the project doesn't have to be in the queue: the owner's yes
  * then puts it there. Until then nothing of it is saved in their settings.
- * The project is one of their Linear and the repo one that our App sees,
+ * The project is one of their Linear and the repo one that they switched on,
  * each matched exactly, or the owner isn't asked at all. No agent moves a
- * plan that's in the queue to another repo.
+ * plan that's in the queue to another repo, and none starts while its repo is
+ * off.
  */
 export async function askToStart(
   userId: string,
@@ -358,7 +369,8 @@ export async function askToStart(
       `That plan is in the queue already, with the repo ${picked.repo}. Only the owner moves a plan to another repo, on the Tasks page.`,
     );
   }
-  // GitHub is asked before the owner is: a repo that our App doesn't see is refused here.
+  if (picked) await refuseOff(userId, picked.repo);
+  // GitHub is asked before the owner is: a repo that's off, or that our App doesn't see, is refused here.
   const inRepo =
     picked?.repo ?? `github.com/${await repoNamed(userId, path ?? "")}`;
   const waiting = await waitingIn(userId, { id });

@@ -19,7 +19,7 @@ import {
   takeBackPlan,
 } from "../db/queue";
 import { workersOf } from "../workers";
-import { repoPath } from "./github";
+import { refuseOff, repoPath, reposOff } from "./github";
 import { findProjects, listIssues, listProjects, readIssues } from "./linear";
 import { lookSoon } from "./look";
 import {
@@ -70,6 +70,8 @@ export interface TaskLine {
 }
 
 export interface PlanLine extends Picked {
+  /** Whether the owner switched its repo off. Then the queue starts and merges nothing of it. */
+  readonly isRepoOff: boolean;
   readonly tasks: readonly TaskLine[];
 }
 
@@ -77,7 +79,8 @@ export interface PlanLine extends Picked {
 export async function plansOf(userId: string): Promise<PlanLine[]> {
   const { projects } = await readSettings(userId);
   const ids = projects.map(({ id }) => id);
-  const [issues, yeses, runs, failed] = await Promise.all([
+  const [isOff, issues, yeses, runs, failed] = await Promise.all([
+    reposOff(userId),
     listIssues(userId, ids),
     approvals(userId),
     listRuns(userId, new Date()),
@@ -96,7 +99,7 @@ export async function plansOf(userId: string): Promise<PlanLine[]> {
     return isBlocked(issue) ? "blocked" : "in line";
   };
   return projects.map((picked) => ({
-    ...picked,
+    ...{ ...picked, isRepoOff: isOff(picked.repo) },
     tasks: issues
       .filter(({ plan }) => plan === picked.id)
       .map((issue) => {
@@ -291,6 +294,7 @@ export const set = {
       );
     }
     const picked = { id, name, repo: `github.com/${path}` };
+    await refuseOff(userId, picked.repo);
     await changeSettings(userId, ({ projects }) => ({
       projects: [...projects.filter((other) => other.id !== id), picked],
     }));

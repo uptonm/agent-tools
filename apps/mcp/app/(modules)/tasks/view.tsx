@@ -37,7 +37,7 @@ export interface Presses extends QueuePresses {
 
 interface Props {
   readonly overview: Overview;
-  /** The repos that our App sees, as owner/name, for a project that's added. Undefined when nobody knows. */
+  /** The repos that are on, as owner/name, for a project that's added. Undefined when nobody knows. */
   readonly repos?: readonly string[];
   readonly press?: Presses;
   /** It's in the page's address, and anybody can send the owner a link with that. So it's true too when they pressed nothing. */
@@ -176,20 +176,37 @@ function FirstLine({ overview }: { overview: Overview }) {
 
 /** A plan's tasks in the queue's order. What waits for a yes goes to Approvals, where every text is. */
 function planGroup(plan: PlanLine, press: Presses | undefined) {
-  const { id, name, tasks } = plan;
+  const { id, name, tasks, repo, isRepoOff } = plan;
   const waiting = tasks.filter(({ is }) => is === "no yes").length;
   return {
     title: name,
     count: tasks.length,
     children: (
       <>
+        {isRepoOff && (
+          <div className={styles.off}>
+            <InlineAlert
+              tone="warning"
+              title="Its repo is off"
+              actions={
+                <Button size="sm" href="/connectors/github">
+                  Open GitHub's page
+                </Button>
+              }
+            >
+              The queue starts and merges nothing in <Address text={repo} />{" "}
+              until you turn that repo on. A worker that's on a task goes on,
+              and its pull request waits.
+            </InlineAlert>
+          </div>
+        )}
         {tasks.map((line) => (
           <TaskRow key={line.task} line={line} />
         ))}
         {tasks.length === 0 && (
           <p className={`ls-help ${styles.note}`}>It has no open tasks.</p>
         )}
-        {waiting > 0 && press && (
+        {waiting > 0 && press && !isRepoOff && (
           <form action={press.lookAtPlan} className={styles.start}>
             <input type="hidden" name="plan" value={id} />
             <SubmitButton variant="primary" working="Opening">

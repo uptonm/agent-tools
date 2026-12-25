@@ -4,6 +4,7 @@ import {
   checksOf,
   hasWorkflows,
   mergeCommit,
+  RepoIsOff,
   readPull,
   revertPull,
   runFailedAgain,
@@ -370,7 +371,8 @@ export async function lookAtMerge(run: Run, now: Date): Promise<void> {
   const answer = await merge(run, now).catch((error: unknown) => error);
   const isError = answer !== undefined && typeof answer !== "string";
   const isRefused =
-    answer instanceof ToolError && answer.code === "unauthorized";
+    answer instanceof ToolError &&
+    (answer.code === "unauthorized" || answer instanceof RepoIsOff);
   const why = isRefused ? answer.message : isError ? undefined : answer;
   const since = now.getTime() - (run.heardAt ?? now).getTime();
   const tells = why !== undefined && since >= HOUR_MS && run.toldAt === null;

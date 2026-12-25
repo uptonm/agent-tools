@@ -2,7 +2,7 @@ import type { Service, Values } from "@agent-tools/internal";
 import { and, eq } from "drizzle-orm";
 import { db } from "./client";
 import { forgetRepoTexts, SPECS } from "./repo-texts";
-import { connections } from "./schema/connections";
+import { connectionPicks, connections } from "./schema/connections";
 import { openValues, sealValues } from "./sealed-values";
 import { endSuggestionsFor, type OneRequest } from "./suggestions";
 
@@ -24,19 +24,49 @@ export async function readConnection(
   return row && openValues(labelOf(userId, service), row.encryptedValues);
 }
 
+/** Whether a saved connection is this one. One that can't be read any more isn't. */
+function isSame(label: string, sealed: string, connection: Values): boolean {
+  const sorted = (values: Values) =>
+    JSON.stringify(Object.entries(values).sort());
+  try {
+    return sorted(openValues(label, sealed)) === sorted(connection);
+  } catch {
+    return false;
+  }
+}
+
+/** With another account than before, nothing that was switched on there is on here. */
 export async function saveConnection(
   userId: string,
   service: Service,
   connection: Values,
 ): Promise<void> {
-  const encryptedValues = sealValues(labelOf(userId, service), connection);
-  await db()
-    .insert(connections)
-    .values({ userId, service, encryptedValues })
-    .onConflictDoUpdate({
-      target: [connections.userId, connections.service],
-      set: { encryptedValues, connectedAt: new Date() },
-    });
+  const label = labelOf(userId, service);
+  const encryptedValues = sealValues(label, connection);
+  await db().transaction(async (transaction) => {
+    const [row] = await transaction
+      .select({ encryptedValues: connections.encryptedValues })
+      .from(connections)
+      .where(rowOf(userId, service))
+      .for("update");
+    if (row && !isSame(label, row.encryptedValues, connection)) {
+      await transaction
+        .delete(connectionPicks)
+        .where(
+          and(
+            eq(connectionPicks.userId, userId),
+            eq(connectionPicks.service, service),
+          ),
+        );
+    }
+    await transaction
+      .insert(connections)
+      .values({ userId, service, encryptedValues })
+      .onConflictDoUpdate({
+        target: [connections.userId, connections.service],
+        set: { encryptedValues, connectedAt: new Date() },
+      });
+  });
 }
 
 /**

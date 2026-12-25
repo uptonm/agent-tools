@@ -187,11 +187,12 @@ async function checkEverythingWorks() {
   const { rows: tables } = await database.query(
     "select table_name from information_schema.columns where column_name = 'user_id' and table_schema = 'public'",
   );
-  // With `agent_sign_ins`, which has that agent's row, and `said_separate`, for the owner's word about a machine.
+  // With `agent_sign_ins`, which has that agent's row, `said_separate`, for the owner's word about a machine, and `connection_picks`, for the repos that are on.
   const names = tables.map(({ table_name }) => table_name);
   expect(names).toContain("agent_sign_ins");
   expect(names).toContain("said_separate");
-  expect(tables).toHaveLength(27);
+  expect(names).toContain("connection_picks");
+  expect(tables).toHaveLength(28);
   for (const { table_name } of tables) {
     const { rows } = await database.query(
       `select distinct user_id from ${table_name}`,

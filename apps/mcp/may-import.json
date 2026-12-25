@@ -103,6 +103,7 @@
     "clock/tell",
     "db/pause",
     "db/queue",
+    "db/repos-on",
     "decisions/ask",
     "decisions/kind",
     "notify/notify",
@@ -116,6 +117,7 @@
   "repo-texts": [
     "calls/tool-context",
     "db/repo-texts",
+    "db/repos-on",
     "packages/github",
     "server",
     "suggestions",
