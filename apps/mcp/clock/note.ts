@@ -13,15 +13,14 @@ export interface Note {
   /**
    * The earliest time that anything is due, in milliseconds. Null when nothing
    * waits. With `jobs`, it's the earliest of those and says nothing more: it's
-   * there for the version before this one, which knows no `jobs`, so that a
-   * rollback loses no time. This version reads `jobs` then.
+   * there for an older version, which knows no `jobs`, so that a rollback
+   * loses no time. This version reads `jobs` then.
    */
   readonly next: number | null;
   /**
    * When each job is next due, by its name: as the last look found it, or as
-   * somebody said since. Null when nothing waits for it. Only a note from the
-   * version before, and the one that a look writes before it runs the jobs,
-   * have none. Then `next` is for all of them.
+   * somebody said since. Null when nothing waits for it. Only a note from an
+   * older version has none. Then `next` is for all of them.
    */
   readonly jobs?: Readonly<Record<string, number | null>> | undefined;
   /**
@@ -33,10 +32,17 @@ export interface Note {
   readonly notBefore?: Readonly<Record<string, number>> | undefined;
   /** When the database was last asked. A note counts for 6 hours from then. */
   readonly askedAt: number;
-  /** The UTC day that `wakes` counts for, such as "2026-12-24". */
+  /** The UTC day that the two counts are for, such as "2026-12-24". */
   readonly day: string;
-  /** How often `clock` woke the database on that day. */
+  /**
+   * How often `clock` woke the database on that day for our own work. The
+   * version before this one stops everything at 40 of these, and counted every
+   * wake-up here. So after a rollback, a day on which the owner had a lot to
+   * do doesn't hold their work back.
+   */
   readonly wakes: number;
+  /** And how often for something of the owner's. Nothing is held back by it. */
+  readonly ownersWakes?: number | undefined;
 }
 
 /** As much of Vercel's Runtime Cache as the note needs. Tests give a stand-in. */
@@ -58,6 +64,7 @@ const noteSchema = z.object({
   askedAt: z.number(),
   day: z.string(),
   wakes: z.number().int().min(0),
+  ownersWakes: z.number().int().min(0).optional(),
 });
 
 /** Vercel's cache for this project. Outside of Vercel, it's kept in memory. */
@@ -93,9 +100,22 @@ export function earliest(times: readonly (number | null)[]): number | null {
   return set.length > 0 ? Math.min(...set) : null;
 }
 
-/** The earliest time in a note that anything is due. Null when nothing waits. */
-export const dueIn = ({ next, jobs }: Note): number | null =>
-  jobs === undefined ? next : earliest(Object.values(jobs));
+/**
+ * The earliest time in a note that one of these jobs is due. Null when nothing
+ * waits. A note that has one time for all jobs doesn't say whose it is, so
+ * it's for any of them.
+ */
+export const dueIn = (
+  { next, jobs }: Note,
+  isMeant: (name: string) => boolean,
+): number | null =>
+  jobs === undefined
+    ? next
+    : earliest(
+        Object.entries(jobs).flatMap(([name, time]) =>
+          isMeant(name) ? [time] : [],
+        ),
+      );
 
 /** A note with these times for its jobs, and `next` in step with them. */
 export const withJobs = (

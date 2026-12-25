@@ -50,6 +50,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** A look that Vercel makes at the start of an hour. */
 const NOON = new Date("2026-12-24T12:00:00Z");
+/** The start of that day, when both counts start over. */
+const MIDNIGHT = new Date("2026-12-24T00:00:00Z");
 const after = (ms: number, from = NOON) => new Date(from.getTime() + ms);
 
 /** A cache that keeps what it's given, and counts what's asked of it. */
@@ -95,6 +97,8 @@ function inventJob(name: string, dueAt: Date | null = null) {
   const job = {
     name,
     dueAt,
+    /** Without it, a job is the owner's. */
+    isOurs: undefined as boolean | undefined,
     asked: 0,
     runs: [] as Date[],
     failsWith: undefined as Error | undefined,
@@ -113,6 +117,55 @@ function inventJob(name: string, dueAt: Date | null = null) {
     },
   };
   return job satisfies Job;
+}
+
+/** One of our own, such as a clean-up. */
+function inventOurJob(name: string, dueAt: Date | null = null) {
+  const job = inventJob(name, dueAt);
+  job.isOurs = true;
+  return job;
+}
+
+/** A job that's still due after each run, as when there's always more to do. */
+function neverDone(job: ReturnType<typeof inventJob>) {
+  job.dueAt = new Date(0);
+  job.run = async (now) => {
+    job.runs.push(now);
+  };
+  return job;
+}
+
+/** The two counts of the note, as somebody who reads the cache finds them. */
+const countsOf = async (store: NoteStore) => {
+  const { wakes, ownersWakes } = (await store.get("note")) as {
+    wakes: number;
+    ownersWakes?: number;
+  };
+  return { ours: wakes, owners: ownersWakes };
+};
+
+/** Looks for a day, where each one that wakes the database dies in this job. */
+async function dieAllDay(
+  dying: ReturnType<typeof inventJob>,
+  jobs: readonly Job[],
+  store: NoteStore,
+): Promise<number> {
+  let reachedTheJob = () => {};
+  // As when Vercel stops the function: the look never comes back.
+  dying.whileRunning = () => {
+    reachedTheJob();
+    return new Promise(() => {});
+  };
+  let woke = 0;
+  for (let at = 0; at < 24 * HOUR; at += 15 * MINUTE) {
+    const died = new Promise<"died">((resolve) => {
+      reachedTheJob = () => resolve("died");
+    });
+    const now = after(at, MIDNIGHT);
+    const came = await Promise.race([clock.look(jobs, now, store), died]);
+    if (came !== false) woke++;
+  }
+  return woke;
 }
 
 /** One look every 15 minutes, as Vercel makes them. Says at which ones the database was woken. */
@@ -542,7 +595,7 @@ test("next to a job that's due every hour, one that keeps failing costs no wake-
     // Its first two tries are its own. After those it runs when the database
     // is awake anyway and its hour has passed, which 13:30 is too soon for.
     expect(claims.runs).toEqual([NOON, after(HOUR), ...halfPast.slice(2)]);
-    // So 26 wake-ups and not 48, which would be more than a day may have.
+    // So 26 wake-ups and not 48.
     expect(woke).toEqual(
       [NOON, after(HOUR), ...halfPast].sort(
         (one, other) => one.getTime() - other.getTime(),
@@ -756,39 +809,147 @@ test("what nobody told the clock about still runs, at most 6 hours late", async 
   expect(job.runs).toEqual([after(6 * HOUR)]);
 });
 
-test("the database is woken 40 times a day at most, and again the next day", async () => {
+test("our own work wakes the database 40 times a day at most, and again the next day", async () => {
   const store = cacheThatKeeps();
-  const always = inventJob("never-done", new Date(0));
-  always.run = async (now) => {
-    always.runs.push(now);
-  };
-  const midnight = new Date("2026-12-24T00:00:00Z");
-  const woke = await lookFor(26, [always], store, midnight);
+  const tidy = neverDone(inventOurJob("tidy"));
+  const woke = await lookFor(26, [tidy], store, MIDNIGHT);
   const onDay = (day: string) =>
     woke.filter((at) => at.toISOString().startsWith(day)).length;
   expect(onDay("2026-12-24")).toBe(40);
   // 9:45 was the last one, and the next day starts over.
-  expect(woke[39]).toEqual(after(9 * HOUR + 45 * MINUTE, midnight));
+  expect(woke[39]).toEqual(after(9 * HOUR + 45 * MINUTE, MIDNIGHT));
   expect(onDay("2026-12-25")).toBe(8);
+});
+
+test("with our 40 used up, a start in line and the end of a run still run, on time", async () => {
+  const store = cacheThatKeeps();
+  const tidy = neverDone(inventOurJob("tidy"));
+  const start = inventJob("starts-in-line", after(11 * HOUR, MIDNIGHT));
+  const end = inventJob("ends-of-runs", after(13 * HOUR, MIDNIGHT));
+  const jobs = [tidy, start, end];
+  expect(await lookFor(10, jobs, store, MIDNIGHT)).toHaveLength(40);
+  expect(await countsOf(store)).toEqual({ ours: 40, owners: 0 });
+
+  expect(await lookFor(14, jobs, store, after(10 * HOUR, MIDNIGHT))).toEqual([
+    after(11 * HOUR, MIDNIGHT),
+    after(13 * HOUR, MIDNIGHT),
+  ]);
+  expect(start.runs).toEqual([after(11 * HOUR, MIDNIGHT)]);
+  expect(end.runs).toEqual([after(13 * HOUR, MIDNIGHT)]);
+  // Ours ran along with each, and that cost none of its own wake-ups.
+  expect(tidy.runs).toHaveLength(42);
+  expect(await countsOf(store)).toEqual({ ours: 40, owners: 2 });
+});
+
+test("96 looks a day that all have something of the owner's all run, and none is one of our 40", async () => {
+  const store = cacheThatKeeps();
+  const theirs = neverDone(inventJob("theirs"));
+  const tidy = neverDone(inventOurJob("tidy"));
+  const jobs = [tidy, theirs];
+  // The hour before, so that the day starts with a note.
+  await clock.look(jobs, after(-HOUR, MIDNIGHT), store);
+  theirs.runs = [];
+  expect(await lookFor(24, jobs, store, MIDNIGHT)).toHaveLength(96);
+  expect(theirs.runs).toHaveLength(96);
+  // The version before stops everything at 40 of these, so a rollback now holds nothing back.
+  expect(await countsOf(store)).toEqual({ ours: 0, owners: 96 });
+});
+
+test("somebody who calls every second brings neither count beyond what's due", async () => {
+  const callAllTheTime = async (jobs: readonly Job[], store: NoteStore) => {
+    for (let second = 0; second < 60 * 60; second++) {
+      await clock.look(jobs, after(second * 1_000), store);
+    }
+    return countsOf(store);
+  };
+  const tidy = neverDone(inventOurJob("tidy"));
+  const theirs = neverDone(inventJob("theirs"));
+  const idle = inventJob("idle");
+  // Vercel alone looks 4 times an hour, and each of them counts the same.
+  const ours = cacheThatKeeps();
+  expect(await callAllTheTime([tidy, idle], ours)).toEqual({
+    ours: 4,
+    owners: 0,
+  });
+  expect(tidy.runs).toHaveLength(4);
+  // The first look has no note, so it's one of ours.
+  const both = cacheThatKeeps();
+  expect(await callAllTheTime([tidy, theirs], both)).toEqual({
+    ours: 1,
+    owners: 3,
+  });
+  expect(theirs.runs).toHaveLength(4);
+  // Without anything due, only the missing note.
+  expect(await callAllTheTime([idle], cacheThatKeeps())).toEqual({
+    ours: 1,
+    owners: 0,
+  });
+});
+
+test("with our 40 used up, a note that's too old wakes nothing until midnight, unless something of the owner's was due", async () => {
+  const day = "2026-12-24";
+  const asked = { askedAt: NOON.getTime(), day, wakes: 40, ownersWakes: 3 };
+  const evening = after(7 * HOUR);
+  const theirs = inventJob("theirs");
+  const tidy = inventOurJob("tidy", NOON);
+  const jobs = [theirs, tidy];
+  const noteWith = async (due: Date | null) => {
+    const store = cacheThatKeeps();
+    const time = due?.getTime() ?? null;
+    const tidyAt = NOON.getTime();
+    await store.set("note", {
+      ...asked,
+      next: Math.min(time ?? tidyAt, tidyAt),
+      jobs: { theirs: time, tidy: tidyAt },
+    });
+    return store;
+  };
+  const nothing = await noteWith(null);
+  expect(await lookFor(6, jobs, nothing, evening)).toEqual([after(12 * HOUR)]);
+  expect(await countsOf(nothing)).toEqual({ ours: 1, owners: 0 });
+
+  // The clock was told a time, and then no look came for hours.
+  theirs.dueAt = after(HOUR);
+  tidy.dueAt = null;
+  const something = await noteWith(theirs.dueAt);
+  expect(await clock.look(jobs, evening, something)).toBe(true);
+  expect(theirs.runs).toEqual([evening]);
+  expect(await countsOf(something)).toEqual({ ours: 40, owners: 4 });
+});
+
+test("a job that the note names and nobody knows is the owner's, and so is a note without names", async () => {
+  const asked = { askedAt: NOON.getTime(), day: "2026-12-24", wakes: 40 };
+  const tidy = inventOurJob("tidy", NOON);
+  for (const note of [
+    // From the version before, which counted everything in one number.
+    { ...asked, next: NOON.getTime() },
+    // From another version, which has a job more.
+    {
+      ...asked,
+      next: NOON.getTime(),
+      jobs: { "from-tomorrow": NOON.getTime(), tidy: null },
+    },
+  ]) {
+    const store = cacheThatKeeps();
+    await store.set("note", note);
+    expect(await clock.look([tidy], after(15 * MINUTE), store)).toBe(true);
+    expect(await countsOf(store)).toEqual({ ours: 40, owners: 1 });
+  }
 });
 
 test("a job that's still due after its run waits for the next look, whoever calls", async () => {
   const store = cacheThatKeeps();
-  const midnight = new Date("2026-12-24T00:00:00Z");
-  const backlog = inventJob("backlog", new Date(0));
-  backlog.run = async (now) => {
-    backlog.runs.push(now);
-  };
-  const atFive = inventJob("at-five", after(5 * HOUR, midnight));
+  const backlog = neverDone(inventJob("backlog"));
+  const atFive = inventJob("at-five", after(5 * HOUR, MIDNIGHT));
   const jobs = [backlog, atFive];
   // Somebody calls 40 times in the first minute of the day.
   for (let second = 0; second < 40; second++) {
-    await clock.look(jobs, after(second * 1_000, midnight), store);
+    await clock.look(jobs, after(second * 1_000, MIDNIGHT), store);
   }
-  expect(backlog.runs).toEqual([midnight]);
-  // So the day's 40 aren't used up, and the other job runs on time.
-  await lookFor(6, jobs, store, after(15 * MINUTE, midnight));
-  expect(atFive.runs).toEqual([after(5 * HOUR, midnight)]);
+  expect(backlog.runs).toEqual([MIDNIGHT]);
+  // And the other job runs on time.
+  await lookFor(6, jobs, store, after(15 * MINUTE, MIDNIGHT));
+  expect(atFive.runs).toEqual([after(5 * HOUR, MIDNIGHT)]);
   // Once at midnight, and once at each of Vercel's 24 looks.
   expect(backlog.runs).toHaveLength(25);
 });
@@ -797,10 +958,7 @@ test("Vercel's next look counts as 15 minutes later, wherever in its minute it c
   const errors = spyOn(console, "error").mockImplementation(() => {});
   try {
     const store = cacheThatKeeps();
-    const backlog = inventJob("backlog", new Date(0));
-    backlog.run = async (now) => {
-      backlog.runs.push(now);
-    };
+    const backlog = neverDone(inventJob("backlog"));
     const broken = inventJob("broken", NOON);
     broken.failsWith = new Error("No.");
     const jobs = [backlog, broken];
@@ -914,27 +1072,51 @@ test("a look only gives back a job that it holds itself", async () => {
   expect(rows).toEqual([{ held_until: after(21 * MINUTE), ran_at: null }]);
 });
 
-test("a look that dies in a job has counted its wake-up, so those end at 40 a day too", async () => {
+test("a look that dies in our own job has counted its wake-up, so those end at 40 a day too", async () => {
+  const tidy = inventOurJob("never-ends", new Date(0));
+  expect(await dieAllDay(tidy, [tidy], cacheThatKeeps())).toBe(40);
+  expect(tidy.runs).toHaveLength(40);
+});
+
+test("looks that die in our own job hold nothing of the owner's back, and don't pass for theirs", async () => {
   const store = cacheThatKeeps();
-  const job = inventJob("never-ends", new Date(0));
-  let reachedTheJob = () => {};
-  // As when Vercel stops the function: the look never comes back.
-  job.whileRunning = () => {
-    reachedTheJob();
-    return new Promise(() => {});
-  };
-  const midnight = new Date("2026-12-24T00:00:00Z");
-  let woke = 0;
-  for (let look = 0; look < 96; look++) {
-    const died = new Promise<"died">((resolve) => {
-      reachedTheJob = () => resolve("died");
-    });
-    const at = after(look * 15 * MINUTE, midnight);
-    const came = await Promise.race([clock.look([job], at, store), died]);
-    if (came !== false) woke++;
-  }
-  expect(woke).toBe(40);
-  expect(job.runs).toHaveLength(40);
+  const tidy = inventOurJob("never-ends", new Date(0));
+  const early = inventJob("early", after(HOUR, MIDNIGHT));
+  const late = inventJob("late", after(20 * HOUR, MIDNIGHT));
+  // Ours comes first in the list, and still runs after theirs.
+  expect(await dieAllDay(tidy, [tidy, early, late], store)).toBe(42);
+  expect(early.runs).toEqual([after(HOUR, MIDNIGHT)]);
+  expect(late.runs).toEqual([after(20 * HOUR, MIDNIGHT)]);
+  expect(await countsOf(store)).toEqual({ ours: 40, owners: 2 });
+});
+
+test("a look that dies in a job of the owner's brings the next one back, however often", async () => {
+  const theirs = inventJob("never-ends", new Date(0));
+  const tidy = inventOurJob("tidy");
+  expect(await dieAllDay(theirs, [theirs, tidy], cacheThatKeeps())).toBe(96);
+  expect(theirs.runs).toHaveLength(96);
+});
+
+test("a look that dies before it asked every job forgets none, also when the note was too old", async () => {
+  const dying = inventJob("dies", after(7 * HOUR));
+  const other = inventJob("other");
+  const jobs = [dying, other];
+  const store = cacheThatKeeps();
+  await clock.look(jobs, NOON, store);
+  // Nobody told the clock about this one, and the look that would find it dies.
+  other.dueAt = after(2 * HOUR);
+  dying.dueAt = after(5 * HOUR);
+  const died = new Promise<"died">((resolve) => {
+    dying.whileRunning = () => {
+      resolve("died");
+      return new Promise(() => {});
+    };
+  });
+  const looks = clock.look(jobs, after(6 * HOUR), store);
+  expect(await Promise.race([looks, died])).toBe("died");
+  dying.whileRunning = undefined;
+  await clock.look(jobs, after(6 * HOUR + 15 * MINUTE), store);
+  expect(other.runs).toEqual([after(6 * HOUR + 15 * MINUTE)]);
 });
 
 test("each look that wakes the database says so in one line, and the others say nothing", async () => {
@@ -942,11 +1124,13 @@ test("each look that wakes the database says so in one line, and the others say 
   try {
     const store = cacheThatKeeps();
     const job = inventJob("in-20-minutes", after(20 * MINUTE));
-    await lookFor(7, [job], store);
+    const tidy = inventOurJob("in-40-minutes", after(40 * MINUTE));
+    await lookFor(7, [job, tidy], store);
     expect(lines.mock.calls.flat()).toEqual([
-      "clock woke the database, because there is no note. Wake-up 1 of 2026-12-24.",
-      "clock woke the database, because something is due. Wake-up 2 of 2026-12-24.",
-      "clock woke the database, because the note is too old. Wake-up 3 of 2026-12-24.",
+      "clock woke the database, because there is no note. Wake-up 1 of 2026-12-24, 1 of them for our own work.",
+      "clock woke the database, because something is due. Wake-up 2 of 2026-12-24, 1 of them for our own work.",
+      "clock woke the database, because a clean-up is due. Wake-up 3 of 2026-12-24, 2 of them for our own work.",
+      "clock woke the database, because the note is too old. Wake-up 4 of 2026-12-24, 3 of them for our own work.",
     ]);
   } finally {
     lines.mockRestore();
@@ -996,6 +1180,15 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "decisions",
     "quiet-tasks",
   ]);
+  // Whatever is in this list can wait until tomorrow. A sign-in that ends can't.
+  expect(
+    clock.jobs.filter(({ isOurs }) => isOurs).map(({ name }) => name),
+  ).toEqual([
+    "tidy-requests",
+    "tidy-machine-requests",
+    "tidy-decisions",
+    "tidy-suggestions",
+  ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
   try {
     expect(await clock.look(clock.jobs, NOON, cacheThatKeeps())).toBe(true);
@@ -1032,8 +1225,9 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
   try {
     for (const route of [clock.route, clock.oldRoute]) {
       await database.query("delete from jobs");
-      // The day's 40 are used up: nothing runs.
-      await cache.set("note", { ...due, wakes: 40 }, { ttl: 60 });
+      // A clean-up is due, and our 40 are used up: nothing runs.
+      const usedUp = { ...due, jobs: { "tidy-requests": 0 }, wakes: 40 };
+      await cache.set("note", usedUp, { ttl: 60 });
       const refused = await route.GET();
       expect([refused.status, await refused.text()]).toEqual([204, ""]);
       expect(await ran()).toBe(0);

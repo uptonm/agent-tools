@@ -645,7 +645,10 @@ test("the sign-in checks who answered, and needs a box and a client that Google 
   const challenge = new Bun.CryptoHasher("sha256")
     .update(verifier)
     .digest("base64url");
-  const page = connection.signInPage(client, { state: "state", challenge });
+  const page = await connection.signInPage(client, {
+    state: "state",
+    challenge,
+  });
   const exchange = (granted?: string[], issuer?: string) => {
     const back = new URL(approve(page, granted)).searchParams;
     const code = back.get("code") ?? "";

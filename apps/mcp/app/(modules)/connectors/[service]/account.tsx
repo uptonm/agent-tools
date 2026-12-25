@@ -62,7 +62,11 @@ async function Answered({ connector, userId, ...known }: Props) {
     known.connectedAt !== undefined;
   return (
     <>
-      <Known {...known} answer={result.ok ? result.output : {}} />
+      <Known
+        {...known}
+        connector={connector}
+        answer={result.ok ? result.output : {}}
+      />
       {mayAgain && (
         <MorePermissions
           connector={connector}
@@ -99,13 +103,12 @@ async function MorePermissions({
 }
 
 function Known({
+  connector,
   answer,
   connectedAt,
   lastUsedAt,
-}: {
+}: Pick<Props, "connector" | "connectedAt" | "lastUsedAt"> & {
   answer?: unknown;
-  connectedAt: Date | undefined;
-  lastUsedAt: Date | undefined;
 }) {
   const facts = factsOf(answer).map(([name, value]) => ({
     label: `${name.charAt(0).toUpperCase()}${name.slice(1)}`,
@@ -118,10 +121,15 @@ function Known({
         ...(connectedAt
           ? [{ label: "Connected", value: dayOf(connectedAt) }]
           : []),
-        {
-          label: "Last used",
-          value: lastUsedAt ? ago(lastUsedAt) : "Not lately",
-        },
+        // Activity only has calls of tools, so it can't say for one without any.
+        ...(connector.onlyFor
+          ? []
+          : [
+              {
+                label: "Last used",
+                value: lastUsedAt ? ago(lastUsedAt) : "Not lately",
+              },
+            ]),
       ]}
     />
   );

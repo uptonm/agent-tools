@@ -604,7 +604,7 @@ test("a yes and a no use the kind's own words", async () => {
   expect(await press("sayYes", id)).toBe(`/approvals/${id}`);
   expect(done).toEqual([["yes"]]);
   const text = await see(id);
-  expect(text).toContain("|You passed, and it worked.|");
+  expect(text).toContain("|You passed, and it's done.|");
   expect(text).toContain("|You passed, just now|");
   expect(text).not.toContain("|Pass gate|");
 

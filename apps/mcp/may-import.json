@@ -111,5 +111,6 @@
     "decisions/kind",
     "packages/linear",
     "toolboxes"
-  ]
+  ],
+  "workers": ["calls/tool-context", "packages/t3-code"]
 }

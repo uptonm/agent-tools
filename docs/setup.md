@@ -5,7 +5,7 @@ Go through the list from top to bottom. You can stop after any step: what you've
 1. [Install the CLI and sign in](#install-the-cli-and-sign-in)
 2. [Get the values `home` already has](#get-the-values-home-already-has)
 3. [Register the server's apps](#register-the-servers-apps), once, as the owner
-4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare)
+4. Connect the online services: [Linear](#linear), [GitHub](#github), [Discord](#discord), [Vercel](#vercel), [Google](#google), [Spotify](#spotify), [Cloudflare](#cloudflare), [T3 Code](#t3-code)
 5. [Set up Home Connection](#home-connection)
 6. Connect the devices at home: [Home Assistant](#home-assistant), [Beszel](#beszel), [Uptime Kuma](#uptime-kuma), [UniFi](#unifi), [UniFi Protect](#unifi-protect), [Sonos](#sonos)
 7. [Install the programs for Graphite and text to speech](#graphite-and-text-to-speech)
@@ -447,6 +447,23 @@ The optional ones that a tool uses:
 - A route in a tunnel that takes its routes from a file on the machine.
 
 For the first two, the server has to know its own address. In the Vercel project's settings, under **Environment Variables**, **Enable access to System Environment Variables** has to be on. While it's off, the tools refuse every change that could break an address, and every change on Vercel, and say so.
+
+## T3 Code
+
+T3 Code runs your coding agents on a machine of yours. With this, the queue can start workers there. It isn't on the Connectors page yet: it comes together with the queue.
+
+**Where its address is:**
+
+1. In T3 Code, on the machine that it runs on, open **Settings**, then **Sharing & access**, and turn on **T3 Connect**. Without it, only that machine itself can reach T3 Code. The machine also has to be awake whenever something should start.
+2. On the same page, copy the **MCP URL**. It starts with `https://` and ends in `/mcp`. If it says `localhost`, T3 Connect is still off.
+
+Agent Tools only takes an address like that one: no IP address, no other port, and nothing on your home network. It asks there first whether it's T3 Code, before it sends anything secret.
+
+**Connecting** opens T3 Code's own page, which asks how much Agent Tools may do there. Pick **Auto**. Every worker gets as much as you pick there. With **Read only** nothing could be started, so Agent Tools refuses it. T3 Code has no smaller access that's only for starting threads.
+
+**Whoever has this sign-in can start agents on that machine and read every thread there.** It can also merge pull requests that T3 Code can. So it's encrypted like every other sign-in, only ever goes to T3 Code itself, and no agent has a tool that uses it.
+
+It ends after 30 days, and T3 Code has no way to renew it. Then you connect again. To end it earlier, disconnect it, or remove it in T3 Code under **Settings**, **Sharing & access**.
 
 ## Home Connection
 

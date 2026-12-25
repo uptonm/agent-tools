@@ -224,8 +224,7 @@ const describe = (
 // The list, and how it loads.
 
 test("Tasks is in the list, off to start with, and its tools are there when somebody asks", () => {
-  const [toolbox] = app.ownToolboxes;
-  expect(app.ownToolboxes).toHaveLength(1);
+  const toolbox = app.ownToolboxes.find(({ service }) => service === "tasks");
   expect(toolbox).toMatchObject({
     service: "tasks",
     label: "Tasks",
