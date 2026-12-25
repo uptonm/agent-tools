@@ -19,6 +19,8 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
+**Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own closed issues that are older than two weeks and in no plan that runs. Each can be brought back. It never touches another project's.
+
 **Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
 
 ## When something needs Mike

@@ -145,7 +145,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **A worker reports with the CLI on the machine where it runs.** Its text has the whole command for done, failed, a question and a new task, each with its run in it. Claude Code there has Agent Tools as a connector too, signed in as an agent, and that's refused with the same advice.
 - When two of your plans have the same name, an agent has to name the one it means by its ID.
 
-- **A worker adds a task only to the plan of its own run.** It starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes.
+- **A worker adds a task only to the plan of its own run.** It starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes. When Linear refuses it, such as at the limit of its free plan, the worker writes it into its pull request, under "Left to do".
 - **A run's ID is the queue's own.** It's in the worker's text, and no tool shows one. What T3 Code calls a run never leaves the queue: not to an agent, a page or an address.
 - What a worker writes is never your yes, and is shown as somebody else's words.
 
