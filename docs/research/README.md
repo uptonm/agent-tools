@@ -20,4 +20,4 @@ We run such a tool as it is, and don't fork it into this repo. T3 Code is the ex
 | [Computer use](computer-use.md) | A computer of their own for workers | Try Cua, after the security check |
 | [Memory](memory.md)             | What agents store and recall        | Build it ourselves                |
 
-**What each connector could still do** gets a page for each one, in `docs/research/connectors/`: the tools that we have or plan, and all that the service's API could do. Mike asked for it, and picks from it. It's being written.
+**What each connector could still do** gets a page for each one, in `docs/research/connectors/`: the tools that we have or plan, and all that the service's API could do. Mike asked for it, and wants as many tools as possible. So the pages also say which ones runners need first. They're being written.

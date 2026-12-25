@@ -76,6 +76,7 @@ A run is one try of one worker at one task. It works, waits for you, waits for a
 - **When T3 Code doesn't answer, nobody knows, or its sign-in has ended, the run waits.** After an hour you're told once.
 - **A look only ends a run from the state that it read.** A report that came in between counts. Your Stop ends any run that isn't over, up to the queue's note that it merges: see [the merge](#from-a-pull-request-to-the-main-branch).
 - **When a model is out of usage, the next one in your order takes over.** When all are out, the queue goes on at the first reset, or in an hour when nobody says when that is.
+- **No worker keeps its place by waiting.** After half an hour of the same last message, the queue writes to it once: if it waits for GitHub's checks, it should report now. From then on the queue waits for them, and the place is free.
 - **Silence only sends you a notification:** once, after an hour of the same last message. A worker that asks where it runs sends one too. Nothing gets stopped.
 - **"The queue runs low" is a plain notification** that opens Tasks: once, when a worker's place stays free and nothing can start, until the queue has been filled again.
 - No notification says that something is finished.

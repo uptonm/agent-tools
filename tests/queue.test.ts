@@ -2365,6 +2365,51 @@ test("what a reader finds wrong goes to the author, and after two rounds to the 
   expect(written(author.id)).toHaveLength(3);
 });
 
+test("a worker that says nothing for half an hour is told once to report instead of waiting, and a reader never", async () => {
+  const task = issue("Fix the gate");
+  expect(await startPlan()).toBe("done");
+  const report = await machine();
+  const author = await runOf(task);
+  const said = (lastMessage: string) =>
+    pretend.set(author.workerRun ?? "", { state: "works", lastMessage });
+  said("I wait for the checks.");
+  await look();
+  await look(29 * MINUTE);
+  expect(written(author.id)).toEqual([]);
+  // While the agents are paused, nothing is written to a worker.
+  await app.pauseAgents(OWNER);
+  await look(31 * MINUTE);
+  expect(written(author.id)).toEqual([]);
+  await app.resumeAgents(OWNER);
+  await look(32 * MINUTE);
+  await look(47 * MINUTE);
+  expect(written(author.id)).toHaveLength(1);
+  const [told = ""] = written(author.id);
+  expect(told).toContain("stop waiting and report it now");
+  expect(told).toContain(NEVER_MAIN);
+  // Still nothing: the owner hears it after the hour, counted from its last words, and once.
+  const quiet = "Its worker has been quiet for an hour.";
+  expect(notices).not.toContain(quiet);
+  await look(61 * MINUTE);
+  await look(76 * MINUTE);
+  expect(notices.filter((text) => text === quiet)).toHaveLength(1);
+  expect(written(author.id)).toHaveLength(1);
+  // It said something new, so its next half hour counts anew.
+  said("They're slow today.");
+  await look(77 * MINUTE);
+  await look(100 * MINUTE);
+  expect(written(author.id)).toHaveLength(1);
+  await look(108 * MINUTE);
+  expect(written(author.id)).toHaveLength(2);
+  // A reader reads. It waits for nothing.
+  const done = { run: author.id, is: "done", words: "Oiled it." };
+  ok(await report(REPORT, { ...done, pullRequest: pull(3) }));
+  const reader = await readerOf(task);
+  await look(109 * MINUTE);
+  await look(150 * MINUTE);
+  expect(written(reader.id)).toEqual([]);
+});
+
 test("a reader's report only ends its own run, and the look carries it out: once, and never while the agents are paused", async () => {
   const { task, report, author, reader } = await reported();
   // It was quiet for an hour, and the owner was told. That's no mark on what it finds.

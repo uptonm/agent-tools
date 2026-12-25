@@ -19,7 +19,7 @@ Whoever does one of these says so to the thread that keeps Linear, in the same m
 
 The thread is "Agent Tools: keep track of all work in Linear", `mcp:launch:14ee30fcbb799665ce82fcd50e2f396ca09538357b5e16a1a0be9268057b7d4c`. A reviewer tells whoever asked for the review, who passes it on. What an issue looks like, its states and who moves it are in [AGENTS.md](AGENTS.md#track-the-work).
 
-**Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own closed issues that are older than two weeks and in no plan that runs. Each can be brought back. It never touches another project's.
+**Linear's free plan has room for 250 issues,** and archived ones don't count. When fewer than 30 places are left, that thread archives our own oldest closed issues. The newest 25 closed ones always stay, and so does everything in a plan that runs. Each can be brought back. It never touches another project's.
 
 **Before each go-live,** that thread compares the list with [docs/roadmap.md](docs/roadmap.md) and with what's merged. It reads lists for that, not single issues.
 
@@ -47,8 +47,8 @@ All tests take 15 minutes on T3 Code's machine and 6 at GitHub, which runs them 
 1. **Before the pull request,** run `bun run check:quick`: types, lint, and the test files that your change can reach, without those that take over half a minute. That's a few minutes. When one of the long ones is about what you changed, run it too: `bun test --isolate tests/install.test.ts`.
 2. **Run all of them first,** with `bun run check`, only when half the tests depend on what you changed: the database's tables, signing in, or the local stack in `tests`.
 3. **Open the pull request with its pictures,** and leave the coverage for later: `--skip coverage="It follows"`.
-4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn: it wakes you. A task is only done when they passed, so a worker reports it after that. Look at why something failed before you run it again: each full run takes about 30 of the 3,000 minutes that we have in a month.
-5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It takes about 15 minutes, runs every test once more, and works after the merge too.
+4. **Wait for GitHub's checks, and put right what they find.** In T3 Code, watch the pull request and end your turn: it wakes you. A task is only done when they passed, so a worker reports it after that. When they aren't over after half an hour, it reports anyway and says so, because it holds a place meanwhile, and the queue only merges once they passed. Look at why something failed before you run it again: each full run takes about 30 of the 3,000 minutes that we have in a month.
+5. **Then measure the coverage,** with `bun run pull-request` and nothing else. It runs every test once more, which takes about 20 minutes, and it works after the merge too.
 
 ## What every pull request has
 
@@ -105,7 +105,7 @@ Run the same command. It then says that all pages are the same, and that's worth
 
 ## How the coverage is measured
 
-Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about ten minutes, and about twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
+Every test runs, on a copy of the code that counts which lines run. It counts in every process that a test starts: the compiled CLI, `serve` and the site's server too. It takes about 20 minutes on T3 Code's machine, and twice that the first time, because the version before has to be measured once too. A measurement is only kept for the next time if no test failed in it.
 
 What only runs in a browser counts as not tested, because no test has one. The installer for the machine at home doesn't count either: `tests/home-connection/vm` tests it, on a virtual machine.
 

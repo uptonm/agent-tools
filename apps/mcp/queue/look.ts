@@ -56,9 +56,18 @@ import {
   TASKS,
 } from "./runs";
 import { noteOnSpecs } from "./specs";
-import { couldStart, isBlocked, stamp, textFor, versionOf } from "./text";
+import {
+  couldStart,
+  isBlocked,
+  NEVER_MAIN,
+  stamp,
+  textFor,
+  versionOf,
+} from "./text";
 
 const HOUR_MS = 3_600_000;
+/** After this much silence a worker is asked not to wait any longer. Longer than any of its own steps should take. */
+const WAIT_MS = 1_800_000;
 
 // The queue gives out the work: it looks how each run is doing, and starts
 // the next task where a worker's place is free. It looks whenever a worker
@@ -117,13 +126,29 @@ async function send(
   }
 }
 
+/**
+ * A worker that waits for GitHub holds its place. So after half an hour of
+ * silence it's told to report instead, once for each thing that it said last:
+ * from then on it's the queue that waits. Noted before it's written, so a
+ * worker is rather not told than told at every look.
+ */
+async function urge(run: Run, lastWords: string): Promise<void> {
+  if (!run.workerRun || (await readPause(run.userId))) return;
+  if (!(await changeRun(run, ["works"], { lastWords }))) return;
+  const text = `You've said nothing for half an hour. If you're waiting for GitHub's checks on your pull request, stop waiting and report it now, and say that they weren't over: the queue only merges it once they passed. If you're working on something else, go on. ${NEVER_MAIN}`;
+  await workersOf(run.userId).write(run.workerRun, text);
+}
+
 /** Silence only tells the owner, once, and so does a worker that asks where it runs. Nothing gets stopped. */
 async function hear(run: Run, words: string, asks: boolean, now: Date) {
   const lastWords = stamp(asks, words);
-  const isNew = lastWords !== run.lastWords;
-  const isQuiet =
-    run.toldAt === null &&
-    now.getTime() - (run.heardAt ?? now).getTime() >= HOUR_MS;
+  // What it said last, and that it was asked to go on since.
+  const urged = stamp(asks, words, "urged");
+  const isNew = ![lastWords, urged].includes(run.lastWords ?? "");
+  const quietFor = now.getTime() - (run.heardAt ?? now).getTime();
+  const isQuiet = run.toldAt === null && quietFor >= HOUR_MS;
+  const waits = !asks && !run.reads && !isNew && run.lastWords !== urged;
+  if (waits && quietFor >= WAIT_MS) await urge(run, urged);
   const tells = asks ? isNew : !isNew && isQuiet;
   if (isNew) {
     const toldAt = tells ? now : null;
