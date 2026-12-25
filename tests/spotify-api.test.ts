@@ -216,6 +216,34 @@ test("Spotify API access, settings, search, calls and missing scopes through MCP
       expect(result.text).toContain(right);
       expect(result.text).not.toContain(FAKE_ACCESS_TOKEN);
     }
+    const seek = callFor("/me/player/seek", "PUT");
+    await app.changePermissions(OWNER, id, {
+      tool: seek.name,
+      setting: "ask",
+      since: seek.since,
+    });
+    const asked = await callTool(await caller(), "mcp", seek.name, {
+      position_ms: 1,
+      confirm: true,
+    });
+    expect(asked.ok).toBe(false);
+    const { alwaysAllow, describeRequest, listWaiting } = await import(
+      "../apps/mcp/approvals/decide"
+    );
+    const waiting = (await listWaiting(OWNER)).find(
+      ({ tool }) => tool === seek.name,
+    );
+    if (!waiting) throw new Error("Expected a waiting API request.");
+    const shown = await describeRequest(waiting);
+    if (!shown) throw new Error("Expected the request to still wait.");
+    expect(await alwaysAllow(OWNER, waiting.id, shown.seen)).toMatchObject({
+      status: "done",
+    });
+    expect((await caller()).permissions.tools.get(seek.name)).toBe("allow");
+    expect((await caller()).permissions.toolVersions?.get(seek.name)).toBe(
+      seek.since,
+    );
+
     await app.changePermissions(OWNER, id, {
       tool: album.name,
       setting: "off",

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { connectors } from "@agent-tools/catalog";
 import { defineTool, type Tool } from "@agent-tools/internal";
 import { z } from "zod";
 import { mayCall, mayHear } from "../apps/mcp/access/may-call";
@@ -170,6 +171,16 @@ test("an Off override survives a new version and a refreshed group", () => {
   ).toBe("refuse");
 });
 
+test("a startOnAsk tool cannot also start Off", () => {
+  for (const { startOnAsk = [], tools } of connectors) {
+    for (const name of startOnAsk) {
+      expect(
+        tools.find((tool) => tool.name === name)?.startsOff,
+      ).toBeUndefined();
+    }
+  }
+});
+
 test("an invalid version or another connector's group cannot give access", () => {
   const granted = change(
     withColumns,
@@ -203,6 +214,19 @@ test("an invalid version or another connector's group cannot give access", () =>
       fromApi: { group: "unifi/test", since: 1 },
     }),
   ).toBe("refuse");
+  for (const upTo of [
+    0,
+    1.5,
+    Number.NaN,
+    undefined as unknown as number,
+    "2" as unknown as number,
+  ]) {
+    const bad = change(withColumns, {
+      group: "spotify/test",
+      setting: { reads: "allow", writes: "allow", upTo },
+    });
+    expect(mayCall(agent(bad), box, api)).toBe("refuse");
+  }
 });
 
 test("the Standard preset cannot turn on a startOnAsk tool that starts Off", () => {

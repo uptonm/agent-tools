@@ -128,6 +128,15 @@ test("a signed-in machine cannot list or call API tools through the compiled CLI
         error: { code: "not_allowed", message: REFUSAL },
       });
       expect(ran).toBe(false);
+      const logged = await stack.database.query(
+        "select tool, error_code, input from activity where tool = $1 order by created_at",
+        [NAME],
+      );
+      expect(logged.rows.length).toBeGreaterThan(0);
+      expect(
+        logged.rows.every(({ error_code }) => error_code === "not_allowed"),
+      ).toBe(true);
+      expect(JSON.stringify(logged.rows)).not.toContain("confirm");
     } finally {
       await site.stop(true);
     }
