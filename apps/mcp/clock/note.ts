@@ -25,8 +25,10 @@ export interface Note {
    */
   readonly jobs?: Readonly<Record<string, number | null>> | undefined;
   /**
-   * For a job that failed at the last look, or that another look had: the time
-   * before which no look runs it again. Nobody can say that it's due sooner.
+   * For a job that failed, or that another look had: the time before which no
+   * look comes back for it. Nobody can say that it's due sooner. It stays from
+   * one note to the next while the job still waits. A look that another job
+   * brings runs it sooner, once an hour has passed since it failed.
    */
   readonly notBefore?: Readonly<Record<string, number>> | undefined;
   /** When the database was last asked. A note counts for 6 hours from then. */

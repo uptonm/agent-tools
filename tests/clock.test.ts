@@ -497,6 +497,115 @@ test("a job that never worked waits an hour after its first failure, and 6 after
   }
 });
 
+test("a look that another job brings doesn't end the longer wait of a job that keeps failing", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const claims = inventJob("claims", NOON);
+    claims.failsWith = new Error("Linear isn't connected");
+    const other = inventJob("other");
+    const jobs = [claims, other];
+    // It never worked, so after 12:00 and 13:00 it waits until 19:00.
+    expect(await lookFor(1.25, jobs, store)).toEqual([NOON, after(HOUR)]);
+    other.dueAt = after(90 * MINUTE);
+    await clock.jobIsDue("other", other.dueAt, store);
+    // The other one wakes the database at 13:30, in the hour after the failure.
+    // That look leaves the failing one alone, and leaves it its 19:00 too.
+    expect(await lookFor(6, jobs, store, after(75 * MINUTE))).toEqual([
+      after(90 * MINUTE),
+      after(7 * HOUR),
+    ]);
+    expect(other.runs).toEqual([after(90 * MINUTE)]);
+    expect(claims.runs).toEqual([NOON, after(HOUR), after(7 * HOUR)]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("next to a job that's due every hour, one that keeps failing costs no wake-ups of its own", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const claims = inventJob("claims", NOON);
+    claims.failsWith = new Error("Linear isn't connected");
+    // Due at half past, every hour.
+    const hourly = inventJob("hourly", after(30 * MINUTE));
+    hourly.run = async (now) => {
+      hourly.runs.push(now);
+      hourly.dueAt = after(HOUR, now);
+    };
+    const woke = await lookFor(24, [claims, hourly], store);
+    const halfPast = Array.from({ length: 24 }, (_, hour) =>
+      after(hour * HOUR + 30 * MINUTE),
+    );
+    expect(hourly.runs).toEqual(halfPast);
+    // Its first two tries are its own. After those it runs when the database
+    // is awake anyway and its hour has passed, which 13:30 is too soon for.
+    expect(claims.runs).toEqual([NOON, after(HOUR), ...halfPast.slice(2)]);
+    // So 26 wake-ups and not 48, which would be more than a day may have.
+    expect(woke).toEqual(
+      [NOON, after(HOUR), ...halfPast].sort(
+        (one, other) => one.getTime() - other.getTime(),
+      ),
+    );
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a look that has no time left for a job that keeps failing leaves it its longer wait", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const slow = inventJob("slow");
+    const claims = inventJob("claims", NOON);
+    claims.failsWith = new Error("Linear isn't connected");
+    const jobs = [slow, claims];
+    expect(await lookFor(1.25, jobs, store)).toEqual([NOON, after(HOUR)]);
+    // At 13:30 the job before it takes all the time that a look has.
+    slow.dueAt = after(90 * MINUTE);
+    await clock.jobIsDue("slow", slow.dueAt, store);
+    slow.whileRunning = () => new Promise(() => {});
+    const patience = { jobMs: 50, lookMs: 30 };
+    expect(await clock.look(jobs, after(90 * MINUTE), store, patience)).toBe(
+      true,
+    );
+    slow.whileRunning = undefined;
+    // No look comes back for the failing one at 13:45. The slow one failed
+    // too, and is tried again after its hour.
+    expect(await lookFor(1, jobs, store, after(105 * MINUTE))).toEqual([
+      after(150 * MINUTE),
+    ]);
+    expect(slow.runs).toEqual([after(90 * MINUTE), after(150 * MINUTE)]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
+test("a note with a shorter wait than the hour doesn't shorten that hour", async () => {
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = cacheThatKeeps();
+    const claims = inventJob("claims", NOON);
+    claims.failsWith = new Error("Linear is down");
+    const other = inventJob("other", after(30 * MINUTE));
+    const jobs = [claims, other];
+    expect(await clock.look(jobs, NOON, store)).toBe(true);
+    // The note of that look got lost, and an older one has 12:20 for the job.
+    const note = (await store.get("note")) as object;
+    const notBefore = { claims: after(20 * MINUTE).getTime() };
+    await store.set("note", { ...note, notBefore });
+    // The look for the other job at 12:30 still makes it wait until 13:00.
+    expect(await lookFor(1, jobs, store, after(15 * MINUTE))).toEqual([
+      after(30 * MINUTE),
+      after(HOUR),
+    ]);
+    expect(claims.runs).toEqual([NOON, after(HOUR)]);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
 /** As the version before this one reads a note: it knows `next`, and no time of a single job. */
 const dueForVersionBefore = async (store: NoteStore, now: Date) => {
   const { next } = (await store.get("note")) as { next: number | null };

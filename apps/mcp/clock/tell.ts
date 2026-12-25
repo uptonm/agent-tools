@@ -7,7 +7,7 @@ import {
   writeNote,
 } from "./note";
 
-/** No look runs a job before this, so nobody can say that it's due sooner. */
+/** No look comes back for a job before this, so nobody can say that it's due sooner. */
 function notBefore({ notBefore: least = {} }: Note, name: string, at: number) {
   return Object.hasOwn(least, name) ? Math.max(at, least[name] ?? at) : at;
 }

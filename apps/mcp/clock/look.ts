@@ -62,6 +62,14 @@ function minutesUntilAgain(now: Date, before: HeldJob | undefined): number {
   );
 }
 
+/**
+ * The later one of a wait and the one that the note had for this job. A look
+ * that another job brought would otherwise end a long wait: it finds the job
+ * in the hour after it failed, and can only give it the rest of that hour.
+ */
+const longer = (wait: Date, had: number | undefined) =>
+  had !== undefined && had > wait.getTime() ? new Date(had) : wait;
+
 /** For the log, which gets the code and never the message. */
 const failure = (code: string) => Object.assign(new Error(code), { code });
 
@@ -97,11 +105,14 @@ async function within(ms: number, run: Promise<void>): Promise<void> {
  * Runs one job if it's due. Returns the time until which it has to wait, when
  * it failed or another look has it, and nothing otherwise. Never throws, so
  * one job that fails doesn't stop the others.
+ *
+ * `waitsUntil` is the wait that the note had for it, when it had one.
  */
 async function runIfDue(
   job: Job,
   now: Date,
   jobMs: number,
+  waitsUntil: number | undefined,
 ): Promise<Date | undefined> {
   const isDue = async () => {
     const due = await dueOf(job, now);
@@ -113,11 +124,13 @@ async function runIfDue(
     held = await holdJob(job.name, now);
     // Another look is running it. This one comes back, in case that one dies.
     if (!held) return later(now, MINUTES_BETWEEN_LOOKS);
-    // An hour at least. The note keeps a look away for the rest of a longer wait.
+    // An hour at least, whoever looks. After it, a look that's here for
+    // another job runs this one too: the database is awake anyway. The note
+    // keeps a look away for the rest of a longer wait, so that one stays.
     const again = held.failedAt && later(held.failedAt, MINUTES_UNTIL_AGAIN);
     if (again && again > now) {
       await letGoOfJob(job.name, held.heldUntil);
-      return again;
+      return longer(again, waitsUntil);
     }
     // The other look may have done it while this one waited for the job.
     if (!(await isDue())) {
@@ -195,10 +208,17 @@ export async function look(
   // Counted before the jobs run. A look that dies in one of them leaves a note
   // that brings the next look back, and that one counts too.
   await writeNote(store, { ...counted, next: nextLook.getTime() });
+  const had = note?.notBefore ?? {};
   const waits: (Date | undefined)[] = [];
   for (const job of jobs) {
+    const waitsUntil = Object.hasOwn(had, job.name) ? had[job.name] : undefined;
     const hasTime = performance.now() - started < patience.lookMs;
-    waits.push(hasTime ? await runIfDue(job, now, patience.jobMs) : nextLook);
+    waits.push(
+      hasTime
+        ? await runIfDue(job, now, patience.jobMs, waitsUntil)
+        : // The next look runs it, unless it waits for longer than that.
+          longer(nextLook, waitsUntil),
+    );
   }
   // Asked only now, after all have run: a job can make another one due, and
   // what a module told the clock during this look would be lost otherwise.

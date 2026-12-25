@@ -15,9 +15,10 @@ export interface Job {
    * Does what's due at `now`, and nothing else: anybody can make `clock` look.
    * It may run again after a run that broke off, so twice has to be safe.
    * When it throws, `clock` tries it again an hour later. When it throws
-   * again, it waits as long as the job hasn't worked, 6 hours at most. So
-   * catch what goes wrong with one thing among many, and give that thing a
-   * later time yourself.
+   * again, it waits as long as the job hasn't worked, 6 hours at most, or
+   * until another job wakes the database after that hour. So catch what goes
+   * wrong with one thing among many, and give that thing a later time
+   * yourself.
    *
    * It has 60 seconds. After that it counts as failed, and it isn't stopped:
    * what it still does then is nobody's. So a job with more to do does a part,
