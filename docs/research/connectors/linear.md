@@ -53,6 +53,8 @@ Read on December 25, 2026. Nothing was tried with a key, and nothing here is dec
 | Mark a comment thread as done, or open it again          | Writes | none          | nothing |
 | Bring back a deleted document                            | Writes | none          | nothing |
 
+**When:** Tools that only look can come now. What changes something comes once workers have sign-ins of their own, [step 5](../../roadmap.md#by-hand-in-this-order). That's in [the decisions](../../decisions.md#december-25-2026), as Claude's pick.
+
 **Rights:** none of this needs a new one. He gave read and write for the whole workspace.
 
 **What to know:** Linear's Writes are on **Allow** for a new agent. So a new tool there runs without asking from its first day.

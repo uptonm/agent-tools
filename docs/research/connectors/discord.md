@@ -10,7 +10,7 @@ Read on December 25, 2026. Nothing was tried with a key, and nothing here is dec
 
 **Writes, 13,** with the careful words in brackets: Send message (Sends to other people), Reply to message (Sends to other people), Send file (Sends to other people), Edit message (Others see it), Delete message (Can't be undone), Add reaction, Remove reaction, Pin message (Others see it), Unpin message (Others see it), Create thread (Others see it), Update thread (Others see it), Create channel (Others see it), Update channel (Others see it).
 
-Everything happens as a bot, in the one server that he connected.
+Everything happens as a bot, in the one server that he connected. When an agent needs him, it doesn't write here: he's reached through [Agent Tools' own notifications](../../specs/messages.md) and nothing else.
 
 ## What the API has beyond that
 
@@ -44,6 +44,8 @@ Everything happens as a bot, in the one server that he connected.
 | Tool                              | Column | Careful words | Needs              |
 | --------------------------------- | ------ | ------------- | ------------------ |
 | Search all messages of the server | Reads  | none          | one try, see below |
+
+**When:** after [step 5](../../roadmap.md#by-hand-in-this-order). It only looks, but it shows what people wrote to each other. What sees private things waits until workers have sign-ins of their own. That's in [the decisions](../../decisions.md#december-25-2026), as Claude's pick.
 
 **One try first:** our setup guide says that Discord doesn't offer a search to a bot everywhere. [Its docs](https://docs.discord.com/developers/resources/message#search-guild-messages) now have one for bots. It needs the right to read old messages and the switch **Message Content Intent**, and our guide asks for both. The first search in a server can fail with "try again later" while Discord sorts its messages.
 

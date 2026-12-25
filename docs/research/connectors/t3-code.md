@@ -16,7 +16,7 @@ Read on December 25, 2026. Nothing was tried with a key, and nothing here is dec
 
 | Area                                      | We use  | What it could do                                                                                      | Pick                                                                                                           |
 | ----------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Start a worker, look, write, stop**     | 5 of 12 | The queue does this. New, as tools for agents: start one, see what one is doing, write to it, stop it | **Add.** On [the roadmap](../../roadmap.md) already: "Tools for agents to start a worker and write to it"      |
+| **Start a worker, look, write, stop**     | 5 of 12 | The queue does this. New, as tools for agents: start one, see what one is doing, write to it, stop it | **Add.** It's an idea on [the roadmap](../../roadmap.md#ideas) already, with no spec yet                       |
 | **Which models, which machine**           | 2 of 3  | See what a worker can run on, and how busy the machine is                                             | **Have it.** The queue asks this itself                                                                        |
 | **Helpers of a running agent**            | 0 of 8  | An agent there starts a helper and waits for it                                                       | **Better not.** Only works from inside T3 Code. A worker there has it already                                  |
 | **Pull requests and builds**              | 0 of 18 | Open, change, review and merge a pull request, read a failed check and run it again                   | **Better not.** That's GitHub's connector. T3 Code does it in his own name                                     |
@@ -34,16 +34,16 @@ Read on December 25, 2026. Nothing was tried with a key, and nothing here is dec
 
 ## What I'd add
 
-| Tool                       | Column | Careful words                                    | Needs                       |
-| -------------------------- | ------ | ------------------------------------------------ | --------------------------- |
-| See what a worker is doing | Reads  | none                                             | nothing                     |
-| Start a worker             | Writes | Uses your subscription, and works without asking | step 5 of the roadmap first |
-| Write to a worker          | Writes | It does what it's told                           | step 5 of the roadmap first |
-| Stop a worker              | Writes | Ends its work                                    | step 5 of the roadmap first |
+| Tool                       | Column | Careful words                                    | Needs                         |
+| -------------------------- | ------ | ------------------------------------------------ | ----------------------------- |
+| See what a worker is doing | Reads  | none                                             | nothing                       |
+| Start a worker             | Writes | Uses your subscription, and works without asking | his yes to a spec, and step 5 |
+| Write to a worker          | Writes | It does what it's told                           | his yes to a spec, and step 5 |
+| Stop a worker              | Writes | Ends its work                                    | his yes to a spec, and step 5 |
 
 **These would be tools of Tasks,** and not of T3 Code. He decided that they're named after what they do, so nobody notices when something else runs the workers.
 
-**What to know:** whoever can start a worker can do everything that a worker can, whatever the agent's own settings say. He isn't worried about that, because the machine gets locked down first. So seeing can come now, and the other three after [step 5](../../roadmap.md). Until then they should start on **Ask**.
+**What to know:** whoever can start a worker can do everything that a worker can, whatever the agent's own settings say. The specs allow that as an exception, once he sets it to Allow. He isn't worried about that, because the machine gets locked down first. So seeing can come now, and the other three after [step 5](../../roadmap.md). Until then they should start on **Ask**.
 
 ## What would help runners most
 
@@ -51,7 +51,7 @@ Four, because the rest is either there for workers already or belongs to another
 
 |     | Tool                           | Without it                                                                                                                      |
 | --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **See what a worker is doing** | He opens T3 Code and reads. An agent that writes a plan with him can't tell him how it's going                                  |
+| 1   | **See what a worker is doing** | He opens T3 Code and reads. An agent only sees on Tasks where each task stands, and not what its worker said last               |
 | 2   | **Start a worker**             | He opens T3 Code, picks the project and the model, and pastes the text. Or he waits for the queue, which only takes whole tasks |
 | 3   | **Write to a worker**          | He opens its thread and writes there                                                                                            |
 | 4   | **Stop a worker**              | He presses Stop on Tasks, or in T3 Code                                                                                         |

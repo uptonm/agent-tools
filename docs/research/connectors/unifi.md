@@ -47,9 +47,13 @@ Read on December 25, 2026. Nothing was tried with a key, and nothing here is dec
 | See the internet connections and VPNs | Reads  | none                   | nothing                          |
 | See when the last backup was made     | Reads  | none                   | the unofficial part. Try it once |
 
+**When:** Tools that only look can come now. What changes something comes once workers have sign-ins of their own, [step 5](../../roadmap.md#by-hand-in-this-order). That's in [the decisions](../../decisions.md#december-25-2026), as Claude's pick.
+
 **Rights:** the key that he made can do all of this already.
 
 **What our tools refuse,** a new one refuses too: whatever would take the machine at home off the network. Changing a name can do that when it's the name that this machine uses.
+
+**DNS always waits for him,** also at home. So changing a name belongs on **Ask**, where new agents have it anyway.
 
 ## What would help runners most
 

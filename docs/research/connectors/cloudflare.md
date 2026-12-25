@@ -58,6 +58,8 @@ Two of these, the traffic and what the firewall stopped, come through GraphQL, w
 | Check whether a domain is free, and its price | Reads  | none          | nothing                                                     |
 | Test how Cloudflare treats a request          | Reads  | none          | **New right:** Allow Request Tracer Read, and a new sign-in |
 
+**When:** Tools that only look can come now. That's in [the decisions](../../decisions.md#december-25-2026), as Claude's pick.
+
 **Rights:** we ask for 83 already, and our tools use 29 of them. With all 83, Cloudflare would allow 1,292 of the 3,662 calls that name a right. So the rights aren't the limit here, but what's useful. A new right means that the owner changes the client at Cloudflare and connects again.
 
 ## The five that would help runners most
