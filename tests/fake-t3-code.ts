@@ -1,5 +1,12 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { THREADS, TOOLS } from "./fake-t3-code-data";
+import { CHANGING, LEVELS } from "./fake-t3-code-changes";
+import {
+  linkTo,
+  PROJECTS,
+  PROVIDERS,
+  THREADS,
+  TOOLS,
+} from "./fake-t3-code-data";
 
 /**
  * Stands in for a T3 Code with T3 Connect on, at an address of its own. What
@@ -67,6 +74,17 @@ const newState = () => ({
     | undefined,
   /** Answers as an event, after one about the progress. */
   asEvents: false,
+  /** Does what changes something, and then nobody hears of it. */
+  losesAnswers: false,
+  /** The answers to what was sent or stopped, by the ID that a repeat has too. */
+  sent: new Map<string, unknown>(),
+  providers: PROVIDERS as readonly {
+    providerInstanceId: string;
+    models: readonly { id: string }[];
+  }[],
+  linkTo,
+  hasProject: (projectId: string) =>
+    PROJECTS.some(({ id }) => id === projectId),
   key: randomBytes(32),
 });
 export type FakeState = ReturnType<typeof newState>;
@@ -206,6 +224,22 @@ async function answerCall(state: FakeState, request: Request) {
       "Accept header must include both application/json and text/event-stream",
     );
   }
+  // McpHttpServer.ts, `withModeLimit`. It can only narrow what was approved.
+  const access =
+    session.access === "read-only" ? "approval-required" : session.access;
+  const asked = headers.get("t3-mode-limit") ?? `${access}/default`;
+  const narrowed = LEVELS.findIndex((level) => asked === `${level}/default`);
+  const limit = LEVELS[Math.min(narrowed, LEVELS.indexOf(access))];
+  if (!limit) {
+    return json(
+      {
+        error: "invalid_mode_limit",
+        message:
+          "T3-Mode-Limit must be <runtimeMode>/<interactionMode>, e.g. auto/default.",
+      },
+      400,
+    );
+  }
   const { method, params } = await request.json();
   const protocol = params._meta?.["io.modelcontextprotocol/protocolVersion"];
   if (headers.get("mcp-protocol-version") !== protocol) {
@@ -241,7 +275,13 @@ async function answerCall(state: FakeState, request: Request) {
     );
   }
   state.used.push({ tool: params.name, input });
-  const { failure, success } = tool.answer(input, { state, ...session });
+  const { failure, success } = tool.answer(input, {
+    ...{ state, token, limit },
+    access: session.access,
+  });
+  if (state.losesAnswers && CHANGING.includes(params.name)) {
+    return new Response("", { status: 502 });
+  }
   // McpServer.ts of `effect`: `failureResult` and `toolResultContent`.
   const result = failure
     ? {

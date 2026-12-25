@@ -432,7 +432,7 @@ test("nothing that the address answers gets into an error", async () => {
   for (const answer of answers) {
     fake.state.instead = (path) => (path === "/mcp" ? answer() : undefined);
     expect(await errorOf(t3CodeMachine(context))).toMatch(
-      /^(upstream|invalid_input): T3 Code /,
+      /^(upstream|invalid_input): (This )?T3 Code /,
     );
   }
 });
