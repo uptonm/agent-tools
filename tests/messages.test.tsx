@@ -552,7 +552,9 @@ test("ten can wait from one agent, and nobody else has fewer because of that", a
 // Who may do what.
 
 test("it's off for every agent and in every preset, also for those from before", async () => {
-  const [messages] = app.ownToolboxes;
+  const messages = app.ownToolboxes.find(
+    ({ service }) => service === "messages",
+  );
   if (!messages) throw new Error("There's no such toolbox.");
   expect(
     partsOf(messages).map(({ id, startsWith }) => [id, startsWith]),
