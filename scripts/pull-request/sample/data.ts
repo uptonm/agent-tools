@@ -350,7 +350,7 @@ const MESSAGES = [
   {
     text: "Plug the backup disk back in",
     steps:
-      "It's the small black one next to the router.\n\n1. Plug it into the free port at the back\n2. Wait until its light stays on",
+      "It's the small black one next to the router.\n\n1. Plug it into the free port at the back\n2. Wait until its light stays on\n\nThe manual is at https://docs.example.com/backup-disk?page=2.",
     asked: "40 minutes 20 seconds",
   },
   {

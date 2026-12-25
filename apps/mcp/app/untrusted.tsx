@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { count, markUp } from "../texts/hidden";
 import { Markdown } from "../texts/markdown";
+import { type Tappable, tappableIn } from "../texts/tappable";
+import { TapAddress } from "./tap-address";
 import "./untrusted.css";
 
 /** Longer than this is folded, so what comes after stays in reach. */
@@ -84,6 +86,33 @@ export const Address = ({
   </span>
 );
 
+/** A part of a text, where each address that's in it as a whole can be tapped. */
+function withAddresses(
+  text: string,
+  addresses: readonly Tappable[],
+  from: number,
+  to = text.length,
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let end = from;
+  for (const each of addresses) {
+    if (each.start < from || each.end > to) continue;
+    nodes.push(
+      <Fragment key={`before ${each.start}`}>
+        {markUp(text.slice(end, each.start))}
+      </Fragment>,
+      <TapAddress key={each.start} address={each.address}>
+        {text.slice(each.start, each.end)}
+      </TapAddress>,
+    );
+    end = each.end;
+  }
+  return [
+    ...nodes,
+    <Fragment key="end">{markUp(text.slice(end, to))}</Fragment>,
+  ];
+}
+
 /**
  * Text that somebody else wrote, such as an agent, in a box of its own. It
  * can't leave the box, hide a part of itself or become a link. Long text is
@@ -92,24 +121,40 @@ export const Address = ({
 export function Untrusted({
   text,
   shown,
+  canTap,
 }: {
   text: string;
   /** How many characters to show before the rest is folded. For lists, where the usual is a lot. */
   shown?: number;
+  /** Whether the owner can tap an address in it, and then sees all of it. Only for a message to them. */
+  canTap?: boolean;
 }) {
   const lines = text.replaceAll("\r\n", "\n");
-  const fold = foldAt(lines, shown);
+  const addresses = canTap ? tappableIn(lines) : [];
+  const usual = foldAt(lines, shown);
+  // Never in the middle of one, or a part of it would look like all of it.
+  const cut = addresses.find(({ start, end }) => start < usual && usual < end);
+  const fold = cut?.start ?? usual;
   const rest = lines.slice(fold);
   const missing = rest.length - MOST_CHARACTERS;
   return (
     <div className="untrusted" dir="auto">
-      {text === "" ? <mark>[empty]</mark> : markUp(lines.slice(0, fold))}
+      {text === "" ? (
+        <mark>[empty]</mark>
+      ) : (
+        withAddresses(lines, addresses, 0, fold)
+      )}
       {rest !== "" && (
         <details>
           <summary>
             Not all of it: {count(rest.length, "more character")}
           </summary>
-          {markUp(rest.slice(0, MOST_CHARACTERS))}
+          {withAddresses(
+            lines,
+            addresses,
+            fold,
+            Math.min(lines.length, fold + MOST_CHARACTERS),
+          )}
           {missing > 0 && (
             <mark>[{count(missing, "more character")}, too long to show]</mark>
           )}

@@ -1,0 +1,23 @@
+/* It breaks like the text around it. */
+.written button {
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* All of it, however long, and each sign as it is: "->" would look like an arrow. */
+.place {
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.place > p {
+  margin: 0;
+}
+
+.place > .host {
+  margin-bottom: var(--space-4);
+  color: var(--text-strong);
+  font-weight: 500;
+}

@@ -1,8 +1,8 @@
 # Messages, and how anything reaches you
 
-**What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, and the agent asks with a tool what came of them.
+**What works so far:** notifications, and an agent can send you a task or a question. Both wait in Approvals, you can tap [an address in one](#an-address-in-a-message), and the agent asks with a tool what came of them.
 
-**Not built yet:** that you can tap [an address in a message](#an-address-in-a-message), that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
+**Not built yet:** that an agent hears your answer by itself, that the page offers the next thing after an answer, and everything between agents, with a page of its own for Messages. That last one is [an idea](../roadmap.md#ideas) for now, so nobody works on it.
 
 Agents that work on the same task write to each other, and to you. Only what needs you comes to you.
 
@@ -41,8 +41,6 @@ Agents that work on the same task write to each other, and to you. Only what nee
 - Agents don't ask for permission in a message. If one does, your "yes" doesn't replace the approval.
 
 ## An address in a message
-
-**Not built yet.** Until then, you copy it.
 
 **You can tap an address in a task or a question, and you see the whole address before it opens.** Any agent on Allow can write to you, so:
 

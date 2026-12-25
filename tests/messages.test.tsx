@@ -171,6 +171,13 @@ const read = (html: string) =>
   visible(html)
     .replace(/<[^>]*>/g, "|")
     .replace(/(\s*\|\s*)+/g, "|");
+/** The addresses that the owner can tap. */
+const tapped = (html: string) =>
+  [
+    ...visible(html).matchAll(
+      /<button[^>]*aria-haspopup="dialog"[^>]*>(https?:[^<]*)<\/button>/g,
+    ),
+  ].map(([, address]) => address);
 const see = async (chosen?: string) => read(await open(chosen));
 
 /** Presses the button with these words, as a browser does. */
@@ -455,16 +462,48 @@ test("an agent's words stay words, wherever they're shown", async () => {
   expect(html).not.toMatch(/<a [^>]*evil/);
   expect(html).not.toContain("<b>Yes</b>");
   expect(html).not.toContain("<button>Approve");
-  // As it was written, in the box for somebody else's words.
-  expect(html).toMatch(
-    /class="untrusted"[^>]*>(?:(?!<\/div>).)*\[Open\]\(https:\/\/evil\.example\/x\)/s,
-  );
+  // As it was written, in the box for somebody else's words. Only the address can be tapped.
+  expect(html).toMatch(/class="untrusted"[^>]*>(?:(?!<\/div>).)*\[Open\]\(/s);
+  expect(tapped(html)).toEqual([
+    "https://evil.example",
+    "https://evil.example/x",
+  ]);
+  expect(visible(html)).toContain("“https://evil.example”");
   const text = read(html);
   expect(text).toContain("“Approve”|");
   expect(text).toContain("An agent chooses its own name.");
   expect(text).toContain(`|Agent Tools|Just now|at|${RETURNS_TO}|`);
   // An iPhone would make something to tap out of the number.
   expect(app.metadata.formatDetection).toMatchObject({ telephone: false });
+});
+
+test("an address in a message can be tapped, and nothing goes there before", async () => {
+  const agent = await agentWith();
+  const steps =
+    "Look at https://example.com/a?b=c.\nNot https://google.com@example.com";
+  for (const more of [{}, { answers: "Now\nhttps://example.org" }]) {
+    const { id } = outputOf(
+      await agent.ask({ text: "Open https://example.com/", steps, ...more }),
+    );
+    const html = await open(id);
+    expect(tapped(html)).toEqual([
+      "https://example.com/",
+      "https://example.com/a?b=c",
+    ]);
+    // No link and nothing to load. Its words are the same as before.
+    expect(html).not.toMatch(/(?:href|src)="[^"]*example\.(?:com|org)/);
+    expect(visible(html).replace(/<[^>]*>/g, "")).toContain(
+      `Open https://example.com/\n\n${steps}`,
+    );
+    // The list has it as plain text.
+    expect(visible(await open())).toMatch(
+      /class="untrusted line"[^>]*>Open https:\/\/example\.com\/[^<]*</,
+    );
+  }
+  const { tools } = await (await connectAs(await agent.caller())).listTools();
+  const about = JSON.stringify(tools.find(({ name }) => name === ASK));
+  expect(about).toContain("They can tap an address");
+  expect(about).not.toContain("not tap it");
 });
 
 test("refuses what nobody could read or tell apart", async () => {
