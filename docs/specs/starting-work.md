@@ -1,6 +1,6 @@
 # Starting work
 
-You press **Start** on a task, or a time or an event does it for you, or an agent takes the task itself. An agent works, and its report comes back to the task. What you start yourself has no daily limit. What starts by itself has every limit below.
+You press **Start** on a task, or a time or an event does it for you, or an agent takes the task itself. An agent works, and its report comes back to the task. In T3 Code, as many run at once as you set. No other limit holds them back.
 
 ## Start
 
@@ -15,8 +15,10 @@ You press **Start** on a task, or a time or an event does it for you, or an agen
 
 - The kind comes from what the task needs. See [Tasks](tasks.md).
 - **Change**, next to the button, picks someone else for this one task. For T3 Code, you pick the model too.
-- An agent does one task at a time. If it's busy, the button says so, and you wait or pick another.
-- When a model is out of credits, you wait or pick another. Agent Tools never switches by itself.
+- **T3 Code does as many tasks at once as you set.** Each thread has a task of its own. When every place is taken, your Start waits at the front of the line.
+- Any other agent does one task at a time. If it's busy, the button says so, and you wait or pick another.
+- If T3 Code doesn't answer when you press Start, the page says so, and nothing starts.
+- When a model is out of credits, its run waits until they're back. That's no failed try. You can pick another model, and Agent Tools never switches by itself.
 
 ## A run
 
@@ -26,7 +28,21 @@ A run is one try of one agent at one task. You see it on the task.
 - **After, its report:** pictures first, then a few sentences, then what came out, such as a pull request. The way there is one press away.
 - **If it's not right,** you say what's wrong, and that starts the next run.
 - **If it needs you,** it asks, and that waits in Approvals.
-- **If it fails, is stopped or goes quiet,** the run ends and says so. The task gets a second try, by a different agent if there is one. After two, it waits for you in Approvals.
+- **If it takes long, it goes on.** After 30 minutes without anything new, the page says "No news for 30 minutes", with Stop next to it.
+- **If it fails,** the run ends and says so. The task gets a second try, by a different agent if there is one. After two, it waits for you in Approvals. A run that you stopped doesn't count.
+
+## How many at once
+
+**One number, and you set it:** how many threads from Agent Tools may run at once in T3 Code. It begins at 5. You see it and change it on Tasks, next to what's running.
+
+- **It counts every thread that Agent Tools starts,** also after your press. What you start in T3 Code yourself doesn't count.
+- **When every place is taken, a run waits in line.** It never fails and is never skipped because of the number. The page shows what waits, and why.
+- **What you pressed Start for goes to the front.** The rest starts in the order it came.
+- **A place is free again when T3 Code says that the run has ended.** So a run that waits for your answer or for credits keeps its place. The next one starts within 15 minutes after that.
+- **Nothing is stopped because of time or silence,** and there's no limit for a day.
+- **While T3 Code is off, what starts by itself waits.** The times that one schedule missed meanwhile become one run, and not one for each.
+
+The 5 and that last rule are Claude's picks, not yours. Say so if you want them different.
 
 ## Schedules and triggers
 
@@ -52,15 +68,17 @@ When Home Connection is offline, the last three can't look, and the page says so
 
 These hold for everything that starts without your press: by a schedule, by a trigger, or because an agent took the task itself.
 
-1. **A trigger has one open task at most.** If it happens 37 times, or to 14 devices at once, it's all in that task.
+1. **One event has one open task.** If it happens 37 times, or to 14 devices at once, it's all in that task.
 2. **A task that an agent made waits for you,** unless it's in an epic whose plan you approved. Such an epic stops by itself when it has grown by half.
-3. **Each agent does one task at a time,** for about an hour. Then it's stopped.
-4. **Each agent has a daily limit,** five to begin with. It counts the last 24 hours, so midnight doesn't double it. Being woken for a message counts too. The rest waits.
-5. **A task gets two tries.** Then it's yours.
+3. **A task gets two tries.** Then it's yours.
+4. **One switch turns all of it off.** Then every task waits for you.
 
-So the worst night costs about five hours of work for each agent. One switch turns all of it off, and then every task waits for you.
+What these can't do:
 
-Two things these limits can't do: Agent Tools doesn't see the helpers that an agent starts inside T3 Code, and it can't stop Muse, only give it no more tasks.
+- **A run that goes in circles doesn't stop by itself.** It keeps its place until you stop it. The page shows how long each run has been going.
+- **When the same trouble comes back after a run said it's done,** that's a new task and a new run, each time.
+- Agent Tools doesn't see the helpers that an agent starts inside T3 Code.
+- It can't stop Muse, only give it no more tasks.
 
 ## Who can be started
 
@@ -95,8 +113,14 @@ It's for what the connectors at home can't reach, such as logs and backups. It's
 - **A webhook is only a knock.** Its signature is checked before anything else, and before the database wakes up. Then Agent Tools asks the service itself what's true. An event that no trigger wants never wakes the database.
 - **One address and one secret for each service, and nothing for you to set up for a repo or a project.** GitHub sends them through the App that you have. By their docs, [Linear](https://linear.app/developers/webhooks) and [Vercel](https://vercel.com/docs/webhooks#integration-webhooks) do the same through the apps that Agent Tools has there, and Vercel names no paid plan for those. Nobody has tried it yet.
 
+## Not decided yet
+
+- What happens when a run of a schedule takes longer than the time until the next one. Either the next one waits for it, or both run next to each other.
+- Whether the times that a schedule misses while its model is out of credits also become one run, as when T3 Code is off.
+
 ## Left out on purpose
 
+- **A limit for a day, or for how long a run takes.** What you scheduled would fail because of a number that you didn't set.
 - **Exact times.** They'd need a second clock on Boris.
 - **Rules with conditions,** such as "Codex at night". You have the three lines and Change.
 - **Limits in dollars.** I found no way for T3 Code to tell Agent Tools what a run costs.
