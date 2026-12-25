@@ -169,7 +169,7 @@ Nobody reads 7,476 calls. The rules are short, everything unsure is a Write, and
 
 **The careful words,** one for each tool that isn't a Read, the first that fits:
 
-1. **Makes a key:** its answer has a field that's named like a secret, and it isn't a GET.
+1. **Makes a key:** it isn't a GET, its answer has a field that's named like a secret, and its title or path names a key or says that one is made new: token, key, secret, credential, password, rotate, regenerate, reset. The field alone isn't enough: on GitHub, every answer that holds a repo has `temp_clone_token`.
 2. **Can cost money**
 3. **Changes who gets in**
 4. **Changes protection:** firewalls, rulesets, the rules of a branch.
@@ -231,7 +231,7 @@ Not Off: not generated. Each connector has the calls that fit in `api/never.ts`,
 | **What Agent Tools itself signs in with or runs on:** its own app at each service, and its own project, hosts and keys | Every other key and every setting is behind it | No. Nobody needs an agent for it |
 
 - **Approving, and changing who may do what,** is no call of any service. No tool has it, as today.
-- **What protects `main` is in,** in a group of its own, Off. Mike's point about tiers: something strong can belong to one narrow identity in place of nobody. Its row says what Allow means there.
+- **What protects `main` is in,** in a group of its own, Off. Mike's point about tiers: something strong can belong to one narrow identity in place of nobody. Its row says what Allow means there. Whether it may be on Allow at all is one of [the two questions for him](specs/all-api-tools.md#not-decided-yet). Until he answers, build it as it's written here.
 - **Everything else is in:** what costs money, deletes, lets somebody in or locks him out. Off, with careful words.
 - **For what's ours, the path often doesn't say it.** A call that deletes a Vercel project is fine, unless it's the project that Agent Tools runs in. So a connector can have `api/own.ts`, which says for a call with its values whether it's about Agent Tools itself. Such a call is refused for everybody, as `context.ownHosts()` does today.
 
