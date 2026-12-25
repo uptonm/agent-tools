@@ -12,9 +12,12 @@ import names
 
 # How long a new runner has until it takes a job. After that, nobody needs it.
 PATIENCE = 240
+NO_JOB = "no job came"
 
-# How long GitHub may take to show a runner that was just made.
-GRACE = 90
+# How long GitHub has to go on saying that it doesn't know a machine's runner.
+# A machine whose job is done switches off by itself, so this is only for one
+# that hangs. And one odd answer from GitHub mustn't end a job.
+UNKNOWN = 600
 
 
 @dataclass
@@ -26,6 +29,8 @@ class Place:
 
     waiting: list = field(default_factory=list)
     runners: list = field(default_factory=list)
+    # It's public now, or has another name: what runs for it is stopped.
+    refused: bool = False
 
 
 @dataclass
@@ -37,11 +42,10 @@ class Plan:
     remove: list = field(default_factory=list)
 
 
-def make(now, computer, slots, oldest, places, machines, starting, complete):
+def make(now, computer, slots, oldest, places, machines, starting, unknown_since):
     """`machines`: name to status. `starting`: names that are on their way.
 
-    `complete`: every place and repo answered. If one didn't, a machine that nobody
-    knows may be busy for that one, so it stays.
+    `unknown_since`: since when GitHub hasn't known a machine's runner.
     """
     plan = Plan()
     known = {}
@@ -60,10 +64,12 @@ def make(now, computer, slots, oldest, places, machines, starting, complete):
             plan.stop.append((name, place, runner_id, "it's off"))
         elif age > oldest:
             plan.stop.append((name, None, None, "it's too old"))
-        elif runner is None and complete and age > GRACE:
+        elif runner and places[place].refused:
+            plan.stop.append((name, None, None, f"{place} may not run here any more"))
+        elif runner is None and now - unknown_since.get(name, now) > UNKNOWN:
             plan.stop.append((name, None, None, "its job is done"))
         elif runner and not runner["busy"] and age > PATIENCE:
-            plan.stop.append((name, place, runner_id, "no job came"))
+            plan.stop.append((name, place, runner_id, NO_JOB))
 
     stopping = {name for name, *_ in plan.stop}
     wanted = []

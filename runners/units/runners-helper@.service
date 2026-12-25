@@ -8,8 +8,11 @@ StandardInput=socket
 StandardOutput=socket
 StandardError=journal
 # Its own coming and going isn't news. What it has to say is.
+SyslogLevel=warning
 LogLevelMax=notice
-RuntimeMaxSec=1500
+RuntimeMaxSec=2400
+MemoryMax=200M
+TasksMax=50
 NoNewPrivileges=yes
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
 ProtectSystem=full

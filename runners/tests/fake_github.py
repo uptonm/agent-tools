@@ -16,6 +16,9 @@ class FakeGitHub:
         self.asked = []
         self.down = False
         self.codes = {}
+        self.selection = "selected"
+        self.let_into = []
+        self.headers = {}
         self._next = 100
         fake = self
 
@@ -32,6 +35,8 @@ class FakeGitHub:
                 out = b"" if said is None else json.dumps(said).encode()
                 self.send_response(status)
                 self.send_header("ETag", etag)
+                for key, value in fake.headers.items():
+                    self.send_header(key, value)
                 self.send_header("Content-Length", str(len(out)))
                 self.end_headers()
                 self.wfile.write(out)
@@ -43,7 +48,7 @@ class FakeGitHub:
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.address = f"http://127.0.0.1:{self._server.server_port}"
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        threading.Thread(target=self._server.serve_forever, args=(0.01,), daemon=True).start()
 
     def close(self):
         self._server.shutdown()
@@ -80,7 +85,7 @@ class FakeGitHub:
 
     def answer(self, method, path, body, headers):
         if self.down:
-            return 503, {"message": "Unavailable"}
+            return self.down, {"message": "Unavailable"}
         path, _, query = path.partition("?")
         page = int((re.search(r"\bpage=(\d+)", query) or [0, 1])[1])
         cut = slice((page - 1) * 100, page * 100)
@@ -94,13 +99,16 @@ class FakeGitHub:
         if token:
             self.wanted.append(body)
             return 201, {"token": "ghs_fake"}
+        if path == "/installation/repositories":
+            found = [{"full_name": repo} for repo in (*self.repos, *self.let_into)]
+            return 200, {"total_count": len(found), "repositories": found}
         organization = re.fullmatch(r"/orgs/([^/]+)(/.*)", path)
         match = organization or re.fullmatch(r"/repos/([^/]+/[^/]+)(/.*)?", path)
         if not match or match[1] not in {**self.repos, **self.groups}:
             return 404, {"message": "Not Found"}
         repo, rest = match[1], match[2] or ""
         if rest == "/installation":
-            return 200, {"id": 7}
+            return 200, {"id": 7, "repository_selection": self.selection}
         if rest == "/actions/runner-groups" and organization:
             found = self.groups[repo]
             return 200, {"total_count": len(found), "runner_groups": found[cut]}

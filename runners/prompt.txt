@@ -23,7 +23,7 @@ Read README.md, setup.sh and everything in lib/, image/ and units/ before you go
 2. LOOK FIRST
   sudo ./setup.sh look 2>&1 | tee look.txt
 It changes nothing. Stop if it ends with STOP. Also check:
-- LXD is 5.21.11 or newer, or 6.10.3 or newer. If it's older, stop: ask Mike whether you may run `sudo snap refresh lxd`, and say that T3 Code's machine might restart.
+- If it says that LXD misses important fixes: ASK MIKE whether you may run `sudo snap refresh lxd`, and say that T3 Code's machine might restart. Then look again. If it's still too old, the fixed version isn't out for everybody yet: stop, and try again in a few days.
 - "Room for runners" is what the runners may take. Remember that number.
 - If ufw or another firewall is active, say so. The script puts in what Docker and ufw need.
 
@@ -45,15 +45,18 @@ Check: it says "The rules are in.", and the other machines still reach the inter
 
 6. THE IMAGE
   sudo ./setup.sh image 2>&1 | tee image.txt
-It takes 10 to 20 minutes. Look at `journalctl -u runners-image -n 20 --no-pager` every few minutes. It has to end with "From inside, nothing at home answers." That's the proof that a job can't get into the home network. If it ends with "No new image", stop, and tell Mike the lines above it.
+It takes 10 to 20 minutes. Look at `journalctl -u runners-image -n 20 --no-pager` every few minutes. It has to end with "From inside, nothing at home answers." Then a machine like the ones for jobs has tried to reach this server, the router and up to 20 others at home, and couldn't. If it ends with "No new image", stop, and tell Mike the lines above it.
 
 7. THE KEY, WITH MIKE
-Take the address of Boris that Mike's phone can open: the one from `tailscale ip -4` if Tailscale is here, otherwise the one on the home network. If step 2 said that ufw is active, allow port 8765 for now: `sudo ufw allow proto tcp to <address> port 8765`.
+The way to this page has to be encrypted, because somebody who reads along could take the key. Two ways are:
+- Tailscale is here (`tailscale ip -4` shows an address): take that address. If step 2 said that ufw is active, allow the port for now: `sudo ufw allow proto tcp to <address> port 8765`.
+- Otherwise take 127.0.0.1. ASK MIKE to run this on his computer, and to do the rest there: `ssh -L 8765:127.0.0.1:8765 <the way he always gets to Boris>`.
+If neither works, stop.
   sudo ./setup.sh app <address> 2>&1 | tee app.txt
-ASK MIKE, with the address that it prints: "Open this on your phone, in the browser. Press Go to GitHub, then the green button there. On the next page, press Choose on GitHub, pick Only select repositories and agent-tools, and press Install. Tell me when you're done." The page works for half an hour. The key goes straight from GitHub to Boris.
+ASK MIKE, with the address that it prints: "Open this in the browser. Press Go to GitHub, then the green button there. On the next page, press Choose on GitHub, pick Only select repositories and then agent-tools, and press Install. Don't leave it on All repositories. Tell me when you're done." The page works for half an hour. The key goes straight from GitHub to Boris.
 Then take the ufw rule away again, if you made one (`sudo ufw delete allow proto tcp to <address> port 8765`), and check:
   sudo ./setup.sh app-check 2>&1 | tee app-check.txt
-It has to say that the key is "runners, 400", and that agent-tools is private and the app is let in.
+It has to say that the key is "runners, 400", and that agent-tools is private and the app is let in. If it says that the app is let into too much, ASK MIKE to take the others away on GitHub: Settings > Applications > the app > Configure.
 
 8. TELLING MIKE WHEN IT'S BROKEN
 ASK MIKE: "Shall Uptime Kuma tell you when the runners are broken? If yes: Add New Monitor, type Push, heartbeat interval 120 seconds, Save, and send me the Push URL." If he says yes, put it in, without the "?" and what follows it:

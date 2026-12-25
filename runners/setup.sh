@@ -16,6 +16,7 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin
 here=$(dirname "$(readlink -f "$0")")
 lib=/usr/local/lib/runners
 mark="Made by runners/setup.sh"
+ours=/etc/runners/made-by-setup
 POOL_DRIVER=${POOL_DRIVER:-lvm}
 POOL_GB=${POOL_GB:-120}
 
@@ -29,6 +30,16 @@ has_our_mark() { lxc "$1" show "$2" 2>/dev/null | grep -qF "$mark"; }
 put_our_mark() {
   has_our_mark "$1" "$2" ||
     lxc "$1" show "$2" | sed "s|^description:.*|description: $mark|" | lxc "$1" edit "$2"
+}
+
+# What has our names and isn't from here. `undo` would take it away, so nothing starts.
+strangers() {
+  [ ! -e $ours ] || return 0
+  for there in $lib /usr/local/bin/runners /etc/runners /var/lib/runners /etc/systemd/system/runners*; do
+    [ ! -e "$there" ] || say "$there"
+  done
+  ! id runners > /dev/null 2>&1 || say "the user runners"
+  ip -o link | sed -n 's/^[0-9]*: \(runner[^:@]*\).*/the network card \1/p'
 }
 
 look() {
@@ -45,13 +56,17 @@ look() {
 
   say "LXD: $(lxc version 2>/dev/null | tr '\n' ' ')"
   snap list lxd 2>/dev/null | tail -n 1 | sed 's/^/  snap: /' || true
+  version=$(lxc query /1.0 2>/dev/null | sed -n 's/.*"server_version": *"\([0-9.]*\)".*/\1/p')
+  case $version in 5.21.*) needs=5.21.12 ;; *) needs=6.10.4 ;; esac
+  [ "$(printf '%s\n' "$needs" "$version" | sort -V | head -n 1)" = "$needs" ] ||
+    odd "LXD ${version:-(no answer)} misses important fixes from December 18, 2026. $needs has them"
   say "Machines in LXD, with the memory that each may take:"
   lxc list --all-projects -f csv -c nst,limits.memory 2>/dev/null | sed 's/^/  /'
 
   # What other machines may take counts as taken, also if they don't use it yet.
   total=$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
   used=$((total - $(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)))
-  in_machines=$(ps -C qemu-system-x86_64 -o rss= | awk '{t += $1} END {print int(t / 1024)}')
+  in_machines=$({ ps -C qemu-system-x86_64 -o rss= || :; } | awk '{t += $1} END {print int(t / 1024)}')
   promised=$(for project in $(lxc project list -f csv 2>/dev/null | cut -d, -f1 | sed 's/ (current)//'); do
     [ "$project" = runners ] || lxc list --project "$project" type=virtual-machine -f csv -c limits.memory
   done | awk '
@@ -71,7 +86,9 @@ look() {
   if ip -4 route | grep -q '^10\.214\.' && ! ip -4 route | grep '^10\.214\.' | grep -q ' dev runner'; then
     odd "something here uses 10.214.x.x already"
   fi
-  if id runners > /dev/null 2>&1 && [ ! -d $lib ]; then odd "there's a user runners that isn't ours"; fi
+  while read -r there; do
+    [ -z "$there" ] || odd "$there is there already, and isn't ours"
+  done < <(strangers)
   if lxc project show runners > /dev/null 2>&1 && ! has_our_mark project runners; then
     odd "LXD has a project runners that isn't ours"
   fi
@@ -89,6 +106,9 @@ look() {
 }
 
 files() {
+  [ -z "$(strangers)" ] || stop "there's something with our names that isn't ours: $(strangers | paste -sd,)"
+  install -d -m 0755 /etc/runners
+  echo "$mark" > $ours
   id runners > /dev/null 2>&1 ||
     useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin runners
   # Everything that runs belongs to root, and nobody else can change it.
@@ -99,7 +119,6 @@ files() {
   install -m 0644 "$here"/image/* $lib.new/image/
   rm -rf $lib
   mv $lib.new $lib
-  install -d -m 0755 /etc/runners
   [ -e /etc/runners/runners.conf ] ||
     install -m 0640 -g runners "$here"/runners.conf /etc/runners/runners.conf
   printf '#!/bin/sh\nexec /usr/bin/python3 -s -E %s/status.py\n' $lib > /usr/local/bin/runners
@@ -140,12 +159,16 @@ image() {
 }
 
 app() {
-  address=${1:?the address of this computer that Mike\'s phone can open}
-  ip -4 -o addr | grep -qF " $address/" || stop "$address isn't an address of this computer"
+  address=${1:?the address of this computer in Tailscale, or 127.0.0.1}
+  # The page isn't encrypted, and whoever reads along at home could take the key.
+  # Tailscale encrypts by itself, and so does a tunnel to 127.0.0.1.
+  ip -4 -o addr | grep -E ' (tailscale[0-9]+|lo) ' | grep -qF " $address/" ||
+    stop "$address isn't this computer's address in Tailscale, and isn't 127.0.0.1"
   [ ! -e /var/lib/runners/app.key ] || stop "there's a key already. See: setup.sh app-check"
   printf 'ADDRESS=%s\nPORT=%s\n' "$address" 8765 > /run/runners-app.env
   systemctl restart runners-app.service
   for _ in $(seq 50); do [ -s /run/runners-app/address ] && break; sleep 0.2; done
+  [ -s /run/runners-app/address ] || stop "the page didn't start: journalctl -u runners-app"
   say "For Mike, for half an hour: $(cat /run/runners-app/address)"
 }
 
@@ -172,6 +195,12 @@ for one in filter(None, (settings.organization, *settings.repos)):
     wrong += bool(why)
     print(one, why or ("is private, and the app is let in" if "/" in one else
                        "keeps public repos away from its runners, and the app is let in"))
+if not wrong:
+    listed = {repo.lower() for repo in settings.repos}
+    for repo in hub.let_into(settings.organization or settings.repos[0]):
+        if repo.lower() not in listed:
+            wrong += 1
+            print(repo, "isn't in runners.conf, and the app is let into it too")
 sys.exit(1 if wrong else 0)
 PYTHON
 }
@@ -184,9 +213,11 @@ start() {
 }
 
 undo() {
-  systemctl disable --now runners.service runners-app.service runners-image.timer \
-    runners-image.service runners-helper.socket 2>/dev/null || :
-  systemctl stop 'runners-helper@*' 2>/dev/null || :
+  if [ -e $ours ]; then
+    systemctl disable --now runners.service runners-app.service runners-image.timer \
+      runners-image.service runners-helper.socket 2>/dev/null || :
+    systemctl stop 'runners-helper@*' 2>/dev/null || :
+  fi
   if has_our_mark project runners; then
     for name in $(lxc list --project runners -f csv -c n); do
       lxc delete --force --project runners "$name" 2>/dev/null || :
@@ -200,6 +231,7 @@ undo() {
     has_our_mark network "$network" && lxc network delete "$network"
   done
   if has_our_mark storage runners; then lxc storage delete runners; fi
+  [ -e $ours ] || { say "Nothing of ours is left. What else has our names isn't from here."; return; }
   # Last, when no machine is left that they hold back.
   systemctl disable --now runners-firewall.service 2>/dev/null || :
   [ ! -x $lib/firewall.sh ] || $lib/firewall.sh out

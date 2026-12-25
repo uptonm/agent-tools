@@ -12,6 +12,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 import urllib.parse
 import urllib.request
 
@@ -61,6 +62,8 @@ class Service:
         self._now = now
         self._starting = {}
         self._stopping = set()
+        self._unknown_since = {}
+        self._no_job_came = []
         self._failed = None
         self._told = None
         self._kuma_at = 0
@@ -68,16 +71,17 @@ class Service:
 
     def turn(self):
         """One look at everything. Returns what's going on, for people to read."""
-        problems = []
         settings = self._read()
         if settings.organization != self._github.organization:
             raise config.ConfigError(
                 "The app was made for another `organization` than the one in runners.conf"
             )
         seen = self._helper({"do": "look"})
+        problems = list(seen["problems"])
         machines = {each["name"]: each["status"] for each in seen["machines"]}
         places, served, complete = self._look_at_github(settings, problems)
         now = self._now()
+        self._remember_unknown(now, machines, places, complete)
 
         made = seen["image_made"]
         slots = seen["slots"]
@@ -103,14 +107,18 @@ class Service:
             places,
             machines,
             starting,
-            complete,
+            self._unknown_since,
         )
         self._carry_out(decided, settings, problems)
 
         waiting = sorted(made for place in places.values() for made in place.waiting)
         taken = len(set(machines) | set(starting))
-        if waiting and taken < seen["slots"] and now - _time(waiting[0]) > WAITS_TOO_LONG:
-            problems.append("A job has waited for half an hour, though there's room")
+        if waiting and now - _time(waiting[0]) > WAITS_TOO_LONG:
+            what = "though there's room" if taken < seen["slots"] else "because all are busy"
+            problems.append(f"A job has waited for more than half an hour, {what}")
+        self._no_job_came = [at for at in self._no_job_came if now - at < 3600]
+        if len(self._no_job_came) >= 5:
+            problems.append("Machines start, and no job comes: often in the last hour")
         return {
             "at": int(now),
             "problems": problems,
@@ -121,6 +129,15 @@ class Service:
             "image_made": made,
         }
 
+    def _remember_unknown(self, now, machines, places, complete):
+        known = {runner["name"] for place in places.values() for runner in place.runners}
+        for name in list(self._unknown_since):
+            if name not in machines or name in known:
+                del self._unknown_since[name]
+        if complete:
+            for name in set(machines) - known:
+                self._unknown_since.setdefault(name, now)
+
     def _look_at_github(self, settings, problems):
         """What waits and what's there, by place. And which repos are served."""
         organization = settings.organization
@@ -130,6 +147,9 @@ class Service:
                 why = self._github.why_not(one)
                 if why:
                     problems.append(f"{one} {why}. Nothing of it runs here")
+                    if one == (organization or one):
+                        runners = self._github.runners(one, settings.label)
+                        places[one] = planning.Place([], runners, refused=True)
                 elif one == organization:
                     places[one] = planning.Place([], self._github.runners(one, settings.label))
                 else:
@@ -141,12 +161,12 @@ class Service:
                         places[one] = planning.Place(waiting, runners)
                     served.append(one)
             except GitHubError as error:
+                complete = False
                 if error.status == 404:
                     problems.append(f"The app on GitHub isn't let into {one}")
                 else:
                     problems.append(f"{one}: {error}")
-                    complete = False
-            if organization and organization not in places:
+            if organization and (organization not in places or places[organization].refused):
                 break  # Without it, there's nothing to do for its repos.
         return places, served, complete
 
@@ -159,6 +179,8 @@ class Service:
                 problems.append(str(error))
         for name, place, runner_id, why in decided.stop:
             if name not in self._stopping:
+                if why == planning.NO_JOB:
+                    self._no_job_came.append(self._now())
                 self._stopping.add(name)
                 self._in_background(self._stop, name, place, runner_id, why)
         for place in decided.start:
@@ -190,7 +212,7 @@ class Service:
             if self._github.why_not(place):
                 return
             runner_id, jit = self._github.make_runner(place, name, label)
-            self._helper({"do": "start", "name": name, "jit": jit}, timeout=1200)
+            self._helper({"do": "start", "name": name, "jit": jit}, timeout=2400)
             self._failed = None
             say(f"{name}: started for {place}")
         except (GitHubError, HelperError) as error:
@@ -248,6 +270,11 @@ def main():
             status = service.turn()
         except (config.ConfigError, HelperError) as error:
             status = {"at": int(time.time()), "problems": [str(error)]}
+        except Exception as error:
+            # One odd answer mustn't end the service, with what it has started.
+            traceback.print_exc()
+            problem = f"The service broke off a look: {type(error).__name__}"
+            status = {"at": int(time.time()), "problems": [problem]}
         service.tell(status, address)
         time.sleep(EVERY)
 

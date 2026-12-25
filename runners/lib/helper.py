@@ -6,7 +6,9 @@ JSON, and so is the answer.
 """
 
 import json
+import signal
 import sys
+import traceback
 
 import config
 import names
@@ -23,6 +25,7 @@ def answer(request, settings, machines):
             "machines": machines.list(),
             "slots": settings.slots,
             "image_made": machines.image_made(),
+            "problems": machines.problems(),
         }
     name = check_name(request.get("name"))
     if names.computer_of(name) != settings.name:
@@ -38,13 +41,19 @@ def answer(request, settings, machines):
 
 def main():
     try:
+        # Who opens the door and says nothing is sent away.
+        signal.alarm(10)
         line = sys.stdin.buffer.readline(100_000)
+        signal.alarm(0)
         settings = config.read()
         said = answer(json.loads(line), settings, Machines(settings))
     except (Refused, LXDError, config.ConfigError) as error:
         said = {"error": str(error)[:500]}
     except ValueError:
         said = {"error": "that isn't a request"}
+    except Exception as error:
+        traceback.print_exc()
+        said = {"error": f"the helper broke off: {type(error).__name__}"}
     sys.stdout.write(json.dumps(said) + "\n")
 
 

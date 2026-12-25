@@ -7,6 +7,7 @@ that a job needs and doesn't get. Prints nothing, and ends with 0, when it's rig
 """
 
 import socket
+import struct
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +50,16 @@ def has_no_ipv6():
     return "has a way out over IPv6" if found.stdout.strip() else None
 
 
+def send_with_a_false_sender():
+    """Says it's somebody at home. The computer around this one counts what it drops."""
+    addresses = socket.inet_aton("192.168.77.77") + socket.inet_aton("1.1.1.1")
+    header = struct.pack("!BBHHHBBH", 0x45, 0, 0, 0, 0, 64, socket.IPPROTO_ICMP, 0)
+    ping = struct.pack("!BBHHH", 8, 0, 0xF7FD, 1, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_RAW) as sending:
+        for _ in range(3):
+            sending.sendto(header + addresses + ping, ("1.1.1.1", 0))
+
+
 def needs(host):
     try:
         socket.create_connection((host, 443), timeout=15).close()
@@ -59,6 +70,7 @@ def needs(host):
 
 def main():
     targets = sys.argv[1:]
+    send_with_a_false_sender()
     hosts = sorted({target.rsplit(":", 1)[0] for target in targets})
     with ThreadPoolExecutor(32) as pool:
         found = [

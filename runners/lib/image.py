@@ -16,7 +16,7 @@ import time
 import config
 import names
 from lxd import LXD, LXDError
-from vms import IMAGE, PROJECT, Machines, Refused
+from vms import IMAGE, OWN_ADDRESS, PROJECT, Machines, Refused
 
 FILES = pathlib.Path("/usr/local/lib/runners/image")
 UBUNTU = {
@@ -27,6 +27,7 @@ UBUNTU = {
     "alias": "24.04",
 }
 PORTS = (22, 53, 80, 443, 8443)
+NEIGHBOURS = 20
 
 
 def say(text):
@@ -34,7 +35,7 @@ def say(text):
 
 
 def places_at_home():
-    """This machine's own addresses, the router, and a few neighbours."""
+    """This machine's addresses, and the router with some of the others at home."""
 
     def ip(*words):
         done = subprocess.run(["ip", "-j", "-4", *words], capture_output=True, check=True)
@@ -52,7 +53,16 @@ def places_at_home():
         for entry in ip("neigh")
         if not str(entry.get("dev", "")).startswith("runner") and "lladdr" in entry
     ]
-    return own, routers + neighbours[:6]
+    outside = OWN_ADDRESS.read_text(encoding="ascii").split()
+    return own, routers + outside + neighbours[:NEIGHBOURS]
+
+
+def false_senders():
+    """How many packets were dropped because they had somebody else's address."""
+    command = ["nft", "-j", "list", "counter", "inet", "runners", "false_sender"]
+    done = subprocess.run(command, capture_output=True, check=True)
+    found = json.loads(done.stdout)["nftables"]
+    return next(each["counter"]["packets"] for each in found if "counter" in each)
 
 
 def ways_in(machines, name):
@@ -67,10 +77,13 @@ def ways_in(machines, name):
     targets += [f"{host}:{port}" for host in others for port in PORTS]
     script = "/opt/runner/check-inside.py"
     command = f"{script} {' '.join(targets)} > /run/check.txt 2>&1"
+    before = false_senders()
     code = machines.run(name, ["sh", "-c", command], wait=300)
     door.close()
     said = machines.read(name, "/run/check.txt").decode(errors="replace").strip()
-    return said or ("" if code == 0 else f"the try ended with {code}")
+    if false_senders() <= before:
+        said += "\ncan send with somebody else's address"
+    return said.strip() or ("" if code == 0 else f"the try ended with {code}")
 
 
 def _let_in(door):
@@ -85,7 +98,7 @@ def create_when_free(machines, name, source, hours=5):
     until = time.monotonic() + hours * 3600
     while True:
         try:
-            return machines.create(name, source, ephemeral=False)
+            return machines.create(name, source, ephemeral=False, wait=900)
         except Refused as error:
             if "no room" not in str(error) or time.monotonic() > until:
                 raise

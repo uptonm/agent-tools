@@ -4,7 +4,9 @@ Nothing in here takes a setting from whoever asks: they only name a machine.
 """
 
 import fcntl
+import pathlib
 import re
+import secrets
 import subprocess
 import time
 from contextlib import contextmanager
@@ -17,6 +19,7 @@ POOL = "runners"
 IMAGE = "job"
 LOCK = "/run/runners-root/lock"
 FIREWALL = "/usr/local/lib/runners/firewall.sh"
+OWN_ADDRESS = pathlib.Path("/run/runners-root/own-address")
 SLOT = "user.runners-slot"
 # setup.sh only takes away what has this.
 MARK = "Made by runners/setup.sh"
@@ -65,26 +68,50 @@ class Machines:
         """Puts the rules in again before each start. Without them, nothing starts."""
         done = subprocess.run([self._firewall, "once"], capture_output=True, text=True)
         if done.returncode != 0:
-            raise Refused("the firewall can't be set, so nothing starts")
+            why = done.stderr.strip()[-200:] or "it doesn't say why"
+            raise Refused(f"the firewall isn't whole, so nothing starts: {why}")
+
+    def problems(self):
+        """What's wrong on this side, also while jobs still run."""
+        found = []
+        command = ["systemctl", "is-active", "--quiet", "runners-firewall.service"]
+        if subprocess.run(command, capture_output=True).returncode != 0:
+            found.append("The service that keeps the firewall's rules in doesn't run")
+        if not OWN_ADDRESS.exists():
+            found.append("Home's own address on the internet isn't known, so nothing starts")
+        space = self._lxd.ask("GET", f"/1.0/storage-pools/{POOL}/resources", project="")
+        used, total = space["space"]["used"], space["space"]["total"]
+        if used > 0.85 * total:
+            found.append(f"The disk for runners is {100 * used // total}% full")
+        return found
+
+    def _networks(self, used):
+        """Takes away networks whose machine is gone. Returns the numbers still taken."""
+        taken = set(used)
+        for network in self._lxd.ask("GET", "/1.0/networks?recursion=1", project="default"):
+            match = re.fullmatch(r"runner(\d{1,3})", network["name"])
+            if not match or int(match[1]) in used:
+                continue
+            try:
+                if network["description"] != MARK:
+                    raise LXDError(0, "it isn't ours")
+                self._lxd.ask("DELETE", f"/1.0/networks/{match[0]}", project="default")
+            except LXDError:
+                taken.add(int(match[1]))
+        return taken
 
     def _network(self, slot):
-        """A network for this one machine. Nobody else is ever on it."""
-        name = f"runner{slot}"
-        # LXD's own DNS stays off. Machines ask public servers directly.
+        """A new network for this one machine. Nobody else is ever on it."""
         config = {
             "ipv4.address": f"10.214.{slot}.1/24",
             "ipv4.nat": "true",
             "ipv6.address": "none",
+            # It gives out an address and nothing else. Machines ask public DNS servers.
             "dns.mode": "none",
-            "raw.dnsmasq": "port=0\ndhcp-option=option:dns-server,1.1.1.1,9.9.9.9",
         }
+        name = f"runner{slot}"
         body = {"name": name, "type": "bridge", "config": config, "description": MARK}
-        try:
-            self._lxd.ask("GET", f"/1.0/networks/{name}", project="default")
-        except LXDError as error:
-            if error.status != 404:
-                raise
-            self._lxd.ask("POST", "/1.0/networks", body, project="default")
+        self._lxd.ask("POST", "/1.0/networks", body, project="default")
         return name
 
     def _config_of(self, slot):
@@ -101,7 +128,7 @@ class Machines:
             config["security.agent.metrics"] = "false"
         return config
 
-    def create(self, name, source, ephemeral=True):
+    def create(self, name, source, ephemeral=True, wait=300):
         """Makes a machine and starts it, if there's still room for one."""
         self.close_off()
         with one_at_a_time():
@@ -109,7 +136,9 @@ class Machines:
             used = {machine["slot"] for machine in there}
             if len(there) >= self._config.slots:
                 raise Refused("there's no room for another machine")
-            slot = next(n for n in range(len(there) + 1) if n not in used)
+            # Any number, so that an old one's leftover traffic finds nobody.
+            taken = self._networks(used)
+            slot = secrets.choice([number for number in range(256) if number not in taken])
             network = self._network(slot)
             body = {
                 "name": name,
@@ -128,7 +157,7 @@ class Machines:
                     "eth0": {"type": "nic", "name": "eth0", "network": network},
                 },
             }
-            self._lxd.ask("POST", "/1.0/instances", body, wait=900)
+            self._lxd.ask("POST", "/1.0/instances", body, wait=wait)
         self._state(name, "start")
 
     def _state(self, name, action, force=False, wait=300):

@@ -30,6 +30,17 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _quiet_until(error):
+    """Until when GitHub doesn't want to be asked again, if that's what it says."""
+    now, later = time.time(), error.headers.get("Retry-After") or ""
+    if later.isdigit():
+        return now + min(int(later), 3600)
+    reset = error.headers.get("X-RateLimit-Reset") or ""
+    if error.headers.get("X-RateLimit-Remaining") == "0" and reset.isdigit():
+        return min(int(reset) + 1, now + 3600)
+    return now + 60 if error.code == 429 else 0
+
+
 def _path(place):
     return f"/repos/{place}" if "/" in place else f"/orgs/{place}"
 
@@ -41,6 +52,7 @@ class GitHub:
         self._key_path = key_path
         self._api = api
         self._open = urllib.request.build_opener(_NoRedirect).open
+        self._quiet_until = 0
         self._tokens = {}
         self._seen = {}
 
@@ -64,6 +76,8 @@ class GitHub:
         return (text + b"." + part(signed.stdout)).decode()
 
     def _send(self, method, path, token, body=None, etag=None):
+        if time.time() < self._quiet_until:
+            raise GitHubError(429, "GitHub wants to be asked less, so this waits for a while")
         headers = {
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {token}",
@@ -84,6 +98,8 @@ class GitHub:
             with error:
                 if error.code == 304:
                     return 304, error.headers, None
+                if error.code in (403, 429):
+                    self._quiet_until = _quiet_until(error)
                 try:
                     said = json.loads(error.read()).get("message", "")
                 except (ValueError, AttributeError, OSError):
@@ -106,16 +122,24 @@ class GitHub:
         token, until = self._tokens.get(place, (None, 0))
         if time.time() < until:
             return token
+        token = self._new_token(place, self._rights(place))
+        self._tokens[place] = (token, time.time() + 50 * 60)
+        return token
+
+    def _new_token(self, place, rights):
         signed = self._signed()
         _, _, found = self._send("GET", f"{_path(place)}/installation", signed)
-        _, _, made = self._send(
-            "POST",
-            f"/app/installations/{found['id']}/access_tokens",
-            signed,
-            self._rights(place),
-        )
-        self._tokens[place] = (made["token"], time.time() + 50 * 60)
-        return made["token"]
+        if found["repository_selection"] != "selected":
+            what = "the app is let into all repos. On GitHub, choose only the ones that it needs"
+            raise GitHubError(0, what)
+        path = f"/app/installations/{found['id']}/access_tokens"
+        return self._send("POST", path, signed, rights)[2]["token"]
+
+    def let_into(self, place):
+        """Every repo that the app is let into, seen from one of its places."""
+        token = self._new_token(place, {"permissions": {"metadata": "read"}})
+        path = "/installation/repositories?per_page=100"
+        return [repo["full_name"] for repo in self._send("GET", path, token)[2]["repositories"]]
 
     def _ask(self, method, place, path, body=None):
         try:

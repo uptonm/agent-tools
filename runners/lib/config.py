@@ -31,6 +31,11 @@ class Config:
     repos: tuple
 
     @property
+    def owner(self):
+        """Whose repos they are: one app is only for one owner."""
+        return self.organization or self.repos[0].split("/")[0]
+
+    @property
     def slots(self):
         """How many machines may exist at the same time."""
         fit = int(self.memory_gb // (self.job_memory_gb + OVERHEAD_GB))
@@ -69,14 +74,19 @@ def read(path=PATH):
     for repo in repos:
         if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", repo):
             raise ConfigError(f"{repo!r} isn't a repo: write owner/name")
+    if not repos:
+        raise ConfigError("there's no repo in it")
+    if len({repo.split("/")[0].lower() for repo in repos}) > 1:
+        raise ConfigError("all repos have to belong to the same owner")
     if len({repo.lower() for repo in repos}) != len(repos):
         raise ConfigError("a repo is in there twice")
     organization = _matching(machine, "organization", r"|[A-Za-z0-9-]{1,39}")
     for repo in repos:
         if organization and repo.split("/")[0].lower() != organization.lower():
             raise ConfigError(f"{repo} doesn't belong to {organization}")
+    # The machine that makes the image is called "image".
     return Config(
-        name=_matching(machine, "name", r"[a-z][a-z0-9]{0,15}"),
+        name=_matching(machine, "name", r"(?!image$)[a-z][a-z0-9]{0,15}"),
         organization=organization,
         memory_gb=_number(machine, "memory_gb", 0, 1024),
         job_memory_gb=_number(machine, "job_memory_gb", 1, 256),

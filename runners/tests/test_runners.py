@@ -46,10 +46,10 @@ def runner(its_name, busy=False, runner_id=1):
     return {"id": runner_id, "name": its_name, "busy": busy}
 
 
-def decide(repos, machines=(), slots=4, starting=None, complete=True):
+def decide(repos, machines=(), slots=4, starting=None, unknown=0):
     machines = machines if isinstance(machines, dict) else dict.fromkeys(machines, "Running")
-    starting = starting or {}
-    return plan.make(NOW, "boris", slots, 3600, repos, machines, starting, complete)
+    since = {name: NOW - unknown for name in machines}
+    return plan.make(NOW, "boris", slots, 3600, repos, machines, starting or {}, since)
 
 
 class Settings(unittest.TestCase):
@@ -80,6 +80,9 @@ class Settings(unittest.TestCase):
             ("memory_gb = 9", "memory_gb = -1"),
             ("memory_gb = 9", "memory_gb = nan"),
             ("name = boris", "name = bo ris"),
+            ("name = boris", "name = image"),
+            ("uptonm/agent-tools", ""),
+            ("uptonm/agent-tools", "uptonm/a\nsomebody/b"),
             ("uptonm/agent-tools", "uptonm/../agent-tools/x"),
             ("uptonm/agent-tools", "uptonm/a\nuptonm/A"),
             ("organization =", "organization = mike/upton"),
@@ -130,15 +133,21 @@ class Planning(unittest.TestCase):
     def test_what_nobody_needs_is_stopped(self):
         idle, done, off = name(300), name(100), name(100)
         repos = {A: plan.Place([], [runner(idle, runner_id=9)])}
-        found = decide(repos, {idle: "Running", done: "Running", off: "Stopped"}).stop
+        there = {idle: "Running", done: "Running", off: "Stopped"}
+        found = decide(repos, there, unknown=plan.UNKNOWN + 1).stop
         self.assertEqual(
             sorted(why for *_, why in found), ["it's off", "its job is done", "no job came"]
         )
         self.assertIn((idle, A, 9, "no job came"), found)
 
-    def test_when_a_repo_doesnt_answer_its_machines_stay(self):
-        self.assertEqual(decide({}, [name(200)], complete=False).stop, [])
-        self.assertEqual(len(decide({}, [name(200)]).stop), 1)
+    def test_a_machine_that_github_doesnt_know_stays_for_a_while(self):
+        self.assertEqual(decide({}, [name(2000)], unknown=plan.UNKNOWN).stop, [])
+        self.assertEqual(len(decide({}, [name(2000)], unknown=plan.UNKNOWN + 1).stop), 1)
+
+    def test_what_runs_for_a_refused_repo_is_stopped(self):
+        busy = name(100)
+        repos = {A: plan.Place([], [runner(busy, busy=True)], refused=True)}
+        self.assertEqual(len(decide(repos, [busy]).stop), 1)
 
     def test_a_machine_that_isnt_a_runner_only_takes_room(self):
         building = names.make("image", NOW - 900)
@@ -160,12 +169,14 @@ class FakeMachines:
         self.slots = slots
         self.there = {}
         self.fails = False
+        self.problems = []
         self.image_made = time.time()
 
     def __call__(self, request, timeout=60):
         if request["do"] == "look":
             there = [{"name": n, "status": "Running", "slot": 0} for n in list(self.there)]
-            return {"machines": there, "slots": self.slots, "image_made": self.image_made}
+            about = {"image_made": self.image_made, "problems": self.problems}
+            return {"machines": there, "slots": self.slots, **about}
         if request["do"] == "start":
             if self.fails:
                 raise service.HelperError("no")
@@ -244,7 +255,7 @@ class Whole(unittest.TestCase):
         self.assertEqual(len(self.machines.there), 1)
         self.github.repos[A].update(private=False, visibility="public")
         self.github.add_job(A, LABEL, run=2)
-        self.service._now = lambda: time.time() + plan.GRACE + 5
+        self.github.runners[A][0]["busy"] = True
         said = self.turn()
         self.assertIn("is public", said["problems"][0])
         self.assertEqual(self.machines.there, {})
@@ -286,10 +297,70 @@ class Whole(unittest.TestCase):
     def test_github_is_down_and_nothing_is_stopped(self):
         self.github.add_job(A, LABEL)
         self.turn()
-        self.github.down = True
+        self.github.down = 503
         self.service._now = lambda: time.time() + 200
         self.assertIn("503", self.turn()["problems"][0])
         self.assertEqual(len(self.machines.there), 1)
+
+    def a_busy_machine(self):
+        """And the time is half an hour later."""
+        job = self.github.add_job(A, LABEL)
+        self.turn()
+        job["status"], self.github.runners[A][0]["busy"] = "in_progress", True
+        self.later(1800)
+
+    def later(self, seconds):
+        self.service._now = lambda: time.time() + seconds
+
+    def test_an_odd_answer_from_github_ends_no_job(self):
+        self.a_busy_machine()
+        for odd in (404, 500, 301):
+            self.github.down = odd
+            self.turn()
+        self.github.down = False
+        runners = self.github.runners[A][:]
+        self.github.runners[A].clear()
+        self.turn()
+        self.later(1800 + plan.UNKNOWN - 60)
+        self.turn()
+        self.assertEqual(len(self.machines.there), 1)
+        self.github.runners[A].extend(runners)
+        self.turn()
+        self.github.runners[A].clear()
+        self.later(1800 + plan.UNKNOWN + 60)
+        self.turn()
+        self.assertEqual(len(self.machines.there), 1, "it was seen in between")
+        self.later(1800 + 3 * plan.UNKNOWN)
+        self.turn()
+        self.assertEqual(self.machines.there, {})
+
+    def test_an_app_that_is_let_into_everything_starts_nothing(self):
+        self.github.selection = "all"
+        self.github.add_job(A, LABEL)
+        self.assertIn("choose only", self.turn()["problems"][0])
+        self.assertEqual(self.machines.there, {})
+
+    def test_app_check_sees_every_repo_that_the_app_is_let_into(self):
+        self.github.let_into.append("uptonm/other")
+        self.assertEqual(self.hub.let_into(A), [A, "uptonm/other"])
+
+    def test_when_github_wants_to_be_left_alone_it_is(self):
+        self.github.down, self.github.headers = 403, {"Retry-After": "120"}
+        self.turn()
+        self.github.down, asked = False, len(self.github.asked)
+        self.assertIn("asked less", self.turn()["problems"][0])
+        self.assertEqual(len(self.github.asked), asked)
+
+    def test_what_the_other_side_says_is_passed_on(self):
+        self.machines.problems = ["The disk for runners is 90% full"]
+        self.assertEqual(self.turn()["problems"], ["The disk for runners is 90% full"])
+
+    def test_a_job_that_nobody_takes_is_noticed(self):
+        self.github.add_job(A, LABEL)
+        for look in range(1, 7):
+            self.later(look * (plan.PATIENCE + 10))
+            said = self.turn()
+        self.assertTrue(any("no job comes" in problem for problem in said["problems"]))
 
     def test_an_idle_machine_that_just_got_a_job_stays(self):
         job = self.github.add_job(A, LABEL)
@@ -425,6 +496,58 @@ class Door(unittest.TestCase):
                 self.assertEqual(self.ask(request), "refused")
 
 
+class FakeLXD:
+    """As much of it as a machine's start needs."""
+
+    def __init__(self, machines=(), networks=()):
+        self.machines, self.networks, self.made = list(machines), dict(networks), []
+
+    def ask(self, method, path, body=None, project=None, wait=300):
+        if method == "GET" and path.startswith("/1.0/instances"):
+            slots = enumerate(self.machines)
+            return [
+                {"name": f"m{n}", "status": "Running", "config": {vms.SLOT: str(slot)}}
+                for n, slot in slots
+            ]
+        if method == "GET" and path.startswith("/1.0/networks"):
+            return [{"name": n, "description": about} for n, about in self.networks.items()]
+        if method == "DELETE" and path.startswith("/1.0/networks/"):
+            del self.networks[path.split("/")[-1]]
+        if method == "POST" and path == "/1.0/networks":
+            self.networks[body["name"]] = body["description"]
+        if method == "POST" and path == "/1.0/instances":
+            self.made.append(body)
+        return {"api_extensions": ["qemu_metrics"]} if path == "/1.0" else None
+
+
+class Starting(unittest.TestCase):
+    """What a machine looks like when root makes one."""
+
+    def start(self, lxd, firewall="/bin/true"):
+        rest = dict(repos=(A,), organization="")
+        settings = Whole.read(type("S", (), rest))
+        with tempfile.NamedTemporaryFile() as lock, mock.patch.object(vms, "LOCK", lock.name):
+            vms.Machines(settings, lxd, firewall).create(name(1), {"alias": vms.IMAGE})
+
+    def test_its_network_is_new_and_old_ones_go(self):
+        others = {"lxdbr0": "", "runner7": vms.MARK, "runner8": "somebody's", "runner9": vms.MARK}
+        lxd = FakeLXD(machines=[9], networks=others)
+        self.start(lxd)
+        made = lxd.made[0]
+        its = made["devices"]["eth0"]["network"]
+        self.assertNotIn(its, ("runner8", "runner9"))
+        self.assertEqual(set(lxd.networks), {"lxdbr0", "runner8", "runner9", its})
+        self.assertEqual(made["config"]["security.devlxd"], "false")
+        self.assertEqual(made["config"]["security.agent.metrics"], "false")
+        self.assertIs(made["ephemeral"], True)
+
+    def test_nothing_starts_when_its_full_or_when_the_firewall_isnt_whole(self):
+        for lxd, firewall in ((FakeLXD([1, 2]), "/bin/true"), (FakeLXD(), "/bin/false")):
+            with self.assertRaises(vms.Refused):
+                self.start(lxd, firewall)
+            self.assertEqual((lxd.made, lxd.networks), ([], {}))
+
+
 class MakingTheImage(unittest.TestCase):
     """build.sh runs on while LXD's agent inside goes away and comes back."""
 
@@ -473,7 +596,9 @@ class MakingTheApp(unittest.TestCase):
         self.github = FakeGitHub()
         self.addCleanup(self.github.close)
         made = {"id": 1, "slug": "boris-runners", "client_id": "Iv23", "pem": "THE KEY"}
+        made["owner"] = {"login": "UptonM"}
         self.github.codes["good"] = {**made, "client_secret": "s", "webhook_secret": None}
+        self.github.codes["theirs"] = {**made, "owner": {"login": "somebody"}}
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = pathlib.Path(self.folder.name)
@@ -482,7 +607,7 @@ class MakingTheApp(unittest.TestCase):
             settings, "10.0.0.1:8765", "/secret", "state", self.path, self.github.address
         )
         server = app_page.http.server.ThreadingHTTPServer(("127.0.0.1", 0), page)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.address = f"http://127.0.0.1:{server.server_port}"
@@ -524,10 +649,12 @@ class MakingTheApp(unittest.TestCase):
             ("/secret/made?code=good&state=wrong", 400),
             ("/secret/made?state=state", 400),
             ("/secret/made?code=bad&state=state", 502),
+            ("/secret/made?code=theirs&state=state", 502),
             ("/secret/made?code=..%2F..%2Fuser&state=state", 502),
         ):
             with self.subTest(path):
                 self.assertEqual(self.get(path)[0], expected)
+        self.assertEqual(list(self.path.iterdir()), [])
         self.assertEqual(list(self.path.iterdir()), [])
 
 

@@ -53,12 +53,15 @@ Only Linux jobs ask for this variable. A Mac job says `runs-on: macos-…` by it
 
 ## What a job can and can't do
 
-- **It reaches the internet, and nothing at home.** `lib/firewall.sh` drops everything to private addresses, to Boris, and to home's own address on the internet. There's no IPv6. The rules are put in again every 30 seconds and before each machine, and without them none starts.
-- **It meets no other job.** Each machine has its own network, and nobody else is on it. LXD's own protection between neighbours on one network had holes in 2026.
+- **It reaches the internet, and nothing at home.** `lib/firewall.sh` drops everything to private addresses, to Boris, and to home's own address on the internet. It also drops packets with a false sender, whose answers would go to somebody at home. There's no IPv6. A service looks every 5 seconds whether the rules are still whole. They're also checked before each machine starts, and without them none does.
+- **It can't send mail,** and can't use a few old protocols (FTP, SIP, H.323, IRC, TFTP), because some routers open a port to home for them. All jobs together have 8,000 connections at most.
+- **It meets no other job.** Each machine gets a new network, and nobody else is ever on it. LXD's own protection between neighbours on one network had holes in 2026.
 - **It can't ask LXD for anything,** and once a job runs, nothing on Boris asks the inside of its machine anything.
-- **The way out would be a hole in the virtual machine itself,** in Linux' KVM or in QEMU. So keep Boris updated.
+- **The way out would be a hole in the virtual machine itself,** in Linux' KVM or in QEMU. So keep Boris updated. `setup.sh look` refuses an LXD without the fixes of December 18, 2026.
 
 The service isn't root. Whoever takes it over has the app's key, and can start and stop machines for jobs. It can't choose what kind of machine, reach another machine, or get to LXD.
+
+**Who can send jobs here:** everybody who can push to one of the repos. A branch can say `runs-on: home-linux-x64` by itself, also without the variable, and it can change what a job does. They can also change the variable. So only let people and agents into these repos who may run something on Boris, in a machine like that.
 
 ## A personal account or an organization
 
@@ -83,7 +86,7 @@ It's in `/var/lib/runners/app.key`, readable only by the user `runners`, and now
 **What somebody could do with it:**
 
 - **On a personal account, almost everything to the repos that the app is let into:** delete them, make them public, or add a key of their own that can push to `main`. For Agent Tools, that also puts something live.
-- **In an organization, much less:** read what its jobs did, and add runners of their own. Such a runner can catch a job, and then do what that job may. So a deploy on `main` is still in reach, but it can't delete a repo, make it public or push by itself.
+- **In an organization, less:** read what its jobs did, and add runners of their own. Such a runner can catch a job, and then do what that job may. So a deploy on `main` is still in reach, but it can't delete a repo, make it public or push by itself.
 
 If it may have leaked: delete the app on GitHub, which ends the key at once. Then `setup.sh undo`, or make a new one.
 

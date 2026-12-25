@@ -111,9 +111,17 @@ green button. The key goes straight to this computer.</p>
                 return self._show(400, "That isn't from here", "<p>Start again.</p>")
             try:
                 made = swap(code, api)
+                if made["owner"]["login"].lower() != settings.owner.lower():
+                    raise ValueError("it's somebody else's app")
                 save(made, settings.organization, folder)
-            except (OSError, ValueError, KeyError):
-                return self._show(502, "That didn't work", "<p>Start again.</p>")
+            except (OSError, ValueError, KeyError, TypeError):
+                return self._show(
+                    502,
+                    "That didn't work",
+                    f"""<p>First delete the app that was just made. On GitHub, in the settings
+of <b>{settings.owner}</b>: Developer settings, GitHub Apps, the app, Advanced.</p>
+<p><a class="go" href="{path}">Then start again</a></p>""",
+                )
             link = f"{GITHUB}/apps/{urllib.parse.quote(made['slug'])}/installations/new"
             self._show(
                 200,
