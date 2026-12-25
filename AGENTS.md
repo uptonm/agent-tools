@@ -1,6 +1,6 @@
 # Working on agent-tools
 
-`bun run check` runs types, lint and tests, and must pass. The README covers the layout and how to run everything.
+`bun run check:quick` before a pull request: types, lint, and the tests that your change can reach. GitHub runs all of them, and they must pass. [CONTRIBUTING.md](CONTRIBUTING.md#test-it-without-waiting-twice) says when to run all of them first. The README covers the layout and how to run everything.
 
 Every pull request shows what it changes and that it works. `bun run pull-request` makes its text, and [CONTRIBUTING.md](CONTRIBUTING.md) says what's in it.
 
@@ -155,6 +155,8 @@ Tasks, messages and the like have tools for agents without being a connector: th
 Every page of `apps/mcp` is made of `@agent-tools/design-kit`: its components, and its tokens for the little CSS that a page needs of its own. `packages/design-kit/export/README.md` has the rules for color, type, space and words. Don't build a second button, row or field next to it, and don't change it here. If a component can't do what a page needs, say which one and why, so it can change in the kit.
 
 What an agent or a machine calls itself is plain text, with `Name`, and an agent's address always stands next to it as quiet plain text, with `Address`. Both are in `app/untrusted.tsx`, and mark what could fool a reader. The gray box, `Untrusted`, is for what an agent wants to do and for longer text that somebody else wrote, such as a mail, an error or a request's inputs. The typewriter font is for a tool's name, and for what the owner copies or types.
+
+**Look at it in a browser before you open the pull request.** Commit, run `bun run sample`, and open the address that it prints: that signs you in as the owner. It's the built site with made-up data, and it reaches no real service.
 
 A whole text in Markdown, such as a spec or a skill, is `Markdown` from `texts/markdown.tsx`. What's different between two versions of one is `Changes` from `texts/changes.tsx`, with what `compare` found. A very long one is cut: when `isTooLong` or `missing` says so, offer no Approve. Never turn Markdown into HTML yourself.
 

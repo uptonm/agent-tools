@@ -90,6 +90,19 @@
   padding: var(--space-12) var(--space-16);
 }
 
+/* Plans that are finished: quiet, below the ones that still have work. */
+.finished {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-16) 0 0;
+  padding: 0 var(--space-16);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  list-style: none;
+}
+
 .queue {
   margin-top: var(--space-24);
 }

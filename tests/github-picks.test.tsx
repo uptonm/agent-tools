@@ -68,8 +68,7 @@ async function loadApp() {
   const { lookAtSpecs, specsOf } = await import("../apps/mcp/repo-texts/specs");
   const { callTool } = await import("../apps/mcp/calls/call-tool");
   const { ask } = await import("../apps/mcp/decisions/ask");
-  const { aboutPlan } = await import("../apps/mcp/queue/kinds");
-  const { START_PLAN } = await import("../apps/mcp/queue/runs");
+  const { aboutPlan, START_PLAN } = await import("../apps/mcp/queue/runs");
   return {
     flip: flipPick as (
       service: unknown,

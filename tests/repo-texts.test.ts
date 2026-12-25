@@ -188,11 +188,6 @@ const kept = async () => {
 const keptAs = (path: string, blob = repo.blobOf(path), { id } = repo) => ({
   ...{ user_id: OWNER, folder: "docs/specs", repo_id: String(id), path, blob },
 });
-/** What the owner can accept with one press. */
-const inTheLine = async () => {
-  const { seen = [] } = (await app.listFirst(SHELF)).get(repo.id) ?? {};
-  return seen.map(({ place }) => place);
-};
 
 test("after connecting GitHub again, the owner sees what changed since they approved it", async () => {
   const [same, gone, waits, late] = ["same", "gone", "waits", "late"].map(
@@ -222,8 +217,6 @@ test("after connecting GitHub again, the owner sees what changed since they appr
     `${waits} new`,
   ];
   expect((await listed()).toSorted()).toEqual(now.toSorted());
-  // The owner approved something here before, so what's new waits by itself.
-  expect(await inTheLine()).toEqual([]);
 
   // Everybody gets what was approved, by its ID.
   expect(await open(BACKUPS)).toMatchObject({ text: SECOND, approved: FIRST });
@@ -389,7 +382,6 @@ test("disconnecting keeps only this owner's approvals, and touches nobody else's
   await connectGithub();
   await lookAgain();
   expect(await listed()).toEqual([`${BACKUPS} new`, `${PHOTOS} new`]);
-  expect(await inTheLine()).toHaveLength(2);
   expect(await kept()).toHaveLength(2);
 });
 
@@ -736,7 +728,6 @@ test("a repo that's switched off has no specs, at once, and they come back as th
     const names = (await app.listRepos(SHELF, reader)).map(({ name }) => name);
     expect(names).toEqual([recipes.name]);
   }
-  expect(await inTheLine()).toEqual([]);
   expect(await app.countUnapproved(SHELF, [repo.id])).toBe(0);
   expect(await accept(BACKUPS, repo.blobOf(BACKUPS))).toBe(false);
   // The page where it's switched on again says what comes back.

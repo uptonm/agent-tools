@@ -8,7 +8,7 @@ import type { ToolList } from "../access/tool-list";
 import { addAgent, recordRefusal, seeAgent } from "../db/agents";
 import { findMachine, isMachineToken } from "../db/machines";
 import { settings } from "../server/settings";
-import { findAgentIdentity, readAgentToken } from "./clerk";
+import { findAgentIdentity, NoAnswerFromClerk, readAgentToken } from "./clerk";
 import {
   AGENT_SCOPE,
   agentsPage,
@@ -85,11 +85,22 @@ const signInFirst = (why: string) =>
     },
   );
 
+/** Not a 401, which would send the agent to sign in again. */
+function tryAgain(error: unknown): Response {
+  if (!(error instanceof NoAnswerFromClerk)) throw error;
+  console.error("Clerk couldn't check an agent's sign-in.", error);
+  return new Response(
+    "Your sign-in can't be checked right now. It may be fine, so don't sign in again. Nothing was done. Try again in a minute.",
+    { status: 503, headers: { "retry-after": "60" } },
+  );
+}
+
 async function resolveAgent(
   request: Request,
   token: string,
 ): Promise<AgentCaller | Response> {
-  const agentToken = await readAgentToken(request, token);
+  const agentToken = await readAgentToken(request, token).catch(tryAgain);
+  if (agentToken instanceof Response) return agentToken;
   if (!agentToken) return signInFirst("This sign-in isn't valid here.");
   const { OWNER_USER_ID: userId } = settings();
   const { clientId, isForUs, issuedFor } = agentToken;

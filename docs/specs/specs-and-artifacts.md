@@ -23,7 +23,7 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 - **A diagram written in Mermaid is drawn,** in its place in the text. **Not built yet:** today you see how it's written.
 - You can't type in a spec here. Ask an agent, or change the file in the repo.
 - **An agent only gets what counts as approved by you.** If the repo has something else, it hears that, and not what.
-- **A repo starts with nothing approved.** You accept its specs with one press the first time, and each new one by itself after that.
+- **A repo starts with nothing approved.** You accept all that waits in it [with one press](#changed-in-the-repo).
 - **When the App can't see a repo any more,** what you approved of it stays here for 30 days. The rest goes at once.
 
 ### When an agent changes one
@@ -61,6 +61,11 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 ### Changed in the repo
 
 Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
+
+**One press accepts all that waits in a repo:** what's new, changed or deleted. It's on top of the list. In the list, each one says in how many places it changed, and opens to show them.
+
+- **It only counts for the versions that the page showed you.** If one has changed since, it still waits, and the page says so. The others are accepted.
+- **Some aren't in it,** and the list says why: they can't be shown in full, can't be compared with what you last approved, or have hidden characters. Each one's own page says what you can do.
 
 Until you accept it, the old text counts for whoever builds: the queue says so to each worker and each reader at its start. See [runs](tasks.md#runs).
 
@@ -124,10 +129,6 @@ It can still show you something wrong, or keep the page busy until you close it.
 
 - GitHub, connected, with the repos that have specs or artifacts turned on, and the right to write there.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence.
-
-## Known
-
-- When GitHub is disconnected and connected again, a repo where you had approved nothing starts over. A spec that came later is then in the one press with the others, instead of by itself.
 
 ## Not decided yet
 

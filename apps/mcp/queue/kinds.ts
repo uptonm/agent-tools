@@ -14,7 +14,6 @@ import {
   takeBack,
   wrongsOf,
 } from "../db/queue";
-import { withdraw, withdrawFrom, withdrawTo } from "../decisions/ask";
 import {
   type Asked,
   type DecisionKind,
@@ -27,7 +26,7 @@ import { effortOf } from "./effort";
 import { reposOff } from "./github";
 import { listIssues, listProjects, type PlanIssue } from "./linear";
 import { lookSoon } from "./look";
-import { end, MOST_TRIES, ownersMerge, START_PLAN } from "./runs";
+import { end, MOST_TRIES, ownersMerge } from "./runs";
 import {
   couldStart,
   NEVER,
@@ -96,34 +95,6 @@ export async function waitingIn(
       couldStart(issue) && yeses.get(issue.id)?.version !== versionOf(issue),
   );
 }
-
-/**
- * What a request to start is about: the project by Linear's ID. For one that
- * isn't in the queue, the repo that the agent named comes after a space, as
- * our App has it. Nothing of that is in the owner's settings before their yes.
- */
-export const aboutPlan = (id: string, repo?: string) =>
-  repo === undefined ? id : `${id} ${repo}`;
-
-/**
- * Ends what waits in Approvals about starting this project, with a repo and
- * without. The owner picked it or took it out themselves, so none of those
- * is the question any more. An answer that's being carried out goes on.
- */
-export async function endRequests(userId: string, id: string) {
-  await withdraw(userId, START_PLAN, id);
-  await withdrawFrom(userId, START_PLAN, aboutPlan(id, ""));
-}
-
-/**
- * Ends what waits in Approvals about putting a project into the queue with
- * this repo, such as `acme/web`, which the owner just switched off. It ends
- * right then and not at the next look, or one that nobody looked at would come
- * back with the repo. A plan that's in the queue keeps its request: that repo
- * is the owner's own pick, and the page says that it's off.
- */
-export const endRequestsIn = (userId: string, repo: string) =>
-  withdrawTo(userId, START_PLAN, aboutPlan("", `github.com/${repo}`));
 
 /**
  * A project that isn't in the queue, with the repo that an agent named for

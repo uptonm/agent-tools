@@ -7,19 +7,21 @@ import {
   InlineAlert,
   ListRow,
   StatusIcon,
+  TextLink,
 } from "@agent-tools/design-kit";
 import type { ReactNode } from "react";
 import { Page } from "../../../design/page";
 import { SubmitButton } from "../../../design/submit-button";
 import { effortOf } from "../../../queue/effort";
 import type {
+  FinishedPlan,
   Overview,
   PlanLine,
   RunLine,
   Standing,
   TaskLine,
 } from "../../../queue/overview";
-import { ago } from "../../../server/time";
+import { ago, agoAfter } from "../../../server/time";
 import { Address, Name } from "../../untrusted";
 import { linkToLinear } from "./linear-link";
 import styles from "./page.module.css";
@@ -279,9 +281,38 @@ function Settings({
   );
 }
 
+/**
+ * The plans that are finished and have left the queue: one quiet line each,
+ * for a week, so that none of them vanishes without a word. The name leads to
+ * the project in Linear, where its tasks are.
+ */
+function Finished({ plans }: { plans: readonly FinishedPlan[] }) {
+  if (plans.length === 0) return null;
+  return (
+    <ul className={styles.finished} aria-label="Finished plans">
+      {plans.map(({ id, name, url, tasks, doneAt }) => {
+        const href = linkToLinear(url);
+        const shown = <Name text={name} />;
+        return (
+          <li key={id}>
+            {href ? (
+              <TextLink href={href} external inline>
+                {shown}
+              </TextLink>
+            ) : (
+              shown
+            )}
+            . {count(tasks, "task")} done, {agoAfter(doneAt)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** The whole page below its header. */
 export function TasksView({ overview, repos, press, notSaved }: Props) {
-  const { settings, plans, runs } = overview;
+  const { settings, plans, runs, finished } = overview;
   const groups: GroupedListProps["groups"] = [];
   if (runs.length > 0) {
     groups.push({
@@ -321,6 +352,7 @@ export function TasksView({ overview, repos, press, notSaved }: Props) {
           Add a project below. Its tasks start once you said yes to them.
         </EmptyState>
       )}
+      <Finished plans={finished} />
       {press && (
         <div className={styles.queue}>
           <Settings overview={overview} repos={repos} press={press} />

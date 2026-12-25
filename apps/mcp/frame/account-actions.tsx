@@ -60,14 +60,22 @@ export function AccountMenu({
   );
 }
 
+/** For someone whose account isn't theirs to manage. */
+export function SignOutButton() {
+  const { leave } = useAccount();
+  return (
+    <Button variant="primary" size="touch" block onClick={leave}>
+      Sign out
+    </Button>
+  );
+}
+
 /** The same on a page that has no menu. */
 export function AccountButtons() {
-  const { manage, leave } = useAccount();
+  const { manage } = useAccount();
   return (
     <>
-      <Button variant="primary" size="touch" block onClick={leave}>
-        Sign out
-      </Button>
+      <SignOutButton />
       <Button variant="raised" size="touch" block onClick={manage}>
         Manage account
       </Button>

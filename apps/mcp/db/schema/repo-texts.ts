@@ -82,7 +82,7 @@ export const repoTexts = pgTable(
     approvedBlob: text("approved_blob"),
     /** That text, while it's another one than the file has. */
     encryptedApproved: text("encrypted_approved"),
-    /** The ID of what was in it when its repo was read for the first time. The owner can accept all of those at once, while they're still like that. */
+    /** The ID of what was in it when its repo was read for the first time. Nothing goes by it any more, because the owner can accept all that waits at once. */
     firstBlob: text("first_blob"),
     /** The commit that last changed it, and when that was. */
     changedIn: text("changed_in"),

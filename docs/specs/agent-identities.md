@@ -9,6 +9,7 @@ Every connector can read and change things. Agent Tools stands between your agen
 | **An agent** | It signs in over MCP, and you allow it once | What its own permissions say |
 | **The CLI** | The token of a machine you signed in | Everything, as you |
 
+- **You are only you when you signed in yourself.** Clerk can sign others in as you: a person for support, or an agent. Such a sign-in opens nothing here. It can't see a page, press a button, approve anything, or connect a machine or a service.
 - **The CLI is you.** Whatever runs it on a signed-in machine counts as you, an agent included. That stays so until the CLI has identities of its own: see [Later](#later-identities-for-the-cli).
 - **One agent is one app that signed in,** such as Muse, or Claude. It has one entry on the Agents page, one set of permissions and one history.
 - **Chats, threads and subagents aren't agents of their own.** They share the permissions of the app they run in. If the app says which one made a call, Activity shows it.

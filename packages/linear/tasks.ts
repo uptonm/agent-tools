@@ -1,6 +1,10 @@
 import type { ToolContext } from "@agent-tools/internal";
 import { connect } from "./connect";
-import { listOpenProjects, listPlanIssues } from "./operations/plan-issues";
+import {
+  listOpenProjects,
+  listPlanIssues,
+  listProjectsById,
+} from "./operations/plan-issues";
 import {
   createIssueIn,
   moveIssue,
@@ -27,6 +31,12 @@ export const planIssues = async (
 /** The projects that the owner can pick from. */
 export const openProjects = async (context: ToolContext) =>
   listOpenProjects(await clientOf(context));
+
+/** These projects with their names and links, also ones that are completed. */
+export const projectsById = async (
+  context: ToolContext,
+  ids: readonly string[],
+) => listProjectsById(await clientOf(context), ids);
 
 /** False when the issue wasn't in the kind of state that it's moved from. Then nothing changed. */
 export const moveTask = async (

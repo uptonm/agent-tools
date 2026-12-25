@@ -37,6 +37,7 @@ const EMPTY: Overview = {
   runs: [],
   out: new Map(),
   done: new Map(),
+  finished: [],
 };
 
 const IN_USE: Overview = {
@@ -274,6 +275,46 @@ test("a project says its repo and how far it is", async () => {
   // While Linear can't be read, nobody knows.
   const { text } = await see({ ...IN_USE, plans: undefined });
   expect(text.endsWith("|Launch|github.com/acme/web|")).toBe(true);
+});
+
+test("a finished plan stays below the plans in one quiet line, with how many tasks were done and a link to Linear", async () => {
+  const HOUR = 3_600_000;
+  const finished = [
+    {
+      ...{ id: "p2", name: "<b>First tasks</b>", tasks: 3 },
+      url: "https://linear.app/example/project/2",
+      doneAt: new Date(Date.now() - 3 * HOUR),
+    },
+    {
+      // An address from a service could lead anywhere. Then it's the name alone.
+      ...{
+        id: "p3",
+        name: "One more",
+        url: "https://linear.app.evil.example/",
+      },
+      ...{ tasks: 1, doneAt: new Date(Date.now() - 50 * HOUR) },
+    },
+  ];
+  const { text, html } = await see({ ...IN_USE, finished });
+  expect(text).toContain(
+    "|&lt;b&gt;First tasks&lt;/b&gt;|. 3 tasks done, 3h ago|",
+  );
+  expect(text).toContain("|One more|. 1 task done, 2d ago|");
+  expect(html).toContain('href="https://linear.app/example/project/2"');
+  expect(html).not.toContain("evil.example");
+  expect(html).not.toContain("<b>First tasks</b>");
+  // Below the plans, and above what the owner sets.
+  const places = [
+    "Look at 2 tasks and start",
+    "First tasks",
+    "Workers at once",
+  ];
+  expect(places.map((words) => text.indexOf(words))).toEqual(
+    places.map((words) => text.indexOf(words)).toSorted((a, b) => a - b),
+  );
+  // Without one, there's no such list. An empty queue still has the line of a plan that's finished.
+  expect((await see(IN_USE)).html).not.toContain("Finished plans");
+  expect((await see({ ...EMPTY, finished })).text).toContain("3 tasks done");
 });
 
 test("the repo that a project most likely belongs to is picked already", () => {

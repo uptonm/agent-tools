@@ -928,15 +928,22 @@ test("first calls at the same time add an agent once", async () => {
   expect(rows).toEqual([{ n: 1 }]);
 });
 
-test("while Clerk can't be asked, an agent isn't told to sign in again", async () => {
-  const id = "client_patient";
-  stack.clerk.agents.addClient({ id });
-  const token = stack.clerk.issueToken(id, OWNER, {
-    audience: MCP_ADDRESS,
-    hasNewKeyId: true,
-  });
-  stack.clerk.setDown(true);
-  const { status } = await ask("/api/mcp", token);
-  stack.clerk.setDown(false);
-  expect(status).toBe(500);
-});
+test.each([
+  ["at all", { hasNewKeyId: true }, 0],
+  // An opaque token takes two questions, and this is the second.
+  ["who uses the token", { format: "opaque" }, 1],
+] as const)(
+  "while Clerk can't be asked %s, an agent isn't told to sign in again",
+  async (_, kind, answers) => {
+    const id = `client_patient_${answers}`;
+    stack.clerk.agents.addClient({ id });
+    const audience = MCP_ADDRESS;
+    const token = stack.clerk.issueToken(id, OWNER, { audience, ...kind });
+    stack.clerk.setDown(true, answers);
+    const answer = await ask("/api/mcp", token);
+    stack.clerk.setDown(false);
+    expect(answer.status).toBe(503);
+    expect(answer.headers.has("www-authenticate")).toBe(false);
+    expect(await answer.text()).toContain("Try again in a minute.");
+  },
+);

@@ -21,10 +21,10 @@ import {
   repoPath,
   reposOff,
 } from "./github";
-import { aboutPlan, waitingIn } from "./kinds";
+import { waitingIn } from "./kinds";
 import { addIssue, listIssues, listProjects } from "./linear";
 import { lookSoon } from "./look";
-import { end, needsOwner, START_PLAN } from "./runs";
+import { aboutPlan, end, needsOwner, START_PLAN } from "./runs";
 import { versionOf } from "./text";
 
 /**
@@ -153,6 +153,20 @@ export async function report(
 }
 
 /**
+ * Linear refused a new task, such as when a free workspace is full, or its
+ * answer got lost. Only the worker hears of that, so it writes the task where
+ * the owner reads it.
+ */
+function leftToDo(error: unknown): never {
+  if (!(error instanceof ToolError)) throw error;
+  throw new ToolError(
+    error.code,
+    `${error.message} Write it into the description of your pull request, under "Left to do", so the owner reads it there.`,
+    { cause: error },
+  );
+}
+
+/**
  * A worker adds a task to the plan of its own run, and to no other. It starts
  * by itself with the text that Linear says it has. Without that answer
  * there's no yes, and the task waits for the owner's. So does what a worker
@@ -182,12 +196,8 @@ export async function addTask(
   }
   const { title, description } = task;
   const { teamId } = own;
-  const issue = await addIssue(userId, {
-    title,
-    description,
-    teamId,
-    projectId: plan,
-  });
+  const wanted = { title, description, teamId, projectId: plan };
+  const issue = await addIssue(userId, wanted).catch(leftToDo);
   const yes = (await approvals(userId)).get(run.issueId);
   const starts = yes?.addedByRunId === null && issue.plan === plan;
   if (starts) {
