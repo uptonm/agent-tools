@@ -441,8 +441,10 @@ export async function endPauses(userId: string, plan: string, now: Date) {
 }
 
 /**
- * Which place a run has among those that have or wait for a worker, from 1.
- * Asked right before each start: with more workers than the owner set, it waits.
+ * Which place a run that waits for a worker has, from 1: after all that have
+ * one, and in line with those that wait. A reader goes before a task there,
+ * because what it reads is finished otherwise. Asked right before each start:
+ * with more workers than the owner set, it waits.
  */
 export async function placeOf({
   userId,
@@ -454,8 +456,13 @@ export async function placeOf({
     .where(
       and(
         eq(runs.userId, userId),
-        inArray(runs.state, ["waits", "works"]),
-        sql`(${runs.createdAt}, ${runs.id}) <= (select created_at, id from runs where id = ${id})`,
+        or(
+          eq(runs.state, "works"),
+          and(
+            eq(runs.state, "waits"),
+            sql`(${runs.reads} is null, ${runs.createdAt}, ${runs.id}) <= (select reads is null, created_at, id from runs where id = ${id})`,
+          ),
+        ),
       ),
     );
   return row?.count ?? 0;
