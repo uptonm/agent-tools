@@ -41,7 +41,7 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 - **It has no clock,** unlike other approvals. Waiting does no harm, and a good one shouldn't be lost overnight.
 - **Two for the same paragraph** come as one request. You pick one, or deny both. The other agent hears that the text has changed.
 - **If the paragraph changes in the repo first,** it no longer fits. It leaves Approvals, and its agent can try again.
-- **A suggested rule or skill looks and works the same:** no clock, what goes and what comes, and Deny can take a sentence. See [Memory](memory.md).
+- **A suggested rule or skill looks and works the same:** no clock, what goes and what comes, and Deny can take a sentence. See [Rules and skills](rules-and-skills.md).
 
 **On Allow, it's saved at once,** a new spec too. **Not built yet:** all of this part.
 
@@ -84,15 +84,16 @@ An agent hands over something to look at, and you get a link that opens it here.
 
 - **In the repo that the work is about,** in `docs/artifacts/`. The agent names the repo. There's nothing to set up and nothing to pay.
 - **On a branch of their own,** called `artifacts`, with nothing else on it. So saving one starts no tests and no deploy, and `main` doesn't change while others work on it. Workers don't get other agents' files with their copy of the repo.
-- **Only in a private repo that the App can see.** In a public one, everybody could read it. So saving is refused there, and the agent hears why. If you make a repo public later, its artifacts are public too.
-- All of them are in one list, the latest on top.
+- **In a private repo or a public one** that the App can see. Public code doesn't make everything public that an agent can read, such as your mail or your home. For a public repo, the tool tells the agent before it saves that everybody can read it, and that nothing from a private connector, a private repo or memory belongs in it. The list and the artifact's page say "Public". Nothing checks the content. If you make a repo public later, its artifacts are public too.
+- **Before the first save in a repo,** Agent Tools checks that a push to `artifacts` starts no tests and no deploy. GitHub only runs the workflows that are in the pushed commit, and that branch has none. Some hosts, such as Vercel, deploy every branch from their own settings. Agent Tools reads the repo's `vercel.json` on the default branch and, when Vercel is connected, whether that project builds every branch. If a push to `artifacts` would start tests or a deploy, saving is refused, and the agent hears why. If Vercel isn't connected and the repo has no `vercel.json`, Agent Tools can't see a host that deploys every branch, and the tool says so. Claude's pick.
+- All of them are in one list, the latest on top. A public one says "Public".
 
 ### Who may do what
 
-- **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Ask.
+- **The row Artifacts on an agent's page decides,** with Off, Ask or Allow like any other. Reads is for listing and opening them, Writes for saving. Writes starts on Allow. When an agent makes one, it's mostly because you asked for it. Agents that are already in get it Off when it comes, like any new part.
 - **Saving only reaches that folder on that branch.** The agent picks the file's name and what's in it, and Agent Tools does the rest. So it can't change code, a spec, a workflow or `main` this way, whatever it sends. An agent whose Writes for GitHub are off gets nothing more in the repo than this folder. One that has them can change that branch like any other, as before.
-- **An agent with Reads can open all of them,** also those of other agents. On GitHub, so can everybody who can open the repo.
-- **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request.
+- **An agent with Reads can open all of them,** also those of other agents. That's intended. On GitHub, so can everybody who can open the repo.
+- **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request. That limit only matters when you set an agent to Ask yourself.
 - **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
 - **From the CLI, it's saved at once too,** because the CLI counts as you. A spec waits there, because others build by it.
 
@@ -101,7 +102,7 @@ An agent hands over something to look at, and you get a link that opens it here.
 - The link always opens the newest version, and the page says which agent saved it and when. The older ones are in Git, one tap away on GitHub.
 - An agent can only replace a file after it has read the version that's there. So none overwrites what it hasn't seen.
 - **It stays until you delete it,** with a button on its page. No tool for Artifacts can do that.
-- **Git keeps what you delete.** It's gone from this site, but whoever can open the repo can still get it from the history. So a key or a password never belongs in one. The tool says that to the agent.
+- **Git keeps what you delete.** It's gone from this site, but whoever can open the repo can still get it from the history. That's fine. So a key or a password never belongs in one. The tool says that to the agent.
 
 ### The closed box
 
