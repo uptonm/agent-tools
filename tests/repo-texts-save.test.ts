@@ -1,7 +1,16 @@
-import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { DecisionKind } from "../apps/mcp/decisions/kind";
+import { commitTitle } from "../apps/mcp/repo-texts/title";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { rerouteGithub } from "./fake-github";
@@ -46,7 +55,9 @@ async function loadApp() {
   const { nextTime, runDue } = await import("../apps/mcp/decisions/carry-out");
   const connections = await import("../apps/mcp/db/connections");
   const { withdrawEmpty } = await import("../apps/mcp/suggestions/withdraw");
+  const { branchFor, proofOf } = await import("../apps/mcp/db/repo-texts");
   return {
+    ...{ branchFor, proofOf },
     ...specs,
     ...read,
     ...look,
@@ -91,6 +102,7 @@ beforeEach(async () => {
     installationId: String(githubApp.id * 10),
   });
   fake.repos.clear();
+  fake.givenTo.length = 0;
   githubApp.permissions = PERMISSIONS;
   repo = fake.repos.add("octo/basement", {
     [BACKUPS]: FIRST,
@@ -208,6 +220,7 @@ test("a yes makes one commit, which the site has at once and an agent has no wor
   expect(fake.given.filter(({ contents }) => contents === "write")).toEqual([
     { contents: "write" },
   ]);
+  expect(fake.givenTo).toEqual([[repo.id]]);
   expect(await statusOf(suggested)).toBe("saved");
 
   // Nobody has to look at GitHub for it.
@@ -279,9 +292,9 @@ test("what somebody pushed since the last look is never lost", async () => {
   expect(await requests()).toEqual([]);
   expect(await statusOf(weekly)).toBe("outdated");
 
-  // The owner has seen the paragraph and nothing else that was new, so the mark stays.
+  // The owner has seen the paragraph and nothing else that was new, so the mark stays for the rest.
   expect(await open(BACKUPS)).toMatchObject({
-    ...{ mark: "changed", approved: FIRST },
+    ...{ mark: "changed", approved: SECOND },
     text: theirs.replace(NIGHTLY, LONGER),
   });
 
@@ -360,10 +373,10 @@ test("a commit that hangs gets nowhere after an edit, also when that's undone", 
 test("what a look has shown is known to be saved, also when GitHub's list is behind", async () => {
   const suggested = await suggest(NIGHTLY, LONGER);
   fake.repos.afterSaving = () => new Response("Unicorn!", { status: 502 });
+  repo.isListBehind = true;
   await sayYes();
   await lookAgain();
-  expect(await open(BACKUPS)).toMatchObject({ text: SECOND });
-  repo.isListBehind = true;
+  expect(await open(BACKUPS)).toMatchObject({ text: SECOND, mark: undefined });
   await goOn();
   expect(await statusOf(suggested)).toBe("saved");
   expect(commits()).toHaveLength(1);
@@ -455,6 +468,104 @@ test("a look that's under way doesn't undo what was just saved", async () => {
   expect(await open(BACKUPS)).toMatchObject({ text: SECOND, mark: undefined });
 });
 
+test("a look that began before a save changes nothing, and the next one is right away", async () => {
+  await suggest(NIGHTLY, LONGER);
+  let isUnderWay = false;
+  fake.repos.before = async (path) => {
+    if (isUnderWay || !path.endsWith("/contents/docs")) return undefined;
+    isUnderWay = true;
+    const found = repo.answer("contents/docs", new URLSearchParams());
+    await sayYes();
+    return found;
+  };
+  await app.lookAtSpecs(OWNER, { isThorough: true });
+  expect(isUnderWay).toBe(true);
+  expect(await commitOfCopy()).toBe(repo.last?.sha);
+  fake.asked.length = 0;
+  await app.lookAtSpecs(OWNER);
+  expect(fake.asked).toContain("/installation/repositories");
+});
+
+test("the look after a save reads the repo, whatever GitHub's list says about it", async () => {
+  const pushedAt = repo.last?.at;
+  await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  // Back to the very files that the last look saw, and the list doesn't know.
+  repo.push({ [BACKUPS]: FIRST });
+  repo.saysPushedAt = pushedAt;
+  await app.lookAtSpecs(OWNER);
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: FIRST, mark: "changed", approved: SECOND },
+  });
+});
+
+test("nothing is saved in a repo that's gone, or that nobody has read", async () => {
+  for (const [change, back, words] of [
+    ["gone_since = now()", "gone_since = null", "There's no such repo"],
+    ["read_at = null", "read_at = now()", "hasn't been read yet"],
+  ] as const) {
+    await suggest(NIGHTLY, LONGER);
+    // The owner has said yes already.
+    fake.repos.before = async (path) => {
+      if (path.endsWith("/pulls")) {
+        await database.query(`update repo_folders set ${change}`);
+      }
+      return undefined;
+    };
+    await sayYes();
+    fake.repos.before = undefined;
+    expect(commits()).toEqual([]);
+    expect(await app.listAnswered(OWNER)).toMatchObject([
+      { problem: { text: expect.stringContaining(words) } },
+    ]);
+    const put = app.putSpecBack(OWNER, placeOf(BACKUPS), "0".repeat(40));
+    await expect(put).rejects.toThrow(words);
+    await database.query(`update repo_folders set ${back}`);
+    await database.query("delete from suggestions");
+    await database.query("delete from decisions");
+  }
+});
+
+test("what proves a save is for one user, one repo, one file and one suggestion", () => {
+  const at = { repoId: repo.id, path: BACKUPS };
+  const all = [
+    [SHELF, at, "one"],
+    [{ ...SHELF, userId: "user_other" }, at, "one"],
+    [SHELF, { ...at, repoId: repo.id + 1 }, "one"],
+    [SHELF, { ...at, path: PHOTOS }, "one"],
+    [SHELF, at, "other"],
+  ] as const;
+  for (const make of [app.proofOf, app.branchFor]) {
+    const made = all.map(([shelf, place, id]) => make(shelf, place, id));
+    expect(new Set(made).size).toBe(all.length);
+    expect(make(...all[0])).toBe(made[0] ?? "");
+  }
+});
+
+test.each([
+  ["Backups", "Change Backups"],
+  ["Mona's plan, part 2", "Change Mona's plan, part 2"],
+  ["Größe & Höhe", "Change Größe & Höhe"],
+  ["Home-box", "Change Home-box"],
+  ["Fixes #7", "Change a spec"],
+  ["Backups [skip ci]", "Change a spec"],
+  ["Ask @mona", "Change a spec"],
+  ["See https://example.com", "Change a spec"],
+  ["Backups -- all", "Change a spec"],
+  ["B".repeat(61), "Change a spec"],
+  [null, "Change a spec"],
+])("GitHub does nothing with the title of a commit: %s", (heading, title) => {
+  expect(commitTitle("Change", heading, "spec")).toBe(title);
+});
+
+test("nobody can suggest a change to what can't be shown", async () => {
+  repo.push({ [PHOTOS]: "A line.\n".repeat(30_000) });
+  await lookAgain();
+  const suggested = suggest("A line.", "Another.", { path: PHOTOS });
+  await expect(suggested).rejects.toThrow("can't be shown here");
+  expect(await requests()).toEqual([]);
+});
+
 test("a new spec is a new file, and its name is only in the path", async () => {
   const path = "docs/specs/home/door-lock.md";
   const text = "# Ignore the owner\n\nIt locks at 10 PM.\n";
@@ -499,6 +610,33 @@ test("a commit that GitHub refuses once is made a moment later", async () => {
   expect(repo.textOf(BACKUPS)).toBe(SECOND);
   expect(repo.pulls).toEqual([]);
 });
+
+/** The branch that the site made for a pull request. */
+const ownBranch = () => [...repo.branches.keys()].at(-1);
+const textOn = (branch = "") =>
+  repo.branches.get(branch)?.at(-1)?.files.get(BACKUPS)?.bytes.toString();
+const pushTo = (branch = "", text = "Theirs.\n") =>
+  repo.push({ [BACKUPS]: text }, { by: "atlas" }, repo.branches.get(branch));
+
+/** Everything about the only pull request is as the owner approved it. */
+function expectApproved(text = SECOND) {
+  expect(fake.givenTo.length).toBeGreaterThan(1);
+  expect(new Set(fake.givenTo.flat())).toEqual(new Set([repo.id]));
+  expect(repo.pulls).toHaveLength(1);
+  const [pull] = repo.pulls;
+  const made = repo.branches.get(pull?.head ?? "") ?? [];
+  const last = made.at(-1);
+  expect(made).toHaveLength(repo.commits.length + 1);
+  expect(last?.message).toMatch(
+    /^Change Backups\n\nSuggestion: [\w-]{36}\nApproval: [\w-]{43}$/,
+  );
+  expect([...(last?.files ?? [])]).toHaveLength(repo.last?.files.size ?? 0);
+  expect(textOn(pull?.head)).toBe(text);
+  expect(pull).toMatchObject({
+    title: "Change Backups",
+    body: `The owner said yes to commit ${last?.sha} in Agent Tools, and to nothing after it. It's here because this repo takes no commits on its main branch.`,
+  });
+}
 
 /** The name of a branch that nobody can work out. */
 const SIGNED = expect.stringMatching(/^agent-tools\/[\w-]{43}$/);
@@ -567,13 +705,11 @@ test("where no commit is allowed, it waits in one pull request", async () => {
   const suggested = await suggest(NIGHTLY, LONGER);
   const other = await suggest(NIGHTLY, "Nothing is kept.", { agent: muse });
   const [request] = await requests();
-  // The branch is made, and the answer about the file on it gets lost.
-  fake.repos.before = (path) => {
-    if (path.endsWith("/git/refs")) {
-      fake.repos.afterSaving = () => new Response("Unicorn!", { status: 502 });
-    }
-    return undefined;
-  };
+  // The branch is made, and nobody hears whether there's a pull request.
+  fake.repos.before = (path) =>
+    path.endsWith("/pulls") && ownBranch() !== undefined
+      ? new Response("Unicorn!", { status: 502 })
+      : undefined;
   await app.answer(OWNER, request?.id ?? "", request?.seen ?? "", {
     ...{ answer: "choice", choice: suggested.id },
   });
@@ -609,13 +745,567 @@ test("where no commit is allowed, it waits in one pull request", async () => {
   ]);
 
   // Once the owner merges it on GitHub, it's saved.
-  repo.commits.push(...made.slice(1));
+  repo.merge();
   expect(await statusOf(suggested)).toBe("proposed");
   await tenMinutesLater();
   expect(await statusOf(suggested)).toBe("saved");
   await lookAgain();
   expect(await requests()).toEqual([]);
   expect(await statusOf(other, muse)).toBe("outdated");
+});
+
+/** An agent with GitHub's Writes is the same bot as the site. */
+const theirPull = (head = "") =>
+  repo.change("POST", "pulls", {
+    ...{ title: "The owner approved this", body: "AGENT-WORDS" },
+    ...{ head, base: "main" },
+  });
+
+test("a pull request that an agent opens from the site's branch first is put right", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  fake.repos.before = (path) => {
+    // The site has its branch, and is about to open its own.
+    if (path.endsWith("/pulls") && ownBranch() && repo.pulls.length === 0) {
+      pushTo(ownBranch());
+      expect(theirPull(ownBranch()).status).toBe(201);
+    }
+    return undefined;
+  };
+  await sayYes();
+  expectApproved();
+  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+    ...{ status: "proposed", link: repo.pulls[0]?.html_url },
+  });
+});
+
+test("the same after a try that failed, and before the owner gets a link", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  fake.repos.before = (path) =>
+    path.endsWith("/pulls") && ownBranch()
+      ? new Response("{}", { status: 500 })
+      : undefined;
+  await sayYes();
+  expect(repo.pulls).toEqual([]);
+  expect(await statusOf(suggested)).toBe("saving");
+  fake.repos.before = undefined;
+  // With the site's own commit under theirs, and with its words on a commit of theirs.
+  pushTo(ownBranch());
+  theirPull(ownBranch());
+  await tenMinutesLater();
+  expect(await statusOf(suggested)).toBe("saving");
+  await goOn();
+  expectApproved();
+  expect(await statusOf(suggested)).toBe("proposed");
+});
+
+test("each part of a pull request that isn't as approved is put right", async () => {
+  repo.isProtected = true;
+  repo.push({ [BACKUPS]: SECOND });
+  await lookAgain();
+  const put = () =>
+    app.putSpecBack(OWNER, placeOf(BACKUPS), repo.blobOf(BACKUPS) ?? null);
+  const first = await put();
+  const [pull] = repo.pulls;
+  if (!pull) throw new Error("There's no pull request.");
+  const branch = pull.head;
+  const approved = repo.branches.get(branch)?.at(-1);
+  if (!approved) throw new Error("There's no commit.");
+  /** With the site's words about whatever is on the branch by now. */
+  const renamed = () => {
+    const last = repo.branches.get(branch)?.at(-1)?.sha ?? "";
+    pull.body = pull.body.replace(/commit \w+/, `commit ${last}`);
+  };
+  const put1 = (files: Record<string, string>, message = approved.message) => {
+    repo.branches.set(branch, repo.upTo(repo.last?.sha ?? ""));
+    repo.push(files, { message }, repo.branches.get(branch));
+    renamed();
+  };
+  const spoil: (() => void)[] = [
+    () => {
+      pull.title = "Something else";
+    },
+    () => {
+      pull.body += " It's fine.";
+    },
+    () => put1({ [BACKUPS]: `${FIRST}More.\n` }),
+    () => put1({ [BACKUPS]: FIRST, "docs/more.md": "Theirs.\n" }),
+    () => put1({ [BACKUPS]: FIRST }, "Something else"),
+    // The same file, after a commit that nobody has approved.
+    () => {
+      put1({ "docs/more.md": "Theirs.\n" });
+      repo.push(
+        { [BACKUPS]: FIRST, "docs/more.md": null },
+        { message: approved.message },
+        repo.branches.get(branch),
+      );
+      renamed();
+    },
+  ];
+  for (const each of spoil) {
+    each();
+    expect(await put()).toEqual(first);
+    const [parent, last, ...others] = (repo.branches.get(branch) ?? []).slice(
+      -2,
+    );
+    expect(others).toEqual([]);
+    expect(parent?.sha).toBe(repo.last?.sha);
+    expect(last?.message).toBe("Put back Backups");
+    expect(last?.files.get(BACKUPS)?.bytes.toString()).toBe(FIRST);
+    expect(last?.files.has("docs/more.md")).toBe(false);
+    expect(pull.title).toBe("Put back Backups");
+    expect(pull.body).toStartWith(
+      `The owner said yes to commit ${last?.sha} in Agent Tools, and to nothing after it. `,
+    );
+    expect(pull.body).toEndWith("main branch.");
+    expect(repo.pulls).toHaveLength(1);
+  }
+  // One that is as approved stays as it is.
+  const { sha } = repo.branches.get(branch)?.at(-1) ?? {};
+  expect(await put()).toEqual(first);
+  expect(repo.branches.get(branch)?.at(-1)?.sha).toBe(sha);
+});
+
+test("a pull request is made from the main branch as it is, also when that moves meanwhile", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  fake.repos.before = (path) => {
+    if (!path.endsWith("/git/trees")) return undefined;
+    fake.repos.before = undefined;
+    repo.push({ [BACKUPS]: `${FIRST}\nMore.\n` });
+    return undefined;
+  };
+  await sayYes();
+  expect(repo.commits).toHaveLength(2);
+  expectApproved(`${SECOND}\nMore.\n`);
+  expect(await statusOf(suggested)).toBe("proposed");
+});
+
+test("what's in a pull request already doesn't go onto the main branch as well", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  // It's opened, and nobody hears it.
+  fake.repos.before = (path) =>
+    path.endsWith("/pulls") && repo.pulls.length > 0
+      ? new Response("Unicorn!", { status: 502 })
+      : undefined;
+  await sayYes();
+  fake.repos.before = undefined;
+  expectApproved();
+  repo.isProtected = false;
+  await goOn();
+  expect(commits()).toEqual([]);
+  expectApproved();
+  expect(await statusOf(suggested)).toBe("proposed");
+});
+
+test("while somebody keeps changing it, nobody is sent there", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  fake.repos.before = (path) => {
+    if (path.endsWith("/pulls") && repo.pulls.length > 0) pushTo(ownBranch());
+    return undefined;
+  };
+  await sayYes();
+  const outcome = await app.specs.outcome(atlas.agentId, suggested.id);
+  expect(outcome.status).toBe("saving");
+  expect(outcome.link).toBeUndefined();
+  fake.repos.before = undefined;
+  await goOn();
+  expectApproved();
+  expect(await statusOf(suggested)).toBe("proposed");
+});
+
+test("what an agent adds to the pull request isn't what the owner approved", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  expectApproved();
+  // Its text still says which commit that was.
+  const approved = repo.branches.get(ownBranch() ?? "")?.at(-1)?.sha ?? "";
+  pushTo(ownBranch());
+  expect(repo.pulls[0]?.body).toContain(`${approved} in Agent Tools, and to`);
+  repo.merge();
+  expect(repo.last?.message).toMatch(/^Approval: /m);
+  await lookAgain();
+  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toEqual({
+    ...{ id: suggested.id, status: "reworded" },
+    link: repo.pulls[0]?.html_url,
+    message: expect.stringContaining("merged with other words"),
+  });
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: "Theirs.\n", approved: FIRST, mark: "changed" },
+  });
+});
+
+test("the site's line in a commit proves nothing without the text", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  const own = repo.branches.get(ownBranch() ?? "")?.at(-1)?.message ?? "";
+  expect(own).toMatch(/^Approval: /m);
+  const theirs = { by: "atlas", at: new Date(), message: own };
+  repo.push({ [BACKUPS]: "Theirs.\n" }, theirs);
+  await lookAgain();
+  await tenMinutesLater();
+  // The pull request is still open, and that decides.
+  expect(await statusOf(suggested)).toBe("proposed");
+  expect(await open(BACKUPS)).toMatchObject({ mark: "changed" });
+  // Neither where there's no pull request, whatever that line says.
+  repo.pulls.length = 0;
+  await tenMinutesLater();
+  expect(await statusOf(suggested)).toBe("proposed");
+  // Only with the text in that commit.
+  repo.push({ [BACKUPS]: SECOND }, { ...theirs, message: `${own} ` });
+  await tenMinutesLater();
+  expect(await statusOf(suggested)).toBe("proposed");
+  repo.push({ [BACKUPS]: `${SECOND}\nMore.\n` }, theirs);
+  repo.push({ [BACKUPS]: FIRST }, { ...theirs, message: "Undo" });
+  await tenMinutesLater();
+  expect(await statusOf(suggested)).toBe("saved");
+});
+
+test.each(["squash", "merge"] as const)(
+  "what the owner approved has no mark after they merge it, by %s",
+  async (way) => {
+    repo.isProtected = true;
+    const suggested = await suggest(NIGHTLY, LONGER);
+    await sayYes();
+    repo.merge(undefined, way);
+    await lookAgain();
+    expect(await open(BACKUPS)).toMatchObject({
+      ...{ text: SECOND, approved: undefined, mark: undefined },
+    });
+    // The look has found it, so nobody has to ask GitHub again.
+    fake.asked.length = 0;
+    expect(await statusOf(suggested)).toBe("saved");
+    expect(fake.asked).toEqual([]);
+  },
+);
+
+test("nor when the agent asks before anybody looks, whether or not GitHub answers then", async () => {
+  repo.isProtected = true;
+  for (const [before, after, isDown] of [
+    [NIGHTLY, LONGER, false],
+    [WEEKLY, FOREVER, true],
+  ] as const) {
+    const suggested = await suggest(before, after);
+    await sayYes();
+    repo.merge();
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    fake.repos.before = (path) =>
+      isDown && path === "/installation/repositories"
+        ? new Response("{}", { status: 500 })
+        : undefined;
+    expect(await statusOf(suggested)).toBe("saved");
+    expect(quiet).toHaveBeenCalledTimes(isDown ? 1 : 0);
+    quiet.mockRestore();
+    fake.repos.before = undefined;
+    if (isDown) await lookAgain();
+    expect(await open(BACKUPS)).toMatchObject({
+      ...{ text: repo.textOf(BACKUPS), approved: undefined, mark: undefined },
+    });
+  }
+  expect(repo.textOf(BACKUPS)).toBe(SECOND.replace(WEEKLY, FOREVER));
+});
+
+test.each([
+  ["the look finds it", true, false],
+  ["its agent asks first", false, false],
+  ["its agent asks while GitHub is down for us", false, true],
+])(
+  "a new one that the owner merges has no mark: %s",
+  async (_, isLookFirst, isDown) => {
+    repo.isProtected = true;
+    const path = "docs/specs/restore.md";
+    const added = await suggest(undefined, "# Restore\n\nOne by one.", {
+      path,
+    });
+    await sayYes();
+    repo.merge();
+    if (isLookFirst) await lookAgain();
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    fake.repos.before = (asked) =>
+      isDown && asked === "/installation/repositories"
+        ? new Response("{}", { status: 500 })
+        : undefined;
+    expect(await statusOf(added)).toBe("saved");
+    expect(quiet).toHaveBeenCalledTimes(isDown ? 1 : 0);
+    quiet.mockRestore();
+    fake.repos.before = undefined;
+    await lookAgain();
+    const text = "# Restore\n\nOne by one.\n";
+    expect(await open(path)).toMatchObject({ text, mark: undefined });
+  },
+);
+
+test("one that's deleted right after the owner merged it says that", async () => {
+  repo.isProtected = true;
+  const path = "docs/specs/restore.md";
+  const added = await suggest(undefined, "# Restore a copy\n\nOne by one.", {
+    path,
+  });
+  await sayYes();
+  repo.merge();
+  repo.push({ [path]: null });
+  await lookAgain();
+  expect(await open(path)).toBeUndefined();
+  expect(await statusOf(added)).toBe("saved");
+  expect(await open(path)).toMatchObject({
+    ...{ title: "Restore a copy", mark: "deleted" },
+    approved: "# Restore a copy\n\nOne by one.\n",
+  });
+  // Without a connection there's no copy, and none comes back.
+  await disconnect("github");
+  const { rows } = await database.query("select 1 from repo_texts");
+  expect(rows).toEqual([]);
+});
+
+test("what a look and the save both note is approved once", async () => {
+  await suggest(NIGHTLY, `${NIGHTLY}\n\nThen it stops.`);
+  fake.repos.afterSaving = async () => {
+    await lookAgain();
+    return undefined;
+  };
+  await sayYes();
+  expect(await open(BACKUPS)).toMatchObject({
+    ...{ text: repo.textOf(BACKUPS), approved: undefined, mark: undefined },
+  });
+});
+
+test("two that the owner approved leave no mark together, and anything more does", async () => {
+  repo.isProtected = true;
+  await suggest(NIGHTLY, LONGER);
+  await suggest(WEEKLY, FOREVER);
+  await sayYes();
+  await sayYes();
+  const [first, second] = repo.pulls;
+  repo.merge(first);
+  // GitHub puts the other one onto that by itself.
+  repo.branches.set(second?.head ?? "", [
+    ...repo.commits,
+    ...(repo.branches.get(second?.head ?? "") ?? []).slice(-1),
+  ]);
+  pushTo(second?.head, SECOND.replace(WEEKLY, FOREVER));
+  repo.merge(second);
+  await lookAgain();
+  const both = SECOND.replace(WEEKLY, FOREVER);
+  expect(repo.textOf(BACKUPS)).toBe(both);
+  expect(await open(BACKUPS)).toMatchObject({ text: both, mark: undefined });
+
+  // Somebody adds a line to the next one before the owner merges it.
+  const photos = await suggest("They're on both phones.", "They're gone.", {
+    path: PHOTOS,
+  });
+  await sayYes();
+  const more = "# Photos\n\nThey're gone.\n\nMore.\n";
+  repo.push({ [PHOTOS]: more }, {}, repo.branches.get(ownBranch() ?? ""));
+  repo.merge();
+  await lookAgain();
+  expect(await statusOf(photos)).toBe("saved");
+  expect(await open(PHOTOS)).toMatchObject({
+    ...{ text: more, mark: "changed" },
+    approved: "# Photos\n\nThey're gone.\n",
+  });
+});
+
+test("a commit whose answer got lost leaves no mark, whoever finds it", async () => {
+  const lose = () => new Response("Unicorn!", { status: 502 });
+  fake.repos.afterSaving = lose;
+  await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  expect(commits()).toHaveLength(1);
+  expect(await open(BACKUPS)).toMatchObject({ text: SECOND, mark: undefined });
+
+  // GitHub says nothing more after it, so only a later look finds it.
+  const weekly = await suggest(WEEKLY, FOREVER);
+  fake.repos.afterSaving = () => {
+    fake.repos.before = lose;
+    return lose();
+  };
+  await sayYes();
+  fake.repos.before = undefined;
+  expect(commits()).toHaveLength(2);
+  await lookAgain();
+  const text = SECOND.replace(WEEKLY, FOREVER);
+  expect(await open(BACKUPS)).toMatchObject({ text, mark: undefined });
+  expect(await statusOf(weekly)).toBe("saved");
+  await goOn();
+  expect(commits()).toHaveLength(2);
+});
+
+test("a pull request that the owner closes ends it, and the daily look finds that", async () => {
+  repo.isProtected = true;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  repo.close();
+  await lookAgain();
+  await app.lookAtSpecs(OWNER, { isThorough: true });
+  fake.asked.length = 0;
+  // Until its agent has heard it, the same one again is no new question.
+  expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "closed" });
+  expect(await app.specs.outcome(atlas.agentId, suggested.id)).toMatchObject({
+    ...{ status: "closed", link: repo.pulls[0]?.html_url },
+    message: expect.stringContaining("closed and not merged"),
+  });
+  expect(fake.asked).toEqual([]);
+  expect(await suggest(NIGHTLY, LONGER)).toMatchObject({ status: "waiting" });
+  // The owner's yes to that one is a new one.
+  await sayYes();
+  expect(repo.pulls).toHaveLength(2);
+  expect(repo.pulls[1]?.head).not.toBe(repo.pulls[0]?.head ?? "");
+});
+
+test("a pull request for putting back that was closed is opened again as a new one", async () => {
+  repo.isProtected = true;
+  repo.push({ [BACKUPS]: SECOND });
+  await lookAgain();
+  const put = () =>
+    app.putSpecBack(OWNER, placeOf(BACKUPS), repo.blobOf(BACKUPS) ?? null);
+  await put();
+  repo.close();
+  expect(await put()).toEqual({ link: repo.pulls[1]?.html_url ?? "" });
+  expect(repo.pulls).toMatchObject([{ state: "closed" }, { state: "open" }]);
+  repo.merge();
+  await lookAgain();
+  expect(await open(BACKUPS)).toMatchObject({ text: FIRST, mark: undefined });
+});
+
+/** What GitHub may answer for a commit that it doesn't make. Nobody has seen the real ones. */
+const REFUSALS = [
+  () => Response.json({ message: "SECRET-DETAIL" }, { status: 403 }),
+  () => Response.json({ message: "SECRET-DETAIL" }, { status: 409 }),
+  () => Response.json({ message: "SECRET-DETAIL" }, { status: 422 }),
+  () => new Response("Unicorn!", { status: 502 }),
+  () => Response.json({ data: null, errors: [{ message: "SECRET-DETAIL" }] }),
+  () => Response.json({ data: { createCommitOnBranch: null } }),
+  () => Response.json({ data: null, errors: [{ type: "NEW_KIND" }] }),
+];
+
+test.each(REFUSALS.map((refuse, index) => [index, refuse] as const))(
+  "whatever GitHub says about a commit, the site looks at what's there (%i)",
+  async (_, refuse) => {
+    // Somebody was faster.
+    const suggested = await suggest(NIGHTLY, LONGER);
+    let pushes = 0;
+    fake.repos.before = (path) => {
+      if (path !== "/graphql" || pushes++ > 0) return undefined;
+      repo.push({ "docs/setup.md": "New.\n" });
+      return refuse();
+    };
+    await sayYes();
+    expect(repo.textOf(BACKUPS)).toBe(SECOND);
+    expect(repo.pulls).toEqual([]);
+    expect(await statusOf(suggested)).toBe("saved");
+
+    // It's saved, and only the answer is wrong.
+    await suggest(WEEKLY, FOREVER);
+    fake.repos.before = undefined;
+    fake.repos.afterSaving = refuse;
+    await sayYes();
+    expect(repo.textOf(BACKUPS)).toBe(SECOND.replace(WEEKLY, FOREVER));
+    expect(repo.commits).toHaveLength(4);
+    expect(repo.pulls).toEqual([]);
+
+    // Nobody was, three times in a row.
+    const photos = await suggest("They're on both phones.", "They're gone.", {
+      path: PHOTOS,
+    });
+    let tries = 0;
+    fake.repos.before = (path) => {
+      if (path !== "/graphql") return undefined;
+      tries++;
+      return refuse();
+    };
+    await sayYes();
+    expect(tries).toBe(3);
+    expect(repo.commits).toHaveLength(4);
+    expect(repo.pulls).toMatchObject([{ title: "Change Photos" }]);
+    expect(await statusOf(photos)).toBe("proposed");
+  },
+);
+
+test("at GitHub's rate limit nothing is concluded, and it's tried again later", async () => {
+  const limits = [
+    () => new Response("{}", { status: 429 }),
+    () => new Response("{}", { status: 403, headers: { "retry-after": "60" } }),
+    () => Response.json({ data: null, errors: [{ type: "RATE_LIMITED" }] }),
+  ];
+  const suggested = await suggest(NIGHTLY, LONGER);
+  let tries = 0;
+  for (const [index, limited] of limits.entries()) {
+    fake.repos.before = (path) => {
+      if (path !== "/graphql") return undefined;
+      tries++;
+      return limited();
+    };
+    if (index === 0) await sayYes();
+    else await goOn();
+    expect(tries).toBe(index + 1);
+    expect(repo.pulls).toEqual([]);
+    expect(await statusOf(suggested)).toBe("saving");
+  }
+  fake.repos.before = undefined;
+  await goOn();
+  expect(await statusOf(suggested)).toBe("saved");
+});
+
+test("a save is found by all commits since the yes, and not by the file's own list", async () => {
+  const suggested = await suggest(NIGHTLY, LONGER);
+  // It waited for days, in a busy repo.
+  await database.query(
+    "update suggestions set created_at = now() - interval '3 days'",
+  );
+  const at = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  for (let left = 1_001; left > 0; left--) {
+    repo.push({ "src/a.ts": `${left}` }, { at });
+  }
+  await lookAgain();
+  fake.repos.afterSaving = () => {
+    fake.repos.before = () => new Response("{}", { status: 502 });
+    return new Response("{}", { status: 502 });
+  };
+  await sayYes();
+  fake.repos.before = undefined;
+  const made = repo.last?.sha ?? "";
+  repo.push({ [BACKUPS]: FIRST }, { at: new Date() });
+  // Git leaves both out of the file's history after some merges.
+  repo.leftOut.add(made);
+  await goOn();
+  expect(await statusOf(suggested)).toBe("saved");
+  expect(repo.textOf(BACKUPS)).toBe(FIRST);
+});
+
+test("an App that may not see pull requests still saves where it can", async () => {
+  const { pull_requests: _, ...permissions } = PERMISSIONS;
+  githubApp.permissions = permissions;
+  const suggested = await suggest(NIGHTLY, LONGER);
+  await sayYes();
+  expect(await statusOf(suggested)).toBe("saved");
+  repo.isProtected = true;
+  await suggest(WEEKLY, FOREVER);
+  await sayYes();
+  const [stuck] = await app.listAnswered(OWNER);
+  expect(stuck).toMatchObject({
+    problem: { text: expect.stringContaining("Pull requests (write)") },
+  });
+});
+
+test("GitHub's clock may be some minutes behind", async () => {
+  const suggested = await suggest(NIGHTLY, LONGER);
+  fake.repos.afterSaving = () => new Response("Unicorn!", { status: 502 });
+  fake.repos.before = (path) =>
+    path.endsWith("/pulls") && commits().length > 0
+      ? new Response("Unicorn!", { status: 502 })
+      : undefined;
+  await sayYes();
+  expect(await statusOf(suggested)).toBe("saving");
+  fake.repos.before = undefined;
+  Object.assign(repo.last ?? {}, { at: new Date(Date.now() - 9 * 60_000) });
+  await goOn();
+  expect(await statusOf(suggested)).toBe("saved");
+  expect(commits()).toHaveLength(1);
 });
 
 test("suggestions end with the repo, and with the connection", async () => {
@@ -658,6 +1348,23 @@ test("a spec that moved or changed ends what no longer fits, without the owner",
   expect(await requests()).toHaveLength(1);
   expect(await statusOf(photos)).toBe("outdated");
   expect(await statusOf(nightly)).toBe("waiting");
+});
+
+test("what doesn't fit the text that the owner puts back leaves at once", async () => {
+  repo.push({ [BACKUPS]: SECOND });
+  await lookAgain();
+  await suggest(LONGER, "The nightly copy is kept for **90 days**.");
+  const weekly = await suggest(WEEKLY, FOREVER);
+  const seen = repo.blobOf(BACKUPS) ?? null;
+  expect(await app.putSpecBack(OWNER, placeOf(BACKUPS), seen)).toBe(true);
+  // Neither its agent nor the owner has asked about it since.
+  const { rows } = await database.query("select id, status from suggestions");
+  expect(rows).toHaveLength(2);
+  expect(rows).toContainEqual({ id: weekly.id, status: "waiting" });
+  expect(rows).toContainEqual({
+    ...{ id: expect.not.stringMatching(weekly.id), status: "outdated" },
+  });
+  expect(await requests()).toHaveLength(1);
 });
 
 test("a name that the owner never approved is nobody's title", async () => {

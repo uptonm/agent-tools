@@ -22,11 +22,12 @@ import {
   sealText,
 } from "../db/repo-texts";
 import { note } from "../server/note";
-import type { Proposed } from "../suggestions/home";
-import { mergeOwn } from "./merge";
+import type { Approved, Proposed } from "../suggestions/home";
+import { withApproved } from "./approve";
+import { approvedNextTo } from "./merge";
 import { approvedHeading, commitTitle, headingOf } from "./title";
 
-/** Refused so often although nobody pushed: a rule of the repo is against it. */
+/** Not there after so many tries, although nobody pushed: a rule of the repo is against it. */
 const REFUSALS = 3;
 const BETWEEN_TRIES_MS = 500;
 /** Others can push at that very moment. */
@@ -71,16 +72,22 @@ export async function openFile(shelf: Shelf, at: FilePlace) {
 export interface NewText {
   /** The commit that it's made from. */
   readonly onto: string;
-  /** What was in the file then, by its ID. Null for a new file. */
-  readonly from: string | null;
   readonly text: string;
+  /** What the owner said yes to. */
+  readonly change: Approved;
   /** Nothing in it may be an agent's words: a commit stays, and others read it. */
   readonly title: string;
   /** The same for the lines below it. */
   readonly lines: readonly string[];
   /** What it's saved for, in words of our own. The same when it's tried again, and another one for each new text. */
   readonly reason: string;
+  /** Whether it's in a pull request already, so it doesn't go onto the main branch. */
+  readonly isProposed?: boolean;
 }
+
+/** A yes is for one commit. Whatever somebody adds to that branch later, this stays true. */
+const aboutPull = (commit: string) =>
+  `The owner said yes to commit ${commit} in Agent Tools, and to nothing after it. It's here because this repo takes no commits on its main branch.`;
 
 /**
  * One commit on the main branch of a repo, and the copy has it right after.
@@ -91,13 +98,18 @@ export interface NewText {
  * A try can hang and arrive at any time, and it's no different then: also when
  * the file is back to what it was, the repo isn't back at that commit.
  *
- * When a rule of the repo is against it, it's in a pull request instead.
+ * After anything but a clear yes from GitHub, this looks where the main branch
+ * is. If it has moved, that can be our own commit, and whoever called this
+ * finds out. If it hasn't, three times in a row, a rule of the repo is against
+ * it, and it goes into a pull request instead.
  */
 export async function saveInRepo(
   shelf: Shelf,
-  { repoId, path }: FilePlace,
-  { onto, from, text, title, lines, reason }: NewText,
+  at: FilePlace,
+  next: NewText,
 ): Promise<boolean | Proposed> {
+  const { onto, text, title, lines, reason, isProposed = false } = next;
+  const { repoId, path } = at;
   const repo = await openRepo(shelf, repoId);
   const context = toolContext(shelf.userId, github);
   const { client } = await connect(context, toSaveIn(repoId));
@@ -105,48 +117,49 @@ export async function saveInRepo(
   for (let refusals = 0; ; refusals++) {
     const head = await readHead(client, repo.name);
     if (head.commit !== onto) return false;
-    if (refusals === REFUSALS) {
+    if (isProposed || refusals === REFUSALS) {
       // Only now, because the App may do the rest without being allowed to open one.
       const proposing = await connect(context, toProposeIn(repoId));
-      const link = await proposeText(proposing.client, repo.name, head, {
-        ...{ ...file, branch: branchFor(shelf, { repoId, path }, reason) },
-        about:
-          "The owner said yes to this in Agent Tools. It's here because this repo takes no commits on its main branch.",
+      const branch = branchFor(shelf, at, reason);
+      const link = await proposeText(proposing.client, head, {
+        ...{ ...file, branch, about: aboutPull },
       });
-      return { link };
+      return link === undefined ? false : { link };
     }
-    const saved = await saveText(client, repo.name, head, file);
+    const saved = await saveText(client, head, file);
     if (saved) {
-      await noteOwn(shelf, { repoId, path }, { onto, from, text, saved });
+      await noteOwn(shelf, at, next, saved);
       return true;
     }
     await sleep(BETWEEN_TRIES_MS);
   }
 }
 
-/** Into the copy. It's saved, whatever happens to that. The next look would only mark it. */
+/** Into the copy. It's saved, whatever happens to that. */
 const noteOwn = (
   shelf: Shelf,
   at: FilePlace,
-  {
-    onto,
-    from,
-    text,
-    saved,
-  }: Pick<NewText, "onto" | "from" | "text"> & { saved: SavedText },
+  { onto, text, change }: NewText,
+  { blob, commit, by, at: changedAt }: SavedText,
 ): Promise<void> =>
-  note("the copy of a text in a repo", () => {
-    const { blob, commit, by, at: changedAt } = saved;
-    const own = {
-      ...{ path: at.path, from, blob },
-      text: sealText(shelf, at.repoId, blob, text),
-      heading: headingOf(text),
-      last: { by, changedAt, changedIn: commit },
-    };
-    return changeCopy(shelf, at, { onto, commit }, (copy, isNext) =>
-      mergeOwn(copy, own, isNext),
-    );
-  });
+  note("the copy of a text in a repo", () =>
+    changeCopy(shelf, at, { onto, commit }, (copy, isNext) => {
+      // Otherwise a look has seen it already, and maybe more.
+      const now = isNext
+        ? {
+            ...{ path: at.path, blob, by, changedAt, changedIn: commit },
+            text: sealText(shelf, at.repoId, blob, text),
+            heading: headingOf(text),
+            approvedBlob: copy?.approvedBlob ?? null,
+            approved: copy ? approvedNextTo(copy, blob) : null,
+          }
+        : copy;
+      return now && withApproved(shelf, at.repoId, now, change);
+    }),
+  );
+
+/** They have approved all of it before. */
+const PUT_BACK: Approved = { isIn: () => true, addTo: (text) => text };
 
 /**
  * Makes a file what the owner last approved, by what they saw: the ID of
@@ -171,7 +184,7 @@ export async function putBack(
       );
     }
     const isBack = await saveInRepo(shelf, at, {
-      ...{ onto: commit, from: blob, text: copy.approved },
+      ...{ onto: commit, text: copy.approved, change: PUT_BACK },
       title: commitTitle("Put back", approvedHeading(copy), "text"),
       lines: [],
       // The same for a second press, and another one after the next change.

@@ -48,6 +48,7 @@ export interface OpenSuggestion extends NewSuggestion {
   readonly textDigest: string;
   readonly status: SuggestionStatus;
   readonly createdAt: Date;
+  readonly approvedAt: Date | null;
   readonly agentName: string;
   readonly agentReturnsTo: string;
 }
@@ -64,6 +65,8 @@ export type OneRequest = Pick<Row, "userId" | "kind" | "request">;
 /** The owner said yes to these, and they can still be saved. */
 const CHOSEN: SuggestionStatus[] = ["saving", "failed"];
 export const OPEN: SuggestionStatus[] = ["waiting", ...CHOSEN];
+/** And these may get into the text without us. */
+const UNSETTLED: SuggestionStatus[] = [...OPEN, "proposed"];
 
 /** How one ends that waits, without the owner: its paragraph isn't there any more, or the place of the whole text isn't. */
 type Over = "outdated" | "gone";
@@ -247,7 +250,10 @@ export async function addSuggestion(
           inArray(suggestions.status, ["waiting", "saving"]),
           // Until the agent has heard it, the owner's answer still counts.
           and(
-            inArray(suggestions.status, ["saved", "proposed", "denied"]),
+            inArray(suggestions.status, [
+              ...(["saved", "proposed", "denied"] as const),
+              ...(["reworded", "closed"] as const),
+            ]),
             isNull(suggestions.fetchedAt),
           ),
         ),
@@ -344,20 +350,25 @@ export async function moveWaiting(
 
 /**
  * The one that the owner said yes to: before anything else happens, and again
- * before each time that it's saved. False once it's over, such as when they
- * dropped it meanwhile.
+ * before each time that it's saved. Returns when the yes was, the same each
+ * time, and nothing once it's over, such as when they dropped it meanwhile.
  */
-export const noteSaving = (chosen: Names): Promise<boolean> =>
+export const noteSaving = (chosen: Names): Promise<Date | undefined> =>
   db().transaction(async (transaction) => {
     await lockText(transaction, chosen);
     const noted = await transaction
       .update(suggestions)
-      .set({ status: "saving", lookedAt: null, changedAt: now })
+      .set({
+        status: "saving",
+        lookedAt: null,
+        approvedAt: sql`coalesce(${suggestions.approvedAt}, now())`,
+        changedAt: now,
+      })
       .where(
         and(eq(suggestions.id, chosen.id), inArray(suggestions.status, OPEN)),
       )
-      .returning({ id: suggestions.id });
-    return noted.length > 0;
+      .returning({ approvedAt: suggestions.approvedAt });
+    return noted[0]?.approvedAt ?? undefined;
   });
 
 /**
@@ -411,6 +422,28 @@ export const noteProposed = (chosen: Names, link: string): Promise<void> =>
         and(
           eq(suggestions.id, chosen.id),
           inArray(suggestions.status, [...CHOSEN, "dropped"]),
+        ),
+      );
+  });
+
+/** Somebody has dealt with a proposed one, and what the owner approved isn't in the text. */
+export const noteEnded = (
+  chosen: Names,
+  status: "reworded" | "closed",
+  link: string,
+): Promise<void> =>
+  db().transaction(async (transaction) => {
+    await lockText(transaction, chosen);
+    await transaction
+      .update(suggestions)
+      .set({
+        ...{ status, encryptedChange: null, changedAt: now },
+        encryptedAnswer: sealValues(labelOf(chosen, "answer"), { link }),
+      })
+      .where(
+        and(
+          eq(suggestions.id, chosen.id),
+          inArray(suggestions.status, [...CHOSEN, "proposed", "dropped"]),
         ),
       );
   });
@@ -554,7 +587,7 @@ export async function findOwnOpen(
       eq(suggestions.id, id),
       eq(suggestions.agentId, agentId),
       eq(suggestions.kind, kind),
-      inArray(suggestions.status, [...OPEN, "proposed"]),
+      inArray(suggestions.status, UNSETTLED),
     ),
   );
   return own;
@@ -593,8 +626,8 @@ export async function endOutdated(
   });
 }
 
-/** All that still waits, for any text of this kind. */
-export const listWaiting = (
+/** All that a text can change something for, or that can change a text of this kind. */
+export const listUnsettled = (
   userId: string,
   kind: string,
 ): Promise<OpenSuggestion[]> =>
@@ -603,7 +636,7 @@ export const listWaiting = (
     and(
       eq(suggestions.userId, userId),
       eq(suggestions.kind, kind),
-      eq(suggestions.status, "waiting"),
+      inArray(suggestions.status, UNSETTLED),
     ),
   );
 

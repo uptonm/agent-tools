@@ -292,6 +292,8 @@ export function startFakeGithub() {
   const repos = new KeptRepos();
   /** The repos of each token that isn't for all of them. */
   const givenFor: string[][] = [];
+  /** The same for those that have the repo's ID. */
+  const givenTo: number[][] = [];
   /** Whether to fail the next change, after it was sent. */
   let failsChange = false;
   /** Every change that was made in the repo. */
@@ -414,6 +416,7 @@ export function startFakeGithub() {
         tokens.set(token, { app, ...(limits && { limits }) });
         given.push(wanted);
         if (limits?.repositories) givenFor.push(limits.repositories);
+        if (limits?.repository_ids) givenTo.push(limits.repository_ids);
         return json({ token, permissions: wanted }, 201);
       }
 
@@ -472,6 +475,7 @@ export function startFakeGithub() {
     asked,
     given,
     givenFor,
+    givenTo,
     made,
     /** Those that keep their files. */
     repos,

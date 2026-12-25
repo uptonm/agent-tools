@@ -10,6 +10,12 @@ import {
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import type { Asked, DecisionKind } from "../apps/mcp/decisions/kind";
+import {
+  addChange,
+  checkChange,
+  isChangeIn,
+  readingOf,
+} from "../apps/mcp/suggestions/change";
 import { startInProcess } from "./app-in-process";
 import { OWNER } from "./fake-clerk";
 import { reroutePush } from "./fake-push";
@@ -247,6 +253,8 @@ test("the owner sees a suggestion, says yes, and it's saved once", async () => {
       id: suggested.id,
       text: TEXT.replace(NIGHTLY, LATER),
       version: expect.any(String),
+      change: expect.anything(),
+      isProposed: false,
     },
   ]);
   expect(await statusOf(atlas, suggested)).toBe("saved");
@@ -1130,14 +1138,14 @@ test("as long as nobody can tell whether it was saved, nothing is", async () => 
   home.fails = "after";
   await press();
   home.text = "Something else.\n";
-  const isSaved = spyOn(home, "isSaved").mockRejectedValue(new Error("Hm."));
+  const find = spyOn(home, "find").mockRejectedValue(new Error("Hm."));
   await goOn();
   expect(await open()).toMatchObject({
     status: "answered",
     problem: { text: "Something went wrong in Agent Tools.", isOurs: true },
   });
   expect(await statusOf(atlas, suggested)).toBe("saving");
-  isSaved.mockRestore();
+  find.mockRestore();
   // Its agent has just made the site ask, so it hears what was known then.
   expect(await statusOf(atlas, suggested)).toBe("saving");
   await tenMinutesLater();
@@ -1151,25 +1159,25 @@ test("an agent that asks all the time makes the site ask once, and a yes always 
   const quiet = spyOn(console, "error").mockImplementation(() => {});
   const atlas = await addAgent("Atlas");
   const suggested = await suggest(atlas, NIGHTLY, LATER);
-  const isSaved = spyOn(home, "isSaved");
+  const find = spyOn(home, "find");
   home.fails = "before";
   await press();
-  isSaved.mockClear();
+  find.mockClear();
   const askTwice = () =>
     Promise.all([statusOf(atlas, suggested), statusOf(atlas, suggested)]);
   await askTwice();
   await askTwice();
-  expect(isSaved).toHaveBeenCalledTimes(1);
+  expect(find).toHaveBeenCalledTimes(1);
   await tenMinutesLater();
   await askTwice();
-  expect(isSaved).toHaveBeenCalledTimes(2);
+  expect(find).toHaveBeenCalledTimes(2);
   // Each try asks, and after it there's something new to hear.
   home.fails = "after";
   await goOn();
-  expect(isSaved).toHaveBeenCalledTimes(3);
+  expect(find).toHaveBeenCalledTimes(3);
   expect(await askTwice()).toContain("saved");
-  expect(isSaved).toHaveBeenCalledTimes(4);
-  isSaved.mockRestore();
+  expect(find).toHaveBeenCalledTimes(4);
+  find.mockRestore();
   quiet.mockRestore();
 });
 
@@ -1350,6 +1358,15 @@ test("the name of a new text is the agent's, and never in our words", async () =
   expect((await open()).shown).toMatchObject({
     title: "Change a spec",
     details: { theirName: "Über uns.md" },
+  });
+});
+
+test("a new text doesn't get the name that the owner knew an old one by", async () => {
+  home.put(PLACE, undefined);
+  await suggest(await addAgent("Atlas"), undefined, "# Backups\n\nNew.");
+  expect(await open()).toMatchObject({
+    title: "Suggestion: new spec: “Backups”",
+    shown: { title: "Add a new spec", details: { theirName: "Backups" } },
   });
 });
 
@@ -2161,4 +2178,174 @@ test("while others keep changing the text, it's tried again later", async () => 
   await goOn();
   expect((await rowOf(saved)).status).toBe("saved");
   expect(home.text).toContain(LATER);
+});
+
+const checked = (before: string, after: string, section?: string) =>
+  checkChange(readingOf(TEXT), PLACE, { before, after, section, why: "So." });
+const FIRST_ASKS = "- It asks first.";
+
+test.each([
+  ["another paragraph", checked(NIGHTLY, LATER)],
+  ["one that goes", checked(NIGHTLY, "")],
+  [
+    "one that's there twice",
+    checked(FIRST_ASKS, "- It asks.", "section-weekly-copy"),
+  ],
+  ["a point that goes", checked(FIRST_ASKS, "", "section-nightly-copy")],
+  ["more after it", checked(NIGHTLY, `${NIGHTLY}\n\nThen it stops.`)],
+  ["a heading that becomes a paragraph", checked("## Weekly copy", "Nothing")],
+  ["another heading", checked("## Weekly copy", "## Copy of the week")],
+  ["a list", checked(NIGHTLY, "- One.\n- Two.")],
+  ["spaces and lines", checked(NIGHTLY, "One.  \nTwo.\n\n\nThree.")],
+])(
+  "a text has a change once it's in there, and not before: %s",
+  (_, change) => {
+    const after = addChange(TEXT, change) ?? "";
+    expect(after).not.toBe(TEXT);
+    for (const [text, isIn] of [
+      [TEXT, false],
+      [after, true],
+    ] as const) {
+      expect(isChangeIn(text, change)).toBe(isIn);
+      for (const end of ["\r\n", "\r"]) {
+        expect(isChangeIn(text.replaceAll("\n", end), change)).toBe(isIn);
+      }
+      // Whatever else is new, above and below.
+      const more = `Before.\n\n${text}\n## The end\n\nBye.\n`;
+      expect(isChangeIn(more, change)).toBe(isIn);
+    }
+    // Nothing is nowhere, also what goes.
+    expect(isChangeIn("", change)).toBe(false);
+    expect(addChange(undefined, change)).toBeUndefined();
+    // It's in there once, however often somebody adds it.
+    expect(isChangeIn(after, change) && isChangeIn(TEXT, change)).toBe(false);
+  },
+);
+
+test("what only leaves something out isn't in the old paragraph", () => {
+  const long = "One.\nTwo.\nThree.";
+  const text = `# Notes\n\n${long}\n\n## More\n\n${long}\n`;
+  const change = checkChange(readingOf(text), PLACE, {
+    ...{
+      before: long,
+      after: "One.\nTwo.",
+      section: "section-notes",
+      why: "So.",
+    },
+  });
+  expect(isChangeIn(text, change)).toBe(false);
+  const after = addChange(text, change) ?? "";
+  expect(isChangeIn(after, change)).toBe(true);
+  // In the other section only, it isn't what they saw.
+  const other = `# Notes\n\n${long}\n\n## More\n\nOne.\nTwo.\n`;
+  expect(isChangeIn(other, change)).toBe(false);
+  // Spaces after a line change nothing, and neither does more below it.
+  expect(isChangeIn(after.replace("One.", "One.  "), change)).toBe(true);
+  expect(isChangeIn(after.replace("Two.", "Two.\nFour."), change)).toBe(true);
+  expect(isChangeIn(after.replace("Two.", "2."), change)).toBe(false);
+});
+
+test("a new text is in there with all of its sections, and is all that was approved", () => {
+  const after = "# Restore\n\nOne.\n\n## Then\n\nTwo.";
+  const change = checkChange(readingOf(undefined), PLACE, {
+    ...{ after, why: "So." },
+  });
+  expect(addChange(undefined, change)).toBe(`${after}\n`);
+  // Also when there's a text by now, because that isn't one that the owner approved.
+  expect(addChange("Theirs.\n", change)).toBe(`${after}\n`);
+  expect(isChangeIn(`${after}\n`, change)).toBe(true);
+  expect(isChangeIn(`Theirs.\n\n${after}\n\nMore.\n`, change)).toBe(true);
+  expect(isChangeIn(after.replace("Two.", "2."), change)).toBe(false);
+});
+
+test.each([
+  ["reworded", "merged with other words"],
+  ["closed", "closed and not merged"],
+] as const)(
+  "one that the owner's repo has %s is over, and its agent hears it",
+  async (ended, words) => {
+    const link = "https://github.com/octo/basement/pull/7";
+    const [atlas, muse] = [await addAgent("Atlas"), await addAgent("Muse")];
+    const suggested = await suggest(atlas, NIGHTLY, LATER);
+    home.link = link;
+    await press();
+    // Nobody has looked since, so the first that asks finds it.
+    home.ended = ended;
+    expect(await fake.outcome(atlas.agentId, suggested.id)).toMatchObject({
+      ...{ status: ended, link, message: expect.stringContaining(words) },
+    });
+    expect(home.approved).toEqual([]);
+    // It stays over, whatever the home says later.
+    home.ended = undefined;
+    expect(await statusOf(atlas, suggested)).toBe(ended);
+
+    // Once the home knows of a new text, it's found without anybody's question.
+    home.link = `${link}0`;
+    const other = await suggest(muse, NIGHTLY, LONGER);
+    await press();
+    home.ended = ended;
+    await fake.textsChanged(OWNER, () => false);
+    expect((await rowOf(other)).status).toBe("proposed");
+    await fake.textsChanged(OWNER, (place) => place === PLACE);
+    expect((await rowOf(other)).status).toBe(ended);
+  },
+);
+
+test("one that ends while its yes is carried out is done, with its link", async () => {
+  const atlas = await addAgent("Atlas");
+  const suggested = await suggest(atlas, NIGHTLY, LATER);
+  const link = "https://github.com/octo/basement/pull/7";
+  home.link = link;
+  const { answered } = await look();
+  const ending = await yes(answered);
+  home.ended = "closed";
+  // The same yes, when nobody could note where it went.
+  await database.query("update suggestions set status = 'saving'");
+  expect(await yes(answered)).toEqual(ending);
+  expect((await rowOf(suggested)).status).toBe("closed");
+  expect(await yes(answered)).toEqual(ending);
+  expect(home.text).toBe(TEXT);
+});
+
+test("one text that can't be read doesn't stop the others", async () => {
+  const atlas = await addAgent("Atlas");
+  const other = "docs/specs/photos.md";
+  home.put(other, TEXT);
+  const [first, second] = [
+    await suggest(atlas, NIGHTLY, LATER),
+    await fake.suggest(atlas, other, {
+      ...{ before: NIGHTLY, after: LATER, why: "So." },
+    }),
+  ];
+  home.text = "Gone.\n";
+  home.put(other, "Gone.\n");
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  home.whileReading = async () => {
+    throw new Error("SECRET-DETAIL");
+  };
+  await fake.textsChanged(OWNER, () => true);
+  expect(quiet).toHaveBeenCalledTimes(1);
+  quiet.mockRestore();
+  const all = [(await rowOf(first)).status, (await rowOf(second)).status];
+  expect(all.toSorted()).toEqual(["outdated", "waiting"]);
+});
+
+test("what's looked for is as old as the yes, and not as the suggestion", async () => {
+  const suggested = await suggest(await addAgent("Atlas"), NIGHTLY, LATER);
+  await database.query(
+    "update suggestions set created_at = now() - interval '3 days'",
+  );
+  const asked = spyOn(home, "find");
+  home.fails = "before";
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const before = Date.now();
+  await press();
+  await goOn();
+  quiet.mockRestore();
+  expect((await rowOf(suggested)).status).toBe("saved");
+  const times = asked.mock.calls.map(([, , { since }]) => since.getTime());
+  expect(times.length).toBeGreaterThan(1);
+  // The same each time, by the clock of the database.
+  expect(new Set(times).size).toBe(1);
+  expect(Math.abs((times[0] ?? 0) - before)).toBeLessThan(60_000);
 });

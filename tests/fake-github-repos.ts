@@ -30,6 +30,23 @@ interface Commit {
   readonly files: ReadonlyMap<string, File>;
 }
 
+/** How a repo takes a pull request over. */
+type Way = "squash" | "merge";
+
+interface Pull {
+  readonly number: number;
+  readonly head: string;
+  readonly base: string;
+  readonly html_url: string;
+  title: string;
+  body: string;
+  state: "open" | "closed";
+  /** The commit on the main branch that brought it there. */
+  merged: Commit | undefined;
+  /** Where its branch was when it was closed. */
+  last: string | undefined;
+}
+
 /** The one change that GitHub takes as a query: a commit right after another one. As its published schema has it. */
 const commitSchema = z.object({
   query: z.string().includes("createCommitOnBranch(input: $input)"),
@@ -73,11 +90,34 @@ const movedBranchSchema = z.strictObject({
   force: z.literal(true),
 });
 
+const newTreeSchema = z.strictObject({
+  base_tree: z.string(),
+  tree: z.tuple([
+    z.strictObject({
+      path: z.string(),
+      mode: z.literal("100644"),
+      type: z.literal("blob"),
+      content: z.string(),
+    }),
+  ]),
+});
+
+const looseCommitSchema = z.strictObject({
+  message: z.string().min(1),
+  tree: z.string(),
+  parents: z.tuple([z.string()]),
+});
+
 const newPullSchema = z.strictObject({
   title: z.string(),
   body: z.string(),
   head: z.string(),
   base: z.string(),
+});
+
+const changedPullSchema = z.strictObject({
+  title: z.string(),
+  body: z.string(),
 });
 
 /** GitHub lists no more of one folder, and doesn't say so. */
@@ -105,6 +145,10 @@ const treeOf = (found: readonly (readonly [string, File])[]) =>
     ),
   );
 
+const rootOf = (files: ReadonlyMap<string, File>) => treeOf([...files]);
+
+const BOT = "agent-tools[bot]";
+
 export class KeptRepo {
   branch = "main";
   isArchived = false;
@@ -116,11 +160,16 @@ export class KeptRepo {
   isProtected = false;
   /** GitHub's list of the newest commits doesn't have the last one yet. */
   isListBehind = false;
+  /** Commits that aren't in the history of the file that they changed, as Git does it after some merges. */
+  readonly leftOut = new Set<string>();
   readonly commits: Commit[] = [];
   /** All commits of each other branch. */
   readonly branches = new Map<string, Commit[]>();
-  readonly pulls: (z.output<typeof newPullSchema> & { html_url: string })[] =
-    [];
+  readonly pulls: Pull[] = [];
+  /** Commits that no branch has, each after all that come before it. */
+  readonly #loose = new Map<string, Commit[]>();
+  /** What somebody made for a commit, by its ID. */
+  readonly #trees = new Map<string, ReadonlyMap<string, File>>();
 
   /** How many commits there ever were. */
   #made = 0;
@@ -206,7 +255,7 @@ export class KeptRepo {
     this.push(
       { [path]: Buffer.from(contents, "base64") },
       {
-        by: "agent-tools[bot]",
+        by: BOT,
         at: new Date(),
         message: [message.headline, message.body].filter(Boolean).join("\n\n"),
       },
@@ -221,34 +270,132 @@ export class KeptRepo {
       json({ message: "SECRET-DETAIL" }, status);
     if (this.isArchived) return refuse(403);
 
-    const upTo = (sha: string) => {
-      const index = this.commits.findIndex((commit) => commit.sha === sha);
-      if (index < 0) throw new Error("There's no such commit.");
-      return this.commits.slice(0, index + 1);
-    };
     if (method === "POST" && path === "git/refs") {
       const { ref, sha } = newBranchSchema.parse(asked);
       const name = ref.slice("refs/heads/".length);
       if (this.branches.has(name)) return refuse(422);
-      this.branches.set(name, upTo(sha));
+      this.branches.set(name, this.upTo(sha));
       return json({ ref }, 201);
     }
     const [, moved] = path.match(/^git\/refs\/heads\/(.+)$/) ?? [];
     if (method === "PATCH" && moved && this.branches.has(moved)) {
-      this.branches.set(moved, upTo(movedBranchSchema.parse(asked).sha));
+      this.branches.set(moved, this.upTo(movedBranchSchema.parse(asked).sha));
       return json({});
     }
     if (method === "POST" && path === "pulls") {
       const pull = newPullSchema.parse(asked);
       const isEmpty =
         this.branches.get(pull.head)?.at(-1)?.sha === this.last?.sha;
-      const isThere = this.pulls.some(({ head }) => head === pull.head);
+      const isThere = this.pulls.some(
+        ({ head, state }) => state === "open" && head === pull.head,
+      );
       if (isEmpty || isThere || pull.base !== this.branch) return refuse(422);
-      const html_url = `https://github.com/${this.name}/pull/${this.pulls.length + 1}`;
-      this.pulls.push({ ...pull, html_url });
-      return json({ html_url }, 201);
+      const number = this.pulls.length + 1;
+      const made: Pull = {
+        ...{ ...pull, number, state: "open", merged: undefined },
+        ...{ last: undefined },
+        html_url: `https://github.com/${this.name}/pull/${number}`,
+      };
+      this.pulls.push(made);
+      return json(this.#pullToJson(made), 201);
+    }
+    const [, asNumber] = path.match(/^pulls\/(\d+)$/) ?? [];
+    const known = this.pulls[Number(asNumber) - 1];
+    if (method === "PATCH" && known) {
+      Object.assign(known, changedPullSchema.parse(asked));
+      return json(this.#pullToJson(known));
+    }
+    if (method === "POST" && path === "git/trees") {
+      const { base_tree, tree } = newTreeSchema.parse(asked);
+      const files = new Map(this.#filesOf(base_tree));
+      for (const { path: at, mode, content } of tree) {
+        files.set(at, { bytes: Buffer.from(content), mode });
+      }
+      const sha = rootOf(files);
+      this.#trees.set(sha, files);
+      return json({ sha }, 201);
+    }
+    if (method === "POST" && path === "git/commits") {
+      const { message, tree, parents } = looseCommitSchema.parse(asked);
+      const [parent] = parents;
+      const commits = this.upTo(parent);
+      const sha = hash("commit", Buffer.from(`${this.id} ${this.#made++}`));
+      const files = this.#filesOf(tree);
+      commits.push({ sha, by: BOT, at: new Date(), message, files });
+      this.#loose.set(sha, commits);
+      return json({ sha }, 201);
     }
     throw new Error(`The fake can't ${method} ${path}.`);
+  }
+
+  /** A commit with all that come before it, wherever it is. Each time a new list. */
+  upTo(sha: string): Commit[] {
+    const lines = [
+      this.commits,
+      ...this.branches.values(),
+      ...this.#loose.values(),
+    ];
+    for (const line of lines) {
+      const index = line.findIndex((commit) => commit.sha === sha);
+      if (index >= 0) return line.slice(0, index + 1);
+    }
+    throw new Error("There's no such commit.");
+  }
+
+  #filesOf(tree: string): ReadonlyMap<string, File> {
+    const made = this.#trees.get(tree);
+    const all = [this.commits, ...this.branches.values()].flat();
+    const files =
+      made ?? all.find((commit) => rootOf(commit.files) === tree)?.files;
+    if (!files) throw new Error("There's no such tree.");
+    return files;
+  }
+
+  #pullToJson({ merged, last, head, base, ...pull }: Pull) {
+    const sha = last ?? this.branches.get(head)?.at(-1)?.sha;
+    const repo = { id: this.id };
+    return {
+      ...pull,
+      merged_at: merged?.at.toISOString() ?? null,
+      merge_commit_sha: merged?.sha ?? null,
+      head: { ref: head, sha, repo },
+      base: { ref: base, sha: this.last?.sha, repo },
+    };
+  }
+
+  /** The owner turns one down on GitHub. */
+  close(pull = this.pulls.at(-1)) {
+    if (!pull) throw new Error("There's no pull request.");
+    pull.last = this.branches.get(pull.head)?.at(-1)?.sha;
+    pull.state = "closed";
+  }
+
+  /** The owner takes one over on GitHub: each file that its branch has changed. */
+  merge(pull = this.pulls.at(-1), way: Way = "squash") {
+    const branch = pull && this.branches.get(pull.head);
+    if (!pull || !branch) throw new Error("There's no pull request.");
+    const isOnMain = (commit: Commit) => this.commits.includes(commit);
+    const own = branch.filter((commit) => !isOnMain(commit));
+    const from = branch.findLast(isOnMain)?.files;
+    const to = branch.at(-1)?.files;
+    const changes: Record<string, File | null> = {};
+    for (const path of new Set([
+      ...(from?.keys() ?? []),
+      ...(to?.keys() ?? []),
+    ])) {
+      const [before, after] = [from?.get(path), to?.get(path)];
+      if (before !== after) changes[path] = after ?? null;
+    }
+    const messages = own.map(({ message }) => message);
+    this.close(pull);
+    this.push(changes, {
+      ...{ by: "owner", at: new Date() },
+      message:
+        way === "squash"
+          ? [`${pull.title} (#${pull.number})`, ...messages].join("\n\n")
+          : `Merge pull request #${pull.number}\n\n${pull.title}`,
+    });
+    pull.merged = this.last;
   }
 
   /** After the repo's own address, such as "git/blobs/<id>". */
@@ -261,21 +408,35 @@ export class KeptRepo {
     if (path === "commits/HEAD") return new Response(this.last.sha);
     if (path === "pulls") {
       const [owner] = this.name.split("/");
-      const isAsked = ({ head }: { head: string }) =>
+      if (query.get("state") !== "all") throw new Error("Only the open ones.");
+      const isAsked = ({ head }: Pull) =>
         `${owner}:${head}` === query.get("head");
-      return json(this.pulls.filter(isAsked));
+      const found = this.pulls.filter(isAsked).toReversed();
+      return json(found.map((pull) => this.#pullToJson(pull)));
+    }
+    const [, single] = path.match(/^git\/commits\/(\w+)$/) ?? [];
+    if (single) {
+      const [commit, parent] = this.upTo(single).toReversed();
+      if (!commit) return notFound();
+      return json({
+        ...{ sha: commit.sha, message: commit.message },
+        tree: { sha: rootOf(commit.files) },
+        parents: parent ? [{ sha: parent.sha }] : [],
+      });
     }
     if (path === "commits") {
       const ref = query.get("sha");
       const upTo = ref
         ? this.commits.findIndex(({ sha }) => sha === ref)
         : this.commits.length - (this.isListBehind ? 2 : 1);
-      const file = query.get("path") ?? "";
+      const file = query.get("path");
       const since = new Date(query.get("since") ?? 0);
       const size = Number(query.get("per_page"));
       const from = (Number(query.get("page") ?? 1) - 1) * size;
       const found = this.commits.slice(0, upTo + 1).filter((commit, index) => {
         if (commit.at < since) return false;
+        if (!file) return true;
+        if (this.leftOut.has(commit.sha)) return false;
         const before = this.commits[index - 1]?.files.get(file);
         const after = commit.files.get(file);
         return (before && blobOf(before)) !== (after && blobOf(after));
@@ -428,7 +589,7 @@ export class KeptRepos {
     if (!repo) return notFound();
     const path = rest.map(decodeURIComponent).join("/");
     const level = method === "GET" ? "read" : "write";
-    const permission = path === "pulls" ? "pull_requests" : "contents";
+    const permission = /^pulls\b/.test(path) ? "pull_requests" : "contents";
     if (![level, "write"].includes(granted[permission] ?? "")) {
       return Response.json(
         { message: "SECRET-DETAIL" },

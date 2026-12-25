@@ -160,6 +160,58 @@ export function applyChange(
   );
 }
 
+const linesOf = (text: string) =>
+  text.split("\n").map((line) => line.trimEnd());
+
+/**
+ * Whether a text has a change that the owner said yes to: its new lines, one
+ * after the other, in the section where they saw it. Or what goes isn't there
+ * any more, when nothing comes in its place.
+ *
+ * It goes by lines, because what comes can make one paragraph with what's below.
+ * When it only leaves something out, its lines are in the old paragraph too, so
+ * there they don't count.
+ */
+export function isChangeIn(
+  text: string,
+  { before = "", after, section }: SavedChange,
+): boolean {
+  const reading = readingOf(withPlainEnds(text));
+  const { paragraphs } = reading;
+  if (reading.text === undefined) return false;
+  const old = before === "" ? [] : placesOf(reading, before);
+  if (after === "") return !old.some((one) => one.section === section);
+  const lines = linesOf(reading.text);
+  const wanted = linesOf(after);
+  // A new text has all of its sections with it, and a heading begins its own.
+  const isAnywhere =
+    !before ||
+    [before, after].some((part) => paragraphsOf(part)[0]?.section !== "");
+  const paragraphAt = (line: number) => {
+    const above = reading.text?.split("\n", line).join("\n").length ?? 0;
+    return paragraphs.findLast(({ start }) => start <= above + 1);
+  };
+  return lines.some((_, from) => {
+    if (!wanted.every((line, index) => lines[from + index] === line)) {
+      return false;
+    }
+    const first = paragraphAt(from);
+    if (!first || !(isAnywhere || first.section === section)) return false;
+    const isInside = first === paragraphAt(from + wanted.length - 1);
+    return !(isInside && old.includes(first));
+  });
+}
+
+/** The same change in another version of the text, such as the one that the owner approved last. A new text is always all there is. */
+export function addChange(
+  text: string | undefined,
+  change: SavedChange,
+): string | undefined {
+  const reading = readingOf(change.before === undefined ? undefined : text);
+  const place = placeOf(reading, change);
+  return place && applyChange(reading, place, change);
+}
+
 /**
  * What the owner is shown of a suggestion. Its page has to use this too. With
  * other settings, a page has room for less, and they'd say yes to more than

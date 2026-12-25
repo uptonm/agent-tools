@@ -24,21 +24,23 @@ export const specsOf = (userId: string): Shelf => ({
 
 /**
  * Brings the copy up to date, and takes what no longer fits out of Approvals.
- * Says whether a page that was made before this shows something old.
+ * Says whether a page that was made before this shows something old. A thorough
+ * one also finds a pull request that the owner closed, which changes no file.
  */
 export async function lookAtSpecs(
   userId: string,
-  options?: LookOptions,
+  options: LookOptions = {},
 ): Promise<boolean> {
   const { folder } = SPECS;
+  const { isThorough = false } = options;
   const looked = await look(specsOf(userId), options);
   const { changed, closed, hasNews } = looked;
-  if (changed.length + closed.length === 0) return hasNews;
+  if (!isThorough && changed.length + closed.length === 0) return hasNews;
   const places = new Set(changed.map(placeOf));
   const repos = new Set(closed);
   await specs.textsChanged(
     userId,
-    (place) => places.has(place),
+    (place) => isThorough || places.has(place),
     (place) => repos.has(readPlace(place, folder)?.repoId ?? 0),
   );
   return hasNews;

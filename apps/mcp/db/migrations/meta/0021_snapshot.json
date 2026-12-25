@@ -1,5 +1,5 @@
 {
-  "id": "d9ef1a0d-dd78-4297-ac59-23cec0325636",
+  "id": "ab282e19-f3dc-4784-bb11-29978e83b493",
   "prevId": "f8f05106-f0b2-4a1d-802a-d22d641cabde",
   "version": "7",
   "dialect": "postgresql",
@@ -1881,6 +1881,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "changed_at": {
           "name": "changed_at",

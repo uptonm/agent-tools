@@ -52,7 +52,7 @@ export function differences<Copied extends Known>(
 }
 
 /** What the owner approved stays with the text for as long as the file has another one. */
-function approvedNextTo(copy: Copy, blob: string | null): Sealed | null {
+export function approvedNextTo(copy: Copy, blob: string | null): Sealed | null {
   if (copy.approvedBlob === null || copy.approvedBlob === blob) return null;
   return copy.approvedBlob === copy.blob ? copy.text : copy.approved;
 }
@@ -116,40 +116,4 @@ export function merge(
     });
   }
   return [...after.values()];
-}
-
-/** What the site saved in the repo, after the owner said yes. */
-export interface OwnChange {
-  readonly path: string;
-  /** The ID of what was in the file before. Null when there was none. */
-  readonly from: string | null;
-  readonly blob: string;
-  readonly text: Sealed;
-  readonly heading: string | null;
-  readonly last: Fresh["last"];
-}
-
-/**
- * The copy of that file after it. The owner approved the whole text when they
- * had approved what was there before, or when there was none. Otherwise they
- * saw a part of it, and the mark stays. With `isNext`, the copy is from right
- * before this. Otherwise a look has seen this already, and maybe more, so its
- * text stays. Undefined when that look knows best.
- */
-export function mergeOwn(
-  copy: Copy | undefined,
-  { path, from, blob, text, heading, last }: OwnChange,
-  isNext: boolean,
-): Copy | undefined {
-  const isApproved =
-    from === null || copy?.approvedBlob === from || copy?.approvedBlob === blob;
-  if (!isNext) {
-    if (!copy || !isApproved) return undefined;
-    const approved = copy.blob === blob ? null : text;
-    return { ...copy, approvedBlob: blob, approved };
-  }
-  const now = { ...last, path, blob, text, heading };
-  return !copy || isApproved
-    ? { ...now, approvedBlob: blob, approved: null }
-    : { ...copy, ...now, approved: approvedNextTo(copy, blob) };
 }

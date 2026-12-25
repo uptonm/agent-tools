@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { NotAgain } from "../apps/mcp/decisions/kind";
 import type {
+  Approved,
   CurrentText,
+  Found,
   Home,
   MaybeSaved,
   NextText,
@@ -16,11 +18,17 @@ export class FakeHome implements Home {
   readonly #places = new Map<string, CurrentText>();
   /** What was saved up to each version. */
   readonly #savedUpTo = new Map<string, Set<string>>();
+  /** Where each one waits. */
+  readonly #proposed = new Map<string, string>();
   /** What goes wrong with the next save: before it's done, or after. */
   fails: "before" | "after" | "for good" | undefined;
   isDown = false;
   /** Where the next ones wait to be taken over, instead of being saved. */
   link: string | undefined;
+  /** What came of those there. */
+  ended: "reworded" | "closed" | undefined;
+  /** What the owner has approved, by itself and by the calls of `noteApproved`. */
+  readonly approved: Approved[] = [];
   /** Nobody hears whether something was saved. */
   isSilent = false;
   /** Without a version, it doesn't know yet of what was saved. */
@@ -74,11 +82,25 @@ export class FakeHome implements Home {
     return this.#in(place);
   }
 
-  async isSaved(_userId: string, _place: string, { id, version }: MaybeSaved) {
+  async find(
+    _userId: string,
+    _place: string,
+    { id, version }: MaybeSaved,
+  ): Promise<Found> {
     await this.#work();
     if (this.isSilent) throw new Error("The repo doesn't say.");
-    if (version) return this.#savedUpTo.get(version)?.has(id) ?? false;
-    return !this.isBehind && this.saved.some((one) => one.id === id);
+    const isSaved = version
+      ? this.#savedUpTo.get(version)?.has(id)
+      : !this.isBehind && this.saved.some((one) => one.id === id);
+    if (isSaved) return { state: "saved" };
+    const link = this.#proposed.get(id);
+    return link
+      ? { state: this.ended ?? "proposed", link }
+      : { state: "nowhere" };
+  }
+
+  async noteApproved(_userId: string, _place: string, change: Approved) {
+    this.approved.push(change);
   }
 
   async save(
@@ -97,7 +119,10 @@ export class FakeHome implements Home {
       throw new NotAgain("The repo is archived.", "ours");
     }
     if (this.#in(place).version !== next.version) return false;
-    if (this.link) return { link: this.link };
+    if (this.link) {
+      this.#proposed.set(next.id, this.link);
+      return { link: this.link };
+    }
     this.saved.push(next);
     this.put(place, next.text);
     await afterSaving?.();

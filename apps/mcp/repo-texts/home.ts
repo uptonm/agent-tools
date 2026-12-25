@@ -1,14 +1,26 @@
-import { connect, github, hasCommitWith } from "@agent-tools/github";
+import { connect, findSaved, github } from "@agent-tools/github";
 import { ToolError } from "@agent-tools/internal";
 import { toolContext } from "../calls/tool-context";
-import { type FilePlace, proofOf, type Shelf } from "../db/repo-texts";
+import {
+  branchFor,
+  type FilePlace,
+  proofOf,
+  type Shelf,
+} from "../db/repo-texts";
+import { note } from "../server/note";
 import type { Home } from "../suggestions/home";
+import { noteApproved } from "./approve";
 import { readPlace } from "./place";
 import { openFile, openRepo, saveInRepo } from "./save";
 import { approvedHeading, commitTitle } from "./title";
 
 /** GitHub's clock and the database's may differ. */
 const CLOCKS_MS = 10 * 60_000;
+/** Longer than a look at one repo takes. */
+const PATIENCE_MS = 15_000;
+
+/** What one is saved for. Its branch goes by that. */
+const reasonFor = (id: string) => `suggestion ${id}`;
 
 interface Texts {
   readonly kind: string;
@@ -67,28 +79,42 @@ export function repoHome({ kind, noun, folder, refresh }: Texts): Home {
       return { text: copy?.text, version: commit };
     },
 
-    async isSaved(userId, place, { id, since, version: upTo }) {
+    async find(userId, place, { id, since, change, version: upTo }) {
       const { shelf, at } = open(userId, place);
       const { name } = await openRepo(shelf, at.repoId);
       const { client } = await connect(toolContext(userId, github), "look");
-      return hasCommitWith(client, name, {
-        ...{ path: at.path, line: proofLine(shelf, at, id), upTo },
+      const found = await findSaved(client, name, {
+        ...{ path: at.path, upTo, isIn: change.isIn },
+        branch: branchFor(shelf, at, reasonFor(id)),
+        line: proofLine(shelf, at, id),
         since: new Date(since.getTime() - CLOCKS_MS),
       });
+      if (found.state === "saved" && upTo === undefined) {
+        // The copy may not have it yet, and would get a mark until it does.
+        await note("a look at a repo", () => refresh(userId, at.repoId), {
+          patienceMs: PATIENCE_MS,
+        });
+      }
+      return found;
     },
 
-    async save(userId, place, { id, text, version }) {
+    async noteApproved(userId, place, change) {
+      const { shelf, at } = open(userId, place);
+      await noteApproved(shelf, at, change);
+    },
+
+    async save(userId, place, { id, text, version, change, isProposed }) {
       const { shelf, at } = open(userId, place);
       const { commit, copy } = await openFile(shelf, at);
       // A look was faster, so there's something newer to read already.
       if (commit !== version) return false;
       const isSaved = await saveInRepo(shelf, at, {
-        ...{ onto: version, from: copy?.blob ?? null, text },
+        ...{ onto: version, text, change, isProposed },
         title: copy?.blob
           ? commitTitle("Change", approvedHeading(copy), noun)
           : `Add a ${noun}`,
         lines: [`Suggestion: ${id}`, proofLine(shelf, at, id)],
-        reason: `suggestion ${id}`,
+        reason: reasonFor(id),
       });
       if (isSaved === false) await refresh(userId, at.repoId);
       return isSaved;

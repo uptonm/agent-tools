@@ -113,6 +113,19 @@ const openText = (
     ? undefined
     : openValues(textLabel(userId, repoId, blob), sealed).text;
 
+/** What the owner approved last. Undefined when that's nothing, or can't be shown. */
+export const openApproved = (
+  shelf: Shelf,
+  repoId: number,
+  { blob, approvedBlob, text, approved }: Copy,
+): string | undefined =>
+  openText(
+    shelf,
+    repoId,
+    approvedBlob,
+    blob === approvedBlob ? text : approved,
+  );
+
 const aboutColumns = {
   userId: repoTexts.userId,
   folder: repoTexts.folder,
@@ -374,47 +387,84 @@ export interface OwnCommit {
   readonly commit: string;
 }
 
+/** From now on, a look that's under way changes nothing any more: it knows less than whoever calls this. */
+const overtake = (
+  transaction: Transaction,
+  shelf: Shelf,
+  more?: { lookedAt: Date },
+) =>
+  transaction
+    .update(repoLooks)
+    .set({ turn: randomUUID(), ...more })
+    .where(onShelf(repoLooks, shelf));
+
+/** Until the end, nobody else changes this file's copy. */
+async function lockCopy(
+  transaction: Transaction,
+  shelf: Shelf,
+  { repoId, path }: FilePlace,
+): Promise<Copy | undefined> {
+  const [row] = await transaction
+    .select()
+    .from(repoTexts)
+    .where(and(inRepo(shelf, repoId), eq(repoTexts.path, path)))
+    .for("update");
+  return row && toCopy(row);
+}
+
 /**
- * For one file, right after the site saved it in the repo. A look that's under
- * way knows less than this, so it's overtaken. The next one reads the repo in
- * any case. `change` gets what the copy has, and whether that's from right
- * before this commit. It returns what the copy should have, or undefined to
- * leave it to that look.
+ * For one file, right after the site saved it in the repo. The next look reads
+ * the repo in any case. `change` gets what the copy has, and whether that's
+ * from right before this commit. It returns what the copy should have, or
+ * undefined to leave it to that look.
  */
 export const changeCopy = (
   shelf: Shelf,
-  { repoId, path }: FilePlace,
+  at: FilePlace,
   { onto, commit }: OwnCommit,
   change: (copy: Copy | undefined, isNext: boolean) => Copy | undefined,
 ): Promise<void> =>
   db().transaction(async (transaction) => {
     // Nobody makes a copy again that was deleted together with the connection.
-    await transaction
-      .update(repoLooks)
-      .set({ turn: randomUUID(), lookedAt: LONG_AGO })
-      .where(onShelf(repoLooks, shelf));
+    await overtake(transaction, shelf, { lookedAt: LONG_AGO });
     const [folder] = await transaction
       .update(repoFolders)
       .set({ pushedAt: null, tree: "" })
-      .where(isFolder(shelf, repoId))
+      .where(isFolder(shelf, at.repoId))
       .returning({ commit: repoFolders.commit });
     if (!folder) return;
-    const [row] = await transaction
-      .select()
-      .from(repoTexts)
-      .where(and(inRepo(shelf, repoId), eq(repoTexts.path, path)))
-      .for("update");
     const isNext = folder.commit === onto;
-    const changed = change(row && toCopy(row), isNext);
+    const changed = change(await lockCopy(transaction, shelf, at), isNext);
     if (!changed) return;
-    await saveCopies(transaction, shelf, repoId, [changed]);
+    await saveCopies(transaction, shelf, at.repoId, [changed]);
     // Only together with the text, because the next save goes by it.
     if (isNext) {
       await transaction
         .update(repoFolders)
         .set({ commit })
-        .where(isFolder(shelf, repoId));
+        .where(isFolder(shelf, at.repoId));
     }
+  });
+
+/** For one file, when the owner has approved something that got into the repo without us. `change` gets what the copy has of it, and only changes what they approved. */
+export const changeApproved = (
+  shelf: Shelf,
+  at: FilePlace,
+  change: (copy: Copy | undefined) => Copy,
+): Promise<void> =>
+  db().transaction(async (transaction) => {
+    await overtake(transaction, shelf);
+    const [folder] = await transaction
+      .select({ repoId: repoFolders.repoId })
+      .from(repoFolders)
+      .where(isFolder(shelf, at.repoId))
+      .for("update");
+    // Nobody makes a copy again that was deleted together with the connection.
+    if (!folder) return;
+    const copy = await lockCopy(transaction, shelf, at);
+    const changed = change(copy);
+    if (changed.approvedBlob === (copy?.approvedBlob ?? null)) return;
+    await saveCopies(transaction, shelf, at.repoId, [changed]);
   });
 
 /** Why a repo couldn't be read. The copy stays as it is, and the next look tries again. */
