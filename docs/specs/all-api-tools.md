@@ -1,6 +1,6 @@
 # A tool for every call of every API
 
-**Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". Details and numbers: [the notes for builders](../all-api-tools.md).
+**Being built.** You said on December 25, 2026: "go through every connector and list every potential tool we could add, and ship PRs to add them defaulting them to never. Every connector". More: [the notes for builders](../all-api-tools.md).
 
 Today there are 511 tools, made by hand. Your services' APIs have about 8,100 calls. So each connector gets a tool for every call that none of ours makes yet. A program makes them from the service's own description of its API.
 
@@ -15,8 +15,8 @@ Agents still find a tool made by hand first.
 
 ## Off until you turn one on
 
-- **Off for every agent:** the ones you have, new ones, and all four presets. A column on Allow changes nothing for them.
-- **Still off after an update.** A call that a service adds or changes is off, also in a group that you turned on. The row says "3 new, off", and one press turns them on.
+- **Off for every agent:** the ones you have, new ones, and all four presets. A column on Allow changes nothing.
+- **Still off after an update.** A call that a service adds or changes is off, also in a group that's on. The row says "3 new, off", and one press turns them on.
 - **You never see a list of thousands.** An open connector on the Agents page says "From the API: 1,261 more in 36 groups".
 - **A group has Reads and Writes,** like a connector. You can set several at once, set a single tool, or search.
 - **Groups are cut by what you'd trust somebody with,** such as "DNS" or "A repo's rules". So a narrow worker can get just one.
@@ -31,11 +31,11 @@ A short rule sorts them, and what's unsure is a Write.
 | Asks, but its title starts with "Run", "Send" or the like | Writes, with "May change something" |
 | Everything else | Writes |
 
-A Write gets the first careful words that fit: **Makes a key, Can cost money, Changes who gets in, Changes protection, Deletes, Sends to other people, May go live.**
+Every Write has careful words, the first that fit: **Makes a key, Can cost money, Changes who gets in, Changes protection, Deletes, Sends to other people, May go live, Stops or turns off.** Then its group's words, and otherwise **Not checked by hand.**
 
 **How it's checked:**
 
-- Our own 511 tools are the answer key: for a call that one of them makes, the rule may never say less than we chose by hand.
+- Our own 511 tools are the answer key: where one of them has careful words, the rule must find some for the same call.
 - Each pull request lists what the rule decided against the plain reading, and a person reads that: about 150 lines for Cloudflare, the longest.
 - A tool under Reads can't send anything but a question.
 
@@ -53,7 +53,7 @@ Nothing is cut. A request that's too long to read doesn't run.
 
 **Nobody is shown a password, a key or the value of a variable.** One place takes them out of every answer: by the field's name, by the service's own marks, and by what a value looks like.
 
-**78 calls hand out a key.** They're in, off, with "Makes a key". For now nobody would see that key, and the row says so.
+**77 calls hand out a key.** They're in, off, with "Makes a key". For now nobody would see that key, and the row says so.
 
 ## What doesn't exist
 
