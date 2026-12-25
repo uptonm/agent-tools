@@ -17,6 +17,7 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ### Queue and Dispatch
 
+- **The queue is ours, and T3 Code only runs the workers.** "I don't want to use a system like T3 to manage my workflow. … T3 should be a system that is loosely coupled and just is kind of like our orchestration layer. If down the line I decide that T3 isn't the approach I want to use and I want to use a different system, I'd like to be able to replace it. So I'm wary about using it for too many things." So nothing about the workflow lives there: not the queue, its order, schedules, tries, approvals or questions. This replaced Claude's idea from an hour before, to use T3 Code's own workflows as the engine.
 - **One number for how many workers run at once,** which he sets: "a parallelism cap is all we need". It starts at 2. That number is Claude's pick, and it was 5 for a few hours. At the cap, work waits in line.
 - **A worker that waits for him frees its place.** Claude's pick.
 - **Agents are only offered tasks from the Linear projects that he picks.**
