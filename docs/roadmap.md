@@ -50,6 +50,8 @@ The queue builds most of this. So the question for each part is: does the queue 
 | 5   | **Identity,** and a security check             | Agents on his machines stop counting as him, so Off holds there too, and T3 Code's machine is locked down     | [CLI identities](specs/cli-identities.md)                      |
 | 6   | The queue runs without him watching            | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
 
+**In between: a tool for everything that a service's API can do,** for every connector. All of the new ones start Off for every agent, and they're only there through MCP, because Off doesn't hold on the CLI before 5. So Graphite and text to speech, which run only there, get theirs after 5. First comes what all of them share, and then one connector after the other. [A list for each connector](research/README.md) says what's there and what's missing.
+
 After 4, Mike says what's off. That may change everything below it. After 6, nobody builds by hand any more.
 
 ### Through the queue
@@ -83,7 +85,6 @@ Not ready to be built, and the queue never starts one. An idea becomes work when
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
 - **[A connector for Clerk](specs/clerk.md),** in two steps: Development first, and Production only once Agent Tools refuses a sign-in that somebody else made in his name, and the CLI has identities. Clerk's key can sign in as any user, and Mike's sign-in there is what protects all approvals. The draft waits for his yes.
-- **A tool for everything that a service's API can do,** for every connector. Mike decided that he wants it, and its spec is being written. It comes after step 5, because Off doesn't hold on the CLI before that. All of these tools start Off. [A list for each connector](research/README.md) says what's there and what's missing, and what runners need first.
 - **Workers in several tiers.** Everyday workers do everyday things, and what's as strong as root is split over several identities, each strong in one narrow thing. Access follows the task: it says what it needs, Mike sees that with its text, and it ends with the run. That's a direction for later. Workers' own sign-ins, in step 5, must not be in its way.
 - **A design tool on Boris,** so that agents design with our own kit: [OpenDesign](research/open-design.md), as it is and without a fork.
 - **A computer of their own for workers,** for what has no API: [computer use](research/computer-use.md), after the security check of T3 Code's machine.
