@@ -16,6 +16,7 @@ export const t3Code: Connector = {
   cardText: "Starts agents on your machine.",
   group: "work",
   abilities: { look: [], change: [] },
+  onlyFor: "Start",
   runsOn: "hosted",
   access: "off",
   fields,
