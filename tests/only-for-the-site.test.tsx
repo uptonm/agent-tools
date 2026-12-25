@@ -8,7 +8,7 @@ import {
   test,
 } from "bun:test";
 import { join } from "node:path";
-import * as catalog from "@agent-tools/catalog";
+import { connectors } from "@agent-tools/catalog";
 import { t3Code } from "@agent-tools/t3-code";
 import type { Pool } from "pg";
 import { renderToReadableStream } from "react-dom/server";
@@ -20,29 +20,35 @@ import { FAKE_BOT_TOKEN, FAKE_GUILD } from "./fake-discord";
 import { startFakeT3Code, T3_CODE_ADDRESS } from "./fake-t3-code";
 import { connectAs } from "./mcp-caller";
 
-// A connector without tools, which only the site itself uses. T3 Code is one,
-// and isn't in the catalog yet. This puts it there, in this process and on a
-// real Postgres. Everything else is the site's own code.
+// A connector without tools, which only the site itself uses. T3 Code is one.
+// The pages run in this process, on a real Postgres.
 
 const HOSTED_APP = join(import.meta.dir, "../apps/mcp");
-const connectors = [...catalog.connectors, t3Code];
 
+/** What the owner's browser has. */
+const cookies = new Map<string, string>();
 let database: Pool;
 let stop: () => Promise<void>;
 let app: Awaited<ReturnType<typeof loadApp>>;
 let fake: ReturnType<typeof startFakeT3Code>;
 
-/** After the settings are in place. The list first, before anything reads it. */
+/** After the settings are in place. */
 async function loadApp() {
-  await mock.module("@agent-tools/catalog", () => ({ ...catalog, connectors }));
   const clerk = await import("../apps/mcp/auth/clerk");
   await mock.module("../apps/mcp/auth/clerk", () => ({
     ...clerk,
     requireOwner: async () => OWNER,
   }));
   await mock.module(Bun.resolveSync("next/headers", HOSTED_APP), () => ({
-    headers: async () => new Headers(),
-    cookies: async () => ({ get: () => undefined }),
+    headers: async () => new Headers({ host: "tools.example.com" }),
+    cookies: async () => ({
+      get(name: string) {
+        const value = cookies.get(name);
+        return value === undefined ? undefined : { value };
+      },
+      set: (name: string, value: string) => cookies.set(name, value),
+      delete: ({ name }: { name: string }) => cookies.delete(name),
+    }),
   }));
   const { AppRouterContext } = await import(
     Bun.resolveSync(
@@ -62,6 +68,10 @@ async function loadApp() {
   const { changeFields } = await import("../apps/mcp/db/key-store");
   const { saveConnection } = await import("../apps/mcp/db/connections");
   const { withTokens } = await import("../apps/mcp/connect/oauth-tokens");
+  const { oauth } = await import("../apps/mcp/connect/oauth");
+  const { workersOf } = await import("../apps/mcp/workers");
+  const saveAddress = () =>
+    changeFields(OWNER, "t3-code", () => ({ address: T3_CODE_ADDRESS }));
   const connectDiscord = () =>
     changeFields(OWNER, "discord", () => ({
       botToken: FAKE_BOT_TOKEN,
@@ -70,7 +80,7 @@ async function loadApp() {
   /** As if the owner had saved the address and then pressed Connect. */
   async function connectT3Code(accessToken: string) {
     const address = { address: T3_CODE_ADDRESS };
-    await changeFields(OWNER, "t3-code", () => address);
+    await saveAddress();
     const signIn = withTokens(
       { redirectUri: "https://agent.example/back", tied: address },
       { accessToken },
@@ -80,7 +90,7 @@ async function loadApp() {
   return {
     ...{ Connectors, Add, One, Agent, Preset, toolboxes, firstPresets },
     ...{ AppRouterContext, findAgent: agents.findAgent },
-    ...{ connectDiscord, connectT3Code },
+    ...{ connectDiscord, connectT3Code, saveAddress, oauth, workersOf },
   };
 }
 
@@ -92,6 +102,7 @@ afterAll(() => stop?.());
 
 beforeEach(async () => {
   fake = startFakeT3Code();
+  cookies.clear();
   await database.query("delete from connections; delete from connector_fields");
 });
 afterEach(() => fake.stop());
@@ -179,4 +190,48 @@ test("the list says who uses it, and nothing about calls that Activity doesn't h
   // there, because nothing answers for Discord here.
   expect(text.match(/Not lately/g)).toHaveLength(1);
   expect(text).toMatch(/\|(No agents|\d+ agents?)\|/);
+});
+
+test("the owner connects it, the queue gets its workers, and Disconnect ends it at T3 Code", async () => {
+  const { oauth } = app;
+  const models = () => app.workersOf(OWNER).models();
+  await app.saveAddress();
+  await expect(models()).rejects.toThrow("T3 Code isn't connected.");
+
+  const approve = async () => {
+    const page = await oauth.start(OWNER, t3Code);
+    return fake.approve(new URL(page ?? "")).searchParams;
+  };
+  const forged = await approve();
+  forged.set("state", "another");
+  await expect(oauth.finish(OWNER, t3Code, forged)).rejects.toThrow(
+    "not started here",
+  );
+  const theirs = await approve();
+  await expect(oauth.finish("user_2", t3Code, theirs)).rejects.toThrow(
+    "not started here",
+  );
+  expect(fake.state.sessions.size).toBe(0);
+
+  await oauth.finish(OWNER, t3Code, await approve());
+  expect(fake.state.sessions.size).toBe(1);
+  expect(await models()).not.toBeEmpty();
+  await expect(app.workersOf("user_2").models()).rejects.toThrow(
+    "isn't connected",
+  );
+  const [token = ""] = fake.state.sessions.keys();
+  const { rows } = await database.query("select * from connections");
+  expect(JSON.stringify(rows)).not.toContain(token);
+  expect(await showOne("t3-code")).not.toContain(token);
+
+  // T3 Code is asleep, so the sign-in stays, to try again.
+  fake.state.instead = () => new Response("", { status: 530 });
+  await expect(oauth.disconnect(OWNER, t3Code)).rejects.toThrow(
+    "doesn't answer",
+  );
+  fake.state.instead = undefined;
+  expect(await models()).not.toBeEmpty();
+  await oauth.disconnect(OWNER, t3Code);
+  expect(fake.state.sessions.size).toBe(0);
+  await expect(models()).rejects.toThrow("T3 Code isn't connected.");
 });
