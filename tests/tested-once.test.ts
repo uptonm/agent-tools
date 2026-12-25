@@ -69,14 +69,23 @@ test("main leaves the tests out only for files that passed them", async () => {
   for (const answers of others) expect(await look(answers)).toBe("");
 });
 
-test("nothing goes live when the tests failed, or were left out for another reason", () => {
-  const goesLive = (result: string, already: string, event = "push") =>
+test("nothing goes live when the tests failed or were left out for another reason, or when the CLI can't be built", () => {
+  const goesLive = (
+    result: string,
+    already: string,
+    event = "push",
+    cli = "success",
+  ) =>
     new Function(
       ...["github", "needs", "cancelled"],
       `return ${jobs.deploy?.if.replace(/^\$\{\{|\}\}$/g, "")}`,
     )(
       { event_name: event },
-      { check: { result }, tested: { outputs: { already } } },
+      {
+        check: { result },
+        tested: { outputs: { already } },
+        "build-cli": { result: cli },
+      },
       () => false,
     );
   expect(goesLive("success", "")).toBe(true);
@@ -86,4 +95,7 @@ test("nothing goes live when the tests failed, or were left out for another reas
   expect(goesLive("failure", "true")).toBe(false);
   expect(goesLive("cancelled", "")).toBe(false);
   expect(goesLive("success", "", "pull_request")).toBe(false);
+  expect(goesLive("success", "", "push", "failure")).toBe(false);
+  expect(goesLive("skipped", "true", "push", "failure")).toBe(false);
+  expect(goesLive("success", "", "push", "skipped")).toBe(false);
 });

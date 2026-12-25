@@ -42,7 +42,12 @@
     "server",
     "toolboxes"
   ],
-  "decision-kinds": ["decisions/kind", "messages/kinds", "work/failed-twice"],
+  "decision-kinds": [
+    "decisions/kind",
+    "messages/kinds",
+    "repo-texts/specs",
+    "work/failed-twice"
+  ],
   "decisions": [
     "clock/tell",
     "db/decisions",
@@ -78,6 +83,7 @@
     "db",
     "db/decisions",
     "decisions/carry-out",
+    "repo-texts/daily",
     "work/quiet"
   ],
   "messages": [
@@ -90,6 +96,14 @@
   "notify": ["db", "server"],
   "proxy": ["auth/clerk"],
   "public": [],
+  "repo-texts": [
+    "calls/tool-context",
+    "db/repo-texts",
+    "packages/github",
+    "server",
+    "suggestions",
+    "texts"
+  ],
   "server": [],
   "services": ["packages/design-kit", "toolboxes"],
   "suggestions": [
@@ -100,7 +114,12 @@
     "texts/paragraphs"
   ],
   "texts": ["server"],
-  "toolboxes": ["messages/tools", "packages/catalog", "work/tools"],
+  "toolboxes": [
+    "messages/tools",
+    "packages/catalog",
+    "repo-texts/tools",
+    "work/tools"
+  ],
   "work": [
     "access/permissions",
     "approvals/asked-by",

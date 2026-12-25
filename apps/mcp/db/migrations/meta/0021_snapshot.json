@@ -1,5 +1,5 @@
 {
-  "id": "75680d58-ccab-4f07-b415-ad52d5927e40",
+  "id": "0770bb75-52f6-4e3d-b25e-dd6cea6f0013",
   "prevId": "ae059f5d-3af8-4f5a-b92e-5bfa0eed771f",
   "version": "7",
   "dialect": "postgresql",
@@ -1698,6 +1698,292 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.kept_approvals": {
+      "name": "kept_approvals",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "folder": {
+          "name": "folder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repo_id": {
+          "name": "repo_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "blob": {
+          "name": "blob",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "kept_approvals_user_id_folder_repo_id_path_pk": {
+          "name": "kept_approvals_user_id_folder_repo_id_path_pk",
+          "columns": ["user_id", "folder", "repo_id", "path"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.repo_folders": {
+      "name": "repo_folders",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "folder": {
+          "name": "folder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repo_id": {
+          "name": "repo_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "branch": {
+          "name": "branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_archived": {
+          "name": "is_archived",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pushed_at": {
+          "name": "pushed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commit": {
+          "name": "commit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tree": {
+          "name": "tree",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "problem": {
+          "name": "problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "skipped_at": {
+          "name": "skipped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gone_since": {
+          "name": "gone_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "repo_folders_user_id_folder_repo_id_pk": {
+          "name": "repo_folders_user_id_folder_repo_id_pk",
+          "columns": ["user_id", "folder", "repo_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.repo_looks": {
+      "name": "repo_looks",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "folder": {
+          "name": "folder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "turn": {
+          "name": "turn",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "looked_at": {
+          "name": "looked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "repo_looks_user_id_folder_pk": {
+          "name": "repo_looks_user_id_folder_pk",
+          "columns": ["user_id", "folder"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.repo_texts": {
+      "name": "repo_texts",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "folder": {
+          "name": "folder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repo_id": {
+          "name": "repo_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "blob": {
+          "name": "blob",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_text": {
+          "name": "encrypted_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_about": {
+          "name": "encrypted_about",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "approved_blob": {
+          "name": "approved_blob",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "encrypted_approved": {
+          "name": "encrypted_approved",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "first_blob": {
+          "name": "first_blob",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_in": {
+          "name": "changed_in",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "repo_texts_user_id_folder_repo_id_repo_folders_user_id_folder_repo_id_fk": {
+          "name": "repo_texts_user_id_folder_repo_id_repo_folders_user_id_folder_repo_id_fk",
+          "tableFrom": "repo_texts",
+          "tableTo": "repo_folders",
+          "columnsFrom": ["user_id", "folder", "repo_id"],
+          "columnsTo": ["user_id", "folder", "repo_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "repo_texts_user_id_folder_repo_id_path_pk": {
+          "name": "repo_texts_user_id_folder_repo_id_path_pk",
+          "columns": ["user_id", "folder", "repo_id", "path"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.suggestions": {
       "name": "suggestions",
       "schema": "",
@@ -1770,6 +2056,12 @@
           "notNull": true,
           "default": "now()"
         },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "changed_at": {
           "name": "changed_at",
           "type": "timestamp with time zone",
@@ -1779,6 +2071,12 @@
         },
         "fetched_at": {
           "name": "fetched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "looked_at": {
+          "name": "looked_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1952,31 +2250,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.task_counts": {
-      "name": "task_counts",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "cant_move": {
-          "name": "cant_move",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.tasks": {
       "name": "tasks",
       "schema": "",
@@ -2015,24 +2288,6 @@
         "added_by_agent_id": {
           "name": "added_by_agent_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_by_agent_id": {
-          "name": "changed_by_agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "allowed_at": {
-          "name": "allowed_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -2091,26 +2346,12 @@
           "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "tasks_changed_by_agent_id_agents_id_fk": {
-          "name": "tasks_changed_by_agent_id_agents_id_fk",
-          "tableFrom": "tasks",
-          "tableTo": "agents",
-          "columnsFrom": ["changed_by_agent_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "tasks_changed_whole": {
-          "name": "tasks_changed_whole",
-          "value": "(\"tasks\".\"changed_by_agent_id\" is null) = (\"tasks\".\"changed_at\" is null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.tries": {
@@ -2187,12 +2428,6 @@
         "encrypted_report": {
           "name": "encrypted_report",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "missing": {
-          "name": "missing",
-          "type": "json",
           "primaryKey": false,
           "notNull": false
         }

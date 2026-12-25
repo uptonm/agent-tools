@@ -3,6 +3,7 @@ import type { createClients } from "../../../tests/clients";
 import { OWNER } from "../../../tests/fake-clerk";
 import { idOf } from "../../../tests/fake-cloudflare-data";
 import type { LocalStack } from "../../../tests/local-stack";
+import { SPEC_PUSHES } from "./specs";
 
 /** What the site has in it when somebody has used it for a while. All of it is invented. */
 
@@ -395,6 +396,42 @@ async function askTheOwner(place: Place) {
   }
 }
 
+/** The site copies the specs from the fake repos itself, and the owner has seen all but the last pushes. */
+async function copySpecs({ database, clients, stack, unfit }: Place) {
+  const { rows } = await database.query(
+    "select to_regclass('repo_looks') as looks",
+  );
+  if (!rows[0].looks) {
+    unfit.add("repo_looks");
+    return;
+  }
+  const { repos } = stack.github;
+  const added = new Map<string, ReturnType<typeof repos.add>>();
+  // By the clock of the sample, as everything here.
+  const now = Date.now();
+  const push = (isNews: boolean) => {
+    for (const { repo, files, by, hoursAgo, ...rest } of SPEC_PUSHES) {
+      if (Boolean(rest.isNews) !== isNews) continue;
+      const own = added.get(repo) ?? repos.add(repo);
+      added.set(repo, own);
+      own.push(files, { by, at: new Date(now - hoursAgo * 3_600_000) });
+    }
+  };
+  const look = async (lookedAt: string) => {
+    const page = await clients.createBrowser(OWNER).open("/specs");
+    // It's all there once the whole page is.
+    await page.text();
+    await database.query(`update repo_looks set looked_at = ${lookedAt}`);
+  };
+  push(false);
+  await look("now() - interval '1 hour'");
+  await database.query("update repo_texts set approved_blob = blob");
+  push(true);
+  // No page looks again, because GitHub has other repos on the other pages.
+  await look("now() + interval '1 year'");
+  repos.clear();
+}
+
 /** Fills the site as if the owner, a few agents and machines had used it for some weeks. */
 export async function fillWithData(place: Place) {
   const { database } = place;
@@ -412,5 +449,6 @@ export async function fillWithData(place: Place) {
   await insert(place, "devices", DEVICES);
   await askForChanges(place);
   await askTheOwner(place);
+  await copySpecs(place);
   await seenAsBefore(place);
 }

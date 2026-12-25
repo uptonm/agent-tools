@@ -26,6 +26,8 @@ Both are rows on an agent's page, with Reads and Writes like a connector. On a p
 
 ### When an agent changes one
 
+**Not built yet:** the tool that an agent does it with. Until then, no agent can suggest anything, and Approvals gets none.
+
 Each agent has its own setting for this: Off, Ask or Allow, under Writes for Specs. It starts Off, and no preset that comes with Agent Tools has it on Allow. Either way, an agent changes one paragraph at a time or adds a whole new spec, and says why.
 
 **On Ask, it waits for you:**
@@ -39,7 +41,7 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 - **If the paragraph changes in the repo first,** it no longer fits. It leaves Approvals, and its agent can try again.
 - **A suggested rule or skill looks and works the same:** no clock, what goes and what comes, and Deny can take a sentence. See [Memory](memory.md).
 
-**On Allow, it's saved at once,** a new spec too:
+**On Allow, it's saved at once,** a new spec too. **Not built yet:** all of this part.
 
 - **It counts as approved by you, and every agent builds by it.** That way, an agent can get more through another one than it has itself. Only you can allow that, and the row says so where you set it.
 - **The spec's page shows it for 30 days:** which agent, when, what went and what came. You get no notification.
@@ -59,6 +61,8 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 Anyone who can push to the repo can change a spec without asking here. The site shows the new text right away, marks the spec in the list, and shows what's different from what you last approved. **Accept it** takes the mark away. **Put it back** makes a new commit with the old text. This never sends you a message.
 
 ## Artifacts
+
+**Not built yet:** all of this part.
 
 A report, a picture, a page, a table or a video. An agent hands it over and gets a link. One with more than 50 MB waits until you let it in.
 
@@ -114,6 +118,10 @@ So everything it needs has to be in the file. The bar around it is always ours, 
 - GitHub, connected, with the right to write for the repos that have specs.
 - Approvals that can hold what has no clock, and a Deny that takes a sentence. Gates in [Tasks](tasks.md) need the same.
 - A Blob store on your Vercel account. That's one press, and nothing to sign up for.
+
+## Known
+
+- When GitHub is disconnected and connected again, a repo where you had approved nothing starts over. A spec that came later is then in the one press with the others, instead of by itself.
 
 ## Not decided yet
 

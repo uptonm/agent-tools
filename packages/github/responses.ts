@@ -18,6 +18,13 @@ const rateLimited = (reset?: string | null) => {
   );
 };
 
+/** Nothing was ever pushed there. For most of us, that's the same as not finding it. */
+export class EmptyRepo extends ToolError {
+  constructor(what: string) {
+    super("not_found", `GitHub has no ${what}, because the repo is empty.`);
+  }
+}
+
 /** `accepted` is what GitHub says the request needed, if it does: `contents=write`. */
 function forbidden(what: string, granted: Granted, accepted?: string | null) {
   const needed = accepted
@@ -61,10 +68,7 @@ export function refusedError(
       );
     // Only for a look: `refusedChange` has its own words.
     case 409:
-      return new ToolError(
-        "not_found",
-        `GitHub has no ${what}, because the repo is empty.`,
-      );
+      return new EmptyRepo(what);
     case 422:
       return new ToolError("invalid_input", `GitHub can't run the ${what}.`);
     default:

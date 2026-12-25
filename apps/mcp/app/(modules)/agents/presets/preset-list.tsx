@@ -11,7 +11,7 @@ import type { Preset } from "../../../../db/presets";
 import { SubmitButton } from "../../../../design/submit-button";
 import { customIn } from "../differences";
 import type { PermissionItem } from "../permission-rows";
-import { COLUMNS, SETTINGS } from "../permission-words";
+import { COLUMNS, columnsWith, SETTINGS } from "../permission-words";
 import { Section } from "../sections";
 import { bringBack } from "./actions";
 import styles from "./preset-list.module.css";
@@ -21,11 +21,15 @@ function describe(
   { permissions }: Preset,
   items: readonly PermissionItem[],
 ): string[] {
-  const columns = COLUMNS.map(({ column, label: name }) => {
+  const columns = COLUMNS.map((each) => {
+    const { column, label: name } = each;
+    const having = items.filter(({ tools }) =>
+      columnsWith(tools).includes(each),
+    );
     const counts = SETTINGS.toReversed()
       .filter(({ value }) => value !== "off")
       .map(({ value, label }) => {
-        const many = items.filter(
+        const many = having.filter(
           ({ id }) => (permissions.columns.get(id) ?? OFF)[column] === value,
         ).length;
         return many > 0 && `${many} ${label}`;

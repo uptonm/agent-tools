@@ -21,7 +21,7 @@ import { GROUPS } from "../../../services/groups";
 import { ServiceTile } from "../../../services/service-tile";
 import { customIn, isOff } from "./differences";
 import styles from "./permission-rows.module.css";
-import { COLUMNS, SETTINGS, turnOff } from "./permission-words";
+import { COLUMNS, columnsWith, SETTINGS, turnOff } from "./permission-words";
 
 export interface ToolItem {
   readonly name: string;
@@ -168,6 +168,7 @@ export function PermissionRow({
   const columns = permissions.columns.get(id) ?? OFF;
   const { custom, stillOn } = customIn(item, permissions);
   const others = custom.length - stillOn.length;
+  const shown = columnsWith(tools);
   const about = [...(whyNew ? [whyNew] : []), ...notes].join(". ");
   const arrow = {
     className: `ls-reset ${styles.arrow}`,
@@ -200,13 +201,18 @@ export function PermissionRow({
           )}
         </div>
         <div className={styles.switches}>
-          {COLUMNS.map(({ column, label: name }) => (
-            <div key={column} className={`${styles.switch} ${styles[column]}`}>
-              {controls.switchFor({
-                place: { part: id, column },
-                label: `${name} of ${label}`,
-                chosen: columns[column],
-              })}
+          {/* One without a switch keeps its place, so the others stay below their name. */}
+          {COLUMNS.map((each) => (
+            <div
+              key={each.column}
+              className={`${styles.switch} ${styles[each.column]}`}
+            >
+              {shown.includes(each) &&
+                controls.switchFor({
+                  place: { part: id, column: each.column },
+                  label: `${each.label} of ${label}`,
+                  chosen: columns[each.column],
+                })}
             </div>
           ))}
         </div>

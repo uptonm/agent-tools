@@ -14,6 +14,13 @@ export const COLUMNS: { column: Column; label: string }[] = [
   { column: "writes", label: "Writes" },
 ];
 
+/**
+ * The columns that have a tool. The others have nothing to set, so no page
+ * shows them and no form sends them. With its first tool, one starts off.
+ */
+export const columnsWith = (tools: readonly { readonly column: Column }[]) =>
+  COLUMNS.filter(({ column }) => tools.some((tool) => tool.column === column));
+
 /** What a form calls it: "reads:github", or "tool:github_merge_pr". */
 export const fieldOf = (place: Place) =>
   "tool" in place ? `tool:${place.tool}` : `${place.column}:${place.part}`;

@@ -242,13 +242,13 @@ export interface NewDecision {
   readonly about: string;
   /**
    * For the notification. `Notice` says what each part is, such as `from` for
-   * the agent's name. The title starts with what it is: "Suggestion: Backups".
+   * the agent's name. The title starts with what it is: "Approval: Backups".
    * It also stands on the page when that can't show the decision, or when it's
    * over, and has no word of an agent in it.
    *
    * All of it is on the lock screen, where anybody can read it. That's fine for
    * the name of a spec. A kind whose names can be private, such as those of
-   * notes or rules, leaves the name out: "Suggestion: a note". `Shown.title`
+   * notes or rules, leaves the name out: "Approval: a note". `Shown.title`
    * can have it, because only the page shows that.
    */
   readonly notice: Pick<Notice, "title" | "from" | "text" | "isMessage">;

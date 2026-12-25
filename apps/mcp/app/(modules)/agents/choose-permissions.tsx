@@ -16,7 +16,7 @@ import {
   PermissionRow,
   PermissionRows,
 } from "./permission-rows";
-import { fieldOf, labelOf, SETTINGS } from "./permission-words";
+import { columnsWith, fieldOf, labelOf, SETTINGS } from "./permission-words";
 
 const OPTIONS = SETTINGS.map(({ value, label }) => ({ value, label }));
 
@@ -116,7 +116,7 @@ export const PermissionInputs = ({
   chosen: Chosen;
 }) =>
   items.flatMap(({ id, tools }) => [
-    ...(["reads", "writes"] as const).map((column) => {
+    ...columnsWith(tools).map(({ column }) => {
       const field = fieldOf({ part: id, column });
       const setting = now.columns.get(id)?.[column] ?? "off";
       return <input key={field} type="hidden" name={field} value={setting} />;

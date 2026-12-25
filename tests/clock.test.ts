@@ -1177,6 +1177,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "tidy-decisions",
     "tidy-suggestions",
     "tidy-messages",
+    "look-at-repos",
     "decisions",
     "quiet-tasks",
   ]);
@@ -1188,6 +1189,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "tidy-machine-requests",
     "tidy-decisions",
     "tidy-suggestions",
+    "tidy-messages",
   ]);
   const lines = spyOn(console, "log").mockImplementation(() => {});
   try {
@@ -1199,6 +1201,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "select name from jobs where ran_at is not null and failed_at is null and held_until is null order by name",
   );
   expect(rows.map(({ name }) => name)).toEqual([
+    "look-at-repos",
     "renew-sign-ins",
     "tidy-decisions",
     "tidy-machine-requests",

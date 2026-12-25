@@ -32,6 +32,7 @@ apps/mcp           the hosted app, on Next.js. may-import.json says which folder
   messages/        what agents ask the owner to do or to answer, and what came of it
   notify/          notifications on the owner's devices
   public/logos/    one file for each service
+  repo-texts/      Specs: a copy of the Markdown files in docs/specs of every repo, what the owner approved of them, and saving a change after their yes. for-agents.ts says what an agent gets
   server/          what the app needs to run at all. settings.ts is the only file that reads the environment
   services/        how the site shows a service: its logo, and whether it's cloud or local
   suggestions/     what agents want to change in a text, until the owner has answered
