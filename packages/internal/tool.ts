@@ -112,6 +112,7 @@ export interface ToolSummary {
 export interface ApiToolAccess {
   readonly group: string;
   readonly since: number;
+  readonly mostIs?: "ask";
 }
 
 /** What the apps see: input arrives unchecked and `run` validates it. */

@@ -15,14 +15,25 @@ const folder = join(import.meta.dir, "..", "packages", service, "api");
 const { config }: { config: ApiConfig } = await import(
   join(folder, "config.ts")
 );
-const address = new URL(config.url);
-if (address.protocol !== "https:" || address.username || address.password) {
-  throw new Error("An API description needs a public HTTPS address.");
-}
-const response = await fetch(address, { signal: AbortSignal.timeout(30_000) });
-if (!response.ok)
-  throw new Error(`The description returned ${response.status}.`);
-const source = await response.text();
+const addresses = (config.urls ?? [config.url]).map((url) => {
+  const address = new URL(url);
+  if (address.protocol !== "https:" || address.username || address.password) {
+    throw new Error("An API description needs a public HTTPS address.");
+  }
+  return address;
+});
+const sources = await Promise.all(
+  addresses.map(async (address) => {
+    const response = await fetch(address, {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok)
+      throw new Error(`The description returned ${response.status}.`);
+    return response.text();
+  }),
+);
+const source = sources.length === 1 ? sources[0] : sources;
+if (!source) throw new Error("An API description is missing.");
 
 const file = (name: string) => Bun.file(join(folder, `${name}.json`));
 const savedCalls = (await file("calls").exists())
