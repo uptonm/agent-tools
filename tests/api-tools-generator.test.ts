@@ -25,6 +25,10 @@ test("one line per call, with the documented inputs, classifications, rights and
     title: "Get a thing",
     leavesOut: ["anotherValue", "privateValue", "thirdValue"],
   });
+  expect(withName("send_draft")?.title).toBe(
+    "Send the specified, existing draft to the recipients",
+  );
+  expect(withName("issue_batch_create")?.title).toBe("Create issue batch");
   expect(withName("change_thing")).toMatchObject({
     effect: "destructive",
     careful: "Changes test data",

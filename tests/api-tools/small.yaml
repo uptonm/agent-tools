@@ -77,6 +77,22 @@ paths:
       deprecated: true
       responses:
         "200": { description: Fine }
+  /drafts/{id}/send:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      operationId: sendDraft
+      summary: Sends the specified, existing draft to the recipients. Extra text is left out.
+      responses:
+        "200": { description: Sent }
+  /issues/batch:
+    post:
+      operationId: issueBatchCreate
+      responses:
+        "200": { description: Created }
 components:
   schemas:
     Thing:

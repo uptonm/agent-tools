@@ -45,10 +45,25 @@ export const postRead = ({ method, path }: ApiRoute, title: string): boolean =>
   reads.has(wordsOf(title)[0] ?? "") &&
   reads.has(staticParts(path).at(-1)?.toLowerCase() ?? "");
 
+const namedVerbs = set(
+  "create add delete remove update get list set send search fetch",
+);
+
+/** A name such as `issueBatchCreate` is "Create issue batch". */
+function fromName(id: string): string {
+  const words = wordsOf(id);
+  const last = words.at(-1);
+  const ordered =
+    last && namedVerbs.has(last) && !namedVerbs.has(words[0] ?? "")
+      ? [last, ...words.slice(0, -1)]
+      : words;
+  return ordered.join(" ");
+}
+
 function titleOf({ summary, id }: Operation): string {
-  const firstLine = summary.trim() || wordsOf(id).join(" ");
+  const firstLine = summary.trim().split(".")[0]?.trim() || fromName(id);
   const sentence = firstLine.replace(
-    /^(gets|lists|shows|creates|updates|deletes|returns)\b/i,
+    /^(gets|sends|lists|shows|creates|updates|deletes|returns)\b/i,
     (verb) => (verb.toLowerCase() === "returns" ? "Get" : verb.slice(0, -1)),
   );
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
