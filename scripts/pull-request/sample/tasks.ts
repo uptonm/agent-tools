@@ -1,3 +1,4 @@
+import { versionOf } from "../../../apps/mcp/queue/text";
 import { OWNER } from "../../../tests/fake-clerk";
 import {
   ASSISTANT,
@@ -8,7 +9,7 @@ import {
   type Place,
   seenAsBefore,
 } from "./data";
-import { addRuns } from "./runs";
+import { addRuns, type Started } from "./runs";
 
 /**
  * What the Tasks page shows: a plan that the owner picked for the queue, with
@@ -43,9 +44,10 @@ const ISSUES = [
 
 /** These have a run already, so they aren't in the plan that waits to start. */
 const STARTED = [
-  "Load smaller pictures on phones",
-  "Give the search its own page",
-  "Test pull requests on two versions of Node",
+  { title: "Load smaller pictures on phones", state: "In Progress" },
+  // Its merge was taken back, so it's in line again.
+  { title: "Give the search its own page", state: "Todo" },
+  { title: "Test pull requests on two versions of Node", state: "In Progress" },
 ];
 
 /** Adds the plan, as if the owner had picked it and an agent had cut its issues. */
@@ -99,15 +101,17 @@ export async function addTasks(place: Place) {
   await call("linear_link_issues", {
     ...{ issue: names[0], relation: "blocks", relatedIssue: names.at(-1) },
   });
-  const started: { id: string; name: string }[] = [];
-  for (const title of STARTED) {
+  const started: Started[] = [];
+  for (const { title, state } of STARTED) {
+    const description = "Done when it works on a phone too.";
     const heard = await call("linear_create_issue", {
-      ...{ title, team: "ENG", project: "Launch", state: "In Progress" },
+      ...{ title, description, state, team: "ENG", project: "Launch" },
     });
     const [, issue] = heard.match(/"id": ?"([^"]+)"/) ?? [];
     const [, name] = heard.match(/"identifier": ?"([A-Z]+-\d+)"/) ?? [];
     if (!issue || !name) throw new Error(`${title} wasn't made: ${heard}`);
-    started.push({ id: issue, name });
+    const version = versionOf({ id: issue, title, description, plan: LAUNCH });
+    started.push({ id: issue, name, version });
   }
   await addRuns(place, LAUNCH, started);
   // The agent asks the owner to start the plan. That waits in Approvals.

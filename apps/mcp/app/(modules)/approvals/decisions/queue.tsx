@@ -1,3 +1,5 @@
+import { TextLink } from "@agent-tools/design-kit";
+import { repoOf } from "../../../../queue/github";
 import type {
   PausedPlan,
   PlanToStart,
@@ -6,6 +8,16 @@ import type {
 } from "../../../../queue/kinds";
 import { Address, Name, Untrusted } from "../../../untrusted";
 import request from "../request.module.css";
+
+/** Where the owner goes to look at a pull request, or to merge it. A worker named it, so it's only a link when it leads to one on GitHub. */
+const PullRequest = ({ url }: { url: string }) =>
+  repoOf(url) === undefined ? (
+    <Address text={url} />
+  ) : (
+    <TextLink href={url} external>
+      {url.replace("https://", "")}
+    </TextLink>
+  );
 
 const count = (number: number, one: string) =>
   `${number} ${one}${number === 1 ? "" : "s"}`;
@@ -109,7 +121,7 @@ export function PausedDetails({ details }: { details: PausedPlan }) {
   return (
     <div className={request.action}>
       <span>
-        {task}: <Address text={pullRequest} />
+        {task}: <PullRequest url={pullRequest} />
       </span>
       <p className={request.note}>
         The checks on the main branch failed after the queue merged this pull
@@ -126,7 +138,7 @@ export function MergeDetails({ details }: { details: ToMerge }) {
   return (
     <div className={request.action}>
       <span>
-        {task}: <Address text={pullRequest} />
+        {task}: <PullRequest url={pullRequest} />
       </span>
       {added === undefined ? (
         <p className={request.note}>

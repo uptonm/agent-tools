@@ -370,6 +370,41 @@ test("a run that needs the owner shows what each worker said, in boxes", async (
   expect(asks.text).not.toContain("|Approve|");
 });
 
+test("a merge that's the owner's leads to its pull request, and only to one on GitHub", async () => {
+  const pullRequest = "https://github.com/acme/web/pull/42";
+  const theirs = await seeQueue(
+    "merge-yourself",
+    { task: "ENG-12", pullRequest, added: "Paint the fence too." },
+    "no",
+  );
+  expect(theirs.html).toMatch(
+    /<a [^>]*href="https:\/\/github\.com\/acme\/web\/pull\/42"/,
+  );
+  expect(theirs.html).toMatch(/class="untrusted"[^>]*>Paint the fence too\./);
+  expect(theirs.text).toContain("|Don't merge it|");
+  expect(theirs.text).not.toContain("|Approve|");
+  const paused = await seeQueue(
+    "plan-paused",
+    { task: "ENG-12", pullRequest, why: "taken back" },
+    "yes",
+  );
+  expect(paused.html).toContain(`href="${pullRequest}"`);
+  expect(paused.text).toContain("|Go on|");
+  // The queue takes no such address in the first place.
+  for (const other of [
+    "https://github.com.example/acme/web/pull/42",
+    "javascript:alert(1)",
+  ]) {
+    const { html, text } = await seeQueue(
+      "merge-yourself",
+      { task: "ENG-12", pullRequest: other },
+      "no",
+    );
+    expect(text).toContain(other);
+    expect(html).not.toContain(`href="${other}`);
+  }
+});
+
 test("without a decision, the page is as it was", async () => {
   const text = await see();
   expect(text).toContain("Nothing is waiting for you.");

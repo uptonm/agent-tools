@@ -12,11 +12,21 @@ import { ago, insert, type Place } from "./data";
 /** An invented commit. */
 const COMMIT = "4be1d0c27f6a95e83b21c04d7a9f5e6832d1b0ca";
 
+/** An issue that the owner said yes to, and that has had a run. */
+export interface Started {
+  /** Linear's ID, and its name. */
+  id: string;
+  name: string;
+  /** Which text the yes is for. */
+  version: string;
+}
+
 interface Run {
   id: string;
   /** Linear's ID, and its name. */
   issueId: string;
   task: string;
+  version: string;
   state: string;
   asked: string;
   [column: string]: unknown;
@@ -30,7 +40,7 @@ interface Run {
 export async function addRuns(
   place: Place,
   plan: string,
-  issues: readonly { id: string; name: string }[],
+  issues: readonly Started[],
 ) {
   const { database, stack } = place;
   const { rows } = await database.query(
@@ -50,7 +60,7 @@ export async function addRuns(
       {
         ...{ user_id: OWNER, plan, attempt: 1, model: "opus" },
         ...{ id, issue_id: issueId, reads: reads as string | undefined },
-        ...{ version: "1", worker_run: randomUUID() },
+        worker_run: randomUUID(),
         encrypted_text: sealed("text", run.task),
         encrypted_question: sealed("question", question),
         encrypted_report: sealed("report", report),
@@ -75,9 +85,17 @@ export async function addRuns(
 
   const [pictures, search, checks] = issues;
   if (!pictures || !search || !checks) throw new Error("Three issues, please.");
-  const about = ({ id: issueId, name: task }: typeof pictures) => ({
-    ...{ id: randomUUID(), issueId, task },
+  const about = ({ id: issueId, name: task, version }: Started) => ({
+    ...{ id: randomUUID(), issueId, task, version },
   });
+  await insert(
+    place,
+    "tasks",
+    issues.map(({ id, version }) => ({
+      ...{ user_id: OWNER, issue_id: id, version, plan },
+      approved_at: ago("6 hours"),
+    })),
+  );
   const pull = (number: number) => `https://github.com/acme/web/pull/${number}`;
 
   const read = about(pictures);
