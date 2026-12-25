@@ -1,0 +1,117 @@
+import { randomUUID } from "node:crypto";
+import { seal } from "@agent-tools/internal";
+import {
+  MERGE_YOURSELF,
+  PLAN_PAUSED,
+  READ_TWICE,
+} from "../../../apps/mcp/queue/runs";
+import { stamp } from "../../../apps/mcp/queue/text";
+import { OWNER } from "../../../tests/fake-clerk";
+import { ago, insert, type Place } from "./data";
+
+/** An invented commit. */
+const COMMIT = "4be1d0c27f6a95e83b21c04d7a9f5e6832d1b0ca";
+
+interface Run {
+  id: string;
+  /** Linear's ID, and its name. */
+  issueId: string;
+  task: string;
+  state: string;
+  asked: string;
+  [column: string]: unknown;
+}
+
+/**
+ * What the queue asks the owner on the way to a merge: a pull request that two
+ * readers didn't find right, a plan that's paused after a merge, and a merge
+ * that's theirs. No runner has ever seen these runs, so they're only rows.
+ */
+export async function addRuns(
+  place: Place,
+  plan: string,
+  issues: readonly { id: string; name: string }[],
+) {
+  const { database, stack } = place;
+  const { rows } = await database.query(
+    "select 1 from information_schema.columns where table_schema = 'public' and table_name = 'runs' and column_name = 'reads'",
+  );
+  // A version from before the second reader has none of these questions.
+  if (rows.length === 0) return;
+  const key = Buffer.from(stack.env.KEY_ENCRYPTION_KEY, "base64");
+
+  const add = async ({ asked, question, report, ...run }: Run) => {
+    const sealed = (what: string, words: unknown) =>
+      typeof words === "string"
+        ? seal(key, `${OWNER}/run/${run.id}/${what}`, words)
+        : null;
+    const { issueId, id, reads, ...rest } = run;
+    await insert(place, "runs", [
+      {
+        ...{ user_id: OWNER, plan, attempt: 1, model: "opus" },
+        ...{ id, issue_id: issueId, reads: reads as string | undefined },
+        ...{ version: "1", worker_run: randomUUID() },
+        encrypted_text: sealed("text", run.task),
+        encrypted_question: sealed("question", question),
+        encrypted_report: sealed("report", report),
+        ...{ created_at: ago(asked), started_at: ago(asked) },
+        ...(rest as Record<string, string>),
+      },
+    ]);
+  };
+
+  /** Puts one of them in front of the owner. */
+  const ask = async (kind: string, about: string, title: string) => {
+    const id = randomUUID();
+    const label = `${OWNER}/decision/${id}/${kind}/${about}/title`;
+    await insert(place, "decisions", [
+      {
+        ...{ id, user_id: OWNER, kind, about, status: "waiting" },
+        encrypted_title: seal(key, label, title),
+        ...{ created_at: ago("5 minutes"), changed_at: ago("5 minutes") },
+      },
+    ]);
+  };
+
+  const [pictures, search, checks] = issues;
+  if (!pictures || !search || !checks) throw new Error("Three issues, please.");
+  const about = ({ id: issueId, name: task }: typeof pictures) => ({
+    ...{ id: randomUUID(), issueId, task },
+  });
+  const pull = (number: number) => `https://github.com/acme/web/pull/${number}`;
+
+  const read = about(pictures);
+  const wrongs = [
+    "The start page still loads the big pictures on phones: `srcset` is only set for the first one.",
+    "All of them have a `srcset` now, but two pictures lost their description for screen readers.",
+  ];
+  await add({
+    ...{ ...read, state: "asks", asked: "3 hours", pull_request: pull(41) },
+    question: wrongs.join("\n\n"),
+  });
+  for (const [index, report] of wrongs.entries()) {
+    await add({
+      ...{ ...about(pictures), state: "failed", reads: read.id, report },
+      ...{ model: "sonnet", commit: COMMIT, pull_request: pull(41) },
+      asked: `${2 - index} hours`,
+      ended_at: ago(`${110 - index * 60} minutes`),
+    });
+  }
+  await ask(READ_TWICE, read.id, `${read.task} was read twice`);
+
+  const merged = about(search);
+  await add({
+    ...{ ...merged, state: "failed", asked: "5 hours", commit: COMMIT },
+    ...{ pull_request: pull(38), stops: "taken back" },
+    ended_at: ago("30 minutes"),
+  });
+  await ask(PLAN_PAUSED, merged.id, `${merged.task}: the checks failed`);
+
+  const theirs = about(checks);
+  await add({
+    ...{ ...theirs, state: "merging", asked: "50 minutes", commit: COMMIT },
+    pull_request: pull(42),
+    ...{ last_words: stamp(MERGE_YOURSELF, COMMIT), heard_at: ago("1 minute") },
+  });
+  await ask(MERGE_YOURSELF, theirs.id, `${theirs.task}: yours to merge`);
+}
