@@ -6,15 +6,15 @@ So a tool is worth it when it takes away a reason to come to him. This page star
 
 ## Why work came to him, and what takes that away
 
-| He was needed to                          | What takes that away                                                                                                                          | When                     |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Look at the live site after an update     | A test account of its own, with made-up data and nothing connected. Workers click through the real site themselves. His phone still needs him | He said yes, being built |
-| Say again what he decided before          | Rules and skills in every worker's text, then memory                                                                                          | On the list              |
-| Say that something doesn't look like ours | The design kit as a skill, and a picture check before a pull request                                                                          | With rules and skills    |
-| Fill in forms and start plans             | One press                                                                                                                                     | Being built              |
-| Find problems himself                     | Runs: security triage first, then broken builds                                                                                               | On the list              |
-| Sign in somewhere, make a key             | Mostly stays his                                                                                                                              |                          |
-| Decide what gets built, and what it costs | Stays his                                                                                                                                     |                          |
+| He was needed to                          | What takes that away                                                                                                                          | When                         |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Look at the live site after an update     | A test account of its own, with made-up data and nothing connected. Workers click through the real site themselves. His phone still needs him | He said yes, the way is open |
+| Say again what he decided before          | Rules and skills in every worker's text, then memory                                                                                          | On the list                  |
+| Say that something doesn't look like ours | The design kit as a skill, and a picture check before a pull request                                                                          | With rules and skills        |
+| Fill in forms and start plans             | One press                                                                                                                                     | Being built                  |
+| Find problems himself                     | Runs: security triage first, then broken builds                                                                                               | On the list                  |
+| Sign in somewhere, make a key             | Mostly stays his                                                                                                                              |                              |
+| Decide what gets built, and what it costs | Stays his                                                                                                                                     |                              |
 
 ## What a worker has today
 
