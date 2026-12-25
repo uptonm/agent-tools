@@ -108,7 +108,7 @@ const WHY: Record<PausedPlan["why"], string> = {
   "not run again":
     "The queue couldn't run them again, so nothing was taken back.",
   "only yours":
-    "They failed twice. This pull request changes files in .github, or more files than GitHub lists, so the queue doesn't take it back either. Only you can, on GitHub.",
+    "They failed twice. This pull request changes files in .github, or GitHub doesn't list every file that it changes, so the queue doesn't take it back either. Only you can, on GitHub.",
   "no revert":
     "They failed twice, and GitHub couldn't make the revert, mostly because of a conflict. Nothing was taken back.",
   "not known":
@@ -143,9 +143,9 @@ export function MergeDetails({ details }: { details: ToMerge }) {
       {added === undefined ? (
         <p className={request.note}>
           This pull request changes files in .github, which decide what the
-          repo's checks do and how it deploys, or it changes more files than
-          GitHub lists. A second reader found it fine and its checks passed, but
-          the queue never merges that by itself. If it's right, merge it on
+          repo's checks do and how it deploys, or GitHub doesn't list every file
+          that it changes. A second reader found it fine and its checks passed,
+          but the queue never merges that by itself. If it's right, merge it on
           GitHub, and the task goes on from there.
         </p>
       ) : (

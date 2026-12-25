@@ -94,7 +94,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **No checks yet isn't a repo without checks.** Only in a repo that has no active workflow, the reader's word is enough. In a repo that has checks, a pull request that shows none isn't merged.
 - **The queue never merges what touches the workflows or the rest of `.github`.** That decides over a repo's checks and its deploy, and a reader is a model that can be talked into it. It counts as a folder, a file or a link, in any spelling, and as the old name of a file that was moved. Approvals asks you, with the link. Your yes is that you merge it on GitHub yourself: no button of ours merges it. After that the run goes on like any other merged one, the main branch's checks included. After your no the run ends, and the task only starts again with a new yes.
 - **The queue never merges a task that a worker added.** It started without your yes to its text, which was decided when a person still merged. Approvals asks you the same way, with the task's text and the link, because you see both for the first time there. Who added a task is kept with its run, since the yes can be gone or replaced by then.
-- **The list of files is the one of the commit that gets merged.** GitHub is asked what that commit changes against the main branch, by the commit's own name, so no push can change what it's the list of. GitHub lists 300 files at most and doesn't say when there are more, so 300 or more count as touched.
+- **The list of files is the one of the commit that gets merged.** GitHub is asked what that commit changes against the main branch, by the commit's own name, so no push can change what it's the list of. GitHub lists 300 files at most and doesn't say when there are more, so 300 or more count as touched. So does a list that may miss a file: when the main branch got a merge commit, or more than 100 commits, that the pull request's branch doesn't have. A branch that has them again is fine.
 - **Pause and the plan's own pause are asked once more right before the merge.**
 - **When a run has waited for its merge for an hour, you're told once, with the reason:** its pull request has no checks, or GitHub doesn't let the App merge it, mostly because of a rule of the repo. That's no failed try, and it's merged once GitHub lets it through. You're not told when it waits for Pause, for another merge in that repo, for checks that still run, or for your own merge: those you know of. The reason is in our words, and never in GitHub's.
 
@@ -111,6 +111,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
 - **What became of a merge is noted before Linear hears of it,** and stays with the run. A look that breaks off there goes on from that note.
 - **Either way the plan pauses, with one request in Approvals.** It says which pull request it was and what became of it. Until you say "Go on", nothing of that plan starts and nothing of it is merged. Workers that run go on. That's asked right before each start and each merge, like Pause. Your own Pause holds merges too.
 - **Merged by somebody else is done.** Closed without a merge is a failed try. While GitHub can't say, it waits.
+- **Taking a project out ends a run at the latest when its worker reports.** Until then, that worker goes on. After it, nothing of that run is read or merged, also when you pick the project again.
 - **Stop on a reader is Stop for its task.** When a run is over, its reader is stopped at the next look.
 
 ## What an agent can do
@@ -160,6 +161,8 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - When none of the 5 commits before the merge has any checks, nothing is taken back. Approvals says so.
   - `.github` isn't all that decides over the checks and the deploy. A build script, `package.json` or a `vercel.json` do too, and the queue merges a change to those when the reader found it fine.
   - A task that a worker added is only read by you when its pull request is ready. Until then its worker works on it.
+  - While GitHub can't be read at all for a run that was merged, such as after the App was taken off that repo, it stays there and holds every other merge in that repo. Nobody tells you.
+  - When a worker adds a task whose text has the queue's own line between a task and its instructions, you and the reader only see what's before that line. It would have to guess the task's name for that. The pull request shows everything.
   - Tasks shows no mark on a plan that's paused after a merge. The request is in Approvals.
 - **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
 - **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.

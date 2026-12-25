@@ -20,6 +20,7 @@ import {
   placeOf,
   type Run,
   type RunChange,
+  type RunState,
   readSettings,
   removeRun,
   saveSettings,
@@ -279,6 +280,9 @@ async function fill(userId: string, now: Date): Promise<void> {
   }));
 }
 
+/** What a reader can be while it isn't over. */
+const WITH_A_READER: readonly RunState[] = ["waits", "works", "asks"];
+
 /** One look for one owner. What goes wrong with one run doesn't stop the others. */
 export async function look(userId: string, now: Date): Promise<void> {
   const { projects } = await readSettings(userId);
@@ -288,8 +292,10 @@ export async function look(userId: string, now: Date): Promise<void> {
     try {
       const repo = projects.find(({ id }) => id === listed.plan)?.repo;
       const author = listed.reads && (await findRun(userId, listed.reads));
-      if (author && author.state !== "read") {
+      const isReading = WITH_A_READER.includes(listed.state);
+      if (author && (author.state !== "read" || !isReading)) {
         // Its author doesn't wait for it any more, so it has nothing to say.
+        // Or the version before this one took its "fine" for a task's own, and nothing of a reader's is ever merged.
         if (listed.workerRun) await workersOf(userId).stop(listed.workerRun);
         await end(listed, "stopped", now, {}, OPEN);
         continue;

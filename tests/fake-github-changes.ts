@@ -176,6 +176,14 @@ const LOOKS: Look[] = [
       // GitHub lists 300 files, and doesn't say that there are more.
       const listed = data.changed[head]?.slice(0, 300);
       if (listed) return json({ ahead_by: 1, files: listed });
+      // The other way round: what the main branch has and that commit doesn't. It lists 100 of them.
+      if (data.changed[base]) {
+        const { since } = data.main;
+        const commits = since.slice(0, 100).map((parents) => ({
+          parents: Array.from({ length: parents }, () => ({ sha: SHA("a") })),
+        }));
+        return json({ total_commits: since.length, commits });
+      }
       const found = Object.entries(branches).find(
         ([name, { sha }]) => name === head || sha === head,
       );

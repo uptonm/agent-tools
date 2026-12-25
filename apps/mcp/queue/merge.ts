@@ -12,6 +12,7 @@ import { NotSure, ToolError } from "@agent-tools/internal";
 import { readPause } from "../db/pause";
 import {
   addRun,
+  approvals,
   changeRun,
   listRuns,
   modelsOut,
@@ -135,6 +136,12 @@ export async function lookAtRead(
   now: Date,
 ): Promise<NewRun | undefined> {
   const { userId, pullRequest } = run;
+  const { projects } = await readSettings(userId);
+  // Its plan was taken out while its worker was still on it. Nothing of such a plan is read or merged.
+  if (!projects.some(({ id }) => id === run.plan)) {
+    await end(run, "stopped", now);
+    return undefined;
+  }
   if (!pullRequest) return undefined;
   const hub = await hubOf(userId, pullRequest);
   const pull = await readPull(hub.client, hub);
@@ -193,6 +200,19 @@ const decidesChecks = (path: string) =>
   path.toLowerCase().split("/").includes(".github");
 
 /**
+ * A run that the version before this one started has no note of the worker that
+ * added its task. The task's yes still says it then.
+ */
+async function withWhoAddedIt(run: Run): Promise<Run> {
+  if (run.addedBy) return run;
+  const yes = (await approvals(run.userId)).get(run.issueId);
+  const addedBy = yes?.addedByRunId;
+  if (!addedBy) return run;
+  await changeRun(run, ["merging"], { addedBy });
+  return { ...run, addedBy };
+}
+
+/**
  * One request in Approvals with the link, for a pull request that the queue
  * never merges by itself: it touches `.github`, or a worker added its task
  * and the owner never read that. The owner's yes is their own merge on
@@ -222,7 +242,8 @@ async function askToMerge(run: Run): Promise<void> {
  * commit goes on like the queue's own. Returns why it isn't merged, where
  * that stays so until the owner does something.
  */
-async function merge(run: Run, now: Date): Promise<string | undefined> {
+async function merge(noted: Run, now: Date): Promise<string | undefined> {
+  const run = await withWhoAddedIt(noted);
   const { userId, pullRequest: url, commit } = run;
   if (!url || !commit) return undefined;
   const { client, repo, number } = await hubOf(userId, url);
@@ -258,7 +279,7 @@ async function merge(run: Run, now: Date): Promise<string | undefined> {
   // list for exactly this commit says what it would change on the main branch.
   const paths = run.addedBy
     ? undefined
-    : await changedPaths(client, repo, pull.main, commit);
+    : await changedPaths(client, repo, pull.mainHead, commit);
   if (!paths || paths.some(decidesChecks)) {
     await askToMerge(run);
     return undefined;
@@ -270,9 +291,9 @@ async function merge(run: Run, now: Date): Promise<string | undefined> {
   );
   // Pause once more, right before the merge: several calls to GitHub lie behind.
   if (isBusy || (await isHeld(userId, run.plan))) return undefined;
-  const noted = { state: "landing", heardAt: new Date() } as const;
-  if (!(await changeRun(run, ["merging"], noted))) return undefined;
-  const landing = { ...run, ...noted };
+  const lands = { state: "landing", heardAt: new Date() } as const;
+  if (!(await changeRun(run, ["merging"], lands))) return undefined;
+  const landing = { ...run, ...lands };
   try {
     const title = titleOf(run, number);
     const merged = await mergeCommit(changing.client, ref, commit, title);

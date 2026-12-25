@@ -105,6 +105,8 @@ export const main = {
   head: "a".repeat(40),
   /** What GitHub says to a merge instead of making it, with a 405. */
   refuses: undefined as string | undefined,
+  /** For each commit that the main branch has and a pull request's doesn't: how many parents it has. */
+  since: [1],
 };
 export const commits: Record<
   string,

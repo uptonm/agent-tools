@@ -207,7 +207,7 @@ beforeEach(async () => {
   for (const commit of [FIRST, HEAD, FOURTH, MOVED]) {
     changed[commit] = [{ filename: "gate.ts" }];
   }
-  Object.assign(main, { head: BEFORE, refuses: undefined });
+  Object.assign(main, { head: BEFORE, refuses: undefined, since: [1] });
   githubSays = undefined;
   Object.assign(revert, { makes: 7, made: 0 });
   builds.splice(steadyBuilds);
@@ -2375,6 +2375,7 @@ test.each([
   // What touches `.github` is the owner's to take back, as it was theirs to merge. So is a list that isn't all of it.
   ["only yours", () => void Object.assign(changed, { [HEAD]: [CHECKS] })],
   ["only yours", () => void Object.assign(changed, { [HEAD]: TOO_MANY })],
+  ["only yours", () => void Object.assign(main, { since: [2] })],
 ])("nothing is taken back and the plan pauses: %s", async (why, change) => {
   const { task } = await merged();
   breakMain(2);
@@ -2697,6 +2698,68 @@ test.each([
   },
 );
 
+test.each([
+  ["there's a merge commit among them", [1, 2]],
+  ["there are more of them than GitHub lists at once", Array(101).fill(1)],
+])(
+  "a list of files that may miss some counts as one that touches .github, for what the main branch has and the commit doesn't: %s",
+  async (_, since) => {
+    const { task, report, reader } = await reported();
+    main.since = since;
+    commits[HEAD] = PASSED;
+    ok(await report(REPORT, fine(reader.id)));
+    await look();
+    expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
+    expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
+  },
+);
+
+test("a run whose plan was taken out while its worker was on it ends at its report, and isn't merged when that plan is picked again", async () => {
+  const { task, report, author, reader } = await reported();
+  ok(await report(REPORT, wrong(reader.id)));
+  expect((await runOf(task)).state).toBe("works");
+  await app.set.unpick(OWNER, launch.id);
+  expect((await runOf(task)).state).toBe("works");
+  // It names no pull request, so the one from before counts.
+  ok(await report(REPORT, { run: author.id, is: "done", words: "Again." }));
+  await look();
+  expect([(await runOf(task)).state, stateOf(task)]).toEqual([
+    ...["stopped", "unstarted"],
+  ]);
+  await app.saveSettings(OWNER, { projects: [PICKED] });
+  commits[HEAD] = PASSED;
+  await look(HOUR);
+  expect(await app.readersOf(author)).toHaveLength(1);
+  expect(merges()).toEqual([]);
+});
+
+test("what the version before the second reader left behind isn't merged: a reader's own row, and a worker's task without that note", async () => {
+  const { task, reader } = await reported();
+  commits[HEAD] = PASSED;
+  const was = (state: "merging" | "read") => ({ state, commit: HEAD });
+  await app.changeRun(reader, ["works"], was("merging"));
+  await look();
+  expect(await app.findRun(OWNER, reader.id)).toMatchObject({
+    state: "stopped",
+  });
+  expect([(await runOf(task)).state, merges()]).toEqual(["read", []]);
+  // Another worker added this task, and only its yes says so.
+  await database.query(
+    "update tasks set added_by_run_id = $1 where issue_id = $2",
+    [reader.id, task.id],
+  );
+  await app.changeRun(await runOf(task), ["read"], was("merging"));
+  await look();
+  expect(await runOf(task)).toMatchObject({
+    ...{ state: "merging", addedBy: reader.id },
+  });
+  expect(merges()).toEqual([]);
+  const [asked] = await waiting(MERGE_YOURSELF);
+  expect((await decisionOf(asked?.id)).shown.details).toMatchObject({
+    added: expect.stringContaining(task.title),
+  });
+});
+
 test("after the owner's own merge the run goes on like any other merged one, and after a no nothing starts by itself", async () => {
   const fence = issue("Paint the fence");
   const { task, report, reader } = await reported();
@@ -2765,8 +2828,8 @@ test("the list of files is asked for by the commit that gets merged, so no push 
   };
   ok(await report(REPORT, fine(second.id)));
   githubSays = undefined;
-  // The list names the commit, and the main branch that it would go into.
-  expect(asked).toEqual([`main...${MOVED}`]);
+  // The list names the commit, and the main branch that it would go into. So does the question whether it's all of it.
+  expect(asked).toEqual([`${main.head}...${MOVED}`, `${MOVED}...${main.head}`]);
   expect([(await runOf(task)).state, merges()]).toEqual(["merging", []]);
   expect(await waiting(MERGE_YOURSELF)).toHaveLength(1);
 });

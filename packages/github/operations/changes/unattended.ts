@@ -174,11 +174,38 @@ const comparedSchema = z.object({
     .optional(),
 });
 
+const missingSchema = z.object({
+  total_commits: z.int(),
+  commits: z.array(z.object({ parents: z.array(z.unknown()) })),
+});
+
+/**
+ * GitHub lists what a commit changed since the one place where it left the
+ * base. After a merge commit on the base that it doesn't have, there can be
+ * two such places, and then a file that a merge would change can be missing
+ * from the list. With more commits than were read, nobody knows.
+ */
+async function hasOneStart(
+  client: GithubClient,
+  repo: Repo,
+  base: string,
+  commit: string,
+) {
+  const { total_commits: all, commits } = await client.get({
+    path: `${pathOf(repo)}/compare/${pathPart(commit)}...${pathPart(base)}?per_page=100`,
+    what: `commit ${commit} in ${nameOf(repo)}`,
+    response: missingSchema,
+  });
+  const areAll = all <= commits.length;
+  return areAll && commits.every(({ parents }) => parents.length === 1);
+}
+
 /**
  * Every path that a commit changes against a base, a renamed file's old one
- * too: what a merge of that commit into the base puts there. The list names
- * the commit, so no push can change what it's the list of. Undefined when it
- * isn't all of them: GitHub lists 300 files and doesn't say that there are more.
+ * too: what a merge of that commit into the base puts there. Both are named by
+ * their commit, so no push can change what it's the list of. Undefined when it
+ * may not be all of them: GitHub lists 300 files and doesn't say that there are
+ * more, and some may be missing after a merge commit on the base.
  */
 export async function changedPaths(
   client: GithubClient,
@@ -192,6 +219,7 @@ export async function changedPaths(
     response: comparedSchema,
   });
   if (!files || files.length >= MAX_FILES) return undefined;
+  if (!(await hasOneStart(client, repo, base, commit))) return undefined;
   return files.flatMap(({ filename, previous_filename: old }) =>
     old === undefined ? [filename] : [filename, old],
   );
