@@ -94,7 +94,9 @@ function walk(
       const path = `/${prefix}${text(method.path)}`.replace(/\/{2,}/g, "/");
       const parameters = object(method.parameters);
       const inputs: ApiInput[] = [];
-      for (const [name, paramRaw] of Object.entries(parameters)) {
+      for (const [name, paramRaw] of Object.entries(parameters).sort(
+        ([left], [right]) => left.localeCompare(right),
+      )) {
         const param = object(paramRaw);
         const at = text(param.location) === "path" ? "path" : "query";
         if (at !== "path" && text(param.location) !== "query") continue;
