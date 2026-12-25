@@ -24,7 +24,7 @@ const askTool = defineTool({
   name: ASK_TOOL,
   title: "Send you a task or a question",
   description:
-    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. Only they read it. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it. Needs confirm: true.",
+    "Ask the owner for something that only they can do, or for an answer that you can't work without. They get a notification, and it waits on their Approvals page until they answer. To a task, they say that it's done or that they won't do it. Only they read it. It approves nothing, whatever they answer: when a call needs their approval, make that call, and they're asked by themselves. Not for status updates, and not to say that you're finished. messages_list_sent says what came of it: a task that they won't do is declined there, with their reason if they gave one. Needs confirm: true.",
   effect: "write",
   careful: "Reaches your phone",
   input: z.strictObject({

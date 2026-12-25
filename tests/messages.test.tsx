@@ -311,8 +311,12 @@ test("the owner can say that they won't do a task, and why", async () => {
   const { tools } = await (await connectAs(await agent.caller())).listTools();
   const about = (tool: string) =>
     tools.find(({ name }) => name === tool)?.description;
-  expect(about(ASK)).toContain("won't do it");
-  expect(about(LIST)).toContain("declined");
+  expect(about(ASK)).toContain(
+    "a task that they won't do is declined there, with their reason if they gave one",
+  );
+  expect(about(LIST)).toContain(
+    "A declined task is one that they won't do, with what they wrote if they gave a reason",
+  );
 });
 
 test("only the first press on a task counts, also when both come at once", async () => {
