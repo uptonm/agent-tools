@@ -142,6 +142,8 @@ const CantBeShown = ({ spec }: { spec: Opened }) => (
     {spec.blob === null
       ? "What you last approved is too long."
       : `It has more than ${MOST_CHARACTERS.toLocaleString("en")} characters, or it isn't text. Read it on GitHub instead.`}
+    {spec.mark === "new" &&
+      " You can only accept what you can read here, so agents don't get it."}
   </EmptyState>
 );
 
@@ -277,9 +279,10 @@ function Buttons({
     approved !== undefined &&
       repo.isArchived &&
       `${repo.name} is archived, so it can't be put back.`,
+    mark === "new" && canAccept && "Agents get it once you accept it.",
     !!mark &&
       !canAccept &&
-      "It can't be accepted here, because not all of it is shown.",
+      "It can't be accepted here, because not all of it is shown. So agents keep getting what you last approved.",
   ];
   return (
     <Decide

@@ -1,9 +1,11 @@
 import {
   type About,
   acceptCopy,
+  acceptFirstOnes,
   type FilePlace,
   type Folder,
   listAbout,
+  listFirstOnes,
   listFolders,
   readCopy,
   type Shelf,
@@ -153,6 +155,52 @@ export async function search(
     return sections.length > 0 ? [{ file, sections }] : [];
   });
   return { hits, total: files.length };
+}
+
+/** What the owner saw of one spec: where it is, and the ID of what's in it. */
+export interface Seen {
+  readonly place: string;
+  readonly blob: string;
+}
+
+/** What the owner can accept all at once in one repo. */
+export interface FirstOnes {
+  readonly seen: readonly Seen[];
+  /** How many more came with them that can't be shown, so they can't be accepted. */
+  readonly unreadable: number;
+}
+
+/**
+ * By repo: what was there when it was read for the first time, still is like
+ * that, and isn't accepted yet. What comes or changes later needs a look of
+ * its own, so nothing slips through between the others.
+ */
+export async function listFirst(shelf: Shelf): Promise<Map<number, FirstOnes>> {
+  const byRepo = Map.groupBy(
+    await listFirstOnes(shelf),
+    ({ repoId }) => repoId,
+  );
+  return new Map(
+    [...byRepo].map(([repoId, ones]) => {
+      const readable = ones.filter(({ isReadable }) => isReadable);
+      const seen = readable.map((one) => ({
+        ...{ place: placeOf(one), blob: one.blob },
+      }));
+      return [repoId, { seen, unreadable: ones.length - seen.length }];
+    }),
+  );
+}
+
+/** Accepts those that are still as the owner saw them, and returns how many that were. */
+export function acceptFirst(
+  shelf: Shelf,
+  seen: readonly Seen[],
+): Promise<number> {
+  const ones = seen.flatMap(({ place, blob }) => {
+    const at = readPlace(place, shelf.folder);
+    return at ? [{ ...at, blob }] : [];
+  });
+  return acceptFirstOnes(shelf, ones);
 }
 
 /**

@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db } from "./client";
 import { repoFolders, repoLooks, repoTexts } from "./schema/repo-texts";
 import { digestOf, openValues, sealValues } from "./sealed-values";
@@ -640,6 +649,62 @@ export async function acceptCopy(
           .where(and(isFile, eq(repoTexts.blob, blob)))
           .returning({ path: repoTexts.path });
   return accepted.length > 0;
+}
+
+/** Still as it was when its repo was read for the first time. */
+const isFirstOne = (shelf: Shelf) =>
+  and(onShelf(repoTexts, shelf), eq(repoTexts.blob, repoTexts.firstBlob));
+
+/** One that came with the first look at its repo. */
+export interface FirstOne extends FilePlace {
+  readonly blob: string;
+  /** Whether it can be shown. The owner accepts nothing that they can't read. */
+  readonly isReadable: boolean;
+}
+
+/** All that came with the first look at their repos, and still wait for the owner like that. */
+export async function listFirstOnes(shelf: Shelf): Promise<FirstOne[]> {
+  const { repoId, path, blob, encryptedText } = repoTexts;
+  const rows = await db()
+    .select({ repoId, path, blob, sealed: sql`${encryptedText} is not null` })
+    .from(repoTexts)
+    .where(and(isFirstOne(shelf), isNull(repoTexts.approvedBlob)))
+    .orderBy(repoId, path);
+  return rows.flatMap(({ blob, sealed, ...at }) =>
+    blob === null ? [] : [{ ...at, blob, isReadable: sealed === true }],
+  );
+}
+
+/** The owner accepts several of those as they saw them, by the ID of what's in each. Returns how many are like that and accepted now, also before this. */
+export async function acceptFirstOnes(
+  shelf: Shelf,
+  seen: readonly (FilePlace & { blob: string })[],
+): Promise<number> {
+  if (seen.length === 0) return 0;
+  const accepted = await db()
+    .update(repoTexts)
+    .set({ approvedBlob: repoTexts.blob })
+    .where(
+      and(
+        isFirstOne(shelf),
+        isNotNull(repoTexts.encryptedText),
+        or(
+          isNull(repoTexts.approvedBlob),
+          eq(repoTexts.approvedBlob, repoTexts.blob),
+        ),
+        or(
+          ...seen.map(({ repoId, path, blob }) =>
+            and(
+              eq(repoTexts.repoId, repoId),
+              eq(repoTexts.path, path),
+              eq(repoTexts.blob, blob),
+            ),
+          ),
+        ),
+      ),
+    )
+    .returning({ path: repoTexts.path });
+  return accepted.length;
 }
 
 /** Everybody who ever looked at such a folder. */

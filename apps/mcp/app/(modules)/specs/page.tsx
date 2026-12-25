@@ -11,13 +11,19 @@ import Form from "next/form";
 import { Suspense } from "react";
 import { requireOwner } from "../../../auth/clerk";
 import { readConnection } from "../../../db/connections";
-import { type Folder, SPECS } from "../../../db/repo-texts";
+import { type Folder, type Shelf, SPECS } from "../../../db/repo-texts";
 import { Page } from "../../../design/page";
 import { PageHeader } from "../../../design/page-header";
-import { type Listed, list, listRepos } from "../../../repo-texts/read";
+import {
+  type Listed,
+  list,
+  listFirst,
+  listRepos,
+} from "../../../repo-texts/read";
 import { specsOf } from "../../../repo-texts/specs";
 import { ago } from "../../../server/time";
 import { count, markUp } from "../../../texts/hidden";
+import { AcceptAll } from "./accept-all";
 import { pathOfSpec } from "./address";
 import { Found } from "./found";
 import { LookAgain, lookNow } from "./look-again";
@@ -84,6 +90,7 @@ async function All({ userId, asked }: { userId: string; asked: Asked }) {
         <Nothing userId={userId} repos={repos} problem={first?.problem} />
       ) : (
         <>
+          {!asked.words && <Waiting shelf={shelf} specs={own} />}
           <Search asked={asked} specs={specs} many={own.length} />
           {asked.words ? (
             <Found shelf={shelf} asked={asked.words} among={own} />
@@ -98,6 +105,30 @@ async function All({ userId, asked }: { userId: string; asked: Asked }) {
       )}
     </>
   );
+}
+
+/** For each repo with something new: accepting all of what came with it, while there's any of that. */
+async function Waiting({
+  shelf,
+  specs,
+}: {
+  shelf: Shelf;
+  specs: readonly Listed[];
+}) {
+  const first = await listFirst(shelf);
+  const repos = new Map(
+    specs
+      .filter(({ mark, repo }) => mark === "new" && repo.goneSince === null)
+      .map(({ repo }) => [repo.repoId, repo.name]),
+  );
+  return [...repos].map(([id, name]) => (
+    <div key={id} className={styles.problem}>
+      <AcceptAll
+        repo={name}
+        {...(first.get(id) ?? { seen: [], unreadable: 0 })}
+      />
+    </div>
+  ));
 }
 
 function Search({

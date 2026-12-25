@@ -100,6 +100,20 @@ It starts on Friday night, and is in the oven on Saturday at 8.
 It rests in the fridge over night. The nightly rest is what makes it good.
 `;
 
+const BEDS = `# Beds
+
+Which bed has what in it, and what comes after that.
+
+## What goes where
+
+Tomatoes stay in the bed at the wall, because it's the warmest.
+`;
+
+const POND = `# The pond
+
+It has fish, so nothing goes into the water that they don't like.
+`;
+
 const FOLDER = "docs/specs";
 
 interface Pushed {
@@ -127,6 +141,12 @@ export const SPEC_PUSHES: readonly Pushed[] = [
   {
     ...{ repo: "example/basement", by: "robin-example", hoursAgo: 74 },
     files: { [`${FOLDER}/alerts.md`]: ALERTS },
+  },
+  // A repo that was added after the others, so all of it still waits.
+  {
+    ...{ repo: "example/garden", by: "robin-example", hoursAgo: 300 },
+    isNews: true,
+    files: { [`${FOLDER}/beds.md`]: BEDS, [`${FOLDER}/pond.md`]: POND },
   },
   {
     ...{ repo: "example/basement", by: "kit-example", hoursAgo: 5 },

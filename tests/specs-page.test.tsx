@@ -80,6 +80,7 @@ async function loadApp() {
   const one = await import(`${folder}/[...place]/page`);
   const { putItBack, acceptIt } = await import(`${folder}/[...place]/actions`);
   const { pressedOf } = await import(`${folder}/[...place]/pressed`);
+  const { acceptAll } = await import(`${folder}/actions`);
   const address = await import("../apps/mcp/app/(modules)/specs/address");
   const { LookAgain } = await import(
     "../apps/mcp/app/(modules)/specs/look-again"
@@ -101,6 +102,10 @@ async function loadApp() {
       "putItBack" | "acceptIt",
       (before: object, form: FormData) => Promise<object>
     >,
+    acceptAll: acceptAll as (
+      before: object,
+      form: FormData,
+    ) => Promise<{ problem?: string }>,
     pressedOf: pressedOf as (done: unknown) => object,
     LookAgain,
     Refresh,
@@ -204,7 +209,7 @@ function formOf(html: string, button: string): FormData | undefined {
   for (const [, name = "", value = ""] of found.matchAll(
     /type="hidden" name="([^"]*)" value="([^"]*)"/g,
   )) {
-    form.set(name, value);
+    form.append(name, value);
   }
   return form;
 }
@@ -284,6 +289,114 @@ test("the first visit reads the repos, and shows every spec", async () => {
   for (const word of ["All repos", "Changed in", "out of date", "not read"]) {
     expect(text).not.toContain(word);
   }
+});
+
+/** The line on top of the list, for each repo that has one. */
+const linesIn = (html: string): string[] =>
+  read(html).match(/\d+ specs? in [^|]* for you\|[^|]*\|[^|]*\|/g) ?? [];
+
+/** Presses the only button that accepts several, on a page that was opened before. */
+async function pressAll(html: string) {
+  const form = formOf(html, "Accept all 2") ?? formOf(html, "Accept it");
+  if (!form) throw new Error("There's no such button.");
+  return app.acceptAll({}, form);
+}
+
+const inShort = async (reader: "owner" | "agent" = "owner") =>
+  (await app.list({ userId: OWNER, folder: "docs/specs" }, reader))
+    .map(({ path, mark }) => (mark ? `${path} ${mark}` : path))
+    .toSorted();
+
+test("all that came with the first look at a repo can be accepted at once", async () => {
+  repo.push({ "docs/specs/long.md": "a".repeat(200_001) });
+  const html = await listPage();
+  expect(linesIn(html)).toEqual([
+    "2 specs in octo/basement wait for you|Agents get them once you accept them. 1 more can't be shown here, so it can't be accepted.|Accept all 2|",
+  ]);
+  // Whoever makes up the form gets neither what nobody can read here, nor another version than it says.
+  for (const [path, blob] of [
+    ["docs/specs/long.md", repo.blobOf("docs/specs/long.md")],
+    [BACKUPS, repo.blobOf(PHOTOS)],
+  ]) {
+    const form = new FormData();
+    form.append("seen", `${blob} ${repo.id}/${path}`);
+    expect(await app.acceptAll({}, form)).toHaveProperty("problem");
+  }
+  expect(await inShort("agent")).toEqual([]);
+  expect(await pressAll(html)).toEqual({});
+  const accepted = [BACKUPS, PHOTOS, "docs/specs/long.md new"];
+  expect(await inShort()).toEqual(accepted);
+  expect(await inShort("agent")).toEqual([BACKUPS, PHOTOS]);
+  expect(linesIn(await listPage())).toEqual([]);
+  // A second press on the same page says the same.
+  expect(await pressAll(html)).toEqual({});
+  expect(await inShort()).toEqual(accepted);
+});
+
+test("the others can still be accepted at once after the owner looked at one", async () => {
+  const other = fake.repos.add("octo/attic", {
+    "docs/specs/boxes.md": "# Boxes\n",
+  });
+  await listPage();
+  expect(linesIn(await listPage())).toHaveLength(2);
+  expect(await press("acceptIt", await specPage())).toEqual({});
+  const lines = [
+    "1 spec in octo/basement waits for you|Agents get it once you accept it.|Accept it|",
+    "1 spec in octo/attic waits for you|Agents get it once you accept it.|Accept it|",
+  ];
+  expect(linesIn(await listPage()).toSorted()).toEqual(lines.toSorted());
+  // Only for what's in the list below it, and not above what a search found.
+  const only = await listPage({ repo: String(other.id) });
+  expect(linesIn(only)).toEqual(lines.slice(1));
+  expect(linesIn(await listPage({ q: "nightly" }))).toEqual([]);
+  expect(await pressAll(only)).toEqual({});
+  expect(await inShort("agent")).toEqual([BACKUPS, "docs/specs/boxes.md"]);
+  repo.isListed = false;
+  await later();
+  await listPage();
+  expect(linesIn(await listPage())).toEqual([]);
+});
+
+test("what changed or came later is never accepted together with others", async () => {
+  const late = "docs/specs/late.md";
+  const old = await listPage();
+  repo.push({ [BACKUPS]: SECOND, [late]: "# Late\n" });
+  await later();
+  await listPage();
+  // It isn't what the old page showed.
+  const problem =
+    "1 spec has changed since you opened this page, so it's not accepted.";
+  expect(await pressAll(old)).toEqual({ problem });
+  const now = [`${BACKUPS} new`, PHOTOS, `${late} new`].toSorted();
+  expect(await inShort()).toEqual(now);
+  // Each of them has only its own page for that.
+  expect(linesIn(await listPage())).toEqual([]);
+  expect(buttonsOn(await specPage(late))).toEqual(["Accept it"]);
+
+  // Nor when somebody makes up the form.
+  await push({
+    [PHOTOS]: "Theirs.\n",
+    "docs/specs/long.md": "a".repeat(200_001),
+  });
+  const form = new FormData();
+  for (const path of [BACKUPS, late, PHOTOS, "docs/specs/long.md"]) {
+    form.append("seen", `${repo.blobOf(path)} ${repo.id}/${path}`);
+  }
+  form.append("seen", "");
+  form.append("seen", "a b/c");
+  expect(await app.acceptAll({}, form)).toEqual({
+    problem:
+      "6 specs have changed since you opened this page, so they're not accepted.",
+  });
+  expect(await inShort("agent")).toEqual([`${PHOTOS} changed`]);
+  expect(await app.acceptAll({}, new FormData())).toEqual({});
+  // Nor one that's back to how it came, after the owner accepted something newer.
+  expect(await press("acceptIt", await specPage())).toEqual({});
+  await push({ [BACKUPS]: FIRST });
+  const back = new FormData();
+  back.append("seen", `${repo.blobOf(BACKUPS)} ${repo.id}/${BACKUPS}`);
+  expect(await app.acceptAll({}, back)).toHaveProperty("problem");
+  expect(await inShort()).toContain(`${BACKUPS} changed`);
 });
 
 test("what waits for the owner is on top, and says why", async () => {
@@ -599,6 +712,7 @@ test("only the owner opens the pages and presses the buttons", async () => {
     () => app.titleOf({ params: paramsOf(BACKUPS) }),
     () => press("putItBack", page),
     () => press("acceptIt", page),
+    () => app.acceptAll({}, new FormData()),
   ]) {
     expect(attempt()).rejects.toThrow("Not the owner.");
   }
@@ -636,6 +750,7 @@ test("a new spec can only be accepted", async () => {
   expect(read(html)).toMatch(/\|New in the repo\|It was added\|on /);
   expect(read(html)).toContain("|Author in the commit:|dana-dev|");
   expect(read(html)).toContain("You haven't approved it yet.");
+  expect(read(html)).toContain("|Agents get it once you accept it.|");
   expect(buttonsOn(html)).toEqual(["Accept it"]);
   const params = paramsOf(path);
   expect(await app.titleOf({ params })).toEqual({ title: "Spec" });
@@ -694,9 +809,14 @@ test("one that's too long can't be accepted unseen", async () => {
   expect(read(changed)).toContain("|This spec can't be shown here|");
   expect(read(changed)).toContain("It can't be compared with what you last");
   expect(buttonsOn(changed)).toEqual(["Put it back"]);
-  expect(read(changed)).toContain("because not all of it is shown.");
+  expect(read(changed)).toContain(
+    "It can't be accepted here, because not all of it is shown. So agents keep getting what you last approved.",
+  );
   const added = await specPage("docs/specs/long.md");
   expect(read(added)).toContain("|This spec can't be shown here|");
+  expect(read(added)).toContain(
+    "You can only accept what you can read here, so agents don't get it.",
+  );
   expect(buttonsOn(added)).toEqual([]);
 });
 

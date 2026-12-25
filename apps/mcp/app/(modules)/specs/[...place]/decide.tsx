@@ -1,26 +1,13 @@
 "use client";
 
 import { Button, TextLink } from "@agent-tools/design-kit";
-import { type ReactNode, useActionState, useEffect, useState } from "react";
+import { type ReactNode, useActionState, useState } from "react";
 import { ActionBar } from "../../../../design/action-bar";
 import { OneOf } from "../../../../design/one-of";
 import { SubmitButton } from "../../../../design/submit-button";
+import { useIsSettled } from "../settled";
 import { acceptIt, putItBack } from "./actions";
 import type { Pressed } from "./pressed";
-
-/** Long enough for a thumb that was already on its way. */
-const SETTLE_MS = 1_000;
-
-/** False for a moment after the page has something else on it, so that nobody accepts what they haven't seen. */
-function useIsSettled(blob: string): boolean {
-  const [settled, setSettled] = useState(blob);
-  useEffect(() => {
-    if (settled === blob) return;
-    const timer = setTimeout(() => setSettled(blob), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [settled, blob]);
-  return settled === blob;
-}
 
 /**
  * For a spec with a mark: put it back in the repo, or accept what's there. When

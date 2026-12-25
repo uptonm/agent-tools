@@ -111,12 +111,8 @@
           "name": "activity_machine_id_machines_id_fk",
           "tableFrom": "activity",
           "tableTo": "machines",
-          "columnsFrom": [
-            "machine_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["machine_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -124,12 +120,8 @@
           "name": "activity_agent_id_agents_id_fk",
           "tableFrom": "activity",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -137,12 +129,8 @@
           "name": "activity_approval_id_approvals_id_fk",
           "tableFrom": "activity",
           "tableTo": "approvals",
-          "columnsFrom": [
-            "approval_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approval_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -199,12 +187,8 @@
           "name": "agent_columns_agent_id_agents_id_fk",
           "tableFrom": "agent_columns",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -212,10 +196,7 @@
       "compositePrimaryKeys": {
         "agent_columns_agent_id_part_pk": {
           "name": "agent_columns_agent_id_part_pk",
-          "columns": [
-            "agent_id",
-            "part"
-          ]
+          "columns": ["agent_id", "part"]
         }
       },
       "uniqueConstraints": {},
@@ -252,12 +233,8 @@
           "name": "agent_levels_agent_id_agents_id_fk",
           "tableFrom": "agent_levels",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -265,10 +242,7 @@
       "compositePrimaryKeys": {
         "agent_levels_agent_id_service_pk": {
           "name": "agent_levels_agent_id_service_pk",
-          "columns": [
-            "agent_id",
-            "service"
-          ]
+          "columns": ["agent_id", "service"]
         }
       },
       "uniqueConstraints": {},
@@ -311,12 +285,8 @@
           "name": "agent_part_levels_agent_id_agents_id_fk",
           "tableFrom": "agent_part_levels",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -324,10 +294,7 @@
       "compositePrimaryKeys": {
         "agent_part_levels_agent_id_part_pk": {
           "name": "agent_part_levels_agent_id_part_pk",
-          "columns": [
-            "agent_id",
-            "part"
-          ]
+          "columns": ["agent_id", "part"]
         }
       },
       "uniqueConstraints": {},
@@ -364,12 +331,8 @@
           "name": "agent_tools_agent_id_agents_id_fk",
           "tableFrom": "agent_tools",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -377,10 +340,7 @@
       "compositePrimaryKeys": {
         "agent_tools_agent_id_tool_pk": {
           "name": "agent_tools_agent_id_tool_pk",
-          "columns": [
-            "agent_id",
-            "tool"
-          ]
+          "columns": ["agent_id", "tool"]
         }
       },
       "uniqueConstraints": {},
@@ -463,10 +423,7 @@
         "agents_user_id_client_id_unique": {
           "name": "agents_user_id_client_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "client_id"
-          ]
+          "columns": ["user_id", "client_id"]
         }
       },
       "policies": {},
@@ -545,10 +502,7 @@
       "compositePrimaryKeys": {
         "refused_agents_user_id_client_id_pk": {
           "name": "refused_agents_user_id_client_id_pk",
-          "columns": [
-            "user_id",
-            "client_id"
-          ]
+          "columns": ["user_id", "client_id"]
         }
       },
       "uniqueConstraints": {},
@@ -676,12 +630,8 @@
           "name": "approvals_agent_id_agents_id_fk",
           "tableFrom": "approvals",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -764,10 +714,7 @@
       "compositePrimaryKeys": {
         "connections_user_id_service_pk": {
           "name": "connections_user_id_service_pk",
-          "columns": [
-            "user_id",
-            "service"
-          ]
+          "columns": ["user_id", "service"]
         }
       },
       "uniqueConstraints": {},
@@ -816,11 +763,7 @@
       "compositePrimaryKeys": {
         "connector_fields_user_id_service_field_pk": {
           "name": "connector_fields_user_id_service_field_pk",
-          "columns": [
-            "user_id",
-            "service",
-            "field"
-          ]
+          "columns": ["user_id", "service", "field"]
         }
       },
       "uniqueConstraints": {},
@@ -863,10 +806,7 @@
       "compositePrimaryKeys": {
         "connector_keys_user_id_service_pk": {
           "name": "connector_keys_user_id_service_pk",
-          "columns": [
-            "user_id",
-            "service"
-          ]
+          "columns": ["user_id", "service"]
         }
       },
       "uniqueConstraints": {},
@@ -1189,12 +1129,8 @@
           "name": "home_box_setups_machine_id_machines_id_fk",
           "tableFrom": "home_box_setups",
           "tableTo": "machines",
-          "columnsFrom": [
-            "machine_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["machine_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1270,12 +1206,8 @@
           "name": "home_boxes_machine_id_machines_id_fk",
           "tableFrom": "home_boxes",
           "tableTo": "machines",
-          "columnsFrom": [
-            "machine_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["machine_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1411,16 +1343,12 @@
         "machine_requests_code_unique": {
           "name": "machine_requests_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         },
         "machine_requests_token_hash_unique": {
           "name": "machine_requests_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -1496,9 +1424,7 @@
         "machines_token_hash_unique": {
           "name": "machines_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -1746,11 +1672,7 @@
       "compositePrimaryKeys": {
         "repo_folders_user_id_folder_repo_id_pk": {
           "name": "repo_folders_user_id_folder_repo_id_pk",
-          "columns": [
-            "user_id",
-            "folder",
-            "repo_id"
-          ]
+          "columns": ["user_id", "folder", "repo_id"]
         }
       },
       "uniqueConstraints": {},
@@ -1792,10 +1714,7 @@
       "compositePrimaryKeys": {
         "repo_looks_user_id_folder_pk": {
           "name": "repo_looks_user_id_folder_pk",
-          "columns": [
-            "user_id",
-            "folder"
-          ]
+          "columns": ["user_id", "folder"]
         }
       },
       "uniqueConstraints": {},
@@ -1886,16 +1805,8 @@
           "name": "repo_texts_user_id_folder_repo_id_repo_folders_user_id_folder_repo_id_fk",
           "tableFrom": "repo_texts",
           "tableTo": "repo_folders",
-          "columnsFrom": [
-            "user_id",
-            "folder",
-            "repo_id"
-          ],
-          "columnsTo": [
-            "user_id",
-            "folder",
-            "repo_id"
-          ],
+          "columnsFrom": ["user_id", "folder", "repo_id"],
+          "columnsTo": ["user_id", "folder", "repo_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1903,12 +1814,7 @@
       "compositePrimaryKeys": {
         "repo_texts_user_id_folder_repo_id_path_pk": {
           "name": "repo_texts_user_id_folder_repo_id_path_pk",
-          "columns": [
-            "user_id",
-            "folder",
-            "repo_id",
-            "path"
-          ]
+          "columns": ["user_id", "folder", "repo_id", "path"]
         }
       },
       "uniqueConstraints": {},
@@ -2072,12 +1978,8 @@
           "name": "suggestions_agent_id_agents_id_fk",
           "tableFrom": "suggestions",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2165,12 +2067,8 @@
           "name": "made_task_id_tasks_id_fk",
           "tableFrom": "made",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2178,12 +2076,8 @@
           "name": "made_try_id_tries_id_fk",
           "tableFrom": "made",
           "tableTo": "tries",
-          "columnsFrom": [
-            "try_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["try_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2277,12 +2171,8 @@
           "name": "tasks_for_agent_id_agents_id_fk",
           "tableFrom": "tasks",
           "tableTo": "agents",
-          "columnsFrom": [
-            "for_agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["for_agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2290,12 +2180,8 @@
           "name": "tasks_added_by_agent_id_agents_id_fk",
           "tableFrom": "tasks",
           "tableTo": "agents",
-          "columnsFrom": [
-            "added_by_agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["added_by_agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2444,12 +2330,8 @@
           "name": "tries_task_id_tasks_id_fk",
           "tableFrom": "tries",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2457,12 +2339,8 @@
           "name": "tries_agent_id_agents_id_fk",
           "tableFrom": "tries",
           "tableTo": "agents",
-          "columnsFrom": [
-            "agent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["agent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2470,12 +2348,8 @@
           "name": "tries_machine_id_machines_id_fk",
           "tableFrom": "tries",
           "tableTo": "machines",
-          "columnsFrom": [
-            "machine_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["machine_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
