@@ -290,7 +290,7 @@ export async function withdrawDecisionsTo(
       and(
         eq(decisions.userId, userId),
         eq(decisions.kind, kind),
-        sql`right(${decisions.about}, ${ends.length}) = ${ends}`,
+        sql`lower(right(${decisions.about}, ${ends.length})) = ${ends.toLowerCase()}`,
         inArray(decisions.status, ["waiting", "stuck"]),
       ),
     );

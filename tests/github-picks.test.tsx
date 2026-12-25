@@ -205,6 +205,8 @@ test("switching a repo off ends the requests that would put a project into the q
     // A plan that's in the queue already, and a repo whose name only ends like that one.
     app.aboutPlan("c"),
     app.aboutPlan("d", `github.com/x${REPO}`),
+    // GitHub's names aren't case-sensitive.
+    app.aboutPlan("e", `github.com/${REPO.toUpperCase()}`),
   ];
   for (const about of abouts) {
     const notice = { title: "Plan to start", text: "One press starts it." };
@@ -218,10 +220,10 @@ test("switching a repo off ends the requests that would put a project into the q
   };
   expect(await waiting()).toEqual(abouts);
   await flip(String(widgets.id), false);
-  expect(await waiting()).toEqual(abouts.slice(1));
+  expect(await waiting()).toEqual(abouts.slice(1, 4));
   // Nor do they come back with the repo.
   await flip(String(widgets.id), true);
-  expect(await waiting()).toEqual(abouts.slice(1));
+  expect(await waiting()).toEqual(abouts.slice(1, 4));
 });
 
 test("only the owner's own sign-in switches something", async () => {
