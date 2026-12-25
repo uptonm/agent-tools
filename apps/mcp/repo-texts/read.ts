@@ -56,8 +56,9 @@ export async function listRepos(
 
 /**
  * What this reader gets of a file, if anything. An agent still gets one that
- * was changed or deleted, as the owner approved it, until they accept that. It
- * gets nothing of a repo that's gone, which the owner can still read.
+ * was changed or deleted, as the owner approved it, until they accept that. Of
+ * a repo that's gone, an agent gets nothing, and the owner what they approved a
+ * version of. The rest leaves at once: they took the repo away from the App.
  */
 function seenBy(
   reader: Reader,
@@ -69,18 +70,24 @@ function seenBy(
     ...{ title: titleOf(file), place: placeOf(file) },
     ...{ repo, mark: markOf(file) },
   };
-  if (reader === "owner") return listed;
   const { approvedBlob, approvedHeading } = file;
-  if (approvedBlob === null || repo.goneSince !== null) return undefined;
+  const isGone = repo.goneSince !== null;
+  if (approvedBlob === null && (isGone || reader === "agent")) return undefined;
+  if (reader === "owner") return listed;
+  if (isGone) return undefined;
   return {
     ...{ ...listed, blob: approvedBlob, heading: approvedHeading },
     ...{ by: null, changedIn: null },
   };
 }
 
-/** What has a mark is on top, and then the latest change. */
-const byMarkAndTime = (one: Listed, other: Listed) =>
-  Number(!one.mark) - Number(!other.mark) ||
+/** Nothing in a repo that's gone waits for the owner any more. */
+const waits = ({ mark, repo }: Listed) =>
+  mark !== undefined && repo.goneSince === null;
+
+/** What waits for the owner is on top, and then the latest change. */
+const byWaitingAndTime = (one: Listed, other: Listed) =>
+  Number(waits(other)) - Number(waits(one)) ||
   Number(other.changedAt) - Number(one.changedAt) ||
   one.title.localeCompare(other.title, "en");
 
@@ -96,7 +103,7 @@ export async function list(shelf: Shelf, reader: Reader): Promise<Listed[]> {
       const repo = repos.get(file.repoId);
       return (repo && seenBy(reader, file, repo)) ?? [];
     })
-    .toSorted(byMarkAndTime);
+    .toSorted(byWaitingAndTime);
 }
 
 export interface Opened extends Listed {

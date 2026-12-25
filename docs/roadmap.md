@@ -1,6 +1,6 @@
 # What comes next
 
-The aim, in Mike's words: "a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." [What he decided](decisions.md) has the reasons, [the specs](specs/) say how each part works, and [the structure](structure.md) says who builds what.
+The aim, in Mike's words: "a system that constantly is running workers to get through a queue of work, so it's constantly using my usage." And what that's for: "The whole goal is to give the runners on Boris as many tools as possible to reduce most need for my involvement in building things." So a part is worth it when it takes away a reason to come to him: see [what workers need](research/what-workers-need.md). [What he decided](decisions.md) has the reasons, [the specs](specs/) say how each part works, and [the structure](structure.md) says who builds what.
 
 ## How the parts fit
 
@@ -20,10 +20,10 @@ flowchart LR
   Wake == "same worker goes on" ==> T3
   Wake == "or a new one takes over" ==> Queue
   T3 -- "ended or stuck" --> Events
-  Events -- "a time or an alert adds a task" --> Queue
+  Events -- "a time or an alert starts a run, which can open tasks" --> Queue
   Identity -- "signs in as itself" --> T3
-  Memory -- "what to know" --> T3
-  Skills -- "how to do it" --> T3
+  Memory -- "what to recall" --> T3
+  Skills["Rules and skills"] -- "added to each run" --> T3
   T3 -- "hands over files" --> Artifacts
   T3 -- "pull request" --> Review[Review Gate]
   Review -- "problems" --> T3
@@ -46,6 +46,7 @@ The queue builds most of this. So the question for each part is: does the queue 
 | 2   | The thin **Queue,** and **Specs**              | Approves plans, and sees all work in one place                                                                | [tasks](specs/tasks.md), [specs](specs/specs-and-artifacts.md) |
 | 3   | A real try with T3 Code: **worked**            | Connects T3 Code on the site                                                                                  | [starting work](specs/starting-work.md)                        |
 | 4   | The first full loop: **worked** in a test repo | Starts a small, real plan. A second model reads each change, and a merge that breaks the site gets taken back | [starting work](specs/starting-work.md)                        |
+| 4b  | **Which repos** Agent Tools may reach          | Switches each repo on or off on GitHub's page. What's off can't be reached                                    | [the decision](decisions.md#december-25-2026)                  |
 | 5   | **Identity,** and a security check             | Agents on his machines stop counting as him, and T3 Code's machine is locked down                             | [CLI identities](specs/cli-identities.md)                      |
 | 6   | The queue runs without him watching            | Says yes to a plan, and only hears when something needs him. There's nothing to build for it: it takes 5      | [tasks](specs/tasks.md)                                        |
 
@@ -53,10 +54,16 @@ After 4, Mike says what's off. That may change everything below it. After 6, nob
 
 ### Through the queue
 
-What's clear without a design, what has one that Mike agreed to, and what has a date. Linear has the list and the order.
+Linear has the list and the order. First these four, one after the other, each once Mike has said yes to its spec:
+
+1. **[Rules and skills](specs/rules-and-skills.md),** which are added to the text of every run.
+2. **[Runs](specs/events.md)** on a schedule or an event. A run can open tasks. Security triage is the first one.
+3. **[Memory](specs/memory.md),** which agents store and recall.
+4. **[Artifacts](specs/specs-and-artifacts.md):** HTML and Markdown files that agents make, in the repo. Drawing Mermaid in Specs comes first.
+
+[The decisions](decisions.md#december-25-2026) say what each of them is. In between comes what's clear without a design, or what has a date:
 
 - **Saving an agent's change to a spec at once,** on Allow, with "Put it back". See [specs](specs/specs-and-artifacts.md).
-- **Google's new rules for agents,** by February 1, 2027. Mike still has to choose how, so it needs a spec first.
 - **What's on the list for January,** as far as it's clear.
 
 **An issue is ready for the queue when** its spec is agreed with Mike, it says how to tell that it's done, and one worker can finish it in one pull request.
@@ -69,20 +76,24 @@ What's clear without a design, what has one that Mike agreed to, and what has a 
 
 Not ready to be built, and the queue never starts one. An idea becomes work when Mike has talked it through, the spec says it, and he said yes. Some have a spec already. It's a plan from before the queue, and he hasn't agreed to what's left of it.
 
-- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
-- **Messages between agents, with advisors.** See [messages](specs/messages.md).
 - **Tools for agents to start a worker and write to it.**
-- **Events:** a time, an alert or a webhook makes a task.
-- **Skills, Memory and Artifacts,** thin. See [memory](specs/memory.md) and [artifacts](specs/specs-and-artifacts.md).
-- **iOS App,** to answer from the lock screen.
-- **Monorepo:** all of Mike's repos in one.
-- **Claude on Boris** as a worker of its own, without `sudo`, for what the connectors can't reach.
-- **Undo,** where the service can.
 - **Finer rules,** such as "may write, but only in this repo".
 - **Hand a secret to an agent's machine** without showing it to the agent.
 - **Let an agent make a Cloudflare service token,** whose secret Cloudflare shows only once:
   - The agent gets the token's name, its ID and the day it ends. The secret is saved encrypted. If that fails, the new token is deleted again.
   - Mike sees the secret once, on the approval's page. After that, or after 24 hours, it's deleted. It takes a new table and a change to that page.
+- **A connector for Clerk.** Its spec is being written. Clerk's key can sign in as any user, and Mike's sign-in there is what protects all approvals. So the spec has to say how no agent gets near that.
+- **A design tool on Boris,** so that agents design with our own kit: [OpenDesign](research/open-design.md), as it is and without a fork.
+- **A computer of their own for workers,** for what has no API: [computer use](research/computer-use.md), after the security check of T3 Code's machine.
+
+**Parked.** Mike talked these through and doesn't miss them. [The decisions](decisions.md#december-25-2026) say why.
+
+- **Wake:** a chat hears his answer by itself. A worker doesn't need it, because the queue writes to it.
+- **Messages between agents, with advisors.** The decision says when to look at it again.
+- **iOS App,** to answer from the lock screen.
+- **Undo,** where the service can.
+- **Monorepo:** all of Mike's repos in one.
+- **Claude on Boris** as a worker of its own. T3 Code does that.
 
 ## To decide when we get there
 

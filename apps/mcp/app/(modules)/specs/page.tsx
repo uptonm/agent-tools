@@ -256,6 +256,7 @@ async function Nothing({
       </EmptyState>
     );
   }
+  const there = repos.filter(({ goneSince }) => goneSince === null);
   return (
     <EmptyState
       icon="file"
@@ -268,7 +269,7 @@ async function Nothing({
     >
       A spec is a Markdown file in the folder {SPECS.folder} of a repo. Put one
       there, and it shows up here by itself. GitHub is connected to{" "}
-      {count(repos.length, "repo")}, and none has one.
+      {count(there.length, "repo")}, and none has one.
     </EmptyState>
   );
 }

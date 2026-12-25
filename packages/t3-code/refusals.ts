@@ -64,6 +64,16 @@ export const notUnderstood = () =>
 /** For a model that T3 Code doesn't list, or not as one that can be used. */
 export const noSuchModel = () => new Refused("invalid_input", NO_CHOICE);
 
+/**
+ * For a provider that only has the user's own entry. It's no fault of the
+ * task, so it isn't `invalid_input`: the start can wait until there is one.
+ */
+export const noEntryForWorkers = () =>
+  new Refused(
+    "upstream",
+    "T3 Code has no entry for workers next to yours for this provider, so nothing was started. Yours brings the connectors of your account there, such as Gmail. The setup guide says how to add one.",
+  );
+
 /** For a token that T3 Code doesn't take, or no longer. */
 export const signInEnded = () =>
   new Refused(

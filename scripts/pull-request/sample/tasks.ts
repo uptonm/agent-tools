@@ -97,10 +97,11 @@ export async function addTasks(place: Place) {
   // The same model as Claude's, from another provider.
   const { providers } = stack.t3Code.state;
   const models = providers[0]?.models.slice(0, 1) ?? [];
-  const other = { providerInstanceId: "cursor", displayName: "Grok Build" };
+  const other = { displayName: "Grok Build", models, constraints: [] };
   stack.t3Code.state.providers = [
     ...providers,
-    { ...other, models, constraints: [] },
+    { ...other, providerInstanceId: "cursor" },
+    { ...other, providerInstanceId: "cursor-workers" },
   ];
   await insert(place, "queue_settings", [
     {

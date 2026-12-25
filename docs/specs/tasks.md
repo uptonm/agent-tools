@@ -188,7 +188,7 @@ A second reader reads each pull request, and then the queue merges it. Nobody el
   - GitHub is asked at most once a minute, also after it didn't answer. So for the rest of such a minute, the copy of your repos says which ones the App sees, as it does after a look that worked.
   - From the no that it gets, an agent with Tasks' Reads and Writes on Allow can tell whether an open project of a name is in your Linear, and whether our GitHub App sees a repo of a name, also when Linear or GitHub are off for it.
 - **A worker hears your yes or no to its own call.** It comes with the sign-in, and for it the queue makes a key for each run, which it hands to T3 Code with the start and never in the text, so that the site knows which run asked when one agent has two.
-- Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
+- Runs that a time or an event starts, and that can open tasks: see [Events](events.md). And agents' own tools to start a worker. The queue builds those.
 - Muse and ChatGPT get no tasks from the queue.
 
 ## What was different before
