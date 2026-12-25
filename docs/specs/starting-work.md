@@ -30,7 +30,7 @@ Whatever can do these five things. Only one part of the code knows T3 Code, and 
 - **You sign in there every 30 days,** and pick how much every worker may do without asking: see [setup](../setup.md#t3-code). When the sign-in ends, work waits for the next one.
 - **You pick Auto.** A worker can then change files, run commands, push code and open pull requests without asking you. A check that comes with its model stops most of what looks dangerous, but not everything. On a lower level it would stop and ask you before commands, and Full access has no such check.
 - **A worker doesn't get the connectors of your Claude and ChatGPT accounts,** such as Gmail. T3 Code can't leave them out for a single start. So next to your own entry for Claude and for Codex stands one for workers, with them switched off. Every start goes there, and without that entry nothing starts. Your order of models stays as it is, and so do your own threads. T3 Code doesn't tell us what's switched off in an entry, so we only know it by its name. See [setup](../setup.md#entries-for-workers).
-- **That's no wall.** Our CLI on that machine still counts as you, with your Gmail too, until agents there have [a sign-in of their own](cli-identities.md).
+- **That's no wall.** Our CLI on that machine still counts as you, with your Gmail too, until you [guard it](../setup.md#a-machine-where-nothing-counts-as-you).
 - **A model without a check of its own asks at every step,** also on Auto. Claude and Codex have one.
 - **That sign-in can also read every thread and merge pull requests.** T3 Code has no smaller one. It's kept encrypted, in one place, and no agent gets it.
 - **A worker is a thread,** named after the first line of its text, with a short mark to find it again.

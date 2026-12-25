@@ -54,7 +54,7 @@ Each agent has its own setting for this: Off, Ask or Allow, under Writes for Spe
 - **While all agents are paused,** nothing is saved, and what's in line stays there.
 - **If the repo wants a pull request,** it waits in one until you merge it. It's on top of the list of specs, with its link.
 
-**From the CLI, it always waits for you,** even though the CLI counts as you. Nobody knows yet which agent is behind it. That ends when [agents on machines have sign-ins of their own](cli-identities.md).
+**From the CLI with a sign-in that counts as you, it always waits for you,** because nobody knows which agent is behind it. An agent with [a sign-in of its own](cli-identities.md) is an agent like the others here.
 
 **Saving needs Agent Tools' GitHub app to write** to the repos that have specs. Only your yes or your Allow for Specs uses that. An agent's Writes for GitHub are another row: what it commits with those shows up as changed in the repo.
 
@@ -97,7 +97,7 @@ An agent hands over something to look at, and you get a link that opens it here.
 - **An agent with Reads can open all of them,** also those of other agents. That's intended. On GitHub, so can everybody who can open the repo.
 - **On Ask, you see the whole file before it's saved,** as it's written. So it can have 20,000 characters at most, like every request. That limit only matters when you set an agent to Ask yourself.
 - **On Allow, it's saved at once.** Markdown can have 200,000 characters, as much as this site shows, and HTML 1 MB. Both are Claude's picks.
-- **From the CLI, it's saved at once too,** because the CLI counts as you. A spec waits there, because others build by it.
+- **From the CLI with a sign-in that counts as you, it's saved at once too.** A spec waits there, because others build by it.
 
 ### Versions and deleting
 

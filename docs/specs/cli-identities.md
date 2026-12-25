@@ -1,10 +1,10 @@
 # Who is using the CLI
 
-Today, whatever runs the CLI on a signed-in machine counts as you. This says how the CLI tells you from your agents later. It builds on [Agent identities and permissions](agent-identities.md), and adds no settings, presets or approvals.
+An agent that runs the CLI on one of your machines can have a sign-in of its own, so a call says whose it is. This builds on [Agent identities and permissions](agent-identities.md), and adds no settings, presets or approvals.
 
-**Not live yet.** It's step 5 in [the roadmap](../roadmap.md). Until then, every CLI counts as you, and nothing changes.
+**What was signed in before stays as it is until you change it.** Such a machine still counts as you, and so does whatever runs the CLI there without an agent's sign-in. That ends when you [guard the machine](../setup.md#a-machine-where-nothing-counts-as-you).
 
-## What's true once it exists
+## What's true
 
 - **A machine no longer counts as anyone.** It's a place that holds sign-ins: yours, one for each agent there, and Home Connection's.
 - **The sign-in decides who a call is from.** A name alone decides nothing.
@@ -17,7 +17,7 @@ Today, whatever runs the CLI on a signed-in machine counts as you. This says how
 
 | Kind | What it means | A call without a name is |
 | --- | --- | --- |
-| **Open** | A sign-in there counts as you, or an agent there can read one of yours. So whatever can read it counts as you too. Names are for Activity, and nothing holds. This is today | You |
+| **Open** | A sign-in there counts as you, or an agent there can read one of yours. So whatever can read it counts as you too. Names are for Activity, and nothing holds. Machines from before are this | You |
 | **Guarded** | No sign-in there counts as you, and no agent there can read one of yours. Yours there counts as Unnamed | Unnamed, an agent |
 | **Separate** | A sign-in there counts as you, each agent has a user or a container of its own and can't become root, and you said so | You: nobody else is under your user |
 
@@ -85,14 +85,14 @@ A machine becomes Guarded with one button on its page, after a page that says wh
 
 ## Home Connection
 
-Its sign-in on Boris is neither you nor an agent. It becomes a kind of its own: it keeps the tunnel open and runs the local tools that the site sends. It can't call a tool itself and has no settings. Its machine's page lists it.
+Its sign-in on Boris is neither you nor an agent. It's a kind of its own: it keeps the tunnel open and runs the local tools that the site sends. It can't call a tool itself and has no settings. Its machine's page lists it.
 
-Today it's an ordinary machine sign-in, which could do everything as you. That ends first, by itself: it's small, and it changes nothing that you see.
+Before, it was an ordinary machine sign-in, which could do everything as you.
 
 ## What it needs first
 
 - Nothing but [Agent identities and permissions](agent-identities.md), which is built.
-- It's step 5 in [the order](../roadmap.md), right after the first full loop. The step after it waits for it: tasks only start without a press once agents on machines have sign-ins of their own. Until it's live, whatever [Starting work](starting-work.md) starts on a machine counts as you there, and [Messages](messages.md) can't hold it back.
+- The queue only runs without you watching once T3 Code's machine is Guarded. Until then, whatever [Starting work](starting-work.md) starts there counts as you, and [Messages](messages.md) can't hold it back.
 
 ## Not decided yet
 

@@ -7,10 +7,11 @@ Every connector can read and change things. Agent Tools stands between your agen
 | Caller | How it's known | What it may do |
 | --- | --- | --- |
 | **An agent** | It signs in over MCP, and you allow it once | What its own permissions say |
-| **The CLI** | The token of a machine you signed in | Everything, as you |
+| **The CLI, with your sign-in** | The token of a machine that you count as yourself | Everything, as you |
+| **The CLI, with an agent's sign-in** | A token of its own, which you allow once. Without a name, it's Unnamed | What its own permissions say |
 
 - **You are only you when you signed in yourself.** Clerk can sign others in as you: a person for support, or an agent. Such a sign-in opens nothing here. It can't see a page, press a button, approve anything, or connect a machine or a service.
-- **The CLI is you.** Whatever runs it on a signed-in machine counts as you, an agent included. That stays so until the CLI has identities of its own: see [Later](#later-identities-for-the-cli).
+- **The CLI is whoever its sign-in says.** With one that counts as you, whatever runs it is you, an agent included. An agent on a machine can have one of its own, and a machine can have none that counts as you: see [Who is using the CLI](cli-identities.md).
 - **One agent is one app that signed in,** such as Muse, or Claude. It has one entry on the Agents page, one set of permissions and one history.
 - **Chats, threads and subagents aren't agents of their own.** They share the permissions of the app they run in. If the app says which one made a call, Activity shows it.
 - **A name proves nothing.** An agent picks its own, so its page always shows the address that got your approval next to it.
@@ -110,13 +111,3 @@ Four come with it. In all of them, a connector that isn't off has its Reads on A
 - When a connector gets a new tool, that follows its column: Reads or Writes, as you set it.
 - A disconnected agent stays out. If you let it back in, it starts over with a preset.
 - Activity keeps every call that an agent or a machine makes: who, through MCP or the CLI, which tool, and what came of it. Secrets are never in it.
-
-## Later: identities for the CLI
-
-What it should do one day, without saying how yet:
-
-- It tells you from an agent.
-- One agent on two machines is two agents, such as "Claude Code on Boris" and "Claude Code on the laptop", each with its own permissions.
-- It works by the same settings and presets as above.
-
-The hard part: an agent that runs under your user can read whatever you can read there, the CLI's token included. So telling the CLI "I'm an agent" isn't enough, because an agent could leave it out.
