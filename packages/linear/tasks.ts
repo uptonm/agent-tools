@@ -1,10 +1,6 @@
 import type { ToolContext } from "@agent-tools/internal";
 import { connect } from "./connect";
-import {
-  getPlanIssue,
-  listOpenProjects,
-  listPlanIssues,
-} from "./operations/plan-issues";
+import { listOpenProjects, listPlanIssues } from "./operations/plan-issues";
 import {
   createIssueIn,
   moveIssue,
@@ -27,9 +23,6 @@ export const planIssues = async (
   context: ToolContext,
   projects: readonly string[],
 ) => listPlanIssues(await clientOf(context), projects);
-
-export const planIssue = async (context: ToolContext, id: string) =>
-  getPlanIssue(await clientOf(context), id);
 
 /** The projects that the owner can pick from. */
 export const openProjects = async (context: ToolContext) =>

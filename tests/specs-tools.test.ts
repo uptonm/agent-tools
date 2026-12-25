@@ -190,7 +190,7 @@ test("whichever file of the specs loads first, in a process of its own, the list
     "apps/mcp/calls/call-tool.ts",
     "apps/mcp/calls/mcp-server.ts",
     "apps/mcp/decisions/decide.ts",
-    "apps/mcp/work/failed-twice.ts",
+    "apps/mcp/queue/kinds.ts",
   ];
   const script = `
     await import(process.argv[1]);

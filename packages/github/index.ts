@@ -8,6 +8,7 @@ export type { GithubClient } from "./client";
 export { blobIdOf } from "./operations/file";
 export * from "./operations/find-saved";
 export * from "./operations/folder";
+export { getPr } from "./operations/get-pr";
 export { proposeText, toProposeIn } from "./operations/propose-text";
 export { readRelease } from "./operations/release-files";
 export {

@@ -1,7 +1,6 @@
 import type { Tool, ToolContext } from "@agent-tools/internal";
 import { callOnHomeBox } from "../home-box/call";
 import { type AnyToolbox, isOwn, ownToolboxes } from "../toolboxes";
-import { watched } from "../work/watch";
 import { offeredConnectors } from "./offered";
 import { markOutside } from "./outside-text";
 import { type CalledBy, ownContext, toolContext } from "./tool-context";
@@ -48,16 +47,12 @@ export async function runTool(
   if (isOwn(toolbox)) {
     return markOutside(await tool.run(input, ownContext(caller)));
   }
-  // Tasks hears of what an agent writes into an issue with Linear's own tools.
-  const output = await watched(caller, tool.name, input, (made) =>
+  const output =
     toolbox.runsOn === "home-box"
-      ? callOnHomeBox(userId, toolbox, tool, input)
-      : tool.run(input, {
+      ? await callOnHomeBox(userId, toolbox, tool, input)
+      : await tool.run(input, {
           ...toolContext(userId, toolbox),
           ...(answer && { answer }),
-          // A new issue's ID, which Tasks wrote down before Linear hears of it.
-          ...(made && { newId: made.id }),
-        }),
-  );
+        });
   return markOutside(output);
 }

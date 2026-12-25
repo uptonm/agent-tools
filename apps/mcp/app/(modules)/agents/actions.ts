@@ -17,7 +17,6 @@ import {
 import { pauseAgents, resumeAgents } from "../../../db/pause";
 import { addPreset, findPreset } from "../../../db/presets";
 import { withdrawEmpty } from "../../../suggestions/withdraw";
-import { goOnAfterPause, tellClock } from "../../../work/silence";
 import { readChanges, readToolList } from "./permissions";
 import { NAME_TAKEN, readAbout } from "./presets/words";
 
@@ -90,17 +89,11 @@ export async function pause() {
 }
 
 export async function resume() {
-  const userId = await requireOwner();
-  // None of them could speak up meanwhile, so none loses its task for that.
-  // First, so that nothing finds one quiet in between.
-  await goOnAfterPause(userId);
-  await resumeAgents(userId);
+  await resumeAgents(await requireOwner());
   show();
 }
 
 export async function disconnect(form: FormData) {
   await withdrawEmpty(await disconnectAgent(await requireOwner(), idIn(form)));
-  // A task that it held is free again, and Linear doesn't know yet.
-  await tellClock();
   show();
 }

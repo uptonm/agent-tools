@@ -268,76 +268,95 @@ test("every kind of the site has a view, and every view a kind", () => {
   }
 });
 
-test("a task that failed twice shows what each try said, in boxes, and only links to Linear", async () => {
-  // The site's own view, with an invented kind under its name.
-  const FAILED = "task-failed-twice";
-  expect(real.kinds).toContain(FAILED);
-  const details = {
-    task: "ENG-12",
-    title: "Fix the gate",
-    project: "Launch",
-    url: "https://linear.app/example/issue/ENG-12",
-    tries: [
-      { by: "Muse", ending: "failed", report: "The hinge is rusted in." },
-      { ending: "gone quiet" },
-    ],
-  };
-  kinds[FAILED] = {
+/** The site's own view of one of the queue's kinds, with an invented kind under its name. */
+async function seeQueue(kind: string, details: object, can: "yes" | "no") {
+  expect(real.kinds).toContain(kind);
+  const act = async () => undefined;
+  kinds[kind] = {
     show: async () => ({
-      title: "ENG-12 failed twice",
+      title: "Its title",
       line: "Task",
       version: "v1",
       details,
     }),
-    yes: async () => undefined,
-    no: async () => undefined,
+    ...(can === "yes" && { yes: act }),
+    no: act,
   };
   try {
     const id = await app.ask(OWNER, {
-      kind: FAILED,
-      about: "task",
-      notice: { title: "Failed twice", text: "A task was tried twice." },
-      named: "Fix the gate",
+      ...{ kind, about: "one" },
+      notice: { title: "Tasks", text: "Something waits." },
     });
     const html = await open(id);
     const text = read(html);
-    const words = text.replaceAll("|", " ").replace(/\s+/g, " ");
-    expect(text).toContain("|Failed twice|");
-    expect(text).toContain("|ENG-12 failed twice|");
-    expect(text).toContain("|Task|");
-    // The project's name is Linear's, and anybody there may have written it.
-    expect(words).toContain("ENG-12 in Linear, in Launch");
-    expect(html).toMatch(/class="own-name"[^>]*>Launch</);
-    expect(html).toMatch(/class="untrusted"[^>]*>Fix the gate/);
-    expect(words).toMatch(/First try ?: Muse said that it can.{1,6}t be done/);
-    expect(html).toMatch(/class="untrusted"[^>]*>The hinge is rusted in\./);
-    expect(words).toMatch(
-      /Second try ?: a machine wasn.{1,6}t heard from for 30 minutes/,
-    );
-    expect(text).toMatch(/\|Drop it\|Try again\|/);
-    expect(html).toContain('href="https://linear.app/example/issue/ENG-12"');
-    expect(text).toContain("|Open in Linear|");
-    expect(text).toContain(
-      `|${IN_A_BOX} An agent also wrote the name in the line of each try, and the project's name.|`,
-    );
-    // An address from a service could lead anywhere. Then there's no link.
-    for (const url of [
-      "https://linear.app.evil.example/ENG-12",
-      "http://linear.app/example/issue/ENG-12",
-      "https://mike@linear.app/example/issue/ENG-12",
-      "javascript:alert(1)",
-    ]) {
-      details.url = url;
-      const other = await open(id);
-      expect([url, read(other).includes("|Open in Linear|")]).toEqual([
-        url,
-        false,
-      ]);
-      expect(other).not.toContain("evil.example");
-    }
+    return {
+      html,
+      text,
+      words: text.replaceAll("|", " ").replace(/\s+/g, " "),
+    };
   } finally {
-    delete kinds[FAILED];
+    delete kinds[kind];
   }
+}
+
+test("a plan shows every task's exact text before it starts", async () => {
+  const { html, text, words } = await seeQueue(
+    "start-plan",
+    {
+      ...{ plan: "Launch", repo: "github.com/acme/web", workers: 2 },
+      tasks: [
+        { task: "ENG-1", title: "Fix the gate", text: "Oil it.", after: [] },
+        { task: "ENG-2", title: "Paint it", text: "", after: ["ENG-1"] },
+      ],
+    },
+    "yes",
+  );
+  expect(text).toContain("|Plans|");
+  expect(words).toContain("2 tasks of Launch , in github.com/acme/web");
+  expect(words).toContain("Up to 2 workers run at once.");
+  expect(html).toMatch(/class="own-name"[^>]*>Launch</);
+  expect(html).toMatch(/class="untrusted"[^>]*>Fix the gate/);
+  expect(html).toMatch(/class="untrusted"[^>]*>Oil it\./);
+  expect(text).toContain("|ENG-2, after ENG-1|");
+  expect(text).toContain("|It has no text.|");
+  expect(text).toMatch(/\|Not yet\|Start it\|/);
+  expect(text).toContain(
+    `|${IN_A_BOX} An agent also wrote the project's name.|`,
+  );
+});
+
+test("a run that needs the owner shows what each worker said, in boxes", async () => {
+  const tries = [
+    { model: "big", words: "The hinge is rusted in." },
+    { model: "small", words: "" },
+  ];
+  const failed = await seeQueue(
+    "task-failed-twice",
+    { task: "ENG-12", tries },
+    "yes",
+  );
+  expect(failed.text).toContain("|Failed twice|");
+  expect(failed.words).toContain(
+    "ENG-12, First try: what its worker said, on big",
+  );
+  expect(failed.html).toMatch(
+    /class="untrusted"[^>]*>The hinge is rusted in\./,
+  );
+  expect(failed.words).toContain(
+    "ENG-12, Second try: what its worker said, on small",
+  );
+  expect(failed.text).toContain("|It said nothing.|");
+  expect(failed.text).toMatch(/\|Leave it\|Try again\|/);
+  // A worker's question has no yes: the owner's answer is their own sentence.
+  const asks = await seeQueue(
+    "run-asks",
+    { task: "ENG-12", tries: [{ model: "big", words: "Blue or green?" }] },
+    "no",
+  );
+  expect(asks.words).toContain("ENG-12: what its worker said, on big");
+  expect(asks.html).toMatch(/class="untrusted"[^>]*>Blue or green\?/);
+  expect(asks.text).toContain("|Answer|");
+  expect(asks.text).not.toContain("|Approve|");
 });
 
 test("without a decision, the page is as it was", async () => {

@@ -1,8 +1,8 @@
 import { connectors } from "@agent-tools/catalog";
 import type { Connector, OwnPart, Tool } from "@agent-tools/internal";
 import { messageTools } from "./messages/tools";
+import { taskTools } from "./queue/tools";
 import { specTools } from "./repo-texts/tools";
-import { taskTools } from "./work/tools";
 
 /**
  * A part of Agent Tools itself with tools for agents, such as its tasks. It's
@@ -85,12 +85,12 @@ const entries: readonly OwnEntry[] = [
   {
     service: "tasks",
     label: "Tasks",
-    about:
-      "work that is ready for an agent to take, kept in the owner's Linear",
+    about: "the queue that gives the owner's plans to workers, task by task",
     icon: "checklist",
-    readsShow: "what's ready in your Linear, also while Linear is off",
+    readsShow:
+      "the tasks of the Linear projects you picked, also while Linear is off",
     writesChange:
-      "these tasks in your Linear, also while Linear's Writes are off",
+      "what waits for you in Approvals, and for a worker its own plan in your Linear",
     tools: () => taskTools,
   },
   {

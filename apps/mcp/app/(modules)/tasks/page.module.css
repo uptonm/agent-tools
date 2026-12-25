@@ -61,28 +61,6 @@
   line-height: 18px;
 }
 
-/* How far an epic is, in front of its second line. */
-.bar {
-  display: inline-block;
-  width: 44px;
-  height: 4px;
-  margin-right: var(--space-8);
-  overflow: hidden;
-  border-radius: 2px;
-  background: var(--bg-control-active);
-  vertical-align: middle;
-}
-
-.bar i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-
-.bar.done i {
-  background: var(--success);
-}
-
 .alert {
   margin-bottom: var(--space-16);
 }
@@ -103,61 +81,50 @@
   margin: var(--space-12) 0 0;
 }
 
-/* What the boxes below mean, with room before the first group. */
-.about {
-  margin: 0 0 var(--space-12);
+/* The button under a plan's tasks. */
+.start {
+  padding: var(--space-12) var(--space-16);
 }
 
-/* A task that an agent wrote, with all that the owner says yes to. */
-.suggested {
+.queue {
+  margin-top: var(--space-24);
+}
+
+.settings {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-16) var(--space-16);
-  border-bottom: var(--hairline) solid var(--border-panel);
-  color: var(--text-muted);
-  font: var(--text-body);
+  gap: var(--space-24);
 }
 
-.suggested:last-child {
-  border-bottom: 0;
-}
-
-.suggested p {
-  margin: 0;
-}
-
-.id {
+.settings h3 {
+  margin: 0 0 var(--space-8);
   color: var(--text-strong);
+  font: var(--text-body);
   font-weight: 600;
 }
 
-.by {
+/* A field with its button after it. */
+.set {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4) var(--space-8);
+  align-items: flex-end;
+  gap: var(--space-12);
+  max-width: 560px;
 }
 
-/* To read, and as wide as its row. */
-.text > :global(.untrusted) {
-  display: block;
-  padding: var(--space-8) var(--space-10);
-  font: var(--text-body);
+.set > :not(button) {
+  flex: 1 1 200px;
 }
 
-.part > .text {
-  margin-top: var(--space-4);
-}
-
-.buttons {
+/* One model or project, with the button that takes it out. */
+.one {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-8);
-}
-
-.buttons > :global(.ls-help) {
-  flex-basis: 100%;
+  justify-content: space-between;
+  gap: var(--space-12);
+  max-width: 560px;
+  padding: var(--space-4) 0;
+  font: var(--text-body);
 }
 
 /* A phone has no room for the button next to the words. */

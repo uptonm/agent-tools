@@ -1,3 +1,46 @@
+CREATE TABLE "queue_settings" (
+	"user_id" text PRIMARY KEY NOT NULL,
+	"workers" integer NOT NULL,
+	"models" json NOT NULL,
+	"projects" json NOT NULL,
+	"told_low_at" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "runs" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"user_id" text NOT NULL,
+	"issue_id" text NOT NULL,
+	"task" text NOT NULL,
+	"plan" text NOT NULL,
+	"attempt" integer NOT NULL,
+	"model" text NOT NULL,
+	"worker_run" text,
+	"state" text NOT NULL,
+	"encrypted_text" text NOT NULL,
+	"version" text NOT NULL,
+	"encrypted_question" text,
+	"encrypted_answer" text,
+	"encrypted_report" text,
+	"pull_request" text,
+	"model_back_at" timestamp with time zone,
+	"last_words" text,
+	"heard_at" timestamp with time zone,
+	"told_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"started_at" timestamp with time zone,
+	"ended_at" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "tasks" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" text NOT NULL,
+	"issue_id" text NOT NULL,
+	"version" text NOT NULL,
+	"plan" text NOT NULL,
+	"approved_at" timestamp with time zone NOT NULL,
+	"added_by_run_id" uuid
+);
+--> statement-breakpoint
 CREATE TABLE "kept_approvals" (
 	"user_id" text NOT NULL,
 	"folder" text NOT NULL,
@@ -48,68 +91,10 @@ CREATE TABLE "repo_texts" (
 	CONSTRAINT "repo_texts_user_id_folder_repo_id_path_pk" PRIMARY KEY("user_id","folder","repo_id","path")
 );
 --> statement-breakpoint
-CREATE TABLE "made" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"task_id" uuid NOT NULL,
-	"try_id" uuid NOT NULL,
-	"user_id" text NOT NULL,
-	"kind" text NOT NULL,
-	"digest" text NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "task_counts" (
-	"user_id" text PRIMARY KEY NOT NULL,
-	"cant_move" integer NOT NULL
-);
---> statement-breakpoint
-CREATE TABLE "tasks" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"user_id" text NOT NULL,
-	"issue_id" text NOT NULL,
-	"needs" json NOT NULL,
-	"for_agent_id" uuid,
-	"added_by_agent_id" uuid,
-	"changed_by_agent_id" uuid,
-	"changed_at" timestamp with time zone,
-	"allowed_at" timestamp with time zone,
-	"tries_from" timestamp with time zone,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "tasks_changed_whole" CHECK (("tasks"."changed_by_agent_id" is null) = ("tasks"."changed_at" is null))
-);
---> statement-breakpoint
-CREATE TABLE "tries" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"task_id" uuid NOT NULL,
-	"user_id" text NOT NULL,
-	"agent_id" uuid,
-	"machine_id" uuid,
-	"started_at" timestamp with time zone NOT NULL,
-	"heard_at" timestamp with time zone NOT NULL,
-	"ended_at" timestamp with time zone,
-	"ending" text,
-	"settled_at" timestamp with time zone,
-	"encrypted_where" text,
-	"encrypted_report" text,
-	"missing" json,
-	CONSTRAINT "tries_one_taker" CHECK (("tries"."agent_id" is null) <> ("tries"."machine_id" is null)),
-	CONSTRAINT "tries_ended_whole" CHECK (("tries"."ended_at" is null) = ("tries"."ending" is null))
-);
---> statement-breakpoint
 ALTER TABLE "decisions" ADD COLUMN "encrypted_ending" text;--> statement-breakpoint
 ALTER TABLE "suggestions" ADD COLUMN "approved_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "suggestions" ADD COLUMN "looked_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "repo_texts" ADD CONSTRAINT "repo_texts_user_id_folder_repo_id_repo_folders_user_id_folder_repo_id_fk" FOREIGN KEY ("user_id","folder","repo_id") REFERENCES "public"."repo_folders"("user_id","folder","repo_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "made" ADD CONSTRAINT "made_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "made" ADD CONSTRAINT "made_try_id_tries_id_fk" FOREIGN KEY ("try_id") REFERENCES "public"."tries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tasks" ADD CONSTRAINT "tasks_for_agent_id_agents_id_fk" FOREIGN KEY ("for_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tasks" ADD CONSTRAINT "tasks_added_by_agent_id_agents_id_fk" FOREIGN KEY ("added_by_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tasks" ADD CONSTRAINT "tasks_changed_by_agent_id_agents_id_fk" FOREIGN KEY ("changed_by_agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tries" ADD CONSTRAINT "tries_task_id_tasks_id_fk" FOREIGN KEY ("task_id") REFERENCES "public"."tasks"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tries" ADD CONSTRAINT "tries_agent_id_agents_id_fk" FOREIGN KEY ("agent_id") REFERENCES "public"."agents"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "tries" ADD CONSTRAINT "tries_machine_id_machines_id_fk" FOREIGN KEY ("machine_id") REFERENCES "public"."machines"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "made_task_id_digest_index" ON "made" USING btree ("task_id","digest");--> statement-breakpoint
-CREATE UNIQUE INDEX "tasks_user_id_issue_id_index" ON "tasks" USING btree ("user_id","issue_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "tries_open_task" ON "tries" USING btree ("task_id") WHERE "tries"."ended_at" is null;--> statement-breakpoint
-CREATE UNIQUE INDEX "tries_open_agent" ON "tries" USING btree ("agent_id") WHERE "tries"."ended_at" is null;--> statement-breakpoint
-CREATE INDEX "tries_user_id_ended_at_index" ON "tries" USING btree ("user_id","ended_at");
+CREATE UNIQUE INDEX "runs_open_task" ON "runs" USING btree ("user_id","issue_id") WHERE "runs"."ended_at" is null;--> statement-breakpoint
+CREATE INDEX "runs_user_id_ended_at_index" ON "runs" USING btree ("user_id","ended_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "tasks_user_id_issue_id_index" ON "tasks" USING btree ("user_id","issue_id");

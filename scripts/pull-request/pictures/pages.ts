@@ -152,6 +152,11 @@ export const PAGES: readonly PagePlan[] = [
   { name: "A request that's done", path: request("done"), state: "in use" },
   { name: "Tasks", path: "/tasks", state: "in use" },
   {
+    name: "A plan that waits to start",
+    path: decision("start-plan"),
+    state: "in use",
+  },
+  {
     name: "A task that waits",
     path: decision("message-task"),
     state: "in use",

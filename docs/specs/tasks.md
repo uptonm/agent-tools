@@ -1,90 +1,99 @@
 # Tasks
 
-Tasks is where your agents find work, and where you see whether the work as a whole moves. The work itself is kept in Linear. Tasks replaces the board on Boris from August, and nothing moves over.
+**Not built yet:** all of it runs only against pretend workers, a fake Linear and a fake GitHub. Nobody has tried it with T3 Code, and it isn't live. Also not built: a worker's own sign-in, so until then only a machine can report for a run. See [what isn't built](#what-isnt-built).
+
+The queue gives out the work. Agents don't take it themselves. The work is issues in Linear, in the projects you picked, and a worker does one task on a machine of yours: see [Starting work](starting-work.md).
 
 ## What you open it for
 
-Not to follow along. Everything that waits for you is in Approvals.
+- **The first line answers "does anything need me?"** Then how many workers are busy, how many tasks are in line, and how many wait for a merge.
+- **Workers,** each with Stop.
+- **Each plan with its tasks,** in the order in which they start, and where each one stands.
+- **What you set:** how many workers run at once (2 to begin with), the models in the order in which they're tried, and the projects with the repo of each.
+- There's no number on Tasks in the menu, and no columns.
 
-- **The first line answers "does anything need me?"** "Nothing waits for you", or how many things do.
-- **Then one line for each epic:** how far it is, and one word, such as Moving or Waits for you.
-- **The number on Tasks counts work that can't move on its own:** a task that no agent may take, or tasks that wait for each other.
-- **There are no columns.** They give every task the same weight.
-- A second tab has the schedules and triggers that make tasks. See [Starting work](starting-work.md).
+## What may start
+
+The queue may take an issue when all of this is true:
+
+1. It's in a project that you picked. No label replaces that.
+2. Its state is of the kind "unstarted", nobody is assigned, and no open issue blocks it.
+3. It doesn't have the label `Idea`.
+4. Your yes stands for the text that it has now.
+
+Priority first, then the number, smallest first. No other label counts.
+
+## Your yes
+
+- **A plan is a project that you picked.** An agent asks you to start it, or you press the button under it. It reaches you in Approvals as "Start this plan?", with a notification.
+- **It shows every task's exact text,** and how many workers run at once. One yes is for all of them.
+- **Your yes counts for the exact text:** the issue's title, its text and its project. A task starts only while Linear still has exactly that. Anything else waits for a new yes, whoever changed it, you included.
+- **The worker gets the very text that was compared.** Nothing is read a second time.
+- When a text changes while the plan waits, your press doesn't count for the new one. You see it again.
+- No agent can answer it. An agent that asks twice for the same plan makes one request.
+- What comes later waits for a new yes, unless a worker of that plan added it.
+
+What this costs: each of your own edits in Linear needs a new yes, and the page can't say who wrote a text.
+
+## Runs
+
+A run is one try of one worker at one task. It works, waits for you, waits for its merge, is done, has failed or was stopped.
+
+- **Done means merged.** A report with a pull request doesn't complete the issue: the queue looks whether it's merged. The pull request has to be in the plan's repo, or the report is refused. Closed without a merge is a failed try. While GitHub can't say, it waits. A task without a pull request is done with its report.
+- **A worker that waits for you or for its merge frees its place.** What it blocks stays blocked.
+- **One more try by itself, then it's yours.** "Try again" gives it two new tries. "Leave it" takes your yes away.
+- **The next worker gets what the last try left:** its pull request, its last report, and its question with your answer. That comes after the task's own text, and is marked as not part of the task.
+- **A worker asks you through the queue.** Its question waits in Approvals, your answer is your own sentence, and it only goes to the run that asked. A worker that ends without a report waits for you the same way. Neither is a failed try.
+- **Stopped is no failed try,** by you here or where it runs. A worker that's gone there counts as stopped. The task then only starts again with a new yes.
+- **When a model is out of usage, the next one in your order takes over.** When all are out, the queue goes on at the first reset, or in an hour when nobody says when that is.
+- **Silence only sends you a notification:** once, after an hour of the same last message. A worker that asks where it runs sends one too. Nothing gets stopped.
+- **"The queue runs low" is a plain notification** that opens Tasks: once, when a worker's place stays free and nothing can start, until the queue has been filled again.
+- No notification says that something is finished.
+- **While your agents are paused, nothing starts,** and no answer is written to a worker. Pause and the number of workers are checked right before each start.
+- A worker that you answered goes on at once, also when that's one more than your number for a while.
+- The queue looks when a worker reports and when you answer, and every 15 minutes.
+
+## What an agent can do
+
+| Tool | Who | What |
+| --- | --- | --- |
+| `tasks_list_tasks` | Any agent with Reads | The plans with their tasks and where each stands |
+| `tasks_ask_to_start` | Any agent with Writes | Puts a plan in front of you |
+| `tasks_report` | Only a worker | Done, failed, or a question |
+| `tasks_add_task` | Only a worker | A task in the plan of its own run |
+
+- **A worker adds a task only to the plan of its own run.** It starts by itself, with the text that Linear says it has. When Linear's answer gets lost, the task waits for your yes.
+- **A run's ID is the queue's own.** It's in the worker's text, and no tool shows one. What T3 Code calls a run never leaves the queue: not to an agent, a page or an address.
+- What a worker writes is never your yes, and is shown as somebody else's words.
 
 ## What lives where
 
-| What | Kept in | Who wins |
-| --- | --- | --- |
-| A task's words, epic, parts, order and state, what it came from and what it made | Linear | Linear. Agent Tools keeps no copy |
-| Who holds a task, what it needs, every try | Agent Tools | Linear has no place for these, so nothing can disagree |
-| Gates | Agent Tools | Agent Tools. Linear shows a gate as an issue. Closing it there does nothing |
+| What | Kept in |
+| --- | --- |
+| A task's text, state, order and what blocks it | Linear |
+| Your yes: the issue, which text, when, the plan, and the run that added it | Agent Tools |
+| Each run: the text you said yes to, its pull request, its last report or question | Agent Tools |
+| What you set for the queue | Agent Tools |
 
-- An epic is a project, a task is an issue, a part is a sub-issue.
-- **Ready** is what Linear calls unstarted. Agents never see your backlog.
-- What you change in Linear counts at once. An agent that held the task is told at its next call.
-- A task with a person on it in Linear is left alone.
-- When Linear can't be reached, agents keep what they hold, and nobody takes, finishes or adds a task.
+- An issue is started while a worker has it, unstarted again after a try that failed or was stopped, and completed when it's done.
+- When Linear can't be reached, nothing starts. Workers go on.
+- T3 Code only runs workers. The queue, the runs and your answers are ours, so it can be replaced.
 
-## Who may take a task
+## What isn't built
 
-- **Tasks is one more row on an agent's page,** with Reads and Writes like a connector. With Reads, it sees work. With Writes, it takes a task, says how it goes and adds others.
-- **Want to say yes to each claim?** Leave Writes on Allow, and set the one tool "Take a task" to Ask. The claim then waits for you in Approvals, and what comes after it doesn't.
-- **A task says what it needs to read and to write,** such as "writes in GitHub, reads in Vercel". An agent could take it if none of these is Off for it. Ask is enough: the agent can start, and its requests wait for you as always.
-- **A task can be for one agent by name.**
-- **An agent sees only tasks it could take.** A task about your mail can hold what your mail holds.
-- **Needs steer, permissions protect.** Wrong needs cost one try: an agent that lacks access says what was missing, and the task needs that from then on. That can be a single tool, such as one you turned off by itself.
-- **"Nobody can take it" is never silent.** The page says how many agents could.
+- **A worker's own sign-in.** Until then, only a call from a machine may name a run. From an agent it's refused. After it, the queue saves which agent a run was given to, and takes a run's ID only from that agent. Two workers of the same agent could then mix up their plans. They have the same permissions, so nobody gets more than it has itself.
+- **A real try with T3 Code.** T3 Code isn't in the list of connectors yet.
+- Events and schedules that add tasks, and agents' own tools to start a worker. The queue builds those.
+- Muse and ChatGPT get no tasks from the queue.
 
-## Claims and tries
+## What was different before
 
-- An agent claims a task before it starts. One claim wins.
-- **An agent holds one task at a time.** The page names that task next to the agent.
-- **You can press Start on a task.** That's a claim you make for an agent.
-- What an agent takes by itself counts toward its daily limit in [Starting work](starting-work.md). What you start doesn't.
-- **A claim runs out after 30 minutes of silence.** Saying where it is keeps the claim, and you see that line under Working.
-- It also ends when the run is stopped, the agent is disconnected, or it may no longer do what the task needs.
-- A task that waits for your answer to a question keeps its claim. The 30 minutes start again when you answer.
-- Each claim is one try, and a try is a run. It ends as done, failed, given back or gone quiet. Its report stays for the next agent.
-- **A task gets two tries, the second by a different agent if there is one.** After that it's yours. It waits in Approvals, where you say try again or drop it.
+The first version let agents take tasks. All of this is gone:
 
-## Done
-
-- Every task has a "done when" line. Left out, it's the title.
-- **The agent that holds a task says it's done, and has to show what it made.**
-- **You say done only at gates.** Every epic ends with one, "Is it true now?", which shows the spec next to what each task made.
-- **"Not done" opens a task again.** You can say it any time, and an agent can about a task that its own builds on. It counts as a failed try.
-
-## Lineage
-
-- **Came from:** one thing, set when the task is made and never changed: you, a schedule or trigger, an epic's plan, a spec change or another task. So a task can't lead back to itself.
-- **Made:** pull requests, files, parts and follow-up tasks. Something new here is progress. Saying where it is isn't.
-- **Tries:** who, how long, and how each ended.
-- "Comes after" is separate. A circle there is refused. One made by hand in Linear is shown, and neither task is offered.
-
-## Gates
-
-- A gate is a task that only you can do, and you do it in Approvals. What's behind it doesn't start.
-- **It doesn't run out.**
-- "Not yet" takes your words and opens the task you name again.
-- An agent can add a gate anywhere. No tool passes or removes one, over MCP or the CLI, and no message does.
-- A gate holds work back. It takes no access away.
-
-## Epics
-
-- An epic links to the part of the spec it makes true. A one-off job needs no epic.
-- **The epic's text is the plan.** New work gets no plan file in a repo.
-- **Every epic starts with a gate,** "Approve the plan", whoever wrote the plan.
-- **Inside an epic whose plan you approved, agents add tasks, and those may start.** If it grows by more than half since your last gate, it stops at a new one.
-- Outside of such an epic, a task from an agent waits under "Suggested by agents" until you say yes.
-- You can stop an epic. Then nothing in it is offered.
-
-## What it needs first
-
-- Approvals that can hold what has no clock, for gates.
-- Specs, for an epic's link to a heading. See [Specs and Artifacts](specs-and-artifacts.md).
-- The board on Boris is switched off on the day Claude on Boris takes work from Tasks.
-
-## Not decided yet
-
-- Whether what a task made stays past its 30 days while its epic is open. See [Specs and Artifacts](specs-and-artifacts.md).
+- Agents claiming a task, one at a time, and the match between what a task needs and what an agent may do.
+- A claim that ran out after 30 minutes of silence, and 24 hours of waiting for another agent.
+- The note of which agent wrote a task, and "Suggested by agents" on the page. Your yes to the exact text does that now.
+- A "done when" line, "Not done", lineage, and links that a worker puts on an issue. Done means merged now.
+- Gates as tasks, the gate at the start and the end of every epic, and "grown by half".
+- The number on Tasks in the menu, and one line for each epic.
+- A second tab for schedules and triggers.

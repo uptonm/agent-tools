@@ -7,8 +7,8 @@ import { tidyMachineRequests } from "./db/machine-requests";
 import { tidyMessages } from "./db/messages";
 import { tidySuggestions } from "./db/suggestions";
 import { nextTime, runDue } from "./decisions/carry-out";
+import { queueJob } from "./queue/look";
 import { lookAtAll } from "./repo-texts/daily";
-import { endQuiet, nextQuiet, QUIET_TASKS } from "./work/quiet";
 
 /** Our own clean-up, once a day. Nobody asked for it, so it can wait. */
 const cleanUp = (name: string, run: () => Promise<unknown>): Job => ({
@@ -33,6 +33,6 @@ export const jobs: readonly Job[] = [
   cleanUp("tidy-messages", tidyMessages),
   daily("look-at-repos", lookAtAll),
   { name: "decisions", due: nextTime, run: runDue },
-  // Takes a task back from a holder that went quiet for 30 minutes.
-  { name: QUIET_TASKS, due: nextQuiet, run: endQuiet },
+  // Looks how each worker is doing, and starts the next task.
+  queueJob,
 ];

@@ -4,22 +4,12 @@ export interface Module {
   path: string;
   /** The name of one of the kit's icons. */
   icon: string;
-  /** What the number on it in the navigation counts, if it has one. */
-  counts?: "waiting" | "can't move";
 }
 
 const approvals: Module = {
   label: "Approvals",
   path: "/approvals",
   icon: "inbox",
-  counts: "waiting",
-};
-/** Its number is the work that can't move on its own. */
-export const TASKS: Module = {
-  label: "Tasks",
-  path: "/tasks",
-  icon: "checklist",
-  counts: "can't move",
 };
 const activity: Module = {
   label: "Activity",
@@ -32,6 +22,12 @@ const connectors: Module = {
   icon: "grid",
 };
 export const AGENTS: Module = { label: "Agents", path: "/agents", icon: "bot" };
+/** Its page is the queue: what runs, what waits in line, and what waits for the owner. */
+export const TASKS: Module = {
+  label: "Tasks",
+  path: "/tasks",
+  icon: "checklist",
+};
 const specs: Module = { label: "Specs", path: "/specs", icon: "file" };
 const homeConnection: Module = {
   label: "Home Connection",
@@ -71,3 +67,6 @@ export const MODULES: readonly Module[] = SECTIONS.flatMap(
 export const MORE: readonly Module[] = MODULES.filter(
   (module) => !TABS.includes(module),
 );
+
+/** The module whose waiting requests the navigation counts. */
+export const COUNTED = approvals;

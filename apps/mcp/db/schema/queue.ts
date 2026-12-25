@@ -54,7 +54,10 @@ export const tasks = pgTable(
   (table) => [uniqueIndex().on(table.userId, table.issueId)],
 );
 
-/** `waits` is in line. `asks` waits for the owner's answer, and `merging` for its pull request: both have no worker. */
+/**
+ * `waits` until its worker is known to run. `asks` waits for the owner's
+ * answer, and `merging` for its pull request: both have no worker.
+ */
 export type RunState =
   "waits" | "works" | "asks" | "merging" | "done" | "failed" | "stopped";
 
@@ -78,14 +81,22 @@ export const runs = pgTable(
     /** The text that the owner said yes to, as the worker got it. */
     encryptedText: text("encrypted_text").notNull(),
     version: text("version").notNull(),
-    /** What the worker said last: what's done, what's left, what didn't work. An agent's words. */
+    /** What the worker asked the owner last, or said last when it ended without a report. An agent's words. */
+    encryptedQuestion: text("encrypted_question"),
+    /** The owner's own sentence to that. */
+    encryptedAnswer: text("encrypted_answer"),
+    /** The worker's last report: what's done, what's left, what didn't work. An agent's words. */
     encryptedReport: text("encrypted_report"),
     pullRequest: text("pull_request"),
-    /** Not started before this, such as while every model is out of usage. */
-    notBefore: time("not_before"),
+    /** With a model that ran out of usage: when it has some again. Until then, no run starts with that model. */
+    modelBackAt: time("model_back_at"),
+    /** Stands for what the worker wrote last, and when that was first seen. An hour of the same is silence. */
+    lastWords: text("last_words"),
+    heardAt: time("heard_at"),
     /** When the owner was told that it's quiet, or that it asks where it runs. */
     toldAt: time("told_at"),
     createdAt: time("created_at").notNull().defaultNow(),
+    /** When Linear heard that it's started. A run without a worker yet is sent again from then on. */
     startedAt: time("started_at"),
     endedAt: time("ended_at"),
   },

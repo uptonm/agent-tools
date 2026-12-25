@@ -1169,7 +1169,7 @@ test("no two jobs have the same name, because the database knows a job by it", (
   expect(names.every((name) => /^[a-z]+(-[a-z]+)*$/.test(name))).toBe(true);
 });
 
-test("the site's own jobs are the daily ones, the decisions and the quiet tasks", async () => {
+test("the site's own jobs are the daily ones, the decisions and the queue", async () => {
   expect(clock.jobs.map(({ name }) => name)).toEqual([
     "tidy-requests",
     "tidy-machine-requests",
@@ -1179,7 +1179,7 @@ test("the site's own jobs are the daily ones, the decisions and the quiet tasks"
     "tidy-messages",
     "look-at-repos",
     "decisions",
-    "quiet-tasks",
+    "queue",
   ]);
   // Whatever is in this list can wait until tomorrow. A sign-in that ends can't.
   expect(
@@ -1235,12 +1235,12 @@ test("both addresses answer nothing, to anybody, and do the same", async () => {
       expect([refused.status, await refused.text()]).toEqual([204, ""]);
       expect(await ran()).toBe(0);
 
-      // Something is due: the daily ones run, once. No decision waits, and nobody holds a task.
+      // Something is due: the daily ones run, once. No decision waits, and the queue has nothing to look at.
       await cache.set("note", due, { ttl: 60 });
       const answer = await route.GET();
       expect([answer.status, await answer.text()]).toEqual([204, ""]);
       const others = clock.jobs.filter(
-        ({ name }) => !["decisions", "quiet-tasks"].includes(name),
+        ({ name }) => !["decisions", "queue"].includes(name),
       );
       expect(await ran()).toBe(others.length);
       await database.query("delete from jobs");

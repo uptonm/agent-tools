@@ -1,0 +1,170 @@
+import { ToolError } from "@agent-tools/internal";
+import { readPause } from "../db/pause";
+import {
+  approvals,
+  findRun,
+  listRuns,
+  type Picked,
+  readSettings,
+  saveSettings,
+  takeBack,
+} from "../db/queue";
+import { workersOf } from "../workers";
+import { listIssues, listProjects } from "./linear";
+import { end } from "./runs";
+import { couldStart, isBlocked, versionOf } from "./text";
+
+/**
+ * Where a task stands. The first four are of its run: `starts` has its place
+ * and no worker yet, `asks` waits for the owner's answer, and `merging` for
+ * its pull request. `no yes` could start, and waits for the owner's yes to the
+ * text that it has now. `not ready` isn't the queue's: it's an idea, somebody
+ * has it, or Linear doesn't have it as ready.
+ */
+export type Standing =
+  | "starts"
+  | "works"
+  | "asks"
+  | "merging"
+  | "in line"
+  | "blocked"
+  | "no yes"
+  | "not ready";
+
+export interface TaskLine {
+  /** Linear's name for it, such as ENG-12. */
+  readonly task: string;
+  /** Its title in Linear, which anybody there may have written. */
+  readonly title: string;
+  readonly url: string;
+  readonly is: Standing;
+  /** The tasks that have to be done first. */
+  readonly after: readonly string[];
+}
+
+export interface PlanLine extends Picked {
+  readonly tasks: readonly TaskLine[];
+}
+
+/** The picked projects with their open tasks, in the queue's order. Throws when Linear can't be read. */
+export async function plansOf(userId: string): Promise<PlanLine[]> {
+  const { projects } = await readSettings(userId);
+  const ids = projects.map(({ id }) => id);
+  const [issues, yeses, runs] = await Promise.all([
+    listIssues(userId, ids),
+    approvals(userId),
+    listRuns(userId, new Date()),
+  ]);
+  const running = new Map(runs.map(({ issueId, state }) => [issueId, state]));
+  const standingOf = (issue: (typeof issues)[number]): Standing => {
+    const state = running.get(issue.id);
+    if (state === "waits") return "starts";
+    if (state === "works" || state === "asks" || state === "merging") {
+      return state;
+    }
+    if (!couldStart(issue)) return "not ready";
+    if (yeses.get(issue.id)?.version !== versionOf(issue)) return "no yes";
+    return isBlocked(issue) ? "blocked" : "in line";
+  };
+  return projects.map((picked) => ({
+    ...picked,
+    tasks: issues
+      .filter(({ plan }) => plan === picked.id)
+      .map((issue) => ({
+        ...{ task: issue.identifier, title: issue.title, url: issue.url },
+        ...{ is: standingOf(issue), after: issue.waitsFor },
+      })),
+  }));
+}
+
+/** A run on the page. Its ID is our own: what the runner calls it never leaves the queue. */
+export interface RunLine {
+  readonly id: string;
+  readonly task: string;
+  readonly state: "starts" | "works" | "asks";
+  readonly model: string;
+  readonly since: Date;
+}
+
+/** What the Tasks page shows. Each part that couldn't be read is left out, and the rest stands. */
+export async function overview(userId: string) {
+  const settings = await readSettings(userId);
+  const orNothing = <Value>(read: Promise<Value>) =>
+    read.catch(() => undefined);
+  const [isPaused, plans, models, projects, runs] = await Promise.all([
+    readPause(userId).then((since) => since !== undefined),
+    orNothing(plansOf(userId)),
+    orNothing(workersOf(userId).models()),
+    orNothing(listProjects(userId)),
+    listRuns(userId, new Date()),
+  ]);
+  const stoppable = runs.flatMap((run): RunLine[] => {
+    const { id, task, model, createdAt: since } = run;
+    const state = run.state === "waits" ? "starts" : run.state;
+    return state === "starts" || state === "works" || state === "asks"
+      ? [{ id, task, state, model, since }]
+      : [];
+  });
+  return { settings, isPaused, plans, models, projects, runs: stoppable };
+}
+
+export type Overview = Awaited<ReturnType<typeof overview>>;
+
+/**
+ * The owner stops a run. Which worker that is, comes from our own row, and
+ * never from the page. The task then only starts again with a new yes.
+ */
+export async function stopRun(userId: string, id: string): Promise<void> {
+  const run = await findRun(userId, id);
+  if (!run || run.endedAt !== null) return;
+  // When this fails, nobody knows. The next look sees whether it still runs.
+  if (run.workerRun) await workersOf(userId).stop(run.workerRun);
+  await takeBack(userId, run.issueId);
+  await end(run, "stopped", new Date());
+}
+
+const REPO =
+  /^(?:https:\/\/)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+
+/** What the owner sets. Each reads what's there first, so only their own project or model changes. */
+export const set = {
+  async workers(userId: string, workers: number) {
+    await saveSettings(userId, { workers });
+  },
+
+  /** The repo is said once for each project: its workers start there, and its pull requests count only there. */
+  async pick(userId: string, id: string, repo: string) {
+    const name = (await listProjects(userId)).find(
+      (one) => one.id === id,
+    )?.name;
+    const [, path] = repo.trim().match(REPO) ?? [];
+    if (name === undefined || !path) {
+      throw new ToolError(
+        "invalid_input",
+        "Pick a project, and say its repo as owner/name.",
+      );
+    }
+    const { projects } = await readSettings(userId);
+    const others = projects.filter((picked) => picked.id !== id);
+    const picked = { id, name, repo: `github.com/${path}` };
+    await saveSettings(userId, { projects: [...others, picked] });
+  },
+
+  async unpick(userId: string, id: string) {
+    const { projects } = await readSettings(userId);
+    await saveSettings(userId, {
+      projects: projects.filter((picked) => picked.id !== id),
+    });
+  },
+
+  /** Puts a model last in the order, or takes it out. */
+  async model(userId: string, id: string, isIn: boolean) {
+    const offered = await workersOf(userId).models();
+    if (isIn && !offered.some((model) => model.id === id)) {
+      throw new ToolError("invalid_input", "No worker can run on that model.");
+    }
+    const { models } = await readSettings(userId);
+    const others = models.filter((model) => model !== id);
+    await saveSettings(userId, { models: isIn ? [...others, id] : others });
+  },
+};

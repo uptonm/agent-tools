@@ -110,18 +110,6 @@ export async function listPlanIssues(
   return { issues, hasMore };
 }
 
-const ONE = `
-  query TaskIssue($id: String!) {
-    issue(id: $id) { ${PLAN_ISSUE} }
-  }
-`;
-
-/** One issue, whatever state it's in. Throws `not_found` when Linear has none. */
-export async function getPlanIssue(client: LinearClient, id: string) {
-  const one = z.object({ issue: planIssueSchema });
-  return toPlanIssue((await client.query(ONE, { id }, one)).issue);
-}
-
 const PROJECTS = `
   query TaskProjects($filter: ProjectFilter, $first: Int!, $after: String) {
     projects(filter: $filter, first: $first, after: $after) {

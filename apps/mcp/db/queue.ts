@@ -1,6 +1,16 @@
-import { randomUUID } from "node:crypto";
 import { seal, unseal } from "@agent-tools/internal";
-import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { settings } from "../server/settings";
 import { db } from "./client";
 import {
@@ -13,9 +23,6 @@ import {
 
 export type { Picked, RunState };
 
-/** With these, a run has no end yet. Only `works` has a worker. */
-export const OPEN: readonly RunState[] = ["waits", "works", "asks", "merging"];
-
 export interface Settings {
   readonly workers: number;
   readonly models: readonly string[];
@@ -25,10 +32,8 @@ export interface Settings {
 
 /** Until the owner sets something: two workers, and nothing to work on. */
 const START: Settings = {
-  workers: 2,
-  models: [],
-  projects: [],
-  toldLowAt: null,
+  ...{ workers: 2, models: [] },
+  ...{ projects: [], toldLowAt: null },
 };
 
 export async function readSettings(userId: string): Promise<Settings> {
@@ -43,21 +48,14 @@ export async function saveSettings(
   userId: string,
   change: Partial<Settings>,
 ): Promise<void> {
-  const row = { ...(await readSettings(userId)), ...change, userId };
   await db()
     .insert(queueSettings)
-    .values(row)
+    .values({ ...START, ...change, userId })
     .onConflictDoUpdate({ target: queueSettings.userId, set: change });
 }
 
 /** The owner's yes for one task. */
-export interface Approved {
-  readonly issueId: string;
-  readonly version: string;
-  readonly plan: string;
-  readonly approvedAt: Date;
-  readonly addedByRunId: string | null;
-}
+export type Approved = Omit<typeof tasks.$inferSelect, "id" | "userId">;
 
 /** Every yes of this owner, by Linear's ID of the issue. */
 export async function approvals(
@@ -67,23 +65,29 @@ export async function approvals(
   return new Map(rows.map((row) => [row.issueId, row]));
 }
 
-/** Saves a yes for each of these texts. A newer one replaces the one before. */
+/** Saves a yes for each of these texts, all or none. A newer one replaces the one before. */
 export async function approve(
   userId: string,
   texts: readonly Pick<Approved, "issueId" | "version" | "plan">[],
-  now: Date,
+  approvedAt: Date,
   addedByRunId: string | null = null,
 ): Promise<void> {
-  for (const text of texts) {
-    const yes = { ...text, approvedAt: now, addedByRunId };
-    await db()
-      .insert(tasks)
-      .values({ userId, ...yes })
-      .onConflictDoUpdate({ target: [tasks.userId, tasks.issueId], set: yes });
-  }
+  if (texts.length === 0) return;
+  const said = { approvedAt, addedByRunId };
+  await db()
+    .insert(tasks)
+    .values(texts.map((text) => ({ ...text, ...said, userId })))
+    .onConflictDoUpdate({
+      target: [tasks.userId, tasks.issueId],
+      set: {
+        ...said,
+        version: sql`excluded.version`,
+        plan: sql`excluded.plan`,
+      },
+    });
 }
 
-/** Takes a yes back, so that the task starts only with the next one. */
+/** Takes a yes back: the task is done, or it starts only with the next yes. */
 export async function takeBack(userId: string, issueId: string): Promise<void> {
   await db()
     .delete(tasks)
@@ -92,51 +96,82 @@ export async function takeBack(userId: string, issueId: string): Promise<void> {
 
 const key = () => settings().KEY_ENCRYPTION_KEY;
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** What a run has in words. Each is sealed, and the next worker of its task gets the last three. */
+const WORDS = {
+  text: "encryptedText",
+  question: "encryptedQuestion",
+  answer: "encryptedAnswer",
+  report: "encryptedReport",
+} as const;
+type Words = keyof typeof WORDS;
+
 /** Whose run it is, is part of the seal: words that were moved to another row don't open. */
-const labelOf = (userId: string, id: string, what: "text" | "report") =>
+const labelOf = (userId: string, id: string, what: Words) =>
   `${userId}/run/${id}/${what}`;
 
 type Row = typeof runs.$inferSelect;
 
-function toRun({ encryptedText, encryptedReport, ...row }: Row) {
-  const open = (what: "text" | "report", sealed: string) =>
-    unseal(key(), labelOf(row.userId, row.id, what), sealed);
+function toRun(row: Row) {
+  const { encryptedText, encryptedQuestion, encryptedAnswer, ...rest } = row;
+  const { encryptedReport, ...plain } = rest;
+  const open = (what: Words, sealed: string | null) =>
+    sealed === null
+      ? undefined
+      : unseal(key(), labelOf(row.userId, row.id, what), sealed);
   return {
-    ...row,
-    text: open("text", encryptedText),
-    report:
-      encryptedReport === null ? undefined : open("report", encryptedReport),
+    ...plain,
+    text: open("text", encryptedText) ?? "",
+    question: open("question", encryptedQuestion),
+    answer: open("answer", encryptedAnswer),
+    report: open("report", encryptedReport),
   };
 }
 
 export type Run = ReturnType<typeof toRun>;
 
-/** What a new run starts with. */
+/** What a new run starts with. Its ID is made first, because its text names it. */
 export type NewRun = Pick<
   Run,
-  "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
-> & { readonly notBefore?: Date | null };
+  "id" | "issueId" | "task" | "plan" | "attempt" | "model" | "text" | "version"
+>;
 
-/** Puts a task in line. Undefined, and nothing saved, when it has a run that isn't over. */
+/** Saves a run before its worker starts. False, and nothing saved, when the task has a run that isn't over. */
 export async function addRun(
   userId: string,
   { text, ...run }: NewRun,
-): Promise<string | undefined> {
-  const id = randomUUID();
-  const encryptedText = seal(key(), labelOf(userId, id, "text"), text);
+): Promise<boolean> {
+  const encryptedText = seal(key(), labelOf(userId, run.id, "text"), text);
   const added = await db()
     .insert(runs)
-    .values({ ...run, id, userId, state: "waits", encryptedText })
+    .values({ ...run, userId, state: "waits", encryptedText })
     .onConflictDoNothing()
     .returning({ id: runs.id });
-  return added[0]?.id;
+  return added.length > 0;
 }
 
-/** A run of this owner's. Undefined when there's none, also for somebody else's. */
+/** Takes a run away that never had a worker, because Linear didn't let it start. */
+export async function removeRun({ userId, id }: Pick<Run, "userId" | "id">) {
+  await db()
+    .delete(runs)
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        eq(runs.state, "waits"),
+        isNull(runs.startedAt),
+      ),
+    );
+}
+
+/** A run of this owner's by our own ID. Undefined when there's none, also for somebody else's. */
 export async function findRun(
   userId: string,
   id: string,
 ): Promise<Run | undefined> {
+  // Anything else is nobody's run, such as what the runner calls one.
+  if (!UUID.test(id)) return undefined;
   const [row] = await db()
     .select()
     .from(runs)
@@ -144,7 +179,7 @@ export async function findRun(
   return row && toRun(row);
 }
 
-/** The runs that aren't over, the oldest first, and those that ended since `since`. */
+/** The runs that aren't over, the oldest first, and then those that ended since `since`. */
 export async function listRuns(userId: string, since: Date): Promise<Run[]> {
   const rows = await db()
     .select()
@@ -155,73 +190,68 @@ export async function listRuns(userId: string, since: Date): Promise<Run[]> {
         or(isNull(runs.endedAt), gt(runs.endedAt, since)),
       ),
     )
-    .orderBy(runs.createdAt);
+    .orderBy(asc(runs.createdAt), asc(runs.id));
   return rows.map(toRun);
 }
 
-/** The last run of each of these tasks that has ended, with what it left behind. */
-export async function lastEnded(
+/** The runs of a task that are over, the last one first. */
+export async function endedRuns(
   userId: string,
   issueId: string,
-): Promise<Run | undefined> {
-  const [row] = await db()
+): Promise<Run[]> {
+  const rows = await db()
     .select()
     .from(runs)
     .where(
       and(
         eq(runs.userId, userId),
         eq(runs.issueId, issueId),
-        inArray(runs.state, ["done", "failed", "stopped"]),
+        isNotNull(runs.endedAt),
       ),
     )
     .orderBy(desc(runs.endedAt))
-    .limit(1);
-  return row && toRun(row);
+    .limit(20);
+  return rows.map(toRun);
 }
 
-/** How many runs of a task have failed since the owner's last yes to it. */
-export async function failedSince(
-  userId: string,
-  issueId: string,
-  since: Date,
-): Promise<number> {
+/**
+ * Which place a run has among those that have or wait for a worker, from 1.
+ * Asked right before each start: with more workers than the owner set, it waits.
+ */
+export async function placeOf({
+  userId,
+  id,
+}: Pick<Run, "userId" | "id">): Promise<number> {
   const [row] = await db()
     .select({ count: sql<number>`count(*)::int` })
     .from(runs)
     .where(
       and(
         eq(runs.userId, userId),
-        eq(runs.issueId, issueId),
-        eq(runs.state, "failed"),
-        gt(runs.endedAt, since),
+        inArray(runs.state, ["waits", "works"]),
+        sql`(${runs.createdAt}, ${runs.id}) <= (select created_at, id from runs where id = ${id})`,
       ),
     );
   return row?.count ?? 0;
 }
 
-/** How many workers this owner has now. Asked right before each start. */
-export async function countWorking(userId: string): Promise<number> {
-  const [row] = await db()
-    .select({ count: sql<number>`count(*)::int` })
+/** The models that are out of usage, each with when it has some again. */
+export async function modelsOut(
+  userId: string,
+  now: Date,
+): Promise<Map<string, Date>> {
+  const rows = await db()
+    .select({ model: runs.model, backAt: sql<Date>`max(${runs.modelBackAt})` })
     .from(runs)
-    .where(and(eq(runs.userId, userId), eq(runs.state, "works")));
-  return row?.count ?? 0;
+    .where(and(eq(runs.userId, userId), gt(runs.modelBackAt, now)))
+    .groupBy(runs.model);
+  return new Map(rows.map(({ model, backAt }) => [model, new Date(backAt)]));
 }
 
-/** What changes in a run. `report` is sealed here. */
+/** What changes in a run. Its words are sealed here. */
 export type RunChange = Partial<
-  Pick<
-    Row,
-    | "state"
-    | "model"
-    | "workerRun"
-    | "pullRequest"
-    | "notBefore"
-    | "toldAt"
-    | "startedAt"
-    | "endedAt"
-  >
-> & { readonly report?: string };
+  Omit<Row, "id" | "userId" | (typeof WORDS)[Words]>
+> & { readonly [What in Exclude<Words, "text">]?: string };
 
 /**
  * Changes a run that's still in one of these states, in one step. False, and
@@ -230,26 +260,40 @@ export type RunChange = Partial<
 export async function changeRun(
   { userId, id }: Pick<Run, "userId" | "id">,
   from: readonly RunState[],
-  { report, ...change }: RunChange,
+  { question, answer, report, ...change }: RunChange,
 ): Promise<boolean> {
+  const sealed = Object.entries({ question, answer, report }).flatMap(
+    ([what, words]) =>
+      words === undefined
+        ? []
+        : [
+            [
+              WORDS[what as Words],
+              seal(key(), labelOf(userId, id, what as Words), words),
+            ],
+          ],
+  );
   const changed = await db()
     .update(runs)
-    .set({
-      ...change,
-      ...(report !== undefined && {
-        encryptedReport: seal(key(), labelOf(userId, id, "report"), report),
-      }),
-    })
-    .where(and(eq(runs.id, id), inArray(runs.state, [...from])))
+    .set({ ...change, ...Object.fromEntries(sealed) })
+    .where(
+      and(
+        eq(runs.userId, userId),
+        eq(runs.id, id),
+        inArray(runs.state, [...from]),
+      ),
+    )
     .returning({ id: runs.id });
   return changed.length > 0;
 }
 
-/** Every owner with a run that the queue has to look at. */
-export async function ownersWithRuns(): Promise<string[]> {
-  const rows = await db()
-    .selectDistinct({ userId: runs.userId })
+/** Every owner that the queue has something to look at for: a yes to a task that isn't done, or a run that isn't over. */
+export async function ownersToLookAt(): Promise<string[]> {
+  const waiting = db().select({ userId: tasks.userId }).from(tasks);
+  const running = db()
+    .select({ userId: runs.userId })
     .from(runs)
-    .where(inArray(runs.state, ["waits", "works", "merging"]));
+    .where(isNull(runs.endedAt));
+  const rows = await waiting.union(running);
   return rows.map(({ userId }) => userId);
 }

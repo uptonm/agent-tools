@@ -1,0 +1,50 @@
+import { linear } from "@agent-tools/linear";
+import {
+  moveTask,
+  newTaskIssue,
+  openProjects,
+  type PlanIssue,
+  planIssues,
+  type StateType,
+} from "@agent-tools/linear/tasks";
+import { toolContext } from "../calls/tool-context";
+
+// The tasks are issues in the owner's Linear, and this is the only file of the
+// queue that gets to their connection. It hands out what the queue does there,
+// and never a client, a context or a key. It doesn't ask what an agent may do
+// in Linear: the queue decides for itself what it starts.
+
+export type { PlanIssue };
+
+const connection = (userId: string) => toolContext(userId, linear);
+
+/**
+ * The issues of these projects that aren't closed, the most urgent first and
+ * then by number. Throws when Linear isn't connected or can't be reached:
+ * that's never the same as no tasks.
+ */
+export const listIssues = async (userId: string, projects: readonly string[]) =>
+  (await planIssues(connection(userId), projects)).issues;
+
+/** The projects that the owner can pick from. */
+export const listProjects = (userId: string) =>
+  openProjects(connection(userId));
+
+const move = (from: StateType, to: StateType) => (userId: string, id: string) =>
+  moveTask(connection(userId), id, { from, to });
+
+// Each returns false, and changes nothing, when the issue isn't where it's
+// moved from. Then somebody changed it in Linear, and that counts.
+
+/** A worker has it now. */
+export const start = move("unstarted", "started");
+/** It can start again. */
+export const putBack = move("started", "unstarted");
+/** Its work is merged, or it had none to merge. */
+export const complete = move("started", "completed");
+
+/** Makes an issue that can start, and returns it as Linear has it. */
+export const addIssue = (
+  userId: string,
+  issue: Parameters<typeof newTaskIssue>[1],
+) => newTaskIssue(connection(userId), issue);

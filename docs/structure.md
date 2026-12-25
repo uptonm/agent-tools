@@ -76,7 +76,6 @@ One thread builds these first, on the branch `pull-request-proof`, because every
 
 ### What changes in what we have
 
-- **`calls` asks one file of `work` around every call of a connector's tool:** `work/watch.ts`. An agent with Linear's Writes can write a task's words with Linear's own tools, and Linear shows that as Mike's doing. Every such call runs through `calls/run-tool.ts`, so that's the one place where Tasks can get to know it. `calls` imports nothing else of `work`.
 - **Permissions.** A connector is one kind of toolbox, and Tasks, Memory, Specs and Artifacts are the other. Both have a name and tools, and each tool is under Reads or Writes. So the rows, presets, Approvals for a tool call, Activity, MCP and the CLI work for them without new code. The CLI gets their tools from the site, so it needs no release for them.
 - **The phone's bar** becomes Approvals, Tasks, Agents, Activity and More, as the six designs agreed. Connectors moves under More in step 2, together with Tasks.
 - **A file over 3 MB can't go through a tool call.** So `files` hands the agent an address where it may add that one file, straight in Vercel Blob. The limits are ours, because Vercel only warns: 50 MB for one file, 200 MB and 1,000 files a day, and 3 GB for what Mike keeps. `files` counts before it gives out an address, and that address takes no more than the size it was asked for.
