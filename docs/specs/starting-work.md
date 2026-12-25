@@ -88,7 +88,7 @@ It's for what the connectors at home can't reach, such as logs and backups. It's
 
 ## Later
 
-**Webhooks, so that an event arrives at once.** They come after schedules and triggers work: GitHub first, then Linear and Vercel, and the services at home last.
+**Webhooks, so that an event arrives at once (UPT-167).** They come after schedules and triggers work (UPT-166): GitHub first, then Linear and Vercel, and the services at home last.
 
 - **What happened and how Agent Tools heard of it are two things.** A trigger takes an event, and doesn't know whether it came from a look or from a webhook. The same event twice makes one task.
 - **Looking stays, as the net under it,** because a webhook can get lost. Where there is one, Agent Tools looks less often.
