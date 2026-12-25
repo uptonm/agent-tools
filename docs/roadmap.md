@@ -42,12 +42,11 @@ flowchart LR
 | 2   | **Wake,** only the try                     | Nothing new yet. It shows whether Claude Code goes on by itself                 | [messages](specs/messages.md)                                        |
 | 3   | **Specs,** and a thin **Queue**            | Approves plans, and sees all work in one place                                  | [specs](specs/specs-and-artifacts.md), [tasks](specs/tasks.md)       |
 | 4   | **The first full loop,** with a press      | Starts all tasks of a plan. A second model reads each change before it's merged | [starting work](specs/starting-work.md)                              |
-| 5   | **Morning brief**                          | Reads what matters today, and what got merged or failed at night                | Not written yet                                                      |
-| 6   | **Identity**                               | Agents on his machines stop counting as him                                     | [CLI identities](specs/cli-identities.md)                            |
-| 7   | **Messages** between agents, with advisors | Gets fewer questions, and can use simpler models for the work                   | [messages](specs/messages.md)                                        |
-| 8   | Security audit, then the queue by itself   | Approves plans, and the work goes on day and night without a press              | [tasks](specs/tasks.md)                                              |
-| 9   | **Events**                                 | A time, an alert or a webhook makes a task                                      | [starting work](specs/starting-work.md)                              |
-| 10  | **Skills**, **Memory**, **Artifacts**      | Agents share how-tos, remember, and hand over files                             | [memory](specs/memory.md), [artifacts](specs/specs-and-artifacts.md) |
+| 5   | **Identity**                               | Agents on his machines stop counting as him                                     | [CLI identities](specs/cli-identities.md)                            |
+| 6   | **Messages** between agents, with advisors | Gets fewer questions, and can use simpler models for the work                   | [messages](specs/messages.md)                                        |
+| 7   | Security audit, then the queue by itself   | Approves plans, and the work goes on day and night without a press              | [tasks](specs/tasks.md)                                              |
+| 8   | **Events**                                 | A time, an alert or a webhook makes a task                                      | [starting work](specs/starting-work.md)                              |
+| 9   | **Skills**, **Memory**, **Artifacts**      | Agents share how-tos, remember, and hand over files                             | [memory](specs/memory.md), [artifacts](specs/specs-and-artifacts.md) |
 
 - **After 4, Mike tries the whole loop on a small, real plan** and says what's off. That may change everything below it.
 - **A merge that breaks the site gets taken back by itself,** from 4 on. That and the second model are the simplest piece of the Review Gate. The rest of it waits until they aren't enough.

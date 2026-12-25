@@ -2,7 +2,7 @@
 
 For Claude and the threads that build them. What each part does is in [its spec](specs/), and that isn't repeated here. This page says which modules there are, what they share, and in which order it's built. Where the editor's README has another order, this page counts. The lead changes this page when something turns out differently.
 
-**In short:** 7 shared modules, 7 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Ten steps, each as small as it's useful. Mike uses one before the next is settled.
+**In short:** 7 shared modules, 7 for the parts, 2 new adapters, and one command for pull requests that comes before all of it. Nine steps, each as small as it's useful. Mike uses one before the next is settled.
 
 ## Rules
 
@@ -145,10 +145,10 @@ All of them only add. One for each step that needs one, made by the lead after t
 | 0019         | `decisions`, `suggestions`, `devices`, `jobs`. Live                                      | What waits stays saved. Nobody can answer it until we're back            |
 | 0020, step 1 | `messages`, for what an agent sends to Mike                                              | Messages stay saved. Nobody can send or answer one until we're back      |
 | Step 3       | `repo_texts`, `kept_approvals`, one table for runs and one row of settings for the queue | The tasks are in Linear and the specs in their repos, so nothing is lost |
-| Step 6       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
-| Step 7       | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
-| Step 9       | `schedules`                                                                              | Nothing starts by itself                                                 |
-| Step 10      | `rules`, `notes`, `files`, `file_versions`                                               | Agents get no rules and no notes. Files stay stored                      |
+| Step 5       | `agent_sign_ins`, and the kind of a machine                                              | An agent with such a sign-in is signed out. It never becomes Mike        |
+| Step 6       | `talks`, `message_reads`                                                                 | Agents can't write to each other. What they wrote stays saved            |
+| Step 8       | `schedules`                                                                              | Nothing starts by itself                                                 |
+| Step 9       | `rules`, `notes`, `files`, `file_versions`                                               | Agents get no rules and no notes. Files stay stored                      |
 
 The settings of a new part need no migration: they have a name of their own in the tables we have, and an older version treats one it doesn't know as Off.
 
@@ -164,16 +164,15 @@ From Mike and Claude, on December 24, 2026. What Mike can do after each step is 
 | 2   | Wake, only the try                | Nothing. It shows whether Claude Code goes on by itself after his answer                                               | Messages                       |
 | 3   | Specs, and the thin queue         | `repo-texts` as it is. `queue`, and `workers` with T3 Code behind it                                                   | Specs, Tasks, Starting work    |
 | 4   | The first full loop, with a press | One press starts the tasks of a plan. A second model reads each change, and a merge that breaks the site is taken back | Tasks, Starting work, the lead |
-| 5   | Morning brief                     | Mail, calendar, home, and what got merged or failed at night                                                           | Named when it's its turn       |
-| 6   | Identity                          | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities                     |
-| 7   | Messages between agents           | `talks`, and advisors that other agents ask                                                                            | Messages                       |
-| 8   | The queue goes on by itself       | First a security audit of T3 Code's machine. Then the next task starts without a press                                 | Named when it's its turn       |
-| 9   | Schedules and webhooks            | `schedules`                                                                                                            | Starting work                  |
-| 10  | Skills, Memory and Artifacts      | `rules`, `notes`, `files`, all thin                                                                                    | One thread each                |
+| 5   | Identity                          | `sign-ins`, by itself, so a rollback takes nothing else along                                                          | Identities                     |
+| 6   | Messages between agents           | `talks`, and advisors that other agents ask                                                                            | Messages                       |
+| 7   | The queue goes on by itself       | First a security audit of T3 Code's machine. Then the next task starts without a press                                 | Named when it's its turn       |
+| 8   | Schedules and webhooks            | `schedules`                                                                                                            | Starting work                  |
+| 9   | Skills, Memory and Artifacts      | `rules`, `notes`, `files`, all thin                                                                                    | One thread each                |
 
 - **Each step goes out as small as it's useful, and he uses it before the next one is settled.** What he says then may change the ones after it. Nothing gets polished that he hasn't used, and there's no rule for a case that he hasn't met.
 - **After step 4 the whole loop works for the first time.** He tries it on a small, real plan before anything is built on it.
-- **Until step 8, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 6. The worker gets the text he saw, and not a link to look it up.
+- **Until step 7, nothing starts without a press of his.** One press may stand for all tasks of a plan. It counts for the texts he saw, like every yes. What a worker does counts as him until step 5. The worker gets the text he saw, and not a link to look it up.
 - **What an agent adds inside a plan that he approved may start. Anything else waits for his yes.**
 - **An answer goes to the conversation that asked, and nowhere else.** An agent that could name any thread could have his words sent to one that may do more than itself.
 - **A deep security review is only for what decides who may do what, or handles keys.** The same goes for tests that break something on purpose. For the rest, normal tests and one read by the lead.

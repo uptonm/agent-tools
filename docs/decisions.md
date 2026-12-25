@@ -59,7 +59,8 @@ One line for each decision, the newest day first. His own words are in quotes. A
 
 ### Assistant
 
-- **A morning brief,** after the first full loop: mail, calendar, home, and what got merged or failed at night. Claude's pick.
+- **No feature of its own for a morning brief.** "I don't think it needs its own feature. I think that should be something that's just built on our schedule events and dispatch system." He has many of them, at work and at home, and "I usually only find them valuable for 3 or 4 days, and then I just start ignoring them." This replaced Claude's pick from an hour before, to make it a step of its own.
+- **What reports to him regularly stays quiet when there's nothing that he has to know or do.** That's Claude's reading of it, not his words. It's for schedules and alerts, and nothing to build now. What got merged or failed at night is in Activity and on the pull requests.
 
 ### Runners, Review Gate and Events
 
