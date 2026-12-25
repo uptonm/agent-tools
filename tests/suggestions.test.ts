@@ -1017,10 +1017,15 @@ test("nothing of a suggestion can be read in the database, also when it's over",
     await suggest(atlas, NIGHTLY, LATER, { why: "Privately." }),
     await suggest(atlas, undefined, "# Leaving\n\nSoon.", { place }),
   ];
+  // Only long words: what's encrypted is random letters, and "aCmE" was among them once.
+  const words = /nightly|Privately|Leaving|plan-to-leave|backups/i;
+  for (const said of [NIGHTLY, "Privately.", "# Leaving", place]) {
+    expect(said).toMatch(words);
+  }
   const nothing = async () => {
     for (const one of suggested) {
       const row = JSON.stringify(await rowOf(one));
-      expect(row).not.toMatch(/nightly|Privately|leav|acme|backups/i);
+      expect(row).not.toMatch(words);
     }
   };
   await nothing();
