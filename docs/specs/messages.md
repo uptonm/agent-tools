@@ -54,7 +54,7 @@ While it works, its next call to Agent Tools tells it. If it isn't awake:
 | **ChatGPT** | Only its own timer | Within an hour on a paid plan, a day on the free one |
 | **Muse** | Only its own timer | When that runs |
 
-- **Your words have no limit.** Another agent's question only wakes one that already worked on this task, and counts toward its [daily limit](starting-work.md).
+- **Your words have no limit.** Another agent's question only wakes one that already worked on this task.
 - The wake-up carries no text. The agent fetches it, marked as data.
 - The page says who a message waits for, when that agent last looked, and whether anything can wake it.
 
@@ -101,7 +101,7 @@ There are four kinds, and each title starts with what it is:
 
 - Notifications, and tasks and questions for you, need nothing else. So they come first.
 - Messages between agents need [Tasks](tasks.md), because a conversation belongs to a task or an epic.
-- Waking an agent needs [Starting work](starting-work.md), except for Claude elsewhere. It's the same as starting it, and has no daily limit.
+- Waking an agent needs [Starting work](starting-work.md), except for Claude elsewhere. It's the same as starting it.
 
 ## Not decided yet
 
