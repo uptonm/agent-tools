@@ -66,15 +66,16 @@ export const speaksAgainstSeparate = (agents: readonly Looked[]): boolean =>
 
 /** What the owner set for a machine. Nothing here is an agent's word. */
 export interface OwnerSet {
-  /** Whether a sign-in there counts as them: one of their own that works. */
+  /** Whether a sign-in there counts as them: one of their own that works, with that machine's name or one that an agent there could read. */
   readonly countsAsOwner: boolean;
   /** Whether they said, for each of those sign-ins, that the agents there are kept apart. */
   readonly saysSeparate: boolean;
 }
 
 /**
- * Guarded when no sign-in there counts as the owner, whatever was found: an
- * agent that can become root there doesn't get to be them by it.
+ * Guarded when no sign-in there counts as the owner: an agent that can become
+ * root there doesn't get to be them by it. One that could read a working
+ * sign-in of theirs does, so the caller counts that as a sign-in there.
  *
  * Otherwise it's open. It's separate only when its owner said so, and only
  * while there's an agent and nothing that was found speaks against it. What an

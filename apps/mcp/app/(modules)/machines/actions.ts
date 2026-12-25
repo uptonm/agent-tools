@@ -16,10 +16,22 @@ const idsIn = (form: FormData, name: string) =>
 /** A sign-in that ends also takes requests out of the count in the frame. */
 const show = () => revalidatePath("/", "layout");
 
+/**
+ * Ends a sign-in that the page showed as the owner's own or Home Connection's,
+ * whatever it counts as by now. The page may be older than a press on Guard,
+ * and then the sign-in is Unnamed's: so that ends too, by the same ID.
+ * In this order, a Guard at the same moment finds it signed out, and leaves
+ * nothing behind.
+ */
+async function endOwn(userId: string, id: string): Promise<void> {
+  await revokeMachine(userId, id);
+  await endUnnamed(userId, id);
+}
+
 /** Ends one sign-in of the owner's own, or Home Connection's. Nothing else ends with it. */
 export async function revoke(form: FormData) {
   const userId = await requireOwner();
-  await revokeMachine(userId, idIn(form));
+  await endOwn(userId, idIn(form));
   show();
 }
 
@@ -93,7 +105,7 @@ export async function signOutEverything(form: FormData) {
   const machines = idsIn(form, "machine");
   const unnamed = idsIn(form, "unnamed");
   const agents = idsIn(form, "agent");
-  for (const id of machines) await revokeMachine(userId, id);
+  for (const id of machines) await endOwn(userId, id);
   for (const id of unnamed) await endUnnamed(userId, id);
   for (const id of agents) await disconnectFor(userId, id);
   show();

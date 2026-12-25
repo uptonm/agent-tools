@@ -34,11 +34,15 @@ const FORM = "answer";
 function Question({
   request,
   next,
-  hasUnnamed,
+  unnamedId,
+  isChanged,
 }: {
   request: Asked;
   next: Next;
-  hasUnnamed: boolean;
+  /** The Unnamed on a machine of that name, which this sign-in would join. */
+  unnamedId: string | undefined;
+  /** Whether a press connected nothing, because that was another one by then. */
+  isChanged: boolean;
 }) {
   const { id, code, name, system, minutesAgo } = request;
   return (
@@ -62,6 +66,8 @@ function Question({
         <>
           <form id={FORM} action={answerRequest} className="btns">
             <input type="hidden" name="id" value={id} />
+            {/* What the lines below say about Unnamed. The press only counts while that's so. */}
+            <input type="hidden" name="joins" value={unnamedId ?? ""} />
             <NextField next={next} />
             <AnswerButton name="answer" value="denied" variant="raised">
               Don't connect
@@ -86,6 +92,12 @@ function Question({
           },
         ]}
       />
+      {isChanged && (
+        <InlineAlert tone="warning" title="Nothing was connected">
+          What Unnamed may do on that machine changed while this page was open.
+          Read again what this sign-in gets.
+        </InlineAlert>
+      )}
       <InlineAlert tone="warning">
         Did you just start this? If someone sent you the code, don't connect.
       </InlineAlert>
@@ -93,7 +105,7 @@ function Question({
         // Home Connection's own sign-in. Nobody picks what that one counts as.
         <Gets lines={HOME_CONNECTION_GETS} />
       ) : (
-        <WhoseSignIn form={FORM} hasUnnamed={hasUnnamed} />
+        <WhoseSignIn form={FORM} hasUnnamed={unnamedId !== undefined} />
       )}
     </LonePage>
   );
@@ -180,7 +192,12 @@ export default async function Device({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const userId = await requireOwner();
-  const { user_code: linked, request: id, for: purpose } = await searchParams;
+  const {
+    user_code: linked,
+    request: id,
+    for: purpose,
+    after,
+  } = await searchParams;
   const next = readNext(purpose);
   const { data: requestId } = z.uuid().safeParse(id);
   if (requestId) {
@@ -194,9 +211,8 @@ export default async function Device({
       <Question
         request={request}
         next={next}
-        hasUnnamed={
-          (await findUnnamedOn(db(), userId, request.name)) !== undefined
-        }
+        unnamedId={await findUnnamedOn(db(), userId, request.name)}
+        isChanged={after === "changed"}
       />
     ) : (
       <CodeStep problem={request ? "expired" : "gone"} next={next} />

@@ -9,8 +9,9 @@ export type OwnersOnly = {
  * What only the owner's own sign-in can do, in words for the owner. Once they
  * make their sign-in on a machine count as "Unnamed", it's an agent's, and
  * they lose these there themselves. So the page says each before they press,
- * and the CLI says the same when it's refused later: a person at their own
- * laptop reads this, not an agent.
+ * and the CLI says the same when it's refused later. Whatever calls without a
+ * name there reads that refusal, an agent too: so it names where the thing is
+ * done instead, and never how a sign-in counts as the owner again.
  *
  * One for each such address, so a new one that's only for the owner can't be
  * added to the table without its words.
@@ -49,6 +50,3 @@ export const ownersOnly = (): OwnersOnly[] =>
   (Object.keys(REACH) as Address[]).filter(
     (address): address is OwnersOnly => REACH[address].allowed === "no",
   );
-
-/** How the owner gets a sign-in there that counts as them again. Nothing else does that. */
-export const COUNT_AS_ME = `To count as you on this machine again, run agent-tools login and pick "Count it as me".`;

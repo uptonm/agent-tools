@@ -1824,6 +1824,10 @@ test("the owner guards a machine: a page says first what changes, and then their
 
   // The machine's page only leads to the one that says what changes.
   expect(await see(here)).toContain(`href="${guardPage}"`);
+  // A link can say that the machine was guarded. While a sign-in there counts as the owner, the page doesn't.
+  const linked = wordsOf(await see(`${here}&after=guarded`));
+  expect(linked).toContain("Guard this machine");
+  expect(linked).not.toContain("Nothing here counts as you any more");
   const before = wordsOf(await see(guardPage));
   for (const said of [
     `Guard ${hostname()}`,
@@ -1887,23 +1891,22 @@ test("the owner guards a machine: a page says first what changes, and then their
     UNNAMEDS_TOOLS("vercel list-projects", page),
   );
 
-  // What's only for the owner's own sign-in is refused, in words for somebody at their own laptop.
+  // What's only for the owner's own sign-in is refused, with where it's done instead. Whatever calls
+  // without a name reads this, an agent too: so it doesn't say how a sign-in counts as the owner.
   const app = page.slice(0, page.indexOf("/agents/"));
-  const COUNT_AS_ME =
-    'To count as you on this machine again, run agent-tools login and pick "Count it as me".\n';
   expect(await mike.run("status")).toEqual({
     exitCode: 1,
     stdout: "",
     stderr: `not_allowed: The sign-in on ${hostname()} counts as Unnamed, not as you.
 So it can't check your connectors. They're at ${app}/connectors
-${COUNT_AS_ME}`,
+`,
   });
   const atHome = await fetch(`${stack.app}/api/home-box/status`, {
     headers: { authorization: `Bearer ${token}` },
   });
   expect([atHome.status, await atHome.text()]).toEqual([
     403,
-    `The sign-in on ${hostname()} counts as Unnamed, not as you.\nSo it can't set up or check Home Connection.\n${COUNT_AS_ME.trim()}`,
+    `The sign-in on ${hostname()} counts as Unnamed, not as you.\nSo it can't set up or check Home Connection.`,
   ]);
 
   // The machine's page says what became of the sign-in, and no longer offers the button.

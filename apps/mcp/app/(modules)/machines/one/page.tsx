@@ -127,6 +127,8 @@ function On({
   const { name, system, yours, homeConnection, agents, unnamed } = machine;
   const count =
     yours.length + homeConnection.length + agents.length + unnamed.length;
+  // Anybody can write a link that says "guarded". It's only said while no sign-in here counts as the owner.
+  const said = after === "guarded" && yours.length > 0 ? undefined : after;
   return (
     <div className={styles.sections}>
       <header className={styles.title}>
@@ -136,9 +138,9 @@ function On({
         </h1>
         <p className="ls-muted">{systemName(system)}</p>
       </header>
-      {after && (
-        <InlineAlert tone={AFTER[after].tone} title={AFTER[after].title}>
-          {AFTER[after].text}
+      {said && (
+        <InlineAlert tone={AFTER[said].tone} title={AFTER[said].title}>
+          {AFTER[said].text}
         </InlineAlert>
       )}
       <Kind machine={machine} />

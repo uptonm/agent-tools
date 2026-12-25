@@ -16,13 +16,14 @@ Today, whatever runs the CLI on a signed-in machine counts as you. This says how
 
 | Kind | What it means | A call without a name is |
 | --- | --- | --- |
-| **Open** | A sign-in there counts as you, so whatever can read it does too. Names are for Activity, and nothing holds. This is today | You |
-| **Guarded** | No sign-in there counts as you. Yours there counts as Unnamed | Unnamed, an agent |
+| **Open** | A sign-in there counts as you, or an agent there can read one of yours. So whatever can read it counts as you too. Names are for Activity, and nothing holds. This is today | You |
+| **Guarded** | No sign-in there counts as you, and no agent there can read one of yours. Yours there counts as Unnamed | Unnamed, an agent |
 | **Separate** | A sign-in there counts as you, each agent has a user or a container of its own and can't become root, and you said so | You: nobody else is under your user |
 
-What you set decides the kind. What an agent's CLI finds when it asks to get in is only shown, with the time, and it can only keep a machine from being Separate.
+What you set decides the kind. What an agent's CLI finds when it asks to get in is shown, with the time. It can keep a machine from being Separate or Guarded, and never makes it either.
 
 - **An agent that can become root doesn't make a Guarded machine Open.** Nothing there counts as you, so it still can't act as you. The page says that it can use every sign-in on the machine.
+- **An agent that could read a sign-in of yours makes its machine Open,** also when that sign-in names another machine. While that sign-in works, the agent could act as you. Revoke it, and the machine is Guarded again.
 - **Separate is your word,** about the agents that were there when you said it. It ends when another agent gets in there, and you look again.
 - **A new machine starts Guarded,** unless you pick "Count it as me" when you connect it. The ones you have stay Open until you change them.
 - **While only you are on a machine, Open is no warning.** The word turns yellow with the first agent there.

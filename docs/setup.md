@@ -43,15 +43,15 @@ A machine is known by the name its sign-ins gave. Two with the same name share a
 
 The page also has a word for the machine. **What you set decides the word.** What the agents' own CLIs found is only shown, and never changes whose a call is.
 
-- **Open.** A sign-in there counts as you, so whatever uses it does too. A machine is Open while one sign-in on it counts as you. While no agent is on it, the word is gray and warns of nothing: only you are there. It turns yellow with the first agent.
+- **Open.** A sign-in there counts as you, so whatever uses it does too. A machine is Open while one sign-in on it counts as you. It's also Open while an agent there could read a sign-in of yours that works, whatever machine that sign-in names: with it, the agent could act as you. While no agent is on it, the word is gray and warns of nothing: only you are there. It turns yellow with the first agent.
 - **Separate.** A sign-in there counts as you, and you said that each agent there has a user or a container of its own. **Call it Separate** only shows while the machine has an agent and no agent's CLI found a way out. Your word covers the agents and the sign-ins of yours that were there when you said it. When another agent gets in there, the machine is Open again by itself, from the same moment, and it stays Open when that agent is gone. A sign-in of yours that comes later makes it Open too. Going back to Separate is your press again. When the last agent leaves, the page shows Open, and your word stays saved for when there's an agent again.
-- **Guarded.** No sign-in there counts as you. See [A machine where nothing counts as you](#a-machine-where-nothing-counts-as-you).
+- **Guarded.** No sign-in there counts as you, and no agent there could read one of yours that works. See [A machine where nothing counts as you](#a-machine-where-nothing-counts-as-you).
 
 Below the word, the page says what each agent's own CLI found when it asked to get in, and when that was. Nobody else checked it.
 
 - On an Open machine, the page lists what keeps its agents from being apart from you: an agent could become root, it could read a sign-in of yours, or two agents share a user.
 - If none found anything, the page says that nothing speaks against Separate. The machine stays Open all the same until you call it Separate. An agent's word is never enough for that.
-- On a Guarded machine, the same findings don't make anything count as you, so it stays Guarded. The page says which agent can use more than its own sign-in: one that can become root can use every sign-in on the machine, and do the most that any of them may.
+- On a Guarded machine, an agent that can become root, or two that share a user, don't make anything count as you. So it stays Guarded. The page says which agent can use more than its own sign-in: one that can become root can use every sign-in on the machine, and do the most that any of them may.
 
 The word changes nothing about what anybody may do.
 

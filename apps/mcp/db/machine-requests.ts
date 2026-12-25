@@ -254,13 +254,18 @@ export type ConnectedAs = "owner" | "homeConnection" | "unnamed";
 /**
  * Answers a request, once, and adds the machine if the owner connected it, as
  * what they said it is. Of several answers at once, only the first counts.
+ *
+ * `joins` is the Unnamed that the page showed on that machine, or null, for a
+ * sign-in that's connected as "Unnamed". "changed" when another is there by
+ * now, or none: then the request waits on, for when they have looked again.
  */
 export async function answerMachineRequest(
   userId: string,
   id: string,
   answer: ConnectedAs | "denied",
-): Promise<void> {
-  await db().transaction(async (transaction) => {
+  joins: string | null = null,
+): Promise<"changed" | undefined> {
+  const answered = db().transaction(async (transaction) => {
     const [request] = await transaction
       .update(machineRequests)
       .set({ status: answer === "denied" ? "denied" : "connected" })
@@ -276,12 +281,18 @@ export async function answerMachineRequest(
         name: machineRequests.name,
         system: machineRequests.system,
       });
-    if (!request || answer === "denied") return;
-    if (answer === "unnamed") {
-      await connectAsUnnamed(transaction, userId, request);
-    } else {
+    if (!request || answer === "denied") return undefined;
+    if (answer !== "unnamed") {
       await addMachine(transaction, userId, request, answer);
+      return undefined;
     }
+    const outcome = await connectAsUnnamed(transaction, userId, request, joins);
+    // Takes the answer back, so the request still waits.
+    return outcome === "changed" ? transaction.rollback() : undefined;
+  });
+  return answered.catch((error) => {
+    if (error instanceof TransactionRollbackError) return "changed" as const;
+    throw error;
   });
 }
 

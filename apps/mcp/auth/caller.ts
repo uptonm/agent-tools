@@ -15,11 +15,7 @@ import {
 import { findMachine, isMachineToken } from "../db/machines";
 import { ownAddress } from "../server/own-address";
 import { settings } from "../server/settings";
-import {
-  COUNT_AS_ME,
-  OWNERS_ONLY,
-  type OwnersOnly,
-} from "../sign-ins/owners-only";
+import { OWNERS_ONLY, type OwnersOnly } from "../sign-ins/owners-only";
 import { type Address, getsAt, type LetInAt } from "../sign-ins/reach";
 import { isAgentToken } from "../sign-ins/token";
 import { findAgentIdentity, readAgentToken } from "./clerk";
@@ -129,16 +125,16 @@ async function findSignedIn(token: string): Promise<SignedIn | undefined> {
 }
 
 /**
- * What the owner reads at their own machine, once they made its sign-in count
- * as "Unnamed" and then ask for something that's only for their own. It names
- * what it can't do, where that is instead, and how they count as themselves
- * there again.
+ * What a call without a name reads on a machine whose own sign-in counts as
+ * "Unnamed", when it asks for something that's only for the owner's own. It
+ * names what it can't do and where that is instead. Whoever calls there reads
+ * it, and that may be an agent: so it doesn't say how a sign-in counts as the
+ * owner. The page where they guard a machine says that, and `login`.
  */
 const refusedAsUnnamed = (address: OwnersOnly, machine: string) =>
   [
     `The sign-in on ${machine} counts as Unnamed, not as you.`,
     OWNERS_ONLY[address].refusal(ownAddress()),
-    COUNT_AS_ME,
   ].join("\n");
 
 /** Not a 401: the sign-in works, for something else. */

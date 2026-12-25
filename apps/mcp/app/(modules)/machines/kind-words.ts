@@ -10,7 +10,7 @@ export const KIND: Record<
     label: "Open",
     tone: "warning",
     means:
-      "A sign-in there counts as you, so whatever uses it does too. Nothing says that its agents are kept apart from it.",
+      "A sign-in there counts as you, so whatever uses it does too. Or an agent there could read a sign-in of yours that works. Nothing says that its agents are kept apart from it.",
   },
   separate: {
     label: "Separate",

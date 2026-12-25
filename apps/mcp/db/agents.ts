@@ -530,13 +530,21 @@ export async function countAsUnnamed(
  * A machine that the owner connected as "Unnamed": its sign-in never counts
  * as them. It joins the Unnamed that's on a machine of that name. If there's
  * none, it starts one that may do nothing, until the owner turns something on.
+ *
+ * `joins` is the Unnamed that the page showed there, or null. "changed" when
+ * that isn't so any more, and then nothing is saved: what the new sign-in may
+ * do is what the page said, or the owner looks again. An Unnamed is an agent
+ * that gets in there, so the owner's word "Separate" ends with it.
  */
 export async function connectAsUnnamed(
   transaction: Transaction,
   userId: string,
   asked: AskedMachine,
-): Promise<void> {
+  joins: string | null,
+): Promise<"changed" | undefined> {
   const there = await holdUnnamedOn(transaction, userId, asked.name);
+  if ((there ?? null) !== joins) return "changed";
+  await forgetSeparateOn(transaction, userId, asked.name);
   const id = await addMachine(transaction, userId, asked, "unnamed");
   await saveAsUnnamed(
     transaction,
@@ -546,6 +554,7 @@ export async function connectAsUnnamed(
     there,
     NOTHING,
   );
+  return undefined;
 }
 
 /**

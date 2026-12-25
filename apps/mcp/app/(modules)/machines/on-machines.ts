@@ -169,7 +169,9 @@ export async function listOnMachines(userId: string): Promise<{
       unnamed,
       agents: there,
       kind: kindOf(there, {
-        countsAsOwner: yours.length > 0,
+        // Also one with another machine's name, which an agent here could read: with it, that agent could act as the owner.
+        countsAsOwner:
+          yours.length > 0 || there.some(({ readsOwners }) => readsOwners),
         saysSeparate: saidSeparateAt !== null,
       }),
       speaksAgainstSeparate: speaksAgainstSeparate(there),

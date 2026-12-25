@@ -15,3 +15,7 @@ export const agentPathOf = (requestId: string) => `/agents/add/${requestId}`;
 
 export const pathOf = (requestId: string, next: Next) =>
   `/device?request=${requestId}${next ? `&for=${next}` : ""}`;
+
+/** The same question again, after a press that connected nothing because the machine changed. */
+export const changedPathOf = (requestId: string, next: Next) =>
+  `${pathOf(requestId, next)}&after=changed`;
